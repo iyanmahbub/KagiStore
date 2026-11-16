@@ -1,11 +1,26 @@
+# Xcode / SwiftPM
 *.xcodeproj
 *.xcworkspace
-*.p12
-.build/
-DerivedData/
-.build/
 *.xcarchive
 *.ipa
+.xcodeproj/
 build/
+DerivedData/
+.build/
+.swiftpm/
+Package.resolved
+
+# Secrets and vendored dependencies
+*.p12
+*.mobileprovision
+*.kagibackup
 Vendor/
+
+# Generated
 RELEASE_NOTES.md
+.DS_Store
+
+# Assistant / editor artifacts
+.cursorrules
+.cursor/
+.github/copilot-instructions.md
