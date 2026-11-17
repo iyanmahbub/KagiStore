@@ -1,19 +1,33 @@
 PROJECT=KagiStore
+CORE=KagiStoreCore
 ARCHIVE_PATH=build/KagiStore.xcarchive
+# 1024pt master brand icon; scripts/generate-icons.sh derives every app icon, favicon,
+# and banner from this single source.
+ASSET_SOURCE=docs/assets/app-icon.png
 
-.PHONY: setup generate icons rebrand lint test ipa
+.PHONY: setup generate icons rebrand lint core-test core-resolve test ipa clean
+
 setup:
 	scripts/setup-deps.sh
 generate:
 	xcodegen generate --spec project.yml
-icons:
-	scripts/generate-icons.sh
+icons: $(ASSET_SOURCE)
+	ASSET_SOURCE=$(ASSET_SOURCE) scripts/generate-icons.sh
 rebrand:
 	bash scripts/rebrand.sh
 lint:
 	swiftlint lint --strict
+# Resolves the local KagiStoreCore package (CZstd, Archives, MachO, Signing, Network, Storage).
+core-resolve:
+	swift package --package-path $(CORE) resolve
+# Runs the package test suites directly; faster than a full app test on CI.
+core-test:
+	swift test --package-path $(CORE)
 test: generate
 	xcodebuild test -project $(PROJECT).xcodeproj -scheme KagiStore -destination 'platform=iOS Simulator,name=iPhone 16' ARCHS=arm64
 ipa: generate
 	xcodebuild archive -project $(PROJECT).xcodeproj -scheme KagiStore -configuration Dev -archivePath $(ARCHIVE_PATH) CODE_SIGNING_ALLOWED=NO ARCHS=arm64
 	scripts/package-ipa.sh $(ARCHIVE_PATH) build/KagiStore-Dev.ipa
+clean:
+	rm -rf $(PROJECT).xcodeproj build
+	swift package --package-path $(CORE) clean

@@ -1,10 +1,54 @@
-strict: true
-only_rules:
-  - file_header
-  - force_unwrapping
-  - force_cast
-  - force_try
-  - implicitly_unwrapped_optional
+included:
+  - KagiStore
+  - KagiStoreCore/Sources
+  - KagiStoreWidgets
+  - KagiStoreShare
+
+excluded:
+  - KagiStoreCore/Sources/CZstd
+  - .build
+  - DerivedData
+
+# Every Swift file opens with the legal header before its imports; a rebrand rewrites
+# this single line together with the header itself, in one commit.
 file_header:
   required_string: "// Copyright (c) KagiStore. All rights reserved."
   forbidden_pattern: '^//\s*Created by\b'
+
+opt_in_rules:
+  - empty_count
+  - explicit_init
+  - fatal_error_message
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - sorted_imports
+  - unneeded_parentheses_in_closure_argument
+
+disabled_rules:
+  - trailing_whitespace
+
+line_length:
+  warning: 120
+  error: 150
+
+file_length:
+  warning: 450
+  error: 700
+
+type_body_length:
+  warning: 300
+  error: 450
+
+function_body_length:
+  warning: 50
+  error: 80
+
+identifier_name:
+  min_length:
+    warning: 2
+  excluded:
+    - id
+    - ok
+    - db
+    - to
