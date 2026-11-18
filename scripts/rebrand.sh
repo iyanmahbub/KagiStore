@@ -1,57 +1,120 @@
 #!/usr/bin/env bash
+# Zero-trace project rebrander.
+#
+#   make rebrand NAME=NewApp USER=newuser AUTHOR="New Author" \
+#                BUNDLE_PREFIX=com.newuser ICON=/path/to/icon.png
+#
+# Rewrites headers, Swift symbols and imports, bundle identifiers, URL schemes,
+# entitlements, OSLog subsystems, task identifiers, docs, and workflows; renames
+# every KagiStore* directory and file; swaps the master artwork and regenerates
+# the full icon set. The result carries no reference to the previous identity.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+NAME="${NAME:-}"
+USER="${USER:-}"
+AUTHOR="${AUTHOR:-}"
+BUNDLE_PREFIX="${BUNDLE_PREFIX:-}"
+ICON="${ICON:-}"
+
+usage() {
+  cat >&2 <<'USAGE'
+Usage: make rebrand NAME=NewApp USER=newuser AUTHOR="New Author" BUNDLE_PREFIX=com.newuser [ICON=/path/to/icon.png]
+
+  NAME           New project/app name (alphanumeric, leading letter). Renames KagiStore* dirs and symbols.
+  USER           GitHub username or org that will own the new repository.
+  AUTHOR         Copyright holder written into the file headers and LICENSE.
+  BUNDLE_PREFIX  New bundle identifier prefix, e.g. com.newuser.
+  ICON           Optional 1024x1024 PNG. Copied to docs/assets/{app-icon,repo-icon}.png.
+USAGE
+}
+
+if [[ -z "$NAME" || -z "$USER" || -z "$AUTHOR" || -z "$BUNDLE_PREFIX" ]]; then
+  usage
+  exit 2
+fi
+
+REPORT="$(mktemp)"
+trap 'rm -f "$REPORT"' EXIT
+
+python3 "$ROOT/scripts/rebrand.py" \
+  --root "$ROOT" \
+  --name "$NAME" \
+  --user "$USER" \
+  --author "$AUTHOR" \
+  --bundle-prefix "$BUNDLE_PREFIX" \
+  ${ICON:+--icon "$ICON"} \
+  --allow "scripts/rebrand.py,scripts/rebrand.sh,scripts/generate-icons.sh" \
+  --report "$REPORT"
+
+LOWER="$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')"
+
+# --- Brand configuration layer -------------------------------------------------
+# Version keys are project history, not identity: carry them across the rewrite.
 BRAND_FILE="$ROOT/config/Brand.xcconfig"
-
-if [[ ! -f "$BRAND_FILE" ]]; then
-  echo "Missing brand configuration: $BRAND_FILE" >&2
-  exit 1
+MARKETING_VERSION=""
+CURRENT_PROJECT_VERSION=""
+if [[ -f "$BRAND_FILE" ]]; then
+  MARKETING_VERSION="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*//p' "$BRAND_FILE" | head -n 1 || true)"
+  CURRENT_PROJECT_VERSION="$(sed -nE 's/^[[:space:]]*CURRENT_PROJECT_VERSION[[:space:]]*=[[:space:]]*//p' "$BRAND_FILE" | head -n 1 || true)"
 fi
+[[ -n "$MARKETING_VERSION" ]] || MARKETING_VERSION="1.0.0"
+[[ -n "$CURRENT_PROJECT_VERSION" ]] || CURRENT_PROJECT_VERSION="1"
 
-DISPLAY_NAME="$(sed -nE 's/^[[:space:]]*APP_DISPLAY_NAME[[:space:]]*=[[:space:]]*//p' "$BRAND_FILE" | head -n 1 | sed -E 's/[[:space:]]*\/\/.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^"(.*)"$/\1/')"
-if [[ -z "$DISPLAY_NAME" || "$DISPLAY_NAME" == *'$('* ]]; then
-  echo "APP_DISPLAY_NAME must resolve to a non-empty static value." >&2
-  exit 1
-fi
+cat > "$BRAND_FILE" <<EOF
+APP_DISPLAY_NAME = $NAME
+BASE_BUNDLE_ID = $BUNDLE_PREFIX.app
+URL_SCHEME = $LOWER
+MARKETING_VERSION = $MARKETING_VERSION
+CURRENT_PROJECT_VERSION = $CURRENT_PROJECT_VERSION
+EOF
 
-python3 - "$ROOT" "$DISPLAY_NAME" <<'PY'
+# --- Owner-facing credit surfaces ----------------------------------------------
+printf '* @%s\n' "$USER" > "$ROOT/.github/CODEOWNERS"
+
+SITE_CONFIG="$ROOT/docs/website/site-config.json"
+if [[ -f "$SITE_CONFIG" ]]; then
+  python3 - "$SITE_CONFIG" "$USER" "$NAME" <<'PY'
+import json, sys
 from pathlib import Path
-import re
-import sys
-
-root = Path(sys.argv[1])
-brand = sys.argv[2]
-header = f"// Copyright (c) {brand}. All rights reserved."
-
-for folder in ("KagiStore", "KagiStoreWidgets", "KagiStoreTests", "Packages"):
-    for path in (root / folder).rglob("*.swift"):
-        text = path.read_text(encoding="utf-8")
-        lines = text.splitlines()
-        first_content = 1 if path.name == "Package.swift" and lines and lines[0].startswith("// swift-tools-version:") else 0
-        header_index = next((i for i, line in enumerate(lines) if line.startswith("// Copyright (c) ") and line.endswith(". All rights reserved.")), None)
-        if header_index is None:
-            lines.insert(first_content, header)
-        else:
-            lines[header_index] = header
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-lint_path = root / ".swiftlint.yml"
-lint_text = lint_path.read_text(encoding="utf-8")
-lint_text, count = re.subn(r'(?m)^(\s*required_string:\s*)"// Copyright \(c\) .*?\. All rights reserved\."\s*$',
-                           lambda match: f'{match.group(1)}"{header}"', lint_text, count=1)
-if count != 1:
-    raise SystemExit("Could not locate the SwiftLint file_header required_string.")
-lint_path.write_text(lint_text, encoding="utf-8")
-
-readme_path = root / "README.md"
-readme = readme_path.read_text(encoding="utf-8")
-readme = re.sub(r'(?m)^(#\s+).+$', lambda _: f"# {brand}", readme, count=1)
-readme = re.sub(r'(?m)(<img\s+src="[^"]*favicon\.png"\s+alt=")[^"]*(")', lambda match: f"{match.group(1)}{brand}{match.group(2)}", readme)
-readme = re.sub(r'(?m)(<h1\s+align="center">)[^<]*(</h1>)', lambda match: f"{match.group(1)}{brand}{match.group(2)}", readme)
-readme = re.sub(r'(?m)^Copyright \(c\) .*?\. All rights reserved\.$', f"Copyright (c) {brand}. All rights reserved.", readme)
-readme_path.write_text(readme, encoding="utf-8")
+path, user, name = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+data = json.loads(path.read_text(encoding="utf-8"))
+data["repositoryURL"] = f"https://github.com/{user}/{name}"
+path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 PY
+fi
 
-bash "$ROOT/scripts/generate-icons.sh"
-echo "Rebranded Swift headers, lint policy, README, and icon artwork to $DISPLAY_NAME."
+# --- Legal notice ---------------------------------------------------------------
+# The GPL text itself is left verbatim; the project attribution is prepended once.
+YEAR="$(date -u +%Y)"
+if ! grep -qF "Copyright (C) $YEAR $AUTHOR" "$ROOT/LICENSE" 2>/dev/null; then
+  python3 - "$ROOT/LICENSE" "$YEAR" "$AUTHOR" "$NAME" <<'PY'
+import sys
+from pathlib import Path
+path, year, author, name = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+text = path.read_text(encoding="utf-8")
+banner = f"{name}\nCopyright (C) {year} {author}\n\nThis program is free software: you can redistribute it and/or modify it under\n"
+if banner not in text:
+    path.write_text(banner + text, encoding="utf-8")
+PY
+fi
+
+# --- Icon pipeline --------------------------------------------------------------
+if [[ -n "$ICON" ]]; then
+  bash "$ROOT/scripts/generate-icons.sh"
+else
+  bash "$ROOT/scripts/generate-icons.sh"
+fi
+
+cat > "$ROOT/.rebrand-report.json" <<EOF
+$(cat "$REPORT")
+EOF
+
+cat <<EOF
+Rebranded to $NAME for @$USER (bundle prefix $BUNDLE_PREFIX, scheme ${LOWER}://).
+  directories and files : $(find "$ROOT" -maxdepth 1 -name "${NAME}*" | wc -l | tr -d ' ') top-level entries renamed
+  contents rewritten    : $(python3 -c "import json,sys;print(json.load(open('$ROOT/.rebrand-report.json'))['filesRewritten'])")
+  icon master           : ${ICON:-unchanged (regenerated from docs/assets/app-icon.png)}
+Next: make generate && make lint
+EOF
