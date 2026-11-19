@@ -4,6 +4,11 @@ import Foundation
 
 /// Minimal certificate state shared between the app and its widgets.
 public struct CertificateHealthSummary: Codable, Equatable, Sendable {
+    /// App-group defaults key the app and widget extension agree on.
+    public static let storageKey = "certificate-health-summary-v1"
+    /// Widget kind reloaded whenever certificate health changes.
+    public static let widgetKind = "CertificateHealthWidget"
+
     public let certificateName: String
     public let expirationDate: Date?
     public let revocationStatus: RevocationStatus
