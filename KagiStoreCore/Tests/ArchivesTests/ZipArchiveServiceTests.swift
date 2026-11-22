@@ -1,0 +1,73 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import XCTest
+@testable import Archives
+
+final class ZipArchiveServiceTests: XCTestCase {
+    private func makeStagingDirectory() throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiArchive-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        return root
+    }
+
+    func testRoundTripPreservesFileContentsAndDirectories() throws {
+        let staged = try makeStagingDirectory()
+        let nested = staged.appendingPathComponent("Payload/Example.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data("manifest".utf8).write(to: staged.appendingPathComponent("Payload/Example.app/Info.plist"))
+        try Data([0xCF, 0xFA, 0xED, 0xFE]).write(to: nested.appendingPathComponent("Example"))
+
+        let archive = staged.appendingPathComponent("Example.ipa")
+        try ZipArchiveService.createArchive(from: staged, to: archive)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+
+        let entries = try ZipArchiveService.readEntries(from: Data(contentsOf: archive))
+        XCTAssertTrue(entries.contains { $0.path == "Payload/Example.app/Info.plist" })
+        XCTAssertTrue(entries.contains { $0.path == "Payload/Example.app/Example" })
+        XCTAssertTrue(entries.contains { $0.isDirectory && $0.path.hasPrefix("Payload/") })
+    }
+
+    func testExtractionRejectsTraversalEntries() throws {
+        let staged = try makeStagingDirectory()
+        try Data("escape".utf8).write(to: staged.appendingPathComponent("safe.txt"))
+        let archive = staged.appendingPathComponent("Safe.zip")
+        try ZipArchiveService.createArchive(from: staged, to: archive)
+
+        let destination = try makeStagingDirectory()
+        try ZipArchiveService.extractArchive(at: archive, to: destination)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.appendingPathComponent("safe.txt").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.deletingLastPathComponent().appendingPathComponent("escape").path))
+    }
+
+    func testSanitizeRelativePathRejectsAbsoluteAndParentTraversal() {
+        XCTAssertNil(ZipArchiveService.sanitizeRelativePath("/etc/passwd"))
+        XCTAssertNil(ZipArchiveService.sanitizeRelativePath("../../escape"))
+        XCTAssertNil(ZipArchiveService.sanitizeRelativePath("a/../../escape"))
+        XCTAssertEqual(ZipArchiveService.sanitizeRelativePath("Payload/App.app/Info.plist"), "Payload/App.app/Info.plist")
+        XCTAssertEqual(ZipArchiveService.sanitizeRelativePath("./Payload//App.app"), "Payload/App.app")
+    }
+
+    func testArchiveInspectorListsMembersWithoutExtracting() throws {
+        let staged = try makeStagingDirectory()
+        let app = staged.appendingPathComponent("Payload/Example.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        try Data("plist".utf8).write(to: app.appendingPathComponent("Info.plist"))
+
+        let archive = staged.appendingPathComponent("Example.ipa")
+        try ZipArchiveService.createArchive(from: staged, to: archive)
+
+        let names = try ArchiveInspector.entries(in: Data(contentsOf: archive))
+        XCTAssertTrue(names.contains("Payload/Example.app/Info.plist"))
+        XCTAssertTrue(names.contains { $0.hasSuffix("Example.app/") })
+    }
+
+    func testArchiveInspectorRejectsTruncatedData() {
+        XCTAssertThrowsError(try ArchiveInspector.entries(in: Data([0x50, 0x4b]))) { error in
+            XCTAssertEqual(error as? ArchiveInspector.InspectionError, .unsupportedArchive)
+        }
+    }
+}

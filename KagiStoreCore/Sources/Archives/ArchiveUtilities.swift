@@ -5,7 +5,8 @@ import OSLog
 
 /// Shared logging facilities for KagiStore modules.
 public enum KagiLogging {
-    public static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.kagistore.app", category: "KagiStore")
+    public static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.kagistore.app",
+                                      category: "KagiStore")
 }
 
 /// Shared property-list serialization utilities.
