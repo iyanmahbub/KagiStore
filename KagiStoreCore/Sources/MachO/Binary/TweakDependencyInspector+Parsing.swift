@@ -1,0 +1,185 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreDomain
+
+// MARK: - Mach-O Slice Parsing
+
+extension TweakDependencyInspector {
+    struct SliceSummary {
+        var architecture: String
+        var installName: String?
+        var linkedLibraries: [String]
+        var rpaths: [String]
+        var isEncrypted: Bool
+    }
+
+    static func sliceRanges(in data: Data) throws -> [Range<Int>] {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 28 else { return [] }
+        let magicBE = readUInt32BE(bytes, 0)
+        let magicLE = readUInt32LE(bytes, 0)
+
+        if magicBE == fatMagic || magicLE == fatCigam {
+            let bigEndian = (magicBE == fatMagic)
+            let archCount = Int(bigEndian ? readUInt32BE(bytes, 4) : readUInt32LE(bytes, 4))
+            guard archCount > 0, archCount <= 16, 8 + archCount * 20 <= bytes.count else {
+                throw KagiError.invalidInput("Malformed universal Mach-O header.")
+            }
+            var ranges: [Range<Int>] = []
+            for idx in 0..<archCount {
+                let entryOffset = 8 + idx * 20
+                let sliceOffset = Int(bigEndian ? readUInt32BE(bytes,
+                                                               entryOffset + 8) : readUInt32LE(bytes,
+                                                               entryOffset + 8))
+                let sliceSize = Int(bigEndian ? readUInt32BE(bytes,
+                                                             entryOffset + 12) : readUInt32LE(bytes,
+                                                             entryOffset + 12))
+                guard sliceOffset >= 0, sliceSize >= 28, sliceOffset + sliceSize <= bytes.count else {
+                    throw KagiError.invalidInput("Universal Mach-O slice exceeds file bounds.")
+                }
+                ranges.append(sliceOffset..<(sliceOffset + sliceSize))
+            }
+            return ranges
+        }
+
+        if magicLE == mhMagic64 || magicLE == mhMagic32 || magicLE == mhCigam64 || magicLE == mhCigam32 {
+            return [0..<bytes.count]
+        }
+
+        return []
+    }
+
+    static func parseSlice(in data: Data, range: Range<Int>) throws -> SliceSummary {
+        let lower = data.startIndex.advanced(by: range.lowerBound)
+        let upper = data.startIndex.advanced(by: range.upperBound)
+        let bytes = Array(data[lower..<upper])
+        let header = try MachOHeader(bytes: bytes)
+
+        let commands = try loadCommandSummary(
+            bytes: bytes,
+            header: header,
+            architecture: header.architectureName
+        )
+        return commands
+    }
+
+    /// Decoded 32/64-bit Mach-O header fields needed to walk the load commands.
+    struct MachOHeader {
+        let bytes: [UInt8]
+        let is64: Bool
+        let swap: Bool
+        let headerSize: Int
+        let cpuType: UInt32
+        let commandCount: Int
+        let commandBytes: Int
+
+        init(bytes: [UInt8]) throws {
+            guard bytes.count >= 28 else {
+                throw KagiError.invalidInput("Truncated Mach-O header.")
+            }
+            self.bytes = bytes
+            let magic = readUInt32LE(bytes, 0)
+            switch magic {
+            case mhMagic64: is64 = true; swap = false
+            case mhCigam64: is64 = true; swap = true
+            case mhMagic32: is64 = false; swap = false
+            case mhCigam32: is64 = false; swap = true
+            default:
+                throw KagiError.invalidInput("Unsupported Mach-O slice magic.")
+            }
+            headerSize = is64 ? 32 : 28
+            guard bytes.count >= headerSize else {
+                throw KagiError.invalidInput("Truncated Mach-O header.")
+            }
+            cpuType = swap ? readUInt32BE(bytes, 4) : readUInt32LE(bytes, 4)
+            commandCount = Int(swap ? readUInt32BE(bytes, 16) : readUInt32LE(bytes, 16))
+            commandBytes = Int(swap ? readUInt32BE(bytes, 20) : readUInt32LE(bytes, 20))
+            guard headerSize + commandBytes <= bytes.count else {
+                throw KagiError.invalidInput("Mach-O load commands exceed slice bounds.")
+            }
+        }
+
+        var architectureName: String {
+            describeArchitecture(cpuType: cpuType)
+        }
+
+        func read(_ offset: Int) -> UInt32 {
+            swap ? readUInt32BE(bytes, offset) : readUInt32LE(bytes, offset)
+        }
+    }
+
+    /// Walks every load command, collecting install name, dependencies, rpaths, and encryption.
+    static func loadCommandSummary(
+        bytes: [UInt8],
+        header: MachOHeader,
+        architecture: String
+    ) throws -> SliceSummary {
+        var installName: String?
+        var linked: [String] = []
+        var rpaths: [String] = []
+        var encrypted = false
+
+        var cursor = header.headerSize
+        let commandsEnd = header.headerSize + header.commandBytes
+        for _ in 0..<header.commandCount {
+            guard cursor + 8 <= commandsEnd else {
+                throw KagiError.invalidInput("Truncated Mach-O load command.")
+            }
+            let cmd = header.read(cursor)
+            let cmdsize = Int(header.read(cursor + 4))
+            guard cmdsize >= 8, cursor + cmdsize <= commandsEnd else {
+                throw KagiError.invalidInput("Invalid Mach-O load command size.")
+            }
+
+            switch cmd {
+            case lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib:
+                if cmdsize >= 24,
+                   let str = readCString(
+                       bytes,
+                       commandOffset: cursor,
+                       commandSize: cmdsize,
+                       stringOffset: Int(header.read(cursor + 8))
+                   ) {
+                    linked.append(str)
+                }
+            case lcIdDylib:
+                if cmdsize >= 24 {
+                    installName = readCString(
+                        bytes,
+                        commandOffset: cursor,
+                        commandSize: cmdsize,
+                        stringOffset: Int(header.read(cursor + 8))
+                    )
+                }
+            case lcRpath:
+                if cmdsize >= 12,
+                   let str = readCString(
+                       bytes,
+                       commandOffset: cursor,
+                       commandSize: cmdsize,
+                       stringOffset: Int(header.read(cursor + 8))
+                   ) {
+                    rpaths.append(str)
+                }
+            case lcEncryptionInfo, lcEncryptionInfo64:
+                if cmdsize >= 20, header.read(cursor + 16) != 0 {
+                    encrypted = true
+                }
+            default:
+                break
+            }
+
+            cursor += cmdsize
+        }
+
+        return SliceSummary(
+            architecture: architecture,
+            installName: installName,
+            linkedLibraries: linked,
+            rpaths: rpaths,
+            isEncrypted: encrypted
+        )
+    }
+
+}

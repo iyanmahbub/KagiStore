@@ -1,12 +1,12 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
-import CoreInfrastructure
 import Foundation
+import KagiStoreDomain
+import Storage
 import XCTest
-@testable import TweakEngine
+@testable import MachO
 
-final class TweakEngineTests: XCTestCase {
+final class MachOEngineTests: XCTestCase {
     func testMachOInspectionInjectionAndJailbreakPathRewriting() throws {
         let initialMachO = Self.makeMachODylibWithLoadCommand(
             installName: "/Library/MobileSubstrate/DynamicLibraries/DemoTweak.dylib",
