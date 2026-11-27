@@ -1,9 +1,9 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
-import CoreInfrastructure
 import Foundation
-import TweakEngine
+import KagiStoreDomain
+import MachO
+import Storage
 
 /// Pre-sign compatibility, FairPlay DRM, UDID inclusion, and certificate health validator.
 public struct PreSignValidator: Sendable {
@@ -22,6 +22,7 @@ public struct PreSignValidator: Sendable {
         certificateExpirationDate: Date? = nil,
         revocationStatus: RevocationStatus? = nil,
         customEntitlementsXML: String? = nil,
+        minimumOSVersionOverride: String? = nil,
         evaluationDate: Date = .now
     ) throws -> PreSignValidationReport {
         let infoURL = appBundleURL.appendingPathComponent("Info.plist")
@@ -37,12 +38,16 @@ public struct PreSignValidator: Sendable {
         let version = (info["CFBundleShortVersionString"] as? String)
             ?? (info["CFBundleVersion"] as? String)
             ?? "1.0"
-        let minimumOS = info["MinimumOSVersion"] as? String
+        // A deliberate downgrade replaces the bundle floor before compatibility is judged.
+        let overriddenMinimum = minimumOSVersionOverride?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmptyAndNumeric
+        let minimumOS = overriddenMinimum ?? (info["MinimumOSVersion"] as? String)
 
         var issues: [PreSignIssue] = []
 
         // 1. Minimum iOS compatibility check
-        if let minimumOS, !minimumOS.isEmpty,
+        if overriddenMinimum == nil, let minimumOS, !minimumOS.isEmpty,
            Self.compareVersions(hostOSVersion, isLessThan: minimumOS) {
             issues.append(PreSignIssue(
                 severity: .error,
@@ -213,5 +218,16 @@ public struct PreSignValidator: Sendable {
             return requestedGroups
         }
         return requestedGroups.filter { !allowed.contains($0) }
+    }
+}
+
+
+private extension String {
+    /// Returns a trimmed dotted-numeric version, or nil when the value is empty or malformed.
+    var nilIfEmptyAndNumeric: String? {
+        guard !isEmpty, split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else {
+            return nil
+        }
+        return self
     }
 }
