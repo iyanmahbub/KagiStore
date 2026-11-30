@@ -1,10 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreDomain
 import XCTest
-@testable import InstallerEngine
+@testable import Network
 
-final class InstallerEngineTests: XCTestCase {
+final class PairingAndInstallationTests: XCTestCase {
     func testManifestIncludesPackageAndMetadataAssets() throws {
         let metadata = LocalInstallManifestMetadata(
             bundleIdentifier: "example.application",
@@ -146,9 +147,9 @@ final class InstallerEngineTests: XCTestCase {
         XCTAssertNil(URLSchemeRouter.decodeBase64URL("Q!UJD", maximumSize: 3))
     }
 
-    func testBuildsLiveContainerHandoffURL() throws {
+    func testBuildsAppContainerHandoffURL() throws {
         let archiveURL = try XCTUnwrap(URL(string: "https://example.test/app.ipa"))
-        let handoff = try LiveContainerBridge.handoffURL(for: archiveURL, variant: .second)
+        let handoff = try AppContainerBridge.handoffURL(for: archiveURL, variant: .second)
         let components = try XCTUnwrap(URLComponents(url: handoff, resolvingAgainstBaseURL: false))
 
         XCTAssertEqual(components.scheme, "livecontainer2")

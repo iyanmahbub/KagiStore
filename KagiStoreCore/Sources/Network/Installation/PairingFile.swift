@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreInfrastructure
 import Foundation
+import Storage
 
 /// Pairing format detected in a trusted-device pairing export.
 public enum PairingFileFormat: String, Codable, Sendable {
@@ -83,7 +83,13 @@ public enum PairingFileValidator {
 
             let hasIdentity = ["PairingID", "HostID", "HostIdentifier", "DeviceID", "RemotePairingID"]
                 .contains { hasNonEmptyValue(for: $0, in: remotePairing) }
-            let hasKeyMaterial = ["HostPrivateKey", "HostCertificate", "DevicePrivateKey", "DeviceCertificate", "EscrowBag", "PairingData", "RemotePairingData"]
+            let hasKeyMaterial = ["HostPrivateKey",
+                "HostCertificate",
+                "DevicePrivateKey",
+                "DeviceCertificate",
+                "EscrowBag",
+                "PairingData",
+                "RemotePairingData"]
                 .contains { hasNonEmptyValue(for: $0, in: remotePairing) }
             guard hasIdentity, hasKeyMaterial else {
                 throw ValidationError.missingRequiredFields
@@ -203,8 +209,12 @@ public actor PairingFileStore {
     public func latestRecord() throws -> PairingFileRecord? {
         let fileURLs = try records()
         let latestURL = fileURLs.max { lhs, rhs in
-            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?
+                                                   ?
+                                                   .distantPast
+            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?
+                                                   ?
+                                                   .distantPast
             return lhsDate < rhsDate
         }
         guard let latestURL else { return nil }
