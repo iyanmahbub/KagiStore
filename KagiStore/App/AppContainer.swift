@@ -1,21 +1,20 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
-import CoreInfrastructure
 import Foundation
-import InstallerEngine
+import KagiStoreDomain
+import MachO
+import Network
 import Observation
-import SigningEngine
+import Signing
+import Storage
 import SwiftData
-import TweakEngine
-import TransferServer
 import UIKit
 import WidgetKit
 
 /// Owns application-scoped dependencies and coordinates automation entry points.
 @MainActor @Observable
 final class AppContainer {
-    static let certificateHealthStorageKey = "certificate-health-summary-v1"
+    static let certificateHealthStorageKey = CertificateHealthSummary.storageKey
     nonisolated static let maximumIncomingCredentialFileSize = Int64(URLSchemeRouter.maximumCertificateFileSize)
 
     let persistence: PersistenceController
@@ -37,6 +36,7 @@ final class AppContainer {
     let pairingFileStore: PairingFileStore
     let jitEnabler: JITEnablerService
     let urlSchemeRouter: URLSchemeRouter
+    let clipboardWatcher: ClipboardWatcher
     @ObservationIgnored private(set) lazy var autoRefreshScheduler: AutoRefreshScheduler = AutoRefreshScheduler(
         identifier: "\(configuration.bundleIdentifier).refresh",
         refreshOperation: { [weak self] in
@@ -85,8 +85,9 @@ final class AppContainer {
         try? fileManager.createDirectory(at: pairingDirectory, withIntermediateDirectories: true)
         self.transferHubServer = TransferHubServer(rootDirectory: importsDirectory)
         self.pairingFileStore = PairingFileStore(directory: pairingDirectory)
-        self.jitEnabler = JITEnablerService(transport: UnavailableJITCommandTransport())
+        self.jitEnabler = JITEnablerService(transport: LockdownJITTransport())
         self.urlSchemeRouter = URLSchemeRouter(applicationScheme: configuration.urlScheme)
+        self.clipboardWatcher = ClipboardWatcher()
         _ = self.autoRefreshScheduler
 
         Task { [weak self] in
@@ -109,10 +110,26 @@ final class AppContainer {
         return directory
     }
 
+    var virtualSandboxDirectory: URL {
+        let directory = documentsDirectory.appendingPathComponent(VirtualSandboxLoader.containerFolderName, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
     var importedArchivesDirectory: URL {
         let directory = documentsDirectory.appendingPathComponent("ImportedIPAs", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
+    }
+
+    /// Guests installed in the virtual sandbox, surfaced by the Library's container tab.
+    func virtualSandboxGuests() -> [VirtualSandboxLoader.GuestApp] {
+        makeSandboxLoader().guests()
+    }
+
+    /// Shared loader configuration so the UI and automation see the same index.
+    func makeSandboxLoader() -> VirtualSandboxLoader {
+        VirtualSandboxLoader(rootDirectory: virtualSandboxDirectory)
     }
 
     func clearAutomationMessage() {
@@ -170,26 +187,9 @@ final class AppContainer {
         let context = persistence.container.mainContext
         let certificates = try context.fetch(FetchDescriptor<StoredCertificate>())
         let now = Date()
-        let frequencyDays = max(1, UserDefaults.standard.integer(forKey: "ocspCheckFrequencyDays"))
-        let checkInterval = TimeInterval(frequencyDays) * 86_400
-        for certificate in certificates {
-            try Task.checkCancellation()
-            if let lastCheck = certificate.lastOCSPCheckAt,
-               now.timeIntervalSince(lastCheck) < checkInterval {
-                continue
-            }
-            guard let p12Data = try await vault.data(for: CertificateVaultKeys.p12(certificate.id)),
-                  let passwordData = try await vault.data(for: CertificateVaultKeys.password(certificate.id)) else {
-                continue
-            }
-            let password = String(data: passwordData, encoding: .utf8) ?? ""
-            let profile = try await vault.data(for: CertificateVaultKeys.provision(certificate.id))
-            let status = await ocspChecker.checkPKCS12(data: p12Data, password: password, mobileProvisionData: profile)
-            try Task.checkCancellation()
-            certificate.applyRevocationStatus(status)
-        }
 
-        try Task.checkCancellation()
+        try await refreshRevocationStatus(for: certificates, now: now)
+
         let apps = try context.fetch(FetchDescriptor<StoredLibraryApp>())
         let accounts = try context.fetch(FetchDescriptor<StoredAppleIDAccount>())
         let tweaks = try context.fetch(FetchDescriptor<StoredTweak>())
@@ -208,92 +208,15 @@ final class AppContainer {
         var refreshedCount = 0
         for app in apps where app.originKind == "signed" {
             try Task.checkCancellation()
-            let profileExpiresSoon = app.expirationDate.map { $0.timeIntervalSince(now) <= AutoRefreshScheduler.renewalWindow } ?? false
-            let appCertificateStatus = app.signedCertificateID.flatMap { id in
-                certificates.first(where: { $0.id == id })?.revocationStatus
-            }
-            let certificateRevoked: Bool
-            if case .some(.revoked) = appCertificateStatus {
-                certificateRevoked = true
-            } else {
-                certificateRevoked = false
-            }
-            guard profileExpiresSoon || certificateRevoked,
-                  let sourceArchive = app.originalArchiveURL ?? app.archiveURL,
-                  FileManager.default.fileExists(atPath: sourceArchive.path) else { continue }
-
-            let preservedTweaks = tweaks
-                .filter { app.injectedTweakNames.contains($0.name) || app.injectedTweakNames.contains($0.fileURL.lastPathComponent) }
-                .map { TweakItem(id: $0.id, name: $0.name, fileURL: $0.fileURL, isEnabled: true) }
-            let signingConfiguration = SigningConfiguration(
-                customBundleIdentifier: app.bundleIdentifier,
-                customDisplayName: app.name,
-                customVersion: app.version,
-                customEntitlementsXML: app.customEntitlementsXML,
-                slimmingOptions: IPASlimmingOptions(cloneSuffix: app.cloneSuffix),
-                tweaks: preservedTweaks
-            )
-
-            var generatedArchiveURL: URL?
-            do {
-                let artifact: SignedArchiveArtifact
-                var newCertificateID: UUID?
-                if certificateRevoked, let replacementCertificate = healthyCertificates.first(where: { $0.id != app.signedCertificateID }),
-                   let p12Data = try await vault.data(for: CertificateVaultKeys.p12(replacementCertificate.id)),
-                   let passwordData = try await vault.data(for: CertificateVaultKeys.password(replacementCertificate.id)),
-                   let profileData = try await vault.data(for: CertificateVaultKeys.provision(replacementCertificate.id)) {
-                    let password = String(data: passwordData, encoding: .utf8) ?? ""
-                    artifact = try await certificateSigner.signIPA(
-                        archiveURL: sourceArchive,
-                        p12Data: p12Data,
-                        p12Password: password,
-                        mobileProvisionData: profileData,
-                        configuration: signingConfiguration,
-                        hostOSVersion: UIDevice.current.systemVersion,
-                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
-                        revocationStatus: replacementCertificate.revocationStatus,
-                        outputDirectory: signedArchivesDirectory
-                    )
-                    newCertificateID = replacementCertificate.id
-                } else if let accountCredentials {
-                    artifact = try await appleIDSigner.signIPAWithAppleID(
-                        archiveURL: sourceArchive,
-                        credentials: accountCredentials,
-                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID") ?? "",
-                        deviceName: UIDevice.current.name,
-                        configuration: signingConfiguration,
-                        hostOSVersion: UIDevice.current.systemVersion,
-                        outputDirectory: signedArchivesDirectory
-                    )
-                } else {
-                    continue
-                }
-                generatedArchiveURL = artifact.signedIPAURL
-                try Task.checkCancellation()
-                let previousArchiveURL = app.archiveURL
-                app.archiveURL = artifact.signedIPAURL
-                generatedArchiveURL = nil
-                if let previousArchiveURL,
-                   previousArchiveURL != sourceArchive,
-                   previousArchiveURL != artifact.signedIPAURL {
-                    try? FileManager.default.removeItem(at: previousArchiveURL)
-                }
-                app.signedCertificateID = newCertificateID
-                app.signingIdentityName = artifact.signingIdentityName
-                app.signedViaAppleID = artifact.signedViaAppleID
-                app.signedAt = now
-                app.expirationDate = artifact.expirationDate
+            if try await renewIfNeeded(
+                app: app,
+                certificates: certificates,
+                healthyCertificates: healthyCertificates,
+                accountCredentials: accountCredentials,
+                tweaks: tweaks,
+                now: now
+            ) {
                 refreshedCount += 1
-            } catch is CancellationError {
-                if let generatedArchiveURL {
-                    try? FileManager.default.removeItem(at: generatedArchiveURL)
-                }
-                throw CancellationError()
-            } catch {
-                if let generatedArchiveURL {
-                    try? FileManager.default.removeItem(at: generatedArchiveURL)
-                }
-                await logger.record(.signingFailed)
             }
         }
         try Task.checkCancellation()
@@ -302,176 +225,158 @@ final class AppContainer {
         await logger.record(refreshedCount > 0 ? .signingCompleted : .sourceRefreshCompleted)
     }
 
-    private func performAutomation(_ action: KagiAppIntentAction) async throws -> String {
-        switch action {
-        case .refreshAllApps:
-            try await autoRefreshScheduler.refreshNow()
-            return "Automatic refresh finished."
-        case .installIPA(let url):
-            guard url.scheme?.lowercased() == "https" else {
-                throw KagiError.invalidInput("IPA downloads must use HTTPS.")
-            }
-            let name = url.deletingPathExtension().lastPathComponent
-            _ = downloads.enqueue(name: name, from: url, fileName: url.lastPathComponent)
-            return "The IPA download was added to the import queue."
-        case .enableJIT(let bundleIdentifier):
-            guard let pairing = try await pairingFileStore.latestRecord() else {
-                throw KagiError.unavailable("Import a pairing file before requesting JIT.")
-            }
-            try await jitEnabler.enableJIT(bundleIdentifier: bundleIdentifier, pairingData: pairing.data)
-            return "JIT was enabled for the selected app."
-        case .checkCertificateHealth:
-            let checked = try await checkCertificateHealth()
-            return "Checked \(checked) certificate(s)."
-        case .importPairingFile(let fileURL):
-            let data = try await readIncomingData(
-                from: fileURL,
-                maximumSize: Int64(PairingFileValidator.maximumFileSize)
-            )
-            _ = try await pairingFileStore.importFile(data, suggestedName: fileURL.deletingPathExtension().lastPathComponent)
-            return "Pairing file imported."
-        }
-    }
-
-    private func perform(_ route: StoreURLRoute) async throws -> String {
-        switch route {
-        case .installIPA(let url):
-            guard url.scheme?.lowercased() == "https" else {
-                throw KagiError.invalidInput("IPA downloads must use HTTPS.")
-            }
-            _ = downloads.enqueue(name: url.deletingPathExtension().lastPathComponent, from: url, fileName: url.lastPathComponent)
-            return "The IPA download was added to the import queue."
-        case .addSource(let url):
-            guard url.scheme?.lowercased() == "https" else {
-                throw KagiError.invalidInput("Repository URLs must use HTTPS.")
-            }
-            let source = StoredRepoSource(name: url.host ?? url.lastPathComponent, url: url)
-            persistence.container.mainContext.insert(source)
-            try persistence.container.mainContext.save()
-            return "Repository added."
-        case .importPairingFile(let data):
-            _ = try await pairingFileStore.importFile(data)
-            return "Pairing file imported."
-        case .importPairingFileFromURL(let url):
-            let data = try await readIncomingData(
-                from: url,
-                maximumSize: Int64(PairingFileValidator.maximumFileSize)
-            )
-            _ = try await pairingFileStore.importFile(data)
-            return "Pairing file imported."
-        case .importCertificate(let data):
-            return try await saveIncomingCertificate(data)
-        case .importCertificateFromURL(let url):
-            let data = try await readIncomingData(from: url, maximumSize: Self.maximumIncomingCredentialFileSize)
-            return try await saveIncomingCertificate(data)
-        case .enableJIT(let bundleIdentifier):
-            return try await performAutomation(.enableJIT(bundleIdentifier))
-        }
-    }
-
-    private nonisolated func readIncomingData(from url: URL, maximumSize: Int64) async throws -> Data {
-        guard maximumSize > 0 else { throw KagiError.invalidInput("The file size limit is invalid.") }
-        if url.isFileURL {
-            let didStartAccess = url.startAccessingSecurityScopedResource()
-            defer {
-                if didStartAccess { url.stopAccessingSecurityScopedResource() }
-            }
-            do {
-                return try BoundedFileReader.read(from: url, maximumSize: maximumSize)
-            } catch BoundedFileReader.ReadError.emptyFile {
-                throw KagiError.invalidInput("The selected credential file is empty.")
-            } catch BoundedFileReader.ReadError.exceedsMaximumSize {
-                throw KagiError.invalidInput("The selected credential file exceeds the allowed size limit.")
-            }
-        }
-        guard url.scheme?.lowercased() == "https", url.host != nil else {
-            throw KagiError.invalidInput("Credential downloads must use HTTPS.")
-        }
-
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
-        request.httpMethod = "GET"
-        request.httpShouldHandleCookies = false
-        let redirectDelegate = HTTPSOnlyRedirectDelegate()
-        let sessionConfiguration = URLSessionConfiguration.ephemeral
-        sessionConfiguration.httpCookieStorage = nil
-        sessionConfiguration.urlCache = nil
-        let session = URLSession(
-            configuration: sessionConfiguration,
-            delegate: redirectDelegate,
-            delegateQueue: nil
-        )
-        defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200..<300).contains(httpResponse.statusCode),
-              httpResponse.url?.scheme?.lowercased() == "https",
-              httpResponse.url?.host != nil else {
-            throw KagiError.unavailable("The remote file could not be downloaded over HTTPS.")
-        }
-        let expectedContentLength = httpResponse.expectedContentLength
-        guard expectedContentLength <= maximumSize || expectedContentLength < 0 else {
-            throw KagiError.invalidInput("The remote credential file exceeds the allowed size limit.")
-        }
-
-        var data = Data()
-        if expectedContentLength > 0, let expectedCapacity = Int(exactly: expectedContentLength) {
-            data.reserveCapacity(expectedCapacity)
-        }
-        for try await byte in bytes {
+    /// Re-checks OCSP for every certificate whose cached status is older than the user's
+    /// configured interval. Certificates without stored key material are skipped silently.
+    private func refreshRevocationStatus(for certificates: [StoredCertificate], now: Date) async throws {
+        let frequencyDays = max(1, UserDefaults.standard.integer(forKey: "ocspCheckFrequencyDays"))
+        let checkInterval = TimeInterval(frequencyDays) * 86_400
+        for certificate in certificates {
             try Task.checkCancellation()
-            guard Int64(data.count) < maximumSize else {
-                throw KagiError.invalidInput("The remote credential file exceeds the allowed size limit.")
+            if let lastCheck = certificate.lastOCSPCheckAt,
+               now.timeIntervalSince(lastCheck) < checkInterval {
+                continue
             }
-            data.append(byte)
+            guard let p12Data = try await vault.data(for: CertificateVaultKeys.p12(certificate.id)),
+                  let passwordData = try await vault.data(for: CertificateVaultKeys.password(certificate.id)) else {
+                continue
+            }
+            let password = String(data: passwordData, encoding: .utf8) ?? ""
+            let profile = try await vault.data(for: CertificateVaultKeys.provision(certificate.id))
+            let status = await ocspChecker.checkPKCS12(
+                data: p12Data,
+                password: password,
+                mobileProvisionData: profile
+            )
+            try Task.checkCancellation()
+            certificate.applyRevocationStatus(status)
         }
-        guard !data.isEmpty else { throw KagiError.invalidInput("The remote credential file is empty.") }
-        return data
     }
 
-    private func saveIncomingCertificate(_ data: Data) async throws -> String {
-        guard !data.isEmpty else { throw KagiError.invalidInput("The certificate file is empty.") }
-        guard Int64(data.count) <= Self.maximumIncomingCredentialFileSize else {
-            throw KagiError.invalidInput("The certificate file exceeds the 32 MiB limit.")
+    /// Re-signs one library app when its profile is inside the renewal window or its signing
+    /// certificate was revoked. Returns `true` when a new archive replaced the old one.
+    private func renewIfNeeded(
+        app: StoredLibraryApp,
+        certificates: [StoredCertificate],
+        healthyCertificates: [StoredCertificate],
+        accountCredentials: AppleIDDeveloperCredentials?,
+        tweaks: [StoredTweak],
+        now: Date
+    ) async throws -> Bool {
+        let profileExpiresSoon = app.expirationDate
+            .map { $0.timeIntervalSince(now) <= AutoRefreshScheduler.renewalWindow } ?? false
+        let appCertificateStatus = app.signedCertificateID.flatMap { id in
+            certificates.first { $0.id == id }?.revocationStatus
         }
-        let directory = documentsDirectory.appendingPathComponent("IncomingCertificates", isDirectory: true)
-        let destination = directory.appendingPathComponent("Certificate-\(UUID().uuidString).p12")
-        try await Task.detached(priority: .utility) {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: destination, options: [.atomic, .completeFileProtection])
-        }.value
-        return "Certificate file saved for review in \(destination.lastPathComponent). Add a matching profile in Certificates."
-    }
+        let certificateRevoked: Bool
+        if case .some(.revoked) = appCertificateStatus {
+            certificateRevoked = true
+        } else {
+            certificateRevoked = false
+        }
+        guard profileExpiresSoon || certificateRevoked,
+              let sourceArchive = app.originalArchiveURL ?? app.archiveURL,
+              FileManager.default.fileExists(atPath: sourceArchive.path) else { return false }
 
-    private func publishCertificateHealth(from certificates: [StoredCertificate]) {
-        let now = Date()
-        let activeCertificate = certificates
-            .filter { $0.revocationStatus.isUsableForSigning && ($0.expirationDate ?? .distantPast) > now }
-            .sorted { ($0.expirationDate ?? .distantPast) > ($1.expirationDate ?? .distantPast) }
-            .first
-        let revokedCertificate = certificates.first { certificate in
-            if case .revoked = certificate.revocationStatus { return true }
+        let preservedTweaks = tweaks
+            .filter {
+                app.injectedTweakNames.contains($0.name)
+                    || app.injectedTweakNames.contains($0.fileURL.lastPathComponent)
+            }
+            .map { TweakItem(id: $0.id, name: $0.name, fileURL: $0.fileURL, isEnabled: true) }
+        let signingConfiguration = SigningConfiguration(
+            customBundleIdentifier: app.bundleIdentifier,
+            customDisplayName: app.name,
+            customVersion: app.version,
+            customEntitlementsXML: app.customEntitlementsXML,
+            slimmingOptions: IPASlimmingOptions(cloneSuffix: app.cloneSuffix),
+            tweaks: preservedTweaks
+        )
+
+        var generatedArchiveURL: URL?
+        do {
+            let outcome = try await signReplacement(
+                for: app,
+                sourceArchive: sourceArchive,
+                certificateRevoked: certificateRevoked,
+                healthyCertificates: healthyCertificates,
+                accountCredentials: accountCredentials,
+                configuration: signingConfiguration
+            )
+            guard let outcome else { return false }
+            generatedArchiveURL = outcome.artifact.signedIPAURL
+
+            try Task.checkCancellation()
+            let previousArchiveURL = app.archiveURL
+            app.archiveURL = outcome.artifact.signedIPAURL
+            generatedArchiveURL = nil
+            if let previousArchiveURL,
+               previousArchiveURL != sourceArchive,
+               previousArchiveURL != outcome.artifact.signedIPAURL {
+                try? FileManager.default.removeItem(at: previousArchiveURL)
+            }
+            app.signedCertificateID = outcome.certificateID
+            app.signingIdentityName = outcome.artifact.signingIdentityName
+            app.signedViaAppleID = outcome.artifact.signedViaAppleID
+            app.signedAt = now
+            app.expirationDate = outcome.artifact.expirationDate
+            return true
+        } catch is CancellationError {
+            if let generatedArchiveURL {
+                try? FileManager.default.removeItem(at: generatedArchiveURL)
+            }
+            throw CancellationError()
+        } catch {
+            if let generatedArchiveURL {
+                try? FileManager.default.removeItem(at: generatedArchiveURL)
+            }
+            await logger.record(.signingFailed)
             return false
         }
-        let recentlyCheckedCertificate = certificates.max {
-            ($0.lastOCSPCheckAt ?? $0.importedAt) < ($1.lastOCSPCheckAt ?? $1.importedAt)
-        }
-        let selected = activeCertificate ?? revokedCertificate ?? recentlyCheckedCertificate
-        let summary = CertificateHealthSummary(
-            certificateName: selected?.name ?? "No active certificate",
-            expirationDate: selected?.expirationDate,
-            revocationStatus: selected?.revocationStatus ?? .unknown,
-            updatedAt: now
-        )
-        guard let defaults = configuration.appGroupIdentifier.flatMap({ UserDefaults(suiteName: $0) }),
-              let data = try? JSONEncoder().encode(summary) else { return }
-        defaults.set(data, forKey: Self.certificateHealthStorageKey)
-        WidgetCenter.shared.reloadTimelines(ofKind: "CertificateHealthWidget")
     }
 
-    private var documentsDirectory: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
+    /// Picks the replacement signing identity: a healthy certificate first, then a Free Apple ID.
+    private func signReplacement(
+        for app: StoredLibraryApp,
+        sourceArchive: URL,
+        certificateRevoked: Bool,
+        healthyCertificates: [StoredCertificate],
+        accountCredentials: AppleIDDeveloperCredentials?,
+        configuration: SigningConfiguration
+    ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?)? {
+        if certificateRevoked,
+           let replacement = healthyCertificates.first(where: { $0.id != app.signedCertificateID }),
+           let p12Data = try await vault.data(for: CertificateVaultKeys.p12(replacement.id)),
+           let passwordData = try await vault.data(for: CertificateVaultKeys.password(replacement.id)),
+           let profileData = try await vault.data(for: CertificateVaultKeys.provision(replacement.id)) {
+            let password = String(data: passwordData, encoding: .utf8) ?? ""
+            let artifact = try await certificateSigner.signIPA(
+                archiveURL: sourceArchive,
+                p12Data: p12Data,
+                p12Password: password,
+                mobileProvisionData: profileData,
+                configuration: configuration,
+                hostOSVersion: UIDevice.current.systemVersion,
+                deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+                revocationStatus: replacement.revocationStatus,
+                outputDirectory: signedArchivesDirectory
+            )
+            return (artifact, replacement.id)
+        }
+        if let accountCredentials {
+            let artifact = try await appleIDSigner.signIPAWithAppleID(
+                archiveURL: sourceArchive,
+                credentials: accountCredentials,
+                deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID") ?? "",
+                deviceName: UIDevice.current.name,
+                configuration: configuration,
+                hostOSVersion: UIDevice.current.systemVersion,
+                outputDirectory: signedArchivesDirectory
+            )
+            return (artifact, nil)
+        }
+        return nil
     }
+
 }
 
 private final class HTTPSOnlyRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {

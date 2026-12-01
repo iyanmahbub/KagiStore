@@ -1,0 +1,36 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreDomain
+import Network
+
+/// Sequences debugserver startup and process-control entitlement over an authorized pairing tunnel.
+struct JITEnablerService: Sendable {
+    private let client: JITDebuggerClient
+
+    init(client: JITDebuggerClient) {
+        self.client = client
+    }
+
+    init(transport: any JITCommandTransport, host: String = AFCTunnelInstaller.defaultHost) {
+        self.client = JITDebuggerClient(transport: transport, host: host)
+    }
+
+    /// Requests JIT for one bundle identifier using a validated pairing record.
+    func enableJIT(bundleIdentifier: String, pairingData: Data) async throws {
+        guard JITDebuggerClient.isValidBundleIdentifier(bundleIdentifier) else {
+            throw KagiError.invalidInput("Enter a valid app bundle identifier before enabling JIT.")
+        }
+        // Validating here keeps the user-facing error specific to the pairing file.
+        _ = try PairingFileValidator.validate(pairingData)
+        _ = try await client.enableJIT(
+            for: JITDebuggerClient.LaunchRequest(bundleIdentifier: bundleIdentifier),
+            pairingData: pairingData
+        )
+    }
+
+    /// Builds the app-container launch URL that carries the `jit` flag once a session exists.
+    func launchURL(bundleIdentifier: String, variant: AppContainerHost = .primary) throws -> URL {
+        try AppContainerBridge.jitLaunchURL(bundleIdentifier: bundleIdentifier, variant: variant)
+    }
+}

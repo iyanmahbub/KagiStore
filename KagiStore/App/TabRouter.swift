@@ -3,27 +3,38 @@
 import Foundation
 import Observation
 
-/// Available sections of the application shell.
+/// Available sections of the application shell, one per feature domain.
 enum AppTab: String, CaseIterable, Identifiable {
-    case discover, library, tweaks, certificates, toolbox, settings
+    case home, discover, search, library, games, studio, certificates, files, downloads, updates, sources, settings
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var symbol: String {
         switch self {
+        case .home: "house"
         case .discover: "safari"
+        case .search: "magnifyingglass"
         case .library: "square.stack"
-        case .tweaks: "slider.horizontal.3"
+        case .games: "gamecontroller"
+        case .studio: "slider.horizontal.3"
         case .certificates: "checkmark.seal"
-        case .toolbox: "wrench.and.screwdriver"
+        case .files: "folder"
+        case .downloads: "arrow.down.circle"
+        case .updates: "arrow.triangle.2.circlepath"
+        case .sources: "antenna.radiowaves.left.and.right"
         case .settings: "gearshape"
         }
     }
+
+    /// Tabs shown on first launch; everything else stays opt-in via Settings.
+    static let defaultVisible: [AppTab] = [
+        .home, .discover, .library, .games, .studio, .certificates, .files, .settings
+    ]
 }
 
 /// Persists the visible tabs while keeping Settings reachable.
 @MainActor @Observable
 final class TabRouter {
-    var selection: AppTab = .discover
+    var selection: AppTab = .home
     var visibleTabs: [AppTab] {
         didSet {
             defaults.set(visibleTabs.map(\.rawValue), forKey: storageKey)
@@ -37,17 +48,20 @@ final class TabRouter {
         self.defaults = defaults
         if let values = defaults.stringArray(forKey: storageKey) {
             let chosen = Set(values.compactMap(AppTab.init(rawValue:)))
-            visibleTabs = AppTab.allCases.filter { chosen.contains($0) || $0 == .settings }
+            let ordered = AppTab.allCases.filter { chosen.contains($0) }
+            visibleTabs = ordered.contains(.settings) ? ordered : ordered + [.settings]
         } else {
-            visibleTabs = AppTab.allCases
+            visibleTabs = AppTab.defaultVisible
         }
         selection = visibleTabs.first ?? .settings
     }
 
     func setVisible(_ tab: AppTab, _ visible: Bool) {
         guard tab != .settings else { return }
-        let selected = Set(visibleTabs)
-        visibleTabs = AppTab.allCases.filter { $0 == .settings || ($0 == tab ? visible : selected.contains($0)) }
+        var selected = Set(visibleTabs)
+        if visible { selected.insert(tab) } else { selected.remove(tab) }
+        selected.insert(.settings)
+        visibleTabs = AppTab.allCases.filter { selected.contains($0) }
     }
 
     func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
