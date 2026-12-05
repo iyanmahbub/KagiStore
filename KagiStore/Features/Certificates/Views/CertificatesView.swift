@@ -1,0 +1,200 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreDomain
+import LocalAuthentication
+import Network
+import Signing
+import Storage
+import SwiftData
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Entry namespace for the Certificates domain (accounts, health, connectivity).
+public enum CertificatesFeature {}
+/// Primary Certificates dashboard showing imported `.p12` + `.mobileprovision` identities, Free Apple ID accounts, and live OCSP health.
+struct CertificatesView: View {
+    let container: AppContainer
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \StoredCertificate.importedAt, order: .reverse) private var certificates: [StoredCertificate]
+    @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) private var appleIDAccounts: [StoredAppleIDAccount]
+    @AppStorage("deviceUDID") private var deviceUDID = ""
+    @State private var showingImportSheet = false
+    @State private var showingAppleIDSheet = false
+    @State private var isCheckingAll = false
+    @State private var alertMessage: String?
+
+    var body: some View {
+        List {
+            deviceUDIDSection
+
+            if !appleIDAccounts.isEmpty {
+                Section("Free Apple ID Accounts") {
+                    ForEach(appleIDAccounts) { account in
+                        AppleIDAccountRow(account: account)
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    deleteAppleIDAccount(account)
+                                } label: {
+                                    Label("Remove", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+            }
+
+            Section {
+                if certificates.isEmpty {
+                    StatusCardView(
+                        title: "No signing certificates",
+                        detail: "Import a .p12 certificate and .mobileprovision profile or sign in with a Free Apple ID."
+                    )
+                } else {
+                    ForEach(certificates) { cert in
+                        NavigationLink {
+                            CertificateDetailView(certificate: cert, container: container)
+                        } label: {
+                            CertificateRowView(certificate: cert, deviceUDID: deviceUDID)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                deleteCertificate(cert)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Developer & Enterprise Certificates")
+                    Spacer()
+                    if !certificates.isEmpty {
+                        Button {
+                            Task { await checkAllCertificates() }
+                        } label: {
+                            if isCheckingAll {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("Check All OCSP").font(.caption.weight(.semibold))
+                            }
+                        }
+                        .disabled(isCheckingAll)
+                    }
+                }
+            }
+            Section("Sharing") {
+                NavigationLink {
+                    CertificateHandoffView(container: container)
+                } label: {
+                    Label("Certificate Handoff", systemImage: "square.and.arrow.up")
+                }
+                LabeledContent("Pinned hosts", value: "\(DNSConfigManager().state().pinnedHostCount)")
+            }
+        }
+        .navigationTitle("Certificates")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        showingImportSheet = true
+                    } label: {
+                        Label("Import .p12 + Profile", systemImage: "signature")
+                    }
+                    Button {
+                        showingAppleIDSheet = true
+                    } label: {
+                        Label("Sign in with Free Apple ID", systemImage: "person.badge.key.fill")
+                    }
+                    NavigationLink {
+                        CertificateHandoffView(container: container)
+                    } label: {
+                        Label("Share Certificate", systemImage: "square.and.arrow.up")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Add signing identity")
+            }
+        }
+        .sheet(isPresented: $showingImportSheet) {
+            ImportCertificateSheet(container: container)
+        }
+        .sheet(isPresented: $showingAppleIDSheet) {
+            AppleIDSignInSheet(container: container)
+        }
+        .alert("Certificate Check", isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { alertMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { alertMessage = nil }
+        } message: {
+            Text(alertMessage ?? "")
+        }
+    }
+
+    private var deviceUDIDSection: some View {
+        Section {
+            HStack {
+                Image(systemName: "iphone.gen3")
+                    .foregroundStyle(.tint)
+                TextField("Current Device UDID (for provisioning match)", text: $deviceUDID)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .font(.subheadline.monospaced())
+            }
+        } header: {
+            Text("Device Provisioning")
+        } footer: {
+            Text("Used to verify ProvisionedDevices inclusion before signing and register devices with Free Apple IDs.")
+        }
+    }
+
+    @MainActor
+    private func checkAllCertificates() async {
+        guard !isCheckingAll else { return }
+        isCheckingAll = true
+        defer { isCheckingAll = false }
+
+        for cert in certificates {
+            let certID = cert.id
+            guard let p12Data = try? await container.vault.data(for: CertificateVaultKeys.p12(certID)),
+                  let passData = try? await container.vault.data(for: CertificateVaultKeys.password(certID)) else {
+                continue
+            }
+            let password = String(data: passData, encoding: .utf8) ?? ""
+            let provData = try? await container.vault.data(for: CertificateVaultKeys.provision(certID))
+            let status = await container.ocspChecker.checkPKCS12(
+                data: p12Data,
+                password: password,
+                mobileProvisionData: provData
+            )
+            cert.applyRevocationStatus(status)
+        }
+        try? modelContext.save()
+        container.refreshCertificateHealthWidget()
+    }
+
+    @MainActor
+    private func deleteCertificate(_ cert: StoredCertificate) {
+        let certID = cert.id
+        modelContext.delete(cert)
+        try? modelContext.save()
+        container.refreshCertificateHealthWidget()
+        Task {
+            try? await container.vault.delete(CertificateVaultKeys.p12(certID))
+            try? await container.vault.delete(CertificateVaultKeys.password(certID))
+            try? await container.vault.delete(CertificateVaultKeys.provision(certID))
+        }
+    }
+
+    @MainActor
+    private func deleteAppleIDAccount(_ account: StoredAppleIDAccount) {
+        let accountID = account.id
+        modelContext.delete(account)
+        try? modelContext.save()
+        Task {
+            try? await container.vault.delete(CertificateVaultKeys.appleIDCredentials(accountID))
+        }
+    }
+}
