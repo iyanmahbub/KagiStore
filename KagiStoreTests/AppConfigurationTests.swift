@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Storage
 import XCTest
 @testable import KagiStore
 
