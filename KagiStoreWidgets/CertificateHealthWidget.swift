@@ -1,11 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
+import KagiStoreDomain
 import SwiftUI
 import WidgetKit
 
 struct CertificateHealthWidget: Widget {
-    let kind = "CertificateHealthWidget"
+    let kind = CertificateHealthSummary.widgetKind
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: CertificateHealthProvider()) { entry in
@@ -36,7 +36,7 @@ private struct CertificateHealthProvider: TimelineProvider {
     private func loadSummary() -> CertificateHealthSummary? {
         let groupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
         guard let defaults = groupIdentifier.flatMap({ UserDefaults(suiteName: $0) }),
-              let data = defaults.data(forKey: "certificate-health-summary-v1") else { return nil }
+              let data = defaults.data(forKey: CertificateHealthSummary.storageKey) else { return nil }
         return try? JSONDecoder().decode(CertificateHealthSummary.self, from: data)
     }
 }
