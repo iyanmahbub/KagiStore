@@ -1,0 +1,10 @@
+*.xcodeproj
+*.xcworkspace
+*.p12
+.build/
+DerivedData/
+.build/
+*.xcarchive
+*.ipa
+build/
+RELEASE_NOTES.md
