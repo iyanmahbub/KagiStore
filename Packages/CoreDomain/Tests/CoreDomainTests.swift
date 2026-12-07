@@ -16,4 +16,19 @@ final class CoreDomainTests: XCTestCase {
         let data = try JSONEncoder().encode(app)
         XCTAssertEqual(try JSONDecoder().decode(AppPackage.self, from: data), app)
     }
+
+    func testCertificateHealthSummaryReportsRemainingValidity() throws {
+        let reference = Date(timeIntervalSince1970: 1_800_000_000)
+        let summary = CertificateHealthSummary(
+            certificateName: "Developer",
+            expirationDate: reference.addingTimeInterval(2.5 * 86_400),
+            revocationStatus: .valid,
+            updatedAt: reference
+        )
+
+        XCTAssertEqual(summary.daysRemaining(referenceDate: reference), 3)
+        XCTAssertEqual(summary.daysRemaining(referenceDate: reference.addingTimeInterval(3 * 86_400)), 0)
+        let data = try JSONEncoder().encode(summary)
+        XCTAssertEqual(try JSONDecoder().decode(CertificateHealthSummary.self, from: data), summary)
+    }
 }

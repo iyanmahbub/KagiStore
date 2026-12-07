@@ -37,6 +37,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
     dependencies:
       - package: CoreDomain
       - package: CoreInfrastructure
@@ -59,7 +60,10 @@ targets:
         INFOPLIST_FILE: KagiStoreWidgets/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: KagiStoreWidgets/KagiStoreWidgets.entitlements
+        INFOPLIST_KEY_AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
         SWIFT_VERSION: "6.0"
+    dependencies:
+      - package: CoreDomain
   KagiStoreUnitTests:
     type: bundle.unit-test
     platform: iOS

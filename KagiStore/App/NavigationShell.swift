@@ -6,6 +6,8 @@ import SwiftUI
 struct NavigationShell: View {
     let container: AppContainer
     @AppStorage("accentColor") private var accent = "blue"
+    @AppStorage("appearanceStyle") private var appearance = "system"
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingDebug = false
 
     private var accentColor: Color {
@@ -13,7 +15,16 @@ struct NavigationShell: View {
         case "purple": .purple
         case "green": .green
         case "orange": .orange
+        case "red": .red
         default: .blue
+        }
+    }
+
+    private var preferredColorScheme: ColorScheme? {
+        switch appearance {
+        case "light": .light
+        case "dark": .dark
+        default: nil
         }
     }
 
@@ -32,9 +43,9 @@ struct NavigationShell: View {
                     case .certificates:
                         CertificatesView(container: container)
                     case .toolbox:
-                        ShellToolboxPlaceholderView()
+                        ToolboxFeatureView(container: container)
                     case .settings:
-                        ShellSettingsView(router: router)
+                        SettingsFeatureView(container: container)
                     }
                 }
                 .tabItem { Label(tab.title, systemImage: tab.symbol) }
@@ -42,45 +53,27 @@ struct NavigationShell: View {
             }
         }
         .tint(accentColor)
+        .preferredColorScheme(preferredColorScheme)
+        .task {
+            container.refreshCertificateHealthWidget()
+            container.autoRefreshScheduler.checkForegroundSchedule()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                container.autoRefreshScheduler.checkForegroundSchedule()
+            }
+        }
+        .alert("Automation", isPresented: Binding(
+            get: { container.automationMessage != nil },
+            set: { if !$0 { container.clearAutomationMessage() } }
+        )) {
+            Button("OK", role: .cancel) { container.clearAutomationMessage() }
+        } message: {
+            Text(container.automationMessage ?? "")
+        }
         #if DEBUG || STAGING
         .background(ShakeDetector { showingDebug = true })
-        .sheet(isPresented: $showingDebug) { DebugMenuView() }
+        .sheet(isPresented: $showingDebug) { DebugMenuView(logger: container.logger) }
         #endif
-    }
-}
-
-private struct ShellToolboxPlaceholderView: View {
-    var body: some View {
-        List {
-            StatusCardView(title: "Toolbox", detail: "Transfer and storage tools will appear here.")
-        }
-        .navigationTitle(AppTab.toolbox.title)
-    }
-}
-
-private struct ShellSettingsView: View {
-    @Bindable var router: TabRouter
-    @AppStorage("accentColor") private var accent = "blue"
-
-    var body: some View {
-        Form {
-            Section("Appearance") {
-                Picker("Accent", selection: $accent) {
-                    Text("Blue").tag("blue")
-                    Text("Purple").tag("purple")
-                    Text("Green").tag("green")
-                    Text("Orange").tag("orange")
-                }
-            }
-            Section("Tabs") {
-                ForEach(AppTab.allCases.filter { $0 != .settings }) { tab in
-                    Toggle(tab.title, isOn: Binding(
-                        get: { router.visibleTabs.contains(tab) },
-                        set: { router.setVisible(tab, $0) }
-                    ))
-                }
-            }
-        }
-        .navigationTitle("Settings")
     }
 }

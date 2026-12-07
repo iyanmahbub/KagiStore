@@ -1,0 +1,125 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+
+/// Actions accepted by the app's URL scheme and supported store handoff links.
+public enum StoreURLRoute: Sendable, Equatable {
+    case installIPA(URL)
+    case addSource(URL)
+    case importPairingFile(Data)
+    case importPairingFileFromURL(URL)
+    case importCertificate(Data)
+    case importCertificateFromURL(URL)
+    case enableJIT(bundleIdentifier: String)
+}
+
+/// Parses inbound KagiStore, SideStore, and AltStore URL handoffs without performing side effects.
+public struct URLSchemeRouter: Sendable {
+    public static let maximumCertificateFileSize = 32 * 1_024 * 1_024
+
+    private let applicationScheme: String
+
+    public init(applicationScheme: String) {
+        self.applicationScheme = applicationScheme.lowercased()
+    }
+
+    public func route(for url: URL) -> StoreURLRoute? {
+        if url.isFileURL {
+            switch url.pathExtension.lowercased() {
+            case "plist", "rppairing": return .importPairingFileFromURL(url)
+            case "p12": return .importCertificateFromURL(url)
+            default: return nil
+            }
+        }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased() else { return nil }
+        let action = (components.host ?? components.path.split(separator: "/").first.map(String.init) ?? "").lowercased()
+        let query = Dictionary(components.queryItems?.map { ($0.name.lowercased(), $0.value ?? "") } ?? [], uniquingKeysWith: { first, _ in first })
+
+        if scheme == applicationScheme {
+            return applicationRoute(action: action, query: query)
+        }
+        if scheme == "sidestore" || scheme == "altstore" {
+            return storeRoute(action: action, query: query)
+        }
+        return nil
+    }
+
+    private func applicationRoute(action: String, query: [String: String]) -> StoreURLRoute? {
+        switch action {
+        case "install":
+            return queryURL(named: "url", from: query).map(StoreURLRoute.installIPA)
+        case "source":
+            return queryURL(named: "url", from: query).map(StoreURLRoute.addSource)
+        case "pairingfile", "pairing":
+            return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: false)
+        case "certificate":
+            return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: true)
+        case "jit":
+            guard let bundleIdentifier = query["bundleid"], isValidBundleIdentifier(bundleIdentifier) else { return nil }
+            return .enableJIT(bundleIdentifier: bundleIdentifier)
+        default:
+            return nil
+        }
+    }
+
+    private func storeRoute(action: String, query: [String: String]) -> StoreURLRoute? {
+        switch action {
+        case "pairing", "pairingfile":
+            return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: false)
+        case "certificate":
+            return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: true)
+        case "source":
+            return queryURL(named: "url", from: query).map(StoreURLRoute.addSource)
+        case "install":
+            return queryURL(named: "url", from: query).map(StoreURLRoute.installIPA)
+        default:
+            return nil
+        }
+    }
+
+    private func dataRoute(data: String?, remoteURL: URL?, isCertificate: Bool) -> StoreURLRoute? {
+        if let data {
+            let maximumSize = isCertificate ? Self.maximumCertificateFileSize : PairingFileValidator.maximumFileSize
+            guard let decoded = Self.decodeBase64URL(data, maximumSize: maximumSize), !decoded.isEmpty else {
+                return nil
+            }
+            return isCertificate ? .importCertificate(decoded) : .importPairingFile(decoded)
+        }
+        guard let remoteURL else { return nil }
+        return isCertificate ? .importCertificateFromURL(remoteURL) : .importPairingFileFromURL(remoteURL)
+    }
+
+    private func queryURL(named name: String, from query: [String: String]) -> URL? {
+        guard let value = query[name], let url = URL(string: value),
+              ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.host != nil else { return nil }
+        return url
+    }
+
+    static func decodeBase64URL(_ value: String, maximumSize: Int) -> Data? {
+        guard maximumSize > 0 else { return nil }
+        let encodedBlocks = maximumSize / 3 + (maximumSize.isMultiple(of: 3) ? 0 : 1)
+        guard encodedBlocks <= Int.max / 4 else { return nil }
+        let maximumEncodedLength = encodedBlocks * 4
+        guard value.utf8.count <= maximumEncodedLength else { return nil }
+
+        let normalized = value
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let paddingCount = (4 - normalized.count % 4) % 4
+        let padded = normalized + String(repeating: "=", count: paddingCount)
+        guard let decoded = Data(base64Encoded: padded), decoded.count <= maximumSize else { return nil }
+        return decoded
+    }
+
+    private func isValidBundleIdentifier(_ value: String) -> Bool {
+        let segments = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard segments.count >= 2 else { return false }
+        return segments.allSatisfy { segment in
+            !segment.isEmpty && segment.allSatisfy { character in
+                character.isASCII && (character.isLetter || character.isNumber || character == "-")
+            }
+        }
+    }
+}

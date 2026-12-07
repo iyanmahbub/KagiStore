@@ -1,17 +1,51 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CoreInfrastructure
 import SwiftUI
 #if DEBUG || STAGING
 import UIKit
 
-/// Debug-only diagnostic menu entry point.
+/// Diagnostics and test hooks exposed only in development configurations.
 public struct DebugMenuView: View {
-    public init() {}
+    private let logger: KagiLogger?
+    @State private var entries: [String] = []
+
+    public init(logger: KagiLogger? = nil) {
+        self.logger = logger
+    }
 
     public var body: some View {
         NavigationStack {
-            Text("Diagnostics are available in development builds.")
-                .navigationTitle("Debug")
+            List {
+                Section("Build") {
+                    LabeledContent("Configuration", value: Bundle.main.object(forInfoDictionaryKey: "AppEnvironment") as? String ?? "Unknown")
+                    LabeledContent("Bundle", value: Bundle.main.bundleIdentifier ?? "Unknown")
+                }
+                Section("Recent Events") {
+                    if entries.isEmpty {
+                        Text("No diagnostic events have been recorded.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(entries.indices, id: \.self) { index in
+                            Text(entries[index])
+                                .font(.system(.footnote, design: .monospaced))
+                        }
+                    }
+                }
+                Section {
+                    Button("Clear Diagnostic Events", role: .destructive) {
+                        Task {
+                            await logger?.clear()
+                            entries = []
+                        }
+                    }
+                    .disabled(entries.isEmpty)
+                }
+            }
+            .navigationTitle("Debug")
+            .task {
+                entries = await logger?.snapshot() ?? []
+            }
         }
     }
 }
