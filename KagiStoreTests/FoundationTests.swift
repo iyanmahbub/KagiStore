@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import Storage
 import SwiftData
 import XCTest
 @testable import KagiStore

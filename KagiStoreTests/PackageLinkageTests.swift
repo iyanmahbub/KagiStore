@@ -1,21 +1,21 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
-import CoreInfrastructure
 import Foundation
-import SigningEngine
-import TweakEngine
+import KagiStoreDomain
+import MachO
+import Signing
+import Storage
 import XCTest
 
 final class PackageLinkageTests: XCTestCase {
-    func testCoreDomainIsLinked() throws {
+    func testDomainModelsAreLinked() throws {
         let app = AppPackage(name: "Example", bundleIdentifier: "example.app", version: "1")
         let data = try JSONEncoder().encode(app)
         XCTAssertEqual(try JSONDecoder().decode(AppPackage.self, from: data), app)
         XCTAssertEqual(KagiError.invalidInput("Invalid archive").errorDescription, "Invalid archive")
     }
 
-    func testCoreInfrastructureAndUDIDMatcherAreLinked() throws {
+    func testStorageAndUDIDMatcherAreLinked() throws {
         let input = ["name": "Example"]
         let data = try PlistCoder.encode(input)
         XCTAssertEqual(try PlistCoder.decode([String: String].self, from: data), input)
@@ -28,7 +28,7 @@ final class PackageLinkageTests: XCTestCase {
         XCTAssertTrue(match.isDeviceIncluded)
     }
 
-    func testSigningAndTweakEnginesAreLinked() {
+    func testSigningAndMachOEnginesAreLinked() {
         let slimmer = IPASlimmer()
         let slimOptions = IPASlimmingOptions(stripWatchApps: true, stripUnusedLocalizations: true, cloneSuffix: "2")
         XCTAssertTrue(slimmer.shouldRemoveRelativePath("Watch/App.app/Info.plist", options: slimOptions))
