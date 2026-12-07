@@ -27,6 +27,10 @@ Use types such as `feat`, `fix`, `chore`, `refactor`, `test`, and `docs`. Keep t
 
 Pull requests are squash-merged. Use a final squash title that follows Conventional Commit format so the resulting history remains readable and consistent.
 
+## Dependabot updates
+
+GitHub Actions dependency updates are grouped into one consolidated Dependabot pull request. The auto-merge workflow processes Dependabot pull requests sequentially and uses each PR title as the squash-commit subject after removing any trailing generated PR number such as `(#12)`. Keep dependency commit subjects clean and consistent with the Conventional Commit format; do not retain generated PR-number suffixes.
+
 ## Commit trailers
 
 Commits must have one primary author and must not include `Co-authored-by:` trailers. Do not add generated, tooling, or assistant attribution trailers. Keep any other trailers accurate and relevant to the change. `commit-hygiene.yml` runs on updates to `develop`, `staging`, and `main`; it removes trailing pull-request number suffixes such as `(#12)` and all `Co-authored-by:` lines. It otherwise preserves the subject and body, uses the current repository owner as the amended author name, retains the original primary author's email, and marks the amended commit `[skip ci]`.
