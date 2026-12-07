@@ -2,10 +2,7 @@ name: Commit Hygiene
 
 on:
   push:
-    branches:
-      - develop
-      - staging
-      - main
+    branches: [develop, staging, main]
 
 permissions:
   contents: write
@@ -17,41 +14,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
           fetch-depth: 2
-      - name: Normalize latest commit subject, trailers, and identity
-        env:
-          BRANCH_NAME: ${{ github.ref_name }}
-          REPOSITORY_OWNER: ${{ github.repository_owner }}
-          PUSHED_SHA: ${{ github.sha }}
+
+      - name: Strip co-author trailers and PR suffixes
         shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          original_file="$(mktemp)"
-          message_file="$(mktemp)"
-          trap 'rm -f "$original_file" "$message_file"' EXIT
-          git show -s --format=%B "$PUSHED_SHA" > "$original_file"
-          python3 - "$original_file" "$message_file" <<'PY'
-          from pathlib import Path
-          import re, sys
-          raw = Path(sys.argv[1]).read_text()
-          original = raw.splitlines()
-          sanitized = original[:]
-          if sanitized:
-              sanitized[0] = re.sub(r'\s*\(#[0-9]+\)\s*$', '', sanitized[0])
-          sanitized = [line for line in sanitized if not re.match(r'^\s*Co-authored-by:\s*', line, re.IGNORECASE)]
-          if sanitized != original:
-              while sanitized and not sanitized[-1].strip():
-                  sanitized.pop()
-              raw = '\n'.join(sanitized).rstrip() + '\n'
-          Path(sys.argv[2]).write_text(raw)
-          PY
-          if cmp -s "$original_file" "$message_file"; then
-            echo "No PR suffix or co-author trailers found."
-            exit 0
-          fi
-          author_email="$(git show -s --format='%ae' "$PUSHED_SHA")"
-          git config user.name "$REPOSITORY_OWNER"
-          git config user.email "$author_email"
-          git commit --amend --no-verify --author="$REPOSITORY_OWNER <$author_email>" --file="$message_file"
-          git push --force-with-lease="refs/heads/${BRANCH_NAME}:${PUSHED_SHA}" origin "HEAD:refs/heads/${BRANCH_NAME}"
+          email="$(git show -s --format=%ae "$SHA")"
+          message="$(git show -s --format=%B "$SHA" \
+            | sed -E '1s/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//' \
+            | grep -viE '^[[:space:]]*Co-authored-by:' || true)"
+          git config user.name "$OWNER"
+          git config user.email "$email"
+          git commit --amend --no-verify --author "$OWNER <$email>" -m "$message"
+          git push --force-with-lease="refs/heads/$GITHUB_REF_NAME:$SHA" origin "HEAD:refs/heads/$GITHUB_REF_NAME"

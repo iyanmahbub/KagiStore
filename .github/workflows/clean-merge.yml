@@ -20,26 +20,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      GITHUB_REPOSITORY: ${{ github.repository }}
-      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
-      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number || inputs.pr_number }}
     steps:
-      - name: Sanitize PR metadata and merge
+      - name: Squash-merge with a clean subject
         shell: bash
         run: |
           set -euo pipefail
-          case "$GITHUB_REPOSITORY" in
-            "$GITHUB_REPOSITORY_OWNER"/*) ;;
-            *) echo "Repository owner context does not match repository." >&2; exit 1 ;;
-          esac
-          metadata="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json title,body)"
-          sanitized="$(python3 -c '
-          import json, re, sys
-          data = json.load(sys.stdin)
-          subject = re.sub(r"\s*\(#\d+\)\s*$", "", data["title"].replace("\n", " ")).strip()
-          body = "\n".join(line for line in (data.get("body") or "").splitlines() if not re.match(r"^\s*Co-authored-by:", line, re.IGNORECASE)).strip()
-          print(json.dumps({"subject": subject, "body": body}))
-          ' <<< "$metadata")"
-          subject="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["subject"])' <<< "$sanitized")"
-          body="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["body"])' <<< "$sanitized")"
-          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --subject "$subject" --body "$body"
+          subject="$(gh pr view "$PR" --json title --jq .title \
+            | tr '\n' ' ' | sed -E 's/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//')"
+          gh pr merge "$PR" --squash --delete-branch --subject "$subject"

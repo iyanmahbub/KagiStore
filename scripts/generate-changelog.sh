@@ -22,7 +22,7 @@ for line in commits:
 try: meta=subprocess.check_output(['find','build','-name','*.ipa','-type','f','-print0'],stderr=subprocess.DEVNULL)
 except subprocess.CalledProcessError: meta=b''
 paths=[Path(x.decode()) for x in meta.split(b'\0') if x]
-content=['![KagiStore release](docs/website/assets/release-banner.png)','','# KagiStore Release Notes','','## Visual Highlights','','![Release highlights](docs/website/assets/release-highlights.gif)','','Video preview: add a release walkthrough to this section when available.','']
+content=['![KagiStore release](docs/website/assets/release-banner.png)','','# KagiStore Release Notes','']
 for heading,items in groups.items():
     content += [f'## {heading}', *(items or ['- No changes in this category.']), '']
 content += ['## SHA-256 Metadata','','| Artifact | SHA-256 |','|---|---|']
