@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct NavigationShell: View {
     let container: AppContainer
@@ -22,12 +22,19 @@ struct NavigationShell: View {
         TabView(selection: $router.selection) {
             ForEach(router.visibleTabs) { tab in
                 NavigationStack {
-                    if tab == .settings {
-                        ShellSettingsView(router: router)
-                    } else if tab == .discover {
+                    switch tab {
+                    case .discover:
                         DiscoverView(container: container)
-                    } else {
-                        ShellSectionView(tab: tab)
+                    case .library:
+                        LibraryView(container: container)
+                    case .tweaks:
+                        TweaksView(container: container)
+                    case .certificates:
+                        CertificatesView(container: container)
+                    case .toolbox:
+                        ShellToolboxPlaceholderView()
+                    case .settings:
+                        ShellSettingsView(router: router)
                     }
                 }
                 .tabItem { Label(tab.title, systemImage: tab.symbol) }
@@ -42,35 +49,12 @@ struct NavigationShell: View {
     }
 }
 
-private struct ShellSectionView: View {
-    let tab: AppTab
-    @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
-    @Query(sort: \StoredLibraryApp.name) private var apps: [StoredLibraryApp]
-    @Query(sort: \StoredTweak.name) private var tweaks: [StoredTweak]
-    @Query(sort: \StoredCertificate.name) private var certificates: [StoredCertificate]
-
+private struct ShellToolboxPlaceholderView: View {
     var body: some View {
         List {
-            switch tab {
-            case .discover:
-                if sources.isEmpty { StatusCardView(title: "No sources", detail: "Added repositories will appear here.") }
-                ForEach(sources) { source in Text(source.name) }
-            case .library:
-                if apps.isEmpty { StatusCardView(title: "Library is empty", detail: "Downloaded applications will appear here.") }
-                ForEach(apps) { app in Text(app.name) }
-            case .tweaks:
-                if tweaks.isEmpty { StatusCardView(title: "No tweaks", detail: "Imported tweaks will appear here.") }
-                ForEach(tweaks) { tweak in Text(tweak.name) }
-            case .certificates:
-                if certificates.isEmpty { StatusCardView(title: "No certificates", detail: "Imported certificates will appear here.") }
-                ForEach(certificates) { certificate in Text(certificate.name) }
-            case .toolbox:
-                StatusCardView(title: "Toolbox", detail: "Transfer and storage tools will appear here.")
-            case .settings:
-                EmptyView()
-            }
+            StatusCardView(title: "Toolbox", detail: "Transfer and storage tools will appear here.")
         }
-        .navigationTitle(tab.title)
+        .navigationTitle(AppTab.toolbox.title)
     }
 }
 

@@ -3,6 +3,8 @@
 import CoreDomain
 import CoreInfrastructure
 import Foundation
+import SigningEngine
+import TweakEngine
 import XCTest
 
 final class PackageLinkageTests: XCTestCase {
@@ -13,9 +15,30 @@ final class PackageLinkageTests: XCTestCase {
         XCTAssertEqual(KagiError.invalidInput("Invalid archive").errorDescription, "Invalid archive")
     }
 
-    func testCoreInfrastructureIsLinked() throws {
+    func testCoreInfrastructureAndUDIDMatcherAreLinked() throws {
         let input = ["name": "Example"]
         let data = try PlistCoder.encode(input)
         XCTAssertEqual(try PlistCoder.decode([String: String].self, from: data), input)
+
+        let profile: [String: Any] = [
+            "ProvisionedDevices": ["00008130-0011223344556677"],
+            "Entitlements": ["get-task-allow": true]
+        ]
+        let match = UDIDMatcher().evaluate(propertyList: profile, deviceUDID: "00008130-0011223344556677")
+        XCTAssertTrue(match.isDeviceIncluded)
+    }
+
+    func testSigningAndTweakEnginesAreLinked() {
+        let slimmer = IPASlimmer()
+        let slimOptions = IPASlimmingOptions(stripWatchApps: true, stripUnusedLocalizations: true, cloneSuffix: "2")
+        XCTAssertTrue(slimmer.shouldRemoveRelativePath("Watch/App.app/Info.plist", options: slimOptions))
+        XCTAssertEqual(
+            slimmer.resolveBundleIdentifier(originalBundleIdentifier: "com.example.app", options: slimOptions),
+            "com.example.app.clone.2"
+        )
+        XCTAssertEqual(
+            TweakLibraryService.rewriteJailbreakDylibPath("/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate"),
+            "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
+        )
     }
 }

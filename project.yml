@@ -80,6 +80,8 @@ targets:
       - target: KagiStore
       - package: CoreDomain
       - package: CoreInfrastructure
+      - package: SigningEngine
+      - package: TweakEngine
   KagiStoreUITests:
     type: bundle.ui-testing
     platform: iOS

@@ -5,5 +5,5 @@
 <key>LSApplicationQueriesSchemes</key><array><string>$(URL_SCHEME)</string></array>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>$(URL_SCHEME)</string></array></dict></array>
 <key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Installable Package</string><key>LSItemContentTypes</key><array><string>public.item</string></array><key>CFBundleTypeExtensions</key><array><string>ipa</string><string>deb</string><string>dylib</string><string>framework</string><string>p12</string><string>mobileprovision</string></array></dict></array>
-<key>NSSupportsLiveActivities</key><true/><key>UIBackgroundModes</key><array><string>fetch</string><string>processing</string></array><key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(APP_BUNDLE_ID).refresh</string></array>
+      <key>NSSupportsLiveActivities</key><true/><key>NSFaceIDUsageDescription</key><string>Authenticate to export your signing certificate.</string><key>UIBackgroundModes</key><array><string>fetch</string><string>processing</string></array><key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(APP_BUNDLE_ID).refresh</string></array>
 </dict></plist>

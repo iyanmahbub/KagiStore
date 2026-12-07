@@ -20,10 +20,14 @@
 
 ## Features
 
+- **Dual Signing Engine (Certificate + Free Apple ID):** Sign `.ipa` packages on-device using `.p12` + `.mobileprovision` identities via C/C++ `Zsign`, or sign in with a Free Apple ID using Anisette v3 headers, local RSA/EC keypair generation, device UDID registration, and 7-day development profiles.
+- **Live Apple OCSP Revocation & UDID Checking:** Query Apple's OCSP responders (`http://ocsp.apple.com/...`) with cryptographic signature verification, inspect certificate capabilities and entitlements, verify device UDID provisioning inclusion, and Self-Heal expiring or revoked apps.
+- **App Cloner & IPA Slimmer:** Install side-by-side clones with custom bundle suffixes, apply PPQ bundle protection, customize icons/appearance/Files access/Liquid Glass compatibility, and strip embedded `Watch/` apps and unused `.lproj` localizations.
+- **Tweak Manager & IPA Tweak Extractor:** Import and inject `.deb` (`ar` + `tar`/`gz`/`xz`/`zstd`), `.dylib`, `.framework`, `.bundle`, and `.appex` plugins with Mach-O `LC_LOAD_DYLIB` inspection, `@rpath` rewriting, `ElleKit` Substrate loader injection, and embedded tweak extraction from modded IPAs.
 - **Multi-Source Feed Parser:** Discover apps and release news from AltStore, ESign, and GitHub Releases repositories.
 - **Offline Repository Cache:** Keep source catalogs, app listings, and combined news available when offline.
 - **Background Download Manager with Live Activities:** Queue, pause, resume, and cancel app or tweak downloads with lock-screen and Dynamic Island status.
-- **Local Keychain Vault:** Store signing certificates, credentials, and server tokens in protected device storage.
+- **Local Keychain Vault:** Store signing certificates, credentials, and server tokens in protected device storage with Face ID-gated `.p12` export.
 - **SwiftData Persistence:** Locally persist repository, library, tweak, signing, and cached storefront data.
 - **Provisioning Profile Inspector:** Inspect profile metadata using property-list parsing without a CMS decoder.
 - **Archive & Property List Utilities:** Inspect archive entries and encode or decode structured property lists.
