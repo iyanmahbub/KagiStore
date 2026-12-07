@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import ActivityKit
+import Network
 import SwiftUI
 import WidgetKit
 
