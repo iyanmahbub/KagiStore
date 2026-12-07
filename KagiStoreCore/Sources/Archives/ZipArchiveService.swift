@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Compression
-import CoreDomain
 import Foundation
+import KagiStoreDomain
 
 /// Pure-Swift ZIP archive reader and writer used to unpack and repack `.ipa` bundles without external dependencies.
 public enum ZipArchiveService {
@@ -20,12 +20,16 @@ public enum ZipArchiveService {
         }
     }
 
-    public static func extractArchive(at archiveURL: URL, to destinationDirectory: URL, fileManager: FileManager = .default) throws {
+    public static func extractArchive(at archiveURL: URL,
+                                      to destinationDirectory: URL,
+                                      fileManager: FileManager = .default) throws {
         let data = try Data(contentsOf: archiveURL)
         try extractArchive(data: data, to: destinationDirectory, fileManager: fileManager)
     }
 
-    public static func extractArchive(data: Data, to destinationDirectory: URL, fileManager: FileManager = .default) throws {
+    public static func extractArchive(data: Data,
+                                      to destinationDirectory: URL,
+                                      fileManager: FileManager = .default) throws {
         let entries = try readEntries(from: data)
         try fileManager.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
         let resolvedRoot = destinationDirectory.standardizedFileURL.path
@@ -42,7 +46,8 @@ public enum ZipArchiveService {
             if entry.isDirectory {
                 try fileManager.createDirectory(at: targetURL, withIntermediateDirectories: true)
             } else {
-                try fileManager.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fileManager.createDirectory(at: targetURL.deletingLastPathComponent(),
+                                                                                        withIntermediateDirectories: true)
                 try entry.data.write(to: targetURL, options: .atomic)
                 let perms = entry.posixPermissions != 0 ? Int(entry.posixPermissions) : 0o644
                 try? fileManager.setAttributes([.posixPermissions: perms], ofItemAtPath: targetURL.path)
@@ -50,7 +55,9 @@ public enum ZipArchiveService {
         }
     }
 
-    public static func createArchive(from sourceDirectory: URL, to destinationArchiveURL: URL, fileManager: FileManager = .default) throws {
+    public static func createArchive(from sourceDirectory: URL,
+                                     to destinationArchiveURL: URL,
+                                     fileManager: FileManager = .default) throws {
         var entries: [Entry] = []
         let baseURL = sourceDirectory.standardizedFileURL
         guard let enumerator = fileManager.enumerator(
@@ -72,10 +79,16 @@ public enum ZipArchiveService {
                 continue
             }
             let attrs = try? fileManager.attributesOfItem(atPath: standardized.path)
-            let posix = (attrs?[.posixPermissions] as? NSNumber)?.uint16Value ?? (values?.isDirectory == true ? 0o755 : 0o644)
+            let posix = (attrs?[.posixPermissions] as? NSNumber)?
+                         .uint16Value ?
+                         ?
+                         (values?.isDirectory == true ? 0o755 : 0o644)
 
             if values?.isDirectory == true {
-                entries.append(Entry(path: relativePath + "/", data: Data(), posixPermissions: posix, isDirectory: true))
+                entries.append(Entry(path: relativePath + "/",
+                                     data: Data(),
+                                     posixPermissions: posix,
+                                     isDirectory: true))
             } else {
                 let fileData = try Data(contentsOf: standardized)
                 entries.append(Entry(path: relativePath, data: fileData, posixPermissions: posix, isDirectory: false))
@@ -83,19 +96,49 @@ public enum ZipArchiveService {
         }
 
         let archiveData = try writeEntries(entries)
-        try fileManager.createDirectory(at: destinationArchiveURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: destinationArchiveURL.deletingLastPathComponent(),
+                                                                                            withIntermediateDirectories: true)
         try archiveData.write(to: destinationArchiveURL, options: .atomic)
     }
 
     public static func readEntries(from data: Data) throws -> [Entry] {
         let bytes = [UInt8](data)
+        let directory = try centralDirectory(in: bytes)
+        var entries: [Entry] = []
+        entries.reserveCapacity(directory.entryCount)
+
+        var cursor = directory.offset
+        for _ in 0..<directory.entryCount {
+            let entry = try readEntry(
+                in: bytes,
+                data: data,
+                cursor: &cursor,
+                directory: directory
+            )
+            entries.append(entry)
+        }
+        return entries
+    }
+
+    /// Bounds of the ZIP central directory, located via the End of Central Directory record.
+    struct CentralDirectory {
+        let entryCount: Int
+        let offset: Int
+        let size: Int
+
+        var end: Int { offset + size }
+    }
+
+    /// Scans backwards for the End of Central Directory signature and decodes its bounds.
+    static func centralDirectory(in bytes: [UInt8]) throws -> CentralDirectory {
         guard bytes.count >= 22 else {
             throw KagiError.invalidInput("Archive is too small to be a valid ZIP/IPA file.")
         }
         let minOffset = max(0, bytes.count - 65_557)
         var eocdOffset: Int?
         for idx in stride(from: bytes.count - 22, through: minOffset, by: -1) {
-            if bytes[idx] == 0x50, bytes[idx + 1] == 0x4B, bytes[idx + 2] == 0x05, bytes[idx + 3] == 0x06 {
+            if bytes[idx] == 0x50, bytes[idx + 1] == 0x4B,
+               bytes[idx + 2] == 0x05, bytes[idx + 3] == 0x06 {
                 eocdOffset = idx
                 break
             }
@@ -103,79 +146,98 @@ public enum ZipArchiveService {
         guard let eocdOffset else {
             throw KagiError.invalidInput("Missing ZIP End of Central Directory record.")
         }
-
-        let totalEntries = Int(readUInt16(bytes, eocdOffset + 10))
-        let centralDirSize = Int(readUInt32(bytes, eocdOffset + 12))
-        let centralDirOffset = Int(readUInt32(bytes, eocdOffset + 16))
-        guard centralDirOffset >= 0, centralDirSize >= 0, centralDirOffset + centralDirSize <= bytes.count else {
+        let entryCount = Int(readUInt16(bytes, eocdOffset + 10))
+        let size = Int(readUInt32(bytes, eocdOffset + 12))
+        let offset = Int(readUInt32(bytes, eocdOffset + 16))
+        guard offset >= 0, size >= 0, offset + size <= bytes.count else {
             throw KagiError.invalidInput("Corrupt ZIP central directory bounds.")
         }
+        return CentralDirectory(entryCount: entryCount, offset: offset, size: size)
+    }
 
-        var cursor = centralDirOffset
-        var entries: [Entry] = []
-        entries.reserveCapacity(totalEntries)
-
-        for _ in 0..<totalEntries {
-            guard cursor + 46 <= centralDirOffset + centralDirSize,
-                  bytes[cursor] == 0x50, bytes[cursor + 1] == 0x4B,
-                  bytes[cursor + 2] == 0x01, bytes[cursor + 3] == 0x02 else {
-                throw KagiError.invalidInput("Corrupt ZIP central directory entry.")
-            }
-
-            let compressionMethod = readUInt16(bytes, cursor + 10)
-            let compressedSize = Int(readUInt32(bytes, cursor + 20))
-            let uncompressedSize = Int(readUInt32(bytes, cursor + 24))
-            let nameLength = Int(readUInt16(bytes, cursor + 28))
-            let extraLength = Int(readUInt16(bytes, cursor + 30))
-            let commentLength = Int(readUInt16(bytes, cursor + 32))
-            let externalAttrs = readUInt32(bytes, cursor + 38)
-            let localHeaderOffset = Int(readUInt32(bytes, cursor + 42))
-
-            let headerEnd = cursor + 46 + nameLength + extraLength + commentLength
-            guard headerEnd <= centralDirOffset + centralDirSize,
-                  let name = String(bytes: bytes[(cursor + 46)..<(cursor + 46 + nameLength)], encoding: .utf8)
-                    ?? String(bytes: bytes[(cursor + 46)..<(cursor + 46 + nameLength)], encoding: .isoLatin1) else {
-                throw KagiError.invalidInput("Invalid ZIP entry filename.")
-            }
-            cursor = headerEnd
-
-            guard localHeaderOffset + 30 <= bytes.count,
-                  bytes[localHeaderOffset] == 0x50, bytes[localHeaderOffset + 1] == 0x4B,
-                  bytes[localHeaderOffset + 2] == 0x03, bytes[localHeaderOffset + 3] == 0x04 else {
-                throw KagiError.invalidInput("Corrupt ZIP local file header.")
-            }
-            let localNameLen = Int(readUInt16(bytes, localHeaderOffset + 26))
-            let localExtraLen = Int(readUInt16(bytes, localHeaderOffset + 28))
-            let payloadStart = localHeaderOffset + 30 + localNameLen + localExtraLen
-            let payloadEnd = payloadStart + compressedSize
-            guard payloadEnd <= bytes.count else {
-                throw KagiError.invalidInput("Truncated ZIP entry payload.")
-            }
-
-            let isDirectory = name.hasSuffix("/")
-            let posixMode = UInt16((externalAttrs >> 16) & 0xFFFF)
-            let rawPayload = data.subdata(in: data.startIndex.advanced(by: payloadStart)..<data.startIndex.advanced(by: payloadEnd))
-
-            let unpacked: Data
-            if isDirectory || compressedSize == 0 {
-                unpacked = Data()
-            } else if compressionMethod == 0 {
-                unpacked = rawPayload
-            } else if compressionMethod == 8 {
-                unpacked = try rawDeflateDecompress(rawPayload, expectedSize: uncompressedSize)
-            } else {
-                throw KagiError.invalidInput("Unsupported ZIP compression method \(compressionMethod).")
-            }
-
-            entries.append(Entry(
-                path: name,
-                data: unpacked,
-                posixPermissions: posixMode == 0 ? (isDirectory ? 0o755 : 0o644) : (posixMode & 0o777),
-                isDirectory: isDirectory
-            ))
+    /// Decodes one central directory record and inflates its payload.
+    private static func readEntry(
+        in bytes: [UInt8],
+        data: Data,
+        cursor: inout Int,
+        directory: CentralDirectory
+    ) throws -> Entry {
+        guard cursor + 46 <= directory.end,
+              bytes[cursor] == 0x50, bytes[cursor + 1] == 0x4B,
+              bytes[cursor + 2] == 0x01, bytes[cursor + 3] == 0x02 else {
+            throw KagiError.invalidInput("Corrupt ZIP central directory entry.")
         }
 
-        return entries
+        let compressionMethod = readUInt16(bytes, cursor + 10)
+        let compressedSize = Int(readUInt32(bytes, cursor + 20))
+        let uncompressedSize = Int(readUInt32(bytes, cursor + 24))
+        let nameLength = Int(readUInt16(bytes, cursor + 28))
+        let extraLength = Int(readUInt16(bytes, cursor + 30))
+        let commentLength = Int(readUInt16(bytes, cursor + 32))
+        let externalAttrs = readUInt32(bytes, cursor + 38)
+        let localHeaderOffset = Int(readUInt32(bytes, cursor + 42))
+
+        let headerEnd = cursor + 46 + nameLength + extraLength + commentLength
+        guard headerEnd <= directory.end else {
+            throw KagiError.invalidInput("Corrupt ZIP central directory entry length.")
+        }
+        let nameBytes = bytes[(cursor + 46)..<(cursor + 46 + nameLength)]
+        guard let name = String(bytes: nameBytes, encoding: .utf8)
+            ?? String(bytes: nameBytes, encoding: .isoLatin1) else {
+            throw KagiError.invalidInput("Invalid ZIP entry filename.")
+        }
+        cursor = headerEnd
+
+        guard localHeaderOffset + 30 <= bytes.count,
+              bytes[localHeaderOffset] == 0x50, bytes[localHeaderOffset + 1] == 0x4B,
+              bytes[localHeaderOffset + 2] == 0x03, bytes[localHeaderOffset + 3] == 0x04 else {
+            throw KagiError.invalidInput("Corrupt ZIP local file header.")
+        }
+        let localNameLen = Int(readUInt16(bytes, localHeaderOffset + 26))
+        let localExtraLen = Int(readUInt16(bytes, localHeaderOffset + 28))
+        let payloadStart = localHeaderOffset + 30 + localNameLen + localExtraLen
+        let payloadEnd = payloadStart + compressedSize
+        guard payloadEnd <= bytes.count else {
+            throw KagiError.invalidInput("Truncated ZIP entry payload.")
+        }
+
+        let isDirectory = name.hasSuffix("/")
+        let posixMode = UInt16((externalAttrs >> 16) & 0xFFFF)
+        let rawPayload = data.subdata(
+            in: data.startIndex.advanced(by: payloadStart)..<data.startIndex.advanced(by: payloadEnd)
+        )
+        let unpacked = try inflateEntry(
+            rawPayload,
+            method: Int(compressionMethod),
+            uncompressedSize: uncompressedSize,
+            isDirectory: isDirectory,
+            compressedSize: compressedSize
+        )
+        return Entry(
+            path: name,
+            data: unpacked,
+            posixPermissions: posixMode == 0 ? (isDirectory ? 0o755 : 0o644) : (posixMode & 0o777),
+            isDirectory: isDirectory
+        )
+    }
+
+    /// Inflates one entry payload according to its declared compression method.
+    private static func inflateEntry(
+        _ rawPayload: Data,
+        method: Int,
+        uncompressedSize: Int,
+        isDirectory: Bool,
+        compressedSize: Int
+    ) throws -> Data {
+        if isDirectory || compressedSize == 0 { return Data() }
+        switch method {
+        case 0:
+            return rawPayload
+        case 8:
+            return try rawDeflateDecompress(rawPayload, expectedSize: uncompressedSize)
+        default:
+            throw KagiError.invalidInput("Unsupported ZIP compression method \(method).")
+        }
     }
 
     public static func writeEntries(_ entries: [Entry]) throws -> Data {
@@ -217,7 +279,8 @@ public enum ZipArchiveService {
 
             // Central directory header
             let modeType: UInt32 = entry.isDirectory ? 0o040000 : 0o100000
-            let unixPerms: UInt32 = UInt32(entry.posixPermissions == 0 ? (entry.isDirectory ? 0o755 : 0o644) : entry.posixPermissions)
+            let unixPerms: UInt32 = UInt32(entry.posixPermissions == 0 ?
+                                           (entry.isDirectory ? 0o755 : 0o644) : entry.posixPermissions)
             let externalAttrs: UInt32 = ((modeType | unixPerms) << 16) | (entry.isDirectory ? 0x10 : 0x00)
 
             appendUInt32(&centralDirectory, 0x02014B50)
