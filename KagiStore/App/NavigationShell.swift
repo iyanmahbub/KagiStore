@@ -24,6 +24,8 @@ struct NavigationShell: View {
                 NavigationStack {
                     if tab == .settings {
                         ShellSettingsView(router: router)
+                    } else if tab == .discover {
+                        DiscoverView(container: container)
                     } else {
                         ShellSectionView(tab: tab)
                     }

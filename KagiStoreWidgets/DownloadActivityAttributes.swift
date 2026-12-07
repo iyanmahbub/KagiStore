@@ -17,8 +17,10 @@ public struct DownloadActivityAttributes: ActivityAttributes {
     }
 
     public let packageName: String
+    public let downloadID: String
 
-    public init(packageName: String) {
+    public init(packageName: String, downloadID: String = UUID().uuidString) {
         self.packageName = packageName
+        self.downloadID = downloadID
     }
 }
