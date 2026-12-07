@@ -1,11 +1,13 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
-import CoreInfrastructure
+import Archives
 import Foundation
+import KagiStoreDomain
+import Storage
 
-/// Manages importing, unpacking, Mach-O rewriting, and `ElleKit` Substrate loader injection for `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex` tweaks.
-public struct TweakLibraryService: TweakInjecting, TweakEngine.Service, Sendable {
+/// Imports, unpacks, rewrites Mach-O headers, and injects the `ElleKit` Substrate loader
+/// for `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex` tweaks.
+public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable {
     private let inspector: TweakDependencyInspector
     private let substrateFrameworkSourceURL: URL?
 
@@ -129,141 +131,26 @@ public struct TweakLibraryService: TweakInjecting, TweakEngine.Service, Sendable
         let extractDir = workDir.appendingPathComponent("unpacked", isDirectory: true)
         try ZipArchiveService.extractArchive(at: archive, to: extractDir, fileManager: fileManager)
 
-        let payloadDir = extractDir.appendingPathComponent("Payload", isDirectory: true)
-        guard let appBundleURL = (try? fileManager.contentsOfDirectory(at: payloadDir, includingPropertiesForKeys: nil))?.first(where: { $0.pathExtension.lowercased() == "app" }) else {
+        guard let appBundleURL = extractDir.firstPayloadAppBundle(fileManager: fileManager) else {
             throw KagiError.invalidInput("Archive Payload directory does not contain an .app bundle.")
         }
 
         _ = try inject(enabled, intoAppBundle: appBundleURL)
 
-        let outputURL = fileManager.temporaryDirectory.appendingPathComponent("\(archive.deletingPathExtension().lastPathComponent)-tweaked-\(UUID().uuidString.prefix(8)).ipa")
+        let baseName = archive.deletingPathExtension().lastPathComponent
+        let suffix = UUID().uuidString.prefix(8)
+        let outputName = "\(baseName)-tweaked-\(suffix).ipa"
+        let outputURL = fileManager.temporaryDirectory.appendingPathComponent(outputName)
         try ZipArchiveService.createArchive(from: extractDir, to: outputURL, fileManager: fileManager)
         return outputURL
     }
 
-    /// Injects tweaks directly into an unpacked `.app` bundle, rewriting `LC_LOAD_DYLIB` paths and provisioning `ElleKit` (`CydiaSubstrate.framework`) when needed.
+    /// Injects tweaks into an unpacked `.app`, rewriting `LC_LOAD_DYLIB` paths and
+    /// provisioning `ElleKit` (`CydiaSubstrate.framework`) when needed.
     @discardableResult
-    public func inject(_ tweaks: [TweakItem], intoAppBundle appBundleURL: URL) throws -> [String] {
-        let enabledTweaks = tweaks.filter(\.isEnabled)
-        guard !enabledTweaks.isEmpty else { return [] }
-
-        let fileManager = FileManager.default
-        guard let mainExecURL = Self.bundleExecutableURL(for: appBundleURL) else {
-            throw KagiError.invalidInput("Application bundle is missing CFBundleExecutable.")
-        }
-
-        let frameworksDir = appBundleURL.appendingPathComponent("Frameworks", isDirectory: true)
-        try fileManager.createDirectory(at: frameworksDir, withIntermediateDirectories: true)
-
-        // Ensure @executable_path/Frameworks is in main executable's LC_RPATH
-        if let mainData = try? Data(contentsOf: mainExecURL),
-           let updatedMain = try? TweakDependencyInspector.ensureRpath(in: mainData, rpath: "@executable_path/Frameworks") {
-            try updatedMain.write(to: mainExecURL, options: .atomic)
-        }
-
-        let tempStage = fileManager.temporaryDirectory.appendingPathComponent("KagiTweakStage-\(UUID().uuidString)", isDirectory: true)
-        try fileManager.createDirectory(at: tempStage, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: tempStage) }
-
-        var stagedArtifacts: [URL] = []
-        for tweak in enabledTweaks {
-            let ext = tweak.fileURL.pathExtension.lowercased()
-            if ext == "deb" {
-                let debOut = tempStage.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                let unpacked = try DebianPackageUnpacker.unpack(debURL: tweak.fileURL, to: debOut, fileManager: fileManager)
-                stagedArtifacts.append(contentsOf: Self.collectInjectableArtifacts(in: unpacked.rootDirectory, fileManager: fileManager))
-            } else if fileManager.fileExists(atPath: tweak.fileURL.path) {
-                let copyDir = tempStage.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try fileManager.createDirectory(at: copyDir, withIntermediateDirectories: true)
-                let copyURL = copyDir.appendingPathComponent(tweak.fileURL.lastPathComponent)
-                try fileManager.copyItem(at: tweak.fileURL, to: copyURL)
-                stagedArtifacts.append(copyURL)
-            }
-        }
-
-        var requiresSubstrate = false
-        var injectedLoadCommands: [String] = []
-        var injectedDisplayNames: [String] = []
-
-        for artifact in stagedArtifacts {
-            let ext = artifact.pathExtension.lowercased()
-            switch ext {
-            case "dylib":
-                let destination = IPATweakExtractor.uniqueVaultURL(
-                    in: frameworksDir,
-                    preferredName: artifact.lastPathComponent,
-                    fileManager: fileManager
-                )
-                try fileManager.copyItem(at: artifact, to: destination)
-                let needsLoader = try rewriteTweakBinaryIfNeeded(at: destination, installName: "@rpath/\(destination.lastPathComponent)")
-                if needsLoader { requiresSubstrate = true }
-                injectedLoadCommands.append("@rpath/\(destination.lastPathComponent)")
-                injectedDisplayNames.append(destination.lastPathComponent)
-
-            case "framework":
-                let destination = frameworksDir.appendingPathComponent(artifact.lastPathComponent, isDirectory: true)
-                if fileManager.fileExists(atPath: destination.path) {
-                    try fileManager.removeItem(at: destination)
-                }
-                try fileManager.copyItem(at: artifact, to: destination)
-                if let fwExec = IPATweakExtractor.frameworkExecutableURL(for: destination) {
-                    let rel = "@rpath/\(destination.lastPathComponent)/\(fwExec.lastPathComponent)"
-                    let needsLoader = try rewriteTweakBinaryIfNeeded(at: fwExec, installName: rel)
-                    if needsLoader { requiresSubstrate = true }
-                    if destination.lastPathComponent.lowercased() != "cydiasubstrate.framework" {
-                        injectedLoadCommands.append(rel)
-                    }
-                    injectedDisplayNames.append(destination.lastPathComponent)
-                }
-
-            case "bundle":
-                let destination = appBundleURL.appendingPathComponent(artifact.lastPathComponent, isDirectory: true)
-                if fileManager.fileExists(atPath: destination.path) {
-                    try fileManager.removeItem(at: destination)
-                }
-                try fileManager.copyItem(at: artifact, to: destination)
-                injectedDisplayNames.append(destination.lastPathComponent)
-
-            case "appex":
-                let pluginsDir = appBundleURL.appendingPathComponent("PlugIns", isDirectory: true)
-                try fileManager.createDirectory(at: pluginsDir, withIntermediateDirectories: true)
-                let destination = IPATweakExtractor.uniqueVaultURL(
-                    in: pluginsDir,
-                    preferredName: artifact.lastPathComponent,
-                    fileManager: fileManager
-                )
-                try fileManager.copyItem(at: artifact, to: destination)
-                Self.alignAppExtensionBundleIdentifier(at: destination, hostAppURL: appBundleURL)
-                injectedDisplayNames.append(destination.lastPathComponent)
-
-            default:
-                break
-            }
-        }
-
-        if requiresSubstrate {
-            try ensureElleKitLoader(in: frameworksDir, fileManager: fileManager)
-        }
-
-        // Inject load commands into main executable
-        var executableData = try Data(contentsOf: mainExecURL)
-        if requiresSubstrate {
-            let substrateCmd = "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
-            if fileManager.fileExists(atPath: frameworksDir.appendingPathComponent("CydiaSubstrate.framework/CydiaSubstrate").path) {
-                executableData = try TweakDependencyInspector.injectLoadDylib(into: executableData, installPath: substrateCmd, weak: false)
-            }
-        }
-        for loadCmd in injectedLoadCommands {
-            executableData = try TweakDependencyInspector.injectLoadDylib(into: executableData, installPath: loadCmd, weak: false)
-        }
-        try executableData.write(to: mainExecURL, options: .atomic)
-
-        return injectedDisplayNames
-    }
-
     // MARK: - Internal Helpers
 
-    private func rewriteTweakBinaryIfNeeded(at binaryURL: URL, installName: String) throws -> Bool {
+    func rewriteTweakBinaryIfNeeded(at binaryURL: URL, installName: String) throws -> Bool {
         let originalData = try Data(contentsOf: binaryURL)
         let report = try inspector.inspect(machOData: originalData)
 
@@ -284,20 +171,45 @@ public struct TweakLibraryService: TweakInjecting, TweakEngine.Service, Sendable
     /// Rewrites hardcoded rootful/rootless jailbreak paths (`CydiaSubstrate`, `libsubstrate.dylib`, `/var/jb/...`) to `@rpath/...`.
     public static func rewriteJailbreakDylibPath(_ path: String) -> String {
         let lower = path.lowercased()
-        if lower.contains("cydiasubstrate") || lower.hasSuffix("/libsubstrate.dylib") || lower.hasSuffix("/libhooker.dylib") || lower.hasSuffix("/libsubstitute.dylib") || lower.hasSuffix("/libellekit.dylib") {
-            return "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
+        if lower.contains("cydiasubstrate") || substrateLoaderSuffixes.contains(where: { lower.hasSuffix($0) }) {
+            return substrateLoaderInstallName
         }
-        for prefix in ["/var/jb/Library/Frameworks/", "/Library/Frameworks/"] where path.hasPrefix(prefix) {
+        for prefix in frameworkPrefixes where path.hasPrefix(prefix) {
             return "@rpath/" + String(path.dropFirst(prefix.count))
         }
-        for prefix in ["/var/jb/Library/MobileSubstrate/DynamicLibraries/", "/Library/MobileSubstrate/DynamicLibraries/", "/var/jb/usr/lib/", "/usr/lib/TweakInject/"] where path.hasPrefix(prefix) {
+        for prefix in dynamicLibraryPrefixes where path.hasPrefix(prefix) {
             let fileName = URL(fileURLWithPath: path).lastPathComponent
             return "@rpath/\(fileName)"
         }
         return path
     }
 
-    private func ensureElleKitLoader(in frameworksDirectory: URL, fileManager: FileManager) throws {
+    /// Install name the injected executable should link against after rewriting.
+    static let substrateLoaderInstallName = "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
+
+    /// Libraries that *are* a Substrate-compatible loader, whatever the jailbreak called them.
+    static let substrateLoaderSuffixes = [
+        "/libsubstrate.dylib",
+        "/libhooker.dylib",
+        "/libsubstitute.dylib",
+        "/libellekit.dylib"
+    ]
+
+    /// Rootful and rootless framework directories, flattened to `@rpath`.
+    static let frameworkPrefixes = [
+        "/var/jb/Library/Frameworks/",
+        "/Library/Frameworks/"
+    ]
+
+    /// Tweak library directories across rootful, rootless, and ElleKit layouts.
+    static let dynamicLibraryPrefixes = [
+        "/var/jb/Library/MobileSubstrate/DynamicLibraries/",
+        "/Library/MobileSubstrate/DynamicLibraries/",
+        "/var/jb/usr/lib/",
+        "/usr/lib/TweakInject/"
+    ]
+
+    func ensureElleKitLoader(in frameworksDirectory: URL, fileManager: FileManager) throws {
         let destination = frameworksDirectory.appendingPathComponent("CydiaSubstrate.framework", isDirectory: true)
         if fileManager.fileExists(atPath: destination.appendingPathComponent("CydiaSubstrate").path) {
             return
@@ -396,14 +308,18 @@ public struct TweakLibraryService: TweakInjecting, TweakEngine.Service, Sendable
         return collected
     }
 
-    private static func alignAppExtensionBundleIdentifier(at appexURL: URL, hostAppURL: URL) {
+    static func alignAppExtensionBundleIdentifier(at appexURL: URL, hostAppURL: URL) {
         let hostInfoURL = hostAppURL.appendingPathComponent("Info.plist")
         let extInfoURL = appexURL.appendingPathComponent("Info.plist")
         guard let hostData = try? Data(contentsOf: hostInfoURL),
               let hostPlist = try? PropertyListSerialization.propertyList(from: hostData, format: nil) as? [String: Any],
               let hostBundleID = hostPlist["CFBundleIdentifier"] as? String,
               let extData = try? Data(contentsOf: extInfoURL),
-              var extPlist = try? PropertyListSerialization.propertyList(from: extData, options: [.mutableContainersAndLeaves], format: nil) as? [String: Any] else {
+              var extPlist = try? PropertyListSerialization.propertyList(
+            from: extData,
+            options: [.mutableContainersAndLeaves],
+            format: nil
+        ) as? [String: Any] else {
             return
         }
         let currentExtID = (extPlist["CFBundleIdentifier"] as? String) ?? appexURL.deletingPathExtension().lastPathComponent
