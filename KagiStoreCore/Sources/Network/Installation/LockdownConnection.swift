@@ -3,14 +3,13 @@
 import Foundation
 import KagiStoreDomain
 import Network
-import Security
+import Synchronization
 
-/// Wire protocol for the device's Lockdown and AFC services.
+/// Framing codec for classic Lockdown property-list messages.
 ///
-/// Every Lockdown/AFC/`installd` exchange is a length-prefixed binary property list over a
-/// TLS-PSK socket. The pairing record supplies `HostID`, `SystemBUID`, and the host
-/// certificate/private key used for the tunnel handshake, so the whole client is built on
-/// Foundation plists plus Network.framework — no private frameworks are linked.
+/// Messages use a 4-byte big-endian length prefix followed by a binary property list. The current
+/// connection uses raw TCP and classic Lockdown pairing fields; it does not implement RPPairing,
+/// TLS-PSK, or CDTunnel.
 public enum LockdownCodec {
     /// Encodes a property list message with the 4-byte big-endian length prefix the device expects.
     public static func frame(_ message: [String: Any]) throws -> Data {
@@ -56,6 +55,7 @@ public enum LockdownCodec {
     public enum LockdownError: LocalizedError, Equatable {
         case malformedMessage
         case notPaired
+        case unsupportedPairingFormat
         case serviceUnavailable(String)
         case deviceError(String)
         case connectionClosed
@@ -64,6 +64,8 @@ public enum LockdownCodec {
             switch self {
             case .malformedMessage: "The device sent a malformed Lockdown message."
             case .notPaired: "The pairing record is not trusted by this device. Re-pair and import a fresh file."
+            case .unsupportedPairingFormat:
+                "This Lockdown transport cannot use a Remote Pairing record. An RPPairing/TLS-PSK/CDTunnel provider is required."
             case .serviceUnavailable(let name): "The device did not expose the \(name) service."
             case .deviceError(let reason): reason
             case .connectionClosed: "The device closed the tunnel."
@@ -72,7 +74,7 @@ public enum LockdownCodec {
     }
 }
 
-/// A minimal Lockdown conversation over one TCP/TLS connection.
+/// A classic Lockdown plist conversation over one raw TCP connection; this is not RPPairing or TLS-PSK.
 public actor LockdownConnection {
     private let connection: NWConnection
     private var reader = LockdownCodec.MessageReader()
@@ -88,18 +90,26 @@ public actor LockdownConnection {
     public func start(timeout: TimeInterval = 10) async throws {
         let queue = DispatchQueue(label: "com.kagistore.lockdown")
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            var resumed = false
-            let resumeOnce: (Result<Void, any Error>) -> Void = { result in
-                guard !resumed else { return }
-                resumed = true
+            let resumeState = Mutex(false)
+            let resumeOnce: @Sendable (Result<Void, any Error>) -> Void = { result in
+                let shouldResume = resumeState.withLock { resumed in
+                    guard !resumed else { return false }
+                    resumed = true
+                    return true
+                }
+                guard shouldResume else { return }
                 continuation.resume(with: result)
             }
             connection.stateUpdateHandler = { state in
                 switch state {
-                case .ready: resumeOnce(.success(()))
-                case .failed(let error): resumeOnce(.failure(error))
-                case .cancelled: resumeOnce(.failure(LockdownCodec.LockdownError.connectionClosed))
-                default: break
+                case .ready:
+                    resumeOnce(.success(()))
+                case .failed(let error):
+                    resumeOnce(.failure(error))
+                case .cancelled:
+                    resumeOnce(.failure(LockdownCodec.LockdownError.connectionClosed))
+                default:
+                    break
                 }
             }
             connection.start(queue: queue)

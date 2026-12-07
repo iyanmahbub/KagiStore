@@ -3,7 +3,11 @@
 import Foundation
 import KagiStoreDomain
 
-/// Concrete ``AFCTunnelTransport`` backed by the device's Lockdown services.
+/// Concrete ``AFCTunnelTransport`` backed by classic Lockdown pairing records.
+///
+/// This implementation does not negotiate the iOS Remote Pairing (RPPairing) control channel,
+/// TLS-PSK, or CDTunnel. Remote Pairing records are rejected explicitly until a platform tunnel
+/// provider is available; they are never treated as classic Lockdown credentials.
 ///
 /// The tunnel lifecycle is: Lockdown `StartSession` → `StartService(AFC)` to stage the IPA at
 /// `/PublicStaging` → `StartService(com.apple.mobile.installation_proxy)` and an
@@ -239,8 +243,10 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     }
 
     private static func lockdownFields(from record: PairingFileRecord) throws -> LockdownFields {
-        guard record.format == .lockdown,
-              let root = try? PropertyListSerialization.propertyList(from: record.data, options: [], format: nil),
+        guard record.format == .lockdown else {
+            throw LockdownCodec.LockdownError.unsupportedPairingFormat
+        }
+        guard let root = try? PropertyListSerialization.propertyList(from: record.data, options: [], format: nil),
               let dictionary = root as? [String: Any] else {
             throw LockdownCodec.LockdownError.notPaired
         }

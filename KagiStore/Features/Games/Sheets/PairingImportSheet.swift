@@ -21,10 +21,10 @@ struct PairingImportSheet: View {
                 }
                 Section {
                     Text("""
-                    A pairing record authorizes the \(AFCTunnelInstaller.defaultHost) device tunnel
-                    used for silent installation and JIT debugging. It is validated against
-                    \(PairingFileValidator.maximumFileSize / 1_024) KiB before import and stored with
-                    file protection.
+                    The current AFC/JIT transports accept classic Lockdown pairing records at
+                    \(AFCTunnelInstaller.defaultHost). Remote Pairing records are validated and
+                    stored securely, but no RPPairing/TLS-PSK/CDTunnel provider is bundled to use
+                    them for a tunnel. Records are limited to \(PairingFileValidator.maximumFileSize / 1_024) KiB.
                     """
                     )
                         .font(.footnote)

@@ -41,27 +41,46 @@ final class SecurityServicesTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: fresh.path))
     }
 
-    func testDNSProfileContainsPinnedHostsAndValidPlist() throws {
-        let manager = DNSConfigManager(organization: "KagiStore & Co")
+    func testDNSProfileBuildsRemovableDoHConfigurationAndRoutesOptionalOCSPDomains() throws {
+        let manager = DNSConfigManager(
+            organization: "KagiStore & Co",
+            serverURL: "https://resolver.example.test/dns-query",
+            serverAddresses: ["192.0.2.1", "2001:db8::1"],
+            routesAppleOCSPDomains: true
+        )
         let uuid = UUID(uuidString: "11111111-2222-3333-4444-555555555555") ?? UUID()
-        let data = manager.makeProfile(uuid: uuid, createdAt: Date(timeIntervalSince1970: 0))
+        let data = try manager.makeProfile(uuid: uuid, createdAt: Date(timeIntervalSince1970: 0))
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        )
+        let payloads = try XCTUnwrap(plist["PayloadContent"] as? [[String: Any]])
+        let payload = try XCTUnwrap(payloads.first)
+        let settings = try XCTUnwrap(payload["DNSSettings"] as? [String: Any])
 
-        let text = String(decoding: data, as: UTF8.self)
-        XCTAssertTrue(text.contains("com.apple.dnsSettings.managed"))
-        XCTAssertTrue(text.contains("ocsp.apple.com"))
-        XCTAssertTrue(text.contains("gsa.apple.com"))
-        XCTAssertTrue(text.contains("KagiStore &amp; Co"))
+        XCTAssertEqual(plist["PayloadIdentifier"] as? String, "com.kagistore.doh.\(uuid.uuidString)")
+        XCTAssertEqual(plist["PayloadRemovalDisallowed"] as? Bool, false)
+        XCTAssertEqual(payload["PayloadType"] as? String, "com.apple.dnsSettings.managed")
+        XCTAssertEqual(settings["DNSProtocol"] as? String, "HTTPS")
+        XCTAssertEqual(settings["ServerURL"] as? String, "https://resolver.example.test/dns-query")
+        XCTAssertEqual(settings["ServerAddresses"] as? [String], ["192.0.2.1", "2001:db8::1"])
+        XCTAssertEqual(settings["SupplementalMatchDomains"] as? [String], DNSConfigManager.defaultPinnedHosts.map(\.host))
+        XCTAssertNil(settings["Hosts"], "DNS settings profiles do not carry arbitrary host-file blocks")
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("KagiStore &amp; Co"))
+    }
 
-        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-        XCTAssertEqual(plist?["PayloadIdentifier"] as? String, "com.kagistore.antirevoke.\(uuid.uuidString)")
-        XCTAssertEqual((plist?["PayloadContent"] as? [[String: Any]])?.count, 2)
+    func testDNSProfileRejectsInsecureResolverAndMalformedBootstrapAddress() throws {
+        let insecure = DNSConfigManager(serverURL: "http://resolver.example.test/dns-query")
+        XCTAssertThrowsError(try insecure.makeProfile())
+
+        let invalidAddress = DNSConfigManager(serverAddresses: ["0.0.0.0", "not-an-ip"])
+        XCTAssertThrowsError(try invalidAddress.makeProfile())
     }
 
     func testDNSProfileExportWritesFileAndRecordsState() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("KagiStore-DNS-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "dns.test.\(UUID().uuidString)"))
-        let manager = DNSConfigManager(defaults: defaults)
+        let manager = DNSConfigManager(defaults: defaults, routesAppleOCSPDomains: true)
 
         let url = try manager.exportProfile(to: directory)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))

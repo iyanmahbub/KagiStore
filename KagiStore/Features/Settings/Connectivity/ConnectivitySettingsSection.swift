@@ -11,36 +11,46 @@ struct ConnectivitySettingsSection: View {
 
     @State private var dnsState = DNSConfigManager().state()
     @State private var profileURL: URL?
+    @State private var serverURL = DNSConfigManager.defaultServerURL
+    @State private var serverAddresses = DNSConfigManager.defaultServerAddresses.joined(separator: ", ")
+    @State private var routesAppleOCSP = false
     @State private var statusMessage: String?
 
     var body: some View {
         Section("Network Privacy") {
             LabeledContent("Anisette server", value: container.configuration.anisetteServerURL?.host ?? "Default")
             LabeledContent("Certificate host", value: container.configuration.sslCertificateBaseURL?.host ?? "Default")
-            LabeledContent("Pinned hosts", value: "\(dnsState.pinnedHostCount)")
+            LabeledContent("OCSP domains routed", value: "\(routesAppleOCSP ? DNSConfigManager.defaultPinnedHosts.count : 0)")
+
+            TextField("DoH resolver URL", text: $serverURL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            TextField("Resolver bootstrap IPs", text: $serverAddresses)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Toggle("Route Apple OCSP domains to this resolver", isOn: $routesAppleOCSP)
+            Text("Routing does not install a blocklist. When enabled, choose a DoH resolver whose own policy denies the listed Apple OCSP and CRL names.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
 
             if let profileURL {
                 ShareLink(item: profileURL) {
-                    Label("Share network-privacy profile", systemImage: "square.and.arrow.up")
+                    Label("Share DNS privacy profile", systemImage: "square.and.arrow.up")
                 }
-            } else {
-                Button {
-                    exportDNSProfile()
-                } label: {
-                    Label("Export network-privacy profile", systemImage: "network.badge.shield.half.filled")
-                }
+            }
+            Button {
+                exportDNSProfile()
+            } label: {
+                Label("Export removable DoH profile", systemImage: "network.badge.shield.half.filled")
             }
 
             if dnsState.isInstalled {
-                Label("Pinned-host profile installed", systemImage: "checkmark.circle.fill")
+                Label("DNS profile marked installed", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .font(.footnote)
             }
-            Text("""
-    The generated .mobileconfig pins Apple certificate and GrandSlam hosts to their
-    documented addresses. Installing it is optional; review it in Settings › General ›
-    VPN & Device Management first.
-    """)
+            Text("The generated .mobileconfig can be removed in Settings › General › VPN & Device Management. Install it only after reviewing the resolver and matching domains.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -56,10 +66,19 @@ struct ConnectivitySettingsSection: View {
 
     private func exportDNSProfile() {
         do {
-            let manager = DNSConfigManager()
-            profileURL = try manager.exportProfile()
+            let addresses = serverAddresses
+                .split(whereSeparator: { $0 == "," || $0.isWhitespace })
+                .map(String.init)
+            let manager = DNSConfigManager(
+                serverURL: serverURL.trimmingCharacters(in: .whitespacesAndNewlines),
+                serverAddresses: addresses,
+                routesAppleOCSPDomains: routesAppleOCSP
+            )
+            profileURL = try manager.exportProfile(to: FileManager.default.temporaryDirectory)
             dnsState = manager.state()
-            statusMessage = "Exported \(dnsState.pinnedHostCount) pinned hosts."
+            statusMessage = routesAppleOCSP
+                ? "Exported a removable DoH profile. The selected resolver must enforce the OCSP block policy."
+                : "Exported a removable DoH profile using the selected resolver."
         } catch {
             statusMessage = error.localizedDescription
         }

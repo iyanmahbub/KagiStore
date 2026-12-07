@@ -17,6 +17,7 @@ import os
 public actor LockdownJITTransport: JITCommandTransport {
     public enum JITTransportError: LocalizedError, Equatable {
         case pairingRejected
+        case remotePairingUnavailable
         case debugServiceUnavailable
         case attachFailed(String)
         case notRunning
@@ -24,6 +25,8 @@ public actor LockdownJITTransport: JITCommandTransport {
         public var errorDescription: String? {
             switch self {
             case .pairingRejected: "The device rejected the pairing record."
+            case .remotePairingUnavailable:
+                "Remote Pairing JIT is not available: this build has no RPPairing/TLS-PSK/CDTunnel provider."
             case .debugServiceUnavailable: "The device did not expose its debugserver service."
             case .attachFailed(let reason): "debugserver could not attach: \(reason)"
             case .notRunning: "No JIT session is running for that app."
@@ -43,7 +46,7 @@ public actor LockdownJITTransport: JITCommandTransport {
         pairingRecord: PairingFileRecord,
         host: String
     ) async throws {
-        guard pairingRecord.format == .lockdown else { throw JITTransportError.pairingRejected }
+        guard pairingRecord.format == .lockdown else { throw JITTransportError.remotePairingUnavailable }
         let connection = LockdownConnection(host: host)
         try await connection.start()
 

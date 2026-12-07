@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CryptoKit
 import Foundation
 import KagiStoreDomain
 import XCTest
@@ -100,19 +101,26 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(record.data, data)
     }
 
-    func testValidatesRemotePairingFile() throws {
+    func testValidatesAndExtractsRemotePairingIdentity() throws {
+        let key = Curve25519.Signing.PrivateKey()
         let pairing: [String: Any] = [
-            "public_key": Data(repeating: 1, count: 32),
-            "private_key": Data(repeating: 2, count: 32),
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
             "identifier": "host-identifier",
             "alt_irk": Data(repeating: 3, count: 16),
             "peer_udid": "device-identifier"
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
         let record = try PairingFileValidator.validate(data)
+        let identity = try PairingFileValidator.remotePairingIdentity(from: record)
 
         XCTAssertEqual(record.format, .remotePairing)
         XCTAssertEqual(record.deviceIdentifier, "device-identifier")
+        XCTAssertEqual(identity.identifier, "host-identifier")
+        XCTAssertEqual(identity.publicKey, key.publicKey.rawRepresentation)
+        XCTAssertEqual(identity.privateKey, key.rawRepresentation)
+        XCTAssertEqual(identity.altIRK, Data(repeating: 3, count: 16))
+        XCTAssertEqual(identity.peerUDID, "device-identifier")
     }
 
     func testRejectsMalformedPairingRecord() throws {
@@ -121,12 +129,79 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertThrowsError(try PairingFileValidator.validate(data))
     }
 
+    func testClassicAFCTransportRejectsRemotePairingWithoutOpeningAConnection() async throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pairing: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "host-identifier"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+
+        do {
+            try await AFCDeviceTransport().connect(host: "127.0.0.1", pairingRecord: record)
+            XCTFail("A Remote Pairing record must not be treated as a classic Lockdown record.")
+        } catch let error as LockdownCodec.LockdownError {
+            XCTAssertEqual(error, .unsupportedPairingFormat)
+        }
+    }
+
+    func testClassicJITTransportExplainsMissingRemotePairingProvider() async throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pairing: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "host-identifier"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+
+        do {
+            try await LockdownJITTransport().startDebugServer(
+                bundleIdentifier: "com.example.app",
+                pairingRecord: record,
+                host: "127.0.0.1"
+            )
+            XCTFail("The classic JIT transport cannot run a Remote Pairing record.")
+        } catch let error as LockdownJITTransport.JITTransportError {
+            XCTAssertEqual(error, .remotePairingUnavailable)
+        }
+    }
+
+    func testRemotePairingRecordAllowsOptionalAltIRK() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pairing: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "host-identifier"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+        let identity = try PairingFileValidator.remotePairingIdentity(from: record)
+
+        XCTAssertEqual(record.format, .remotePairing)
+        XCTAssertNil(identity.altIRK)
+    }
+
     func testRejectsMalformedRemotePairingKeyMaterial() throws {
         let pairing: [String: Any] = [
             "public_key": Data([1, 2]),
             "private_key": Data(repeating: 2, count: 32),
             "identifier": "host-identifier",
             "alt_irk": Data(repeating: 3, count: 16)
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        XCTAssertThrowsError(try PairingFileValidator.validate(data))
+    }
+
+    func testRejectsMalformedOptionalRemotePairingAltIRK() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pairing: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "host-identifier",
+            "alt_irk": Data([1, 2, 3])
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
         XCTAssertThrowsError(try PairingFileValidator.validate(data))
