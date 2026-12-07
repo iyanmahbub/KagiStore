@@ -1,42 +1,39 @@
 # KagiStore — Copilot Instructions
 
-Follow these standards for every change. They mirror `docs/CONTRIBUTING.md`; that file and this file are the only instruction sources. Do not create AI-named root files such as `AGENTS.md` or `CLAUDE.md`.
+Apply these standards to every change. `docs/CONTRIBUTING.md` carries the same rules in more detail.
 
-## Platform & Concurrency
+## Platform & Strict Concurrency
 
-- Target iOS 17.0+ and Swift 6.0 with `SWIFT_STRICT_CONCURRENCY = complete` (see `project.yml`, `config/Base.xcconfig`, `Packages/*/Package.swift`).
-- Never use force-unwraps (`!`), force-casts (`as!`), force-try (`try!`), or implicitly unwrapped optionals. `.swiftlint.yml` enforces this in strict mode.
-- Never use `CMSDecoder` for `.mobileprovision` parsing. Use `PropertyListSerialization` over `Data` instead.
+- iOS 17.0+, Swift 6.0, `SWIFT_STRICT_CONCURRENCY = complete`.
+- No force unwraps (`!`), force casts (`as!`), `try!`, or implicitly unwrapped optionals; `.swiftlint.yml` enforces this in strict mode.
+- Never use `CMSDecoder` for `.mobileprovision` parsing — use `PropertyListSerialization` over `Data`.
 
-## Architecture & Layout
+## Modular Architecture & Layout
 
-- Keep isolated local Swift Packages: `CoreDomain` (pure Foundation only), `CoreInfrastructure`, `SigningEngine`, `TweakEngine`, `InstallerEngine`, `TransferServer`, alongside `KagiStore/`, `KagiStoreWidgets/`, and `KagiStoreTests/`.
-- Avoid single-child subdirectories that collapse in GitHub's file tree.
-- Never commit `.xcodeproj`, `.xcworkspace`, `.p12`, or `RELEASE_NOTES.md`.
-
-## Pre-Commit Verification
-
-- Update `project.yml` whenever adding, moving, or removing files.
-- Before committing, run `xcodegen generate`, `swiftlint lint --strict`, and `git diff --check`. On macOS also run `make test` when Swift changes.
+- Six local Swift packages: `CoreDomain` (pure Foundation only), `CoreInfrastructure`, `SigningEngine`, `TweakEngine`, `InstallerEngine`, `TransferServer` — plus `KagiStore/`, `KagiStoreWidgets/`, and `KagiStoreTests/`.
+- Update `project.yml` for any file add, move, or removal; never edit the generated project.
+- Avoid single-child subdirectories that collapse on GitHub. Keep generated `.xcodeproj`, `.xcworkspace`, `.p12`, and `RELEASE_NOTES.md` out of git.
 
 ## Dynamic Configuration
 
-- Never hardcode personal usernames, repository names, bundle IDs, URL schemes, or server URLs.
+- Never hardcode usernames, repository names, bundle IDs, URL schemes, or server URLs.
 - Resolve settings through `config/*.xcconfig`, `AppConfiguration`, and dynamic GitHub/runtime variables (`github.repository`, `github.repository_owner`, `GITHUB_REPOSITORY`).
 
-## Minimal Code Comments
+## Minimal Technical Comments
 
-- Omit Xcode boilerplate headers (`// Created by...`); start Swift files directly with `import`.
-- Use `// MARK: -` for structural grouping and concise single-line `///` DocC comments on public protocols, models, and entry points only.
-- Add a single-line `// Thread-safe:` or `// SAFETY:` comment above `@unchecked Sendable`, `nonisolated(unsafe)`, or C/pointer interop.
-- Use strictly scoped `// TODO: [Module] ...` or `// swiftlint:disable:next <rule>` with a brief technical reason only when necessary.
+- Omit `// Created by ...` headers; start Swift files directly with `import`.
+- `// MARK: -` for sections; a single-line `///` DocC comment on public APIs only.
+- A one-line `// Thread-safe:` or `// SAFETY:` above `@unchecked Sendable`, `nonisolated(unsafe)`, or C/pointer interop.
+- `// TODO: [Module] ...` or `// swiftlint:disable:next <rule>` only when necessary, with a brief reason.
 
-## Git & Pull Request Workflow
+## Git & PR Discipline
 
 - Branch from `develop` using `feat/*`, `fix/*`, `chore/*`, or `refactor/*`.
-- Write single-author Conventional Commits with zero `Co-authored-by:` trailers, `[skip ci]` tags, trailing `(#N)` PR numbers, or hardcoded personal names.
-- Open a single PR targeting `develop` structured with `## Summary`, `## Architecture`, and `## Verification` in crisp engineering prose. Merge immediately via `gh pr merge --squash --delete-branch --subject "<clean title>"`, always passing `--subject` explicitly without `(#N)`, and conclude with a concise file-by-file summary of changes.
+- Single-author Conventional Commits: no `Co-authored-by:` trailers, `[skip ci]` tags, or trailing `(#N)` numbers.
+- Structure PRs with `## Summary`, `## Architecture`, and `## Verification`; merge via `gh pr merge --squash --delete-branch --subject "<clean title>"`.
 
-## Zero-PR-Number Enforcement
+## Verification
 
-- `.github/workflows/commit-hygiene.yml` and `.github/workflows/dependabot-automerge.yml` strip any trailing ` (#[0-9]+)` suffix from commit subjects and remove all `Co-authored-by:` trailers so no PR number ever appears in `git log`.
+Run `xcodegen generate --spec project.yml`, `swiftlint lint --strict`, and `git diff --check` before committing; run `make test` on macOS when Swift sources change.
+
+`commit-hygiene.yml` strips `Co-authored-by:` trailers and `(#N)` suffixes from pushed commits, and `dependabot-automerge.yml` / `clean-merge.yml` pass `--subject` explicitly without PR numbers.

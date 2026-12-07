@@ -3,14 +3,9 @@ name: Dependabot auto-merge
 on:
   pull_request_target:
     types: [opened, synchronize, reopened]
-  workflow_dispatch:
-  push:
-    branches: [develop]
-    paths:
-      - .github/workflows/dependabot-automerge.yml
 
 concurrency:
-  group: dependabot-sequential-merge
+  group: dependabot-automerge
   cancel-in-progress: false
 
 permissions:
@@ -19,34 +14,17 @@ permissions:
 
 jobs:
   automerge:
-    if: github.event_name != 'pull_request_target' || github.actor == 'dependabot[bot]'
+    if: github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - name: Approve and squash-merge open Dependabot PRs
+      - name: Approve and squash-merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          prs="$(gh pr list --author "app/dependabot" --state open --json number --jq '.[].number' | sort -n)"
-          while IFS= read -r pr; do
-            [[ -z "$pr" ]] && continue
-            echo "Approving Dependabot PR #$pr"
-            gh pr review "$pr" --approve
-            metadata="$(gh pr view "$pr" --json title,body)"
-            sanitized="$(python3 -c '
-          import json, re, sys
-          data = json.load(sys.stdin)
-          subject = re.sub(r"\s*\(#[0-9]+\)\s*$", "", data["title"].replace("\n", " ")).strip()
-          body = "\n".join(line for line in (data.get("body") or "").splitlines() if not re.match(r"^\s*Co-authored-by:\s*", line, re.IGNORECASE)).strip()
-          print(json.dumps({"subject": subject, "body": body}))
-          ' <<< "$metadata")"
-            subject="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["subject"])' <<< "$sanitized")"
-            body="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["body"])' <<< "$sanitized")"
-            echo "Squash-merging Dependabot PR #$pr with subject: $subject"
-            if [[ -n "$body" ]]; then
-              gh pr merge "$pr" --squash --delete-branch --subject "$subject" --body "$body"
-            else
-              gh pr merge "$pr" --squash --delete-branch --subject "$subject"
-            fi
-          done <<< "$prs"
+          gh pr review "$PR" --approve
+          subject="$(gh pr view "$PR" --json title --jq .title \
+            | tr '\n' ' ' | sed -E 's/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//')"
+          gh pr merge "$PR" --squash --delete-branch --subject "$subject"
