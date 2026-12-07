@@ -10,6 +10,101 @@ import KagiStoreDomain
 /// The generator owns the machine `identifier`, the provisioned `adi_pb` state, and the
 /// per-request one-time password derived from those values, so `AppleIDSigningService`
 /// only has to attach the resulting headers to Apple requests.
+public enum AnisetteServerCatalog {
+    /// The server selected when a user has not configured a custom endpoint.
+    public static let defaultURLString = "https://ani.iloader.app"
+
+    /// Known endpoints offered in the account sign-in flow.
+    public static let serverURLStrings = [
+        defaultURLString,
+        "https://jkcoxson.com",
+        "https://new.ani.sidestore.io"
+    ]
+
+    public static var defaultURL: URL {
+        URLComponents(string: defaultURLString)?.url ?? URL(fileURLWithPath: "/")
+    }
+}
+
+/// Live result of a successful Anisette server probe.
+public struct AnisetteServerHealth: Sendable, Equatable {
+    public let serverURL: URL
+    public let protocolVersion: String
+    public let clientInfo: String
+    public let userAgent: String
+    public let checkedAt: Date
+    public let hasMachineHeaders: Bool
+    public let isProvisioned: Bool
+
+    public init(
+        serverURL: URL,
+        protocolVersion: String,
+        clientInfo: String,
+        userAgent: String,
+        checkedAt: Date = .now,
+        hasMachineHeaders: Bool,
+        isProvisioned: Bool
+    ) {
+        self.serverURL = serverURL
+        self.protocolVersion = protocolVersion
+        self.clientInfo = clientInfo
+        self.userAgent = userAgent
+        self.checkedAt = checkedAt
+        self.hasMachineHeaders = hasMachineHeaders
+        self.isProvisioned = isProvisioned
+    }
+}
+
+protocol AnisetteProvisioningSocket: Sendable {
+    func provision(
+        at socketURL: URL,
+        identifierBase64: String,
+        startProvisioningData: String,
+        finishProvisioning: @escaping @Sendable (String) async throws -> (ptm: String, tk: String)
+    ) async throws -> Data
+}
+
+private struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
+    func provision(
+        at socketURL: URL,
+        identifierBase64: String,
+        startProvisioningData: String,
+        finishProvisioning: @escaping @Sendable (String) async throws -> (ptm: String, tk: String)
+    ) async throws -> Data {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let socketTask = session.webSocketTask(with: socketURL)
+        socketTask.resume()
+        defer { socketTask.cancel(with: .normalClosure, reason: nil) }
+
+        while true {
+            let message = try await AnisetteGenerator.receiveJSON(from: socketTask)
+            switch (message["result"] as? String) ?? "" {
+            case "GiveIdentifier":
+                try await AnisetteGenerator.sendJSON(["identifier": identifierBase64], to: socketTask)
+            case "GiveStartProvisioningData":
+                try await AnisetteGenerator.sendJSON(["spim": startProvisioningData], to: socketTask)
+            case "GiveEndProvisioningData":
+                guard let cpim = message["cpim"] as? String else {
+                    throw KagiError.unavailable("Anisette server omitted cpim during provisioning.")
+                }
+                let result = try await finishProvisioning(cpim)
+                try await AnisetteGenerator.sendJSON(["ptm": result.ptm, "tk": result.tk], to: socketTask)
+            case "ProvisioningSuccess":
+                guard let encoded = message["adi_pb"] as? String,
+                      let data = Data(base64Encoded: encoded),
+                      !data.isEmpty else {
+                    throw AnisetteGenerator.GenerationError.provisioningStateMissing
+                }
+                return data
+            default:
+                let detail = (message["message"] as? String) ?? (message["result"] as? String) ?? "unknown"
+                throw KagiError.unavailable("Anisette v3 provisioning failed: \(detail)")
+            }
+        }
+    }
+}
+
 public struct AnisetteGenerator: Sendable {
     /// Header set plus the persisted provisioning record after generation.
     public struct Output: Sendable, Equatable {
@@ -38,10 +133,13 @@ public struct AnisetteGenerator: Sendable {
     }
 
     public static let defaultRoutingInfo = "17106176"
-    public static let fallbackClientInfo = "<MacBookPro18,3> <Mac OS X;15.1;24B83> <com.apple.AuthKit/1 (com.apple.dt.Xcode/3594.4.19)>"
-    public static let fallbackUserAgent = "Xcode"
+    public static let fallbackClientInfo =
+        "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> "
+            + "<com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+    public static let fallbackUserAgent = "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"
 
     private let transport: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+    private let provisioningSocket: any AnisetteProvisioningSocket
 
     public init(transport: (@Sendable (URLRequest) async throws -> (Data, HTTPURLResponse))? = nil) {
         self.transport = transport ?? { request in
@@ -51,6 +149,15 @@ public struct AnisetteGenerator: Sendable {
             }
             return (data, http)
         }
+        provisioningSocket = URLSessionAnisetteProvisioningSocket()
+    }
+
+    init(
+        transport: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse),
+        provisioningSocket: any AnisetteProvisioningSocket
+    ) {
+        self.transport = transport
+        self.provisioningSocket = provisioningSocket
     }
 
     /// Builds the 16-byte machine identifier, reusing a persisted record when possible.
@@ -69,8 +176,10 @@ public struct AnisetteGenerator: Sendable {
         existingRecord: AnisetteProvisioningRecord? = nil,
         deviceName: String? = nil
     ) async throws -> Output {
-        let trimmed = serverURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !trimmed.isEmpty else { throw GenerationError.invalidServerURL }
+        guard let baseURL = Self.normalizedBaseURL(serverURL) else {
+            throw GenerationError.invalidServerURL
+        }
+        let trimmed = baseURL.absoluteString
         let identifier = machineIdentifier(from: existingRecord)
         let deviceID = Self.deviceIdentifier(from: identifier)
         let localUserID = Self.localUserID(from: identifier)
@@ -81,8 +190,18 @@ public struct AnisetteGenerator: Sendable {
            (200..<300).contains(infoResponse.response.statusCode),
            let info = Self.jsonObject(from: infoResponse.data),
            let reportedClientInfo = info["client_info"] as? String,
-           let reportedUserAgent = info["user_agent"] as? String {
-            var adiPB = existingRecord?.adiPBBase64.flatMap { Data(base64Encoded: $0) }
+           !reportedClientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let reportedUserAgent = info["user_agent"] as? String,
+           !reportedUserAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            var adiPB: Data?
+            if let existingRecord,
+               let recordedIdentifier = Data(base64Encoded: existingRecord.identifierBase64),
+               recordedIdentifier == identifier,
+               let encodedADIPB = existingRecord.adiPBBase64,
+               let decodedADIPB = Data(base64Encoded: encodedADIPB),
+               !decodedADIPB.isEmpty {
+                adiPB = decodedADIPB
+            }
             if adiPB == nil {
                 adiPB = try await provisionMachine(
                     baseURLString: trimmed,
@@ -108,8 +227,11 @@ public struct AnisetteGenerator: Sendable {
             )
             guard (200..<300).contains(headerResponse.response.statusCode),
                   let headers = Self.jsonObject(from: headerResponse.data),
+                  (headers["result"] as? String).map({ $0 == "Headers" }) ?? true,
                   let oneTimePassword = headers["X-Apple-I-MD"] as? String,
-                  let machineID = headers["X-Apple-I-MD-M"] as? String else {
+                  !oneTimePassword.isEmpty,
+                  let machineID = headers["X-Apple-I-MD-M"] as? String,
+                  !machineID.isEmpty else {
                 throw GenerationError.machineHeadersMissing
             }
             let routingInfo = Self.routingInfo(from: headers)
@@ -135,14 +257,17 @@ public struct AnisetteGenerator: Sendable {
         }
 
         // Legacy Anisette v1 JSON servers answer GET with machine headers directly.
-        let legacy = try await request(url: serverURL, method: "GET")
+        let legacy = try await request(url: baseURL, method: "GET")
         guard (200..<300).contains(legacy.response.statusCode),
               let values = Self.jsonObject(from: legacy.data),
               let oneTimePassword = values["X-Apple-I-MD"] as? String,
-              let machineID = values["X-Apple-I-MD-M"] as? String else {
+              !oneTimePassword.isEmpty,
+              let machineID = values["X-Apple-I-MD-M"] as? String,
+              !machineID.isEmpty else {
             throw GenerationError.machineHeadersMissing
         }
         let clientInfo = (values["X-MMe-Client-Info"] as? String) ?? Self.fallbackClientInfo
+        let userAgent = (values["User-Agent"] as? String) ?? Self.fallbackUserAgent
         let headers: [String: String] = [
             "X-Apple-I-MD": oneTimePassword,
             "X-Apple-I-MD-M": machineID,
@@ -155,7 +280,7 @@ public struct AnisetteGenerator: Sendable {
             "X-Apple-I-SRL-NO": "0"
         ]
         return Output(
-            bundle: AnisetteHeaderBundle(clientInfo: clientInfo, userAgent: Self.fallbackUserAgent, headers: headers),
+            bundle: AnisetteHeaderBundle(clientInfo: clientInfo, userAgent: userAgent, headers: headers),
             record: AnisetteProvisioningRecord(identifierBase64: identifier.base64EncodedString(), adiPBBase64: nil)
         )
     }
@@ -188,12 +313,15 @@ public struct AnisetteGenerator: Sendable {
             throw GenerationError.invalidServerURL
         }
         let bag = try await request(url: lookupURL, method: "GET", headers: lookupHeaders)
+        guard (200..<300).contains(bag.response.statusCode) else {
+            throw KagiError.unavailable("Apple GrandSlam lookup returned HTTP \(bag.response.statusCode).")
+        }
         let bagPlist = try Self.propertyList(from: bag.data)
         guard let urls = bagPlist["urls"] as? [String: String],
               let startURLString = urls["midStartProvisioning"],
               let finishURLString = urls["midFinishProvisioning"],
-              let startURL = URL(string: startURLString),
-              let finishURL = URL(string: finishURLString) else {
+              let startURL = Self.secureHTTPSURL(startURLString),
+              let finishURL = Self.secureHTTPSURL(finishURLString) else {
             throw KagiError.unavailable("Apple provisioning endpoints were missing from GrandSlam lookup.")
         }
 
@@ -206,9 +334,13 @@ public struct AnisetteGenerator: Sendable {
         provisionHeaders["Content-Type"] = "text/x-xml-plist"
         provisionHeaders["X-Apple-I-MD-LU"] = localUserID
         let start = try await request(url: startURL, method: "POST", headers: provisionHeaders, body: startBody)
+        guard (200..<300).contains(start.response.statusCode) else {
+            throw KagiError.unavailable("Apple midStartProvisioning returned HTTP \(start.response.statusCode).")
+        }
         let startPlist = try Self.propertyList(from: start.data)
         guard let startResponse = startPlist["Response"] as? [String: Any],
-              let spim = startResponse["spim"] as? String else {
+              let spim = startResponse["spim"] as? String,
+              !spim.isEmpty else {
             throw KagiError.unavailable("Apple midStartProvisioning did not return a provisioning challenge.")
         }
 
@@ -216,51 +348,40 @@ public struct AnisetteGenerator: Sendable {
               var components = URLComponents(url: httpWebSocketURL, resolvingAgainstBaseURL: false) else {
             throw GenerationError.invalidServerURL
         }
-        components.scheme = (components.scheme == "http") ? "ws" : "wss"
+        components.scheme = "wss"
         guard let socketURL = components.url else { throw GenerationError.invalidServerURL }
 
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
-        let socketTask = session.webSocketTask(with: socketURL)
-        socketTask.resume()
-        defer { socketTask.cancel(with: .normalClosure, reason: nil) }
-
-        while true {
-            let message = try await Self.receiveJSON(from: socketTask)
-            switch (message["result"] as? String) ?? "" {
-            case "GiveIdentifier":
-                try await Self.sendJSON(["identifier": identifier.base64EncodedString()], to: socketTask)
-            case "GiveStartProvisioningData":
-                try await Self.sendJSON(["spim": spim], to: socketTask)
-            case "GiveEndProvisioningData":
-                guard let cpim = message["cpim"] as? String else {
-                    throw KagiError.unavailable("Anisette server omitted cpim during provisioning.")
-                }
-                let finishBody = try PropertyListSerialization.data(
-                    fromPropertyList: ["Header": [String: Any](), "Request": ["cpim": cpim]],
-                    format: .xml,
-                    options: 0
-                )
-                let finish = try await request(url: finishURL, method: "POST", headers: provisionHeaders, body: finishBody)
-                let finishPlist = try Self.propertyList(from: finish.data)
-                guard let finishResponse = finishPlist["Response"] as? [String: Any],
-                      let ptm = finishResponse["ptm"] as? String,
-                      let tk = finishResponse["tk"] as? String else {
-                    throw KagiError.unavailable("Apple midFinishProvisioning rejected the provisioning session.")
-                }
-                try await Self.sendJSON(["ptm": ptm, "tk": tk], to: socketTask)
-            case "ProvisioningSuccess":
-                guard let encoded = message["adi_pb"] as? String,
-                      let data = Data(base64Encoded: encoded),
-                      !data.isEmpty else {
-                    throw GenerationError.provisioningStateMissing
-                }
-                return data
-            default:
-                let detail = (message["message"] as? String) ?? (message["result"] as? String) ?? "unknown"
-                throw KagiError.unavailable("Anisette v3 provisioning failed: \(detail)")
+        let adiPB = try await provisioningSocket.provision(
+            at: socketURL,
+            identifierBase64: identifier.base64EncodedString(),
+            startProvisioningData: spim
+        ) { cpim in
+            let finishBody = try PropertyListSerialization.data(
+                fromPropertyList: ["Header": [String: Any](), "Request": ["cpim": cpim]],
+                format: .xml,
+                options: 0
+            )
+            let finish = try await self.request(
+                url: finishURL,
+                method: "POST",
+                headers: provisionHeaders,
+                body: finishBody
+            )
+            guard (200..<300).contains(finish.response.statusCode) else {
+                throw KagiError.unavailable("Apple midFinishProvisioning returned HTTP \(finish.response.statusCode).")
             }
+            let finishPlist = try Self.propertyList(from: finish.data)
+            guard let finishResponse = finishPlist["Response"] as? [String: Any],
+                  let ptm = finishResponse["ptm"] as? String,
+                  !ptm.isEmpty,
+                  let tk = finishResponse["tk"] as? String,
+                  !tk.isEmpty else {
+                throw KagiError.unavailable("Apple midFinishProvisioning rejected the provisioning session.")
+            }
+            return (ptm, tk)
         }
+        guard !adiPB.isEmpty else { throw GenerationError.provisioningStateMissing }
+        return adiPB
     }
 
     private func request(
@@ -281,6 +402,38 @@ public struct AnisetteGenerator: Sendable {
     }
 
     // MARK: - Deterministic helpers
+
+    private static func normalizedBaseURL(_ url: URL) -> URL? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil,
+              components.password == nil,
+              components.query == nil,
+              components.fragment == nil else {
+            return nil
+        }
+        components.scheme = scheme
+        components.host = host.lowercased()
+        let path = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        components.path = path.isEmpty ? "" : "/\(path)"
+        return components.url
+    }
+
+    private static func secureHTTPSURL(_ value: String) -> URL? {
+        guard let url = URL(string: value),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              let host = components.host?.lowercased(),
+              host == "apple.com" || host.hasSuffix(".apple.com"),
+              components.port == nil || components.port == 443,
+              components.user == nil,
+              components.password == nil else {
+            return nil
+        }
+        return url
+    }
 
     /// 16-byte identifier used as the machine's Anisette identity.
     public static func randomIdentifierBytes() -> Data {

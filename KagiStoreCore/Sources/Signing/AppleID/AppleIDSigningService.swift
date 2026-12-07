@@ -58,6 +58,17 @@ public struct AppleIDDeveloperCredentials: Codable, Equatable, Sendable {
     }
 }
 
+/// A signed artifact plus the Anisette machine state that must be persisted for the chosen server.
+public struct AppleIDSigningResult: Sendable, Equatable {
+    public let artifact: SignedArchiveArtifact
+    public let anisetteRecord: AnisetteProvisioningRecord
+
+    public init(artifact: SignedArchiveArtifact, anisetteRecord: AnisetteProvisioningRecord) {
+        self.artifact = artifact
+        self.anisetteRecord = anisetteRecord
+    }
+}
+
 /// Two-factor verification callback invoked when Apple challenges a Free Apple ID login.
 public typealias AppleIDVerificationCodeProvider = @Sendable (_ sentViaSMS: Bool) async -> String?
 
@@ -66,14 +77,18 @@ public typealias AppleIDVerificationCodeProvider = @Sendable (_ sentViaSMS: Bool
 public struct AppleIDSigningService: Signing.Service, Sendable {
     public static let defaultAnisetteURL: URL = {
         if let configured = (Bundle.main.object(forInfoDictionaryKey: "AnisetteServerURL") as? String)
-            .flatMap({ URL(string: $0) }) {
+            .flatMap({ URL(string: $0) }),
+           configured.scheme?.lowercased() == "https",
+           configured.host != nil {
             return configured
         }
-        return URL(fileURLWithPath: "/")
+        return AnisetteServerCatalog.defaultURL
     }()
 
-    /// User-Agent suffix the Developer Portal expects from a current Xcode build.
-    static let xcodeClientInfoVersion = "26.4 (17E192)"
+    public static let maximumWeeklyAppIDs = 10
+
+    /// User-Agent suffix the Developer Portal expects from the matching Anisette client.
+    static let xcodeClientInfoVersion = "27.0 (27A5218g)"
     private let certificateSigner: CertificateSigningService
 
     public init(certificateSigner: CertificateSigningService = CertificateSigningService()) {
@@ -91,6 +106,27 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
     ) async throws -> (bundle: AnisetteHeaderBundle, updatedRecord: AnisetteProvisioningRecord) {
         let output = try await AnisetteGenerator().headers(serverURL: serverURL, existingRecord: existingRecord)
         return (output.bundle, output.record)
+    }
+
+    /// Performs a live request through the configured server and verifies usable machine headers.
+    public func checkAnisetteServer(
+        serverURL: URL = Self.defaultAnisetteURL,
+        existingRecord: AnisetteProvisioningRecord? = nil
+    ) async throws -> (health: AnisetteServerHealth, updatedRecord: AnisetteProvisioningRecord) {
+        let output = try await AnisetteGenerator().headers(serverURL: serverURL, existingRecord: existingRecord)
+        let hasHeaders = output.bundle.headers["X-Apple-I-MD"] != nil
+            && output.bundle.headers["X-Apple-I-MD-M"] != nil
+        guard hasHeaders else { throw AnisetteGenerator.GenerationError.machineHeadersMissing }
+        let protocolVersion = output.record.adiPBBase64 == nil ? "v1" : "v3"
+        let health = AnisetteServerHealth(
+            serverURL: serverURL,
+            protocolVersion: protocolVersion,
+            clientInfo: output.bundle.clientInfo,
+            userAgent: output.bundle.userAgent,
+            hasMachineHeaders: hasHeaders,
+            isProvisioned: protocolVersion == "v1" || output.record.adiPBBase64 != nil
+        )
+        return (health, output.record)
     }
 
     // MARK: - 3. Free Apple ID Authentication & Provisioning
@@ -125,6 +161,7 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
             email: normalizedEmail,
             password: password,
             gsServiceURL: gsServiceURL,
+            urlBag: urlBag,
             anisette: anisetteBundle,
             verificationCodeProvider: verificationCodeProvider
         )
@@ -197,7 +234,7 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
             certificateSerialNumber: certSummary?.serialNumberHex ?? "00",
             expirationDate: Date().addingTimeInterval(7 * 86_400),
             registeredAppIDCount: existingAppIDs.count,
-            maxWeeklyAppIDs: 10,
+            maxWeeklyAppIDs: Self.maximumWeeklyAppIDs,
             anisetteServerURL: anisetteServerURL
         )
 
@@ -225,12 +262,35 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         outputDirectory: URL? = nil
     ) async throws -> SignedArchiveArtifact {
+        try await signIPAWithAppleIDAndRecord(
+            archiveURL: archiveURL,
+            credentials: credentials,
+            deviceUDID: deviceUDID,
+            deviceName: deviceName,
+            configuration: configuration,
+            hostOSVersion: hostOSVersion,
+            existingAnisetteRecord: existingAnisetteRecord,
+            outputDirectory: outputDirectory
+        ).artifact
+    }
+
+    /// Signs while returning Anisette state so the caller can persist it in Keychain.
+    public func signIPAWithAppleIDAndRecord(
+        archiveURL: URL,
+        credentials: AppleIDDeveloperCredentials,
+        deviceUDID: String,
+        deviceName: String = "iPhone",
+        configuration: SigningConfiguration = SigningConfiguration(),
+        hostOSVersion: String = "18.0",
+        existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
+        outputDirectory: URL? = nil
+    ) async throws -> AppleIDSigningResult {
         let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID) ?? ""
         guard !normalizedUDID.isEmpty else {
             throw KagiError.invalidInput("Free Apple ID signing requires your device UDID so Apple can include it in the 7-day development profile.")
         }
 
-        let (anisetteBundle, _) = try await generateAnisetteHeaders(
+        let (anisetteBundle, updatedAnisetteRecord) = try await generateAnisetteHeaders(
             serverURL: credentials.summary.anisetteServerURL,
             existingRecord: existingAnisetteRecord
         )
@@ -289,6 +349,6 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
         signed.signedViaAppleID = true
         signed.signingIdentityName = "Apple ID (\(credentials.summary.appleIDEmail))"
         signed.expirationDate = min(signed.expirationDate ?? .distantFuture, Date().addingTimeInterval(7 * 86_400))
-        return signed
+        return AppleIDSigningResult(artifact: signed, anisetteRecord: updatedAnisetteRecord)
     }
 }

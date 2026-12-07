@@ -184,20 +184,34 @@ extension AppleIDSigningService {
         headers["User-Agent"] = anisette.userAgent
         headers["X-MMe-Client-Info"] = anisette.clientInfo
         headers["X-Xcode-Version"] = Self.xcodeClientInfoVersion
+        headers["X-Apple-App-Info"] = "com.apple.gs.xcode.auth"
         headers["X-Apple-I-Identity-Id"] = adsid
         headers["X-Apple-GS-Token"] = xcodeToken
         headers["Accept-Language"] = "en-us"
 
         let (data, response) = try await Self.httpRequest(url: url, method: "POST", headers: headers, body: xmlBody)
+        if response.statusCode == 401 || response.statusCode == 403 {
+            throw KagiError.unavailable("Apple Developer session expired or was rejected (HTTP \(response.statusCode)). Sign in again.")
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            let detail = (try? Self.parseApplePlistOrJSON(data))
+                .flatMap { $0["userString"] as? String }
+            throw KagiError.unavailable(
+                detail ?? "Apple Developer Portal returned HTTP \(response.statusCode)."
+            )
+        }
         let dict = try Self.parseApplePlistOrJSON(data)
         if let resultCode = (dict["resultCode"] as? NSNumber)?.intValue, resultCode != 0 {
+            if resultCode == 7460 {
+                throw KagiError.unavailable(
+                    "This Free Apple ID has reached Apple's 10-new-App-ID-per-7-days limit. "
+                        + "Reuse an existing App ID or wait for Apple's weekly window to reset."
+                )
+            }
             let message = (dict["userString"] as? String)
                 ?? (dict["resultString"] as? String)
                 ?? "Developer Portal error \(resultCode)"
             throw KagiError.unavailable(message)
-        }
-        if response.statusCode == 401 || response.statusCode == 403 {
-            throw KagiError.unavailable("Apple Developer session expired or was rejected (HTTP \(response.statusCode)). Sign in again.")
         }
         return dict
     }
@@ -211,10 +225,20 @@ extension AppleIDSigningService {
         var headers = anisette.headers
         headers["User-Agent"] = anisette.userAgent
         headers["X-MMe-Client-Info"] = anisette.clientInfo
-        let (data, _) = try await Self.httpRequest(url: url, method: "GET", headers: headers)
+        headers["X-Xcode-Version"] = Self.xcodeClientInfoVersion
+        headers["X-Apple-App-Info"] = "com.apple.gs.xcode.auth"
+        let (data, response) = try await Self.httpRequest(url: url, method: "GET", headers: headers)
+        guard (200..<300).contains(response.statusCode) else {
+            throw KagiError.unavailable("Apple GrandSlam lookup returned HTTP \(response.statusCode).")
+        }
         let plist = try Self.parseApplePlistOrJSON(data)
-        guard let urls = plist["urls"] as? [String: String] else {
+        guard let reportedURLs = plist["urls"] as? [String: Any] else {
             throw KagiError.unavailable("Unable to read Apple GrandSlam URL bag.")
+        }
+        let urls = reportedURLs.compactMapValues { $0 as? String }
+        guard let serviceURL = urls["gsService"],
+              Self.secureHTTPSURL(serviceURL) != nil else {
+            throw KagiError.unavailable("Apple GrandSlam URL bag is missing a valid authentication endpoint.")
         }
         return urls
     }
@@ -229,6 +253,7 @@ extension AppleIDSigningService {
         email: String,
         password: String,
         gsServiceURL: URL,
+        urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
         verificationCodeProvider: AppleIDVerificationCodeProvider
     ) async throws -> GrandSlamTokens {
@@ -406,6 +431,7 @@ extension AppleIDSigningService {
                 adsid: adsid,
                 idmsToken: idmsToken,
                 sentViaSMS: sentSMS,
+                urlBag: urlBag,
                 anisette: anisette,
                 codeProvider: verificationCodeProvider
             )
@@ -451,48 +477,128 @@ extension AppleIDSigningService {
         adsid: String,
         idmsToken: String,
         sentViaSMS: Bool,
+        urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
         codeProvider: AppleIDVerificationCodeProvider
     ) async throws {
         let identityToken = Data("\(adsid):\(idmsToken)".utf8).base64EncodedString()
-        let endpoint = sentViaSMS
-            ? "https://gsa.apple.com/auth/verify/phone/securitycode"
-            : "https://gsa.apple.com/auth/verify/trusteddevice"
-        guard let triggerURL = URL(string: endpoint) else { return }
-
         var headers = anisette.headers
         headers["User-Agent"] = anisette.userAgent
         headers["X-MMe-Client-Info"] = anisette.clientInfo
         headers["X-Apple-Identity-Token"] = identityToken
         headers["Accept"] = "application/json"
 
-        _ = try? await Self.httpRequest(url: triggerURL, method: "GET", headers: headers)
+        let submitURL: URL
+        if sentViaSMS {
+            guard let authURL = Self.urlFromBag(
+                ["auth"],
+                bag: urlBag,
+                fallback: "https://gsa.apple.com/auth"
+            ), let phoneURL = Self.urlFromBag(
+                ["phoneNumberVerification", "verifyPhoneNumber"],
+                bag: urlBag,
+                fallback: "https://gsa.apple.com/auth/verify/phone"
+            ), let codeURL = Self.urlFromBag(
+                ["phoneNumberSecurityCode", "verifyPhoneNumberSecurityCode"],
+                bag: urlBag,
+                fallback: "https://gsa.apple.com/auth/verify/phone/securitycode"
+            ) else {
+                throw KagiError.unavailable("Apple's URL bag did not provide a valid SMS verification endpoint.")
+            }
+            let (_, authResponse) = try await Self.httpRequest(url: authURL, method: "GET", headers: headers)
+            guard (200..<300).contains(authResponse.statusCode) else {
+                throw KagiError.unavailable("Apple authentication rejected the SMS verification request.")
+            }
+            let phoneBody = try JSONSerialization.data(
+                withJSONObject: ["phoneNumber": ["id": 1], "mode": "sms"]
+            )
+            let (_, phoneResponse) = try await Self.httpRequest(
+                url: phoneURL,
+                method: "PUT",
+                headers: headers,
+                body: phoneBody
+            )
+            guard (200..<300).contains(phoneResponse.statusCode) else {
+                throw KagiError.unavailable("Apple could not send the SMS verification code.")
+            }
+            submitURL = codeURL
+        } else {
+            guard let triggerURL = Self.urlFromBag(
+                ["trustedDeviceSecondaryAuth"],
+                bag: urlBag,
+                fallback: "https://gsa.apple.com/auth/verify/trusteddevice"
+            ), let validateURL = Self.urlFromBag(
+                ["validateCode"],
+                bag: urlBag,
+                fallback: "https://gsa.apple.com/grandslam/GsService2/validate"
+            ) else {
+                throw KagiError.unavailable(
+                    "Apple's URL bag did not provide a valid trusted-device verification endpoint."
+                )
+            }
+            let (_, triggerResponse) = try await Self.httpRequest(
+                url: triggerURL,
+                method: "GET",
+                headers: headers
+            )
+            guard (200..<300).contains(triggerResponse.statusCode) else {
+                throw KagiError.unavailable("Apple could not send a code to the trusted device.")
+            }
+            submitURL = validateURL
+        }
 
         guard let rawCode = await codeProvider(sentViaSMS)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !rawCode.isEmpty else {
             throw KagiError.invalidInput("Two-factor verification was cancelled.")
         }
 
-        let submitEndpoint = sentViaSMS
-            ? "https://gsa.apple.com/auth/verify/phone/securitycode"
-            : "https://gsa.apple.com/grandslam/GsService2/validate"
-        guard let submitURL = URL(string: submitEndpoint) else { return }
-
         if sentViaSMS {
             headers["Content-Type"] = "application/json"
-            let body = try JSONSerialization.data(withJSONObject: ["securityCode": ["code": rawCode], "mode": "sms"])
-            let (_, resp) = try await Self.httpRequest(url: submitURL, method: "POST", headers: headers, body: body)
-            guard (200..<300).contains(resp.statusCode) else {
+            let body = try JSONSerialization.data(
+                withJSONObject: ["securityCode": ["code": rawCode], "mode": "sms"]
+            )
+            let (_, response) = try await Self.httpRequest(
+                url: submitURL,
+                method: "POST",
+                headers: headers,
+                body: body
+            )
+            guard (200..<300).contains(response.statusCode) else {
                 throw KagiError.invalidInput("Incorrect SMS verification code.")
             }
         } else {
             headers["X-Apple-HB-Token"] = Data("\(adsid):\(rawCode)".utf8).base64EncodedString()
             headers["Security-Code"] = rawCode
-            let (_, resp) = try await Self.httpRequest(url: submitURL, method: "GET", headers: headers)
-            guard (200..<300).contains(resp.statusCode) else {
+            let (_, response) = try await Self.httpRequest(url: submitURL, method: "GET", headers: headers)
+            guard (200..<300).contains(response.statusCode) else {
                 throw KagiError.invalidInput("Incorrect two-factor verification code.")
             }
         }
+    }
+
+    private static func urlFromBag(_ keys: [String], bag: [String: String], fallback: String) -> URL? {
+        for key in keys {
+            guard let rawURL = bag[key],
+                  let url = secureHTTPSURL(rawURL) else {
+                continue
+            }
+            return url
+        }
+        return secureHTTPSURL(fallback)
+    }
+
+    private static func secureHTTPSURL(_ rawURL: String) -> URL? {
+        guard let url = URL(string: rawURL),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              let host = components.host?.lowercased(),
+              host == "apple.com" || host.hasSuffix(".apple.com"),
+              components.port == nil || components.port == 443,
+              components.user == nil,
+              components.password == nil else {
+            return nil
+        }
+        return url
     }
 
     private func sendGrandSlamRequest(
@@ -506,6 +612,8 @@ extension AppleIDSigningService {
         headers["Accept"] = "text/x-xml-plist"
         headers["User-Agent"] = anisette.userAgent
         headers["X-MMe-Client-Info"] = anisette.clientInfo
+        headers["X-Xcode-Version"] = Self.xcodeClientInfoVersion
+        headers["X-Apple-App-Info"] = "com.apple.gs.xcode.auth"
         let (data, response) = try await Self.httpRequest(url: url, method: "POST", headers: headers, body: body)
         let parsed = try Self.parseApplePlistOrJSON(data)
         let resp = (parsed["Response"] as? [String: Any]) ?? parsed
