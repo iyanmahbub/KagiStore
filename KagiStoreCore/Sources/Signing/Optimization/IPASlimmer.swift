@@ -1,13 +1,15 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
 import Foundation
+import KagiStoreDomain
 
-/// App Cloner bundle identifier rewriting, PPQ protection, and IPA Slimmer path pruning for embedded `Watch/` apps and unused `.lproj` directories.
+// / App Cloner bundle identifier rewriting, PPQ protection, and IPA Slimmer path pruning for embedded `Watch/` apps and
+// unused `.lproj` directories.
 public struct IPASlimmer: Sendable {
     public init() {}
 
-    /// Evaluates whether a bundle-relative path (e.g. `"Watch/Companion.app/Info.plist"` or `"fr.lproj/Localizable.strings"`) should be stripped.
+// / Evaluates whether a bundle-relative path (e.g. `"Watch/Companion.app/Info.plist"` or
+    // `"fr.lproj/Localizable.strings"`) should be stripped.
     public func shouldRemoveRelativePath(_ relativePath: String, options: IPASlimmingOptions) -> Bool {
         let components = relativePath
             .replacingOccurrences(of: "\\", with: "/")
@@ -35,7 +37,8 @@ public struct IPASlimmer: Sendable {
         return false
     }
 
-    /// Computes the final bundle identifier after applying optional custom bundle ID, App Cloner suffix, and PPQ protection token.
+// / Computes the final bundle identifier after applying optional custom bundle ID, App Cloner suffix, and PPQ
+    // protection token.
     public func resolveBundleIdentifier(
         originalBundleIdentifier: String,
         customBundleIdentifier: String? = nil,
@@ -75,7 +78,11 @@ public struct IPASlimmer: Sendable {
     ) throws -> IPASlimmingReport {
         let infoURL = appBundleURL.appendingPathComponent("Info.plist")
         guard let infoData = try? Data(contentsOf: infoURL),
-              var rootPlist = try? PropertyListSerialization.propertyList(from: infoData, options: [.mutableContainersAndLeaves], format: nil) as? [String: Any],
+              var rootPlist = try? PropertyListSerialization.propertyList(
+                  from: infoData,
+                  options: [.mutableContainersAndLeaves],
+                  format: nil
+              ) as? [String: Any],
               let originalBundleID = rootPlist["CFBundleIdentifier"] as? String else {
             throw KagiError.invalidInput("Unable to read CFBundleIdentifier from application Info.plist.")
         }
@@ -187,7 +194,11 @@ public struct IPASlimmer: Sendable {
             }
             for case let fileURL as URL in enumerator where fileURL.lastPathComponent == "Info.plist" {
                 guard let data = try? Data(contentsOf: fileURL),
-                      var plist = try? PropertyListSerialization.propertyList(from: data, options: [.mutableContainersAndLeaves], format: nil) as? [String: Any],
+                      var plist = try? PropertyListSerialization.propertyList(
+                          from: data,
+                          options: [.mutableContainersAndLeaves],
+                          format: nil
+                      ) as? [String: Any],
                       let bundleID = plist["CFBundleIdentifier"] as? String else {
                     continue
                 }
@@ -226,7 +237,8 @@ public struct IPASlimmer: Sendable {
         if values?.isDirectory != true {
             return Int64(values?.fileSize ?? 0)
         }
-        guard let enumerator = fileManager.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey]) else {
+        guard let enumerator = fileManager.enumerator(at: url,
+            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey]) else {
             return 0
         }
         var bytes: Int64 = 0

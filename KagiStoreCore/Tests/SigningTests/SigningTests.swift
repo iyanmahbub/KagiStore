@@ -1,12 +1,66 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
-import CoreInfrastructure
 import Foundation
+import KagiStoreDomain
+import Storage
 import XCTest
-@testable import SigningEngine
+@testable import MachO
+@testable import Signing
 
 final class SigningEngineTests: XCTestCase {
+    func testAnisetteGeneratorDerivesStableIdentifiers() {
+        let identifier = Data(repeating: 0xAB, count: 16)
+        XCTAssertEqual(AnisetteGenerator.deviceIdentifier(from: identifier).count, 36)
+        XCTAssertEqual(AnisetteGenerator.localUserID(from: identifier).count, 64)
+        XCTAssertEqual(AnisetteGenerator.routingInfo(from: ["X-Apple-I-MD-RINFO": NSNumber(value: 17_106_176)]), "17106176")
+        XCTAssertEqual(AnisetteGenerator.routingInfo(from: [:]), AnisetteGenerator.defaultRoutingInfo)
+    }
+
+    func testFairPlayInspectorReadsEncryptedAndCleanSlices() throws {
+        let inspector = FairPlayInspector()
+        let encrypted = try inspector.inspect(data: Self.makeThin64MachO(cryptID: 1))
+        XCTAssertTrue(encrypted.isFairPlayEncrypted)
+        XCTAssertEqual(encrypted.encryptedCount, 1)
+
+        let clean = try inspector.inspect(data: Self.makeThin64MachO(cryptID: 0))
+        XCTAssertFalse(clean.isFairPlayEncrypted)
+    }
+
+    func testAppClonerPlansSanitizedSuffixAndPPQToken() throws {
+        let cloner = AppCloner()
+        let plan = try cloner.plan(originalBundleIdentifier: "com.example.app", suffix: "Work Profile!", enablePPQProtection: true)
+        XCTAssertEqual(plan.suffix, "work-profile")
+        XCTAssertTrue(plan.cloneBundleIdentifier.hasPrefix("com.example.app.clone.work-profile"))
+        XCTAssertNotNil(plan.ppqToken)
+        XCTAssertThrowsError(try cloner.plan(originalBundleIdentifier: "com.example.app", suffix: "   "))
+    }
+
+    func testBatchSigningCoordinatorRunsSeriallyAndRetriesFailures() async {
+        let coordinator = BatchSigningCoordinator()
+        let first = URL(fileURLWithPath: "/tmp/First.ipa")
+        let second = URL(fileURLWithPath: "/tmp/Second.ipa")
+        _ = coordinator.enqueue(archiveURL: first)
+        _ = coordinator.enqueue(archiveURL: second)
+
+        let configuration = SigningConfiguration()
+        let summary = await coordinator.run(configuration: configuration) { url, _ in
+            if url.lastPathComponent == "Second.ipa" {
+                throw KagiError.invalidInput("Synthetic failure")
+            }
+            return SignedArchiveArtifact(
+                signedIPAURL: url,
+                bundleIdentifier: "com.example.app",
+                displayName: url.lastPathComponent,
+                version: "1.0",
+                signingIdentityName: "Unit Test"
+            )
+        }
+        XCTAssertEqual(summary.succeeded.count, 1)
+        XCTAssertEqual(summary.failed.count, 1)
+        let retried = await coordinator.retryFailed()
+        XCTAssertEqual(retried.count, 1)
+    }
+
     func testIPASlimmerPathFilteringAndAppClonerRewriting() throws {
         let slimmer = IPASlimmer()
         let options = IPASlimmingOptions(
@@ -125,6 +179,56 @@ final class SigningEngineTests: XCTestCase {
         XCTAssertTrue(codes.contains(.fairPlayEncrypted))
         XCTAssertTrue(codes.contains(.deviceUDIDMissing))
         XCTAssertTrue(codes.contains(.revokedCertificate))
+    }
+
+    func testPreSignValidatorHonoursMinimumOSOverride() throws {
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("KagiMinOS-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tempDir) }
+
+        let appURL = tempDir.appendingPathComponent("FutureApp.app", isDirectory: true)
+        try fm.createDirectory(at: appURL, withIntermediateDirectories: true)
+        let info: [String: Any] = [
+            "CFBundleIdentifier": "com.example.future",
+            "CFBundleDisplayName": "FutureApp",
+            "CFBundleShortVersionString": "1.0",
+            "MinimumOSVersion": "19.0",
+            "CFBundleExecutable": "FutureApp"
+        ]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: appURL.appendingPathComponent("Info.plist"))
+        try Self.makeThin64MachO(cryptID: 0).write(to: appURL.appendingPathComponent("FutureApp"))
+
+        let validator = PreSignValidator()
+        let blocked = try validator.validate(appBundleURL: appURL, hostOSVersion: "17.5")
+        XCTAssertTrue(blocked.issues.contains { $0.code == .minimumOSIncompatible })
+
+        // A deliberate downgrade replaces the floor, so the same bundle now passes step 1.
+        let patched = try validator.validate(
+            appBundleURL: appURL,
+            hostOSVersion: "17.5",
+            minimumOSVersionOverride: "15.0"
+        )
+        XCTAssertFalse(patched.issues.contains { $0.code == .minimumOSIncompatible })
+
+        // Malformed overrides are ignored rather than written into the plist.
+        let malformed = try validator.validate(
+            appBundleURL: appURL,
+            hostOSVersion: "17.5",
+            minimumOSVersionOverride: "fifteen"
+        )
+        XCTAssertTrue(malformed.issues.contains { $0.code == .minimumOSIncompatible })
+    }
+
+    func testVersionNumberValidationRejectsMalformedOverrides() {
+        XCTAssertTrue(CertificateSigningService.isValidVersionNumber("15"))
+        XCTAssertTrue(CertificateSigningService.isValidVersionNumber("15.0"))
+        XCTAssertTrue(CertificateSigningService.isValidVersionNumber("16.4.1"))
+        XCTAssertFalse(CertificateSigningService.isValidVersionNumber(""))
+        XCTAssertFalse(CertificateSigningService.isValidVersionNumber("15."))
+        XCTAssertFalse(CertificateSigningService.isValidVersionNumber("15.0.0.1"))
+        XCTAssertFalse(CertificateSigningService.isValidVersionNumber("iOS 15"))
+        XCTAssertFalse(CertificateSigningService.isValidVersionNumber("15-beta"))
     }
 
     func testAppleIDSigningServiceGeneratesLocalKeypairCSRAndPKCS12() throws {
