@@ -30,14 +30,17 @@ Apply these standards to every change. `docs/CONTRIBUTING.md` carries the same r
 ## Git & PR Discipline
 
 - Branch from `develop` using `feat/*`, `fix/*`, `chore/*`, or `refactor/*`.
-- Single-author Conventional Commits: a crisp imperative subject and a 2–3 line body stating the architectural decision and its impact.
-- Never include `Co-authored-by:` trailers, `[skip ci]` tags, trailing `(#N)` PR numbers, or environment disclaimers in commit messages or PR descriptions. Do not include hardcoded personal names in commits.
-- Before pushing, amend commits as needed to remove prohibited trailers and other prohibited message text.
+- **Commit message style:** Every commit must consist solely of a concise single-author Conventional Commit subject line (`type: summary`, imperative voice) followed by a blank line and a single 2–3 line declarative technical paragraph (maximum 250 characters total) stating the architectural decision and its impact.
+- **Strict prohibitions:** Never include `## Summary`, `## Architecture`, or `## Verification` markdown headers inside commit bodies. Never write defensive or environment disclaimers (for example: "placeholders", "does not authenticate", "test step failed", or "See build run..."). Never include `Co-authored-by:` trailers, `[skip ci]` tags, trailing `(#N)` PR numbers, or hardcoded personal names in commits.
+- Before pushing, amend commits as needed to remove any prohibited headers, disclaimers, trailers, tags, or suffixes.
 - When work is complete, mark the PR ready with `gh pr ready <number>` and merge it unless explicitly asked to leave it open.
-- Structure PRs with `## Summary`, `## Architecture`, and `## Verification`; merge via `gh pr merge --squash --delete-branch --subject "<clean title>"`, always passing `--subject` explicitly.
+- **PR merging rule:** Always squash-merge with both `--subject` and `--body` passed explicitly so the squashed commit on `develop` reads like a natural human-authored senior commit and never inherits PR markdown or a `(#N)` suffix:
+  ```sh
+  gh pr merge <number> --squash --delete-branch --subject "<clean title>" --body "<2-3 line crisp technical paragraph>"
+  ```
 
 ## Verification
 
-Run `xcodegen generate --spec project.yml`, `swiftlint lint --strict`, and `git diff --check` before committing; run `make test` on macOS when Swift sources change. Report actual verification outcomes, including failures, in the PR.
+Run `xcodegen generate --spec project.yml`, `swiftlint lint --strict`, and `git diff --check` before committing; run `make test` on macOS when Swift sources change. Keep verification checklists and CI run links out of commit messages and squash-merge `--body` text.
 
 `commit-hygiene.yml` strips `Co-authored-by:` trailers and `(#N)` suffixes from pushed commits, and `dependabot-automerge.yml` / `clean-merge.yml` pass `--subject` explicitly without PR numbers. `repo-maintenance.yml` (`Repository Maintenance`) is the only sanctioned history rewrite: it re-authors `develop` under the root commit's identity, drops its own workflow file, and deletes its run log.

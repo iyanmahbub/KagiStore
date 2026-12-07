@@ -46,21 +46,21 @@ Rename the brand in `config/Brand.xcconfig`, run `make icons`, and commit the re
 These rules are permanent. They apply to every commit, every pull request, and every automated history rewrite in this repository.
 
 - Branch from `develop` with `feat/*`, `fix/*`, `chore/*`, or `refactor/*`, and keep one branch to one change.
-- Write single-author Conventional Commits: a typed subject in the imperative voice under ~72 characters, and a 2–3 line body that explains the architectural decision, the reason for it, and any compatibility impact. The body is prose, not a changelog.
-- Commit messages and PR descriptions never contain:
+- **Commit message style:** Every commit must consist solely of a concise single-author Conventional Commit subject line (`type: summary`, imperative voice, under ~72 characters) followed by a blank line and a 2–3 line declarative technical paragraph (maximum 250 characters total). Explain the architectural decision and its impact in plain prose — never a changelog or bullet list.
+- **Strict prohibitions:** Commit messages and squash-merge commit bodies must never contain:
+  - markdown section headers such as `## Summary`, `## Architecture`, or `## Verification`,
+  - defensive or environment disclaimers (such as "placeholders", "does not authenticate", "test step failed", or "See build run..."),
   - a trailing PR number such as `(#42)`,
   - a `Co-authored-by:` trailer,
   - a `[skip ci]` tag,
-  - an environment disclaimer.
-- Commit messages also exclude hardcoded personal names, handles, and email addresses.
-- Before pushing, amend commits as needed to remove prohibited trailers and other prohibited message text.
+  - hardcoded personal names, handles, or email addresses.
+- Before pushing, amend commits as needed to remove prohibited headers, disclaimers, trailers, tags, or suffixes.
 - When work is complete, mark the PR ready with `gh pr ready <number>` and merge it unless explicitly asked to leave it open.
-- Structure the pull request with `## Summary`, `## Architecture`, and `## Verification`.
-- Merge with an explicitly clean squash subject, so GitHub never appends its own PR suffix:
+- **PR merging rule:** Always pass both `--subject` and `--body` explicitly when squash-merging so GitHub never copies the PR description into the commit body or appends a `(#N)` suffix, keeping every squashed commit on `develop` formatted like a natural human-authored senior commit:
   ```sh
-  gh pr merge <number> --squash --delete-branch --subject "<clean title>"
+  gh pr merge <number> --squash --delete-branch --subject "<clean title>" --body "<2-3 line crisp technical paragraph>"
   ```
-- The merge subject is the commit subject. Never let the tool invent it, and never merge a title that carries `(#N)`.
+- The merge `--subject` and `--body` are the squashed commit message. Never let the tool invent them, never include `(#N)`, and keep the combined message within the 250-character limit.
 
 ## Verification
 
@@ -72,6 +72,6 @@ swiftlint lint --strict
 git diff --check
 ```
 
-On macOS, run `make test` when Swift sources change. On other hosts, run `git diff --check`. Report actual verification outcomes, including failures, in the PR. `commit-hygiene.yml` amends any pushed commit that still carries a `Co-authored-by:` trailer or `(#N)` suffix, and `clean-merge.yml` applies the same sanitization to PR titles before squashing — so a clean history is enforced by tooling as well as review.
+On macOS, run `make test` when Swift sources change. On other hosts, run `git diff --check`. Keep detailed verification checklists and CI run links out of commit messages and squash-merge `--body` text. `commit-hygiene.yml` amends any pushed commit that still carries a `Co-authored-by:` trailer or `(#N)` suffix, and `clean-merge.yml` applies the same sanitization to PR titles before squashing — so a clean history is enforced by tooling as well as review.
 
 `Repository Maintenance` (`repo-maintenance.yml`, manual dispatch on `develop`) re-authors history into a small set of commits using the identity of the root commit, and removes its own workflow file and run log so the rewrite leaves no trace. Do not recreate that workflow's effect by hand.

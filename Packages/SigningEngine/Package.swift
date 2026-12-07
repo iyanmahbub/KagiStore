@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "SigningEngine", targets: ["SigningEngine"])],
     dependencies: [.package(path: "../CoreDomain"), .package(path: "../CoreInfrastructure")],
     targets: [
-        .target(name: "SigningEngine", path: "Sources", dependencies: [.product(name: "CoreDomain", package: "CoreDomain"), .product(name: "CoreInfrastructure", package: "CoreInfrastructure")]),
-        .testTarget(name: "SigningEngineTests", path: "Tests", dependencies: ["SigningEngine"])
+        .target(name: "SigningEngine", dependencies: [.product(name: "CoreDomain", package: "CoreDomain"), .product(name: "CoreInfrastructure", package: "CoreInfrastructure")], path: "Sources"),
+        .testTarget(name: "SigningEngineTests", dependencies: ["SigningEngine"], path: "Tests")
     ]
 )

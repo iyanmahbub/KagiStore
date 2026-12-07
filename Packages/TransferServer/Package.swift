@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "TransferServer", targets: ["TransferServer"])],
     dependencies: [.package(path: "../CoreDomain"), .package(path: "../CoreInfrastructure")],
     targets: [
-        .target(name: "TransferServer", path: "Sources", dependencies: [.product(name: "CoreDomain", package: "CoreDomain"), .product(name: "CoreInfrastructure", package: "CoreInfrastructure")]),
-        .testTarget(name: "TransferServerTests", path: "Tests", dependencies: ["TransferServer"])
+        .target(name: "TransferServer", dependencies: [.product(name: "CoreDomain", package: "CoreDomain"), .product(name: "CoreInfrastructure", package: "CoreInfrastructure")], path: "Sources"),
+        .testTarget(name: "TransferServerTests", dependencies: ["TransferServer"], path: "Tests")
     ]
 )
