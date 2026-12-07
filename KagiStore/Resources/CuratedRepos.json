@@ -1,0 +1,9 @@
+{
+  "repos": [
+    {
+      "name": "AltStore Official",
+      "url": "https://apps.altstore.io",
+      "pinned": true
+    }
+  ]
+}

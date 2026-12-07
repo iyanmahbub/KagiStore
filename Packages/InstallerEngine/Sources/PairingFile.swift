@@ -1,0 +1,221 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import CoreInfrastructure
+import Foundation
+
+/// Pairing format detected in a trusted-device pairing export.
+public enum PairingFileFormat: String, Codable, Sendable {
+    case lockdown
+    case remotePairing
+}
+
+/// A validated pairing file. The payload contains private pairing material and must be handled as a secret.
+public struct PairingFileRecord: Sendable, Equatable {
+    public let format: PairingFileFormat
+    public let data: Data
+    public let deviceIdentifier: String?
+
+    public init(format: PairingFileFormat, data: Data, deviceIdentifier: String?) {
+        self.format = format
+        self.data = data
+        self.deviceIdentifier = deviceIdentifier
+    }
+}
+
+/// Validates classic Lockdown pairing records and iOS Remote Pairing (`RPPairing`) property lists.
+public enum PairingFileValidator {
+    public static let maximumFileSize = 16 * 1_024 * 1_024
+
+    public enum ValidationError: LocalizedError, Equatable {
+        case invalidPropertyList
+        case unsupportedFormat
+        case missingRequiredFields
+
+        public var errorDescription: String? {
+            switch self {
+            case .invalidPropertyList:
+                "The pairing file is not a valid property list."
+            case .unsupportedFormat:
+                "The file is not a supported Lockdown or Remote Pairing record."
+            case .missingRequiredFields:
+                "The pairing record is missing required identity or key material."
+            }
+        }
+    }
+
+    public static func validate(_ data: Data) throws -> PairingFileRecord {
+        guard !data.isEmpty,
+              data.count <= maximumFileSize,
+              let root = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let dictionary = root as? [String: Any] else {
+            throw ValidationError.invalidPropertyList
+        }
+
+        if let lockdown = lockdownDictionary(in: dictionary) {
+            guard hasNonEmptyValue(for: "HostID", in: lockdown),
+                  hasNonEmptyValue(for: "SystemBUID", in: lockdown),
+                  hasNonEmptyValue(for: "HostCertificate", in: lockdown),
+                  hasNonEmptyValue(for: "HostPrivateKey", in: lockdown) else {
+                throw ValidationError.missingRequiredFields
+            }
+            return PairingFileRecord(
+                format: .lockdown,
+                data: data,
+                deviceIdentifier: stringValue(for: "DeviceID", in: lockdown)
+            )
+        }
+
+        if let remotePairing = remotePairingDictionary(in: dictionary) {
+            if hasRemotePairingIdentity(in: remotePairing) {
+                guard hasNonEmptyValue(for: "identifier", in: remotePairing),
+                      dataValue(for: "private_key", in: remotePairing)?.count == 32,
+                      dataValue(for: "public_key", in: remotePairing)?.count == 32,
+                      dataValue(for: "alt_irk", in: remotePairing)?.count == 16 else {
+                    throw ValidationError.missingRequiredFields
+                }
+                return PairingFileRecord(
+                    format: .remotePairing,
+                    data: data,
+                    deviceIdentifier: stringValue(for: "peer_udid", in: remotePairing)
+                        ?? stringValue(for: "identifier", in: remotePairing)
+                )
+            }
+
+            let hasIdentity = ["PairingID", "HostID", "HostIdentifier", "DeviceID", "RemotePairingID"]
+                .contains { hasNonEmptyValue(for: $0, in: remotePairing) }
+            let hasKeyMaterial = ["HostPrivateKey", "HostCertificate", "DevicePrivateKey", "DeviceCertificate", "EscrowBag", "PairingData", "RemotePairingData"]
+                .contains { hasNonEmptyValue(for: $0, in: remotePairing) }
+            guard hasIdentity, hasKeyMaterial else {
+                throw ValidationError.missingRequiredFields
+            }
+            let deviceIdentifier = stringValue(for: "DeviceID", in: remotePairing)
+                ?? stringValue(for: "PairingID", in: remotePairing)
+            return PairingFileRecord(format: .remotePairing, data: data, deviceIdentifier: deviceIdentifier)
+        }
+
+        throw ValidationError.unsupportedFormat
+    }
+
+    private static func lockdownDictionary(in dictionary: [String: Any]) -> [String: Any]? {
+        if hasNonEmptyValue(for: "HostID", in: dictionary),
+           hasNonEmptyValue(for: "SystemBUID", in: dictionary) {
+            return dictionary
+        }
+        for key in ["PairingRecord", "LockdownPairing", "Lockdown"] {
+            if let nested = dictionary[key] as? [String: Any],
+               hasNonEmptyValue(for: "HostID", in: nested),
+               hasNonEmptyValue(for: "SystemBUID", in: nested) {
+                return nested
+            }
+        }
+        return nil
+    }
+
+    private static func remotePairingDictionary(in dictionary: [String: Any]) -> [String: Any]? {
+        for key in ["RPPairing", "RemotePairing", "RemotePairingRecord"] {
+            if let nested = dictionary[key] as? [String: Any] {
+                return nested
+            }
+        }
+        if hasRemotePairingIdentity(in: dictionary)
+            || dictionary.keys.contains(where: { $0.localizedCaseInsensitiveContains("RPPairing") }) {
+            return dictionary
+        }
+        return nil
+    }
+
+    private static func hasRemotePairingIdentity(in dictionary: [String: Any]) -> Bool {
+        ["identifier", "public_key", "private_key", "alt_irk"].allSatisfy { dictionary[$0] != nil }
+    }
+
+    private static func dataValue(for key: String, in dictionary: [String: Any]) -> Data? {
+        if let data = dictionary[key] as? Data { return data }
+        if let string = dictionary[key] as? String { return Data(base64Encoded: string) }
+        return nil
+    }
+
+    private static func hasNonEmptyValue(for key: String, in dictionary: [String: Any]) -> Bool {
+        guard let value = dictionary[key] else { return false }
+        if let string = value as? String { return !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if let data = value as? Data { return !data.isEmpty }
+        if let array = value as? [Any] { return !array.isEmpty }
+        if let nested = value as? [String: Any] { return !nested.isEmpty }
+        return false
+    }
+
+    private static func stringValue(for key: String, in dictionary: [String: Any]) -> String? {
+        guard let value = dictionary[key] as? String,
+              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return value
+    }
+}
+
+/// Owns a local directory for validated pairing records and creates temporary exports for sharing.
+public actor PairingFileStore {
+    private let directory: URL
+    private let fileManager: FileManager
+
+    public init(directory: URL, fileManager: FileManager = .default) {
+        self.directory = directory
+        self.fileManager = fileManager
+    }
+
+    @discardableResult
+    public func importFile(_ data: Data, suggestedName: String = "Pairing") throws -> URL {
+        let record = try PairingFileValidator.validate(data)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let safeStem = Self.safeStem(suggestedName)
+        let suffix = record.format == .remotePairing ? "rppairing" : "plist"
+        let destination = directory.appendingPathComponent("\(safeStem)-\(UUID().uuidString.prefix(8)).\(suffix)")
+        try data.write(to: destination, options: [.atomic, .completeFileProtection])
+        return destination
+    }
+
+    public func readRecord(from fileURL: URL) throws -> PairingFileRecord {
+        let data = try BoundedFileReader.read(
+            from: fileURL,
+            maximumSize: Int64(PairingFileValidator.maximumFileSize)
+        )
+        return try PairingFileValidator.validate(data)
+    }
+
+    public func exportCopy(from fileURL: URL) throws -> URL {
+        let record = try readRecord(from: fileURL)
+        let data = record.data
+        let exportDirectory = fileManager.temporaryDirectory
+            .appendingPathComponent("KagiStore-Pairing-Export", isDirectory: true)
+        try fileManager.createDirectory(at: exportDirectory, withIntermediateDirectories: true)
+        let destination = exportDirectory.appendingPathComponent(fileURL.lastPathComponent)
+        if fileManager.fileExists(atPath: destination.path) {
+            try fileManager.removeItem(at: destination)
+        }
+        try data.write(to: destination, options: [.atomic, .completeFileProtection])
+        return destination
+    }
+
+    public func records() throws -> [URL] {
+        guard fileManager.fileExists(atPath: directory.path) else { return [] }
+        return try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .filter { ["plist", "rppairing"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    public func latestRecord() throws -> PairingFileRecord? {
+        let fileURLs = try records()
+        let latestURL = fileURLs.max { lhs, rhs in
+            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return lhsDate < rhsDate
+        }
+        guard let latestURL else { return nil }
+        return try readRecord(from: latestURL)
+    }
+
+    private static func safeStem(_ name: String) -> String {
+        let stem = name
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
+        return stem.isEmpty ? "Pairing" : stem
+    }
+}

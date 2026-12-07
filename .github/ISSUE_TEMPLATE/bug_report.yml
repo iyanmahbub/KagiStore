@@ -1,0 +1,21 @@
+name: Bug report
+description: Report an issue with KagiStore
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please avoid including certificates, credentials, or other sensitive information.
+  - type: input
+    id: version
+    attributes:
+      label: KagiStore version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Include concise steps to reproduce and expected behavior.
+    validations:
+      required: true

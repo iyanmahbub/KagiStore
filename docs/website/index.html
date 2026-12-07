@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f5f7">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="stylesheet" href="assets/style.css">
+  <title>KagiStore</title>
+</head>
+<body data-page="home" id="top">
+  <header class="site-header shell">
+    <a class="wordmark" href="./" aria-label="Home"><span class="mark" aria-hidden="true">K</span><span id="brand-name">KagiStore</span></a>
+    <nav aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#compatibility">Compatibility</a>
+      <a id="repository-link" href="#repository">Repository</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero shell">
+      <p class="eyebrow">A considered way to manage your apps</p>
+      <h1>More control.<br><span>Less ceremony.</span></h1>
+      <p class="hero-copy">A private iOS storefront for discovering, signing and organizing apps from the sources you trust.</p>
+      <div class="hero-actions">
+        <a class="button button-primary" id="hero-download" href="#download">Get the latest release</a>
+        <a class="button button-secondary" href="#download">How to install</a>
+      </div>
+      <p class="release-note" id="release-note">Release information is loading.</p>
+    </section>
+
+    <section class="download-panel shell" id="download" aria-labelledby="download-title">
+      <div class="section-heading">
+        <p class="eyebrow">Choose a route</p>
+        <h2 id="download-title">Set up on your iPhone.</h2>
+        <p>Choose a direct download or a PC-less handoff from a-Shell mini.</p>
+      </div>
+      <div class="route-switcher" role="tablist" aria-label="Installation route">
+        <button class="route-tab is-selected" id="route-direct" role="tab" aria-selected="true" aria-controls="direct-route" type="button">Direct IPA download</button>
+        <button class="route-tab" id="route-shell" role="tab" aria-selected="false" aria-controls="shell-route" type="button">PC-less a-Shell mini</button>
+      </div>
+      <div class="route-content" id="direct-route" role="tabpanel" aria-labelledby="route-direct">
+        <div>
+          <h3>Download the signed package</h3>
+          <p>Open the latest IPA on your iPhone, then choose the installation path supported by your device and signing setup.</p>
+        </div>
+        <a class="button button-primary" id="direct-download" href="#download" aria-disabled="true">Find release</a>
+      </div>
+      <div class="route-content is-hidden" id="shell-route" role="tabpanel" aria-labelledby="route-shell" hidden>
+        <div>
+          <h3>Start from a-Shell mini</h3>
+          <p>Copy the command into a-Shell mini. It finds the latest IPA from this site’s repository and opens the handoff page.</p>
+        </div>
+        <div class="command-box">
+          <code id="shell-command">Loading the repository address…</code>
+          <button class="copy-button" id="copy-command" type="button" disabled>Copy</button>
+        </div>
+        <p class="quiet-note">The bootstrapper downloads the release package; a compatible installer and signing method are still required.</p>
+      </div>
+      <p class="status-message" id="download-status" aria-live="polite"></p>
+    </section>
+
+    <section class="feature-section shell" id="features">
+      <div class="section-heading">
+        <p class="eyebrow">Made for the whole workflow</p>
+        <h2>Useful tools, in one place.</h2>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card"><span class="feature-number">01</span><h3>Discover</h3><p>Browse trusted app sources and keep useful release notes close at hand.</p></article>
+        <article class="feature-card"><span class="feature-number">02</span><h3>Sign &amp; organize</h3><p>Manage signing identities, provisioning, app copies and local archives on device.</p></article>
+        <article class="feature-card"><span class="feature-number">03</span><h3>Transfer privately</h3><p>Move packages over your local network with a browser upload page and WebDAV.</p></article>
+        <article class="feature-card"><span class="feature-number">04</span><h3>Automate</h3><p>Use Shortcuts, certificate checks and a seven-day renewal window for eligible apps.</p></article>
+      </div>
+    </section>
+
+    <section class="compatibility shell" id="compatibility">
+      <div class="section-heading">
+        <p class="eyebrow">Before you install</p>
+        <h2>Check your iOS version.</h2>
+        <p>Install routes depend on the signing method, device policy and the release you choose.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">iOS version</th><th scope="col">Recommended route</th><th scope="col">Notes</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">iOS 17.0+</th><td>KagiStore app</td><td>Follow the signing and trust requirements for the selected package.</td></tr>
+            <tr><th scope="row">iOS 17.4–26+</th><td>Pairing-file import</td><td>Lockdown and Remote Pairing records can be imported; AFC device-service installation depends on a configured tunnel provider.</td></tr>
+            <tr><th scope="row">All supported versions</th><td>Local HTTPS or external manifest</td><td>HTTPS installation requires a trusted certificate and a reachable host. Device policies may restrict installation.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="source-panel shell" id="repository">
+      <div>
+        <p class="eyebrow">Open source</p>
+        <h2>Follow the project.</h2>
+        <p>Review the source, read release notes or add the generated app feed to a compatible source manager.</p>
+      </div>
+      <div class="source-actions">
+        <a class="button button-secondary" id="source-link" href="#repository">Repository</a>
+        <a class="button button-secondary" id="releases-link" href="#repository">Releases</a>
+        <button class="button button-secondary" id="feed-download" type="button" disabled>Download app feed</button>
+      </div>
+      <p class="quiet-note" id="feed-note">The app feed is assembled from this page’s repository and latest release at download time.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer shell">
+    <p>Designed for clarity. Built for your own device.</p>
+    <a href="#top" id="top-link">Back to top</a>
+  </footer>
+  <script src="assets/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "KagiStore build dependencies require macOS and Xcode." >&2
+  exit 1
+fi
+
+if ! command -v brew >/dev/null 2>&1; then
+  echo "Install Homebrew first: https://brew.sh" >&2
+  exit 1
+fi
+
+brew install xcodegen swiftlint xz
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VENDOR_DIR="${ROOT_DIR}/Vendor"
+ZSIGN_DIR="${VENDOR_DIR}/Zsign"
+ELLEKIT_DIR="${VENDOR_DIR}/ElleKit"
+ELLEKIT_DEB_URL="https://raw.githubusercontent.com/dhinakg/ellekit-official/main/pool/ellekit_1.2_iphoneos-arm64.deb"
+
+mkdir -p "${VENDOR_DIR}"
+
+# Never download or bundle public private keys or wildcard certificates.
+# Provide an explicitly trusted identity for local HTTPS; the generated
+# PKCS#12 remains under ignored Vendor/ and is never committed.
+TLS_CERT_FILE="${KAGISTORE_TLS_CERT_FILE:-}"
+TLS_KEY_FILE="${KAGISTORE_TLS_KEY_FILE:-}"
+TLS_CHAIN_FILE="${KAGISTORE_TLS_CHAIN_FILE:-}"
+TLS_P12_PASSWORD="${KAGISTORE_TLS_P12_PASSWORD:-}"
+if [[ -n "${TLS_CERT_FILE}" || -n "${TLS_KEY_FILE}" ]]; then
+  if [[ -z "${TLS_CERT_FILE}" || -z "${TLS_KEY_FILE}" || -z "${TLS_P12_PASSWORD}" ]]; then
+    echo "Set KAGISTORE_TLS_CERT_FILE, KAGISTORE_TLS_KEY_FILE, and KAGISTORE_TLS_P12_PASSWORD together." >&2
+    exit 1
+  fi
+  if [[ ! -f "${TLS_CERT_FILE}" || ! -f "${TLS_KEY_FILE}" ]]; then
+    echo "The supplied TLS certificate and private key must be regular files." >&2
+    exit 1
+  fi
+  if [[ -n "${TLS_CHAIN_FILE}" && ! -f "${TLS_CHAIN_FILE}" ]]; then
+    echo "The supplied TLS certificate chain must be a regular file." >&2
+    exit 1
+  fi
+  openssl x509 -in "${TLS_CERT_FILE}" -noout -checkend 0
+  openssl pkey -in "${TLS_KEY_FILE}" -noout
+  cert_public_key="$(openssl x509 -in "${TLS_CERT_FILE}" -pubkey -noout | openssl pkey -pubin -outform DER | shasum -a 256 | awk '{print $1}')"
+  key_public_key="$(openssl pkey -in "${TLS_KEY_FILE}" -pubout -outform DER | shasum -a 256 | awk '{print $1}')"
+  if [[ -z "${cert_public_key}" || "${cert_public_key}" != "${key_public_key}" ]]; then
+    echo "The supplied TLS certificate does not match the private key." >&2
+    exit 1
+  fi
+  TLS_VENDOR_DIR="${VENDOR_DIR}/LocalTLS"
+  export KAGISTORE_TLS_P12_PASSWORD="${TLS_P12_PASSWORD}"
+  mkdir -p "${TLS_VENDOR_DIR}"
+  if [[ -n "${TLS_CHAIN_FILE}" ]]; then
+    openssl pkcs12 -export -in "${TLS_CERT_FILE}" -inkey "${TLS_KEY_FILE}" -certfile "${TLS_CHAIN_FILE}" \
+      -out "${TLS_VENDOR_DIR}/server-identity.p12" -name "Local HTTPS identity" \
+      -passout env:KAGISTORE_TLS_P12_PASSWORD
+  else
+    openssl pkcs12 -export -in "${TLS_CERT_FILE}" -inkey "${TLS_KEY_FILE}" \
+      -out "${TLS_VENDOR_DIR}/server-identity.p12" -name "Local HTTPS identity" \
+      -passout env:KAGISTORE_TLS_P12_PASSWORD
+  fi
+  chmod 600 "${TLS_VENDOR_DIR}/server-identity.p12"
+else
+  echo "No local HTTPS identity supplied; configure one before starting the OTA listener." >&2
+fi
+
+if [[ ! -d "${ZSIGN_DIR}/.git" ]]; then
+  git clone --depth 1 --branch package https://github.com/faroukbmiled/zsign.git "${ZSIGN_DIR}"
+else
+  git -C "${ZSIGN_DIR}" fetch --depth 1 origin package
+  git -C "${ZSIGN_DIR}" reset --hard FETCH_HEAD
+fi
+
+if [[ ! -d "${ELLEKIT_DIR}/CydiaSubstrate.framework" ]]; then
+  TMP_DEB_DIR="$(mktemp -d)"
+  trap 'rm -rf "${TMP_DEB_DIR}"' EXIT
+  curl -fsSL "${ELLEKIT_DEB_URL}" -o "${TMP_DEB_DIR}/ellekit.deb"
+  (
+    cd "${TMP_DEB_DIR}"
+    ar -x ellekit.deb
+    mkdir -p unpacked
+    if [[ -f data.tar.xz ]]; then
+      tar -xJf data.tar.xz -C unpacked
+    elif [[ -f data.tar.gz ]]; then
+      tar -xzf data.tar.gz -C unpacked
+    elif [[ -f data.tar.bz2 ]]; then
+      tar -xjf data.tar.bz2 -C unpacked
+    fi
+  )
+  rm -rf "${ELLEKIT_DIR}"
+  mkdir -p "${ELLEKIT_DIR}"
+  if [[ -d "${TMP_DEB_DIR}/unpacked/var/jb/Library/Frameworks/CydiaSubstrate.framework" ]]; then
+    cp -R "${TMP_DEB_DIR}/unpacked/var/jb/Library/Frameworks/CydiaSubstrate.framework" "${ELLEKIT_DIR}/"
+  elif [[ -d "${TMP_DEB_DIR}/unpacked/Library/Frameworks/CydiaSubstrate.framework" ]]; then
+    cp -R "${TMP_DEB_DIR}/unpacked/Library/Frameworks/CydiaSubstrate.framework" "${ELLEKIT_DIR}/"
+  fi
+fi

@@ -1,0 +1,42 @@
+name: Commit Hygiene
+
+on:
+  push:
+    branches: [develop, staging, main]
+
+permissions:
+  contents: write
+
+jobs:
+  sanitize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Remove PR suffixes and co-author trailers
+        shell: bash
+        env:
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          subject="$(git show -s --format=%s "$SHA")"
+          message="$(git show -s --format=%B "$SHA")"
+          if ! grep -qiE '^[[:space:]]*Co-authored-by:' <<< "$message" && ! [[ "$subject" =~ \ \(\#[0-9]+\)$ ]]; then
+            echo "Commit message already satisfies repository hygiene."
+            exit 0
+          fi
+
+          IFS='|' read -r author_name author_email < <(git log --reverse --format='%an|%ae' | head -n 1)
+          [[ -n "$author_name" && -n "$author_email" ]]
+          clean_message="$(printf '%s\n' "$message" \
+            | sed -E 's/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//' \
+            | grep -viE '^[[:space:]]*Co-authored-by:' || true)"
+          clean_message="$(printf '%s\n' "$clean_message" | sed -E '/^[[:space:]]*$/d')"
+          git config user.name "$author_name"
+          git config user.email "$author_email"
+          git commit --amend --no-verify --author "$author_name <$author_email>" -m "$clean_message"
+          git push --force-with-lease="refs/heads/$BRANCH:$SHA" origin "HEAD:refs/heads/$BRANCH"

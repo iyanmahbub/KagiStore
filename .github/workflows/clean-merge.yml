@@ -1,0 +1,32 @@
+name: Clean PR Merge
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to merge
+        required: true
+        type: number
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'ready-to-merge' && github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number || inputs.pr_number }}
+    steps:
+      - name: Squash-merge with a clean subject
+        shell: bash
+        run: |
+          set -euo pipefail
+          subject="$(gh pr view "$PR" --json title --jq .title \
+            | tr '\n' ' ' | sed -E 's/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//')"
+          gh pr merge "$PR" --squash --delete-branch --subject "$subject"

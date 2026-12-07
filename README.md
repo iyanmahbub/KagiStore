@@ -1,1 +1,95 @@
-# KagiStore
+<p align="center">
+  <img src="docs/website/assets/favicon.png" alt="KagiStore" width="80" height="80" />
+</p>
+
+<h1 align="center">KagiStore</h1>
+
+<p align="center">A private iOS storefront for discovering, organizing, and managing apps from trusted repositories.</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/iOS-17.0%2B-blue?style=flat-square" alt="iOS 17.0+" />
+  <img src="https://img.shields.io/badge/Swift-6.0-orange?style=flat-square" alt="Swift 6.0" />
+  <img src="https://img.shields.io/badge/Strict%20Concurrency-enabled-green?style=flat-square" alt="Strict Concurrency" />
+</p>
+
+## Download
+
+[![Download Stable Release](https://img.shields.io/badge/Download-Stable%20Release-blue?style=flat-square)](../../releases/latest) — Install the latest production release.
+
+[![Nightly & Beta](https://img.shields.io/badge/Nightly-%26%20Beta-purple?style=flat-square)](../../releases) — Preview current development and beta builds.
+
+## Features
+
+- **Dual Signing Engine (Certificate + Free Apple ID):** Sign `.ipa` packages on-device using `.p12` + `.mobileprovision` identities via C/C++ `Zsign`, or sign in with a Free Apple ID using Anisette v3 headers, local RSA/EC keypair generation, device UDID registration, and 7-day development profiles.
+- **Live Apple OCSP Revocation & UDID Checking:** Query Apple's OCSP responders (`http://ocsp.apple.com/...`) with cryptographic signature verification, inspect certificate capabilities and entitlements, verify device UDID provisioning inclusion, and Self-Heal expiring or revoked apps.
+- **App Cloner & IPA Slimmer:** Install side-by-side clones with custom bundle suffixes, apply PPQ bundle protection, customize icons/appearance/Files access/Liquid Glass compatibility, and strip embedded `Watch/` apps and unused `.lproj` localizations.
+- **Tweak Manager & IPA Tweak Extractor:** Import and inject `.deb` (`ar` + `tar`/`gz`/`xz`/`zstd`), `.dylib`, `.framework`, `.bundle`, and `.appex` plugins with Mach-O `LC_LOAD_DYLIB` inspection, `@rpath` rewriting, `ElleKit` Substrate loader injection, and embedded tweak extraction from modded IPAs.
+- **Multi-Source Feed Parser:** Discover apps and release news from AltStore, ESign, and GitHub Releases repositories.
+- **Offline Repository Cache:** Keep source catalogs, app listings, and combined news available when offline.
+- **Background Download Manager with Live Activities:** Queue, pause, resume, and cancel app or tweak downloads with lock-screen and Dynamic Island status.
+- **Local Keychain Vault:** Store signing certificates, credentials, and server tokens in protected device storage with Face ID-gated `.p12` export.
+- **SwiftData Persistence:** Locally persist repository, library, tweak, signing, and cached storefront data.
+- **Provisioning Profile Inspector:** Inspect profile metadata using property-list parsing without a CMS decoder.
+- **Archive & Property List Utilities:** Inspect archive entries and encode or decode structured property lists.
+- **Adaptive Tab Navigation:** Configure the app's SwiftUI sections and appearance.
+
+## Stage 4: Transfer, Installation & Automation
+
+### Dual installation paths
+
+KagiStore exposes two handoff paths for signed IPAs:
+
+- **Local HTTPS OTA:** choose a signed library app in Toolbox, import a PKCS#12 TLS identity, and host the IPA, icon, and generated manifest on the local HTTPS listener. The certificate must be trusted by the installing device and cover the configured LAN hostname or address. If a suitable local identity is unavailable, provide an HTTPS-hosted manifest fallback; that manifest must point to an IPA URL reachable by the installing device.
+- **Pairing/AFC tunnel:** import, export, and share pairing records from Toolbox and use the AFC installer transport for devices paired to the local tunnel. Pairing validation and injectable AFC/Remote Pairing transport contracts are present; a concrete iOS device-service provider is still required for end-to-end AFC and iOS 17.4+ Remote Pairing installation.
+
+Toolbox also contains LiveContainer handoffs, JIT link generation, pairing sharing, and cache cleanup. Background refresh is scheduled through BGTaskScheduler and publishes certificate health to the app group for the widget. The refresh path currently depends on locally cached signed archives; renew-in-place profile updates and OCSP-revocation-driven recovery require complete signer/provider integration before production use.
+
+### Wi-Fi transfer and WebDAV
+
+The Toolbox transfer server accepts `.ipa`, `.deb`, `.dylib`, `.p12`, and `.mobileprovision` uploads and implements RFC 4918 `OPTIONS`, `PROPFIND`, `GET`, `PUT`, `DELETE`, `MKCOL`, and `MOVE`. Basic Authentication is optional, but it does not encrypt HTTP traffic; use the server only on a trusted local network.
+
+### Local TLS identity setup
+
+The dependency setup script never downloads public wildcard certificates or private keys. To stage a local certificate identity in ignored `Vendor/`, supply a matching certificate and private key:
+
+```sh
+KAGISTORE_TLS_CERT_FILE=/path/to/server.crt \
+KAGISTORE_TLS_KEY_FILE=/path/to/server.key \
+KAGISTORE_TLS_P12_PASSWORD='choose-a-local-password' \
+./scripts/setup-deps.sh
+```
+
+Optionally set `KAGISTORE_TLS_CHAIN_FILE=/path/to/chain.pem`. Protect the private key and shell history; use a secure environment to supply secrets. The generated `Vendor/LocalTLS/server-identity.p12` is ignored, device-trust requirements still apply, and this repository distributes no certificate material.
+
+### Website bootstrapper
+
+The website and a-Shell mini bootstrap script are in [`docs/website/`](docs/website/). They resolve repository/release data at runtime, provide Direct IPA and a-Shell routes, generate a feed download, and support `kagistore://install?url=...` handoff. Verify the Pages base URL and repository metadata when deploying; public GitHub API rate limits may affect release lookup.
+
+## Architecture
+
+The iOS client is built with SwiftUI and SwiftData. Core domain models and feed parsing are separated into local Swift packages, while signing, installation, tweak, and transfer capabilities remain modular. Widgets provide certificate status and download Live Activities.
+
+## Requirements
+
+- macOS 15+
+- Xcode 16.4+
+- iOS 17.0+
+
+## Building
+
+```bash
+make setup
+make icons
+make generate
+make test
+make ipa
+make rebrand
+```
+
+## Privacy
+
+KagiStore performs repository caching, package downloads, and credential storage locally. It does not include analytics or telemetry.
+
+## License
+
+Copyright (c) KagiStore. All rights reserved.
