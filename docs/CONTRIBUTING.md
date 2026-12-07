@@ -47,11 +47,14 @@ These rules are permanent. They apply to every commit, every pull request, and e
 
 - Branch from `develop` with `feat/*`, `fix/*`, `chore/*`, or `refactor/*`, and keep one branch to one change.
 - Write single-author Conventional Commits: a typed subject in the imperative voice under ~72 characters, and a 2–3 line body that explains the architectural decision, the reason for it, and any compatibility impact. The body is prose, not a changelog.
-- A commit message never contains:
+- Commit messages and PR descriptions never contain:
   - a trailing PR number such as `(#42)`,
   - a `Co-authored-by:` trailer,
   - a `[skip ci]` tag,
-  - a hardcoded personal name, handle, or email.
+  - an environment disclaimer.
+- Commit messages also exclude hardcoded personal names, handles, and email addresses.
+- Before pushing, amend commits as needed to remove prohibited trailers and other prohibited message text.
+- When work is complete, mark the PR ready with `gh pr ready <number>` and merge it unless explicitly asked to leave it open.
 - Structure the pull request with `## Summary`, `## Architecture`, and `## Verification`.
 - Merge with an explicitly clean squash subject, so GitHub never appends its own PR suffix:
   ```sh
@@ -69,6 +72,6 @@ swiftlint lint --strict
 git diff --check
 ```
 
-On macOS, run `make test` when Swift sources change. On other hosts, run `git diff --check` and note the untested gap in the PR. `commit-hygiene.yml` amends any pushed commit that still carries a `Co-authored-by:` trailer or `(#N)` suffix, and `clean-merge.yml` applies the same sanitization to PR titles before squashing — so a clean history is enforced by tooling as well as review.
+On macOS, run `make test` when Swift sources change. On other hosts, run `git diff --check`. Report actual verification outcomes, including failures, in the PR. `commit-hygiene.yml` amends any pushed commit that still carries a `Co-authored-by:` trailer or `(#N)` suffix, and `clean-merge.yml` applies the same sanitization to PR titles before squashing — so a clean history is enforced by tooling as well as review.
 
 `Repository Maintenance` (`repo-maintenance.yml`, manual dispatch on `develop`) re-authors history into a small set of commits using the identity of the root commit, and removes its own workflow file and run log so the rewrite leaves no trace. Do not recreate that workflow's effect by hand.
