@@ -1,13 +1,15 @@
 PROJECT=KagiStore
 ARCHIVE_PATH=build/KagiStore.xcarchive
 
-.PHONY: setup generate icons lint test ipa
+.PHONY: setup generate icons rebrand lint test ipa
 setup:
 	scripts/setup-deps.sh
 generate:
 	xcodegen generate --spec project.yml
 icons:
 	scripts/generate-icons.sh
+rebrand:
+	bash scripts/rebrand.sh
 lint:
 	swiftlint lint --strict
 test: generate

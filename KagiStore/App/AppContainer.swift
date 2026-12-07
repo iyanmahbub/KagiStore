@@ -11,11 +11,13 @@ final class AppContainer {
     let vault: KeychainVault
     let logger: KagiLogger
     let tabs: TabRouter
+    let downloads: DownloadManager
 
     init(persistence: PersistenceController, vault: KeychainVault = KeychainVault(), tabs: TabRouter = TabRouter()) {
         self.persistence = persistence
         self.vault = vault
         self.tabs = tabs
+        self.downloads = DownloadManager()
         self.logger = KagiLogger(subsystem: Bundle.main.bundleIdentifier ?? "app.diagnostics")
     }
 }

@@ -1,0 +1,44 @@
+name: Sync Brand
+
+on:
+  push:
+    branches: [develop, staging, main]
+    paths:
+      - config/Brand.xcconfig
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rebrand:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Regenerate brand-dependent files
+        run: bash scripts/rebrand.sh
+
+      - name: Commit generated branding
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+          OWNER_EMAIL: ${{ github.repository_owner }}@users.noreply.github.com
+        run: |
+          set -euo pipefail
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Generated branding is already synchronized."
+            exit 0
+          fi
+          git config user.name "$OWNER"
+          git config user.email "$OWNER_EMAIL"
+          git add -A
+          git commit -m "chore: sync dynamic app branding" \
+            -m "$(printf '%s\n%s' \
+              'Regenerates copyright headers, lint policy, documentation, and icon variants from Brand.xcconfig.' \
+              'Keeps branded source artifacts synchronized across supported branches.')"
+          git push origin "HEAD:refs/heads/$BRANCH"

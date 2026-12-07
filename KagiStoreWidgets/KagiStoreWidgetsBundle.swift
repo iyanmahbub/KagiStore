@@ -7,5 +7,6 @@ import WidgetKit
 struct KagiStoreWidgetsBundle: WidgetBundle {
     var body: some Widget {
         CertificateStatusWidget()
+        DownloadLiveActivity()
     }
 }

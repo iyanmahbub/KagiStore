@@ -15,6 +15,35 @@ final class StoredRepoSource {
 }
 
 @Model
+final class StoredDiscoverApp {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var bundleIdentifier: String
+    var version: String
+    var downloadURL: URL?
+    var sourceID: UUID
+    var updatedAt: Date
+    init(id: UUID = UUID(), name: String, bundleIdentifier: String, version: String, downloadURL: URL?, sourceID: UUID, updatedAt: Date = .now) {
+        self.id = id; self.name = name; self.bundleIdentifier = bundleIdentifier; self.version = version
+        self.downloadURL = downloadURL; self.sourceID = sourceID; self.updatedAt = updatedAt
+    }
+}
+
+@Model
+final class StoredRepoNews {
+    @Attribute(.unique) var id: String
+    var title: String
+    var date: Date?
+    var sourceID: UUID
+    var sourceName: String
+    var detail: String?
+    init(id: String, title: String, date: Date?, sourceID: UUID, sourceName: String, detail: String?) {
+        self.id = id; self.title = title; self.date = date; self.sourceID = sourceID
+        self.sourceName = sourceName; self.detail = detail
+    }
+}
+
+@Model
 final class StoredLibraryApp {
     @Attribute(.unique) var id: UUID
     var name: String
@@ -64,7 +93,7 @@ final class PersistenceController {
     let container: ModelContainer
 
     init(inMemory: Bool = false) throws {
-        let schema = Schema([StoredRepoSource.self, StoredLibraryApp.self, StoredCertificate.self, StoredTweak.self, StoredSigningPreset.self])
+        let schema = Schema([StoredRepoSource.self, StoredDiscoverApp.self, StoredRepoNews.self, StoredLibraryApp.self, StoredCertificate.self, StoredTweak.self, StoredSigningPreset.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         container = try ModelContainer(for: schema, configurations: [configuration])
     }
