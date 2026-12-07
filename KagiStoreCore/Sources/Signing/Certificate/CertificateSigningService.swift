@@ -99,11 +99,19 @@ public struct CertificateSigningService: Signing.Service, Sendable {
             throw KagiError.invalidInput("The IPA archive does not contain a Payload/*.app bundle.")
         }
 
-        // Extract certificate metadata for expiration & identity naming
-        let certSummary = OCSPRevocationChecker.extractCertificatesFromPKCS12(data: p12Data, password: p12Password)
-            .flatMap { try? OCSPRevocationChecker.parseCertificate(der: $0.leaf) }
+        // Extract certificate metadata for expiration and profile authorization checks.
+        let p12Certificates = OCSPRevocationChecker.extractCertificatesFromPKCS12(data: p12Data, password: p12Password)
+        let certSummary = p12Certificates.flatMap { try? OCSPRevocationChecker.parseCertificate(der: $0.leaf) }
 
-        // 1. Pre-sign validation
+        // 1. Apply IPA Slimmer & App Cloner / PPQ bundle ID rewrites before profile validation.
+        let slimReport = try ipaSlimmer.apply(
+            to: appBundleURL,
+            customBundleIdentifier: configuration.customBundleIdentifier,
+            options: configuration.slimmingOptions,
+            fileManager: fileManager
+        )
+
+        // 2. Validate the final bundle identifier, profile entitlements, device, and certificate.
         let validation = try preSignValidator.validate(
             appBundleURL: appBundleURL,
             hostOSVersion: hostOSVersion,
@@ -117,14 +125,9 @@ public struct CertificateSigningService: Signing.Service, Sendable {
         if let blockingError = validation.issues.first(where: { $0.severity == .error }) {
             throw KagiError.invalidInput(blockingError.message)
         }
-
-        // 2. Apply IPA Slimmer & App Cloner / PPQ bundle ID rewrites
-        let slimReport = try ipaSlimmer.apply(
-            to: appBundleURL,
-            customBundleIdentifier: configuration.customBundleIdentifier,
-            options: configuration.slimmingOptions,
-            fileManager: fileManager
-        )
+        if let p12Certificates {
+            try SigningEntitlements.validateCertificate(p12Certificates.leaf, against: mobileProvisionData)
+        }
 
         // 3. Apply Info.plist appearance, Files access, Liquid Glass compatibility, display name, version, and custom icon
         try Self.applyBundleCustomizations(
@@ -138,24 +141,26 @@ public struct CertificateSigningService: Signing.Service, Sendable {
 
         // 5. Write temporary .p12, .mobileprovision, and optional custom entitlements XML
         let credsDir = workDir.appendingPathComponent("credentials", isDirectory: true)
-        try fileManager.createDirectory(at: credsDir, withIntermediateDirectories: true)
+        try fileManager.createDirectory(
+            at: credsDir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
 
         let p12URL = credsDir.appendingPathComponent("identity.p12")
         let provURL = credsDir.appendingPathComponent("profile.mobileprovision")
         try p12Data.write(to: p12URL, options: .atomic)
+        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: p12URL.path)
         try mobileProvisionData.write(to: provURL, options: .atomic)
 
-        var entitlementsPath = ""
-        if let customEntXML = configuration.customEntitlementsXML?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !customEntXML.isEmpty {
-            let entData = Data(customEntXML.utf8)
-            guard (try? PropertyListSerialization.propertyList(from: entData, format: nil)) is [String: Any] else {
-                throw KagiError.invalidInput("Custom entitlements XML is not a valid property list dictionary.")
-            }
-            let entURL = credsDir.appendingPathComponent("custom.entitlements")
-            try entData.write(to: entURL, options: .atomic)
-            entitlementsPath = entURL.path
-        }
+        let entitlementsURL = credsDir.appendingPathComponent("resolved.entitlements")
+        let entitlementsData = try SigningEntitlements.data(
+            profileData: mobileProvisionData,
+            customEntitlementsXML: configuration.customEntitlementsXML,
+            bundleIdentifier: slimReport.effectiveBundleIdentifier
+        )
+        try entitlementsData.write(to: entitlementsURL, options: .atomic)
+        let entitlementsPath = entitlementsURL.path
 
         // 6. Match and sign separate extension provisioning profiles first (or strip uncovered extensions if requested)
         try signOrFilterAppExtensions(
@@ -165,6 +170,8 @@ public struct CertificateSigningService: Signing.Service, Sendable {
             mainProvisionData: mobileProvisionData,
             extensionProfiles: configuration.extensionProfiles,
             removeUncoveredExtensions: configuration.removeUncoveredExtensions,
+            deviceUDID: deviceUDID,
+            p12Certificates: p12Certificates,
             workDirectory: credsDir,
             fileManager: fileManager
         )
@@ -324,6 +331,8 @@ public struct CertificateSigningService: Signing.Service, Sendable {
         mainProvisionData: Data,
         extensionProfiles: [ExtensionProvisioningAssignment],
         removeUncoveredExtensions: Bool,
+        deviceUDID: String?,
+        p12Certificates: (leaf: Data, chain: [Data])?,
         workDirectory: URL,
         fileManager: FileManager
     ) throws {
@@ -332,72 +341,113 @@ public struct CertificateSigningService: Signing.Service, Sendable {
         let isWildcardMainProfile = mainProfileMatch?.applicationIdentifierPattern?.hasSuffix(".*") == true
 
         for folder in ["PlugIns", "Extensions"] {
-            let dir = appBundleURL.appendingPathComponent(folder, isDirectory: true)
-            guard fileManager.fileExists(atPath: dir.path),
-                  let items = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+            let directory = appBundleURL.appendingPathComponent(folder, isDirectory: true)
+            guard fileManager.fileExists(atPath: directory.path),
+                  let items = try? fileManager.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                  ) else {
                 continue
             }
 
-            for extURL in items where extURL.pathExtension.lowercased() == "appex" {
-                let infoURL = extURL.appendingPathComponent("Info.plist")
-                let extInfo = (try? Data(contentsOf: infoURL))
+            for extensionURL in items where extensionURL.pathExtension.lowercased() == "appex" {
+                let infoURL = extensionURL.appendingPathComponent("Info.plist")
+                let extensionInfo = (try? Data(contentsOf: infoURL))
                     .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-                let extBundleID = (extInfo?["CFBundleIdentifier"] as? String) ?? extURL.deletingPathExtension().lastPathComponent
-                let extFileName = extURL.lastPathComponent
-
-                let matchedAssignment = extensionProfiles.first { assignment in
-                    assignment.extensionIdentifier == extBundleID
-                        || assignment.extensionIdentifier == extFileName
-                        || extBundleID.hasSuffix(".\(assignment.extensionIdentifier)")
+                let bundleIdentifier = (extensionInfo?["CFBundleIdentifier"] as? String)
+                    ?? extensionURL.deletingPathExtension().lastPathComponent
+                let fileName = extensionURL.lastPathComponent
+                let assignment = extensionProfiles.first { profile in
+                    profile.extensionIdentifier == bundleIdentifier
+                        || profile.extensionIdentifier == fileName
+                        || bundleIdentifier.hasSuffix(".\(profile.extensionIdentifier)")
                 }
 
-                if let matchedAssignment,
-                   let extProvData = try? Data(contentsOf: matchedAssignment.mobileProvisionURL) {
-                    let stagedProvURL = workDirectory.appendingPathComponent("ext-\(UUID().uuidString).mobileprovision")
-                    try extProvData.write(to: stagedProvURL, options: .atomic)
-                    let extSigned = zsignExecutor.signBundle(
-                        appPath: extURL.path,
-                        provisionPath: stagedProvURL.path,
-                        p12Path: p12URL.path,
-                        p12Password: p12Password,
-                        entitlementsPath: "",
-                        customIdentifier: extBundleID,
-                        customDisplayName: "",
-                        customVersion: "",
-                        adhoc: false,
-                        removeProvision: false
-                    )
-                    if !extSigned {
-                        throw KagiError.invalidInput("Failed to sign app extension \(extFileName) with its assigned provisioning profile.")
+                if let assignment {
+                    let profileData: Data
+                    do {
+                        profileData = try Data(contentsOf: assignment.mobileProvisionURL)
+                    } catch {
+                        throw KagiError.invalidInput("Could not read the profile for extension \(fileName).")
                     }
-                } else if isWildcardMainProfile, let teamID = mainProfileMatch?.teamIdentifier {
-                    // Explicit wildcard extension entitlement synthesis so Zsign does not sign .appex with literal TEAMID.*
-                    let extEntDict: [String: Any] = [
-                        "application-identifier": "\(teamID).\(extBundleID)",
-                        "com.apple.developer.team-identifier": teamID,
-                        "get-task-allow": (mainProfileMatch?.distributionKind == .development)
-                    ]
-                    let extEntURL = workDirectory.appendingPathComponent("ext-\(UUID().uuidString).entitlements")
-                    let extProvURL = workDirectory.appendingPathComponent("main-wildcard.mobileprovision")
-                    try mainProvisionData.write(to: extProvURL, options: .atomic)
-                    let entXML = try PropertyListSerialization.data(fromPropertyList: extEntDict, format: .xml, options: 0)
-                    try entXML.write(to: extEntURL, options: .atomic)
-                    _ = zsignExecutor.signBundle(
-                        appPath: extURL.path,
-                        provisionPath: extProvURL.path,
-                        p12Path: p12URL.path,
+                    try signExtension(
+                        at: extensionURL,
+                        bundleIdentifier: bundleIdentifier,
+                        profileData: profileData,
+                        p12URL: p12URL,
                         p12Password: p12Password,
-                        entitlementsPath: extEntURL.path,
-                        customIdentifier: extBundleID,
-                        customDisplayName: "",
-                        customVersion: "",
-                        adhoc: false,
-                        removeProvision: false
+                        deviceUDID: deviceUDID,
+                        p12Certificates: p12Certificates,
+                        workDirectory: workDirectory,
+                        failureMessage: "Failed to sign extension \(fileName) with its profile."
+                    )
+                } else if isWildcardMainProfile {
+                    try signExtension(
+                        at: extensionURL,
+                        bundleIdentifier: bundleIdentifier,
+                        profileData: mainProvisionData,
+                        p12URL: p12URL,
+                        p12Password: p12Password,
+                        deviceUDID: deviceUDID,
+                        p12Certificates: p12Certificates,
+                        workDirectory: workDirectory,
+                        failureMessage: "Failed to sign extension \(fileName) with the main profile."
                     )
                 } else if removeUncoveredExtensions {
-                    try fileManager.removeItem(at: extURL)
+                    try fileManager.removeItem(at: extensionURL)
+                } else {
+                    throw KagiError.invalidInput(
+                        "Extension \(fileName) has no profile. Assign one or remove uncovered extensions."
+                    )
                 }
             }
         }
     }
+
+    private func signExtension(
+        at extensionURL: URL,
+        bundleIdentifier: String,
+        profileData: Data,
+        p12URL: URL,
+        p12Password: String,
+        deviceUDID: String?,
+        p12Certificates: (leaf: Data, chain: [Data])?,
+        workDirectory: URL,
+        failureMessage: String
+    ) throws {
+        try SigningEntitlements.validateProfile(
+            profileData,
+            bundleIdentifier: bundleIdentifier,
+            deviceUDID: deviceUDID
+        )
+        if let p12Certificates {
+            try SigningEntitlements.validateCertificate(p12Certificates.leaf, against: profileData)
+        }
+
+        let extensionID = UUID().uuidString
+        let profileURL = workDirectory.appendingPathComponent("ext-\(extensionID).mobileprovision")
+        let entitlementsURL = workDirectory.appendingPathComponent("ext-\(extensionID).entitlements")
+        try profileData.write(to: profileURL, options: .atomic)
+        let entitlements = try SigningEntitlements.data(
+            profileData: profileData,
+            bundleIdentifier: bundleIdentifier
+        )
+        try entitlements.write(to: entitlementsURL, options: .atomic)
+
+        let signed = zsignExecutor.signBundle(
+            appPath: extensionURL.path,
+            provisionPath: profileURL.path,
+            p12Path: p12URL.path,
+            p12Password: p12Password,
+            entitlementsPath: entitlementsURL.path,
+            customIdentifier: bundleIdentifier,
+            customDisplayName: "",
+            customVersion: "",
+            adhoc: false,
+            removeProvision: false
+        )
+        guard signed else { throw KagiError.invalidInput(failureMessage) }
+    }
+
 }

@@ -76,6 +76,7 @@ public struct PreSignIssue: Codable, Identifiable, Equatable, Hashable, Sendable
         case expiredProfile
         case revokedCertificate
         case missingExecutable
+        case applicationIdentifierMismatch
         case unauthorizedEntitlement
     }
 

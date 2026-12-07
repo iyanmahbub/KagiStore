@@ -1,0 +1,151 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import XCTest
+@testable import Signing
+
+final class SigningEntitlementsTests: XCTestCase {
+    func testWildcardProfileProducesConcreteApplicationIdentifierAndAuthorizesCustomValues() throws {
+        let profile = try makeProfile(
+            applicationIdentifier: "TEAM123456.*",
+            entitlements: [
+                "application-identifier": "TEAM123456.*",
+                "com.apple.developer.team-identifier": "TEAM123456",
+                "com.apple.security.application-groups": ["group.example.shared"],
+                "get-task-allow": true
+            ]
+        )
+        let customEntitlements = try plistXML([
+            "com.apple.security.application-groups": ["group.example.shared"],
+            "get-task-allow": true
+        ])
+
+        let data = try SigningEntitlements.data(
+            profileData: profile,
+            customEntitlementsXML: customEntitlements,
+            bundleIdentifier: "com.example.reader"
+        )
+        let resolved = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+
+        XCTAssertEqual(resolved?["application-identifier"] as? String, "TEAM123456.com.example.reader")
+        XCTAssertEqual(resolved?["com.apple.developer.team-identifier"] as? String, "TEAM123456")
+        XCTAssertEqual(resolved?["com.apple.security.application-groups"] as? [String], ["group.example.shared"])
+        XCTAssertEqual(resolved?["get-task-allow"] as? Bool, true)
+    }
+
+    func testCustomEntitlementNotGrantedByProfileIsRejected() throws {
+        let profile = try makeProfile(
+            applicationIdentifier: "TEAM123456.*",
+            entitlements: [
+                "application-identifier": "TEAM123456.*",
+                "com.apple.security.application-groups": ["group.example.shared"]
+            ]
+        )
+        let customEntitlements = try plistXML([
+            "com.apple.security.application-groups": ["group.example.shared", "group.attacker.private"]
+        ])
+
+        XCTAssertThrowsError(try SigningEntitlements.data(
+            profileData: profile,
+            customEntitlementsXML: customEntitlements,
+            bundleIdentifier: "com.example.reader"
+        )) { error in
+            XCTAssertEqual(
+                error as? SigningEntitlements.ValidationError,
+                .unauthorizedEntitlement("com.apple.security.application-groups")
+            )
+        }
+    }
+
+    func testProfileApplicationIdentifierMustAuthorizeFinalBundleIdentifier() throws {
+        let profile = try makeProfile(
+            applicationIdentifier: "TEAM123456.com.example.original",
+            entitlements: ["application-identifier": "TEAM123456.com.example.original"]
+        )
+
+        XCTAssertThrowsError(try SigningEntitlements.data(
+            profileData: profile,
+            bundleIdentifier: "com.example.clone"
+        )) { error in
+            XCTAssertEqual(
+                error as? SigningEntitlements.ValidationError,
+                .applicationIdentifierMismatch(
+                    pattern: "TEAM123456.com.example.original",
+                    bundleIdentifier: "com.example.clone"
+                )
+            )
+        }
+    }
+
+    func testExtensionProfileMustBeCurrentAndProvisionTheDevice() throws {
+        let profile = try makeProfile(
+            applicationIdentifier: "TEAM123456.com.example.extension",
+            entitlements: ["application-identifier": "TEAM123456.com.example.extension"]
+        )
+
+        XCTAssertNoThrow(try SigningEntitlements.validateProfile(
+            profile,
+            bundleIdentifier: "com.example.extension",
+            deviceUDID: "00008110-0011223344556677"
+        ))
+        XCTAssertThrowsError(try SigningEntitlements.validateProfile(
+            profile,
+            bundleIdentifier: "com.example.extension",
+            deviceUDID: "00008110-9999999999999999"
+        )) { error in
+            XCTAssertEqual(error as? SigningEntitlements.ValidationError, .deviceNotProvisioned)
+        }
+
+        let expiredProfile = try makeProfile(
+            applicationIdentifier: "TEAM123456.com.example.extension",
+            entitlements: ["application-identifier": "TEAM123456.com.example.extension"],
+            expirationDate: Date(timeIntervalSince1970: 1)
+        )
+        XCTAssertThrowsError(try SigningEntitlements.validateProfile(
+            expiredProfile,
+            bundleIdentifier: "com.example.extension",
+            deviceUDID: nil
+        )) { error in
+            XCTAssertEqual(error as? SigningEntitlements.ValidationError, .profileExpired)
+        }
+    }
+
+    func testProfileMustAuthorizeTheSigningCertificate() throws {
+        let profile = try makeProfile(
+            applicationIdentifier: "TEAM123456.*",
+            entitlements: ["application-identifier": "TEAM123456.*"],
+            developerCertificates: [Data([0x01, 0x02, 0x03])]
+        )
+
+        XCTAssertNoThrow(try SigningEntitlements.validateCertificate(Data([0x01, 0x02, 0x03]), against: profile))
+        XCTAssertThrowsError(try SigningEntitlements.validateCertificate(
+            Data([0x04, 0x05]),
+            against: profile
+        )) { error in
+            XCTAssertEqual(error as? SigningEntitlements.ValidationError, .certificateNotAuthorized)
+        }
+    }
+
+    private func makeProfile(
+        applicationIdentifier: String,
+        entitlements: [String: Any],
+        developerCertificates: [Data] = [Data([0x01, 0x02, 0x03])],
+        expirationDate: Date = Date(timeIntervalSince1970: 2_000_000_000)
+    ) throws -> Data {
+        var resolvedEntitlements = entitlements
+        resolvedEntitlements["application-identifier"] = applicationIdentifier
+        let profile: [String: Any] = [
+            "TeamIdentifier": ["TEAM123456"],
+            "DeveloperCertificates": developerCertificates,
+            "ProvisionedDevices": ["00008110-0011223344556677"],
+            "ExpirationDate": expirationDate,
+            "Entitlements": resolvedEntitlements
+        ]
+        return try PropertyListSerialization.data(fromPropertyList: profile, format: .xml, options: 0)
+    }
+
+    private func plistXML(_ value: [String: Any]) throws -> String {
+        let data = try PropertyListSerialization.data(fromPropertyList: value, format: .xml, options: 0)
+        return try XCTUnwrap(String(data: data, encoding: .utf8))
+    }
+}

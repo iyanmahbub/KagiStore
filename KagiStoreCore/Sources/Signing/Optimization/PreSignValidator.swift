@@ -118,18 +118,20 @@ public struct PreSignValidator: Sendable {
                 ))
             }
 
-            if let customEntitlementsXML, !customEntitlementsXML.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let unauthorized = Self.findUnauthorizedAppGroups(
+            do {
+                _ = try SigningEntitlements.data(
+                    profileData: mobileProvisionData,
                     customEntitlementsXML: customEntitlementsXML,
-                    authorizedGroups: match.appGroups
+                    bundleIdentifier: bundleID
                 )
-                if !unauthorized.isEmpty {
-                    issues.append(PreSignIssue(
-                        severity: .warning,
-                        code: .unauthorizedEntitlement,
-                        message: "Custom entitlements include App Group(s) not listed in the profile: \(unauthorized.joined(separator: ", "))."
-                    ))
+            } catch let error as SigningEntitlements.ValidationError {
+                let code: PreSignIssue.Code
+                if case .applicationIdentifierMismatch = error {
+                    code = .applicationIdentifierMismatch
+                } else {
+                    code = .unauthorizedEntitlement
                 }
+                issues.append(PreSignIssue(severity: .error, code: code, message: error.localizedDescription))
             }
         }
 
@@ -203,24 +205,7 @@ public struct PreSignValidator: Sendable {
         }
         return false
     }
-
-    private static func findUnauthorizedAppGroups(
-        customEntitlementsXML: String,
-        authorizedGroups: [String]
-    ) -> [String] {
-        guard let data = customEntitlementsXML.data(using: .utf8),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let requestedGroups = plist["com.apple.security.application-groups"] as? [String] else {
-            return []
-        }
-        let allowed = Set(authorizedGroups)
-        if allowed.isEmpty {
-            return requestedGroups
-        }
-        return requestedGroups.filter { !allowed.contains($0) }
-    }
 }
-
 
 private extension String {
     /// Returns a trimmed dotted-numeric version, or nil when the value is empty or malformed.

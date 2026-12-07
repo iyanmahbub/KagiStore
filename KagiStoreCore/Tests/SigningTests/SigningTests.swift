@@ -270,6 +270,16 @@ final class SigningEngineTests: XCTestCase {
             .write(to: appURL.appendingPathComponent("Info.plist"))
         try Self.makeThin64MachO(cryptID: 0).write(to: appURL.appendingPathComponent("Sample"))
 
+        let extensionURL = appURL.appendingPathComponent("PlugIns/ShareExt.appex", isDirectory: true)
+        try fm.createDirectory(at: extensionURL, withIntermediateDirectories: true)
+        let extensionInfo: [String: Any] = [
+            "CFBundleIdentifier": "com.example.sample.ShareExt",
+            "CFBundleExecutable": "ShareExt"
+        ]
+        try PropertyListSerialization.data(fromPropertyList: extensionInfo, format: .xml, options: 0)
+            .write(to: extensionURL.appendingPathComponent("Info.plist"))
+        try Self.makeThin64MachO(cryptID: 0).write(to: extensionURL.appendingPathComponent("ShareExt"))
+
         let ipaURL = work.appendingPathComponent("Sample.ipa")
         try ZipArchiveService.createArchive(from: stage, to: ipaURL, fileManager: fm)
 
@@ -306,11 +316,37 @@ final class SigningEngineTests: XCTestCase {
 
         XCTAssertEqual(artifact.bundleIdentifier, "com.example.sample.clone.alt")
         XCTAssertTrue(fm.fileExists(atPath: artifact.signedIPAURL.path))
+
+        let failingSigner = CertificateSigningService(zsignExecutor: MockZsignExecutor(
+            failingBundleIdentifier: "com.example.sample.clone.alt.ShareExt"
+        ))
+        do {
+            _ = try await failingSigner.signIPA(
+                archiveURL: ipaURL,
+                p12Data: Data("mock-p12".utf8),
+                p12Password: "pass",
+                mobileProvisionData: provData,
+                configuration: config,
+                hostOSVersion: "18.0",
+                deviceUDID: "00008130-0011223344556677",
+                revocationStatus: .valid,
+                outputDirectory: work
+            )
+            XCTFail("A failed wildcard extension signing operation must stop the IPA signing pipeline.")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Failed to sign extension"))
+        }
     }
 
     // MARK: - Helpers
 
     private struct MockZsignExecutor: ZsignExecuting {
+        let failingBundleIdentifier: String?
+
+        init(failingBundleIdentifier: String? = nil) {
+            self.failingBundleIdentifier = failingBundleIdentifier
+        }
+
         func signBundle(
             appPath: String,
             provisionPath: String,
@@ -332,7 +368,7 @@ final class SigningEngineTests: XCTestCase {
                     try? encoded.write(to: infoURL)
                 }
             }
-            return true
+            return customIdentifier != failingBundleIdentifier
         }
     }
 
