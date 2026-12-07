@@ -1,0 +1,13 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "TransferServer",
+    platforms: [.iOS(.v17)],
+    products: [.library(name: "TransferServer", targets: ["TransferServer"])],
+    dependencies: [.package(path: "../CoreDomain"), .package(path: "../CoreInfrastructure")],
+    targets: [
+        .target(name: "TransferServer", path: "Sources", dependencies: [.product(name: "CoreDomain", package: "CoreDomain"), .product(name: "CoreInfrastructure", package: "CoreInfrastructure")]),
+        .testTarget(name: "TransferServerTests", path: "Tests", dependencies: ["TransferServer"])
+    ]
+)
