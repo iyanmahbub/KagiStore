@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Open KagiStore</title></head>
+<body><p>Opening KagiStore…</p><script>
+  const target = new URL(window.location.href);
+  target.protocol = 'kagistore:';
+  window.location.replace(target.href);
+</script></body>
+</html>
