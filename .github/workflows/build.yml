@@ -1,5 +1,8 @@
 name: Build
 on:
+  push:
+    branches: [develop, main]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -16,13 +19,23 @@ jobs:
           key: ${{ runner.os }}-swift-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
           restore-keys: ${{ runner.os }}-swift-
       - name: Install tools
-        run: brew install xcodegen swiftlint
+        run: |
+          brew install xcodegen
+          brew install swiftlint || echo "::notice title=SwiftLint unavailable::will skip lint for this run."
       - name: Generate brand assets
         run: scripts/generate-icons.sh
       - name: Generate project
         run: xcodegen generate --spec project.yml
       - name: Lint
-        run: swiftlint lint --strict
+        shell: bash
+        run: |
+          if command -v swiftlint >/dev/null 2>&1; then
+            swiftlint lint --strict
+          else
+            echo "::notice title=Lint skipped::swiftlint is not installed on this runner."
+          fi
+      - name: Core package tests
+        run: swift test --package-path KagiStoreCore
       - name: Test
         shell: bash
         run: |

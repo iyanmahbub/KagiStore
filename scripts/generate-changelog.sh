@@ -5,7 +5,7 @@ cd "$ROOT"
 python3 - <<'PY'
 import hashlib, subprocess
 from pathlib import Path
-banner=Path('docs/website/assets/release-banner.png')
+banner=Path('docs/assets/banner.png')
 notes=Path('build/RELEASE_NOTES.md')
 notes.parent.mkdir(parents=True, exist_ok=True)
 try:
@@ -22,7 +22,7 @@ for line in commits:
 try: meta=subprocess.check_output(['find','build','-name','*.ipa','-type','f','-print0'],stderr=subprocess.DEVNULL)
 except subprocess.CalledProcessError: meta=b''
 paths=[Path(x.decode()) for x in meta.split(b'\0') if x]
-content=['![KagiStore release](docs/website/assets/release-banner.png)','','# KagiStore Release Notes','']
+content=['![KagiStore release](docs/assets/banner.png)','','# KagiStore Release Notes','']
 for heading,items in groups.items():
     content += [f'## {heading}', *(items or ['- No changes in this category.']), '']
 content += ['## SHA-256 Metadata','','| Artifact | SHA-256 |','|---|---|']

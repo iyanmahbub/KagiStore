@@ -13,8 +13,11 @@ generate:
 	xcodegen generate --spec project.yml
 icons: $(ASSET_SOURCE)
 	ASSET_SOURCE=$(ASSET_SOURCE) scripts/generate-icons.sh
+# Zero-trace rebrand: make rebrand NAME=NewApp USER=newuser AUTHOR="New Author" \
+#   BUNDLE_PREFIX=com.newuser [ICON=/path/to/icon.png]
 rebrand:
-	bash scripts/rebrand.sh
+	NAME="$(NAME)" USER="$(USER)" AUTHOR="$(AUTHOR)" BUNDLE_PREFIX="$(BUNDLE_PREFIX)" \
+	ICON="$(ICON)" bash scripts/rebrand.sh
 lint:
 	swiftlint lint --strict
 # Resolves the local KagiStoreCore package (CZstd, Archives, MachO, Signing, Network, Storage).

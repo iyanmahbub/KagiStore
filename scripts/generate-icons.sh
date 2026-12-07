@@ -52,14 +52,27 @@ fi
 
 [[ -n "$DISPLAY_NAME" ]] || { echo "Unable to resolve a brand display name." >&2; exit 1; }
 
-ICON_DIR="$ROOT/KagiStore/Resources/Assets.xcassets/AppIcon.appiconset"
-MASTER_ICON="$ROOT/KagiStore/Resources/MasterIcon.png"
+# Resolve the app target directory by name so the rebrander does not have to
+# rewrite this script (it is running while that rewrite would happen).
+APP_DIR=""
+for candidate in "$ROOT"/*/Resources/Assets.xcassets; do
+  [[ -d "$candidate" ]] && APP_DIR="$(dirname "$(dirname "$candidate")")" && break
+done
+if [[ -z "$APP_DIR" ]]; then
+  APP_DIR="$ROOT/KagiStore"
+  mkdir -p "$APP_DIR/Resources/Assets.xcassets"
+fi
+ICON_DIR="$APP_DIR/Resources/Assets.xcassets/AppIcon.appiconset"
+# Overridable so `make icons ASSET_SOURCE=...` can point at a replacement master icon.
+ASSET_SOURCE="${ASSET_SOURCE:-$ROOT/docs/assets/app-icon.png}"
+[[ "$ASSET_SOURCE" = /* ]] || ASSET_SOURCE="$ROOT/$ASSET_SOURCE"
 FAVICON="$ROOT/docs/website/assets/favicon.png"
-BANNER="$ROOT/docs/website/assets/release-banner.png"
-mkdir -p "$ICON_DIR" "$(dirname "$FAVICON")"
+BANNER="$ROOT/docs/assets/banner.png"
+mkdir -p "$ICON_DIR" "$(dirname "$FAVICON")" "$(dirname "$ASSET_SOURCE")"
 
 # Deterministic, dependency-free rendering so CI hosts and laptops agree byte for byte.
-python3 - "$DISPLAY_NAME" "$MASTER_ICON" "$ICON_DIR" "$FAVICON" "$BANNER" "$ENVIRONMENT" <<'PY'
+PRESERVE_MASTER="preserve"
+python3 - "$DISPLAY_NAME" "$ASSET_SOURCE" "$ICON_DIR" "$FAVICON" "$BANNER" "$ENVIRONMENT" "$PRESERVE_MASTER" <<'PY'
 import colorsys
 import hashlib
 import json
@@ -70,6 +83,7 @@ import zlib
 from pathlib import Path
 
 display_name, master_path, icon_dir, favicon_path, banner_path, environment = sys.argv[1:7]
+preserve_master = len(sys.argv) > 7 and sys.argv[7] == "preserve"
 icon_dir = Path(icon_dir)
 master_path, favicon_path, banner_path = Path(master_path), Path(favicon_path), Path(banner_path)
 environment = environment.strip().lower()
@@ -545,7 +559,14 @@ def render_banner(name, width, height, top, bottom, ink):
 
 top, bottom, ink = brand_palette(display_name)
 master = render_default(1024, with_badge=bool(environment))
-master.write_png(master_path)
+master_path.parent.mkdir(parents=True, exist_ok=True)
+# A master supplied by the operator (a rebrand ICON, or a hand-tuned logo) is
+# authoritative: render only when no master exists, so user artwork is never
+# silently replaced by the generated monogram.
+if preserve_master and master_path.exists():
+    print(f"preserving supplied master artwork at {master_path.name}")
+else:
+    master.write_png(master_path)
 
 sizes = (20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180, 1024)
 # Drop icons left behind by an earlier size list so the asset catalog stays exact.

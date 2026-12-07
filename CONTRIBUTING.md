@@ -41,7 +41,20 @@ Brand artwork is generated, never hand-drawn or committed as a static logo. `scr
 The committed `docs/assets/*.png` files are the deterministic output of that renderer, so a
 clean `make icons` reproduces them byte for byte.
 
-Rename the brand in `config/Brand.xcconfig`, run `make icons`, and commit the regenerated assets. The output is deterministic — no fonts, image libraries, or network access — so CI reproduces the same bytes as a local run.
+Rename the brand in `config/Brand.xcconfig`, run `make icons`, and commit the regenerated assets. The output is deterministic — no fonts, image libraries, or network access — so CI reproduces the same bytes as a local run. A master supplied by hand is treated as authoritative: `generate-icons.sh` renders a monogram only when `docs/assets/app-icon.png` is absent, so contributed artwork is never silently replaced.
+
+### Full Zero-Trace Rebrand
+
+`make rebrand` rewrites the *identity* of the project, not just its artwork:
+
+```sh
+make rebrand NAME=NewApp USER=newuser AUTHOR="New Author" \
+             BUNDLE_PREFIX=com.newuser ICON=/path/to/icon.png
+```
+
+It renames every `KagiStore*` directory and file, rewrites Swift types and imports (`KagiError`, `KagiAppIntents`, the C substrate header), bundle identifiers, URL schemes, the `.kagibackup` container extension, App Group entitlements, OSLog subsystems, background-task identifiers, the license attribution, `docs/website` metadata, and GitHub URLs. `ICON` is copied to `docs/assets/{app-icon,repo-icon}.png` and the full Light/Dark/Tinted/Clear icon set is regenerated.
+
+The tool ends with an audit that fails the run if any trace of the previous brand survives in a path or file. The three migration scripts are exempt because they necessarily name the old brand in their own replacement table. Re-run the command with the same arguments to confirm it is idempotent — a second pass reports `contents rewritten: 0`.
 
 ## Minimal Technical Comments
 

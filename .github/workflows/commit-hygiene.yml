@@ -3,11 +3,68 @@ name: Commit Hygiene
 on:
   push:
     branches: [develop, staging, main]
+  pull_request:
+    branches: [develop, staging, main]
 
 permissions:
   contents: write
 
 jobs:
+  verify-attribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Reject co-author and AI-attribution trailers
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Check every commit unique to this branch, not just the tip.
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            range="origin/${{ github.base_ref }}..HEAD"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+          fi
+          if ! git rev-parse --quiet --verify "$range" >/dev/null; then
+            range="HEAD"
+          fi
+
+          offenders="$(git log "$range" --format='%H%n%B%n---END---' \
+            | grep -inE '^[[:space:]]*(co-authored-by|co-developed-by|assisted-by|generated-by|signed-off-by-ai|ai-assist)[[:space:]]*:' || true)"
+
+          if [[ -n "$offenders" ]]; then
+            echo "::error title=Commit attribution policy::Commits must not carry Co-authored-by or AI attribution trailers."
+            printf '%s\n' "$offenders"
+            exit 1
+          fi
+          echo "No co-author or AI attribution trailers found."
+
+      - name: Require a descriptive commit body
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            range="origin/${{ github.base_ref }}..HEAD"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+          fi
+          if ! git rev-parse --quiet --verify "$range" >/dev/null; then
+            range="HEAD"
+          fi
+          failed=0
+          while IFS= read -r sha; do
+            subject="$(git show -s --format=%s "$sha")"
+            body="$(git show -s --format=%b "$sha" | tr -d '[:space:]')"
+            # Merge and revert commits are exempt from the body requirement.
+            case "$subject" in Merge*|"Revert "*) continue ;; esac
+            if [[ -z "$body" ]]; then
+              echo "::error title=Missing commit body::$sha has no description body: $subject"
+              failed=1
+            fi
+          done < <(git rev-list "$range")
+          exit "$failed"
   sanitize:
     runs-on: ubuntu-latest
     steps:
