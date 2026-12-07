@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Shared visual tokens for KagiStore.
+/// Shared adaptive visual tokens.
 public enum AppTheme {
     public static let accent = Color.accentColor
+    public static let surface = Material.regular
 }

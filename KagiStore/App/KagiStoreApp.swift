@@ -1,15 +1,28 @@
 import SwiftUI
+import SwiftData
 
 @main
 struct KagiStoreApp: App {
-    private let configuration = AppConfiguration()
+    private let container: AppContainer?
+    private let startupError: String?
+
+    init() {
+        do {
+            container = AppContainer(persistence: try PersistenceController())
+            startupError = nil
+        } catch {
+            container = nil
+            startupError = error.localizedDescription
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
-            VStack(spacing: 8) {
-                Text(configuration.displayName).font(.title)
-                Text(configuration.version)
-                Text(configuration.environmentName)
+            if let container {
+                NavigationShell(container: container)
+                    .modelContainer(container.persistence.container)
+            } else {
+                ContentUnavailableView("Storage unavailable", systemImage: "externaldrive.badge.exclamationmark", description: Text(startupError ?? "Unable to open the local store."))
             }
         }
     }

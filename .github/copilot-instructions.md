@@ -31,11 +31,13 @@ Apply these standards to every change. `docs/CONTRIBUTING.md` carries the same r
 
 - Branch from `develop` using `feat/*`, `fix/*`, `chore/*`, or `refactor/*`.
 - Single-author Conventional Commits: a crisp imperative subject and a 2–3 line body stating the architectural decision and its impact.
-- Never emit a trailing `(#N)` PR number, a `Co-authored-by:` trailer, a `[skip ci]` tag, or a hardcoded personal name in a commit.
+- Never include `Co-authored-by:` trailers, `[skip ci]` tags, trailing `(#N)` PR numbers, or environment disclaimers in commit messages or PR descriptions. Do not include hardcoded personal names in commits.
+- Before pushing, amend commits as needed to remove prohibited trailers and other prohibited message text.
+- When work is complete, mark the PR ready with `gh pr ready <number>` and merge it unless explicitly asked to leave it open.
 - Structure PRs with `## Summary`, `## Architecture`, and `## Verification`; merge via `gh pr merge --squash --delete-branch --subject "<clean title>"`, always passing `--subject` explicitly.
 
 ## Verification
 
-Run `xcodegen generate --spec project.yml`, `swiftlint lint --strict`, and `git diff --check` before committing; run `make test` on macOS when Swift sources change.
+Run `xcodegen generate --spec project.yml`, `swiftlint lint --strict`, and `git diff --check` before committing; run `make test` on macOS when Swift sources change. Report actual verification outcomes, including failures, in the PR.
 
 `commit-hygiene.yml` strips `Co-authored-by:` trailers and `(#N)` suffixes from pushed commits, and `dependabot-automerge.yml` / `clean-merge.yml` pass `--subject` explicitly without PR numbers. `repo-maintenance.yml` (`Repository Maintenance`) is the only sanctioned history rewrite: it re-authors `develop` under the root commit's identity, drops its own workflow file, and deletes its run log.

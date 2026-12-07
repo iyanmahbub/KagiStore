@@ -62,6 +62,7 @@ targets:
     platform: iOS
     sources:
       - KagiStoreTests/AppConfigurationTests.swift
+      - KagiStoreTests/FoundationTests.swift
       - KagiStoreTests/SnapshotTests
     dependencies:
       - target: KagiStore
