@@ -1,0 +1,43 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreDomain
+import Storage
+
+/// Aggregate signing health computed from the certificate store.
+struct DashboardHealth: Sendable, Equatable {
+    struct CertificateState: Sendable, Equatable, Identifiable {
+        let id: UUID
+        let name: String
+        let expirationDate: Date?
+        let status: String
+        let isAppleIDManaged: Bool
+
+        var daysRemaining: Int? {
+            guard let expirationDate else { return nil }
+            return max(0, Int(ceil(expirationDate.timeIntervalSince(.now) / 86_400)))
+        }
+        var isRevoked: Bool { status.localizedCaseInsensitiveContains("revoked") }
+        var isExpiringSoon: Bool { (daysRemaining ?? .max) <= 7 && !isRevoked }
+    }
+
+    var certificates: [CertificateState] = []
+
+    var expiringSoonCount: Int { certificates.filter(\.isExpiringSoon).count }
+    var revokedCount: Int { certificates.filter(\.isRevoked).count }
+    var hasAppleIDCertificate: Bool { certificates.contains(\.isAppleIDManaged) }
+
+    var headline: String {
+        if certificates.isEmpty { return "Import a signing certificate to unlock signing." }
+        if revokedCount > 0 { return "\(revokedCount) certificate\(revokedCount == 1 ? " is" : "s are") revoked. Re-sign affected apps." }
+        if expiringSoonCount > 0 { return "\(expiringSoonCount) certificate\(expiringSoonCount == 1 ? " expires" : "s expire") within a week." }
+        return "Signing certificates look healthy."
+    }
+
+    /// Earliest expiring certificate, used by the widget bridge.
+    var nextExpiration: CertificateState? {
+        certificates
+            .filter { !$0.isRevoked }
+            .min { ($0.expirationDate ?? .distantFuture) < ($1.expirationDate ?? .distantFuture) }
+    }
+}
