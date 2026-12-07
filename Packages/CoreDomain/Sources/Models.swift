@@ -1,3 +1,5 @@
+// Copyright (c) KagiStore. All rights reserved.
+
 import Foundation
 
 /// An application available from a source or stored locally.

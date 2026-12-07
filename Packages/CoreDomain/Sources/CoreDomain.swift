@@ -1,3 +1,5 @@
+// Copyright (c) KagiStore. All rights reserved.
+
 import Foundation
 
 /// Domain errors with user-facing recovery guidance.

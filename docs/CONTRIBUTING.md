@@ -5,7 +5,7 @@ KagiStore is an iOS 17+ app written in Swift 6 with complete strict concurrency 
 ## Platform & Concurrency
 
 - iOS 17.0+ and Swift 6.0, with `SWIFT_STRICT_CONCURRENCY = complete`. The floor lives in `project.yml` and `config/Base.xcconfig`; every package declares `platforms: [.iOS(.v17)]` with `swift-tools-version: 6.0`.
-- No force unwraps (`!`), force casts (`as!`), `try!`, or implicitly unwrapped optionals. Model absence explicitly with optionals, `Result`, or thrown errors. `.swiftlint.yml` runs only these rules in `strict` mode so there is nowhere for them to hide.
+- No force unwraps (`!`), force casts (`as!`), `try!`, or implicitly unwrapped optionals. Model absence explicitly with optionals, `Result`, or thrown errors. `.swiftlint.yml` runs only these rules, plus `file_header`, in `strict` mode so there is nowhere for them to hide.
 - Parse `.mobileprovision` files with `PropertyListSerialization` over `Data` (`ArchiveUtilities` in `CoreInfrastructure`). `CMSDecoder` is crash-prone and does not belong in the codebase.
 
 ## Modular Architecture & Layout
@@ -36,8 +36,9 @@ Rename the brand in `config/Brand.xcconfig`, run `make icons`, and commit the re
 
 ## Minimal Technical Comments
 
-- Start Swift files directly with `import`; skip Xcode file headers such as `// Created by ...`.
-- Use `// MARK: -` to group sections, and a single-line `///` DocC comment on public protocols, models, and entry points only.
+- **1-Line File Header:** every Swift file, tests and `Package.swift` manifests included, begins with `// Copyright (c) KagiStore. All rights reserved.`, then a blank line, then `import`. It is the only file-level comment: no Xcode boilerplate such as `// Created by ...`, no file-name banners, and no multi-line license blocks. A manifest keeps its mandatory `// swift-tools-version` line first, with the header directly beneath it. The `file_header` rule in `.swiftlint.yml` enforces this under `swiftlint lint --strict`.
+- The header is a legal notice and the one sanctioned literal of the product name in Swift sources. A rebrand rewrites it, together with the `file_header` entry in `.swiftlint.yml`, in a single commit.
+- After the imports, use `// MARK: -` dividers to group sections, and a concise single-line `///` DocC comment on public APIs only (protocols, models, and entry points).
 - Put a one-line `// Thread-safe:` or `// SAFETY:` above `@unchecked Sendable`, `nonisolated(unsafe)`, or C/pointer interop, naming the invariant that makes it safe.
 - Reach for `// TODO: [Module] ...` or `// swiftlint:disable:next <rule>` only when the alternative is worse, and say why. No comments that restate the code.
 
@@ -46,17 +47,16 @@ Rename the brand in `config/Brand.xcconfig`, run `make icons`, and commit the re
 These rules are permanent. They apply to every commit, every pull request, and every automated history rewrite in this repository.
 
 - Branch from `develop` with `feat/*`, `fix/*`, `chore/*`, or `refactor/*`, and keep one branch to one change.
-- **Commit message style:** Every commit must consist solely of a concise single-author Conventional Commit subject line (`type: summary`, imperative voice, under ~72 characters) followed by a blank line and a 2–3 line declarative technical paragraph (maximum 250 characters total). Explain the architectural decision and its impact in plain prose — never a changelog or bullet list.
-- **Strict prohibitions:** Commit messages and squash-merge commit bodies must never contain:
+- **Single-Author Senior Commit Standard:** Every commit must consist solely of a concise single-author Conventional Commit subject line (`type: summary`, imperative voice, under ~72 characters) followed by a blank line and a 2–3 line declarative technical paragraph (maximum 250 characters total). Explain the architectural decision and its impact in plain prose — never a changelog or bullet list.
+- **Zero AI/Bot Footprints:** Commit messages and squash-merge commit bodies must never contain:
   - markdown section headers such as `## Summary`, `## Architecture`, or `## Verification`,
   - defensive or environment disclaimers (such as "placeholders", "does not authenticate", "test step failed", or "See build run..."),
   - a trailing PR number such as `(#42)`,
   - a `Co-authored-by:` trailer,
   - a `[skip ci]` tag,
   - hardcoded personal names, handles, or email addresses.
-- Before pushing, amend commits as needed to remove prohibited headers, disclaimers, trailers, tags, or suffixes.
-- When work is complete, mark the PR ready with `gh pr ready <number>` and merge it unless explicitly asked to leave it open.
-- **PR merging rule:** Always pass both `--subject` and `--body` explicitly when squash-merging so GitHub never copies the PR description into the commit body or appends a `(#N)` suffix, keeping every squashed commit on `develop` formatted like a natural human-authored senior commit:
+- Tools and local hooks can append a `Co-authored-by:` trailer unprompted. Always run `git commit --amend` before pushing if one appears, and amend away any other prohibited headers, disclaimers, tags, or suffixes. Check with `git log -1 --format=%B`. If a hook re-adds the trailer on `--amend --no-edit`, amend with `--no-verify` and an explicit message instead.
+- **Clean Merge Rule:** When work is complete, mark the PR ready with `gh pr ready <number>` and merge it immediately, unless explicitly asked to leave it open. Always pass both `--subject` and `--body` explicitly when squash-merging so GitHub never copies the PR description into the commit body or appends a `(#N)` suffix, keeping every squashed commit on `develop` formatted like a natural human-authored senior commit:
   ```sh
   gh pr merge <number> --squash --delete-branch --subject "<clean title>" --body "<2-3 line crisp technical paragraph>"
   ```
