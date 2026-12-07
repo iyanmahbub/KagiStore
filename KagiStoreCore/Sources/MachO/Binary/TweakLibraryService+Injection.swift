@@ -18,15 +18,6 @@ extension TweakLibraryService {
         let frameworksDir = appBundleURL.appendingPathComponent("Frameworks", isDirectory: true)
         try fileManager.createDirectory(at: frameworksDir, withIntermediateDirectories: true)
 
-        // Ensure @executable_path/Frameworks is in main executable's LC_RPATH
-        if let mainData = try? Data(contentsOf: mainExecURL),
-           let updatedMain = try? TweakDependencyInspector.ensureRpath(
-               in: mainData,
-               rpath: "@executable_path/Frameworks"
-           ) {
-            try updatedMain.write(to: mainExecURL, options: .atomic)
-        }
-
         let tempStage = fileManager.temporaryDirectory
             .appendingPathComponent("KagiTweakStage-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: tempStage, withIntermediateDirectories: true)
@@ -176,6 +167,12 @@ extension TweakLibraryService {
         fileManager: FileManager
     ) throws {
         var executableData = try Data(contentsOf: mainExecURL)
+        if requiresSubstrate || !loadCommands.isEmpty {
+            executableData = try TweakDependencyInspector.ensureRpath(
+                in: executableData,
+                rpath: "@executable_path/Frameworks"
+            )
+        }
         if requiresSubstrate {
             let loaderPath = frameworksDir
                 .appendingPathComponent("CydiaSubstrate.framework/CydiaSubstrate").path
