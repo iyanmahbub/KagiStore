@@ -18,4 +18,5 @@ if command -v lipo >/dev/null 2>&1; then
   done < <(find "$tmp/Payload/KagiStore.app" -type f -print0)
 fi
 mkdir -p "$(dirname "$output")"
+output="$(cd "$(dirname "$output")" && pwd)/$(basename "$output")"
 (cd "$tmp" && /usr/bin/zip -qry "$output" Payload)
