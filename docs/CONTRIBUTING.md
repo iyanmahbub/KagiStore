@@ -42,7 +42,11 @@ Rename the brand in `config/Brand.xcconfig`, run `make icons`, and commit the re
 - Put a one-line `// Thread-safe:` or `// SAFETY:` above `@unchecked Sendable`, `nonisolated(unsafe)`, or C/pointer interop, naming the invariant that makes it safe.
 - Reach for `// TODO: [Module] ...` or `// swiftlint:disable:next <rule>` only when the alternative is worse, and say why. No comments that restate the code.
 
-## Git & PR Discipline
+## Progressive README Feature Tracking
+
+- Every feature pull request must update the `## Features` section in `README.md` to reflect **only currently implemented capabilities** in the repository.
+- Add or update feature bullets incrementally; do not list planned or hypothetical features.
+- The feature list must match the exact bullets specified in the task requirements for the current state of the repository.
 
 These rules are permanent. They apply to every commit, every pull request, and every automated history rewrite in this repository.
 

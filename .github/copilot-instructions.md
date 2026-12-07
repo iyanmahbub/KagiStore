@@ -27,6 +27,12 @@ Apply these standards to every change. `docs/CONTRIBUTING.md` carries the same r
 - A one-line `// Thread-safe:` or `// SAFETY:` above `@unchecked Sendable`, `nonisolated(unsafe)`, or C/pointer interop.
 - `// TODO: [Module] ...` or `// swiftlint:disable:next <rule>` only when necessary, with a brief reason.
 
+## Progressive README Feature Tracking
+
+- Every feature pull request must update the `## Features` section in `README.md` to reflect **only currently implemented capabilities** in the repository.
+- Add or update feature bullets incrementally; do not list planned or hypothetical features.
+- The feature list must match the exact bullets specified in the task requirements for the current state of the repository.
+
 ## Git & PR Discipline
 
 - Branch from `develop` using `feat/*`, `fix/*`, `chore/*`, or `refactor/*`.
