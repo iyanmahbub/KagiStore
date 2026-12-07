@@ -1,3 +1,5 @@
+// Copyright (c) KagiStore. All rights reserved.
+
 import Foundation
 
 /// Encodes and decodes Codable property lists.

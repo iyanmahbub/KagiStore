@@ -1,3 +1,5 @@
+// Copyright (c) KagiStore. All rights reserved.
+
 import SwiftUI
 
 /// Shared adaptive visual tokens.

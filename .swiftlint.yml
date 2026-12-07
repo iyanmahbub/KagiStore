@@ -1,6 +1,10 @@
 strict: true
 only_rules:
+  - file_header
   - force_unwrapping
   - force_cast
   - force_try
   - implicitly_unwrapped_optional
+file_header:
+  required_string: "// Copyright (c) KagiStore. All rights reserved."
+  forbidden_pattern: '^//\s*Created by\b'

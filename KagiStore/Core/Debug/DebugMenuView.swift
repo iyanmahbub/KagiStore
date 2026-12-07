@@ -1,3 +1,5 @@
+// Copyright (c) KagiStore. All rights reserved.
+
 import SwiftUI
 #if DEBUG || STAGING
 import UIKit

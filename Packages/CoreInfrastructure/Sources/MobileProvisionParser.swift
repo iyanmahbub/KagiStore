@@ -1,3 +1,5 @@
+// Copyright (c) KagiStore. All rights reserved.
+
 import Foundation
 
 /// Extracts the property list embedded in a provisioning profile without validating its signature.

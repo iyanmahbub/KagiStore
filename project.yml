@@ -66,6 +66,7 @@ targets:
     sources:
       - KagiStoreTests/AppConfigurationTests.swift
       - KagiStoreTests/FoundationTests.swift
+      - KagiStoreTests/PackageLinkageTests.swift
       - KagiStoreTests/SnapshotTests
     configFiles:
       Dev: config/Dev.xcconfig

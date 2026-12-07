@@ -1,3 +1,5 @@
+// Copyright (c) KagiStore. All rights reserved.
+
 import CoreDomain
 import CoreInfrastructure
 
