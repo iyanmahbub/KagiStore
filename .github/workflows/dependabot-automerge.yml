@@ -33,6 +33,7 @@ jobs:
             [[ -z "$pr" ]] && continue
             echo "Approving Dependabot PR #$pr"
             gh pr review "$pr" --approve
-            echo "Squash-merging Dependabot PR #$pr"
-            gh pr merge "$pr" --squash --delete-branch
+            subject="$(gh pr view "$pr" --json title --jq '.title' | sed -E 's/ \(#[0-9]+\)$//')"
+            echo "Squash-merging Dependabot PR #$pr with subject: $subject"
+            gh pr merge "$pr" --squash --delete-branch --subject "$subject"
           done <<< "$prs"
