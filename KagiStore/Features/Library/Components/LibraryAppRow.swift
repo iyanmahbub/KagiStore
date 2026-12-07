@@ -1,0 +1,90 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreDomain
+import MachO
+import Signing
+import Storage
+import SwiftData
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+struct LibraryAppRow: View {
+    let app: StoredLibraryApp
+    let availableUpdateVersion: String?
+    let certificateRevoked: Bool
+    let onSignTap: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(LinearGradient(colors: [.blue.opacity(0.85), .indigo.opacity(0.85)],
+                                                                                   startPoint: .topLeading,
+                                                                                   endPoint: .bottomTrailing))
+                .frame(width: 46, height: 46)
+                .overlay {
+                    Image(systemName: app.originKind == "signed" ? "checkmark.seal.fill" : "app.badge.fill")
+                        .foregroundStyle(.white)
+                }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(app.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if let updateVer = availableUpdateVersion {
+                        Text("Update \(updateVer)")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.blue.opacity(0.15), in: Capsule())
+                            .foregroundStyle(.blue)
+                    }
+                }
+
+                Text("\(app.version) · \(app.bundleIdentifier)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                HStack(spacing: 6) {
+                    Text(app.originKind.capitalized)
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.secondary.opacity(0.14), in: Capsule())
+
+                    if app.isFairPlayEncrypted {
+                        Text("FairPlay Encrypted")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.red.opacity(0.15), in: Capsule())
+                            .foregroundStyle(.red)
+                    }
+
+                    if certificateRevoked {
+                        Text("Revoked")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.red.opacity(0.15), in: Capsule())
+                            .foregroundStyle(.red)
+                    } else if let exp = app.expirationDate {
+                        ExpiryStatusPill(expirationDate: exp)
+                    }
+                }
+            }
+
+            Spacer()
+
+            Button(app.originKind == "signed" ? "Re-Sign" : "Sign") {
+                onSignTap()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.vertical, 4)
+    }
+}
