@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>$(APP_DISPLAY_NAME)</string><key>CFBundleIdentifier</key><string>$(APP_BUNDLE_ID)</string><key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string><key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string><key>AppEnvironment</key><string>$(CONFIGURATION)</string><key>SSLCertBaseURL</key><string>$(SSL_CERT_BASE_URL)</string><key>AnisetteServerURL</key><string>$(ANISETTE_SERVER_URL)</string>
+<key>LSApplicationQueriesSchemes</key><array><string>$(URL_SCHEME)</string></array>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>$(URL_SCHEME)</string></array></dict></array>
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Installable Package</string><key>LSItemContentTypes</key><array><string>public.item</string></array><key>CFBundleTypeExtensions</key><array><string>ipa</string><string>deb</string><string>dylib</string><string>framework</string><string>p12</string><string>mobileprovision</string></array></dict></array>
+<key>UIBackgroundModes</key><array><string>fetch</string><string>processing</string></array><key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(APP_BUNDLE_ID).refresh</string></array>
+</dict></plist>

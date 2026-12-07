@@ -1,0 +1,5 @@
+*.ipa binary
+*.png binary
+*.p12 binary
+*.mobileprovision binary
+*.sh text eol=lf
