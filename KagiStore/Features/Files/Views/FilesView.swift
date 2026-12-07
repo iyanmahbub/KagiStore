@@ -45,9 +45,9 @@ struct FilesView: View {
     @State private var tlsIdentityData: Data?
     @State private var tlsIdentityPassword = ""
     @State private var tlsImportGeneration = UUID()
-    @State private var advertisedTLSHost = LoopbackHTTPSHost.backloopHost(
-        salt: UIDevice.current.identifierForVendor?.uuidString ?? "device"
-    )
+    @State private var advertisedTLSHost = LoopbackHTTPSHost.localHost
+    @State private var localTrustProfileURL: URL?
+    @State private var localRootCertificateURL: URL?
     @State private var localHTTPSInstaller: LocalHTTPSInstaller?
     @State private var localInstallationSession: LocalInstallationSession?
     @State private var localInstallationState: LocalInstallationState = .idle
@@ -71,7 +71,7 @@ struct FilesView: View {
     }
 
     private var isUsingExternalManifest: Bool {
-        externalManifestEnabled || !localInstallEntitlementsAvailable
+        externalManifestEnabled
     }
 
     var body: some View {
@@ -185,101 +185,27 @@ struct FilesView: View {
     }
 
     private var httpsInstallerSection: some View {
-        Section("Local HTTPS Installer") {
-            Picker("Signed IPA", selection: $selectedInstallAppID) {
-                Text("Choose an app").tag(nil as UUID?)
-                ForEach(libraryApps.filter { $0.originKind == "signed" }) { app in
-                    Text("\(app.name) · \(app.version)").tag(Optional(app.id))
-                }
-            }
-            .disabled(isWorking || hasActiveInstallationSession)
-            if localInstallEntitlementsAvailable {
-                Button(tlsIdentityData == nil ? "Import TLS Identity (.p12)" : "Replace TLS Identity") {
-                    showingTLSImporter = true
-                }
-                .disabled(isWorking || hasActiveInstallationSession)
-                SecureField("TLS identity password", text: $tlsIdentityPassword)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .disabled(hasActiveInstallationSession)
-                TextField("Advertised host from certificate", text: $advertisedTLSHost)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .disabled(hasActiveInstallationSession)
-                if let hostIssue = LoopbackHTTPSHost.validationIssue(for: advertisedTLSHost) {
-                    Label(hostIssue, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                } else if LoopbackHTTPSHost.usesBackloopCertificate(advertisedTLSHost) {
-                    Text("Wildcard \(LoopbackHTTPSHost.backloopZone) resolves here; its TLS certificate must match.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Toggle("Use externally hosted manifest", isOn: $externalManifestEnabled)
-                    .disabled(isWorking || hasActiveInstallationSession)
-            } else {
-                Label("iOS 18+ local install needs entitlements not included here. Use an HTTPS manifest.",
-                      systemImage: "info.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            if isUsingExternalManifest {
-                TextField("HTTPS manifest URL", text: $externalManifestURLText)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .disabled(hasActiveInstallationSession)
-            }
-            if let localInstallationSession {
-                Link(destination: localInstallationSession.installationURL) {
-                    Label("Open iOS installation handoff", systemImage: "arrow.down.app")
-                }
-                Text(localInstallationSession.installationURL.absoluteString)
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-            Text(localInstallationStateDescription)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Button(localHTTPSInstaller == nil && localInstallationSession == nil ? "Start HTTPS Installer" : "Stop HTTPS Installer") {
-                Task {
-                    if localHTTPSInstaller == nil && localInstallationSession == nil {
-                        await startLocalHTTPSInstaller()
-                    } else {
-                        await stopLocalHTTPSInstaller()
-                    }
-                }
-            }
-            .disabled(
-                isWorking || (!hasActiveInstallationSession && (
-                    isUsingExternalManifest
-                        ? externalManifestURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        : selectedInstallAppID == nil || tlsIdentityData == nil
-                ))
-            )
-            Text(isUsingExternalManifest
-                 ? "The external HTTPS manifest must point to an IPA URL reachable by the installing device."
-                 : "The TLS certificate must be trusted by the device and valid for the advertised host.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var localInstallationStateDescription: String {
-        switch localInstallationState {
-        case .idle:
-            isUsingExternalManifest
-                ? "Enter an HTTPS manifest URL to create an external installation handoff."
-                : "Ready when a signed app and TLS identity are selected."
-        case .preparing: "Preparing the temporary installation files…"
-        case .serving: "The HTTPS manifest and IPA are available on the local listener."
-        case .externalManifest: "An external HTTPS manifest is ready for the installation handoff."
-        case .manifestRequested: "The manifest was requested by the installation client."
-        case .ipaRequested: "The IPA download has started."
-        case .ipaServed: "The IPA was served. iOS reports final installation status separately."
-        case .stopped: "The local HTTPS session is stopped."
-        case .failed(let reason): "Installer error: \(reason)"
-        }
+        HTTPSInstallerSectionView(
+            libraryApps: libraryApps,
+            selectedAppID: $selectedInstallAppID,
+            hasImportedTLSIdentity: tlsIdentityData != nil,
+            tlsIdentityPassword: $tlsIdentityPassword,
+            advertisedHost: $advertisedTLSHost,
+            trustProfileURL: localTrustProfileURL,
+            rootCertificateURL: localRootCertificateURL,
+            externalManifestEnabled: $externalManifestEnabled,
+            externalManifestURLText: $externalManifestURLText,
+            installationSession: localInstallationSession,
+            installationState: localInstallationState,
+            hasActiveSession: hasActiveInstallationSession,
+            isWorking: isWorking,
+            localInstallEntitlementsAvailable: localInstallEntitlementsAvailable,
+            onImportIdentity: { showingTLSImporter = true },
+            onExportTrustProfile: exportLocalTrustProfile,
+            onExportRootCertificate: exportLocalRootCertificate,
+            onStart: { Task { await startLocalHTTPSInstaller() } },
+            onStop: { Task { await stopLocalHTTPSInstaller() } }
+        )
     }
 
     private var storageSection: some View {
@@ -409,10 +335,6 @@ struct FilesView: View {
             statusMessage = "Select a signed IPA from the library first."
             return
         }
-        guard let tlsIdentityData else {
-            statusMessage = "Import a TLS identity before starting the local server."
-            return
-        }
         if let hostIssue = LoopbackHTTPSHost.validationIssue(for: advertisedTLSHost) {
             statusMessage = hostIssue
             return
@@ -421,11 +343,13 @@ struct FilesView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            let identity = try TLSIdentityImporter.identity(
-                fromPKCS12: tlsIdentityData,
-                password: tlsIdentityPassword,
-                validFor: advertisedTLSHost
-            )
+            let identity = try tlsIdentityData.map { data in
+                try TLSIdentityImporter.identity(
+                    fromPKCS12: data,
+                    password: tlsIdentityPassword,
+                    validFor: advertisedTLSHost
+                )
+            }
             let installer = LocalHTTPSInstaller(identity: identity)
             localHTTPSInstaller = installer
             let updates = await installer.stateUpdates()
@@ -452,6 +376,28 @@ struct FilesView: View {
             await localHTTPSInstaller?.stop()
             localHTTPSInstaller = nil
             localInstallationSession = nil
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    private func exportLocalTrustProfile() {
+        do {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-Local-TLS-Exports", isDirectory: true)
+            localTrustProfileURL = try LocalHTTPSCertificateAuthority.exportTrustProfile(to: directory)
+            statusMessage = "Exported a removable trust profile containing the public root certificate only."
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    private func exportLocalRootCertificate() {
+        do {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-Local-TLS-Exports", isDirectory: true)
+            localRootCertificateURL = try LocalHTTPSCertificateAuthority.exportRootCertificate(to: directory)
+            statusMessage = "Exported the public root certificate. Its private key remains in this device's Keychain."
+        } catch {
             statusMessage = error.localizedDescription
         }
     }

@@ -28,10 +28,13 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertTrue(assets.contains { $0["kind"] == "software-package" && $0["url"] == ipaURL.absoluteString })
     }
 
-    func testManifestRejectsNonHTTPSAssets() throws {
+    func testManifestRejectsNonHTTPSAssetsAndCredentialBearingURLs() throws {
         let metadata = LocalInstallManifestMetadata(bundleIdentifier: "example.application", displayName: "Example", version: "1")
         let fileURL = URL(fileURLWithPath: "/tmp/app.ipa")
+        let credentialURL = try XCTUnwrap(URL(string: "https://user:secret@example.test/app.ipa"))
         XCTAssertThrowsError(try LocalInstallManifest.propertyList(metadata: metadata, ipaURL: fileURL))
+        XCTAssertThrowsError(try LocalInstallManifest.propertyList(metadata: metadata, ipaURL: credentialURL))
+        XCTAssertThrowsError(try LocalInstallManifest.installationURL(for: credentialURL))
     }
 
     func testBuildsItmsServicesInstallationURLForHTTPSManifest() throws {
@@ -54,6 +57,31 @@ final class PairingAndInstallationTests: XCTestCase {
             URLComponents(url: session.installationURL, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value,
             manifestURL.absoluteString
         )
+    }
+
+    func testInstallerUsesExplicitExternalManifestFallbackWithoutStagingIPA() async throws {
+        let installer = LocalHTTPSInstaller()
+        let manifestURL = try XCTUnwrap(URL(string: "https://cdn.example.test/manifest.plist"))
+        let missingIPA = URL(fileURLWithPath: "/not-present/signed.ipa")
+        let session = try await installer.start(
+            ipaURL: missingIPA,
+            metadata: LocalInstallManifestMetadata(
+                bundleIdentifier: "example.application",
+                displayName: "Example",
+                version: "1.0"
+            ),
+            advertisedHost: "localhost",
+            customEntitlementsAvailable: false,
+            externalManifestURL: manifestURL
+        )
+
+        XCTAssertNil(session.serverURL)
+        XCTAssertEqual(session.manifestURL, manifestURL)
+        let state = await installer.currentState()
+        XCTAssertEqual(state, .externalManifest(
+            manifestURL: manifestURL,
+            installationURL: session.installationURL
+        ))
     }
 
     func testValidatesLockdownPairingFile() throws {

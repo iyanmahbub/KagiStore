@@ -19,7 +19,7 @@ public enum TLSIdentityImporter {
             case .identityUnavailable:
                 "The PKCS#12 file does not contain a usable certificate identity."
             case .invalidHost(let host):
-                "The advertised TLS host '\(host)' is not a valid DNS name."
+                "The advertised TLS host '\(host)' is not a valid localhost, IP address, or DNS name."
             case .certificateNotTrustedForHost(let host):
                 "The TLS certificate is not trusted for \(host). Use a trusted certificate with a matching DNS name."
             }
@@ -70,7 +70,7 @@ public enum TLSIdentityImporter {
                 if !alreadyIncluded { certificates.append(certificate) }
             }
         }
-        let policy = SecPolicyCreateSSL(false, host as CFString)
+        let policy = SecPolicyCreateSSL(true, host as CFString)
         var trust: SecTrust?
         let status = SecTrustCreateWithCertificates(certificates as CFArray, policy, &trust)
         guard status == errSecSuccess, let trust else {

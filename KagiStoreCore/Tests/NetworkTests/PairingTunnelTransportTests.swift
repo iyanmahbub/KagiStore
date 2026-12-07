@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import Security
 import XCTest
 @testable import Network
 
@@ -69,9 +70,15 @@ final class PairingTunnelTransportTests: XCTestCase {
         XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: host))
         XCTAssertTrue(LoopbackHTTPSHost.usesBackloopCertificate(host))
 
-        XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "127.0.0.1"))
-        XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "localhost"))
+        XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: "127.0.0.1"))
+        XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: "localhost"))
+        XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: "192.168.1.12"))
+        XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: "::1"))
+        XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: "  localhost  "))
         XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "  "))
+        XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "999.999.1.1"))
+        XCTAssertEqual(LoopbackHTTPSHost.certificateSubjectAlternativeNames(for: "localhost"), ["localhost", "127.0.0.1"])
+        XCTAssertEqual(LoopbackHTTPSHost.ipAddressBytes(for: "::1")?.count, 16)
         XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: "kagi.local"))
         XCTAssertEqual(LoopbackHTTPSHost.normalizedHost(" KAGI.LOCAL. "), "kagi.local")
         XCTAssertFalse(LoopbackHTTPSHost.usesBackloopCertificate("kagi.local"))
@@ -118,5 +125,86 @@ final class PairingTunnelTransportTests: XCTestCase {
         let host = LoopbackHTTPSHost.backloopHost(salt: "!!!")
         XCTAssertEqual(host, "kagi-device.backloop.dev")
         XCTAssertEqual(LoopbackHTTPSHost.backloopHost(salt: "１２３"), "kagi-device.backloop.dev")
+    }
+
+    func testLocalTrustProfileExportsOnlyPublicRootAndAllowsRemoval() throws {
+        let uuid = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE") ?? UUID()
+        let profileData = try LocalHTTPSCertificateAuthority.trustProfileData(uuid: uuid)
+        let profile = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: profileData, format: nil) as? [String: Any]
+        )
+        let payloads = try XCTUnwrap(profile["PayloadContent"] as? [[String: Any]])
+        let certificatePayload = try XCTUnwrap(payloads.first)
+        let certificate = try XCTUnwrap(certificatePayload["PayloadContent"] as? Data)
+
+        XCTAssertEqual(profile["PayloadRemovalDisallowed"] as? Bool, false)
+        XCTAssertEqual(certificatePayload["PayloadType"] as? String, "com.apple.security.root")
+        XCTAssertNotNil(SecCertificateCreateWithData(nil, certificate as CFData))
+        XCTAssertNil(certificatePayload["PrivateKey"])
+    }
+
+    func testGeneratedLocalCertificateChainsToRootAndCoversLoopbackHost() throws {
+        let attributes: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2_048
+        ]
+        let rootKey = try XCTUnwrap(SecKeyCreateRandomKey(attributes as CFDictionary, nil))
+        let rootPublicKey = try XCTUnwrap(SecKeyCopyPublicKey(rootKey))
+        let leafKey = try XCTUnwrap(SecKeyCreateRandomKey(attributes as CFDictionary, nil))
+        let leafPublicKey = try XCTUnwrap(SecKeyCopyPublicKey(leafKey))
+        let now = Date()
+        let rootData = try X509CertificateBuilder.create(
+            subject: "KagiStore Test Root",
+            issuer: "KagiStore Test Root",
+            publicKey: rootPublicKey,
+            authorityPublicKey: rootPublicKey,
+            signingKey: rootKey,
+            serialNumber: Data([1]),
+            notBefore: now.addingTimeInterval(-60),
+            notAfter: now.addingTimeInterval(3_600),
+            isCertificateAuthority: true,
+            subjectAlternativeNames: []
+        )
+        let leafData = try X509CertificateBuilder.create(
+            subject: "localhost",
+            issuer: "KagiStore Test Root",
+            publicKey: leafPublicKey,
+            authorityPublicKey: rootPublicKey,
+            signingKey: rootKey,
+            serialNumber: Data([2]),
+            notBefore: now.addingTimeInterval(-60),
+            notAfter: now.addingTimeInterval(3_600),
+            isCertificateAuthority: false,
+            subjectAlternativeNames: ["localhost", "127.0.0.1", "::1"]
+        )
+        let rootCertificate = try XCTUnwrap(SecCertificateCreateWithData(nil, rootData as CFData))
+        let leafCertificate = try XCTUnwrap(SecCertificateCreateWithData(nil, leafData as CFData))
+        let policy = SecPolicyCreateSSL(true, "localhost" as CFString)
+        var trust: SecTrust?
+        XCTAssertEqual(SecTrustCreateWithCertificates([leafCertificate, rootCertificate] as CFArray, policy, &trust), errSecSuccess)
+        let resolvedTrust = try XCTUnwrap(trust)
+        XCTAssertEqual(SecTrustSetAnchorCertificates(resolvedTrust, [rootCertificate] as CFArray), errSecSuccess)
+        XCTAssertEqual(SecTrustSetAnchorCertificatesOnly(resolvedTrust, true), errSecSuccess)
+        var trustError: CFError?
+
+        XCTAssertTrue(SecTrustEvaluateWithError(resolvedTrust, &trustError), trustError?.localizedDescription ?? "Certificate validation failed")
+
+        let loopbackPolicy = SecPolicyCreateSSL(true, "127.0.0.1" as CFString)
+        var loopbackTrust: SecTrust?
+        XCTAssertEqual(SecTrustCreateWithCertificates([leafCertificate, rootCertificate] as CFArray, loopbackPolicy, &loopbackTrust), errSecSuccess)
+        let resolvedLoopbackTrust = try XCTUnwrap(loopbackTrust)
+        XCTAssertEqual(SecTrustSetAnchorCertificates(resolvedLoopbackTrust, [rootCertificate] as CFArray), errSecSuccess)
+        XCTAssertEqual(SecTrustSetAnchorCertificatesOnly(resolvedLoopbackTrust, true), errSecSuccess)
+        var loopbackError: CFError?
+        XCTAssertTrue(SecTrustEvaluateWithError(resolvedLoopbackTrust, &loopbackError), loopbackError?.localizedDescription ?? "IPv4 SAN validation failed")
+
+        let ipv6Policy = SecPolicyCreateSSL(true, "::1" as CFString)
+        var ipv6Trust: SecTrust?
+        XCTAssertEqual(SecTrustCreateWithCertificates([leafCertificate, rootCertificate] as CFArray, ipv6Policy, &ipv6Trust), errSecSuccess)
+        let resolvedIPv6Trust = try XCTUnwrap(ipv6Trust)
+        XCTAssertEqual(SecTrustSetAnchorCertificates(resolvedIPv6Trust, [rootCertificate] as CFArray), errSecSuccess)
+        XCTAssertEqual(SecTrustSetAnchorCertificatesOnly(resolvedIPv6Trust, true), errSecSuccess)
+        var ipv6Error: CFError?
+        XCTAssertTrue(SecTrustEvaluateWithError(resolvedIPv6Trust, &ipv6Error), ipv6Error?.localizedDescription ?? "IPv6 SAN validation failed")
     }
 }

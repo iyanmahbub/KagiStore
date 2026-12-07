@@ -7,135 +7,12 @@ import Security
 import Storage
 @preconcurrency import Network
 
-/// Metadata used to build an over-the-air installation manifest.
-public struct LocalInstallManifestMetadata: Sendable, Equatable {
-    public let bundleIdentifier: String
-    public let displayName: String
-    public let version: String
-
-    public init(bundleIdentifier: String, displayName: String, version: String) {
-        self.bundleIdentifier = bundleIdentifier
-        self.displayName = displayName
-        self.version = version
-    }
-}
-
-/// Builds the property list consumed by the iOS `itms-services` installer.
-public enum LocalInstallManifest {
-    public enum ManifestError: Error, Equatable {
-        case invalidMetadata
-        case invalidURL
-        case invalidPropertyList
-    }
-
-    public static func propertyList(
-        metadata: LocalInstallManifestMetadata,
-        ipaURL: URL,
-        iconURL: URL? = nil
-    ) throws -> [String: Any] {
-        guard !metadata.bundleIdentifier.isEmpty,
-              !metadata.displayName.isEmpty,
-              !metadata.version.isEmpty else {
-            throw ManifestError.invalidMetadata
-        }
-        guard isHTTPS(ipaURL), iconURL.map(isHTTPS) ?? true else {
-            throw ManifestError.invalidURL
-        }
-
-        var assets: [[String: String]] = [[
-            "kind": "software-package",
-            "url": ipaURL.absoluteString
-        ]]
-        if let iconURL {
-            assets.append(["kind": "display-image", "url": iconURL.absoluteString])
-            assets.append(["kind": "full-size-image", "url": iconURL.absoluteString])
-        }
-
-        return [
-            "items": [[
-                "assets": assets,
-                "metadata": [
-                    "bundle-identifier": metadata.bundleIdentifier,
-                    "bundle-version": metadata.version,
-                    "kind": "software",
-                    "title": metadata.displayName
-                ]
-            ]]
-        ]
-    }
-
-    public static func data(
-        metadata: LocalInstallManifestMetadata,
-        ipaURL: URL,
-        iconURL: URL? = nil
-    ) throws -> Data {
-        let plist = try propertyList(metadata: metadata, ipaURL: ipaURL, iconURL: iconURL)
-        do {
-            return try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-        } catch {
-            throw ManifestError.invalidPropertyList
-        }
-    }
-
-    public static func installationURL(for manifestURL: URL) throws -> URL {
-        guard isHTTPS(manifestURL) else { throw ManifestError.invalidURL }
-        guard var components = URLComponents(string: "itms-services://") else {
-            throw ManifestError.invalidURL
-        }
-        components.queryItems = [
-            URLQueryItem(name: "action", value: "download-manifest"),
-            URLQueryItem(name: "url", value: manifestURL.absoluteString)
-        ]
-        guard let url = components.url else { throw ManifestError.invalidURL }
-        return url
-    }
-
-    public static func externalSession(for manifestURL: URL) throws -> LocalInstallationSession {
-        let installationURL = try installationURL(for: manifestURL)
-        return LocalInstallationSession(
-            serverURL: nil,
-            manifestURL: manifestURL,
-            installationURL: installationURL
-        )
-    }
-
-    private static func isHTTPS(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "https" && url.host != nil
-    }
-}
-
-/// Observable progress for an iOS over-the-air installation handoff.
-public enum LocalInstallationState: Sendable, Equatable {
-    case idle
-    case preparing
-    case serving(manifestURL: URL, installationURL: URL)
-    case externalManifest(manifestURL: URL, installationURL: URL)
-    case manifestRequested
-    case ipaRequested
-    case ipaServed
-    case stopped
-    case failed(String)
-}
-
-/// A prepared local installation session. `serverURL` is nil for an external-manifest fallback.
-public struct LocalInstallationSession: Sendable, Equatable {
-    public let serverURL: URL?
-    public let manifestURL: URL
-    public let installationURL: URL
-
-    public init(serverURL: URL?, manifestURL: URL, installationURL: URL) {
-        self.serverURL = serverURL
-        self.manifestURL = manifestURL
-        self.installationURL = installationURL
-    }
-}
-
 /// Serves one signed IPA and its manifest over a TLS-protected local listener.
 ///
-/// The caller supplies a `SecIdentity` created from an explicitly provisioned certificate and private key.
-/// No private key or certificate is downloaded or embedded by this package.
+/// A caller-supplied identity remains supported; otherwise the device-only local CA issues a host
+/// identity in Keychain. The public trust profile can be exported separately for manual installation.
 public actor LocalHTTPSInstaller {
-    private let identity: sec_identity_t
+    private let suppliedIdentity: sec_identity_t?
     private let fileManager: FileManager
     private let queue = DispatchQueue(label: "com.kagistore.installer.https")
     private var listener: NWListener?
@@ -148,8 +25,8 @@ public actor LocalHTTPSInstaller {
     private var startupContinuation: CheckedContinuation<UInt16, Error>?
     private var advertisedHost = ""
 
-    public init(identity: sec_identity_t, fileManager: FileManager = .default) {
-        self.identity = identity
+    public init(identity: sec_identity_t? = nil, fileManager: FileManager = .default) {
+        self.suppliedIdentity = identity
         self.fileManager = fileManager
     }
 
@@ -165,7 +42,7 @@ public actor LocalHTTPSInstaller {
         return stream
     }
 
-    /// Starts a session. When custom entitlements are unavailable, an HTTPS-hosted external manifest is required.
+    /// Starts a local HTTPS session, or uses an optional external-manifest fallback when supplied.
     public func start(
         ipaURL sourceIPA: URL,
         metadata: LocalInstallManifestMetadata,
@@ -178,13 +55,8 @@ public actor LocalHTTPSInstaller {
         guard listener == nil, workDirectory == nil else {
             throw KagiError.unavailable("An installation session is already active.")
         }
-        if !customEntitlementsAvailable {
+        if !customEntitlementsAvailable, let externalManifestURL {
             publish(.preparing)
-            guard let externalManifestURL else {
-                let message = "An externally hosted manifest is required for this signing configuration."
-                publish(.failed(message))
-                throw KagiError.unavailable(message)
-            }
             do {
                 let session = try LocalInstallManifest.externalSession(for: externalManifestURL)
                 publish(.externalManifest(manifestURL: session.manifestURL, installationURL: session.installationURL))
@@ -198,7 +70,7 @@ public actor LocalHTTPSInstaller {
             throw KagiError.invalidInput("Select an existing signed IPA before starting local installation.")
         }
         guard let normalizedHost = LoopbackHTTPSHost.normalizedHost(advertisedHost) else {
-            throw KagiError.invalidInput("Enter a fully qualified DNS host name covered by the TLS identity.")
+            throw KagiError.invalidInput("Enter localhost, an IPv4 or IPv6 address, or a DNS host covered by the TLS identity.")
         }
         if let hostIssue = LoopbackHTTPSHost.validationIssue(for: normalizedHost) {
             throw KagiError.invalidInput(hostIssue)
@@ -227,8 +99,14 @@ public actor LocalHTTPSInstaller {
             ipaURL = stagedIPA
             iconURL = stagedIcon
             self.advertisedHost = normalizedHost
+            let activeIdentity: sec_identity_t
+            if let suppliedIdentity {
+                activeIdentity = suppliedIdentity
+            } else {
+                activeIdentity = try LocalHTTPSCertificateAuthority.identity(for: normalizedHost)
+            }
 
-            let parameters = tlsParameters()
+            let parameters = tlsParameters(identity: activeIdentity)
             let createdListener: NWListener
             if let port, let requestedPort = NWEndpoint.Port(rawValue: port) {
                 createdListener = try NWListener(using: parameters, on: requestedPort)
@@ -361,7 +239,7 @@ public actor LocalHTTPSInstaller {
         return 1
     }
 
-    private func tlsParameters() -> NWParameters {
+    private func tlsParameters(identity: sec_identity_t) -> NWParameters {
         let tlsOptions = NWProtocolTLS.Options()
         sec_protocol_options_set_min_tls_protocol_version(
             tlsOptions.securityProtocolOptions,
