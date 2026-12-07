@@ -1,0 +1,52 @@
+name: Nightly Beta
+on:
+  push:
+    branches: [staging]
+
+permissions:
+  contents: write
+
+jobs:
+  nightly:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Developer/Xcode/DerivedData
+          key: ${{ runner.os }}-nightly-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
+          restore-keys: ${{ runner.os }}-nightly-
+      - run: brew install xcodegen
+      - run: xcodegen generate --spec project.yml
+      - name: Archive beta
+        run: xcodebuild archive -project KagiStore.xcodeproj -scheme KagiStore -configuration Staging -archivePath build/KagiStore.xcarchive CODE_SIGNING_ALLOWED=NO ARCHS=arm64
+      - name: Package
+        run: scripts/package-ipa.sh build/KagiStore.xcarchive "build/KagiStore-Nightly-$(date +%Y.%m.%d).ipa"
+      - run: scripts/generate-changelog.sh
+      - name: Publish nightly prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset="KagiStore-Nightly-$(date +%Y.%m.%d).ipa"
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly "build/$asset" --clobber
+            gh release edit nightly --title "KagiStore Nightly $(date +%Y.%m.%d)" --notes-file build/RELEASE_NOTES.md --prerelease
+          else
+            gh release create nightly "build/$asset" --title "KagiStore Nightly $(date +%Y.%m.%d)" --notes-file build/RELEASE_NOTES.md --prerelease --target "$GITHUB_SHA"
+          fi
+      - name: Update repository metadata
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+          GITHUB_REF_NAME: nightly
+        run: |
+          export RELEASE_ASSET="KagiStore-Nightly-$(date +%Y.%m.%d).ipa"
+          scripts/update-repo.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KagiStore-Nightly-${{ github.run_number }}
+          path: build/KagiStore-Nightly-*.ipa

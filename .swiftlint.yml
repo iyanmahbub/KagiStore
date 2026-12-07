@@ -1,0 +1,6 @@
+strict: true
+only_rules:
+  - force_unwrapping
+  - force_cast
+  - force_try
+  - implicitly_unwrapped_optional
