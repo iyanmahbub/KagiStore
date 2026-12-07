@@ -1,5 +1,6 @@
 *.xcodeproj
 *.xcworkspace
+*.p12
 .build/
 DerivedData/
 .build/
