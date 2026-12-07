@@ -172,7 +172,7 @@ public actor LocalHTTPSInstaller {
         iconURL sourceIcon: URL? = nil,
         advertisedHost: String,
         port: UInt16? = nil,
-        customEntitlementsAvailable: Bool = true,
+        customEntitlementsAvailable: Bool = false,
         externalManifestURL: URL? = nil
     ) async throws -> LocalInstallationSession {
         guard listener == nil, workDirectory == nil else {
@@ -197,8 +197,11 @@ public actor LocalHTTPSInstaller {
         guard sourceIPA.isFileURL, fileManager.fileExists(atPath: sourceIPA.path) else {
             throw KagiError.invalidInput("Select an existing signed IPA before starting local installation.")
         }
-        guard !advertisedHost.isEmpty else {
-            throw KagiError.invalidInput("A local network address is required for the installation handoff.")
+        guard let normalizedHost = LoopbackHTTPSHost.normalizedHost(advertisedHost) else {
+            throw KagiError.invalidInput("Enter a fully qualified DNS host name covered by the TLS identity.")
+        }
+        if let hostIssue = LoopbackHTTPSHost.validationIssue(for: normalizedHost) {
+            throw KagiError.invalidInput(hostIssue)
         }
         publish(.preparing)
 
@@ -223,7 +226,7 @@ public actor LocalHTTPSInstaller {
 
             ipaURL = stagedIPA
             iconURL = stagedIcon
-            self.advertisedHost = advertisedHost
+            self.advertisedHost = normalizedHost
 
             let parameters = tlsParameters()
             let createdListener: NWListener
@@ -247,7 +250,7 @@ public actor LocalHTTPSInstaller {
                 throw KagiError.unavailable("The local HTTPS listener stopped before its address was resolved.")
             }
 
-            guard let serverURL = Self.serverURL(host: advertisedHost, port: listeningPort),
+            guard let serverURL = Self.serverURL(host: normalizedHost, port: listeningPort),
                   let stagedIPAURL = URL(string: "\(serverURL.absoluteString)app.ipa") else {
                 throw KagiError.invalidInput("Could not create a local HTTPS installation address.")
             }

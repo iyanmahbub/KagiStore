@@ -73,7 +73,14 @@ final class PairingTunnelTransportTests: XCTestCase {
         XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "localhost"))
         XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "  "))
         XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: "kagi.local"))
+        XCTAssertEqual(LoopbackHTTPSHost.normalizedHost(" KAGI.LOCAL. "), "kagi.local")
         XCTAssertFalse(LoopbackHTTPSHost.usesBackloopCertificate("kagi.local"))
+        XCTAssertFalse(LoopbackHTTPSHost.usesBackloopCertificate(LoopbackHTTPSHost.backloopZone))
+        XCTAssertFalse(LoopbackHTTPSHost.usesBackloopCertificate("nested.kagi.backloop.dev"))
+        XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "single-label"))
+        XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "kagi..local"))
+        XCTAssertNotNil(LoopbackHTTPSHost.validationIssue(for: "-invalid.local"))
+        XCTAssertFalse(LoopbackHTTPSHost.usesBackloopCertificate("kagi.backloop.dev.attacker.example"))
     }
 
     func testBackloopHostSanitisesSaltIntoDNSLabel() {
@@ -110,5 +117,6 @@ final class PairingTunnelTransportTests: XCTestCase {
     func testBackloopHostFallsBackForEmptySalt() {
         let host = LoopbackHTTPSHost.backloopHost(salt: "!!!")
         XCTAssertEqual(host, "kagi-device.backloop.dev")
+        XCTAssertEqual(LoopbackHTTPSHost.backloopHost(salt: "１２３"), "kagi-device.backloop.dev")
     }
 }

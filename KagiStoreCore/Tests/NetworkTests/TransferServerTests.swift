@@ -81,6 +81,36 @@ final class WebDAVTransferTests: XCTestCase {
         XCTAssertTrue(portal.contains("accept=\".deb,.dylib,.ipa,.mobileprovision,.p12\""))
     }
 
+    func testBasicAuthenticationProtectsTheRootPortalWhenEnabled() {
+        let credentials = TransferCredentials(username: "alice", password: "s3cret")
+        let rootRequest = HTTPRequestHead(method: "GET", target: "/", headers: [:])
+        let token = Data("alice:s3cret".utf8).base64EncodedString()
+        let wrongToken = Data("alice:wrong".utf8).base64EncodedString()
+        let authorizedRequest = HTTPRequestHead(
+            method: "GET",
+            target: "/",
+            headers: ["authorization": "basic \(token)"]
+        )
+        let rejectedRequest = HTTPRequestHead(
+            method: "GET",
+            target: "/",
+            headers: ["authorization": "Basic \(wrongToken)"]
+        )
+
+        XCTAssertFalse(TransferAuthentication.isAuthorized(rootRequest, credentials: credentials))
+        XCTAssertTrue(TransferAuthentication.isAuthorized(authorizedRequest, credentials: credentials))
+        XCTAssertFalse(TransferAuthentication.isAuthorized(rejectedRequest, credentials: credentials))
+        XCTAssertTrue(TransferAuthentication.isAuthorized(rootRequest, credentials: nil))
+    }
+
+    func testWebDAVPortalEscapesFileNamesInTextAndLinks() {
+        let portal = WebDAVTransferServer.portalHTML(files: ["<svg onload=\"alert(1)\">&bad.ipa"])
+
+        XCTAssertFalse(portal.contains("<svg"))
+        XCTAssertTrue(portal.contains("&lt;svg onload=&quot;alert(1)&quot;&gt;&amp;bad.ipa"))
+        XCTAssertTrue(portal.contains("href=\"/%3Csvg%20onload%3D%22alert%281%29%22%3E%26bad.ipa\""))
+    }
+
     func testTransferPathGuardRejectsTraversalAndEscapes() {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("KagiStore-Guard-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

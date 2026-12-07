@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/website/assets/favicon.png" alt="KagiStore" width="80" height="80" />
+  <img src="docs/assets/app-icon.png" alt="KagiStore" width="80" height="80" />
 </p>
 
 <h1 align="center">KagiStore</h1>
@@ -39,14 +39,14 @@
 
 KagiStore exposes two handoff paths for signed IPAs:
 
-- **Local HTTPS OTA:** choose a signed library app in Toolbox, import a PKCS#12 TLS identity, and host the IPA, icon, and generated manifest on the local HTTPS listener. The certificate must be trusted by the installing device and cover the configured LAN hostname or address. If a suitable local identity is unavailable, provide an HTTPS-hosted manifest fallback; that manifest must point to an IPA URL reachable by the installing device.
+- **Installation handoff:** on iOS 18 and later, locally hosted HTTPS installation requires Apple's local-install entitlements and a trusted TLS identity covering the advertised DNS host. This project target does not include those entitlements, so the current app uses an HTTPS-hosted manifest fallback whose IPA URL is reachable by the installing device. On iOS 17, the local listener remains available with a valid, trusted TLS identity.
 - **Pairing/AFC tunnel:** import, export, and share pairing records from Toolbox and use the AFC installer transport for devices paired to the local tunnel. Pairing validation and injectable AFC/Remote Pairing transport contracts are present; a concrete iOS device-service provider is still required for end-to-end AFC and iOS 17.4+ Remote Pairing installation.
 
 Toolbox also contains app-container handoffs, JIT link generation, pairing sharing, and cache cleanup. Background refresh is scheduled through BGTaskScheduler and publishes certificate health to the app group for the widget. The refresh path currently depends on locally cached signed archives; renew-in-place profile updates and OCSP-revocation-driven recovery require complete signer/provider integration before production use.
 
 ### Wi-Fi transfer and WebDAV
 
-The Toolbox transfer server accepts `.ipa`, `.deb`, `.dylib`, `.p12`, and `.mobileprovision` uploads and implements RFC 4918 `OPTIONS`, `PROPFIND`, `GET`, `PUT`, `DELETE`, `MKCOL`, and `MOVE`. Basic Authentication is optional, but it does not encrypt HTTP traffic; use the server only on a trusted local network.
+The Toolbox transfer server accepts `.ipa`, `.deb`, `.dylib`, `.p12`, and `.mobileprovision` uploads and implements RFC 4918 `OPTIONS`, `PROPFIND`, `GET`, `PUT`, `DELETE`, `MKCOL`, and `MOVE`. With no password configured, any device on the local network can use the upload portal and access files in the transfer directory. When Basic Authentication is enabled, it protects the portal and all transfer routes, but credentials and file contents still travel over unencrypted HTTP. Use the server only on a trusted local network; do not expose it to the internet.
 
 ### Local TLS identity setup
 

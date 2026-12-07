@@ -16,6 +16,9 @@
     <string>$(URL_SCHEME)</string>
     <key>AppGroupIdentifier</key>
     <string>$(APP_GROUP_IDENTIFIER)</string>
+    <!-- Set true only when the app provisioning profile grants the required local-install entitlements. -->
+    <key>KagiStoreLocalInstallEntitlementsAvailable</key>
+    <false/>
     <key>SSLCertBaseURL</key>
     <string>$(SSL_CERT_BASE_URL)</string>
     <key>AnisetteServerURL</key>

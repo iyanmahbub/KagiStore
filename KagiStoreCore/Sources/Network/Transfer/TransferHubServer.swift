@@ -153,8 +153,7 @@ public actor TransferHubServer: TransferServerProviding {
         do {
             let (head, initialBody) = try await readRequestHead(from: connection)
             let target = try guardResolve(head.target)
-            let isPortalEntry = head.method == "GET" && target.relativePath.isEmpty
-            guard isPortalEntry || isAuthorized(head) else {
+            guard TransferAuthentication.isAuthorized(head, credentials: credentials) else {
                 try await sendResponse(
                     status: 401,
                     headers: ["WWW-Authenticate": "Basic realm=\"KagiStore Transfer\""],
@@ -389,18 +388,6 @@ public actor TransferHubServer: TransferServerProviding {
     private func uploadFileName(from target: String) -> String? {
         guard let components = URLComponents(string: target) else { return nil }
         return components.queryItems?.first(where: { $0.name == "filename" })?.value
-    }
-
-    private func isAuthorized(_ request: HTTPRequestHead) -> Bool {
-        guard let credentials else { return true }
-        guard let authorization = request.header("authorization") else { return false }
-        let authorizationFields = authorization.split(separator: " ", maxSplits: 1)
-        guard authorizationFields.count == 2,
-              String(authorizationFields[0]).caseInsensitiveCompare("Basic") == .orderedSame,
-              let decoded = Data(base64Encoded: String(authorizationFields[1])),
-              let supplied = String(data: decoded, encoding: .utf8) else { return false }
-        let expected = "\(credentials.username):\(credentials.password)"
-        return ConstantTimeComparison.equal(Data(supplied.utf8), Data(expected.utf8))
     }
 
     private static func mimeType(for fileExtension: String) -> String {

@@ -4,52 +4,64 @@ import Foundation
 
 /// Resolves the host name the local HTTPS listener should advertise.
 ///
-/// `installd` refuses to install over a certificate it cannot validate. Because a local
-/// listener has no publicly signed certificate, on-device signers use the `backloop.dev`
-/// wildcard-DNS trick: a certificate for `*.backloop.dev` (or any other wildcard zone that
-/// resolves to `127.0.0.1`) is trusted, and the device resolves the same name back to itself.
-/// This helper keeps that convention in one place so call sites cannot advertise a bare
-/// `127.0.0.1`, which always fails the TLS check.
+/// `installd` refuses an installation over a certificate it cannot validate. A local listener
+/// therefore needs a trusted certificate whose DNS name resolves back to the device. This helper
+/// validates the advertised host before a listener is started.
 public enum LoopbackHTTPSHost {
     /// Wildcard zone whose A record points at `127.0.0.1` for every subdomain.
     public static let backloopZone = "backloop.dev"
 
-    /// The address the listener binds to. Always loopback: the session is device-local.
-    public static let bindAddress = "127.0.0.1"
-
-    /// Builds a unique public host for this device, e.g.
-    /// `kagi-3f9a1c.backloop.dev`. The label is derived from a stable salt so repeated
-    /// installs reuse the same host and stay in the certificate cache.
+    /// Builds a unique public host for this device, e.g. `kagi-3f9a1c.backloop.dev`.
     public static func backloopHost(salt: String) -> String {
         let slug = sanitizedLabel(salt)
         let suffix = slug.isEmpty ? "device" : slug
         return "kagi-\(suffix).\(backloopZone)"
     }
 
-    /// Rejects hosts that cannot satisfy `installd`'s certificate check, returning a
-    /// human-readable reason instead of letting the install fail silently at the device.
+    /// Rejects malformed host names and loopback literals that cannot validate a DNS certificate.
     public static func validationIssue(for host: String) -> String? {
-        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if trimmed.isEmpty { return "Enter the host name covered by the TLS identity." }
-        if trimmed == "127.0.0.1" || trimmed == "localhost" {
-            return "\(trimmed) can never pass installd's certificate check. Use a wildcard DNS host such as \(backloopHost(salt: "device"))."
+        var candidate = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if candidate.hasSuffix(".") { candidate.removeLast() }
+        if candidate == "127.0.0.1" || candidate == "localhost" {
+            return "\(candidate) cannot be verified. Use a trusted DNS host such as \(backloopHost(salt: "device"))."
         }
-        if trimmed.hasSuffix(backloopZone) { return nil }
-        if trimmed.contains(".") { return nil }
-        return "Use a fully qualified host name, for example \(backloopHost(salt: "device"))."
+        guard normalizedHost(candidate) != nil else {
+            return "Enter a fully qualified DNS host name covered by the TLS identity."
+        }
+        return nil
     }
 
-    /// True when `host` needs the bundled backloop.dev certificate rather than a user import.
+    /// True when `host` is within the wildcard `backloop.dev` zone.
     public static func usesBackloopCertificate(_ host: String) -> Bool {
-        host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasSuffix(backloopZone)
+        guard let normalized = normalizedHost(host) else { return false }
+        let suffix = ".\(backloopZone)"
+        guard normalized.hasSuffix(suffix) else { return false }
+        return !normalized.dropLast(suffix.count).contains(".")
     }
 
-    /// Service identifier used to look the cert/key pair up in the app's keychain bundle.
+    /// Service identifier used to look the certificate/key pair up in the app's keychain bundle.
     public static let certificateBundleName = "backloop.dev"
+
+    static func normalizedHost(_ host: String) -> String? {
+        var value = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if value.hasSuffix(".") { value.removeLast() }
+        guard !value.isEmpty, value.utf8.count <= 253 else { return nil }
+        let labels = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count >= 2, labels.allSatisfy({ label in
+            label.count <= 63
+                && !label.isEmpty
+                && label.first != "-"
+                && label.last != "-"
+                && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        }) else {
+            return nil
+        }
+        return value
+    }
 
     private static func sanitizedLabel(_ salt: String) -> String {
         let allowed = salt.lowercased().map { character -> Character in
-            (character.isASCII && character.isLetter) || character.isNumber ? character : "-"
+            character.isASCII && (character.isLetter || character.isNumber) ? character : "-"
         }
         var label = ""
         var lastWasDash = false

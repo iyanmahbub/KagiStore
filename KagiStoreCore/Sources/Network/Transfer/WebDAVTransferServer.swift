@@ -139,8 +139,7 @@ public actor WebDAVTransferServer {
         do {
             let (request, body) = try await readRequest(from: connection)
             let target = try TransferPathGuard(root: rootDirectory).resolve(request.target)
-            let isPortal = configuration.allowBrowserPortal && request.method == "GET" && target.relativePath.isEmpty
-            if !isPortal && !authorize(request) {
+            if !TransferAuthentication.isAuthorized(request, credentials: configuration.credentials) {
                 try await respond(
                     status: 401,
                     headers: ["WWW-Authenticate": "Basic realm=\"KagiStore WebDAV\""],
@@ -282,6 +281,10 @@ public actor WebDAVTransferServer {
 
     private func sendFile(_ target: TransferPathGuard.ResolvedTarget, headOnly: Bool, over connection: NWConnection) async throws {
         if target.relativePath.isEmpty {
+            guard configuration.allowBrowserPortal else {
+                try await respond(status: 404, body: Data("Not found".utf8), over: connection)
+                return
+            }
             let html = Data(WebDAVTransferServer.portalHTML(files: (try? fileManager.contentsOfDirectory(atPath: rootDirectory.path)) ?? []).utf8)
             try await respond(
                 status: 200,
@@ -341,17 +344,6 @@ public actor WebDAVTransferServer {
             try fileManager.moveItem(at: source.url, to: destination.url)
         }
         try await respond(status: 201, body: Data(), over: connection)
-    }
-
-    private func authorize(_ request: HTTPRequestHead) -> Bool {
-        guard let credentials = configuration.credentials else { return true }
-        guard let header = request.header("authorization") else { return false }
-        let parts = header.split(separator: " ", maxSplits: 1)
-        guard parts.count == 2,
-              String(parts[0]).caseInsensitiveCompare("Basic") == .orderedSame,
-              let decoded = Data(base64Encoded: String(parts[1])),
-              let supplied = String(data: decoded, encoding: .utf8) else { return false }
-        return ConstantTimeComparison.equal(Data(supplied.utf8), Data("\(credentials.username):\(credentials.password)".utf8))
     }
 
     private func readRequest(from connection: NWConnection) async throws -> (HTTPRequestHead, Data) {
@@ -430,7 +422,10 @@ public actor WebDAVTransferServer {
     static func portalHTML(files: [String]) -> String {
         let rows = files
             .filter { !$0.hasPrefix(".") }
-            .map { "<li><a href=\"/\($0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0)\">\($0)</a></li>" }
+            .map { fileName in
+                let href = htmlEscape("/\(encodePathComponent(fileName))")
+                return "<li><a href=\"\(href)\">\(htmlEscape(fileName))</a></li>"
+            }
             .joined()
         return """
         <!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -441,5 +436,25 @@ public actor WebDAVTransferServer {
         <p>Mount this server in Finder (Go &gt; Connect to Server) or the Files app to move IPA, DEB, dylib, P12, and mobileprovision files.</p>
         <ul>\(rows.isEmpty ? "<li>No files yet.</li>" : rows)</ul></body></html>
         """
+    }
+
+    private static func encodePathComponent(_ value: String) -> String {
+        value.utf8.map { byte in
+            switch byte {
+            case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0x2D, 0x2E, 0x5F, 0x7E:
+                String(decoding: [byte], as: UTF8.self)
+            default:
+                String(format: "%%%02X", Int(byte))
+            }
+        }.joined()
+    }
+
+    private static func htmlEscape(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
     }
 }
