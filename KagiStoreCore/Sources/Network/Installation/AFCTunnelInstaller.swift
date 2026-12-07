@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
 import Foundation
+import KagiStoreDomain
 
 /// Progress states for an AFC-based installation or profile renewal.
 public enum AFCTunnelInstallState: Sendable, Equatable {
@@ -31,7 +31,9 @@ public protocol AFCTunnelTransport: Sendable {
 
 /// Coordinates staging and installation over an already-authorized local pairing tunnel.
 public struct AFCTunnelInstaller: Sendable {
+    /// Loopback address of the authorized pairing tunnel (also used by the JIT debugger).
     public static let defaultHost = "10.7.0.1"
+    /// Device-side staging directory for uploaded `.ipa` archives.
     public static let stagingDirectory = "/PublicStaging"
 
     private let transport: any AFCTunnelTransport

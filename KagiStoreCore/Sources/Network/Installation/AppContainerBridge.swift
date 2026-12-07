@@ -2,11 +2,14 @@
 
 import Foundation
 
-/// LiveContainer app instances with their corresponding URL schemes.
-public enum LiveContainerVariant: String, CaseIterable, Hashable, Identifiable, Sendable {
-    case primary = "LiveContainer"
-    case second = "LiveContainer 2"
-    case third = "LiveContainer 3"
+/// App-container hosts an installed package can be handed to, each with its registered URL scheme.
+///
+/// The scheme strings are fixed interop contracts registered in `LSApplicationQueriesSchemes`;
+/// they identify the receiving app on the device and must not be renamed with our own types.
+public enum AppContainerHost: String, CaseIterable, Hashable, Identifiable, Sendable {
+    case primary = "App Containers"
+    case second = "App Containers 2"
+    case third = "App Containers 3"
 
     public var id: String { rawValue }
 
@@ -33,7 +36,7 @@ public enum StoreHandoffDestination: Sendable {
 }
 
 /// Creates explicit URL handoffs for app packages, JIT requests, and portable credentials.
-public enum LiveContainerBridge {
+public enum AppContainerBridge {
     public enum BridgeError: Error, Equatable {
         case invalidURL
         case invalidBundleIdentifier
@@ -42,7 +45,7 @@ public enum LiveContainerBridge {
 
     public static func handoffURL(
         for archiveURL: URL,
-        variant: LiveContainerVariant = .primary
+        variant: AppContainerHost = .primary
     ) throws -> URL {
         guard archiveURL.scheme?.lowercased() == "https" || archiveURL.isFileURL else {
             throw BridgeError.invalidURL
@@ -56,14 +59,14 @@ public enum LiveContainerBridge {
 
     public static func jitLaunchURL(
         bundleIdentifier: String,
-        variant: LiveContainerVariant = .primary
+        variant: AppContainerHost = .primary
     ) throws -> URL {
         guard isValidBundleIdentifier(bundleIdentifier) else {
             throw BridgeError.invalidBundleIdentifier
         }
         return try makeURL(
             scheme: variant.scheme,
-            host: "livecontainer-launch",
+            host: "livecontainer-launch",  // external contract
             queryItems: [
                 URLQueryItem(name: "bundle-name", value: bundleIdentifier),
                 URLQueryItem(name: "jit", value: "true")

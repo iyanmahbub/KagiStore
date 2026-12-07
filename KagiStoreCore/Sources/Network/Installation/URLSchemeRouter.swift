@@ -28,13 +28,19 @@ public struct URLSchemeRouter: Sendable {
             switch url.pathExtension.lowercased() {
             case "plist", "rppairing": return .importPairingFileFromURL(url)
             case "p12": return .importCertificateFromURL(url)
+            case "ipa": return .installIPA(url)
             default: return nil
             }
         }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let scheme = components.scheme?.lowercased() else { return nil }
-        let action = (components.host ?? components.path.split(separator: "/").first.map(String.init) ?? "").lowercased()
-        let query = Dictionary(components.queryItems?.map { ($0.name.lowercased(), $0.value ?? "") } ?? [], uniquingKeysWith: { first, _ in first })
+        let action = (components.host ?
+                      ?
+                      components.path.split(separator: "/").first.map(String.init) ?
+                      ?
+                      "").lowercased()
+        let query = Dictionary(components.queryItems?.map { ($0.name.lowercased(), $0.value ?? "") } ?? [],
+                                                                                uniquingKeysWith: { first, _ in first })
 
         if scheme == applicationScheme {
             return applicationRoute(action: action, query: query)
@@ -56,7 +62,8 @@ public struct URLSchemeRouter: Sendable {
         case "certificate":
             return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: true)
         case "jit":
-            guard let bundleIdentifier = query["bundleid"], isValidBundleIdentifier(bundleIdentifier) else { return nil }
+            guard let bundleIdentifier = query["bundleid"],
+                isValidBundleIdentifier(bundleIdentifier) else { return nil }
             return .enableJIT(bundleIdentifier: bundleIdentifier)
         default:
             return nil

@@ -1,10 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CoreDomain
-import CoreInfrastructure
+import Archives
 import Foundation
-@preconcurrency import Network
+import KagiStoreDomain
 import Security
+import Storage
+@preconcurrency import Network
 
 /// Metadata used to build an over-the-air installation manifest.
 public struct LocalInstallManifestMetadata: Sendable, Equatable {
@@ -299,9 +300,7 @@ public actor LocalHTTPSInstaller {
         let extractionDirectory = directory.appendingPathComponent("IconInspection", isDirectory: true)
         defer { try? fileManager.removeItem(at: extractionDirectory) }
         try ZipArchiveService.extractArchive(at: archiveURL, to: extractionDirectory, fileManager: fileManager)
-        let payloadDirectory = extractionDirectory.appendingPathComponent("Payload", isDirectory: true)
-        guard let appDirectory = try? fileManager.contentsOfDirectory(at: payloadDirectory, includingPropertiesForKeys: nil)
-            .first(where: { $0.pathExtension.lowercased() == "app" }) else {
+        guard let appDirectory = extractionDirectory.firstPayloadAppBundle(fileManager: fileManager) else {
             return nil
         }
         let infoURL = appDirectory.appendingPathComponent("Info.plist")
