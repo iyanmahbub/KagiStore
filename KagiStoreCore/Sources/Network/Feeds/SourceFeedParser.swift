@@ -27,7 +27,10 @@ public struct SourceFeedParser: Sendable {
             throw ParseError.invalidJSON
         }
         let sourceID = UUID()
-        let name = sourceName ?? inferredName(from: sourceURL)
+        let feedName = (json as? [String: Any])?["name"] as? String
+        let name = [sourceName, feedName]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? inferredName(from: sourceURL)
         let source = RepoSource(id: sourceID, name: name, url: sourceURL)
 
         if let entries = json as? [[String: Any]] {

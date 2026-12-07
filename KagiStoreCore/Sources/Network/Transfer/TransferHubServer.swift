@@ -176,6 +176,21 @@ public actor TransferHubServer: TransferServerProviding {
         initialBody: Data,
         over connection: NWConnection
     ) async throws {
+        if request.method == "GET" {
+            switch target.relativePath {
+            case "api/certificate":
+                try await serveCertificateSummary(over: connection)
+                return
+            case "api/certificate.cer":
+                try await servePublicRootCertificate(over: connection)
+                return
+            case "api/files":
+                try await serveRepositoryFileCatalog(over: connection)
+                return
+            default:
+                break
+            }
+        }
         switch request.method {
         case "OPTIONS":
             try await sendResponse(status: 200, headers: [
@@ -230,6 +245,97 @@ public actor TransferHubServer: TransferServerProviding {
         default:
             try await sendResponse(status: 405, body: Data("Unsupported method".utf8), over: connection)
         }
+    }
+
+    private func serveCertificateSummary(over connection: NWConnection) async throws {
+        let summary = try LocalHTTPSCertificateAuthority.summary()
+        var object: [String: Any] = [
+            "subject": summary.subject,
+            "sha256Fingerprint": summary.sha256Fingerprint
+        ]
+        if let expirationDate = summary.expirationDate {
+            object["expiresAt"] = ISO8601DateFormatter().string(from: expirationDate)
+        }
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        try await sendResponse(
+            status: 200,
+            headers: ["Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"],
+            body: data,
+            over: connection
+        )
+    }
+
+    private func servePublicRootCertificate(over connection: NWConnection) async throws {
+        let certificate = try LocalHTTPSCertificateAuthority.rootCertificateData()
+        try await sendResponse(
+            status: 200,
+            headers: [
+                "Content-Type": "application/pkix-cert",
+                "Content-Disposition": "attachment; filename=\"KagiStore-Local-HTTPS-Root.cer\"",
+                "Cache-Control": "no-store"
+            ],
+            body: certificate,
+            over: connection
+        )
+    }
+
+    private func serveRepositoryFileCatalog(over connection: NWConnection) async throws {
+        let data = try Self.repositoryFileCatalog(
+            rootDirectory: rootDirectory,
+            fileManager: fileManager,
+            authenticationRequired: credentials != nil
+        )
+        try await sendResponse(
+            status: 200,
+            headers: ["Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"],
+            body: data,
+            over: connection
+        )
+    }
+
+    /// Returns a JSON catalog of regular, top-level IPA files without following symlinks.
+    nonisolated static func repositoryFileCatalog(
+        rootDirectory: URL,
+        fileManager: FileManager = .default,
+        authenticationRequired: Bool = false
+    ) throws -> Data {
+        let root = rootDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        guard fileManager.fileExists(atPath: root.path) else {
+            return try JSONSerialization.data(
+                withJSONObject: ["files": [], "authenticationRequired": authenticationRequired],
+                options: [.sortedKeys]
+            )
+        }
+        let urls = try fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )
+        let safePathCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let rootPrefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        let files: [[String: Any]] = urls.compactMap { url in
+            guard url.pathExtension.lowercased() == "ipa",
+                  let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                  values.isRegularFile == true,
+                  values.isSymbolicLink != true else {
+                return nil
+            }
+            let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+            guard resolved.path != root.path,
+                  resolved.path.hasPrefix(rootPrefix),
+                  let encodedName = url.lastPathComponent.addingPercentEncoding(withAllowedCharacters: safePathCharacters) else {
+                return nil
+            }
+            return [
+                "name": url.lastPathComponent,
+                "path": "/\(encodedName)",
+                "size": values.fileSize ?? 0
+            ]
+        }.sorted { ($0["name"] as? String ?? "") < ($1["name"] as? String ?? "") }
+        return try JSONSerialization.data(
+            withJSONObject: ["files": files, "authenticationRequired": authenticationRequired],
+            options: [.sortedKeys]
+        )
     }
 
     private func readRequestHead(from connection: NWConnection) async throws -> (HTTPRequestHead, Data) {

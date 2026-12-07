@@ -75,10 +75,79 @@ final class WebDAVTransferTests: XCTestCase {
         XCTAssertThrowsError(try WebDAVResponseBuilder.propfindXML(rootDirectory: root, relativePath: "%5C..%5Cprivate", depth: 1))
     }
 
-    func testTransferPortalAcceptsOnlyRequestedExtensions() {
-        XCTAssertEqual(TransferHubServer.allowedExtensions, ["ipa", "deb", "dylib", "p12", "mobileprovision"])
+    func testTransferPortalIncludesCertificateInspectorRepoBuilderAndLocalUDIDTools() {
         let portal = TransferHubServer.uploadPortal(accept: TransferHubServer.allowedExtensions.sorted())
+
         XCTAssertTrue(portal.contains("accept=\".deb,.dylib,.ipa,.mobileprovision,.p12\""))
+        XCTAssertTrue(portal.contains("/api/certificate"))
+        XCTAssertTrue(portal.contains("/api/files"))
+        XCTAssertTrue(portal.contains("Build source JSON"))
+        XCTAssertTrue(portal.contains("Normalize UDID"))
+        XCTAssertTrue(portal.contains("The profile is parsed locally in this browser and is not uploaded"))
+        XCTAssertTrue(portal.contains("text.slice(start,closing + '</plist>'.length)"))
+        XCTAssertTrue(portal.contains("function sha256Bytes(bytes)"))
+        XCTAssertTrue(portal.contains("Password protection is enabled"))
+        XCTAssertTrue(portal.contains("Basic Authentication does not encrypt traffic"))
+    }
+
+    func testRepositoryFileCatalogListsRegularIPAsAndEscapesFileNames() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("KagiStore-Portal-Catalog-\(UUID().uuidString)", isDirectory: true)
+        let outside = fileManager.temporaryDirectory.appendingPathComponent("KagiStore-Portal-Catalog-Outside-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer {
+            try? fileManager.removeItem(at: root)
+            try? fileManager.removeItem(at: outside)
+        }
+        try Data("ipa".utf8).write(to: root.appendingPathComponent("Example App.ipa"))
+        try Data("secret".utf8).write(to: root.appendingPathComponent("Private.p12"))
+        try Data("hidden".utf8).write(to: root.appendingPathComponent(".hidden.ipa"))
+        let outsideIPA = outside.appendingPathComponent("External.ipa")
+        try Data("outside".utf8).write(to: outsideIPA)
+        try fileManager.createSymbolicLink(
+            atPath: root.appendingPathComponent("Linked.ipa").path,
+            withDestinationPath: outsideIPA.path
+        )
+
+        let data = try TransferHubServer.repositoryFileCatalog(rootDirectory: root, fileManager: fileManager)
+        let response = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let files = try XCTUnwrap(response["files"] as? [[String: Any]])
+        let ipa = try XCTUnwrap(files.first)
+
+        XCTAssertEqual(files.count, 1)
+        XCTAssertEqual(ipa["name"] as? String, "Example App.ipa")
+        XCTAssertEqual(ipa["path"] as? String, "/Example%20App.ipa")
+        XCTAssertEqual(ipa["size"] as? Int, 3)
+        XCTAssertEqual(response["authenticationRequired"] as? Bool, false)
+
+        let protectedData = try TransferHubServer.repositoryFileCatalog(
+            rootDirectory: root,
+            fileManager: fileManager,
+            authenticationRequired: true
+        )
+        let protectedResponse = try XCTUnwrap(JSONSerialization.jsonObject(with: protectedData) as? [String: Any])
+        XCTAssertEqual(protectedResponse["authenticationRequired"] as? Bool, true)
+    }
+
+    func testRepositoryBuilderFeedShapeIsAcceptedBySourceParser() throws {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "name": "Local Repo",
+            "apps": [[
+                "name": "Example App",
+                "bundleIdentifier": "com.example.app",
+                "version": "1.0",
+                "downloadURL": "http://192.168.1.10:1234/Example%20App.ipa"
+            ]]
+        ])
+        let sourceURL = try XCTUnwrap(URL(string: "http://192.168.1.10:1234/app-source.json"))
+        let parsed = try SourceFeedParser().parse(data, sourceURL: sourceURL)
+
+        XCTAssertEqual(parsed.source.name, "Local Repo")
+        XCTAssertEqual(parsed.apps.first?.name, "Example App")
+        XCTAssertEqual(parsed.apps.first?.bundleIdentifier, "com.example.app")
+        XCTAssertEqual(parsed.apps.first?.version, "1.0")
+        XCTAssertEqual(parsed.apps.first?.downloadURL?.absoluteString, "http://192.168.1.10:1234/Example%20App.ipa")
     }
 
     func testBasicAuthenticationProtectsTheRootPortalWhenEnabled() {
@@ -97,7 +166,12 @@ final class WebDAVTransferTests: XCTestCase {
             headers: ["authorization": "Basic \(wrongToken)"]
         )
 
+        let protectedAPIRequest = HTTPRequestHead(method: "GET", target: "/api/certificate", headers: [:])
+        let protectedUploadRequest = HTTPRequestHead(method: "PUT", target: "/upload?filename=app.ipa", headers: [:])
+
         XCTAssertFalse(TransferAuthentication.isAuthorized(rootRequest, credentials: credentials))
+        XCTAssertFalse(TransferAuthentication.isAuthorized(protectedAPIRequest, credentials: credentials))
+        XCTAssertFalse(TransferAuthentication.isAuthorized(protectedUploadRequest, credentials: credentials))
         XCTAssertTrue(TransferAuthentication.isAuthorized(authorizedRequest, credentials: credentials))
         XCTAssertFalse(TransferAuthentication.isAuthorized(rejectedRequest, credentials: credentials))
         XCTAssertTrue(TransferAuthentication.isAuthorized(rootRequest, credentials: nil))
