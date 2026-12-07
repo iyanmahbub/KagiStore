@@ -3,6 +3,7 @@
 import SwiftData
 import SwiftUI
 
+/// Root tab shell that maps each feature domain to its entry view.
 struct NavigationShell: View {
     let container: AppContainer
     @AppStorage("accentColor") private var accent = "blue"
@@ -33,20 +34,7 @@ struct NavigationShell: View {
         TabView(selection: $router.selection) {
             ForEach(router.visibleTabs) { tab in
                 NavigationStack {
-                    switch tab {
-                    case .discover:
-                        DiscoverView(container: container)
-                    case .library:
-                        LibraryView(container: container)
-                    case .tweaks:
-                        TweaksView(container: container)
-                    case .certificates:
-                        CertificatesView(container: container)
-                    case .toolbox:
-                        ToolboxFeatureView(container: container)
-                    case .settings:
-                        SettingsFeatureView(container: container)
-                    }
+                    destination(for: tab)
                 }
                 .tabItem { Label(tab.title, systemImage: tab.symbol) }
                 .tag(tab)
@@ -54,6 +42,13 @@ struct NavigationShell: View {
         }
         .tint(accentColor)
         .preferredColorScheme(preferredColorScheme)
+        // The queue lives above every tab so a transfer stays visible while browsing.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            DownloadProgressOverlay(manager: container.downloads) {
+                router.selection = .downloads
+            }
+            .animation(.snappy, value: container.downloads.activeCount)
+        }
         .task {
             container.refreshCertificateHealthWidget()
             container.autoRefreshScheduler.checkForegroundSchedule()
@@ -75,5 +70,23 @@ struct NavigationShell: View {
         .background(ShakeDetector { showingDebug = true })
         .sheet(isPresented: $showingDebug) { DebugMenuView(logger: container.logger) }
         #endif
+    }
+
+    @ViewBuilder
+    private func destination(for tab: AppTab) -> some View {
+        switch tab {
+        case .home: HomeView(container: container)
+        case .discover: DiscoverView(container: container)
+        case .search: SearchView(container: container)
+        case .library: LibraryView(container: container)
+        case .games: GamesView(container: container)
+        case .studio: StudioView(container: container)
+        case .certificates: CertificatesView(container: container)
+        case .files: FilesView(container: container)
+        case .downloads: DownloadsView(container: container)
+        case .updates: UpdatesView(container: container)
+        case .sources: SourcesRootView(container: container)
+        case .settings: SettingsFeatureView(container: container)
+        }
     }
 }

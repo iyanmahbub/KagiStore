@@ -1,10 +1,12 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import SwiftUI
+import Storage
 import SwiftData
+import SwiftUI
 
 @main
 struct KagiStoreApp: App {
+    @UIApplicationDelegateAdaptor(BackgroundSessionCoordinator.self) private var appDelegate
     private let container: AppContainer?
     private let startupError: String?
 
@@ -26,8 +28,21 @@ struct KagiStoreApp: App {
                     .onOpenURL { url in
                         Task { await container.handleIncomingURL(url) }
                     }
+                    .task {
+                        container.clipboardWatcher.start()
+                        appDelegate.register(downloadManager: container.downloads)
+                    }
             } else {
-                ContentUnavailableView("Storage unavailable", systemImage: "externaldrive.badge.exclamationmark", description: Text(startupError ?? "Unable to open the local store."))
+                ContentUnavailableView(
+                    "Storage unavailable",
+                    systemImage: "externaldrive.badge.exclamationmark",
+                    description: Text(startupError ?? "Unable to open the local store.")
+                )
+            }
+        }
+        .commands {
+            if let container {
+                KeyboardShortcutHandler(container: container)
             }
         }
     }

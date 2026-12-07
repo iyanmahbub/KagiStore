@@ -1,0 +1,85 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import BackgroundTasks
+import Foundation
+
+/// Registers a background refresh task and keeps its next opportunity scheduled.
+@MainActor
+final class AutoRefreshScheduler {
+    static let enabledPreferenceKey = "autoRefreshEnabled"
+    static let renewalWindow: TimeInterval = 7 * 24 * 60 * 60
+    private static let earliestRetryInterval: TimeInterval = 24 * 60 * 60
+
+    private let identifier: String
+    private let defaults: UserDefaults
+    private let refreshOperation: @MainActor @Sendable () async throws -> Void
+
+    init(
+        identifier: String,
+        defaults: UserDefaults = .standard,
+        refreshOperation: @escaping @MainActor @Sendable () async throws -> Void
+    ) {
+        self.identifier = identifier
+        self.defaults = defaults
+        self.refreshOperation = refreshOperation
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { [weak self] task in
+            guard let refreshTask = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            Task { @MainActor [weak self] in
+                await self?.handle(refreshTask)
+            }
+        }
+    }
+
+    var isEnabled: Bool {
+        defaults.object(forKey: Self.enabledPreferenceKey) as? Bool ?? true
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        defaults.set(enabled, forKey: Self.enabledPreferenceKey)
+        if enabled {
+            schedule()
+        } else {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+        }
+    }
+
+    /// Re-evaluates eligibility on foreground entry and schedules the next system refresh.
+    func checkForegroundSchedule() {
+        schedule()
+    }
+
+    func schedule() {
+        guard isEnabled else { return }
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: Self.earliestRetryInterval)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            // The system can reject a request when one is already pending or the app is throttled.
+        }
+    }
+
+    func refreshNow() async throws {
+        try await refreshOperation()
+        if isEnabled { schedule() }
+    }
+
+    private func handle(_ task: BGAppRefreshTask) async {
+        schedule()
+        let refreshTask = Task { @MainActor [refreshOperation] in
+            try await refreshOperation()
+        }
+        task.expirationHandler = {
+            refreshTask.cancel()
+        }
+        do {
+            try await refreshTask.value
+            task.setTaskCompleted(success: true)
+        } catch {
+            task.setTaskCompleted(success: false)
+        }
+    }
+}

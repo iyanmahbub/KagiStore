@@ -1,0 +1,60 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import Network
+import UIKit
+
+/// Re-attaches the background download session after iOS relaunches the app to deliver
+/// transfer events, and forwards those events to the live ``DownloadManager``.
+///
+/// iOS reinvokes `application(_:handleEventsForBackgroundURLSession:completionHandler:)`
+/// instead of the normal launch path whenever a background transfer finishes while the app
+/// is suspended. Without this class those transfers complete into a void and the queue
+/// stays stuck on "Downloading".
+@MainActor
+final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate {
+    private var completionHandlers: [String: () -> Void] = [:]
+    private weak var downloadManager: DownloadManager?
+    private var observer: (any NSObjectProtocol)?
+
+    func register(downloadManager: DownloadManager) {
+        self.downloadManager = downloadManager
+        observeSessionDrain()
+    }
+
+    private func observeSessionDrain() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: .backgroundDownloadSessionDidFinishEvents,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let identifier = note.object as? String else { return }
+            MainActor.assumeIsolated {
+                self?.backgroundSessionDidFinishEvents(for: identifier)
+            }
+        }
+    }
+
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        completionHandlers[identifier] = completionHandler
+        if identifier == BackgroundDownloadTransport.sessionIdentifier {
+            downloadManager?.resumeInterruptedDownloads()
+        }
+    }
+
+    func applicationDidEnterBackground(_ application: UIApplication) {
+        // Flush any pending queue mutations so a relaunch restores exact state.
+        downloadManager?.persistNow()
+    }
+
+    /// Invoked once the background URL session drains; releases the system's snapshot handler.
+    func backgroundSessionDidFinishEvents(for identifier: String) {
+        guard let handler = completionHandlers.removeValue(forKey: identifier) else { return }
+        handler()
+    }
+}
