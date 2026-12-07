@@ -22,6 +22,7 @@ public struct PreSignValidator: Sendable {
         certificateExpirationDate: Date? = nil,
         revocationStatus: RevocationStatus? = nil,
         customEntitlementsXML: String? = nil,
+        selectedAppGroups: [String]? = nil,
         minimumOSVersionOverride: String? = nil,
         evaluationDate: Date = .now
     ) throws -> PreSignValidationReport {
@@ -122,7 +123,8 @@ public struct PreSignValidator: Sendable {
                 _ = try SigningEntitlements.data(
                     profileData: mobileProvisionData,
                     customEntitlementsXML: customEntitlementsXML,
-                    bundleIdentifier: bundleID
+                    bundleIdentifier: bundleID,
+                    selectedAppGroups: selectedAppGroups
                 )
             } catch let error as SigningEntitlements.ValidationError {
                 let code: PreSignIssue.Code

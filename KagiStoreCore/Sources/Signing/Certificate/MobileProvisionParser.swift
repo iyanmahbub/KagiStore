@@ -39,4 +39,51 @@ public enum MobileProvisionParser {
         }
         return dictionary
     }
+
+    /// App Group identifiers granted by the profile, suitable for the signing UI.
+    public static func authorizedAppGroups(from profileData: Data) throws -> [String] {
+        let profile = try propertyList(from: profileData)
+        let entitlements = profile["Entitlements"] as? [String: Any] ?? [:]
+        let groups = entitlements["com.apple.security.application-groups"] as? [String] ?? []
+        var seen = Set<String>()
+        return groups.filter { isValidAppGroupPattern($0) && seen.insert($0).inserted }
+    }
+
+    /// Validates a concrete `group.*` identifier before it can be selected or added.
+    public static func isValidAppGroupIdentifier(_ identifier: String) -> Bool {
+        isValidAppGroup(identifier, allowWildcard: false)
+    }
+
+    /// Confirms a concrete App Group is explicitly authorized or covered by a profile wildcard.
+    public static func isAppGroupIdentifierAuthorized(
+        _ identifier: String,
+        by authorizedPatterns: [String]
+    ) -> Bool {
+        guard isValidAppGroupIdentifier(identifier) else { return false }
+        return authorizedPatterns.contains { pattern in
+            guard isValidAppGroupPattern(pattern) else { return false }
+            guard pattern.hasSuffix(".*") else { return pattern == identifier }
+            let prefix = String(pattern.dropLast())
+            return identifier.hasPrefix(prefix)
+        }
+    }
+
+    private static func isValidAppGroupPattern(_ value: String) -> Bool {
+        isValidAppGroup(value, allowWildcard: true)
+    }
+
+    private static func isValidAppGroup(_ value: String, allowWildcard: Bool) -> Bool {
+        guard value.hasPrefix("group."),
+              value.count > "group.".count,
+              value.count <= 255,
+              !value.hasSuffix("."),
+              !value.contains("..") else {
+            return false
+        }
+        let wildcardIsValid = allowWildcard && value.hasSuffix(".*") && value.filter { $0 == "*" }.count == 1
+        let identifier = wildcardIsValid ? String(value.dropLast()) : value
+        guard !identifier.contains("*") else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
+        return identifier.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
 }

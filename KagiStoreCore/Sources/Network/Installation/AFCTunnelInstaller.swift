@@ -4,6 +4,16 @@ import Foundation
 import KagiStoreDomain
 
 /// Progress states for an AFC-based installation or profile renewal.
+public struct AFCTunnelProfileRenewal: Sendable, Equatable {
+    public let bundleIdentifier: String
+    public let profileData: Data
+
+    public init(bundleIdentifier: String, profileData: Data) {
+        self.bundleIdentifier = bundleIdentifier
+        self.profileData = profileData
+    }
+}
+
 public enum AFCTunnelInstallState: Sendable, Equatable {
     case validatingPairing
     case connecting
@@ -84,25 +94,54 @@ public struct AFCTunnelInstaller: Sendable {
         }
     }
 
-    /// Renews an app's provisioning profile through the connected installation service.
+    /// Renews one app's profile through the connected installation service.
     public func renewProfile(
         for bundleIdentifier: String,
         profileData: Data,
         pairingData: Data,
         progress: (@Sendable (AFCTunnelInstallState) -> Void)? = nil
     ) async throws {
+        try await renewProfiles(
+            [AFCTunnelProfileRenewal(bundleIdentifier: bundleIdentifier, profileData: profileData)],
+            pairingData: pairingData,
+            progress: progress
+        )
+    }
+
+    /// Installs replacement profiles in one trusted session. No IPA upload or app reinstall occurs.
+    public func renewProfiles(
+        _ profiles: [AFCTunnelProfileRenewal],
+        pairingData: Data,
+        progress: (@Sendable (AFCTunnelInstallState) -> Void)? = nil
+    ) async throws {
         progress?(.validatingPairing)
         let pairing = try PairingFileValidator.validate(pairingData)
-        guard !bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !profileData.isEmpty else {
-            throw KagiError.invalidInput("A bundle identifier and provisioning profile are required.")
+        let normalizedProfiles = profiles.map {
+            AFCTunnelProfileRenewal(
+                bundleIdentifier: $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines),
+                profileData: $0.profileData
+            )
+        }
+        let bundleIdentifiers = normalizedProfiles.map(\.bundleIdentifier)
+        guard !normalizedProfiles.isEmpty,
+              bundleIdentifiers.allSatisfy({ !$0.isEmpty }),
+              Set(bundleIdentifiers).count == bundleIdentifiers.count,
+              normalizedProfiles.allSatisfy({ profile in
+                  !profile.profileData.isEmpty && profile.profileData.count <= 32 * 1_024 * 1_024
+              }) else {
+            throw KagiError.invalidInput("Provide unique bundle identifiers and non-empty profiles up to 32 MiB each.")
         }
         progress?(.connecting)
         do {
             try await transport.connect(host: host, pairingRecord: pairing)
             try await transport.startHeartbeat()
-            progress?(.renewingProfile)
-            try await transport.renewProvisioningProfile(bundleIdentifier: bundleIdentifier, profileData: profileData)
+            for profile in normalizedProfiles {
+                progress?(.renewingProfile)
+                try await transport.renewProvisioningProfile(
+                    bundleIdentifier: profile.bundleIdentifier,
+                    profileData: profile.profileData
+                )
+            }
             progress?(.completed)
             await transport.disconnect()
         } catch {

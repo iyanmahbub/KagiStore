@@ -24,6 +24,7 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     private var connection: LockdownConnection?
     private var afc: LockdownConnection?
     private var installation: LockdownConnection?
+    private var misagent: LockdownConnection?
     private var sessionID: String = ""
 
     public init() {}
@@ -140,17 +141,37 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     }
 
     public func renewProvisioningProfile(bundleIdentifier: String, profileData: Data) async throws {
-        guard installation != nil else {
-            throw LockdownCodec.LockdownError.serviceUnavailable("installation_proxy")
+        guard !bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !profileData.isEmpty,
+              profileData.count <= 32 * 1_024 * 1_024 else {
+            throw KagiError.invalidInput("Profile renewal needs a bundle identifier and a profile up to 32 MiB.")
         }
-        let encoded = profileData.base64EncodedString()
-        let response = try await sendInstallation([
-            "Command": "InstallProvisioningProfile",
-            "ProvisioningProfile": encoded,
-            "ClientOptions": ["CFBundleIdentifier": bundleIdentifier]
+        guard let connection else {
+            throw LockdownCodec.LockdownError.serviceUnavailable("Lockdown")
+        }
+        if misagent == nil {
+            misagent = try await startService(named: "com.apple.misagent", over: connection)
+        }
+        guard let misagent else {
+            throw LockdownCodec.LockdownError.serviceUnavailable("misagent")
+        }
+        try await misagent.send([
+            "MessageType": "Install",
+            "Profile": profileData,
+            "ProfileType": "Provisioning"
         ])
+        let response = try await misagent.receiveMessage()
         if let error = response["Error"] as? String {
             throw LockdownCodec.LockdownError.deviceError("Profile renewal failed: \(error)")
+        }
+        let status = (response["Status"] as? NSNumber)?.intValue
+            ?? (response["Status"] as? Int)
+        guard status == 0 else {
+            let statusDescription = status.map { String($0) } ?? "missing"
+            throw LockdownCodec.LockdownError.deviceError(
+                "The device rejected the replacement provisioning profile "
+                    + "(misagent status \(statusDescription))."
+            )
         }
     }
 
@@ -160,9 +181,11 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         }
         await afc?.close()
         await installation?.close()
+        await misagent?.close()
         await connection?.close()
         afc = nil
         installation = nil
+        misagent = nil
         connection = nil
         sessionID = ""
     }

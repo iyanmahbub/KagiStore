@@ -189,6 +189,8 @@ public struct SigningConfiguration: Codable, Equatable, Hashable, Sendable {
     public var customVersion: String?
     public var customIconPNGData: Data?
     public var customEntitlementsXML: String?
+    /// Explicit App Groups selected from the active provisioning profile; nil preserves profile defaults.
+    public var selectedAppGroups: [String]?
     public var appearanceOverride: AppearanceOverride
     public var enableFilesAccess: Bool
     public var enableLiquidGlassCompatibility: Bool
@@ -206,6 +208,7 @@ public struct SigningConfiguration: Codable, Equatable, Hashable, Sendable {
         customVersion: String? = nil,
         customIconPNGData: Data? = nil,
         customEntitlementsXML: String? = nil,
+        selectedAppGroups: [String]? = nil,
         appearanceOverride: AppearanceOverride = .automatic,
         enableFilesAccess: Bool = false,
         enableLiquidGlassCompatibility: Bool = false,
@@ -220,6 +223,7 @@ public struct SigningConfiguration: Codable, Equatable, Hashable, Sendable {
         self.customVersion = customVersion
         self.customIconPNGData = customIconPNGData
         self.customEntitlementsXML = customEntitlementsXML
+        self.selectedAppGroups = selectedAppGroups
         self.appearanceOverride = appearanceOverride
         self.enableFilesAccess = enableFilesAccess
         self.enableLiquidGlassCompatibility = enableLiquidGlassCompatibility

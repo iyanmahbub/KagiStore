@@ -120,6 +120,7 @@ public struct CertificateSigningService: Signing.Service, Sendable {
             certificateExpirationDate: certSummary?.notAfter,
             revocationStatus: revocationStatus,
             customEntitlementsXML: configuration.customEntitlementsXML,
+            selectedAppGroups: configuration.selectedAppGroups,
             minimumOSVersionOverride: configuration.minimumOSVersionOverride
         )
         if let blockingError = validation.issues.first(where: { $0.severity == .error }) {
@@ -154,10 +155,13 @@ public struct CertificateSigningService: Signing.Service, Sendable {
         try mobileProvisionData.write(to: provURL, options: .atomic)
 
         let entitlementsURL = credsDir.appendingPathComponent("resolved.entitlements")
+        // Zsign consumes this resolved XML plist for both its XML entitlement slot and its
+        // DER-encoded entitlement slot, so authorized App Groups stay identical in each.
         let entitlementsData = try SigningEntitlements.data(
             profileData: mobileProvisionData,
             customEntitlementsXML: configuration.customEntitlementsXML,
-            bundleIdentifier: slimReport.effectiveBundleIdentifier
+            bundleIdentifier: slimReport.effectiveBundleIdentifier,
+            selectedAppGroups: configuration.selectedAppGroups
         )
         try entitlementsData.write(to: entitlementsURL, options: .atomic)
         let entitlementsPath = entitlementsURL.path
@@ -339,6 +343,9 @@ public struct CertificateSigningService: Signing.Service, Sendable {
         let matcher = UDIDMatcher()
         let mainProfileMatch = try? matcher.evaluate(mobileProvisionData: mainProvisionData, deviceUDID: nil)
         let isWildcardMainProfile = mainProfileMatch?.applicationIdentifierPattern?.hasSuffix(".*") == true
+        guard let mainTeamIdentifier = Self.teamIdentifier(in: mainProvisionData) else {
+            throw KagiError.invalidInput("The main provisioning profile does not include a developer team identifier.")
+        }
 
         for folder in ["PlugIns", "Extensions"] {
             let directory = appBundleURL.appendingPathComponent(folder, isDirectory: true)
@@ -370,6 +377,11 @@ public struct CertificateSigningService: Signing.Service, Sendable {
                         profileData = try Data(contentsOf: assignment.mobileProvisionURL)
                     } catch {
                         throw KagiError.invalidInput("Could not read the profile for extension \(fileName).")
+                    }
+                    guard Self.teamIdentifier(in: profileData) == mainTeamIdentifier else {
+                        throw KagiError.invalidInput(
+                            "The profile for extension \(fileName) must belong to the main app's developer team."
+                        )
                     }
                     try signExtension(
                         at: extensionURL,
@@ -450,4 +462,12 @@ public struct CertificateSigningService: Signing.Service, Sendable {
         guard signed else { throw KagiError.invalidInput(failureMessage) }
     }
 
+    private static func teamIdentifier(in profileData: Data) -> String? {
+        guard let profile = try? MobileProvisionParser.propertyList(from: profileData) else { return nil }
+        let entitlements = profile["Entitlements"] as? [String: Any] ?? [:]
+        return (profile["TeamIdentifier"] as? [String])?.first
+            ?? (entitlements["com.apple.developer.team-identifier"] as? String)
+            ?? (entitlements["application-identifier"] as? String)
+                .flatMap { $0.split(separator: ".", maxSplits: 1).first.map(String.init) }
+    }
 }

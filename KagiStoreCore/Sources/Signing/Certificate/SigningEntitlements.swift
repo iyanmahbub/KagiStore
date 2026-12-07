@@ -16,6 +16,7 @@ enum SigningEntitlements {
         case applicationIdentifierMismatch(pattern: String, bundleIdentifier: String)
         case invalidCustomEntitlements
         case unauthorizedEntitlement(String)
+        case unauthorizedAppGroup(String)
         case certificateNotAuthorized
         case profileExpired
         case deviceNotProvisioned
@@ -34,6 +35,8 @@ enum SigningEntitlements {
                 "Custom entitlements must be a valid property-list dictionary."
             case .unauthorizedEntitlement(let key):
                 "The provisioning profile does not authorize the custom entitlement '\(key)'."
+            case .unauthorizedAppGroup(let identifier):
+                "The provisioning profile does not authorize the App Group '\(identifier)'."
             case .certificateNotAuthorized:
                 "The signing certificate is not listed in the provisioning profile."
             case .profileExpired:
@@ -47,7 +50,8 @@ enum SigningEntitlements {
     static func data(
         profileData: Data,
         customEntitlementsXML: String? = nil,
-        bundleIdentifier: String
+        bundleIdentifier: String,
+        selectedAppGroups: [String]? = nil
     ) throws -> Data {
         let profile = try MobileProvisionParser.propertyList(from: profileData)
         guard let authorized = profile["Entitlements"] as? [String: Any] else {
@@ -61,11 +65,22 @@ enum SigningEntitlements {
         var resolved = authorized
         resolved["application-identifier"] = identity.applicationIdentifier
         resolved["com.apple.developer.team-identifier"] = identity.teamIdentifier
+        let authorizedGroups = try MobileProvisionParser.authorizedAppGroups(from: profileData)
+        let effectiveGroups = try resolveSelectedAppGroups(selectedAppGroups, authorized: authorizedGroups)
+        if let selectedAppGroups {
+            if effectiveGroups.isEmpty {
+                resolved.removeValue(forKey: "com.apple.security.application-groups")
+            } else {
+                resolved["com.apple.security.application-groups"] = effectiveGroups
+            }
+        }
         try mergeCustomEntitlements(
             customEntitlementsXML,
             into: &resolved,
             authorized: authorized,
-            identity: identity
+            identity: identity,
+            selectedAppGroups: selectedAppGroups,
+            authorizedGroups: authorizedGroups
         )
 
         do {
@@ -103,11 +118,29 @@ enum SigningEntitlements {
         return (teamIdentifier, applicationIdentifier)
     }
 
+    private static func resolveSelectedAppGroups(
+        _ selected: [String]?,
+        authorized: [String]
+    ) throws -> [String] {
+        guard let selected else { return [] }
+        var seen = Set<String>()
+        var resolved: [String] = []
+        for identifier in selected {
+            guard MobileProvisionParser.isAppGroupIdentifierAuthorized(identifier, by: authorized) else {
+                throw ValidationError.unauthorizedAppGroup(identifier)
+            }
+            if seen.insert(identifier).inserted { resolved.append(identifier) }
+        }
+        return resolved
+    }
+
     private static func mergeCustomEntitlements(
         _ customEntitlementsXML: String?,
         into resolved: inout [String: Any],
         authorized: [String: Any],
-        identity: (teamIdentifier: String, applicationIdentifier: String)
+        identity: (teamIdentifier: String, applicationIdentifier: String),
+        selectedAppGroups: [String]?,
+        authorizedGroups: [String]
     ) throws {
         guard let customEntitlementsXML,
               !customEntitlementsXML.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -134,6 +167,27 @@ enum SigningEntitlements {
                     throw ValidationError.unauthorizedEntitlement(key)
                 }
                 resolved[key] = identity.teamIdentifier
+                continue
+            }
+            if key == "com.apple.security.application-groups" {
+                guard let requestedGroups = value as? [String] else {
+                    throw ValidationError.unauthorizedEntitlement(key)
+                }
+                for identifier in requestedGroups {
+                    guard MobileProvisionParser.isAppGroupIdentifierAuthorized(identifier, by: authorizedGroups),
+                          selectedAppGroups.map({ $0.contains(identifier) }) ?? true else {
+                        throw ValidationError.unauthorizedAppGroup(identifier)
+                    }
+                }
+                if selectedAppGroups == nil {
+                    var seen = Set<String>()
+                    let unique = requestedGroups.filter { seen.insert($0).inserted }
+                    if unique.isEmpty {
+                        resolved.removeValue(forKey: key)
+                    } else {
+                        resolved[key] = unique
+                    }
+                }
                 continue
             }
             guard let allowedValue = authorized[key], isAuthorized(value, by: allowedValue) else {
@@ -189,7 +243,7 @@ enum SigningEntitlements {
         return value.hasPrefix(String(pattern[..<wildcard]))
     }
 
-    private static func isAuthorized(_ requested: Any, by allowed: Any) -> Bool {
+    static func isAuthorized(_ requested: Any, by allowed: Any) -> Bool {
         if let requestedString = requested as? String, let allowedString = allowed as? String {
             return matches(allowedString, value: requestedString)
         }

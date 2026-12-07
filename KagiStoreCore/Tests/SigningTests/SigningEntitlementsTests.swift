@@ -52,7 +52,7 @@ final class SigningEntitlementsTests: XCTestCase {
         )) { error in
             XCTAssertEqual(
                 error as? SigningEntitlements.ValidationError,
-                .unauthorizedEntitlement("com.apple.security.application-groups")
+                .unauthorizedAppGroup("group.attacker.private")
             )
         }
     }
