@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   sanitize:
+    if: contains(github.event.head_commit.message, 'Co-authored-by:') || contains(github.event.head_commit.message, '(#')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -42,8 +43,7 @@ jobs:
           if sanitized != original:
               while sanitized and not sanitized[-1].strip():
                   sanitized.pop()
-              sanitized.extend(['', '[skip ci]'])
-              raw = '\n'.join(sanitized) + '\n'
+              raw = '\n'.join(sanitized).rstrip() + '\n'
           Path(sys.argv[2]).write_text(raw)
           PY
           if cmp -s "$original_file" "$message_file"; then
