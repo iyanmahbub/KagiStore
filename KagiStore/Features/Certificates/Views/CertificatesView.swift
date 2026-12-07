@@ -22,6 +22,7 @@ struct CertificatesView: View {
     @State private var showingImportSheet = false
     @State private var showingAppleIDSheet = false
     @State private var isCheckingAll = false
+    @State private var refreshingAppleIDAccountID: UUID?
     @State private var alertMessage: String?
 
     var body: some View {
@@ -31,7 +32,22 @@ struct CertificatesView: View {
             if !appleIDAccounts.isEmpty {
                 Section("Free Apple ID Accounts") {
                     ForEach(appleIDAccounts) { account in
-                        AppleIDAccountRow(account: account)
+                        VStack(alignment: .leading, spacing: 4) {
+                            AppleIDAccountRow(account: account)
+                            Button {
+                                Task { await refreshAppleIDUsage(account) }
+                            } label: {
+                                HStack {
+                                    Label("Refresh App ID quota", systemImage: "arrow.clockwise")
+                                    Spacer()
+                                    if refreshingAppleIDAccountID == account.id {
+                                        ProgressView().controlSize(.small)
+                                    }
+                                }
+                                .font(.caption.weight(.semibold))
+                            }
+                            .disabled(refreshingAppleIDAccountID != nil)
+                        }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     deleteAppleIDAccount(account)
@@ -123,7 +139,7 @@ struct CertificatesView: View {
         .sheet(isPresented: $showingAppleIDSheet) {
             AppleIDSignInSheet(container: container)
         }
-        .alert("Certificate Check", isPresented: Binding(
+        .alert("Signing Account Status", isPresented: Binding(
             get: { alertMessage != nil },
             set: { if !$0 { alertMessage = nil } }
         )) {
@@ -185,6 +201,25 @@ struct CertificatesView: View {
             try? await container.vault.delete(CertificateVaultKeys.p12(certID))
             try? await container.vault.delete(CertificateVaultKeys.password(certID))
             try? await container.vault.delete(CertificateVaultKeys.provision(certID))
+        }
+    }
+
+    @MainActor
+    private func refreshAppleIDUsage(_ account: StoredAppleIDAccount) async {
+        guard refreshingAppleIDAccountID == nil else { return }
+        refreshingAppleIDAccountID = account.id
+        defer { refreshingAppleIDAccountID = nil }
+
+        do {
+            let usage = try await AppleIDUsageRefresher.refresh(
+                account: account,
+                container: container,
+                modelContext: modelContext
+            )
+            alertMessage = "Apple reports \(usage.registeredAppIDCount) App IDs listed for this team. "
+                + "New App IDs are subject to Apple's weekly limit of \(usage.maximumWeeklyAppIDs)."
+        } catch {
+            alertMessage = error.localizedDescription
         }
     }
 

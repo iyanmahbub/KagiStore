@@ -363,16 +363,27 @@ final class AppContainer {
             return (artifact, replacement.id)
         }
         if let accountCredentials {
-            let artifact = try await appleIDSigner.signIPAWithAppleID(
+            let anisetteServerURL = accountCredentials.summary.anisetteServerURL
+            let existingRecord = await AnisetteRecordVault.load(
+                serverURL: anisetteServerURL,
+                vault: vault
+            )
+            let result = try await appleIDSigner.signIPAWithAppleIDAndRecord(
                 archiveURL: sourceArchive,
                 credentials: accountCredentials,
                 deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID") ?? "",
                 deviceName: UIDevice.current.name,
                 configuration: configuration,
                 hostOSVersion: UIDevice.current.systemVersion,
+                existingAnisetteRecord: existingRecord,
                 outputDirectory: signedArchivesDirectory
             )
-            return (artifact, nil)
+            try await AnisetteRecordVault.save(
+                result.anisetteRecord,
+                serverURL: anisetteServerURL,
+                vault: vault
+            )
+            return (result.artifact, nil)
         }
         return nil
     }

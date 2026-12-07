@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/app-icon.png" alt="KagiStore" width="80" height="80" />
+  <img src="docs/assets/app-icon.png" alt="KagiStore" width="96" height="96" />
 </p>
 
 <h1 align="center">KagiStore</h1>
@@ -20,7 +20,7 @@
 
 ## Features
 
-- **Dual Signing Engine (Certificate + Free Apple ID):** Sign `.ipa` packages on-device using `.p12` + `.mobileprovision` identities via C/C++ `Zsign`, or sign in with a Free Apple ID using Anisette v3 headers, local RSA/EC keypair generation, device UDID registration, and 7-day development profiles.
+- **Dual Signing Engine (Certificate + Free Apple ID):** Sign `.ipa` packages on-device using `.p12` + `.mobileprovision` identities via C/C++ `Zsign`, or manage multiple Free Apple ID teams with 2026 Anisette v3 provisioning, server health checks, URL-scoped Keychain state, GrandSlam 2FA, App ID usage refresh, and 7-day development profiles.
 - **Live Apple OCSP Revocation & UDID Checking:** Query Apple's OCSP responders (`http://ocsp.apple.com/...`) with cryptographic signature verification, inspect certificate capabilities and entitlements, verify device UDID provisioning inclusion, and Self-Heal expiring or revoked apps.
 - **App Cloner & IPA Slimmer:** Install side-by-side clones with custom bundle suffixes, apply PPQ bundle protection, customize icons/appearance/Files access/Liquid Glass compatibility, and strip embedded `Watch/` apps and unused `.lproj` localizations.
 - **Tweak Manager & IPA Tweak Extractor:** Import and inject `.deb` (`ar` + `tar`/`gz`/`xz`/`zstd`), `.dylib`, `.framework`, `.bundle`, and `.appex` plugins with Mach-O `LC_LOAD_DYLIB` inspection, `@rpath` rewriting, `ElleKit` Substrate loader injection, and embedded tweak extraction from modded IPAs.
@@ -29,6 +29,8 @@
 - **Background Download Manager with Live Activities:** Queue, pause, resume, and cancel app or tweak downloads with lock-screen and Dynamic Island status.
 - **Local Keychain Vault:** Store signing certificates, credentials, and server tokens in protected device storage with Face ID-gated `.p12` export.
 - **SwiftData Persistence:** Locally persist repository, library, tweak, signing, and cached storefront data.
+- **Profile-Authorized Entitlements & Extension Signing:** Merge only entitlements granted by a provisioning profile, select concrete authorized App Groups, and sign embedded app extensions with their assigned profiles (or a matching wildcard profile).
+- **Fast In-Place Profile Renewal:** Download profiles for existing Free Apple ID App IDs and install them through a trusted pairing's `misagent` service without uploading or reinstalling the IPA; device, team, signing certificate, entitlement coverage, and longer expiry are checked first.
 - **Provisioning Profile Inspector:** Inspect profile metadata using property-list parsing without a CMS decoder.
 - **Archive & Property List Utilities:** Inspect archive entries and encode or decode structured property lists.
 - **Adaptive Tab Navigation:** Configure the app's SwiftUI sections and appearance.
@@ -42,7 +44,7 @@ KagiStore exposes two handoff paths for signed IPAs:
 - **Installation handoff:** on iOS 18 and later, locally hosted HTTPS installation requires Apple's local-install entitlements and a trusted TLS identity covering the advertised DNS host. This project target does not include those entitlements, so the current app uses an HTTPS-hosted manifest fallback whose IPA URL is reachable by the installing device. On iOS 17, the local listener remains available with a valid, trusted TLS identity.
 - **Pairing/AFC tunnel:** import, export, and share pairing records from Toolbox and use the AFC installer transport for devices paired to the local tunnel. Pairing validation and injectable AFC/Remote Pairing transport contracts are present; a concrete iOS device-service provider is still required for end-to-end AFC and iOS 17.4+ Remote Pairing installation.
 
-Toolbox also contains app-container handoffs, JIT link generation, pairing sharing, and cache cleanup. Background refresh is scheduled through BGTaskScheduler and publishes certificate health to the app group for the widget. The refresh path currently depends on locally cached signed archives; renew-in-place profile updates and OCSP-revocation-driven recovery require complete signer/provider integration before production use.
+Toolbox also contains app-container handoffs, JIT link generation, pairing sharing, and cache cleanup. Background refresh is scheduled through BGTaskScheduler and publishes certificate health to the app group for the widget. Library signing supports account selection, profile-authorized App Groups, and extension-specific profiles. Fast renewal reads the signed IPA's embedded profiles, requests replacements only for existing App IDs, validates signing identity continuity, then installs them through `misagent` over a trusted Lockdown pairing tunnel; it does not upload or reinstall the IPA. This path requires a compatible classic Lockdown pairing record and an available local tunnel. Remote Pairing records remain importable/shareable but need a dedicated Remote Pairing device-service provider for profile renewal.
 
 ### Wi-Fi transfer and WebDAV
 

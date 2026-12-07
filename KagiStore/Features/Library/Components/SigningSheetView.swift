@@ -22,12 +22,6 @@ struct SigningSheetView: View {
     @Query(sort: \StoredTweak.name) private var tweaks: [StoredTweak]
     @AppStorage("deviceUDID") private var deviceUDID = ""
 
-    enum SigningMethod: String, CaseIterable, Identifiable {
-        case certificate = "Certificate (.p12)"
-        case appleID = "Free Apple ID"
-        var id: String { rawValue }
-    }
-
     @State private var method: SigningMethod = .certificate
     @State private var selectedCertificateID: UUID?
     @State private var selectedAppleIDAccountID: UUID?
@@ -45,6 +39,13 @@ struct SigningSheetView: View {
     @State private var patchMinimumOS = false
     @State private var minimumOSVersion = "15.0"
     @State private var selectedTweakIDs: Set<UUID> = []
+    @State private var authorizedAppGroups: [String] = []
+    @State private var selectedAppGroups: Set<String> = []
+    @State private var embeddedExtensionIdentifiers: [String] = []
+    @State private var selectedExtensionProfileIDs: [String: UUID] = [:]
+    @State private var removeUncoveredExtensions = false
+    @State private var isLoadingExtensionIdentifiers = false
+    @State private var extensionProfileLoadError: String?
     @State private var customEntitlementsXML = ""
     @State private var isSigning = false
     @State private var errorMessage: String?
@@ -52,11 +53,26 @@ struct SigningSheetView: View {
     var body: some View {
         NavigationStack {
             Form {
-                signingIdentitySection
+                SigningIdentitySection(
+                    certificates: certificates,
+                    appleIDAccounts: appleIDAccounts,
+                    method: $method,
+                    selectedCertificateID: $selectedCertificateID,
+                    selectedAppleIDAccountID: $selectedAppleIDAccountID,
+                    deviceUDID: $deviceUDID
+                )
                 bundleCustomizationSection
                 clonerAndSlimmerSection
-                patchesSection
-                tweaksSection
+                RuntimePatchSigningSection(
+                    appearanceOverride: $appearanceOverride,
+                    enableFilesAccess: $enableFilesAccess,
+                    enableLiquidGlassCompatibility: $enableLiquidGlassCompat,
+                    patchMinimumOS: $patchMinimumOS,
+                    minimumOSVersion: $minimumOSVersion
+                )
+                TweakSelectionSection(tweaks: tweaks, selectedTweakIDs: $selectedTweakIDs)
+                appGroupsSection
+                extensionProfilesSection
                 entitlementsSection
 
                 if let errorMessage {
@@ -79,7 +95,7 @@ struct SigningSheetView: View {
                     } label: {
                         if isSigning { ProgressView() } else { Text("Sign Now") }
                     }
-                    .disabled(isSigning || !hasSelectedIdentity)
+                    .disabled(isSigning || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
                 }
             }
             .onAppear {
@@ -94,6 +110,12 @@ struct SigningSheetView: View {
                 }
                 selectedTweakIDs = Set(tweaks.filter(\.isEnabled).map(\.id))
             }
+            .task(id: "\(method.rawValue)-\(selectedCertificateID?.uuidString ?? "none")") {
+                await loadAuthorizedAppGroups()
+            }
+            .task(id: (app.originalArchiveURL ?? app.archiveURL)?.absoluteString ?? "missing-archive") {
+                await loadExtensionIdentifiers()
+            }
         }
     }
 
@@ -104,45 +126,60 @@ struct SigningSheetView: View {
         }
     }
 
-    private var signingIdentitySection: some View {
-        Section("Signing Mode") {
-            Picker("Identity Source", selection: $method) {
-                ForEach(SigningMethod.allCases) { item in
-                    Text(item.rawValue).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
+    private var extensionProfileCandidates: [StoredCertificate] {
+        guard let selectedCertificateID,
+              let selectedTeam = certificates.first(where: { $0.id == selectedCertificateID })?.teamIdentifier else {
+            return certificates
+        }
+        return certificates.filter { $0.teamIdentifier == selectedTeam }
+    }
 
-            if method == .certificate {
-                if certificates.isEmpty {
-                    Text("No certificates imported yet. Add a .p12 + .mobileprovision in Certificates.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Picker("Certificate", selection: $selectedCertificateID) {
-                        ForEach(certificates) { cert in
-                            Text("\(cert.name) (\(cert.revocationStatus.displayTitle))")
-                                .tag(Optional(cert.id))
-                        }
-                    }
-                }
-            } else {
-                if appleIDAccounts.isEmpty {
-                    Text("No Free Apple ID connected yet. Sign in from Certificates.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Picker("Apple ID", selection: $selectedAppleIDAccountID) {
-                        ForEach(appleIDAccounts) { account in
-                            Text("\(account.appleIDEmail) (\(account.teamIdentifier))")
-                                .tag(Optional(account.id))
-                        }
-                    }
-                    TextField("Device UDID", text: $deviceUDID)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
+    @MainActor
+    private func loadAuthorizedAppGroups() async {
+        guard method == .certificate,
+              let certificateID = selectedCertificateID,
+              let profileData = try? await container.vault.data(
+                  for: CertificateVaultKeys.provision(certificateID)
+              ),
+              let groups = try? MobileProvisionParser.authorizedAppGroups(from: profileData) else {
+            authorizedAppGroups = []
+            selectedAppGroups = []
+            return
+        }
+        authorizedAppGroups = groups
+        selectedAppGroups = Set(groups.filter(MobileProvisionParser.isValidAppGroupIdentifier))
+        let availableProfileIDs = Set(extensionProfileCandidates.map(\.id))
+        selectedExtensionProfileIDs = selectedExtensionProfileIDs.reduce(into: [:]) { result, entry in
+            if availableProfileIDs.contains(entry.value) {
+                result[entry.key] = entry.value
+            }
+        }
+    }
+
+    @MainActor
+    private func loadExtensionIdentifiers() async {
+        guard let archiveURL = app.originalArchiveURL ?? app.archiveURL else {
+            embeddedExtensionIdentifiers = []
+            return
+        }
+        isLoadingExtensionIdentifiers = true
+        extensionProfileLoadError = nil
+        defer { isLoadingExtensionIdentifiers = false }
+        do {
+            let identifiers = try await Task.detached(priority: .userInitiated) {
+                try EmbeddedProvisioningProfileReader.extensionBundleIdentifiers(in: archiveURL)
+            }.value
+            guard !Task.isCancelled else { return }
+            embeddedExtensionIdentifiers = identifiers
+            selectedExtensionProfileIDs = selectedExtensionProfileIDs.reduce(into: [:]) { result, entry in
+                if identifiers.contains(entry.key) {
+                    result[entry.key] = entry.value
                 }
             }
+        } catch {
+            guard !Task.isCancelled else { return }
+            embeddedExtensionIdentifiers = []
+            extensionProfileLoadError = error.localizedDescription
         }
     }
 
@@ -171,61 +208,36 @@ struct SigningSheetView: View {
         }
     }
 
-    private var patchesSection: some View {
-        Section("Runtime & UI Patches") {
-            Picker("Appearance", selection: $appearanceOverride) {
-                ForEach(AppearanceOverride.allCases, id: \.self) { mode in
-                    Text(mode.displayTitle).tag(mode)
-                }
-            }
-            Toggle("Enable Files App Sharing", isOn: $enableFilesAccess)
-            Toggle("Liquid Glass Compatibility Mode", isOn: $enableLiquidGlassCompat)
-            Toggle("Lower Minimum iOS Version", isOn: $patchMinimumOS)
-            if patchMinimumOS {
-                TextField("MinimumOSVersion (e.g. 15.0)", text: $minimumOSVersion)
-                    .keyboardType(.decimalPad)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                if !Self.isValidMinimumOS(minimumOSVersion) {
-                    Label("Use a dotted numeric version such as 15 or 16.4", systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                }
+    @ViewBuilder
+    private var appGroupsSection: some View {
+        if method == .certificate {
+            AppGroupsSigningSection(
+                authorizedPatterns: authorizedAppGroups,
+                selectedGroups: $selectedAppGroups
+            )
+        } else {
+            Section("App Groups") {
+                Text(
+                    "Apple ID profiles are checked against the capabilities Apple issues for this app. "
+                        + "No unauthorized group can be added through custom entitlements."
+                )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
     }
 
-    /// Mirrors `CertificateSigningService.isValidVersionNumber` so the field can warn early.
-    static func isValidMinimumOS(_ value: String) -> Bool {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
-        guard (1...3).contains(parts.count) else { return false }
-        return parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
-    }
-
-    private var tweaksSection: some View {
-        Section("Tweak Injector (\(selectedTweakIDs.count) Selected)") {
-            if tweaks.isEmpty {
-                Text("Import tweaks in the Tweaks tab to inject them during signing.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(tweaks) { tweak in
-                    Toggle(isOn: Binding(
-                        get: { selectedTweakIDs.contains(tweak.id) },
-                        set: { enabled in
-                            if enabled { selectedTweakIDs.insert(tweak.id) } else { selectedTweakIDs.remove(tweak.id) }
-                        }
-                    )) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tweak.name)
-                            Text(".\(tweak.kindRaw)\(tweak.requiresSubstrateLoader ? " · Auto-injects ElleKit" : "")")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
+    @ViewBuilder
+    private var extensionProfilesSection: some View {
+        if method == .certificate {
+            ExtensionProfilesSigningSection(
+                identifiers: embeddedExtensionIdentifiers,
+                candidates: extensionProfileCandidates,
+                isLoading: isLoadingExtensionIdentifiers,
+                loadError: extensionProfileLoadError,
+                selectedProfileIDs: $selectedExtensionProfileIDs,
+                removeUncoveredExtensions: $removeUncoveredExtensions
+            )
         }
     }
 
@@ -251,12 +263,39 @@ struct SigningSheetView: View {
         errorMessage = nil
         defer { isSigning = false }
 
-        let config = makeConfiguration()
         do {
+            let stagedExtensions: StagedExtensionProfileAssignments
+            if method == .certificate {
+                stagedExtensions = try await ExtensionProfileAssignmentStager.stage(
+                    selectedProfileIDs: selectedExtensionProfileIDs,
+                    extensionIdentifiers: embeddedExtensionIdentifiers,
+                    eligibleProfileIDs: Set(extensionProfileCandidates.map(\.id)),
+                    vault: container.vault
+                )
+            } else {
+                stagedExtensions = StagedExtensionProfileAssignments(assignments: [], directory: nil)
+            }
+            defer {
+                if let directory = stagedExtensions.directory {
+                    try? FileManager.default.removeItem(at: directory)
+                }
+            }
+            var config = makeConfiguration()
+            config.extensionProfiles = stagedExtensions.assignments
+            config.removeUncoveredExtensions = method == .certificate && removeUncoveredExtensions
             let outcome = try await performSignature(
                 sourceArchive: sourceArchive,
                 configuration: config
             )
+            if method == .appleID,
+               let accountID = selectedAppleIDAccountID,
+               let account = appleIDAccounts.first(where: { $0.id == accountID }) {
+                _ = try? await AppleIDUsageRefresher.refresh(
+                    account: account,
+                    container: container,
+                    modelContext: modelContext
+                )
+            }
             let signedRecord = StoredLibraryApp(
                 name: outcome.artifact.displayName,
                 bundleIdentifier: outcome.artifact.bundleIdentifier,
@@ -298,7 +337,7 @@ struct SigningSheetView: View {
         )
         let entitlements = customEntitlementsXML
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let minimumOS = patchMinimumOS && Self.isValidMinimumOS(minimumOSVersion)
+        let minimumOS = patchMinimumOS && RuntimePatchSigningSection.isValidMinimumOS(minimumOSVersion)
             ? minimumOSVersion.trimmingCharacters(in: .whitespacesAndNewlines)
             : nil
         return SigningConfiguration(
@@ -306,6 +345,7 @@ struct SigningSheetView: View {
             customDisplayName: customDisplayName,
             customVersion: customVersion,
             customEntitlementsXML: entitlements.isEmpty ? nil : customEntitlementsXML,
+            selectedAppGroups: method == .certificate ? selectedAppGroups.sorted() : nil,
             appearanceOverride: appearanceOverride,
             enableFilesAccess: enableFilesAccess,
             enableLiquidGlassCompatibility: enableLiquidGlassCompat,
@@ -352,12 +392,11 @@ struct SigningSheetView: View {
               let creds = try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: credData) else {
             throw SigningSheetError.missingAppleIDSession
         }
-        let hostKey = account.anisetteServerURL.host ?? "default"
-        let anisetteRecord = (try? await container.vault.data(
-            for: CertificateVaultKeys.anisetteRecord(hostKey)
-        ))
-        .flatMap { try? JSONDecoder().decode(AnisetteProvisioningRecord.self, from: $0) }
-        let artifact = try await container.appleIDSigner.signIPAWithAppleID(
+        let anisetteRecord = await AnisetteRecordVault.load(
+            serverURL: account.anisetteServerURL,
+            vault: container.vault
+        )
+        let result = try await container.appleIDSigner.signIPAWithAppleIDAndRecord(
             archiveURL: sourceArchive,
             credentials: creds,
             deviceUDID: deviceUDID,
@@ -367,7 +406,12 @@ struct SigningSheetView: View {
             existingAnisetteRecord: anisetteRecord,
             outputDirectory: container.signedArchivesDirectory
         )
-        return (artifact, nil)
+        try await AnisetteRecordVault.save(
+            result.anisetteRecord,
+            serverURL: account.anisetteServerURL,
+            vault: container.vault
+        )
+        return (result.artifact, nil)
     }
 }
 

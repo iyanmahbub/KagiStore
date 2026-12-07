@@ -15,6 +15,7 @@ struct LibraryAppRow: View {
     let availableUpdateVersion: String?
     let certificateRevoked: Bool
     let onSignTap: () -> Void
+    let onFastRenewTap: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -84,6 +85,19 @@ struct LibraryAppRow: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+
+            if app.originKind == "signed" && app.signedViaAppleID {
+                Menu {
+                    Button("Renew profile on device", systemImage: "arrow.clockwise") {
+                        onFastRenewTap()
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel("More signing actions")
+            }
         }
         .padding(.vertical, 4)
     }

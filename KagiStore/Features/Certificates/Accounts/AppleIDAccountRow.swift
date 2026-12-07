@@ -27,11 +27,18 @@ struct AppleIDAccountRow: View {
             }
             HStack(spacing: 12) {
                 Text("Team: \(account.teamIdentifier)")
-                Text("App IDs: \(account.registeredAppIDCount)/\(account.maxWeeklyAppIDs)")
                 Text("Renews \(account.expirationDate, style: .relative)")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text("\(account.registeredAppIDCount) App IDs listed · \(account.maxWeeklyAppIDs) new App IDs per week")
+                Text("·")
+                Text(account.anisetteServerURL.host ?? "Custom Anisette server")
+                    .lineLimit(1)
+            }
+            .font(.caption2)
+            .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
     }

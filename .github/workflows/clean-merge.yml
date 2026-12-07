@@ -6,9 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       pr_number:
-        description: Pull request number to merge
+        description: Pull request number to merge (must target develop and have the ready-to-merge label)
         required: true
         type: number
+
+concurrency:
+  group: clean-merge-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -23,10 +27,26 @@ jobs:
       GH_REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number || inputs.pr_number }}
     steps:
+      - name: Validate pull request eligibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "PR number must be numeric." >&2; exit 1; }
+          metadata="$(gh pr view "$PR" --json state,isDraft,baseRefName,labels)"
+          state="$(jq -r '.state' <<< "$metadata")"
+          draft="$(jq -r '.isDraft' <<< "$metadata")"
+          base="$(jq -r '.baseRefName' <<< "$metadata")"
+          ready="$(jq -r '[.labels[].name] | index("ready-to-merge") != null' <<< "$metadata")"
+          if [[ "$state" != "OPEN" || "$draft" != "false" || "$base" != "develop" || "$ready" != "true" ]]; then
+            echo "PR #$PR is not eligible: state=$state draft=$draft base=$base ready-to-merge=$ready" >&2
+            exit 1
+          fi
+
       - name: Squash-merge with a clean subject
         shell: bash
         run: |
           set -euo pipefail
           subject="$(gh pr view "$PR" --json title --jq .title \
             | tr '\n' ' ' | sed -E 's/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//')"
+          [[ -n "$subject" ]] || { echo "PR title is empty." >&2; exit 1; }
           gh pr merge "$PR" --squash --delete-branch --subject "$subject"

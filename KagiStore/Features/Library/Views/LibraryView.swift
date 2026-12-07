@@ -4,6 +4,7 @@ import Archives
 import Foundation
 import KagiStoreDomain
 import MachO
+import Network
 import Signing
 import Storage
 import SwiftData
@@ -29,6 +30,7 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var showingIPAPicker = false
     @State private var appToSign: StoredLibraryApp?
+    @State private var profileRenewalApp: StoredLibraryApp?
     @State private var isSelfHealing = false
     @State private var statusMessage: String?
 
@@ -125,7 +127,8 @@ struct LibraryView: View {
                             app: app,
                             availableUpdateVersion: availableUpdate(for: app),
                             certificateRevoked: isSignedCertificateRevoked(for: app),
-                            onSignTap: { appToSign = app }
+                            onSignTap: { appToSign = app },
+                            onFastRenewTap: { profileRenewalApp = app }
                         )
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
@@ -174,6 +177,9 @@ struct LibraryView: View {
         }
         .sheet(item: $appToSign) { targetApp in
             SigningSheetView(app: targetApp, container: container)
+        }
+        .sheet(item: $profileRenewalApp) { targetApp in
+            ProfileRenewalSheet(app: targetApp, container: container)
         }
         .task {
             ingestCompletedDownloads()
@@ -380,16 +386,26 @@ struct LibraryView: View {
                for: CertificateVaultKeys.appleIDCredentials(account.id)
            ),
            let creds = try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: credData) {
-            let artifact = try await container.appleIDSigner.signIPAWithAppleID(
+            let existingRecord = await AnisetteRecordVault.load(
+                serverURL: account.anisetteServerURL,
+                vault: container.vault
+            )
+            let result = try await container.appleIDSigner.signIPAWithAppleIDAndRecord(
                 archiveURL: sourceArchive,
                 credentials: creds,
                 deviceUDID: deviceUDID,
                 deviceName: UIDevice.current.name,
                 configuration: config,
                 hostOSVersion: hostOS,
+                existingAnisetteRecord: existingRecord,
                 outputDirectory: container.signedArchivesDirectory
             )
-            return (artifact, nil)
+            try await AnisetteRecordVault.save(
+                result.anisetteRecord,
+                serverURL: account.anisetteServerURL,
+                vault: container.vault
+            )
+            return (result.artifact, nil)
         }
         return nil
     }
