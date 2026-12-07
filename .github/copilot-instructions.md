@@ -14,10 +14,11 @@ Apply these standards to every change. `docs/CONTRIBUTING.md` carries the same r
 - Update `project.yml` for any file add, move, or removal; never edit the generated project.
 - Avoid single-child subdirectories that collapse on GitHub. Keep generated `.xcodeproj`, `.xcworkspace`, `.p12`, and `RELEASE_NOTES.md` out of git.
 
-## Dynamic Configuration
+## Dynamic Configuration & Branding
 
-- Never hardcode usernames, repository names, bundle IDs, URL schemes, or server URLs.
+- Never hardcode usernames, repository names, bundle IDs, URL schemes, server URLs, or static brand logos.
 - Resolve settings through `config/*.xcconfig`, `AppConfiguration`, and dynamic GitHub/runtime variables (`github.repository`, `github.repository_owner`, `GITHUB_REPOSITORY`).
+- `config/Brand.xcconfig` owns `APP_DISPLAY_NAME`, `BASE_BUNDLE_ID`, and `URL_SCHEME`. Artwork is never edited by hand: `scripts/generate-icons.sh` / `make icons` derives the monogram, palette, app icons, favicon, and release banner from that display name, falling back to the repository name.
 
 ## Minimal Technical Comments
 
@@ -29,11 +30,12 @@ Apply these standards to every change. `docs/CONTRIBUTING.md` carries the same r
 ## Git & PR Discipline
 
 - Branch from `develop` using `feat/*`, `fix/*`, `chore/*`, or `refactor/*`.
-- Single-author Conventional Commits: no `Co-authored-by:` trailers, `[skip ci]` tags, or trailing `(#N)` numbers.
-- Structure PRs with `## Summary`, `## Architecture`, and `## Verification`; merge via `gh pr merge --squash --delete-branch --subject "<clean title>"`.
+- Single-author Conventional Commits: a crisp imperative subject and a 2–3 line body stating the architectural decision and its impact.
+- Never emit a trailing `(#N)` PR number, a `Co-authored-by:` trailer, a `[skip ci]` tag, or a hardcoded personal name in a commit.
+- Structure PRs with `## Summary`, `## Architecture`, and `## Verification`; merge via `gh pr merge --squash --delete-branch --subject "<clean title>"`, always passing `--subject` explicitly.
 
 ## Verification
 
 Run `xcodegen generate --spec project.yml`, `swiftlint lint --strict`, and `git diff --check` before committing; run `make test` on macOS when Swift sources change.
 
-`commit-hygiene.yml` strips `Co-authored-by:` trailers and `(#N)` suffixes from pushed commits, and `dependabot-automerge.yml` / `clean-merge.yml` pass `--subject` explicitly without PR numbers.
+`commit-hygiene.yml` strips `Co-authored-by:` trailers and `(#N)` suffixes from pushed commits, and `dependabot-automerge.yml` / `clean-merge.yml` pass `--subject` explicitly without PR numbers. `repo-maintenance.yml` (`Repository Maintenance`) is the only sanctioned history rewrite: it re-authors `develop` under the root commit's identity, drops its own workflow file, and deletes its run log.

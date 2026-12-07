@@ -19,10 +19,13 @@ A modular iOS foundation for managing app packages, certificates, tweaks, and de
 
 ```sh
 make setup
+make icons
 make generate
 make lint
 make test
 make ipa
 ```
+
+`make icons` renders the app icon set, favicon, and release banner from `APP_DISPLAY_NAME` in `config/Brand.xcconfig`, so a rename in that file is all a rebrand needs. CI runs the same generator before every build.
 
 Generated `.xcodeproj`, `.xcworkspace`, archives, and IPA files are not committed. The CI build workflow is manually triggered; beta and stable release workflows are separate.

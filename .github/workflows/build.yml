@@ -17,6 +17,8 @@ jobs:
           restore-keys: ${{ runner.os }}-swift-
       - name: Install tools
         run: brew install xcodegen swiftlint
+      - name: Generate brand assets
+        run: scripts/generate-icons.sh
       - name: Generate project
         run: xcodegen generate --spec project.yml
       - name: Lint

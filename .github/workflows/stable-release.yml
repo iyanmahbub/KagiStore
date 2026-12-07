@@ -25,6 +25,8 @@ jobs:
           key: ${{ runner.os }}-release-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
           restore-keys: ${{ runner.os }}-release-
       - run: brew install xcodegen
+      - name: Generate brand assets
+        run: scripts/generate-icons.sh
       - run: xcodegen generate --spec project.yml
       - name: Archive release
         run: xcodebuild archive -project KagiStore.xcodeproj -scheme KagiStore -configuration Release -archivePath build/KagiStore.xcarchive CODE_SIGNING_ALLOWED=NO ARCHS=arm64
