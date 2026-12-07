@@ -1,0 +1,35 @@
+name: Build
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            .build
+            ~/Library/Developer/Xcode/DerivedData
+          key: ${{ runner.os }}-swift-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
+          restore-keys: ${{ runner.os }}-swift-
+      - name: Install tools
+        run: brew install xcodegen swiftlint
+      - name: Generate brand assets
+        run: scripts/generate-icons.sh
+      - name: Generate project
+        run: xcodegen generate --spec project.yml
+      - name: Lint
+        run: swiftlint lint --strict
+      - name: Test
+        run: xcodebuild test -project KagiStore.xcodeproj -scheme KagiStore -destination 'platform=iOS Simulator,name=iPhone 16' ARCHS=arm64
+      - name: Archive unsigned Dev app
+        run: xcodebuild archive -project KagiStore.xcodeproj -scheme KagiStore -configuration Dev -archivePath build/KagiStore.xcarchive CODE_SIGNING_ALLOWED=NO ARCHS=arm64
+      - name: Package IPA
+        run: scripts/package-ipa.sh build/KagiStore.xcarchive build/KagiStore-Dev-Build-${{ github.run_number }}.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          name: KagiStore-Dev-Build-${{ github.run_number }}
+          path: build/KagiStore-Dev-Build-${{ github.run_number }}.ipa
