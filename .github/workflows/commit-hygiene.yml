@@ -38,8 +38,8 @@ jobs:
           original = raw.splitlines()
           sanitized = original[:]
           if sanitized:
-              sanitized[0] = re.sub(r'\s*\(#\d+\)\s*$', '', sanitized[0])
-          sanitized = [line for line in sanitized if not re.match(r'^Co-authored-by:\s', line, re.IGNORECASE)]
+              sanitized[0] = re.sub(r'\s*\(#[0-9]+\)\s*$', '', sanitized[0])
+          sanitized = [line for line in sanitized if not re.match(r'^\s*Co-authored-by:\s*', line, re.IGNORECASE)]
           if sanitized != original:
               while sanitized and not sanitized[-1].strip():
                   sanitized.pop()
