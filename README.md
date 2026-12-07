@@ -33,6 +33,38 @@
 - **Archive & Property List Utilities:** Inspect archive entries and encode or decode structured property lists.
 - **Adaptive Tab Navigation:** Configure the app's SwiftUI sections and appearance.
 
+## Stage 4: Transfer, Installation & Automation
+
+### Dual installation paths
+
+KagiStore exposes two handoff paths for signed IPAs:
+
+- **Local HTTPS OTA:** choose a signed library app in Toolbox, import a PKCS#12 TLS identity, and host the IPA, icon, and generated manifest on the local HTTPS listener. The certificate must be trusted by the installing device and cover the configured LAN hostname or address. If a suitable local identity is unavailable, provide an HTTPS-hosted manifest fallback; that manifest must point to an IPA URL reachable by the installing device.
+- **Pairing/AFC tunnel:** import, export, and share pairing records from Toolbox and use the AFC installer transport for devices paired to the local tunnel. Pairing validation and injectable AFC/Remote Pairing transport contracts are present; a concrete iOS device-service provider is still required for end-to-end AFC and iOS 17.4+ Remote Pairing installation.
+
+Toolbox also contains LiveContainer handoffs, JIT link generation, pairing sharing, and cache cleanup. Background refresh is scheduled through BGTaskScheduler and publishes certificate health to the app group for the widget. The refresh path currently depends on locally cached signed archives; renew-in-place profile updates and OCSP-revocation-driven recovery require complete signer/provider integration before production use.
+
+### Wi-Fi transfer and WebDAV
+
+The Toolbox transfer server accepts `.ipa`, `.deb`, `.dylib`, `.p12`, and `.mobileprovision` uploads and implements RFC 4918 `OPTIONS`, `PROPFIND`, `GET`, `PUT`, `DELETE`, `MKCOL`, and `MOVE`. Basic Authentication is optional, but it does not encrypt HTTP traffic; use the server only on a trusted local network.
+
+### Local TLS identity setup
+
+The dependency setup script never downloads public wildcard certificates or private keys. To stage a local certificate identity in ignored `Vendor/`, supply a matching certificate and private key:
+
+```sh
+KAGISTORE_TLS_CERT_FILE=/path/to/server.crt \
+KAGISTORE_TLS_KEY_FILE=/path/to/server.key \
+KAGISTORE_TLS_P12_PASSWORD='choose-a-local-password' \
+./scripts/setup-deps.sh
+```
+
+Optionally set `KAGISTORE_TLS_CHAIN_FILE=/path/to/chain.pem`. Protect the private key and shell history; use a secure environment to supply secrets. The generated `Vendor/LocalTLS/server-identity.p12` is ignored, device-trust requirements still apply, and this repository distributes no certificate material.
+
+### Website bootstrapper
+
+The website and a-Shell mini bootstrap script are in [`docs/website/`](docs/website/). They resolve repository/release data at runtime, provide Direct IPA and a-Shell routes, generate a feed download, and support `kagistore://install?url=...` handoff. Verify the Pages base URL and repository metadata when deploying; public GitHub API rate limits may affect release lookup.
+
 ## Architecture
 
 The iOS client is built with SwiftUI and SwiftData. Core domain models and feed parsing are separated into local Swift packages, while signing, installation, tweak, and transfer capabilities remain modular. Widgets provide certificate status and download Live Activities.

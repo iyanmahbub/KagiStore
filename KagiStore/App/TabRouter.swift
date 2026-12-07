@@ -49,4 +49,17 @@ final class TabRouter {
         let selected = Set(visibleTabs)
         visibleTabs = AppTab.allCases.filter { $0 == .settings || ($0 == tab ? visible : selected.contains($0)) }
     }
+
+    func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        var reordered = visibleTabs
+        let validOffsets = offsets.filter(reordered.indices.contains).sorted()
+        let movedTabs = validOffsets.map { reordered[$0] }
+        for index in validOffsets.reversed() {
+            reordered.remove(at: index)
+        }
+        let adjustedDestination = destination - validOffsets.filter { $0 < destination }.count
+        let insertionIndex = min(max(adjustedDestination, 0), reordered.count)
+        reordered.insert(contentsOf: movedTabs, at: insertionIndex)
+        visibleTabs = reordered
+    }
 }

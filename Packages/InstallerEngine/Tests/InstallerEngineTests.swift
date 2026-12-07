@@ -1,10 +1,158 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import XCTest
 @testable import InstallerEngine
 
 final class InstallerEngineTests: XCTestCase {
-    func testPackageLoads() {
-        XCTAssertTrue(true)
+    func testManifestIncludesPackageAndMetadataAssets() throws {
+        let metadata = LocalInstallManifestMetadata(
+            bundleIdentifier: "example.application",
+            displayName: "Example App",
+            version: "4.2"
+        )
+        let ipaURL = try XCTUnwrap(URL(string: "https://device.example.test/app.ipa"))
+        let iconURL = try XCTUnwrap(URL(string: "https://device.example.test/icon.png"))
+        let data = try LocalInstallManifest.data(metadata: metadata, ipaURL: ipaURL, iconURL: iconURL)
+        let plist = try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any])
+        let items = try XCTUnwrap(plist["items"] as? [[String: Any]])
+        let firstItem = try XCTUnwrap(items.first)
+        let metadataDictionary = try XCTUnwrap(firstItem["metadata"] as? [String: String])
+        let assets = try XCTUnwrap(firstItem["assets"] as? [[String: String]])
+
+        XCTAssertEqual(metadataDictionary["bundle-identifier"], metadata.bundleIdentifier)
+        XCTAssertEqual(metadataDictionary["bundle-version"], metadata.version)
+        XCTAssertEqual(metadataDictionary["title"], metadata.displayName)
+        XCTAssertEqual(assets.count, 3)
+        XCTAssertTrue(assets.contains { $0["kind"] == "software-package" && $0["url"] == ipaURL.absoluteString })
+    }
+
+    func testManifestRejectsNonHTTPSAssets() throws {
+        let metadata = LocalInstallManifestMetadata(bundleIdentifier: "example.application", displayName: "Example", version: "1")
+        let fileURL = URL(fileURLWithPath: "/tmp/app.ipa")
+        XCTAssertThrowsError(try LocalInstallManifest.propertyList(metadata: metadata, ipaURL: fileURL))
+    }
+
+    func testBuildsItmsServicesInstallationURLForHTTPSManifest() throws {
+        let manifestURL = try XCTUnwrap(URL(string: "https://device.example.test/manifest.plist"))
+        let installationURL = try LocalInstallManifest.installationURL(for: manifestURL)
+        let components = try XCTUnwrap(URLComponents(url: installationURL, resolvingAgainstBaseURL: false))
+
+        XCTAssertEqual(components.scheme, "itms-services")
+        XCTAssertEqual(components.queryItems?.first(where: { $0.name == "action" })?.value, "download-manifest")
+        XCTAssertEqual(components.queryItems?.first(where: { $0.name == "url" })?.value, manifestURL.absoluteString)
+    }
+
+    func testCreatesExternalManifestSessionWithoutLocalServer() throws {
+        let manifestURL = try XCTUnwrap(URL(string: "https://cdn.example.test/manifest.plist"))
+        let session = try LocalInstallManifest.externalSession(for: manifestURL)
+
+        XCTAssertNil(session.serverURL)
+        XCTAssertEqual(session.manifestURL, manifestURL)
+        XCTAssertEqual(
+            URLComponents(url: session.installationURL, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value,
+            manifestURL.absoluteString
+        )
+    }
+
+    func testValidatesLockdownPairingFile() throws {
+        let pairing: [String: Any] = [
+            "HostID": "host-id",
+            "SystemBUID": "system-id",
+            "HostCertificate": Data([1, 2, 3]),
+            "HostPrivateKey": Data([4, 5, 6]),
+            "DeviceID": "device-id"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+
+        XCTAssertEqual(record.format, .lockdown)
+        XCTAssertEqual(record.deviceIdentifier, "device-id")
+        XCTAssertEqual(record.data, data)
+    }
+
+    func testValidatesRemotePairingFile() throws {
+        let pairing: [String: Any] = [
+            "public_key": Data(repeating: 1, count: 32),
+            "private_key": Data(repeating: 2, count: 32),
+            "identifier": "host-identifier",
+            "alt_irk": Data(repeating: 3, count: 16),
+            "peer_udid": "device-identifier"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+
+        XCTAssertEqual(record.format, .remotePairing)
+        XCTAssertEqual(record.deviceIdentifier, "device-identifier")
+    }
+
+    func testRejectsMalformedPairingRecord() throws {
+        let pairing: [String: Any] = ["HostID": "host-id", "SystemBUID": "system-id"]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        XCTAssertThrowsError(try PairingFileValidator.validate(data))
+    }
+
+    func testRejectsMalformedRemotePairingKeyMaterial() throws {
+        let pairing: [String: Any] = [
+            "public_key": Data([1, 2]),
+            "private_key": Data(repeating: 2, count: 32),
+            "identifier": "host-identifier",
+            "alt_irk": Data(repeating: 3, count: 16)
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        XCTAssertThrowsError(try PairingFileValidator.validate(data))
+    }
+
+    func testPairingStoreReadsValidatedRecordsWithAFileSizeBound() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiStore-PairingStore-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PairingFileStore(directory: directory)
+        let pairing: [String: Any] = [
+            "HostID": "host-id",
+            "SystemBUID": "system-id",
+            "HostCertificate": Data([1, 2, 3]),
+            "HostPrivateKey": Data([4, 5, 6])
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let fileURL = try await store.importFile(data)
+
+        let record = try await store.readRecord(from: fileURL)
+
+        XCTAssertEqual(record.format, .lockdown)
+        XCTAssertEqual(record.data, data)
+    }
+
+    func testRoutesKagiStoreInstallAndPairingLinks() throws {
+        let router = URLSchemeRouter(applicationScheme: "kagistore")
+        let installURL = try XCTUnwrap(URL(string: "kagistore://install?url=https%3A%2F%2Fexample.test%2Fapp.ipa"))
+        XCTAssertEqual(router.route(for: installURL), .installIPA(try XCTUnwrap(URL(string: "https://example.test/app.ipa"))))
+
+        let encoded = Data("pairing".utf8).base64EncodedString()
+        let pairingURL = try XCTUnwrap(URL(string: "kagistore://pairingFile?data=\(encoded)"))
+        XCTAssertEqual(router.route(for: pairingURL), .importPairingFile(Data("pairing".utf8)))
+    }
+
+    func testRoutesLocalPairingFileImport() throws {
+        let router = URLSchemeRouter(applicationScheme: "kagistore")
+        let pairingURL = URL(fileURLWithPath: "/tmp/device.rppairing")
+
+        XCTAssertEqual(router.route(for: pairingURL), .importPairingFileFromURL(pairingURL))
+    }
+
+    func testBoundsInlineCredentialPayloadBeforeDecoding() {
+        XCTAssertEqual(URLSchemeRouter.decodeBase64URL("QUJD", maximumSize: 3), Data("ABC".utf8))
+        XCTAssertNil(URLSchemeRouter.decodeBase64URL("QUJD", maximumSize: 2))
+        XCTAssertNil(URLSchemeRouter.decodeBase64URL("Q!UJD", maximumSize: 3))
+    }
+
+    func testBuildsLiveContainerHandoffURL() throws {
+        let archiveURL = try XCTUnwrap(URL(string: "https://example.test/app.ipa"))
+        let handoff = try LiveContainerBridge.handoffURL(for: archiveURL, variant: .second)
+        let components = try XCTUnwrap(URLComponents(url: handoff, resolvingAgainstBaseURL: false))
+
+        XCTAssertEqual(components.scheme, "livecontainer2")
+        XCTAssertEqual(components.host, "install")
+        XCTAssertEqual(components.queryItems?.first(where: { $0.name == "url" })?.value, archiveURL.absoluteString)
     }
 }

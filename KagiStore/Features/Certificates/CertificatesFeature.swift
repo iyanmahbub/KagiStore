@@ -168,6 +168,7 @@ struct CertificatesView: View {
             cert.applyRevocationStatus(status)
         }
         try? modelContext.save()
+        container.refreshCertificateHealthWidget()
     }
 
     @MainActor
@@ -175,6 +176,7 @@ struct CertificatesView: View {
         let certID = cert.id
         modelContext.delete(cert)
         try? modelContext.save()
+        container.refreshCertificateHealthWidget()
         Task {
             try? await container.vault.delete(CertificateVaultKeys.p12(certID))
             try? await container.vault.delete(CertificateVaultKeys.password(certID))
@@ -341,6 +343,7 @@ struct ImportCertificateSheet: View {
     @State private var password = ""
     @State private var p12URL: URL?
     @State private var provisionURL: URL?
+    @State private var pendingTempCopyURL: URL?
     @State private var pickingTarget: PickerTarget?
     @State private var isImporting = false
     @State private var errorMessage: String?
@@ -420,6 +423,9 @@ struct ImportCertificateSheet: View {
             ) { result in
                 handlePickedFile(result)
             }
+            .onDisappear {
+                cleanupTemporaryFiles()
+            }
         }
     }
 
@@ -438,22 +444,58 @@ struct ImportCertificateSheet: View {
     private func handlePickedFile(_ result: Result<[URL], any Error>) {
         let currentTarget = pickingTarget
         pickingTarget = nil
-        guard case .success(let urls) = result, let selected = urls.first else { return }
-        let scoped = selected.startAccessingSecurityScopedResource()
-        defer { if scoped { selected.stopAccessingSecurityScopedResource() } }
+        guard let currentTarget, case .success(let urls) = result, let selected = urls.first else { return }
 
-        let tempCopy = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(selected.lastPathComponent)")
-        do {
-            try FileManager.default.copyItem(at: selected, to: tempCopy)
-            if currentTarget == .p12 {
-                p12URL = tempCopy
-            } else if currentTarget == .provision {
-                provisionURL = tempCopy
+        let tempCopy = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString)-\(selected.lastPathComponent)")
+        pendingTempCopyURL = tempCopy
+        Task {
+            let scoped = selected.startAccessingSecurityScopedResource()
+            defer { if scoped { selected.stopAccessingSecurityScopedResource() } }
+            do {
+                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
+                try await Task.detached(priority: .userInitiated) {
+                    let data = try BoundedFileReader.read(from: selected, maximumSize: maximumSize)
+                    try data.write(to: tempCopy, options: [.atomic, .completeFileProtection])
+                }.value
+                guard pendingTempCopyURL == tempCopy else {
+                    try? FileManager.default.removeItem(at: tempCopy)
+                    return
+                }
+                pendingTempCopyURL = nil
+                let previousURL: URL?
+                if currentTarget == .p12 {
+                    previousURL = p12URL
+                    p12URL = tempCopy
+                } else {
+                    previousURL = provisionURL
+                    provisionURL = tempCopy
+                }
+                if let previousURL { try? FileManager.default.removeItem(at: previousURL) }
+                errorMessage = nil
+            } catch BoundedFileReader.ReadError.emptyFile {
+                try? FileManager.default.removeItem(at: tempCopy)
+                if pendingTempCopyURL == tempCopy { pendingTempCopyURL = nil }
+                errorMessage = "The selected certificate or profile file is empty."
+            } catch BoundedFileReader.ReadError.exceedsMaximumSize {
+                try? FileManager.default.removeItem(at: tempCopy)
+                if pendingTempCopyURL == tempCopy { pendingTempCopyURL = nil }
+                errorMessage = "Certificate and profile files must be no larger than 32 MiB."
+            } catch {
+                try? FileManager.default.removeItem(at: tempCopy)
+                if pendingTempCopyURL == tempCopy { pendingTempCopyURL = nil }
+                errorMessage = error.localizedDescription
             }
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
         }
+    }
+
+    private func cleanupTemporaryFiles() {
+        if let pendingTempCopyURL { try? FileManager.default.removeItem(at: pendingTempCopyURL) }
+        if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
+        if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
+        pendingTempCopyURL = nil
+        p12URL = nil
+        provisionURL = nil
     }
 
     @MainActor
@@ -463,8 +505,13 @@ struct ImportCertificateSheet: View {
         defer { isImporting = false }
 
         do {
-            let p12Data = try Data(contentsOf: p12URL)
-            let provData = try Data(contentsOf: provisionURL)
+            let maximumFileSize = AppContainer.maximumIncomingCredentialFileSize
+            let (p12Data, provData) = try await Task.detached(priority: .userInitiated) {
+                (
+                    try BoundedFileReader.read(from: p12URL, maximumSize: maximumFileSize),
+                    try BoundedFileReader.read(from: provisionURL, maximumSize: maximumFileSize)
+                )
+            }.value
 
             guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(data: p12Data, password: password) else {
                 errorMessage = "Could not unlock .p12 file. Check the password and try again."
@@ -517,6 +564,7 @@ struct ImportCertificateSheet: View {
 
             modelContext.insert(stored)
             try modelContext.save()
+            container.refreshCertificateHealthWidget()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
@@ -860,6 +908,7 @@ struct CertificateDetailView: View {
         )
         certificate.applyRevocationStatus(status)
         try? modelContext.save()
+        container.refreshCertificateHealthWidget()
     }
 
     @MainActor

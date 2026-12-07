@@ -23,6 +23,9 @@ struct KagiStoreApp: App {
             if let container {
                 NavigationShell(container: container)
                     .modelContainer(container.persistence.container)
+                    .onOpenURL { url in
+                        Task { await container.handleIncomingURL(url) }
+                    }
             } else {
                 ContentUnavailableView("Storage unavailable", systemImage: "externaldrive.badge.exclamationmark", description: Text(startupError ?? "Unable to open the local store."))
             }

@@ -8,6 +8,8 @@ public struct AppConfiguration {
     public let version: String
     public let environmentName: String
     public let bundleIdentifier: String
+    public let urlScheme: String
+    public let appGroupIdentifier: String?
     public let sslCertificateBaseURL: URL?
     public let anisetteServerURL: URL?
 
@@ -16,6 +18,8 @@ public struct AppConfiguration {
         version = info["CFBundleShortVersionString"] as? String ?? "1.0.0"
         environmentName = info["AppEnvironment"] as? String ?? "Release"
         bundleIdentifier = info["CFBundleIdentifier"] as? String ?? Bundle.main.bundleIdentifier ?? "com.kagistore.app"
+        urlScheme = info["AppURLScheme"] as? String ?? "kagistore"
+        appGroupIdentifier = info["AppGroupIdentifier"] as? String
         sslCertificateBaseURL = (info["SSLCertBaseURL"] as? String).flatMap { URL(string: $0) }
         anisetteServerURL = (info["AnisetteServerURL"] as? String).flatMap { URL(string: $0) }
     }
