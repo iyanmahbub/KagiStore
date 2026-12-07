@@ -42,7 +42,7 @@ KagiStore exposes two handoff paths for signed IPAs:
 - **Local HTTPS OTA:** choose a signed library app in Toolbox, import a PKCS#12 TLS identity, and host the IPA, icon, and generated manifest on the local HTTPS listener. The certificate must be trusted by the installing device and cover the configured LAN hostname or address. If a suitable local identity is unavailable, provide an HTTPS-hosted manifest fallback; that manifest must point to an IPA URL reachable by the installing device.
 - **Pairing/AFC tunnel:** import, export, and share pairing records from Toolbox and use the AFC installer transport for devices paired to the local tunnel. Pairing validation and injectable AFC/Remote Pairing transport contracts are present; a concrete iOS device-service provider is still required for end-to-end AFC and iOS 17.4+ Remote Pairing installation.
 
-Toolbox also contains LiveContainer handoffs, JIT link generation, pairing sharing, and cache cleanup. Background refresh is scheduled through BGTaskScheduler and publishes certificate health to the app group for the widget. The refresh path currently depends on locally cached signed archives; renew-in-place profile updates and OCSP-revocation-driven recovery require complete signer/provider integration before production use.
+Toolbox also contains app-container handoffs, JIT link generation, pairing sharing, and cache cleanup. Background refresh is scheduled through BGTaskScheduler and publishes certificate health to the app group for the widget. The refresh path currently depends on locally cached signed archives; renew-in-place profile updates and OCSP-revocation-driven recovery require complete signer/provider integration before production use.
 
 ### Wi-Fi transfer and WebDAV
 
@@ -67,7 +67,11 @@ The website and a-Shell mini bootstrap script are in [`docs/website/`](docs/webs
 
 ## Architecture
 
-The iOS client is built with SwiftUI and SwiftData. Core domain models and feed parsing are separated into local Swift packages, while signing, installation, tweak, and transfer capabilities remain modular. Widgets provide certificate status and download Live Activities.
+The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiStoreDomain`, `CZstd`, `Archives`, `Storage`, `MachO`, `Signing`, and `Network` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
+
+The app target organizes screens into twelve feature domains under `KagiStore/Features/` (`Home`, `Discover`, `Games`, `Search`, `Sources`, `Library`, `Downloads`, `Updates`, `Studio`, `Files`, `Certificates`, `Settings`). A widget extension provides certificate status and download Live Activities, and a share extension hands repository links, IPAs, and pairing records back to the app.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the dependency table and domain map.
 
 ## Requirements
 
@@ -78,12 +82,13 @@ The iOS client is built with SwiftUI and SwiftData. Core domain models and feed 
 ## Building
 
 ```bash
-make setup
-make icons
-make generate
-make test
-make ipa
-make rebrand
+make setup        # Homebrew tools + zsign/ElleKit vendor checkouts
+make icons        # regenerate brand artwork
+make generate     # XcodeGen project from project.yml
+make core-test    # swift test against KagiStoreCore
+make test         # xcodebuild test on the simulator
+make ipa          # unsigned Dev archive + IPA packaging
+make rebrand      # rewrite brand xcconfig + artwork
 ```
 
 ## Privacy
@@ -92,4 +97,9 @@ KagiStore performs repository caching, package downloads, and credential storage
 
 ## License
 
-Copyright (c) KagiStore. All rights reserved.
+Released under the [GNU General Public License v3.0](LICENSE).
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. All
+participants are expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
