@@ -166,7 +166,12 @@ extension LocalHTTPSCertificateAuthority {
             throw AuthorityError.certificateUnavailable
         }
         let subject = SecCertificateCopySubjectSummary(secCertificate) as String? ?? rootCommonName
-        let expiration = SecCertificateCopyNotValidAfterDate(secCertificate) as Date?
+        let expiration: Date?
+        if #available(iOS 18.0, macOS 15.0, *) {
+            expiration = SecCertificateCopyNotValidAfterDate(secCertificate) as Date?
+        } else {
+            expiration = nil
+        }
         let fingerprint = SHA256.hash(data: certificate).map { String(format: "%02x", $0) }.joined()
         return Summary(subject: subject, sha256Fingerprint: fingerprint, expirationDate: expiration)
     }
@@ -210,6 +215,12 @@ extension LocalHTTPSCertificateAuthority {
         }
     }
 
+    private static func securityKey(from result: CFTypeRef?) -> SecKey? {
+        guard let result, CFGetTypeID(result) == SecKeyGetTypeID() else { return nil }
+        // Security returns `SecKey` through `CFTypeRef`; restore its opaque handle after the ID check.
+        return unsafeBitCast(result, to: SecKey.self)
+    }
+
     private static func key(for tag: Data) throws -> SecKey {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
@@ -219,7 +230,7 @@ extension LocalHTTPSCertificateAuthority {
         ]
         var result: CFTypeRef?
         if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-           let existing = result as? SecKey {
+           let existing = securityKey(from: result) {
             return existing
         }
         let privateAttributes: [String: Any] = [
@@ -235,7 +246,7 @@ extension LocalHTTPSCertificateAuthority {
         var error: Unmanaged<CFError>?
         guard let generated = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
             let retryStatus = SecItemCopyMatching(query as CFDictionary, &result)
-            if retryStatus == errSecSuccess, let existing = result as? SecKey { return existing }
+            if retryStatus == errSecSuccess, let existing = securityKey(from: result) { return existing }
             if let failure = error?.takeRetainedValue() { throw failure }
             throw AuthorityError.keyUnavailable
         }

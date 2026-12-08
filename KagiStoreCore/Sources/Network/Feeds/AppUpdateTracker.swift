@@ -7,7 +7,7 @@ import Storage
 
 /// Compares installed library versions against cached repository feeds while honoring
 /// per-app update policy (skip a version, hold the app entirely).
-public struct AppUpdateTracker: Sendable {
+public struct AppUpdateTracker {
     /// Persisted per-app update policy.
     public struct Policy: Codable, Equatable, Sendable {
         /// Version the user chose to skip; nil means no skip.
@@ -25,7 +25,7 @@ public struct AppUpdateTracker: Sendable {
     }
 
     /// One installed app paired with the newest feed listing and its decision.
-    public struct Entry: Identifiable, Sendable, Equatable {
+    public struct Entry: Identifiable, Equatable {
         public var id: UUID { installed.id }
         public let installed: StoredLibraryApp
         public let available: AppPackage?
@@ -45,7 +45,7 @@ public struct AppUpdateTracker: Sendable {
     }
 
     /// Roll-up shown by the Updates screen and the app icon badge.
-    public struct Summary: Sendable, Equatable {
+    public struct Summary: Equatable {
         public var entries: [Entry]
 
         public var actionable: [Entry] { entries.filter { $0.decision == .updateAvailable } }
