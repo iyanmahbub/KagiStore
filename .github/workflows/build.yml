@@ -168,7 +168,10 @@ jobs:
         run: |
           set -euo pipefail
           log=/tmp/kagistore-core-tests.log
-          if swift test --package-path KagiStoreCore > "$log" 2>&1; then
+          # Work around Swift 6.2's explicit-module scanner misreporting a Foundation/Compression cycle.
+          if swift test --package-path KagiStoreCore \
+            -Xswiftc -Xfrontend \
+            -Xswiftc -disable-explicit-module-builds > "$log" 2>&1; then
             cat "$log"
             exit 0
           fi
