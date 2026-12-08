@@ -129,7 +129,7 @@ public actor LockdownConnection {
         }
     }
 
-    public func send(_ message: [String: Any]) async throws {
+    public func send(_ message: sending [String: Any]) async throws {
         try await sendRaw(try LockdownCodec.frame(message))
     }
 
@@ -146,7 +146,7 @@ public actor LockdownConnection {
     }
 
     /// Returns the next complete length-prefixed message, awaiting more bytes as needed.
-    public func receiveMessage() async throws -> [String: Any] {
+    public func receiveMessage() async throws -> sending [String: Any] {
         while true {
             if let message = try reader.next() { return message }
             guard let chunk = try await receiveChunk() else {
