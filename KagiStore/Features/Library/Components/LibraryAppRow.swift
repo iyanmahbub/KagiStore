@@ -15,6 +15,7 @@ struct LibraryAppRow: View {
     let availableUpdateVersion: String?
     let certificateRevoked: Bool
     let onSignTap: () -> Void
+    let onCloneTap: () -> Void
     let onFastRenewTap: () -> Void
 
     var body: some View {
@@ -56,6 +57,15 @@ struct LibraryAppRow: View {
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.14), in: Capsule())
 
+                    if let cloneSuffix = app.cloneSuffix {
+                        Text("Clone · \(cloneSuffix)")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.purple.opacity(0.14), in: Capsule())
+                            .foregroundStyle(.purple)
+                    }
+
                     if app.isFairPlayEncrypted {
                         Text("FairPlay Encrypted")
                             .font(.caption2.weight(.semibold))
@@ -86,18 +96,22 @@ struct LibraryAppRow: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
 
-            if app.originKind == "signed" && app.signedViaAppleID {
-                Menu {
+            Menu {
+                Button("Create batch clones…", systemImage: "plus.square.on.square") {
+                    onCloneTap()
+                }
+                .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
+                if app.originKind == "signed" && app.signedViaAppleID {
                     Button("Renew profile on device", systemImage: "arrow.clockwise") {
                         onFastRenewTap()
                     }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel("More signing actions")
+            } label: {
+                Image(systemName: "ellipsis.circle")
             }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel("More app actions")
         }
         .padding(.vertical, 4)
     }

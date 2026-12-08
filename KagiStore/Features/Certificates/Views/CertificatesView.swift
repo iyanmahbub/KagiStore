@@ -27,6 +27,7 @@ struct CertificatesView: View {
 
     var body: some View {
         List {
+            identityOverviewSection
             deviceUDIDSection
 
             if !appleIDAccounts.isEmpty {
@@ -146,6 +147,30 @@ struct CertificatesView: View {
             Button("OK", role: .cancel) { alertMessage = nil }
         } message: {
             Text(alertMessage ?? "")
+        }
+    }
+
+    private var identityOverviewSection: some View {
+        Section("Identity Overview") {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.title2)
+                    .foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(certificates.count) certificate\(certificates.count == 1 ? "" : "s")")
+                        .font(.headline)
+                    Text("\(appleIDAccounts.count) Free Apple ID account\(appleIDAccounts.count == 1 ? "" : "s")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if certificates.contains(where: { !$0.revocationStatus.isUsableForSigning }) {
+                    Label("Review", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+            }
+            .padding(.vertical, 4)
         }
     }
 

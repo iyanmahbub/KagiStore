@@ -54,6 +54,18 @@ public actor KeychainVault: SecretVaulting {
         guard status == errSecSuccess || status == errSecItemNotFound else { throw VaultError.keychain(status) }
     }
 
+    /// Deletes only generic-password entries owned by this vault service.
+    public func deleteAll() throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw VaultError.keychain(status)
+        }
+    }
+
     private func baseQuery(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

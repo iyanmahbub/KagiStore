@@ -30,6 +30,9 @@ struct RuntimePatchSigningSection: View {
                         .font(.footnote)
                         .foregroundStyle(.orange)
                 }
+                Text("This rewrites app metadata and iOS Mach-O deployment targets before signing; it cannot make newer APIs run on an older OS.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -37,7 +40,11 @@ struct RuntimePatchSigningSection: View {
     static func isValidMinimumOS(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
-        guard (1...3).contains(parts.count) else { return false }
-        return parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+        guard (1...3).contains(parts.count),
+              parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else {
+            return false
+        }
+        let components = parts.compactMap { UInt16($0) }
+        return components.count == parts.count && components.dropFirst().allSatisfy { $0 <= 255 }
     }
 }

@@ -61,16 +61,26 @@ public enum AppContainerBridge {
         bundleIdentifier: String,
         variant: AppContainerHost = .primary
     ) throws -> URL {
+        try launchURL(bundleIdentifier: bundleIdentifier, requiresJIT: true, variant: variant)
+    }
+
+    /// Builds a normal-launch URL when JIT is disabled, or an explicit JIT request when enabled.
+    public static func launchURL(
+        bundleIdentifier: String,
+        requiresJIT: Bool,
+        variant: AppContainerHost = .primary
+    ) throws -> URL {
         guard isValidBundleIdentifier(bundleIdentifier) else {
             throw BridgeError.invalidBundleIdentifier
         }
+        var queryItems = [URLQueryItem(name: "bundle-name", value: bundleIdentifier)]
+        if requiresJIT {
+            queryItems.append(URLQueryItem(name: "jit", value: "true"))
+        }
         return try makeURL(
             scheme: variant.scheme,
-            host: "livecontainer-launch",  // external contract
-            queryItems: [
-                URLQueryItem(name: "bundle-name", value: bundleIdentifier),
-                URLQueryItem(name: "jit", value: "true")
-            ]
+            host: "livecontainer-launch",  // external URL contract
+            queryItems: queryItems
         )
     }
 

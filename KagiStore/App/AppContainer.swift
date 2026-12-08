@@ -117,6 +117,21 @@ final class AppContainer {
         return directory
     }
 
+    var virtualContainerProfilesIndexURL: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? documentsDirectory
+        let directory = support.appendingPathComponent("KagiStore", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("container-profiles.json")
+    }
+
+    var virtualContainerProfileStore: VirtualContainerProfileStore {
+        VirtualContainerProfileStore(
+            metadataURL: virtualContainerProfilesIndexURL,
+            legacyRootDirectory: virtualSandboxDirectory
+        )
+    }
+
     var importedArchivesDirectory: URL {
         let directory = documentsDirectory.appendingPathComponent("ImportedIPAs", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -128,9 +143,21 @@ final class AppContainer {
         makeSandboxLoader().guests()
     }
 
-    /// Shared loader configuration so the UI and automation see the same index.
+    /// Shared loader configuration for the legacy/default profile.
     func makeSandboxLoader() -> VirtualSandboxLoader {
         VirtualSandboxLoader(rootDirectory: virtualSandboxDirectory)
+    }
+
+    /// Returns a sandbox whose guest index and files are isolated from other profiles.
+    func makeSandboxLoader(for profile: VirtualContainerProfile) -> VirtualSandboxLoader {
+        let directory = virtualContainerProfileStore.containerDirectory(for: profile)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return VirtualSandboxLoader(rootDirectory: directory)
+    }
+
+    /// Credentials stored for a container profile use a distinct Keychain service namespace.
+    func keychainVault(for profile: VirtualContainerProfile) -> KeychainVault {
+        KeychainVault(service: profile.keychainServiceName(applicationService: configuration.bundleIdentifier))
     }
 
     func clearAutomationMessage() {

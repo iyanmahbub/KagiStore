@@ -23,6 +23,7 @@ struct SettingsFeatureView: View {
     var body: some View {
         List {
             AppearanceSettingsSection()
+            MoreToolsSettingsSection(container: container)
             AutomationSettingsSection(container: container)
             SigningSettingsSection()
             ConnectivitySettingsSection(container: container)

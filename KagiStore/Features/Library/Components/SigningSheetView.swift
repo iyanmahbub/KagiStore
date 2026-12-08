@@ -47,6 +47,7 @@ struct SigningSheetView: View {
     @State private var isLoadingExtensionIdentifiers = false
     @State private var extensionProfileLoadError: String?
     @State private var customEntitlementsXML = ""
+    @State private var selectedEntitlementPreset: SigningEntitlementPreset = .profileDefaults
     @State private var isSigning = false
     @State private var errorMessage: String?
 
@@ -103,6 +104,7 @@ struct SigningSheetView: View {
                 customBundleID = app.bundleIdentifier
                 customVersion = app.version
                 customEntitlementsXML = app.customEntitlementsXML ?? ""
+                selectedEntitlementPreset = customEntitlementsXML.isEmpty ? .profileDefaults : .custom
                 selectedCertificateID = certificates.first(where: { $0.revocationStatus.isUsableForSigning })?.id ?? certificates.first?.id
                 selectedAppleIDAccountID = appleIDAccounts.first?.id
                 if selectedCertificateID == nil && selectedAppleIDAccountID != nil {
@@ -242,15 +244,15 @@ struct SigningSheetView: View {
     }
 
     private var entitlementsSection: some View {
-        Section {
-            TextEditor(text: $customEntitlementsXML)
-                .font(.caption.monospaced())
-                .frame(minHeight: 100)
-        } header: {
-            Text("Custom Entitlements XML (Optional)")
-        } footer: {
-            Text("Leave blank to inherit the provisioning profile's default entitlements.")
-        }
+        EntitlementPresetSection(
+            method: method,
+            certificateID: selectedCertificateID,
+            selectedAppGroups: selectedAppGroups,
+            vault: container.vault,
+            preset: $selectedEntitlementPreset,
+            customXML: $customEntitlementsXML,
+            errorMessage: $errorMessage
+        )
     }
 
     @MainActor
@@ -313,10 +315,11 @@ struct SigningSheetView: View {
                 expirationDate: outcome.artifact.expirationDate,
                 injectedTweakNames: outcome.artifact.injectedTweakNames,
                 customEntitlementsXML: config.customEntitlementsXML,
-                cloneSuffix: enableAppCloner ? cloneSuffix : nil
+                cloneSuffix: enableAppCloner ? cloneSuffix : app.cloneSuffix
             )
             modelContext.insert(signedRecord)
             try modelContext.save()
+            await container.indexLibraryForSpotlight()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

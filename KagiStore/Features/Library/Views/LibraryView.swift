@@ -30,6 +30,7 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var showingIPAPicker = false
     @State private var appToSign: StoredLibraryApp?
+    @State private var appToClone: StoredLibraryApp?
     @State private var profileRenewalApp: StoredLibraryApp?
     @State private var isSelfHealing = false
     @State private var statusMessage: String?
@@ -69,6 +70,11 @@ struct LibraryView: View {
 
     var body: some View {
         List {
+            LibraryOverviewCard(
+                appCount: apps.count,
+                signedCount: apps.filter { $0.originKind == "signed" }.count,
+                importedCount: apps.filter { $0.originKind == "imported" }.count
+            )
             Section {
                 Picker("Category", selection: $selectedFilter) {
                     ForEach(LibraryBucket.allCases) { bucket in
@@ -128,6 +134,7 @@ struct LibraryView: View {
                             availableUpdateVersion: availableUpdate(for: app),
                             certificateRevoked: isSignedCertificateRevoked(for: app),
                             onSignTap: { appToSign = app },
+                            onCloneTap: { appToClone = app },
                             onFastRenewTap: { profileRenewalApp = app }
                         )
                         .swipeActions(edge: .trailing) {
@@ -178,6 +185,9 @@ struct LibraryView: View {
         .sheet(item: $appToSign) { targetApp in
             SigningSheetView(app: targetApp, container: container)
         }
+        .sheet(item: $appToClone) { targetApp in
+            BatchCloneSheet(app: targetApp, existingApps: apps, container: container)
+        }
         .sheet(item: $profileRenewalApp) { targetApp in
             ProfileRenewalSheet(app: targetApp, container: container)
         }
@@ -216,6 +226,7 @@ struct LibraryView: View {
 
     @MainActor
     private func ingestCompletedDownloads() {
+        var didInsert = false
         for item in container.downloads.downloads where item.status == .completed {
             guard let localURL = item.localURL,
                   localURL.pathExtension.lowercased() == "ipa",
@@ -225,7 +236,11 @@ struct LibraryView: View {
             if let imported = try? inspectAndCreateLibraryRecord(from: localURL, originKind: "downloaded") {
                 modelContext.insert(imported)
                 try? modelContext.save()
+                didInsert = true
             }
+        }
+        if didInsert {
+            Task { await container.indexLibraryForSpotlight() }
         }
     }
 
@@ -241,6 +256,7 @@ struct LibraryView: View {
             let record = try inspectAndCreateLibraryRecord(from: dest, originKind: "imported")
             modelContext.insert(record)
             try modelContext.save()
+            Task { await container.indexLibraryForSpotlight() }
         } catch {
             statusMessage = error.localizedDescription
         }
@@ -281,6 +297,7 @@ struct LibraryView: View {
         }
         modelContext.delete(app)
         try? modelContext.save()
+        Task { await LibrarySpotlightIndexer.remove(app) }
     }
 
     @MainActor
@@ -333,6 +350,7 @@ struct LibraryView: View {
 
         if healedCount > 0 {
             try? modelContext.save()
+            await container.indexLibraryForSpotlight()
             statusMessage = """
             Certificate renewal re-signed \(healedCount) app(s) with preserved bundle identifiers and tweaks.
             """

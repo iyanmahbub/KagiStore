@@ -24,6 +24,7 @@ public struct TweakDependencyInspector: Sendable {
     static let lcRpath: UInt32 = 0x8000001C
     static let lcEncryptionInfo: UInt32 = 0x00000021
     static let lcEncryptionInfo64: UInt32 = 0x0000002C
+    static let lcVersionMinIPhoneOS: UInt32 = 0x00000025
     static let lcBuildVersion: UInt32 = 0x00000032
     static let lcSegment64: UInt32 = 0x00000019
 

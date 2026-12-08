@@ -6,76 +6,65 @@ import MachO
 import Network
 import Storage
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
 
-/// Manages guests installed inside KagiStore's sandbox via ``VirtualSandboxLoader``.
-///
-/// Free Apple ID profiles only allow three device-side app slots. Guest bundles hosted
-/// here share KagiStore's slot instead, so a fourth game or emulator can still launch.
+/// Manages independent container workspaces, guest files, and profile-scoped Keychain services.
 struct VirtualContainerListView: View {
     let container: AppContainer
 
+    @AppStorage("activeContainerProfileID") private var activeProfileStorageID = ""
+    @State private var profiles: [VirtualContainerProfile] = []
+    @State private var selectedProfileID: UUID?
     @State private var guests: [VirtualSandboxLoader.GuestApp] = []
     @State private var capacity = VirtualSandboxLoader.Capacity(
         freeAppleIDSideLoadLimit: VirtualSandboxLoader.freeAppleIDSideLoadLimit,
         activeGuestCount: 0
     )
     @State private var showingImporter = false
+    @State private var showingCreateProfile = false
+    @State private var newProfileName = ""
+    @State private var pendingGuestRemoval: VirtualSandboxLoader.GuestApp?
+    @State private var pendingProfileRemoval: VirtualContainerProfile?
     @State private var statusMessage: String?
     @State private var isWorking = false
-    @State private var pendingRemoval: VirtualSandboxLoader.GuestApp?
 
-    private var sandbox: VirtualSandboxLoader {
-        VirtualSandboxLoader(rootDirectory: container.virtualSandboxDirectory)
+    private var selectedProfile: VirtualContainerProfile? {
+        profiles.first(where: { $0.id == selectedProfileID })
     }
 
     var body: some View {
         List {
-            Section {
-                HStack(spacing: 12) {
-                    Image(systemName: "shippingbox.and.arrow.backward.fill")
-                        .font(.title2)
-                        .foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(guests.count) guest\(guests.count == 1 ? "" : "s") in sandbox")
-                            .font(.subheadline.weight(.semibold))
-                        Text("Hosts up to \(capacity.freeAppleIDSideLoadLimit) guests alongside KagiStore instead of using device app slots.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            profileSummary
+            profileSettings
+            guestSection
+            importSection
+        }
+        .navigationTitle("App Containers")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Add profile", systemImage: "person.badge.plus") {
+                        newProfileName = ""
+                        showingCreateProfile = true
                     }
-                    Spacer(minLength: 0)
-                }
-            }
-
-            Section("Guests") {
-                if guests.isEmpty {
-                    ContentUnavailableView(
-                        "No sandbox guests",
-                        systemImage: "shippingbox",
-                        description: Text("Import an unencrypted .ipa to host it inside KagiStore.")
-                    )
-                } else {
-                    ForEach(guests) { guest in
-                        guestRow(guest)
+                    if let selectedProfile, !selectedProfile.isDefault {
+                        Button("Remove profile…", systemImage: "trash", role: .destructive) {
+                            pendingProfileRemoval = selectedProfile
+                        }
                     }
-                }
-            }
-
-            Section {
-                Button {
-                    showingImporter = true
                 } label: {
-                    Label("Import guest .ipa", systemImage: "plus")
+                    Image(systemName: "ellipsis.circle")
                 }
-                .disabled(isWorking || !capacity.canAcceptAnotherGuest)
-                if !capacity.canAcceptAnotherGuest {
-                    Text("The sandbox is at capacity. Remove a guest before importing another.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                .accessibilityLabel("Manage container profiles")
             }
         }
-        .navigationTitle("Virtual Containers")
-        .task { reload() }
+        .task { loadProfiles() }
+        .onChange(of: selectedProfileID) { _, _ in
+            guard let selectedProfile else { return }
+            activeProfileStorageID = selectedProfile.id.uuidString
+            reloadGuests()
+        }
         .fileImporter(
             isPresented: $showingImporter,
             allowedContentTypes: [.archive, UTType(filenameExtension: "ipa") ?? .data],
@@ -83,25 +72,125 @@ struct VirtualContainerListView: View {
         ) { result in
             Task { await importGuest(result) }
         }
+        .alert("Add container profile", isPresented: $showingCreateProfile) {
+            TextField("Profile name", text: $newProfileName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create", action: createProfile)
+        } message: {
+            Text("Each profile has its own guest index, files, launch preference, and Keychain service.")
+        }
         .confirmationDialog(
-            "Remove \(pendingRemoval?.name ?? "guest")?",
-            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
+            "Remove \(pendingGuestRemoval?.name ?? "guest")?",
+            isPresented: Binding(get: { pendingGuestRemoval != nil }, set: { if !$0 { pendingGuestRemoval = nil } }),
             titleVisibility: .visible
         ) {
             Button("Remove guest", role: .destructive) {
-                if let pendingRemoval {
-                    remove(pendingRemoval)
-                }
+                if let pendingGuestRemoval { removeGuest(pendingGuestRemoval) }
             }
-            Button("Cancel", role: .cancel) { pendingRemoval = nil }
+            Button("Cancel", role: .cancel) { pendingGuestRemoval = nil }
         }
-        .alert("Virtual Containers", isPresented: Binding(
+        .confirmationDialog(
+            "Remove \(pendingProfileRemoval?.name ?? "profile") and its guest files?",
+            isPresented: Binding(get: { pendingProfileRemoval != nil }, set: { if !$0 { pendingProfileRemoval = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Remove profile", role: .destructive) {
+                if let pendingProfileRemoval { removeProfile(pendingProfileRemoval) }
+            }
+            Button("Cancel", role: .cancel) { pendingProfileRemoval = nil }
+        }
+        .alert("App Containers", isPresented: Binding(
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
         )) {
             Button("OK", role: .cancel) { statusMessage = nil }
         } message: {
             Text(statusMessage ?? "")
+        }
+    }
+
+    private var profileSummary: some View {
+        Section {
+            HStack(spacing: 12) {
+                Image(systemName: "shippingbox.and.arrow.backward.fill")
+                    .font(.title2)
+                    .foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(selectedProfile?.name ?? "Container profile")
+                        .font(.headline)
+                    Text("\(guests.count) guest\(guests.count == 1 ? "" : "s") · up to \(capacity.freeAppleIDSideLoadLimit) per profile")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private var profileSettings: some View {
+        Section("Profile Isolation") {
+            Picker("Active profile", selection: $selectedProfileID) {
+                ForEach(profiles) { profile in
+                    Text(profile.name).tag(Optional(profile.id))
+                }
+            }
+            .disabled(isWorking || profiles.isEmpty)
+
+            if let selectedProfile {
+                Picker("Launch mode", selection: launchModeBinding(for: selectedProfile)) {
+                    ForEach(VirtualContainerLaunchMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .disabled(isWorking)
+
+                LabeledContent("Keychain scope", value: String(selectedProfile.id.uuidString.prefix(8)))
+                Text("This profile uses a dedicated Keychain service and guest directory. The main app vault stays separate.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if selectedProfile.launchMode == .jitless {
+                    Text("JIT-less omits the JIT request. Apps that require JIT may not run, and host support varies.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var guestSection: some View {
+        Section("Guests") {
+            if guests.isEmpty {
+                ContentUnavailableView(
+                    "No apps in this profile",
+                    systemImage: "shippingbox",
+                    description: Text("Import an unencrypted .ipa to keep it in this isolated workspace.")
+                )
+            } else {
+                ForEach(guests) { guest in
+                    guestRow(guest)
+                }
+            }
+        }
+    }
+
+    private var importSection: some View {
+        Section {
+            Button {
+                showingImporter = true
+            } label: {
+                if isWorking {
+                    Label("Importing app…", systemImage: "hourglass")
+                } else {
+                    Label("Import guest .ipa", systemImage: "plus")
+                }
+            }
+            .disabled(isWorking || !capacity.canAcceptAnotherGuest || selectedProfile == nil)
+            if !capacity.canAcceptAnotherGuest {
+                Text("This profile is at capacity. Remove a guest or create another profile.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -113,13 +202,11 @@ struct VirtualContainerListView: View {
                     Text(guest.bundleIdentifier)
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
                 Spacer(minLength: 0)
-                if guest.isReady {
-                    Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
-                } else {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
+                Image(systemName: guest.isReady ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(guest.isReady ? .green : .orange)
             }
             Text("Version \(guest.version)\(guest.minimumOSVersion.map { " · iOS \($0)+" } ?? "")")
                 .font(.caption)
@@ -128,28 +215,99 @@ struct VirtualContainerListView: View {
                 Button {
                     launch(guest)
                 } label: {
-                    Label("Launch in App Container", systemImage: "play.fill")
+                    Label(selectedProfile?.launchMode == .jitless ? "Launch JIT-less" : "Launch with JIT",
+                          systemImage: "play.fill")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(!guest.isReady)
+                .disabled(!guest.isReady || isWorking)
 
                 Button(role: .destructive) {
-                    pendingRemoval = guest
+                    pendingGuestRemoval = guest
                 } label: {
                     Label("Remove", systemImage: "trash")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .disabled(isWorking)
             }
         }
         .padding(.vertical, 2)
     }
 
-    private func reload() {
-        let sandbox = self.sandbox
+    private func launchModeBinding(for profile: VirtualContainerProfile) -> Binding<VirtualContainerLaunchMode> {
+        Binding(
+            get: { selectedProfile?.launchMode ?? profile.launchMode },
+            set: { updateLaunchMode($0, for: profile) }
+        )
+    }
+
+    private func loadProfiles() {
+        do {
+            profiles = try container.virtualContainerProfileStore.load()
+            let storedID = UUID(uuidString: activeProfileStorageID)
+            let selected = profiles.first(where: { $0.id == storedID })
+                ?? profiles.first(where: \.isDefault)
+                ?? profiles.first
+            selectedProfileID = selected?.id
+            if let selected { activeProfileStorageID = selected.id.uuidString }
+            reloadGuests()
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    private func reloadGuests() {
+        guard let selectedProfile else {
+            guests = []
+            capacity = VirtualSandboxLoader.Capacity(
+                freeAppleIDSideLoadLimit: VirtualSandboxLoader.freeAppleIDSideLoadLimit,
+                activeGuestCount: 0
+            )
+            return
+        }
+        let sandbox = container.makeSandboxLoader(for: selectedProfile)
         guests = sandbox.guests()
         capacity = sandbox.capacity()
+    }
+
+    private func createProfile() {
+        do {
+            let profile = try container.virtualContainerProfileStore.createProfile(name: newProfileName)
+            profiles = try container.virtualContainerProfileStore.load()
+            selectedProfileID = profile.id
+            statusMessage = "Created the \(profile.name) profile with a separate guest directory and Keychain service."
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    private func updateLaunchMode(_ mode: VirtualContainerLaunchMode, for profile: VirtualContainerProfile) {
+        do {
+            profiles = try container.virtualContainerProfileStore.setLaunchMode(mode, for: profile.id)
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    private func removeProfile(_ profile: VirtualContainerProfile) {
+        guard !profile.isDefault else { return }
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                try await container.keychainVault(for: profile).deleteAll()
+                profiles = try container.virtualContainerProfileStore.removeProfile(id: profile.id)
+                pendingProfileRemoval = nil
+                if selectedProfileID == profile.id {
+                    selectedProfileID = profiles.first(where: \.isDefault)?.id ?? profiles.first?.id
+                }
+                reloadGuests()
+                statusMessage = "Removed the \(profile.name) profile, its guest files, and its profile-scoped Keychain entries."
+            } catch {
+                statusMessage = error.localizedDescription
+            }
+        }
     }
 
     private func importGuest(_ result: Result<[URL], any Error>) async {
@@ -157,39 +315,48 @@ struct VirtualContainerListView: View {
             if case .failure(let error) = result { statusMessage = error.localizedDescription }
             return
         }
+        guard let selectedProfile else { return }
         isWorking = true
         defer { isWorking = false }
         let didStartAccess = url.startAccessingSecurityScopedResource()
         defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
         do {
-            let sandbox = self.sandbox
-            let guest = try sandbox.install(archiveURL: url)
-            reload()
-            statusMessage = "Installed \(guest.name) into the virtual sandbox."
+            let sandbox = container.makeSandboxLoader(for: selectedProfile)
+            let guest = try await Task.detached(priority: .userInitiated) {
+                try sandbox.install(archiveURL: url)
+            }.value
+            reloadGuests()
+            statusMessage = "Installed \(guest.name) into the \(selectedProfile.name) profile."
         } catch {
             statusMessage = error.localizedDescription
         }
     }
 
-    private func remove(_ guest: VirtualSandboxLoader.GuestApp) {
+    private func removeGuest(_ guest: VirtualSandboxLoader.GuestApp) {
+        guard let selectedProfile else { return }
         do {
-            try sandbox.removeGuest(id: guest.id)
-            pendingRemoval = nil
-            reload()
-            statusMessage = "Removed \(guest.name)."
+            try container.makeSandboxLoader(for: selectedProfile).removeGuest(id: guest.id)
+            pendingGuestRemoval = nil
+            reloadGuests()
+            statusMessage = "Removed \(guest.name) from the \(selectedProfile.name) profile."
         } catch {
             statusMessage = error.localizedDescription
         }
     }
 
     private func launch(_ guest: VirtualSandboxLoader.GuestApp) {
+        guard let selectedProfile else { return }
+        let sandbox = container.makeSandboxLoader(for: selectedProfile)
         let descriptor = sandbox.launchDescriptor(for: guest)
         guard descriptor.isReady else {
             statusMessage = "The guest executable is missing. Re-import the .ipa."
             return
         }
-        guard let url = try? AppContainerBridge.jitLaunchURL(bundleIdentifier: descriptor.bundleIdentifier) else {
-            statusMessage = "An app container host is not installed or does not accept this bundle identifier."
+        guard let url = try? AppContainerBridge.launchURL(
+            bundleIdentifier: descriptor.bundleIdentifier,
+            requiresJIT: selectedProfile.launchMode.requiresJIT
+        ) else {
+            statusMessage = "An app-container host is not installed or did not accept this bundle identifier."
             return
         }
         UIApplication.shared.open(url)

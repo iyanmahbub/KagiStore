@@ -259,4 +259,16 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(components.host, "install")
         XCTAssertEqual(components.queryItems?.first(where: { $0.name == "url" })?.value, archiveURL.absoluteString)
     }
+
+    func testJITlessContainerLaunchOmitsTheJITRequest() throws {
+        let launchURL = try AppContainerBridge.launchURL(
+            bundleIdentifier: "com.example.tool",
+            requiresJIT: false,
+            variant: .third
+        )
+        let components = try XCTUnwrap(URLComponents(url: launchURL, resolvingAgainstBaseURL: false))
+
+        XCTAssertEqual(components.queryItems?.first(where: { $0.name == "bundle-name" })?.value, "com.example.tool")
+        XCTAssertNil(components.queryItems?.first(where: { $0.name == "jit" }))
+    }
 }
