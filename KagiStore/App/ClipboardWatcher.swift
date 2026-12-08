@@ -66,7 +66,11 @@ final class ClipboardWatcher {
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.enabledKey)
-        enabled ? start() : stop()
+        if enabled {
+            start()
+        } else {
+            stop()
+        }
     }
 
     func start() {
