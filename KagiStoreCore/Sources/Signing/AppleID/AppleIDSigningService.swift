@@ -74,7 +74,7 @@ public typealias AppleIDVerificationCodeProvider = @Sendable (_ sentViaSMS: Bool
 
 /// Free Apple ID sign-in: Anisette v3 headers, local RSA/EC keypair + PKCS#10 CSR,
 /// device registration, App ID creation, and 7-day development profile signing.
-public struct AppleIDSigningService: Signing.Service, Sendable {
+public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     public static let defaultAnisetteURL: URL = {
         if let configured = (Bundle.main.object(forInfoDictionaryKey: "AnisetteServerURL") as? String)
             .flatMap({ URL(string: $0) }),

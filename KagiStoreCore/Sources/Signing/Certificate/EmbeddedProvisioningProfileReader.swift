@@ -141,17 +141,18 @@ public enum EmbeddedProvisioningProfileReader {
     }
 
     private static func appExtensionBundles(in mainBundle: URL, fileManager: FileManager) -> [URL] {
-        ["PlugIns", "Extensions"].flatMap { folder in
+        var bundles: [URL] = []
+        for folder in ["PlugIns", "Extensions"] {
             let directory = mainBundle.appendingPathComponent(folder, isDirectory: true)
             guard let items = try? fileManager.contentsOfDirectory(
                 at: directory,
                 includingPropertiesForKeys: nil,
                 options: [.skipsHiddenFiles]
             ) else {
-                return []
+                continue
             }
-            return items.filter { $0.pathExtension.lowercased() == "appex" }
+            bundles.append(contentsOf: items.filter { $0.pathExtension.lowercased() == "appex" })
         }
-        .sorted { $0.path < $1.path }
+        return bundles.sorted { $0.path < $1.path }
     }
 }

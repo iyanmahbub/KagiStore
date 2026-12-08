@@ -107,7 +107,7 @@ struct ExtensionSigningContext {
 
 /// Signs `.ipa` archives and staged `.app` bundles using a `.p12` certificate and
 /// `.mobileprovision` profile via C/C++ `Zsign`.
-public struct CertificateSigningService: Signing.Service, Sendable {
+public struct CertificateSigningService: SigningEngine.Service, Sendable {
     let zsignExecutor: any ZsignExecuting
     private let preSignValidator: PreSignValidator
     private let ipaSlimmer: IPASlimmer
@@ -203,7 +203,7 @@ private extension CertificateSigningService {
         )
         let validation = try validateSigningRequest(
             request,
-            workspace: workspace,
+            in: workspace,
             certificateSummary: certificateSummary,
             p12Certificates: p12Certificates
         )
