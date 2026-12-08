@@ -1,7 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Synchronization
 
 /// One parsed HTTP/1.1 request line and its headers.
 public struct HTTPRequestHead: Sendable, Equatable {
@@ -68,24 +67,25 @@ public enum HTTPResponseWriter {
         return output
     }
 
+    private static let reasonPhrases: [Int: String] = [
+        200: "OK",
+        201: "Created",
+        204: "No Content",
+        207: "Multi-Status",
+        400: "Bad Request",
+        401: "Unauthorized",
+        403: "Forbidden",
+        404: "Not Found",
+        405: "Method Not Allowed",
+        411: "Length Required",
+        412: "Precondition Failed",
+        413: "Payload Too Large",
+        415: "Unsupported Media Type",
+        431: "Request Header Fields Too Large"
+    ]
+
     public static func reasonPhrase(_ status: Int) -> String {
-        switch status {
-        case 200: "OK"
-        case 201: "Created"
-        case 204: "No Content"
-        case 207: "Multi-Status"
-        case 400: "Bad Request"
-        case 401: "Unauthorized"
-        case 403: "Forbidden"
-        case 404: "Not Found"
-        case 405: "Method Not Allowed"
-        case 411: "Length Required"
-        case 412: "Precondition Failed"
-        case 413: "Payload Too Large"
-        case 415: "Unsupported Media Type"
-        case 431: "Request Header Fields Too Large"
-        default: "Internal Server Error"
-        }
+        reasonPhrases[status] ?? "Internal Server Error"
     }
 }
 
