@@ -159,10 +159,11 @@ jobs:
             exit 0
           fi
           cat "$log"
-          diagnostics="$(tail -n 20 "$log" | cut -c 1-200 | paste -sd ' ' - | cut -c 1-6000)"
-          diagnostics="${diagnostics//'%'/'%25'}"
-          diagnostics="${diagnostics//':'/'%3A'}"
-          echo "::error title=SwiftLint diagnostics::$diagnostics"
+          while IFS= read -r diagnostic; do
+            [[ "$diagnostic" == *"Violation"* ]] || continue
+            diagnostic="${diagnostic//'%'/'%25'}"
+            echo "::error title=SwiftLint diagnostic::$diagnostic"
+          done < "$log"
           exit 1
       - name: Core package tests
         shell: bash
