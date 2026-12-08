@@ -12,7 +12,7 @@ let strictConcurrency: [SwiftSetting] = [
 
 let package = Package(
     name: "KagiStoreCore",
-    platforms: [.iOS(.v17)],
+    platforms: [.iOS(.v17), .macOS(.v10_15)],
     products: [
         .library(name: "KagiStoreDomain", targets: ["KagiStoreDomain"]),
         .library(name: "CZstd", targets: ["CZstd"]),
