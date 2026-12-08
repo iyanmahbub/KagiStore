@@ -170,8 +170,7 @@ jobs:
           log=/tmp/kagistore-core-tests.log
           # Work around Swift 6.2's explicit-module scanner misreporting a Foundation/Compression cycle.
           if swift test --package-path KagiStoreCore \
-            -Xswiftc -Xfrontend \
-            -Xswiftc -disable-explicit-module-builds > "$log" 2>&1; then
+            -Xswiftc -no-explicit-module-build > "$log" 2>&1; then
             cat "$log"
             exit 0
           fi
