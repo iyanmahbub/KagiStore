@@ -24,7 +24,7 @@ public actor LocalHTTPSInstaller {
     var continuations: [UUID: AsyncStream<LocalInstallationState>.Continuation] = [:]
     var startupContinuation: CheckedContinuation<UInt16, any Error>?
 
-    public init(identity: sec_identity_t? = nil, fileManager: FileManager = .default) {
+    public init(identity: sending sec_identity_t? = nil, fileManager: FileManager = .default) {
         self.suppliedIdentity = identity
         self.fileManager = fileManager
     }
