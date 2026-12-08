@@ -171,8 +171,10 @@ jobs:
           # Remove shared Swift module caches before rebuilding package test dependencies.
           swift package clean --package-path KagiStoreCore
           rm -rf "$HOME/Library/Caches/org.swift.swiftpm/ModuleCache.noindex"
-          find "$HOME/Library/Developer/Xcode/DerivedData" \
-            -type d -name ModuleCache.noindex -prune -exec rm -rf {} +
+          if [[ -d "$HOME/Library/Developer/Xcode/DerivedData" ]]; then
+            find "$HOME/Library/Developer/Xcode/DerivedData" \
+              -type d -name ModuleCache.noindex -prune -exec rm -rf {} +
+          fi
           if swift test --package-path KagiStoreCore > "$log" 2>&1; then
             cat "$log"
             exit 0
