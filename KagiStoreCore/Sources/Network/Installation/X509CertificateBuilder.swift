@@ -76,7 +76,7 @@ enum X509CertificateBuilder {
             sequence(time(parameters.notBefore), time(parameters.notAfter)),
             distinguishedName(parameters.subject),
             subjectPublicKeyInfo,
-            explicit(tag: 0xA3, sequence(extensions))
+            explicit(tag: 0xA3, extensions)
         )
         var signingError: Unmanaged<CFError>?
         guard let signature = SecKeyCreateSignature(

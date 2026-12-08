@@ -49,10 +49,10 @@ public enum LockdownCodec {
             guard buffer.count >= 4 else { return nil }
             // Copy the header first: `Data.prefix(_:)` returns a non-contiguous slice.
             let header = [UInt8](buffer.prefix(4))
-            let length = UInt32(bigEndian: UInt32(header[0]) << 24
+            let length = UInt32(header[0]) << 24
                 | UInt32(header[1]) << 16
                 | UInt32(header[2]) << 8
-                | UInt32(header[3]))
+                | UInt32(header[3])
             let total = 4 + Int(length)
             guard buffer.count >= total else { return nil }
             // Slice-relative indexes: copy the whole buffer out by offset, then drop the bytes.

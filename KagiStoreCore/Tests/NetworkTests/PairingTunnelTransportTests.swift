@@ -39,7 +39,9 @@ final class PairingTunnelTransportTests: XCTestCase {
             }
         }
 
-        XCTAssertEqual(messages.count, 2)
+        guard messages.count == 2 else {
+            return XCTFail("Expected 2 messages, got \(messages.count).")
+        }
         XCTAssertEqual(messages[0]["SessionID"] as? String, "abc")
         XCTAssertEqual(messages[1]["Status"] as? String, "Complete")
     }
