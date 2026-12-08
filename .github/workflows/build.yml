@@ -244,19 +244,28 @@ jobs:
         shell: bash
         run: |
           log=/tmp/kagistore-xcodebuild.log
-          {
-            echo '### Compiler diagnostics'
-            if [[ -f "$log" ]]; then
-              matches="$(grep -E '(^|[[:space:]])(error:|warning:)|fatal error:|SwiftCompile failed' "$log" | tail -n 12 | cut -c 1-240 || true)"
-              if [[ -n "$matches" ]]; then
-                printf '%s\n' "$matches"
-              else
-                echo 'No compiler diagnostics were captured; inspect the failing build step.'
-              fi
+          if [[ -f "$log" ]]; then
+            matches="$(grep -E '(^|[[:space:]])(error:|warning:)|fatal error:|SwiftCompile failed' "$log" | tail -n 12 | cut -c 1-240 || true)"
+            if [[ -n "$matches" ]]; then
+              heading='Compiler diagnostics:'
             else
-              echo 'Xcode build did not start; inspect the failing setup step.'
+              heading='No compiler diagnostics were captured; end of the Xcode log:'
+              matches="$(tail -n 12 "$log" | cut -c 1-240 || true)"
             fi
-          } >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo '### Xcode build diagnostics'
+              echo "$heading"
+              printf '%s\n' "$matches"
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r diagnostic; do
+              [[ -n "$diagnostic" ]] || continue
+              diagnostic="${diagnostic//'%'/'%25'}"
+              diagnostic="${diagnostic//':'/'%3A'}"
+              echo "::error title=Xcode build diagnostic::$diagnostic"
+            done <<< "$matches"
+          else
+            echo 'Xcode build did not start; inspect the failing setup step.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: KagiStore-${{ steps.identity.outputs.channel }}-${{ steps.identity.outputs.version }}-build-${{ github.run_number }}
