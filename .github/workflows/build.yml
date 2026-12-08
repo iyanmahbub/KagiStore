@@ -168,8 +168,6 @@ jobs:
         run: |
           set -euo pipefail
           log=/tmp/kagistore-core-tests.log
-          # Clear cached module-scan state before compiling Apple Foundation/Compression modules.
-          swift package clean --package-path KagiStoreCore
           if swift test --package-path KagiStoreCore > "$log" 2>&1; then
             cat "$log"
             exit 0

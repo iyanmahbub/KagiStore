@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Archives
+import CCompression
 import CZstd
-import Compression
 import Foundation
 import KagiStoreDomain
 import Storage
@@ -187,11 +187,11 @@ public enum DebianPackageUnpacker {
             throw KagiError.invalidInput("Truncated gzip body.")
         }
         let rawDeflate = Data(bytes[idx..<(bytes.count - 8)])
-        return try decodeWithCompression(rawDeflate, algorithm: COMPRESSION_ZLIB)
+        return try decodeWithCompression(rawDeflate, algorithm: KAGI_COMPRESSION_ZLIB)
     }
 
     private static func decompressLZMA(_ data: Data) throws -> Data {
-        try decodeWithCompression(data, algorithm: COMPRESSION_LZMA)
+        try decodeWithCompression(data, algorithm: KAGI_COMPRESSION_LZMA)
     }
 
     private static func decompressZstd(_ data: Data) throws -> Data {
@@ -208,7 +208,7 @@ public enum DebianPackageUnpacker {
         return Data(bytes: ptr, count: outLen)
     }
 
-    private static func decodeWithCompression(_ source: Data, algorithm: compression_algorithm) throws -> Data {
+    private static func decodeWithCompression(_ source: Data, algorithm: Int32) throws -> Data {
         if source.isEmpty { return Data() }
         var capacity = max(source.count * 6, 16_384)
         let maxCapacity = 256 * 1024 * 1024
@@ -220,7 +220,7 @@ public enum DebianPackageUnpacker {
                           let srcBase = src.bindMemory(to: UInt8.self).baseAddress else {
                         return 0
                     }
-                    return compression_decode_buffer(dstBase, capacity, srcBase, source.count, nil, algorithm)
+                    return kagi_compression_decode_buffer(dstBase, capacity, srcBase, source.count, algorithm)
                 }
             }
             if decoded > 0 && decoded < capacity {

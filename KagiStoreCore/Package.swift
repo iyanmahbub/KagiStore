@@ -38,6 +38,15 @@ let package = Package(
                 .headerSearchPath("include")
             ]
         ),
+        // Keep Compression's Swift overlay out of the module graph to avoid its Foundation cycle.
+        .target(
+            name: "CCompression",
+            path: "Sources/CCompression",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedFramework("Compression")
+            ]
+        ),
         .target(
             name: "Storage",
             dependencies: ["KagiStoreDomain"],
@@ -46,7 +55,7 @@ let package = Package(
         ),
         .target(
             name: "Archives",
-            dependencies: ["KagiStoreDomain"],
+            dependencies: ["CCompression", "KagiStoreDomain"],
             path: "Sources/Archives",
             swiftSettings: strictConcurrency
         ),
@@ -54,6 +63,7 @@ let package = Package(
             name: "MachO",
             dependencies: [
                 "Archives",
+                "CCompression",
                 "CZstd",
                 "KagiStoreDomain",
                 "Storage"

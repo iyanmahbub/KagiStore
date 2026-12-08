@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Compression
+import CCompression
 import Foundation
 import KagiStoreDomain
 
@@ -193,13 +193,12 @@ extension ZipArchiveService {
                           let srcBase = srcBuf.bindMemory(to: UInt8.self).baseAddress else {
                         return 0
                     }
-                    return compression_decode_buffer(
+                    return kagi_compression_decode_buffer(
                         dstBase,
                         capacity,
                         srcBase,
                         compressed.count,
-                        nil,
-                        COMPRESSION_ZLIB
+                        KAGI_COMPRESSION_ZLIB
                     )
                 }
             }
