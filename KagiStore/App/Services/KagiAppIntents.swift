@@ -117,37 +117,35 @@ public struct ImportPairingFileIntent: AppIntent {
 @available(iOS 17.0, *)
 public struct KagiAppIntents: AppShortcutsProvider {
     public static var appShortcuts: [AppShortcut] {
-        [
-            AppShortcut(
-                intent: RefreshAllAppsIntent(),
-                phrases: ["Refresh all apps in \(.applicationName)"],
-                shortTitle: "Refresh Apps",
-                systemImageName: "arrow.clockwise"
-            ),
-            AppShortcut(
-                intent: InstallIPAFromURLIntent(),
-                phrases: ["Import an IPA with \(.applicationName)"],
-                shortTitle: "Import IPA",
-                systemImageName: "square.and.arrow.down"
-            ),
-            AppShortcut(
-                intent: EnableJITIntent(),
-                phrases: ["Enable JIT with \(.applicationName)"],
-                shortTitle: "Enable JIT",
-                systemImageName: "bolt.fill"
-            ),
-            AppShortcut(
-                intent: CheckCertificateHealthIntent(),
-                phrases: ["Check certificates in \(.applicationName)"],
-                shortTitle: "Certificate Health",
-                systemImageName: "checkmark.seal"
-            ),
-            AppShortcut(
-                intent: ImportPairingFileIntent(),
-                phrases: ["Import a pairing file with \(.applicationName)"],
-                shortTitle: "Import Pairing File",
-                systemImageName: "person.badge.key"
-            )
-        ]
+        AppShortcut(
+            intent: RefreshAllAppsIntent(),
+            phrases: ["Refresh all apps in \(.applicationName)"],
+            shortTitle: "Refresh Apps",
+            systemImageName: "arrow.clockwise"
+        )
+        AppShortcut(
+            intent: InstallIPAFromURLIntent(),
+            phrases: ["Import an IPA with \(.applicationName)"],
+            shortTitle: "Import IPA",
+            systemImageName: "square.and.arrow.down"
+        )
+        AppShortcut(
+            intent: EnableJITIntent(),
+            phrases: ["Enable JIT with \(.applicationName)"],
+            shortTitle: "Enable JIT",
+            systemImageName: "bolt.fill"
+        )
+        AppShortcut(
+            intent: CheckCertificateHealthIntent(),
+            phrases: ["Check certificates in \(.applicationName)"],
+            shortTitle: "Certificate Health",
+            systemImageName: "checkmark.seal"
+        )
+        AppShortcut(
+            intent: ImportPairingFileIntent(),
+            phrases: ["Import a pairing file with \(.applicationName)"],
+            shortTitle: "Import Pairing File",
+            systemImageName: "person.badge.key"
+        )
     }
 }

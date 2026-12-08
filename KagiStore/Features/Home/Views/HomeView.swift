@@ -164,7 +164,7 @@ struct HomeView: View {
             container.downloads.enqueue(name: url.deletingPathExtension().lastPathComponent, from: url)
         case .pairingFile(let data):
             Task {
-                _ = try? container.pairingFileStore.importFile(data)
+                _ = try? await container.pairingFileStore.importFile(data)
             }
         }
         container.clipboardWatcher.dismiss()

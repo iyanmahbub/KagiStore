@@ -218,6 +218,7 @@ struct FilesView: View {
         )
     }
 
+    @ViewBuilder
     private var storageSection: some View {
         Section("Received Files") {
             NavigationLink {

@@ -21,7 +21,7 @@ struct ExtensionProfilesSigningSection: View {
             } else if identifiers.isEmpty {
                 Text(loadError ?? "This IPA has no app extensions.")
                     .font(.footnote)
-                    .foregroundStyle(loadError == nil ? .secondary : .red)
+                    .foregroundStyle(loadError == nil ? Color.secondary : Color.red)
             } else {
                 ForEach(identifiers, id: \.self) { identifier in
                     Picker(identifier, selection: Binding(
