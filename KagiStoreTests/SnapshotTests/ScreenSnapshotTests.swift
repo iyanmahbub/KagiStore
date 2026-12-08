@@ -25,7 +25,7 @@ final class ScreenSnapshotTests: XCTestCase {
     }
 
     func testDefaultShellHasFourPrimaryTabsAndHomeSelection() {
-        XCTAssertEqual(AppTab.defaultVisible, [.discover, .library, .home, .certificates])
+        XCTAssertEqual(TabRouter.defaultVisible, [.discover, .library, .home, .certificates])
         XCTAssertEqual(TabRouter(defaults: UserDefaults()).selection, .home)
     }
 
@@ -45,7 +45,7 @@ final class ScreenSnapshotTests: XCTestCase {
         download.status = .downloading
         download.totalBytes = 100
         download.bytesReceived = 25
-        guard case .downloading(let progress, _) = OneViewInstallButton.Stage(download: download) else {
+        guard case .downloading(let progress, _, _, _) = OneViewInstallButton.Stage(download: download) else {
             return XCTFail("A downloading record must render the progress stage")
         }
         XCTAssertEqual(progress ?? 0, 0.25, accuracy: 0.001)
