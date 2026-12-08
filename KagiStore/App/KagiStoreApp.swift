@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CoreSpotlight
 import Storage
 import SwiftData
 import SwiftUI
@@ -27,6 +28,9 @@ struct KagiStoreApp: App {
                     .modelContainer(container.persistence.container)
                     .onOpenURL { url in
                         Task { await container.handleIncomingURL(url) }
+                    }
+                    .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                        container.handleSpotlightActivity(activity)
                     }
                     .task {
                         container.clipboardWatcher.start()

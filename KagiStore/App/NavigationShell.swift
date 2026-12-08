@@ -3,23 +3,18 @@
 import SwiftData
 import SwiftUI
 
-/// Root tab shell that maps each feature domain to its entry view.
+/// Root four-tab shell with app-wide Search, Settings, and transfer controls.
 struct NavigationShell: View {
     let container: AppContainer
-    @AppStorage("accentColor") private var accent = "blue"
+
+    @AppStorage(AppTheme.presetStorageKey) private var themePresetRawValue = ""
     @AppStorage("appearanceStyle") private var appearance = "system"
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var showingDebug = false
 
     private var accentColor: Color {
-        switch accent {
-        case "purple": .purple
-        case "green": .green
-        case "orange": .orange
-        case "red": .red
-        default: .blue
-        }
+        AppTheme.Preset(rawValue: themePresetRawValue)?.accent ?? AppTheme.accent
     }
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showingDebug = false
 
     private var preferredColorScheme: ColorScheme? {
         switch appearance {
@@ -35,6 +30,18 @@ struct NavigationShell: View {
             ForEach(router.visibleTabs) { tab in
                 NavigationStack {
                     destination(for: tab)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                circleAction("magnifyingglass", label: "Search") {
+                                    router.searchPresented = true
+                                }
+                            }
+                            ToolbarItem(placement: .topBarTrailing) {
+                                circleAction("gearshape", label: "Settings") {
+                                    router.settingsPresented = true
+                                }
+                            }
+                        }
                 }
                 .tabItem { Label(tab.title, systemImage: tab.symbol) }
                 .tag(tab)
@@ -42,20 +49,50 @@ struct NavigationShell: View {
         }
         .tint(accentColor)
         .preferredColorScheme(preferredColorScheme)
-        // The queue lives above every tab so a transfer stays visible while browsing.
+        // Keep transfer status above the tab bar while preserving the selected feature.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             DownloadProgressOverlay(manager: container.downloads) {
-                router.selection = .downloads
+                router.downloadsPresented = true
             }
             .animation(.snappy, value: container.downloads.activeCount)
+        }
+        .sheet(isPresented: $router.searchPresented) {
+            NavigationStack {
+                SearchView(container: container)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { router.searchPresented = false }
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $router.settingsPresented) {
+            NavigationStack {
+                SettingsFeatureView(container: container)
+            }
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $router.downloadsPresented) {
+            NavigationStack {
+                DownloadsView(container: container)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { router.downloadsPresented = false }
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
         }
         .task {
             container.refreshCertificateHealthWidget()
             container.autoRefreshScheduler.checkForegroundSchedule()
+            await container.indexLibraryForSpotlight()
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 container.autoRefreshScheduler.checkForegroundSchedule()
+                Task { await container.indexLibraryForSpotlight() }
             }
         }
         .alert("Automation", isPresented: Binding(
@@ -70,6 +107,27 @@ struct NavigationShell: View {
         .background(ShakeDetector { showingDebug = true })
         .sheet(isPresented: $showingDebug) { DebugMenuView(logger: container.logger) }
         #endif
+    }
+
+    @ViewBuilder
+    private func circleAction(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 36, height: 36)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .background {
+            if #available(iOS 26.0, *) {
+                Circle().fill(.clear).glassEffect(.regular, in: Circle())
+            } else {
+                Circle().fill(.regularMaterial)
+            }
+        }
+        .overlay { Circle().strokeBorder(Color.primary.opacity(0.08)) }
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder

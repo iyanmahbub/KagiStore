@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CoreSpotlight
 import Foundation
 import KagiStoreDomain
 import MachO
@@ -143,6 +144,28 @@ final class AppContainer {
         publishCertificateHealth(from: certificates)
     }
 
+    /// Rebuilds Spotlight entries from the current Library without indexing credential material.
+    func indexLibraryForSpotlight() async {
+        guard let apps = try? persistence.container.mainContext.fetch(FetchDescriptor<StoredLibraryApp>()) else {
+            return
+        }
+        await LibrarySpotlightIndexer.index(apps)
+    }
+
+    /// Opens a Library search for an item selected from Spotlight.
+    func handleSpotlightActivity(_ activity: NSUserActivity) {
+        guard activity.activityType == CSSearchableItemActionType,
+              let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+              identifier.hasPrefix("library-"),
+              let appID = UUID(uuidString: String(identifier.dropFirst("library-".count))),
+              let apps = try? persistence.container.mainContext.fetch(FetchDescriptor<StoredLibraryApp>()),
+              let app = apps.first(where: { $0.id == appID }) else {
+            return
+        }
+        tabs.searchQuery = app.name
+        tabs.searchPresented = true
+    }
+
     func handleIncomingURL(_ url: URL) async {
         let router = urlSchemeRouter
         let route = await Task.detached(priority: .userInitiated) {
@@ -222,6 +245,7 @@ final class AppContainer {
         try Task.checkCancellation()
         try context.save()
         publishCertificateHealth(from: certificates)
+        await indexLibraryForSpotlight()
         await logger.record(refreshedCount > 0 ? .signingCompleted : .sourceRefreshCompleted)
     }
 

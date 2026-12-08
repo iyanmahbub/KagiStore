@@ -471,6 +471,27 @@ def render_default(size, with_badge=False):
     return canvas
 
 
+THEME_ICON_COLORS = {
+    "SkyMint": (20, 184, 166),
+    "BerrySunset": (217, 70, 239),
+    "ObsidianFrost": (100, 116, 139),
+    "Zeus": (244, 200, 74),
+    "Midnight": (160, 146, 255),
+}
+
+
+def render_theme_icon(size, accent):
+    """Render a matching alternate icon using the bundled KagiStore monogram."""
+    top = tuple(min(255, int(channel * 1.12 + 12)) for channel in accent)
+    middle = tuple(int(channel * 0.72) for channel in accent)
+    bottom = tuple(int(channel * 0.30) for channel in accent)
+    stops = [(0.0, top), (0.58, middle), (1.0, bottom)]
+    canvas = Canvas.gradient(size, size, stops)
+    diagonal_sheen(canvas, size, peak=0.07)
+    draw_emblem(canvas, size, WHITE)
+    return canvas
+
+
 def render_dark(size):
     canvas = Canvas.solid(size, size, DARK_SURFACE)
     for weight_mult, glow_alpha in ((2.6, 0.05), (1.7, 0.10), (1.25, 0.16)):
@@ -583,6 +604,24 @@ for size in sizes:
 render_dark(1024).write_png(Path(icon_dir, "icon-dark-1024.png"))
 render_clear(1024).write_png(Path(icon_dir, "icon-clear-1024.png"))
 render_tinted(1024).write_png(Path(icon_dir, "icon-tinted-1024.png"))
+
+resource_dir = icon_dir.parent.parent
+asset_catalog = resource_dir / "Assets.xcassets"
+for icon_name, accent in THEME_ICON_COLORS.items():
+    icon_set = asset_catalog / f"{icon_name}.appiconset"
+    icon_set.mkdir(parents=True, exist_ok=True)
+    render_theme_icon(1024, accent).write_png(icon_set / "icon-1024.png")
+    alternate_contents = {
+        "images": [{
+            "filename": "icon-1024.png",
+            "idiom": "universal",
+            "platform": "ios",
+            "size": "1024x1024",
+        }],
+        "info": {"author": "xcode", "version": 1},
+        "properties": {"pre-rendered": True},
+    }
+    (icon_set / "Contents.json").write_text(json.dumps(alternate_contents, indent=2) + "\n")
 
 render_favicon(128)
 

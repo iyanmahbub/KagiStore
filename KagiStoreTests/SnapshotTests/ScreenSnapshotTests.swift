@@ -24,9 +24,9 @@ final class ScreenSnapshotTests: XCTestCase {
         XCTAssertEqual(AppTab.allCases.count, 12, "The shell exposes exactly twelve feature domains")
     }
 
-    func testDefaultVisibleTabsKeepSettingsReachable() {
-        XCTAssertTrue(AppTab.defaultVisible.contains(.settings))
-        XCTAssertTrue(AppTab.defaultVisible.contains(.home))
+    func testDefaultShellHasFourPrimaryTabsAndHomeSelection() {
+        XCTAssertEqual(AppTab.defaultVisible, [.discover, .library, .home, .certificates])
+        XCTAssertEqual(TabRouter(defaults: UserDefaults()).selection, .home)
     }
 
     func testUpdateTrackerBadgeSurvivesEmptyStores() throws {
@@ -34,7 +34,8 @@ final class ScreenSnapshotTests: XCTestCase {
         let summary = AppUpdateTracker().summary(installed: [], catalog: [], sources: [])
         XCTAssertEqual(summary.badgeCount, 0)
         XCTAssertTrue(summary.entries.isEmpty)
-        XCTAssertEqual(container.tabs.visibleTabs.first, .home)
+        XCTAssertEqual(container.tabs.visibleTabs, [.discover, .library, .home, .certificates])
+        XCTAssertEqual(container.tabs.selection, .home)
     }
 
     func testInstallButtonStages() {
@@ -67,5 +68,28 @@ final class ScreenSnapshotTests: XCTestCase {
         XCTAssertEqual(SearchFeature.Scope.allCases.count, 3)
         XCTAssertEqual(FilesFeature.Mode.allCases.count, 3)
         XCTAssertEqual(SourcesFeature.Panel.allCases.count, 2)
+    }
+
+    func testRefreshRenewalWindowStaysWithinSupportedBounds() {
+        XCTAssertEqual(AutoRefreshScheduler.renewalWindow(days: 0), 86_400)
+        XCTAssertEqual(AutoRefreshScheduler.renewalWindow(days: 7), 7 * 86_400)
+        XCTAssertEqual(AutoRefreshScheduler.renewalWindow(days: 31), 30 * 86_400)
+    }
+
+    func testAdaptiveThemePresetsHaveMatchingIconNamesAndLegacyMapping() {
+        XCTAssertEqual(AppTheme.Preset.allCases.map(\.title), [
+            "Store Blue", "Sky Mint", "Berry Sunset", "Obsidian Frost", "Zeus", "Midnight"
+        ])
+        XCTAssertNil(AppTheme.Preset.storeBlue.alternateIconName)
+        XCTAssertEqual(AppTheme.Preset.skyMint.alternateIconName, "SkyMint")
+        XCTAssertEqual(AppTheme.Preset.berrySunset.alternateIconName, "BerrySunset")
+        XCTAssertEqual(AppTheme.Preset.obsidianFrost.alternateIconName, "ObsidianFrost")
+        XCTAssertEqual(AppTheme.Preset.zeus.alternateIconName, "Zeus")
+        XCTAssertEqual(AppTheme.Preset.midnight.alternateIconName, "Midnight")
+        XCTAssertEqual(AppTheme.Preset.legacyAccent("green"), .skyMint)
+        XCTAssertEqual(AppTheme.Preset.legacyAccent(" #14B8A6 "), .skyMint)
+        XCTAssertEqual(AppTheme.Preset.legacyAccent("purple"), .berrySunset)
+        XCTAssertEqual(AppTheme.Preset.legacyAccent("#64748B"), .obsidianFrost)
+        XCTAssertNil(AppTheme.Preset.legacyAccent("not-a-preset"))
     }
 }

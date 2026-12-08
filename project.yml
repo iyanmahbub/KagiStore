@@ -37,6 +37,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "SkyMint BerrySunset ObsidianFrost Zeus Midnight"
         INFOPLIST_KEY_AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
     dependencies:
       - package: KagiStoreCore

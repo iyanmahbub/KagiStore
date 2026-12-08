@@ -7,7 +7,8 @@ struct AutomationSettingsSection: View {
     let container: AppContainer
 
     @AppStorage("autoRefreshEnabled") private var autoRefreshEnabled = true
-    @AppStorage("autoRefreshWindowDays") private var windowDays = 7
+    @AppStorage("autoRefreshWindowDays") private var windowDays = AutoRefreshScheduler.defaultRenewalWindowDays
+    @AppStorage("autoRefreshIntervalHours") private var intervalHours = AutoRefreshScheduler.defaultIntervalHours
 
     var body: some View {
         Section("Background Refresh") {
@@ -16,10 +17,14 @@ struct AutomationSettingsSection: View {
                     container.autoRefreshScheduler.setEnabled(enabled)
                 }
             Stepper("Re-sign apps expiring within \(windowDays) days", value: $windowDays, in: 1...30)
+            Stepper("Request refresh after \(intervalHours) hours", value: $intervalHours, in: 6...48, step: 6)
+                .onChange(of: intervalHours) { _, _ in
+                    container.autoRefreshScheduler.schedule()
+                }
             Text("""
-    KagiStore checks in the background when iOS permits it. Eligible apps are re-signed from
-    local archives when valid signing credentials are available; profile replacement and
-    revocation recovery still depend on the configured device-service providers.
+    This is an earliest refresh request, not a guaranteed timer; iOS decides when background work runs.
+    Eligible apps are re-signed from local archives when valid credentials are available. Profile
+    replacement and revocation recovery still depend on the configured device-service providers.
     """)
                 .font(.footnote)
                 .foregroundStyle(.secondary)

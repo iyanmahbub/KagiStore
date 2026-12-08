@@ -1,9 +1,99 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import SwiftUI
+import UIKit
 
-/// Shared adaptive visual tokens.
+/// Shared adaptive visual tokens and coordinated accent/icon presets.
 public enum AppTheme {
-    public static let accent = Color.accentColor
+    public enum Preset: String, CaseIterable, Identifiable, Sendable {
+        case storeBlue
+        case skyMint
+        case berrySunset
+        case obsidianFrost
+        case zeus
+        case midnight
+
+        public var id: String { rawValue }
+
+        public var title: String {
+            switch self {
+            case .storeBlue: "Store Blue"
+            case .skyMint: "Sky Mint"
+            case .berrySunset: "Berry Sunset"
+            case .obsidianFrost: "Obsidian Frost"
+            case .zeus: "Zeus"
+            case .midnight: "Midnight"
+            }
+        }
+
+        /// Hex value is kept alongside the icon palette to make matching explicit.
+        public var accentHex: String {
+            switch self {
+            case .storeBlue: "#0A7AFF"
+            case .skyMint: "#14B8A6"
+            case .berrySunset: "#D946EF"
+            case .obsidianFrost: "#64748B"
+            case .zeus: "#F4C84A"
+            case .midnight: "#A092FF"
+            }
+        }
+
+        public var accent: Color {
+            let value = UInt32(String(accentHex.dropFirst()), radix: 16) ?? 0x0A7AFF
+            return Color(
+                red: Double((value >> 16) & 0xFF) / 255,
+                green: Double((value >> 8) & 0xFF) / 255,
+                blue: Double(value & 0xFF) / 255
+            )
+        }
+
+        /// Store Blue is the bundled primary icon; the other presets use registered alternates.
+        public var alternateIconName: String? {
+            switch self {
+            case .storeBlue: nil
+            case .skyMint: "SkyMint"
+            case .berrySunset: "BerrySunset"
+            case .obsidianFrost: "ObsidianFrost"
+            case .zeus: "Zeus"
+            case .midnight: "Midnight"
+            }
+        }
+
+        /// Maps the old five-color preference to the closest available named preset.
+        public static func legacyAccent(_ value: String?) -> Self? {
+            guard let value else { return nil }
+            let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let token = normalized.hasPrefix("#") ? String(normalized.dropFirst()) : normalized
+            switch token {
+            case "blue", "0a7aff": .storeBlue
+            case "green", "mint", "teal", "14b8a6": .skyMint
+            case "purple", "pink", "magenta", "red", "d946ef": .berrySunset
+            case "gray", "grey", "slate", "64748b": .obsidianFrost
+            case "orange", "yellow", "gold", "f4c84a": .zeus
+            case "violet", "lavender", "a092ff": .midnight
+            default: nil
+            }
+        }
+    }
+
+    public static let presetStorageKey = "appThemePreset"
+    public static let syncIconStorageKey = "syncAlternateIconToTheme"
     public static let surface = Material.regular
+
+    public static var accent: Color {
+        let defaults = UserDefaults.standard
+        let rawValue = defaults.string(forKey: presetStorageKey)
+        return Preset(rawValue: rawValue ?? "")?.accent
+            ?? Preset.legacyAccent(defaults.string(forKey: "accentColor"))?.accent
+            ?? Preset.storeBlue.accent
+    }
+
+    /// Applies the alternate icon paired with a preset when the platform supports it.
+    @MainActor
+    public static func synchronizeAlternateIcon(for preset: Preset) {
+        guard UIApplication.shared.supportsAlternateIcons else { return }
+        let iconName = preset.alternateIconName
+        guard UIApplication.shared.alternateIconName != iconName else { return }
+        UIApplication.shared.setAlternateIconName(iconName) { _ in }
+    }
 }

@@ -3,45 +3,35 @@
 import SwiftUI
 
 /// Hardware-keyboard commands for iPad and Mac Catalyst.
-///
-/// Commands are gated on the tab actually being visible so shortcuts never navigate
-/// to a hidden screen.
 struct KeyboardShortcutHandler: Commands {
     let container: AppContainer
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("Import IPA…") {
-                container.tabs.selection = .library
+                container.tabs.select(.library)
             }
             .keyboardShortcut("o", modifiers: [.command])
         }
 
         CommandMenu("Go") {
-            ForEach(Array(AppTab.allCases.enumerated()), id: \.element.id) { index, tab in
-                Button(tab.title) {
-                    if container.tabs.visibleTabs.contains(tab) {
-                        container.tabs.selection = tab
-                    } else {
-                        container.tabs.setVisible(tab, true)
-                        container.tabs.selection = tab
-                    }
-                }
-                .keyboardShortcut(KeyEquivalent(Character("\(min(index + 1, 9))")), modifiers: [.command])
-                .disabled(tab != .settings && container.tabs.selection == tab)
+            ForEach(Array(TabRouter.primaryTabs.enumerated()), id: \.element.id) { index, tab in
+                Button(tab.title) { container.tabs.select(tab) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command])
+                    .disabled(container.tabs.selection == tab)
             }
+
+            Divider()
+
+            Button("Search") { container.tabs.searchPresented = true }
+                .keyboardShortcut("f", modifiers: [.command])
+            Button("Settings") { container.tabs.settingsPresented = true }
+                .keyboardShortcut(",", modifiers: [.command])
         }
 
         CommandMenu("Library") {
-            Button("Check for Updates") {
-                container.tabs.selection = .updates
-            }
-            .keyboardShortcut("u", modifiers: [.command, .shift])
-
-            Button("Open Downloads") {
-                container.tabs.selection = .downloads
-            }
-            .keyboardShortcut("d", modifiers: [.command, .option])
+            Button("Open Downloads") { container.tabs.downloadsPresented = true }
+                .keyboardShortcut("d", modifiers: [.command, .option])
 
             Divider()
 
@@ -59,7 +49,7 @@ struct KeyboardShortcutHandler: Commands {
         CommandGroup(after: .sidebar) {
             #if DEBUG || STAGING
             Button("Developer Menu") {
-                container.tabs.selection = .settings
+                container.tabs.settingsPresented = true
             }
             .keyboardShortcut("d", modifiers: [.command, .shift])
             #endif

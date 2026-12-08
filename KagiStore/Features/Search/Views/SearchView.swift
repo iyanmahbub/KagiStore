@@ -151,6 +151,17 @@ struct SearchView: View {
         }
         .navigationTitle("Search")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Apps, bundles, tweaks")
+        .onAppear(perform: applyPendingSearchQuery)
+        .onChange(of: container.tabs.searchQuery) { _, _ in
+            applyPendingSearchQuery()
+        }
+    }
+
+    private func applyPendingSearchQuery() {
+        guard !container.tabs.searchQuery.isEmpty else { return }
+        query = container.tabs.searchQuery
+        scope = .library
+        container.tabs.searchQuery = ""
     }
 
     private func matches(_ value: String) -> Bool {

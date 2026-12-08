@@ -7,8 +7,26 @@ import Foundation
 @MainActor
 final class AutoRefreshScheduler {
     static let enabledPreferenceKey = "autoRefreshEnabled"
-    static let renewalWindow: TimeInterval = 7 * 24 * 60 * 60
-    private static let earliestRetryInterval: TimeInterval = 24 * 60 * 60
+    static let renewalWindowPreferenceKey = "autoRefreshWindowDays"
+    static let intervalPreferenceKey = "autoRefreshIntervalHours"
+    static let defaultRenewalWindowDays = 7
+    static let defaultIntervalHours = 24
+    private static let secondsPerHour: TimeInterval = 60 * 60
+
+    static var renewalWindow: TimeInterval {
+        let days = UserDefaults.standard.object(forKey: renewalWindowPreferenceKey) as? Int
+            ?? defaultRenewalWindowDays
+        return renewalWindow(days: days)
+    }
+
+    static func renewalWindow(days: Int) -> TimeInterval {
+        TimeInterval(min(max(days, 1), 30)) * 24 * secondsPerHour
+    }
+
+    private var requestedRefreshInterval: TimeInterval {
+        let hours = defaults.object(forKey: Self.intervalPreferenceKey) as? Int ?? Self.defaultIntervalHours
+        return TimeInterval(min(max(hours, 6), 48)) * Self.secondsPerHour
+    }
 
     private let identifier: String
     private let defaults: UserDefaults
@@ -54,7 +72,7 @@ final class AutoRefreshScheduler {
     func schedule() {
         guard isEnabled else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: Self.earliestRetryInterval)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: requestedRefreshInterval)
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {

@@ -46,11 +46,14 @@ struct DownloadProgressOverlay: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.08))
+                .background {
+                    if #available(iOS 26.0, *) {
+                        Capsule().fill(.clear).glassEffect(.regular, in: Capsule())
+                    } else {
+                        Capsule().fill(.regularMaterial)
+                    }
                 }
+                .overlay { Capsule().strokeBorder(Color.primary.opacity(0.1)) }
                 .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
                 .padding(.horizontal, 16)
             }

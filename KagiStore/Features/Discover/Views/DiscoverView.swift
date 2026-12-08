@@ -41,6 +41,7 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                catalogSummary
                 featuredSection
                 appSection(title: "New & Updated", apps: Array(appGroups.prefix(8)))
                 appSection(title: "Recently Added", apps: Array(appGroups.suffix(8).reversed()))
@@ -83,6 +84,27 @@ struct DiscoverView: View {
         )) {
             Button("OK", role: .cancel) { refreshMessage = nil }
         } message: { Text(refreshMessage ?? "") }
+    }
+
+    private var catalogSummary: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "sparkles.rectangle.stack.fill")
+                .font(.title2)
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Your app storefront")
+                    .font(.subheadline.weight(.semibold))
+                Text("\(appGroups.count) apps · \(sources.count) trusted source\(sources.count == 1 ? "" : "s")")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: sources.contains(where: \.isFavorite) ? "heart.fill" : "antenna.radiowaves.left.and.right")
+                .foregroundStyle(sources.contains(where: \.isFavorite) ? Color.pink : Color.secondary)
+        }
+        .padding(14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal)
     }
 
     private var featuredSection: some View {
