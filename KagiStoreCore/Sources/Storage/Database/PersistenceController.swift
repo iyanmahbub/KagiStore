@@ -349,8 +349,29 @@ public final class PersistenceController {
             StoredTweak.self,
             StoredSigningPreset.self
         ])
+        if !inMemory {
+            try Self.prepareApplicationSupportDirectory()
+        }
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         container = try ModelContainer(for: schema, configurations: [configuration])
+    }
+
+    private static func prepareApplicationSupportDirectory() throws {
+        let fileManager = FileManager.default
+        let appGroupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
+        let applicationSupportDirectory: URL
+        if let appGroupIdentifier,
+           let groupContainer = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
+            applicationSupportDirectory = groupContainer
+                .appendingPathComponent("Library", isDirectory: true)
+                .appendingPathComponent("Application Support", isDirectory: true)
+        } else {
+            guard let directory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+                return
+            }
+            applicationSupportDirectory = directory
+        }
+        try fileManager.createDirectory(at: applicationSupportDirectory, withIntermediateDirectories: true)
     }
 
     /// Fetches every model row of `type` from the main context.

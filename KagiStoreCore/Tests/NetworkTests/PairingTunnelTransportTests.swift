@@ -100,8 +100,11 @@ final class PairingTunnelTransportTests: XCTestCase {
         XCTAssertNil(LoopbackHTTPSHost.validationIssue(for: host))
     }
 
-    func testDownloadProgressPercentTextHandlesUnknownLength() {
-        var download = ManagedDownload(name: "App", remoteURL: URL(string: "https://example.com/App.ipa")!)
+    func testDownloadProgressPercentTextHandlesUnknownLength() throws {
+        var download = ManagedDownload(
+            name: "App",
+            remoteURL: try XCTUnwrap(URL(string: "https://example.com/App.ipa"))
+        )
         XCTAssertEqual(download.progressPercentText, "—")
 
         download.totalBytes = 1_000
@@ -112,8 +115,11 @@ final class PairingTunnelTransportTests: XCTestCase {
         XCTAssertEqual(download.progressPercentText, "100%")
     }
 
-    func testPausedDownloadsKeepReportedProgressForResume() {
-        var download = ManagedDownload(name: "App", remoteURL: URL(string: "https://example.com/App.ipa")!)
+    func testPausedDownloadsKeepReportedProgressForResume() throws {
+        var download = ManagedDownload(
+            name: "App",
+            remoteURL: try XCTUnwrap(URL(string: "https://example.com/App.ipa"))
+        )
         download.status = .paused
         download.totalBytes = 4_000
         download.bytesReceived = 3_000
@@ -198,7 +204,10 @@ final class PairingTunnelTransportTests: XCTestCase {
         XCTAssertEqual(SecTrustSetAnchorCertificates(resolvedLoopbackTrust, [rootCertificate] as CFArray), errSecSuccess)
         XCTAssertEqual(SecTrustSetAnchorCertificatesOnly(resolvedLoopbackTrust, true), errSecSuccess)
         var loopbackError: CFError?
-        XCTAssertTrue(SecTrustEvaluateWithError(resolvedLoopbackTrust, &loopbackError), loopbackError?.localizedDescription ?? "IPv4 SAN validation failed")
+        XCTAssertTrue(
+            SecTrustEvaluateWithError(resolvedLoopbackTrust, &loopbackError),
+            loopbackError?.localizedDescription ?? "IPv4 SAN validation failed"
+        )
 
         let ipv6Policy = SecPolicyCreateSSL(true, "::1" as CFString)
         var ipv6Trust: SecTrust?
