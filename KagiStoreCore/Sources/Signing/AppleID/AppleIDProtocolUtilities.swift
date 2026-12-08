@@ -1,8 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CommonCrypto
 import CryptoKit
 import Foundation
 import KagiFoundation
+import KagiStoreArchives
+import OpenSSL
 import Security
 import Storage
 
