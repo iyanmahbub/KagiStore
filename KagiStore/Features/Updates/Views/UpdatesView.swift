@@ -57,8 +57,9 @@ struct UpdatesView: View {
                         .font(.largeTitle)
                         .foregroundStyle(summary.badgeCount == 0 ? .green : .accentColor)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(summary.badgeCount == 0 ?
-                             "Up to date" : "\(summary.badgeCount) update\(summary.badgeCount == 1 ? "" : "s") available")
+                        Text(summary.badgeCount == 0
+                             ? "Up to date"
+                             : "\(summary.badgeCount) update\(summary.badgeCount == 1 ? "" : "s") available")
                             .font(.headline)
                         Text("Compared against \(cachedApps.count) catalog entries from \(sources.count) sources.")
                             .font(.caption)
@@ -68,6 +69,8 @@ struct UpdatesView: View {
                 }
                 .padding(.vertical, 4)
             }
+
+            SelfUpdateSection()
 
             if !summary.actionable.isEmpty {
                 Section {

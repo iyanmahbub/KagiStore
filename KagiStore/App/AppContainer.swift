@@ -112,7 +112,10 @@ final class AppContainer {
     }
 
     var virtualSandboxDirectory: URL {
-        let directory = documentsDirectory.appendingPathComponent(VirtualSandboxLoader.containerFolderName, isDirectory: true)
+        let directory = documentsDirectory.appendingPathComponent(
+            VirtualSandboxLoader.containerFolderName,
+            isDirectory: true
+        )
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
@@ -165,7 +168,9 @@ final class AppContainer {
     }
 
     func refreshCertificateHealthWidget() {
-        guard let certificates = try? persistence.container.mainContext.fetch(FetchDescriptor<StoredCertificate>()) else {
+        guard let certificates = try? persistence.container.mainContext.fetch(
+            FetchDescriptor<StoredCertificate>()
+        ) else {
             return
         }
         publishCertificateHealth(from: certificates)
@@ -439,20 +444,4 @@ final class AppContainer {
         return nil
     }
 
-}
-
-private final class HTTPSOnlyRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        guard request.url?.scheme?.lowercased() == "https", request.url?.host != nil else {
-            completionHandler(nil)
-            return
-        }
-        completionHandler(request)
-    }
 }

@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CryptoKit
 import Foundation
 import KagiStoreDomain
 import Storage
@@ -56,10 +57,29 @@ final class AppUpdateTrackerTests: XCTestCase {
         )
 
         tracker.skipVersion("1.2", for: appID)
-        XCTAssertEqual(tracker.decision(installedVersion: installed.version, available: AppPackage(name: "Example", bundleIdentifier: "com.example.app", version: "1.2"), policy: tracker.policy(for: appID)), .skipped)
+        let update = AppPackage(
+            name: "Example",
+            bundleIdentifier: "com.example.app",
+            version: "1.2"
+        )
+        XCTAssertEqual(
+            tracker.decision(
+                installedVersion: installed.version,
+                available: update,
+                policy: tracker.policy(for: appID)
+            ),
+            .skipped
+        )
 
         tracker.setHeld(true, for: appID)
-        XCTAssertEqual(tracker.decision(installedVersion: installed.version, available: AppPackage(name: "Example", bundleIdentifier: "com.example.app", version: "1.2"), policy: tracker.policy(for: appID)), .held)
+        XCTAssertEqual(
+            tracker.decision(
+                installedVersion: installed.version,
+                available: update,
+                policy: tracker.policy(for: appID)
+            ),
+            .held
+        )
 
         tracker.clearPolicy(for: appID)
         let summary = tracker.summary(installed: [installed], catalog: [newer], sources: [])
@@ -78,22 +98,166 @@ final class AppUpdateTrackerTests: XCTestCase {
 
     func testSelfUpdateManagerComparesVersionsAndBuildsOTAURL() throws {
         let feed = SelfUpdateManager.ReleaseFeed(
-            repository: "KagiStore",
+            repository: "https://github.com/example/KagiStore",
             owner: "example",
             version: "2.0.0",
-            downloadURL: "https://example.test/KagiStore.ipa"
+            downloadURL: "https://example.test/KagiStore.ipa",
+            sha256: String(repeating: "a", count: 64),
+            size: 1024,
+            channel: "stable",
+            manifestURL: "https://example.test/KagiStore.plist",
+            bundleIdentifier: "com.example.kagistore"
         )
-        let manager = SelfUpdateManager(installedVersion: "1.9.0")
+        let manager = SelfUpdateManager(
+            installedVersion: "1.9.0",
+            installedBundleIdentifier: "com.example.kagistore"
+        )
         let status = try manager.status(for: feed)
         XCTAssertTrue(status.isUpdateAvailable)
         XCTAssertEqual(status.downloadURL.absoluteString, "https://example.test/KagiStore.ipa")
+        XCTAssertEqual(status.sha256, String(repeating: "a", count: 64))
+        XCTAssertEqual(status.manifestURL?.absoluteString, "https://example.test/KagiStore.plist")
 
         let manifest = try XCTUnwrap(URL(string: "https://example.test/manifest.plist"))
         let ota = try XCTUnwrap(SelfUpdateManager.otaInstallURL(manifestURL: manifest))
         XCTAssertEqual(ota.scheme, "itms-services")
 
-        XCTAssertThrowsError(try SelfUpdateManager(installedVersion: "1.0").status(
-            for: SelfUpdateManager.ReleaseFeed(repository: "r", owner: "o", version: "2.0", downloadURL: "http://example.test/app.ipa")
-        ))
+        let insecureFeed = SelfUpdateManager.ReleaseFeed(
+            repository: "r",
+            owner: "o",
+            version: "2.0",
+            downloadURL: "http://example.test/app.ipa"
+        )
+        XCTAssertThrowsError(try SelfUpdateManager(installedVersion: "1.0").status(for: insecureFeed))
+    }
+
+    func testAppRepositoryFeedDecodesChannelVersions() async throws {
+        let body = Data("""
+        {
+          "repositoryURL": "https://github.com/example/KagiStore",
+          "owner": "example",
+          "apps": [{
+            "name": "KagiStore",
+            "bundleIdentifier": "com.example.kagistore",
+            "versions": [
+              {
+                "version": "1.0.0", "buildNumber": "10", "channel": "stable", "tag": "v1.0.0",
+                "downloadURL": "https://example.test/stable.ipa",
+                "manifestURL": "https://example.test/stable.plist",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "releaseNotes": "Stable notes"
+              },
+              {
+                "version": "1.1.0", "buildNumber": "12", "channel": "beta", "tag": "beta-1.1.0",
+                "downloadURL": "https://example.test/beta.ipa",
+                "manifestURL": "https://example.test/beta.plist",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "releaseNotes": "Beta notes"
+              },
+              {
+                "version": "1.2.0", "buildNumber": "14", "channel": "rc", "tag": "v1.2.0-rc.1",
+                "downloadURL": "https://example.test/rc.ipa",
+                "manifestURL": "https://example.test/rc.plist",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "releaseNotes": "RC notes"
+              },
+              {
+                "version": "1.3.0", "buildNumber": "20", "channel": "nightly", "tag": "nightly",
+                "downloadURL": "https://example.test/nightly.ipa",
+                "manifestURL": "https://example.test/nightly.plist",
+                "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "releaseNotes": "Nightly notes"
+              },
+              {
+                "version": "1.4.0", "buildNumber": "21", "channel": "dev", "tag": "dev",
+                "downloadURL": "https://example.test/dev.ipa",
+                "manifestURL": "https://example.test/dev.plist",
+                "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "releaseNotes": "Dev notes"
+              }
+            ]
+          }]
+        }
+        """.utf8)
+        let feedURL = try XCTUnwrap(URL(string: "https://example.test/app-repo.json"))
+        let manager = SelfUpdateManager(installedVersion: "1.0.0", transport: { request in
+            let requestURL = request.url ?? URL(fileURLWithPath: "/")
+            let response = URLResponse(
+                url: requestURL,
+                mimeType: "application/json",
+                expectedContentLength: body.count,
+                textEncodingName: "utf-8"
+            )
+            return (body, response)
+        })
+
+        let releases = try await manager.fetchReleases(url: feedURL)
+        let betaRC = try XCTUnwrap(SelfUpdateManager.latestRelease(in: releases, channel: .betaRC))
+        let nightlyDev = try XCTUnwrap(SelfUpdateManager.latestRelease(in: releases, channel: .nightlyDev))
+        XCTAssertEqual(betaRC.channel, "rc")
+        XCTAssertEqual(betaRC.owner, "example")
+        XCTAssertEqual(betaRC.releaseNotes, "RC notes")
+        XCTAssertEqual(nightlyDev.channel, "dev")
+        XCTAssertEqual(nightlyDev.bundleIdentifier, "com.example.kagistore")
+    }
+
+    func testFeedTransportRejectsInsecureRedirect() async throws {
+        let feedURL = try XCTUnwrap(URL(string: "https://example.test/app-repo.json"))
+        let redirectedURL = try XCTUnwrap(URL(string: "http://example.test/app-repo.json"))
+        let manager = SelfUpdateManager(installedVersion: "1.0.0", transport: { _ in
+            let response = URLResponse(
+                url: redirectedURL,
+                mimeType: "application/json",
+                expectedContentLength: 2,
+                textEncodingName: "utf-8"
+            )
+            return (Data("{}".utf8), response)
+        })
+        do {
+            _ = try await manager.fetchReleases(url: feedURL)
+            XCTFail("A feed redirected to HTTP must not be accepted.")
+        } catch {
+            XCTAssertEqual(error as? SelfUpdateManager.UpdateError, .insecureDownloadURL)
+        }
+    }
+
+    func testPackageMustMatchPublishedSHA256BeforeInstallation() async throws {
+        let payload = Data("verified package bytes".utf8)
+        let digest = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        let temporaryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiStore-update-\(UUID().uuidString).ipa")
+        let downloadURL = try XCTUnwrap(URL(string: "https://example.test/KagiStore.ipa"))
+        let feed = SelfUpdateManager.ReleaseFeed(
+            repository: "https://github.com/example/KagiStore",
+            owner: "example",
+            version: "2.0.0",
+            downloadURL: downloadURL.absoluteString,
+            sha256: digest,
+            size: Int64(payload.count),
+            channel: "stable",
+            manifestURL: "https://example.test/KagiStore.plist"
+        )
+        let manager = SelfUpdateManager(installedVersion: "1.0.0", downloadTransport: { request in
+            try payload.write(to: temporaryURL)
+            let responseURL = request.url ?? downloadURL
+            let response = URLResponse(
+                url: responseURL,
+                mimeType: "application/octet-stream",
+                expectedContentLength: payload.count,
+                textEncodingName: nil
+            )
+            return (temporaryURL, response)
+        })
+        let verifiedDigest = try await manager.verifyDownload(for: feed)
+        XCTAssertEqual(verifiedDigest, digest)
+
+        var mismatchedFeed = feed
+        mismatchedFeed.sha256 = String(repeating: "0", count: 64)
+        do {
+            _ = try await manager.verifyDownload(for: mismatchedFeed)
+            XCTFail("A package with a different checksum must not be installed.")
+        } catch let error as SelfUpdateManager.UpdateError {
+            XCTAssertEqual(error, .checksumMismatch(expected: String(repeating: "0", count: 64), actual: digest))
+        }
     }
 }
