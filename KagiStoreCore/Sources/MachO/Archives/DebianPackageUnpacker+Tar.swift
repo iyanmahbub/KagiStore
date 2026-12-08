@@ -18,6 +18,11 @@ extension DebianPackageUnpacker {
         let isRegularFile: Bool
     }
 
+    private struct TarExtractionContext {
+        let destinationDirectory: URL
+        let rootPath: String
+    }
+
     /// Extracts a POSIX, PAX, or GNU tar archive while rejecting path traversal.
     public static func extractTar(
         data: Data,
@@ -26,7 +31,10 @@ extension DebianPackageUnpacker {
     ) throws {
         let bytes = [UInt8](data)
         try fileManager.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
-        let rootPath = destinationDirectory.standardizedFileURL.path
+        let context = TarExtractionContext(
+            destinationDirectory: destinationDirectory,
+            rootPath: destinationDirectory.standardizedFileURL.path
+        )
         var cursor = 0
         var state = TarParsingState(pendingLongName: nil, pendingPaxPath: nil)
 
@@ -41,8 +49,7 @@ extension DebianPackageUnpacker {
                 bytes: bytes,
                 cursor: &cursor,
                 state: &state,
-                destinationDirectory: destinationDirectory,
-                rootPath: rootPath
+                context: context
             ) {
                 try extractTarEntry(entry, data: data, fileManager: fileManager)
             }
@@ -54,8 +61,7 @@ extension DebianPackageUnpacker {
         bytes: [UInt8],
         cursor: inout Int,
         state: inout TarParsingState,
-        destinationDirectory: URL,
-        rootPath: String
+        context: TarExtractionContext
     ) throws -> TarEntry? {
         let name = readNullTerminatedString(header, offset: 0, length: 100)
         let prefix = readNullTerminatedString(header, offset: 345, length: 155)
@@ -82,8 +88,8 @@ extension DebianPackageUnpacker {
             return nil
         }
 
-        let outputURL = destinationDirectory.appendingPathComponent(safeRelativePath).standardizedFileURL
-        guard outputURL.path == rootPath || outputURL.path.hasPrefix(rootPath + "/") else {
+        let outputURL = context.destinationDirectory.appendingPathComponent(safeRelativePath).standardizedFileURL
+        guard outputURL.path == context.rootPath || outputURL.path.hasPrefix(context.rootPath + "/") else {
             throw KagiError.invalidInput("Tar entry attempted path traversal: \(path)")
         }
 
