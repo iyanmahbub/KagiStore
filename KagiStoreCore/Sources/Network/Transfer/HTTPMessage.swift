@@ -149,26 +149,30 @@ public enum ConstantTimeComparison {
 }
 
 /// Tracks keys whose foreground work must not overlap.
-public final class SingleFlightRegistry: Sendable {
-    private let running = Mutex<Set<String>>([])
+/// All access to the key set is guarded by `lock`.
+public final class SingleFlightRegistry: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running = Set<String>()
 
     public init() {}
 
     /// Attempts to claim `key`; returns false when work is already in flight.
     public func begin(_ key: String) -> Bool {
-        running.withLock { keys in
-            keys.insert(key).inserted
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        return running.insert(key).inserted
     }
 
     public func end(_ key: String) {
-        _ = running.withLock { keys in
-            keys.remove(key)
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        _ = running.remove(key)
     }
 
     public func isRunning(_ key: String) -> Bool {
-        running.withLock { $0.contains(key) }
+        lock.lock()
+        defer { lock.unlock() }
+        return running.contains(key)
     }
 
     /// Claims `key` for the duration of `operation`, returning nil when it is busy.

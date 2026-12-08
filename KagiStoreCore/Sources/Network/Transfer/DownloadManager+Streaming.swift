@@ -4,8 +4,8 @@ import Foundation
 
 extension DownloadManager {
     func performStreamingDownload(_ id: UUID) async {
-        guard let index = index(for: id) else { return }
-        let entry = downloads[index]
+        guard let downloadIndex = index(for: id) else { return }
+        let entry = downloads[downloadIndex]
         do {
             let request = URLRequest(
                 url: entry.remoteURL,
