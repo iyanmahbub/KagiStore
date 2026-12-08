@@ -5,6 +5,13 @@ import Foundation
 import KagiStoreDomain
 import Signing
 
+private enum ReleaseFeedCodingKeys: String, CodingKey {
+    case repository, repositoryURL, owner, developerName
+    case version, updatedAt, date, downloadURL, releaseNotesURL, releaseNotes
+    case sha256, size, channel, tag, manifestURL, bundleIdentifier, displayName
+    case buildNumber, minimumOSVersion, architecture
+}
+
 /// In-app updater for the release metadata published with the app repository feed.
 public struct SelfUpdateManager: Sendable {
     /// User-facing channel groups; beta includes release candidates and development includes nightly builds.
@@ -90,15 +97,8 @@ public struct SelfUpdateManager: Sendable {
             self.architecture = architecture
         }
 
-        private enum CodingKeys: String, CodingKey {
-            case repository, repositoryURL, owner, developerName
-            case version, updatedAt, date, downloadURL, releaseNotesURL, releaseNotes
-            case sha256, size, channel, tag, manifestURL, bundleIdentifier, displayName
-            case buildNumber, minimumOSVersion, architecture
-        }
-
         public init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
+            let values = try decoder.container(keyedBy: ReleaseFeedCodingKeys.self)
             repository = try values.decodeIfPresent(String.self, forKey: .repository)
                 ?? values.decodeIfPresent(String.self, forKey: .repositoryURL) ?? ""
             owner = try values.decodeIfPresent(String.self, forKey: .owner)
@@ -122,7 +122,7 @@ public struct SelfUpdateManager: Sendable {
         }
 
         public func encode(to encoder: Encoder) throws {
-            var values = encoder.container(keyedBy: CodingKeys.self)
+            var values = encoder.container(keyedBy: ReleaseFeedCodingKeys.self)
             try values.encode(repository, forKey: .repository)
             try values.encode(owner, forKey: .owner)
             try values.encode(version, forKey: .version)
@@ -252,39 +252,7 @@ extension SelfUpdateManager {
         let decoder = JSONDecoder()
         if let document = try? decoder.decode(AppRepositoryDocument.self, from: data),
            let apps = document.apps, !apps.isEmpty {
-            let repository = document.repositoryURL ?? document.repository ?? ""
-            let owner = document.owner ?? document.developerName ?? ""
-            let releases = apps.flatMap { app -> [ReleaseFeed] in
-                let entries = app.versions ?? []
-                if !entries.isEmpty {
-                    return entries.map { release in
-                        var release = release
-                        if release.repository.isEmpty { release.repository = repository }
-                        if release.owner.isEmpty { release.owner = app.developerName ?? owner }
-                        if release.bundleIdentifier == nil { release.bundleIdentifier = app.bundleIdentifier }
-                        if release.displayName == nil { release.displayName = app.name }
-                        if release.releaseNotes == nil { release.releaseNotes = app.releaseNotes }
-                        if release.releaseNotesURL == nil { release.releaseNotesURL = app.releaseNotesURL }
-                        return release
-                    }
-                }
-                guard let version = app.version, let downloadURL = app.downloadURL else { return [] }
-                return [ReleaseFeed(
-                    repository: repository,
-                    owner: app.developerName ?? owner,
-                    version: version,
-                    updatedAt: app.updatedAt ?? app.date,
-                    downloadURL: downloadURL,
-                    releaseNotesURL: app.releaseNotesURL,
-                    releaseNotes: app.releaseNotes,
-                    sha256: app.sha256,
-                    size: app.size,
-                    channel: app.channel ?? "stable",
-                    bundleIdentifier: app.bundleIdentifier,
-                    displayName: app.name,
-                    buildNumber: app.buildNumber
-                )]
-            }
+            let releases = Self.feedEntries(from: document)
             guard !releases.isEmpty else { throw UpdateError.malformedFeed }
             return releases
         }
@@ -292,6 +260,58 @@ extension SelfUpdateManager {
             return [release]
         }
         throw UpdateError.malformedFeed
+    }
+
+    private static func feedEntries(from document: AppRepositoryDocument) -> [ReleaseFeed] {
+        let repository = document.repositoryURL ?? document.repository ?? ""
+        let owner = document.owner ?? document.developerName ?? ""
+        return (document.apps ?? []).flatMap { app in
+            releases(for: app, repository: repository, owner: owner)
+        }
+    }
+
+    private static func releases(
+        for app: AppRepositoryEntry,
+        repository: String,
+        owner: String
+    ) -> [ReleaseFeed] {
+        if let entries = app.versions, !entries.isEmpty {
+            return entries.map { release in
+                releaseWithDefaults(release, from: app, repository: repository, owner: owner)
+            }
+        }
+        guard let version = app.version, let downloadURL = app.downloadURL else { return [] }
+        return [ReleaseFeed(
+            repository: repository,
+            owner: app.developerName ?? owner,
+            version: version,
+            updatedAt: app.updatedAt ?? app.date,
+            downloadURL: downloadURL,
+            releaseNotesURL: app.releaseNotesURL,
+            releaseNotes: app.releaseNotes,
+            sha256: app.sha256,
+            size: app.size,
+            channel: app.channel ?? "stable",
+            bundleIdentifier: app.bundleIdentifier,
+            displayName: app.name,
+            buildNumber: app.buildNumber
+        )]
+    }
+
+    private static func releaseWithDefaults(
+        _ release: ReleaseFeed,
+        from app: AppRepositoryEntry,
+        repository: String,
+        owner: String
+    ) -> ReleaseFeed {
+        var release = release
+        if release.repository.isEmpty { release.repository = repository }
+        if release.owner.isEmpty { release.owner = app.developerName ?? owner }
+        if release.bundleIdentifier == nil { release.bundleIdentifier = app.bundleIdentifier }
+        if release.displayName == nil { release.displayName = app.name }
+        if release.releaseNotes == nil { release.releaseNotes = app.releaseNotes }
+        if release.releaseNotesURL == nil { release.releaseNotesURL = app.releaseNotesURL }
+        return release
     }
 
     /// Compatibility helper that returns the newest decoded feed record.
