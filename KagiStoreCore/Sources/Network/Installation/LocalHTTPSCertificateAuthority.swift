@@ -175,10 +175,15 @@ extension LocalHTTPSCertificateAuthority {
         if #available(iOS 18.0, macOS 15.0, *) {
             return SecCertificateCopyNotValidAfterDate(certificate) as Date?
         }
-        let oid = kSecOIDX509V1ValidityNotAfter
-        let values = SecCertificateCopyValues(certificate, [oid] as CFArray, nil) as? [String: Any]
-        let validity = values?[oid as String] as? [String: Any]
-        return validity?[kSecPropertyKeyValue as String] as? Date
+        #if os(macOS)
+            let oid = kSecOIDX509V1ValidityNotAfter
+            let values = SecCertificateCopyValues(certificate, [oid] as CFArray, nil) as? [String: Any]
+            let validity = values?[oid as String] as? [String: Any]
+            return validity?[kSecPropertyKeyValue as String] as? Date
+        #else
+            // The legacy certificate-value API is macOS-only; iOS exposes a direct API starting in iOS 18.
+            return nil
+        #endif
     }
 }
 
