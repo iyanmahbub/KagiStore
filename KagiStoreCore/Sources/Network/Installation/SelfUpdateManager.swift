@@ -252,7 +252,11 @@ extension SelfUpdateManager {
         let decoder = JSONDecoder()
         if let document = try? decoder.decode(AppRepositoryDocument.self, from: data),
            let apps = document.apps, !apps.isEmpty {
-            let releases = Self.feedEntries(from: document)
+            let repository = document.repositoryURL ?? document.repository ?? ""
+            let owner = document.owner ?? document.developerName ?? ""
+            let releases = apps.flatMap { app in
+                Self.releases(for: app, repository: repository, owner: owner)
+            }
             guard !releases.isEmpty else { throw UpdateError.malformedFeed }
             return releases
         }
@@ -262,14 +266,6 @@ extension SelfUpdateManager {
         throw UpdateError.malformedFeed
     }
 
-    private static func feedEntries(from document: AppRepositoryDocument) -> [ReleaseFeed] {
-        let repository = document.repositoryURL ?? document.repository ?? ""
-        let owner = document.owner ?? document.developerName ?? ""
-        return (document.apps ?? []).flatMap { app in
-            releases(for: app, repository: repository, owner: owner)
-        }
-    }
-
     private static func releases(
         for app: AppRepositoryEntry,
         repository: String,
@@ -277,7 +273,14 @@ extension SelfUpdateManager {
     ) -> [ReleaseFeed] {
         if let entries = app.versions, !entries.isEmpty {
             return entries.map { release in
-                releaseWithDefaults(release, from: app, repository: repository, owner: owner)
+                var release = release
+                if release.repository.isEmpty { release.repository = repository }
+                if release.owner.isEmpty { release.owner = app.developerName ?? owner }
+                release.bundleIdentifier = release.bundleIdentifier ?? app.bundleIdentifier
+                release.displayName = release.displayName ?? app.name
+                release.releaseNotes = release.releaseNotes ?? app.releaseNotes
+                release.releaseNotesURL = release.releaseNotesURL ?? app.releaseNotesURL
+                return release
             }
         }
         guard let version = app.version, let downloadURL = app.downloadURL else { return [] }
@@ -296,22 +299,6 @@ extension SelfUpdateManager {
             displayName: app.name,
             buildNumber: app.buildNumber
         )]
-    }
-
-    private static func releaseWithDefaults(
-        _ release: ReleaseFeed,
-        from app: AppRepositoryEntry,
-        repository: String,
-        owner: String
-    ) -> ReleaseFeed {
-        var release = release
-        if release.repository.isEmpty { release.repository = repository }
-        if release.owner.isEmpty { release.owner = app.developerName ?? owner }
-        if release.bundleIdentifier == nil { release.bundleIdentifier = app.bundleIdentifier }
-        if release.displayName == nil { release.displayName = app.name }
-        if release.releaseNotes == nil { release.releaseNotes = app.releaseNotes }
-        if release.releaseNotesURL == nil { release.releaseNotesURL = app.releaseNotesURL }
-        return release
     }
 
     /// Compatibility helper that returns the newest decoded feed record.
