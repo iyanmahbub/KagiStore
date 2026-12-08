@@ -3,6 +3,7 @@
 import CryptoKit
 import Foundation
 import KagiFoundation
+import OpenSSL
 import Security
 import Storage
 
