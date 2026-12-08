@@ -147,7 +147,7 @@ let package = Package(
         ),
         .testTarget(
             name: "StorageTests",
-            dependencies: ["Storage", "KagiFoundation"],
+            dependencies: ["Storage", "Signing", "KagiFoundation"],
             path: "Tests/StorageTests",
             swiftSettings: strictConcurrency
         ),

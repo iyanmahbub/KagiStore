@@ -80,7 +80,7 @@ final class SecurityServicesTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("KagiStore-DNS-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "dns.test.\(UUID().uuidString)"))
-        let manager = DNSConfigManager(defaults: defaults, routesAppleOCSPDomains: true)
+        let manager = DNSConfigManager(routesAppleOCSPDomains: true, defaults: defaults)
 
         let url = try manager.exportProfile(to: directory)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
@@ -136,35 +136,42 @@ final class SecurityServicesTests: XCTestCase {
 }
 
 /// Test double that mimics the vault's three generic-password operations.
-final class InMemorySecretVault: SecretVaulting {
+/// Its mutable state and snapshots are protected by `lock`.
+final class InMemorySecretVault: SecretVaulting, @unchecked Sendable {
     private let lock = NSLock()
-    private(set) var entries: [String: Data]
+    private var storage: [String: Data]
 
     init(entries: [String: Data] = [:]) {
-        self.entries = entries
+        storage = entries
+    }
+
+    var entries: [String: Data] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
     }
 
     var keys: [String] {
         lock.lock()
         defer { lock.unlock() }
-        return Array(entries.keys)
+        return Array(storage.keys)
     }
 
     func save(_ data: Data, for key: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        entries[key] = data
+        storage[key] = data
     }
 
     func data(for key: String) throws -> Data? {
         lock.lock()
         defer { lock.unlock() }
-        return entries[key]
+        return storage[key]
     }
 
     func delete(_ key: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        entries.removeValue(forKey: key)
+        storage.removeValue(forKey: key)
     }
 }
