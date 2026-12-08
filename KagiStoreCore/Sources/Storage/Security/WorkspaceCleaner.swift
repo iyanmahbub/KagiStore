@@ -3,7 +3,8 @@
 import Foundation
 
 /// Periodic cleaner for staged archives, inspection scratch space, and abandoned temporary files.
-public struct WorkspaceCleaner: Sendable {
+/// Its immutable settings and `FileManager` operations are safe to use across actors.
+public struct WorkspaceCleaner: @unchecked Sendable {
     /// Subdirectories of `tmp/` owned by KagiStore inspection and staging flows.
     public static let ownedTemporaryPrefixes = [
         "KagiInspect-",
