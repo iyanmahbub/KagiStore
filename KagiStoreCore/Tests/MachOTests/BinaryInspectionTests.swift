@@ -31,6 +31,9 @@ final class FairPlayInspectorTests: XCTestCase {
             .appendingPathComponent("KagiFairPlay-\(UUID().uuidString).app", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let info = ["CFBundleExecutable": "Example"]
+        let infoData = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try infoData.write(to: directory.appendingPathComponent("Info.plist"))
         try Self.makeThin64(cryptID: 1).write(to: directory.appendingPathComponent("Example"))
 
         XCTAssertThrowsError(try FairPlayInspector().assertDecrypted(appBundleURL: directory)) { error in

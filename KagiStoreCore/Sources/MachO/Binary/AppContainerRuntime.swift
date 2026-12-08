@@ -230,7 +230,7 @@ public struct AppContainerRuntime: @unchecked Sendable {
         return recorded.compactMap { entry in
             let container = rootDirectory
                 .appendingPathComponent(entry.containerName, isDirectory: true)
-            guard let bundle = container.firstPayloadAppBundle(fileManager: fileManager) else { return nil }
+            guard let bundle = firstGuestAppBundle(in: container) else { return nil }
             guard let info = try? Data(contentsOf: bundle.appendingPathComponent("Info.plist")),
                   let plist = try? PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any],
                   let executable = plist["CFBundleExecutable"] as? String else { return nil }
@@ -246,6 +246,19 @@ public struct AppContainerRuntime: @unchecked Sendable {
                                                                    plist["CFBundleIdentifier"] as?
                                                                    String : nil
             )
+        }
+    }
+
+    private func firstGuestAppBundle(in container: URL) -> URL? {
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: container,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return nil }
+        return contents.first { candidate in
+            guard candidate.pathExtension.lowercased() == "app",
+                  let values = try? candidate.resourceValues(forKeys: [.isDirectoryKey]) else { return false }
+            return values.isDirectory == true
         }
     }
 
