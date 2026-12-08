@@ -5,6 +5,7 @@ import KagiFoundation
 import KagiStoreNetwork
 import Storage
 import SwiftData
+import WidgetKit
 
 /// Automation entry points, URL-route execution, and local import handling.
 ///

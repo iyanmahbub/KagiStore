@@ -23,7 +23,7 @@ struct AppearanceSettingsSection: View {
     }
 
     var body: some View {
-        Section("Appearance") {
+        Section {
             Picker("Theme preset", selection: $presetRawValue) {
                 ForEach(AppTheme.Preset.allCases) { preset in
                     Label {
@@ -55,6 +55,8 @@ struct AppearanceSettingsSection: View {
                 Text("Light").tag("light")
                 Text("Dark").tag("dark")
             }
+        } header: {
+            Text("Appearance")
         } footer: {
             Text(
                 "Choose an accent and system color scheme independently. When icon matching is on, "
