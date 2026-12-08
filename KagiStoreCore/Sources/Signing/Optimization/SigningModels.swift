@@ -4,7 +4,6 @@ import Foundation
 import KagiFoundation
 import Storage
 
-
 /// Outcome of comparing a device UDID against a `.mobileprovision` file.
 public struct UDIDMatchResult: Codable, Equatable, Hashable, Sendable {
     public var distributionKind: ProvisioningDistributionKind
@@ -307,5 +306,3 @@ public struct AppleIDAccountSummary: Codable, Identifiable, Equatable, Hashable,
         self.anisetteServerURL = anisetteServerURL
     }
 }
-
-

@@ -172,6 +172,14 @@ public struct FairPlayInspector: Sendable {
         return [0..<bytes.count]
     }
 
+    private struct MachOHeader {
+        let headerSize: Int
+        let swap: Bool
+        let cpuType: UInt32
+        let commandCount: Int
+        let commandBytes: Int
+    }
+
     private static func parseSlice(_ bytes: [UInt8]) throws -> [SliceReport] {
         let header = try parseMachOHeader(bytes)
         let architecture = architectureName(cpuType: header.cpuType)
@@ -207,13 +215,7 @@ public struct FairPlayInspector: Sendable {
         return reports
     }
 
-    private static func parseMachOHeader(_ bytes: [UInt8]) throws -> (
-        headerSize: Int,
-        swap: Bool,
-        cpuType: UInt32,
-        commandCount: Int,
-        commandBytes: Int
-    ) {
+    private static func parseMachOHeader(_ bytes: [UInt8]) throws -> MachOHeader {
         guard bytes.count >= 28 else { throw KagiError.invalidInput("Truncated Mach-O header.") }
         let magic = readUInt32LE(bytes, 0)
         let headerSize: Int
@@ -241,7 +243,13 @@ public struct FairPlayInspector: Sendable {
         guard headerSize + commandBytes <= bytes.count else {
             throw KagiError.invalidInput("Mach-O load commands exceed slice bounds.")
         }
-        return (headerSize, swap, cpuType, commandCount, commandBytes)
+        return MachOHeader(
+            headerSize: headerSize,
+            swap: swap,
+            cpuType: cpuType,
+            commandCount: commandCount,
+            commandBytes: commandBytes
+        )
     }
 
     private static func parseEncryptionCommand(

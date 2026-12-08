@@ -133,28 +133,34 @@ extension TweakDependencyInspector {
             guard commandSize >= 8, cursor + commandSize <= commandsEnd else {
                 throw KagiError.invalidInput("Invalid Mach-O load command size.")
             }
-            processLoadCommand(
-                command,
-                bytes: bytes,
+            let loadCommand = LoadCommandContext(
+                command: command,
                 header: header,
                 offset: cursor,
-                commandSize: commandSize,
-                summary: &summary
+                commandSize: commandSize
             )
+            processLoadCommand(loadCommand, summary: &summary)
             cursor += commandSize
         }
         return summary
     }
 
+    private struct LoadCommandContext {
+        let command: UInt32
+        let header: MachOHeader
+        let offset: Int
+        let commandSize: Int
+    }
+
     private static func processLoadCommand(
-        _ command: UInt32,
-        bytes: [UInt8],
-        header: MachOHeader,
-        offset: Int,
-        commandSize: Int,
+        _ loadCommand: LoadCommandContext,
         summary: inout SliceSummary
     ) {
-        switch command {
+        let bytes = loadCommand.header.bytes
+        let header = loadCommand.header
+        let offset = loadCommand.offset
+        let commandSize = loadCommand.commandSize
+        switch loadCommand.command {
         case lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib:
             appendLinkedLibrary(
                 bytes: bytes,

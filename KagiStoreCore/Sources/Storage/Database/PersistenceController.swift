@@ -14,11 +14,13 @@ public final class StoredRepoSource {
     /// When a refresh last completed for this source; `.distantPast` until the first success.
     public var lastRefreshedAt: Date
 
-    public init(id: UUID = UUID(),
-                                name: String,
-                                url: URL,
-                                isFavorite: Bool = false,
-                                lastRefreshedAt: Date = .distantPast) {
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        url: URL,
+        isFavorite: Bool = false,
+        lastRefreshedAt: Date = .distantPast
+    ) {
         self.id = id
         self.name = name
         self.url = url
@@ -38,13 +40,15 @@ public final class StoredDiscoverApp {
     public var sourceID: UUID
     public var updatedAt: Date
 
-    public init(id: UUID = UUID(),
-                                name: String,
-                                bundleIdentifier: String,
-                                version: String,
-                                downloadURL: URL?,
-                                sourceID: UUID,
-                                updatedAt: Date = .now) {
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        bundleIdentifier: String,
+        version: String,
+        downloadURL: URL?,
+        sourceID: UUID,
+        updatedAt: Date = .now
+    ) {
         self.id = id
         self.name = name
         self.bundleIdentifier = bundleIdentifier

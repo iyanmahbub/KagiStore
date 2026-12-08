@@ -5,6 +5,14 @@ import KagiFoundation
 
 /// Compares a device UDID against a `.mobileprovision` profile's `ProvisionedDevices` and `Entitlements`.
 public struct UDIDMatcher: Sendable {
+    private struct DeviceEvaluation {
+        let distributionKind: ProvisioningDistributionKind
+        let provisionsAllDevices: Bool
+        let provisionedDevices: [String]
+        let matchedDeviceUDID: String?
+        let isDeviceIncluded: Bool
+    }
+
     public init() {}
 
     /// Evaluates `.mobileprovision` raw bytes against an optional device UDID.
@@ -15,9 +23,39 @@ public struct UDIDMatcher: Sendable {
 
     /// Evaluates a decoded provisioning profile dictionary against an optional device UDID.
     public func evaluate(propertyList plist: [String: Any], deviceUDID: String?) -> UDIDMatchResult {
+        let entitlements = (plist["Entitlements"] as? [String: Any]) ?? [:]
+        let device = evaluateDevice(propertyList: plist, entitlements: entitlements, deviceUDID: deviceUDID)
+        let teamIdentifiers = (plist["TeamIdentifier"] as? [String]) ?? []
+        let teamIdentifier = teamIdentifiers.first
+            ?? (entitlements["com.apple.developer.team-identifier"] as? String)
+        let teamName = plist["TeamName"] as? String
+        let appIDPattern = entitlements["application-identifier"] as? String
+        let appGroups = (entitlements["com.apple.security.application-groups"] as? [String]) ?? []
+        let entitlementKeys = entitlements.keys.sorted()
+        let expirationDate = plist["ExpirationDate"] as? Date
+
+        return UDIDMatchResult(
+            distributionKind: device.distributionKind,
+            provisionsAllDevices: device.provisionsAllDevices,
+            provisionedDevices: device.provisionedDevices,
+            matchedDeviceUDID: device.matchedDeviceUDID,
+            isDeviceIncluded: device.isDeviceIncluded,
+            teamIdentifier: teamIdentifier,
+            teamName: teamName,
+            applicationIdentifierPattern: appIDPattern,
+            appGroups: appGroups,
+            entitlementKeys: entitlementKeys,
+            expirationDate: expirationDate
+        )
+    }
+
+    private func evaluateDevice(
+        propertyList plist: [String: Any],
+        entitlements: [String: Any],
+        deviceUDID: String?
+    ) -> DeviceEvaluation {
         let provisionsAllDevices = (plist["ProvisionsAllDevices"] as? Bool) ?? false
         let provisionedDevices = (plist["ProvisionedDevices"] as? [String]) ?? []
-        let entitlements = (plist["Entitlements"] as? [String: Any]) ?? [:]
         let getTaskAllow = (entitlements["get-task-allow"] as? Bool) ?? false
         let betaReportsActive = (entitlements["beta-reports-active"] as? Bool) ?? false
 
@@ -33,43 +71,24 @@ public struct UDIDMatcher: Sendable {
         }
 
         let normalizedTarget = Self.normalizeUDID(deviceUDID)
-        var matchedDeviceUDID: String?
-        if let normalizedTarget, !normalizedTarget.isEmpty {
-            matchedDeviceUDID = provisionedDevices.first { candidate in
-                Self.normalizeUDID(candidate) == normalizedTarget
-            }
+        let matchedDeviceUDID = normalizedTarget.flatMap { target in
+            provisionedDevices.first { Self.normalizeUDID($0) == target }
         }
-
-        let isIncluded: Bool
+        let isDeviceIncluded: Bool
         if provisionsAllDevices {
-            isIncluded = true
-        } else if let normalizedTarget, !normalizedTarget.isEmpty {
-            isIncluded = matchedDeviceUDID != nil
+            isDeviceIncluded = true
+        } else if normalizedTarget != nil {
+            isDeviceIncluded = matchedDeviceUDID != nil
         } else {
-            isIncluded = !provisionedDevices.isEmpty
+            isDeviceIncluded = !provisionedDevices.isEmpty
         }
 
-        let teamIdentifiers = (plist["TeamIdentifier"] as? [String]) ?? []
-        let teamIdentifier = teamIdentifiers.first
-            ?? (entitlements["com.apple.developer.team-identifier"] as? String)
-        let teamName = plist["TeamName"] as? String
-        let appIDPattern = entitlements["application-identifier"] as? String
-        let appGroups = (entitlements["com.apple.security.application-groups"] as? [String]) ?? []
-        let entitlementKeys = entitlements.keys.sorted()
-        let expirationDate = plist["ExpirationDate"] as? Date
-
-        return UDIDMatchResult(
+        return DeviceEvaluation(
             distributionKind: distributionKind,
             provisionsAllDevices: provisionsAllDevices,
             provisionedDevices: provisionedDevices,
             matchedDeviceUDID: matchedDeviceUDID,
-            isDeviceIncluded: isIncluded,
-            teamIdentifier: teamIdentifier,
-            teamName: teamName,
-            applicationIdentifierPattern: appIDPattern,
-            appGroups: appGroups,
-            entitlementKeys: entitlementKeys,
-            expirationDate: expirationDate
+            isDeviceIncluded: isDeviceIncluded
         )
     }
 

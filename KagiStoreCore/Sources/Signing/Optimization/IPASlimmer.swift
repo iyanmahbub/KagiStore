@@ -87,34 +87,11 @@ public struct IPASlimmer: Sendable {
             throw KagiError.invalidInput("Unable to read CFBundleIdentifier from application Info.plist.")
         }
 
-        var removedPaths: [String] = []
-        var reclaimedBytes: Int64 = 0
-
-        if options.stripWatchApps || options.stripUnusedLocalizations {
-            let standardizedRoot = appBundleURL.standardizedFileURL
-            if let enumerator = fileManager.enumerator(
-                at: standardizedRoot,
-                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-                options: [.skipsHiddenFiles]
-            ) {
-                var targetsToRemove: [(url: URL, relative: String)] = []
-                for case let itemURL as URL in enumerator {
-                    let stdItem = itemURL.standardizedFileURL
-                    guard stdItem.path.hasPrefix(standardizedRoot.path + "/") else { continue }
-                    let relative = String(stdItem.path.dropFirst(standardizedRoot.path.count + 1))
-                    if shouldRemoveRelativePath(relative, options: options) {
-                        targetsToRemove.append((stdItem, relative))
-                        enumerator.skipDescendants()
-                    }
-                }
-
-                for target in targetsToRemove where fileManager.fileExists(atPath: target.url.path) {
-                    reclaimedBytes += Self.directoryOrFileSize(at: target.url, fileManager: fileManager)
-                    try fileManager.removeItem(at: target.url)
-                    removedPaths.append(target.relative)
-                }
-            }
-        }
+        let removal = try removeUnusedContent(
+            from: appBundleURL,
+            options: options,
+            fileManager: fileManager
+        )
 
         let effectiveBundleID = resolveBundleIdentifier(
             originalBundleIdentifier: originalBundleID,
@@ -137,9 +114,53 @@ public struct IPASlimmer: Sendable {
         return IPASlimmingReport(
             originalBundleIdentifier: originalBundleID,
             effectiveBundleIdentifier: effectiveBundleID,
-            removedRelativePaths: removedPaths.sorted(),
-            reclaimedBytes: reclaimedBytes
+            removedRelativePaths: removal.paths.sorted(),
+            reclaimedBytes: removal.reclaimedBytes
         )
+    }
+
+    private struct RemovalSummary {
+        let paths: [String]
+        let reclaimedBytes: Int64
+    }
+
+    private func removeUnusedContent(
+        from appBundleURL: URL,
+        options: IPASlimmingOptions,
+        fileManager: FileManager
+    ) throws -> RemovalSummary {
+        guard options.stripWatchApps || options.stripUnusedLocalizations else {
+            return RemovalSummary(paths: [], reclaimedBytes: 0)
+        }
+
+        let standardizedRoot = appBundleURL.standardizedFileURL
+        guard let enumerator = fileManager.enumerator(
+            at: standardizedRoot,
+            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return RemovalSummary(paths: [], reclaimedBytes: 0)
+        }
+
+        var targetsToRemove: [(url: URL, relative: String)] = []
+        for case let itemURL as URL in enumerator {
+            let standardizedItem = itemURL.standardizedFileURL
+            guard standardizedItem.path.hasPrefix(standardizedRoot.path + "/") else { continue }
+            let relative = String(standardizedItem.path.dropFirst(standardizedRoot.path.count + 1))
+            if shouldRemoveRelativePath(relative, options: options) {
+                targetsToRemove.append((standardizedItem, relative))
+                enumerator.skipDescendants()
+            }
+        }
+
+        var removedPaths: [String] = []
+        var reclaimedBytes: Int64 = 0
+        for target in targetsToRemove where fileManager.fileExists(atPath: target.url.path) {
+            reclaimedBytes += Self.directoryOrFileSize(at: target.url, fileManager: fileManager)
+            try fileManager.removeItem(at: target.url)
+            removedPaths.append(target.relative)
+        }
+        return RemovalSummary(paths: removedPaths, reclaimedBytes: reclaimedBytes)
     }
 
     // MARK: - Helpers
