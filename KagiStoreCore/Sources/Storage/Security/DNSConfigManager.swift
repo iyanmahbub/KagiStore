@@ -8,7 +8,8 @@ import Foundation
 /// When Apple OCSP routing is enabled, only those names are sent to the configured resolver.
 /// The resolver must apply a deny rule itself; an iOS DNS settings profile cannot define a DNS
 /// blocklist or guarantee that a remote DoH provider refuses those names.
-public struct DNSConfigManager: Sendable {
+/// Immutable configuration plus thread-safe `UserDefaults` access keeps cross-actor use safe.
+public struct DNSConfigManager: @unchecked Sendable {
     public struct PinnedHost: Sendable, Equatable, Hashable, Identifiable {
         public let host: String
         public let purpose: String
