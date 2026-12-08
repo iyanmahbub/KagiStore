@@ -65,9 +65,11 @@ KAGISTORE_TLS_P12_PASSWORD='choose-a-local-password' \
 
 Optionally set `KAGISTORE_TLS_CHAIN_FILE=/path/to/chain.pem`. Protect the private key and shell history; use a secure environment to supply secrets. The generated `Vendor/LocalTLS/server-identity.p12` is ignored, device-trust requirements still apply, and this repository distributes no certificate material.
 
-### Website bootstrapper
+### Website bootstrapper and release train
 
-The website and a-Shell mini bootstrap script are in [`docs/website/`](docs/website/). They provide Direct IPA and a-Shell routes, generate a feed download, support `kagistore://install?url=...` handoff, and include a client-side IPA verifier that compares a local SHA-256 calculation with the published manifest. Stable and nightly releases attach `SHA256SUMS.txt`, `app-repo.json`, and `checksums.json` as release assets; the same generated feed and checksum manifest are overlaid onto the Pages deployment when GitHub Pages is enabled for Actions. The feed carries the IPA checksum and size. Set the repository Actions variable `SITE_BASE_URL` if Pages uses a custom domain; public GitHub API rate limits may still affect runtime release lookup.
+The website and a-Shell mini bootstrap script are in [`docs/website/`](docs/website/). They provide Direct IPA and a-Shell routes, generate a feed download, support `kagistore://install?url=...` handoff, and include a client-side IPA verifier that compares a local SHA-256 calculation with the published manifest. Test, Dev, Beta/Nightly, RC, and Stable use distinct build identities and predictable IPA artifact names. Beta, RC, and Nightly/Dev publish prereleases; only a versioned `vMAJOR.MINOR.PATCH` tag publishes a Stable release. Release notes include the app artwork, package metadata, and SHA-256 digest.
+
+Every published channel attaches `SHA256SUMS.txt`, `RELEASE_NOTES.md`, an OTA manifest, `app-repo.json`, and `checksums.json`. The generated notes and the rolling channel/version metadata are mirrored into the website feed and checksum manifest; release workflows overlay those files on the Pages deployment when Pages is enabled. The Updates screen can select Stable, Beta/RC, or Nightly/Dev, read notes, and verify the IPA checksum before opening the installation handoff. Set the repository Actions variable `SITE_BASE_URL` if Pages uses a custom domain; public GitHub API rate limits may still affect runtime release lookup.
 
 ## Architecture
 

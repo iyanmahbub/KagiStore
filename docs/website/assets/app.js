@@ -168,21 +168,60 @@
     }
   }
 
-  function findPublishedChecksum(asset) {
-    if (!asset || !Array.isArray(checksumManifest?.releases)) return "";
-    const match = checksumManifest.releases.find((item) =>
+  function findPublishedRelease(asset) {
+    if (!asset || !Array.isArray(checksumManifest?.releases)) return null;
+    return checksumManifest.releases.find((item) =>
       item?.name === asset.name && Number(item.size) === Number(asset.size)
-    );
+    ) || null;
+  }
+
+  function findPublishedChecksum(asset) {
+    const match = findPublishedRelease(asset);
     return typeof match?.sha256 === "string" && /^[a-f0-9]{64}$/i.test(match.sha256)
       ? match.sha256.toLowerCase()
       : "";
   }
 
+  function releaseChannel(tag, prerelease) {
+    const value = String(tag || "").toLowerCase();
+    if (value === "nightly" || value.startsWith("nightly-")) return "nightly";
+    if (value === "dev" || value.startsWith("dev-")) return "dev";
+    if (value === "beta" || value.startsWith("beta-") || /-beta(?:[.-]|$)/.test(value)) return "beta";
+    if (value === "rc" || value.startsWith("rc-") || /-rc(?:[.-]|$)/.test(value)) return "rc";
+    return prerelease ? "beta" : "stable";
+  }
+
   function makeFeed() {
     if (!repository || !release || !ipaAsset || !brand.bundleIdentifier) return null;
-    const version = String(release.tag_name || "").replace(/^v/i, "") || "0";
+    const tag = String(release.tag_name || "");
+    const version = tag.replace(/^v/i, "") || "0";
     const iconURL = new URL("assets/favicon.png", baseURL).href;
+    const templateApp = feedTemplate.apps?.find((entry) =>
+      entry?.bundleIdentifier === brand.bundleIdentifier
+    ) || feedTemplate.apps?.[0] || {};
+    const publishedVersions = Array.isArray(templateApp.versions) ? templateApp.versions : [];
+    const checksumRecord = findPublishedRelease(ipaAsset) || {};
+    const currentRelease = {
+      ...checksumRecord,
+      version,
+      date: release.published_at,
+      tag,
+      name: ipaAsset.name,
+      channel: checksumRecord.channel || releaseChannel(tag, release.prerelease),
+      downloadURL: ipaAsset.browser_download_url,
+      manifestURL: checksumRecord.manifestURL || undefined,
+      size: ipaAsset.size,
+      sha256: findPublishedChecksum(ipaAsset),
+      bundleIdentifier: checksumRecord.bundleIdentifier || brand.bundleIdentifier,
+      releaseNotes: release.body || checksumRecord.releaseNotes || "",
+      releaseNotesURL: checksumRecord.releaseNotesURL || release.html_url || ""
+    };
+    const versions = [
+      currentRelease,
+      ...publishedVersions.filter((entry) => entry?.tag !== tag || entry?.name !== ipaAsset.name)
+    ];
     const app = {
+      ...templateApp,
       name: brand.name,
       bundleIdentifier: brand.bundleIdentifier,
       developerName: repository.owner,
@@ -190,14 +229,16 @@
       localizedDescription: "Discover app sources, sign local IPA packages and manage certificates on device.",
       iconURL,
       tintColor: "#007AFF",
-      versions: [{
-        version,
-        date: release.published_at,
-        downloadURL: ipaAsset.browser_download_url,
-        size: ipaAsset.size,
-        sha256: findPublishedChecksum(ipaAsset),
-        localizedDescription: release.body || ""
-      }]
+      version,
+      buildNumber: currentRelease.buildNumber || templateApp.buildNumber,
+      downloadURL: currentRelease.downloadURL,
+      manifestURL: currentRelease.manifestURL,
+      sha256: currentRelease.sha256,
+      size: currentRelease.size,
+      channel: currentRelease.channel,
+      releaseNotes: currentRelease.releaseNotes,
+      releaseNotesURL: currentRelease.releaseNotesURL,
+      versions
     };
     return {
       ...feedTemplate,
