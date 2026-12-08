@@ -139,14 +139,19 @@ extension FilesView {
     }
 
     func startInstaller(for app: StoredLibraryApp, archiveURL: URL) async throws {
-        let identity = try tlsIdentityData.map { data in
-            try TLSIdentityImporter.identity(
-                fromPKCS12: data,
-                password: tlsIdentityPassword,
-                validFor: advertisedTLSHost
-            )
-        }
-        let installer = LocalHTTPSInstaller(identity: identity)
+        let identityData = tlsIdentityData
+        let identityPassword = tlsIdentityPassword
+        let identityHost = advertisedTLSHost
+        let installer = try await Task.detached(priority: .userInitiated) {
+            let identity = try identityData.map { data in
+                try TLSIdentityImporter.identity(
+                    fromPKCS12: data,
+                    password: identityPassword,
+                    validFor: identityHost
+                )
+            }
+            return LocalHTTPSInstaller(identity: identity)
+        }.value
         localHTTPSInstaller = installer
         let updates = await installer.stateUpdates()
         localStateTask = Task { @MainActor in
