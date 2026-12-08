@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiFoundation
-import MachO
+import KagiStoreMachO
 import Signing
 import Storage
 import SwiftData

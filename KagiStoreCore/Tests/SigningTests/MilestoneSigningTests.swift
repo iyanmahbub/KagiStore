@@ -3,7 +3,7 @@
 import Foundation
 import KagiFoundation
 import XCTest
-@testable import MachO
+@testable import KagiStoreMachO
 @testable import Signing
 
 final class MilestoneSigningTests: XCTestCase {

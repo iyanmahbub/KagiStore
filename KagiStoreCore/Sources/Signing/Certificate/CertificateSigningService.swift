@@ -4,7 +4,7 @@ import CZsignEngine
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
-import MachO
+import KagiStoreMachO
 import Storage
 
 /// Abstraction over the C/C++ `Zsign` signer so unit tests can verify bundle customization

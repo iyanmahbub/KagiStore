@@ -4,7 +4,7 @@ import Foundation
 import KagiFoundation
 import Storage
 import XCTest
-@testable import MachO
+@testable import KagiStoreMachO
 
 final class MachOEngineTests: XCTestCase {
     func testMachOInspectionInjectionAndJailbreakPathRewriting() throws {

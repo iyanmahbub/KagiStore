@@ -35,11 +35,11 @@ Dependencies flow in one direction only:
 | `CZstd` | — |
 | `KagiStoreArchives` (product `Archives`) | `KagiFoundation` |
 | `Storage` | `KagiFoundation` |
-| `MachO` | `KagiStoreArchives`, `CZstd`, `KagiFoundation`, `Storage` |
-| `Signing` | `KagiStoreArchives`, `MachO`, `KagiFoundation`, `Storage`, `CZsignEngine`, local `OpenSSL` |
-| `Network` | `KagiStoreArchives`, `MachO`, `Signing`, `KagiFoundation`, `Storage` |
+| `KagiStoreMachO` | `KagiStoreArchives`, `CZstd`, `KagiFoundation`, `Storage` |
+| `Signing` | `KagiStoreArchives`, `KagiStoreMachO`, `KagiFoundation`, `Storage`, `CZsignEngine`, local `OpenSSL` |
+| `Network` | `KagiStoreArchives`, `KagiStoreMachO`, `Signing`, `KagiFoundation`, `Storage` |
 
-The `Archives` library product exports the `KagiStoreArchives` Swift module to avoid colliding with SDK module names during dependency scanning. It exists so both `MachO` and `Signing` can build archives without a cycle: signing embeds tweaks into archives, while archive extraction also needs to reason about Mach-O payloads. Everything above `Storage` is UI-free and testable with `swift test --package-path KagiStoreCore`.
+The `Archives` and `KagiStoreMachO` library products export package-qualified Swift module names to avoid colliding with SDK modules during dependency scanning. `KagiStoreArchives` exists so both `KagiStoreMachO` and `Signing` can build archives without a cycle: signing embeds tweaks into archives, while archive extraction also needs to reason about Mach-O payloads. Everything above `Storage` is UI-free and testable with `swift test --package-path KagiStoreCore`.
 
 `CZsignEngine` wraps the local C/C++ signer; its MIT notice is preserved beside the sources. The OpenSSL XCFramework and SHA-256-pinned ElleKit artifact live under `KagiStoreCore/Dependencies/`, so the core package has no external SwiftPM URL dependency.
 

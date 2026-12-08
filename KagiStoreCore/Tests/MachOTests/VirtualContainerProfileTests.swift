@@ -2,7 +2,7 @@
 
 import Foundation
 import XCTest
-@testable import MachO
+@testable import KagiStoreMachO
 
 @MainActor
 final class VirtualContainerProfileTests: XCTestCase {

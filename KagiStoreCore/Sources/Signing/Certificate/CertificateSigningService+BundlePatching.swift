@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiFoundation
-import MachO
+import KagiStoreMachO
 
 extension CertificateSigningService {
     /// Accepts dotted numeric versions only so a typo cannot write an invalid plist value.

@@ -17,7 +17,7 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
 packages:
-  # The MachO product uses SwiftPM source discovery, including AppContainerRuntime.swift.
+  # The KagiStoreMachO product uses SwiftPM source discovery, including AppContainerRuntime.swift.
   KagiStoreCore:
     path: KagiStoreCore
 targets:
@@ -52,7 +52,7 @@ targets:
       - package: KagiStoreCore
         product: Archives
       - package: KagiStoreCore
-        product: MachO
+        product: KagiStoreMachO
       - package: KagiStoreCore
         product: Signing
       - package: KagiStoreCore
@@ -140,7 +140,7 @@ targets:
       - package: KagiStoreCore
         product: Archives
       - package: KagiStoreCore
-        product: MachO
+        product: KagiStoreMachO
       - package: KagiStoreCore
         product: Signing
       - package: KagiStoreCore

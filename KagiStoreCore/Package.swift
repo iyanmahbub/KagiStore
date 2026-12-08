@@ -17,7 +17,7 @@ let package = Package(
         .library(name: "KagiFoundation", targets: ["KagiFoundation"]),
         .library(name: "CZstd", targets: ["CZstd"]),
         .library(name: "Archives", targets: ["KagiStoreArchives"]),
-        .library(name: "MachO", targets: ["MachO"]),
+        .library(name: "KagiStoreMachO", targets: ["KagiStoreMachO"]),
         .library(name: "Signing", targets: ["Signing"]),
         .library(name: "Network", targets: ["Network"]),
         .library(name: "Storage", targets: ["Storage"])
@@ -100,8 +100,9 @@ let package = Package(
             path: "Sources/Archives",
             swiftSettings: strictConcurrency
         ),
+        // Keep the module name package-qualified to avoid collisions with SDK modules.
         .target(
-            name: "MachO",
+            name: "KagiStoreMachO",
             dependencies: [
                 "KagiStoreArchives",
                 "CCompression",
@@ -116,7 +117,7 @@ let package = Package(
             name: "Signing",
             dependencies: [
                 "KagiStoreArchives",
-                "MachO",
+                "KagiStoreMachO",
                 "KagiFoundation",
                 "Storage",
                 "CZsignEngine",
@@ -129,7 +130,7 @@ let package = Package(
             name: "Network",
             dependencies: [
                 "KagiStoreArchives",
-                "MachO",
+                "KagiStoreMachO",
                 "Signing",
                 "KagiFoundation",
                 "Storage"
@@ -152,19 +153,19 @@ let package = Package(
         ),
         .testTarget(
             name: "MachOTests",
-            dependencies: ["MachO", "KagiFoundation", "Storage"],
+            dependencies: ["KagiStoreMachO", "KagiFoundation", "Storage"],
             path: "Tests/MachOTests",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "SigningTests",
-            dependencies: ["Signing", "MachO", "KagiStoreArchives", "KagiFoundation", "Storage"],
+            dependencies: ["Signing", "KagiStoreMachO", "KagiStoreArchives", "KagiFoundation", "Storage"],
             path: "Tests/SigningTests",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "NetworkTests",
-            dependencies: ["Network", "KagiStoreArchives", "Signing", "MachO", "KagiFoundation", "Storage"],
+            dependencies: ["Network", "KagiStoreArchives", "Signing", "KagiStoreMachO", "KagiFoundation", "Storage"],
             path: "Tests/NetworkTests",
             swiftSettings: strictConcurrency
         )

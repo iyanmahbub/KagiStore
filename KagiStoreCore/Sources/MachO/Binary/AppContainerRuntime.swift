@@ -291,7 +291,7 @@ public struct AppContainerRuntime: @unchecked Sendable {
     /// Guest metadata the app layer needs to build an app-container handoff URL.
     ///
     /// Launching is deliberately transport-agnostic here: the network module owns
-    /// the `AppContainerBridge` URL schemes and depends on MachO, so this layer
+    /// the `AppContainerBridge` URL schemes and depends on KagiStoreMachO, so this layer
     /// returns data instead of importing it.
     public func launchDescriptor(for guest: GuestApp) -> LaunchDescriptor {
         LaunchDescriptor(

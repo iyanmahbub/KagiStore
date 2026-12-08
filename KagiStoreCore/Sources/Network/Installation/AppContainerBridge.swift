@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import MachO
+import KagiStoreMachO
 
 /// App-container hosts an installed package can be handed to, each with its registered URL scheme.
 ///

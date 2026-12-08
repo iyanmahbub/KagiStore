@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiFoundation
-import MachO
+import KagiStoreMachO
 import Storage
 
 /// Pre-sign compatibility, FairPlay DRM, UDID inclusion, and certificate health validator.

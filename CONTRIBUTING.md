@@ -14,9 +14,9 @@ One local Swift package, `KagiStoreCore`, sits alongside the app, widget, share,
 
 - `KagiFoundation` — pure Foundation. Domain errors, shared protocols such as `AppService`, and signing vocabulary (`RevocationStatus`, `ProvisioningDistributionKind`). No UIKit, SwiftUI, or OSLog.
 - `CZstd` — the C shim over zstd decompression.
-- `Archives` — ZIP/IPA reading and writing; exists so `MachO` and `Signing` can both depend on it without a cycle.
+- `Archives` — ZIP/IPA reading and writing; exists so `KagiStoreMachO` and `Signing` can both depend on it without a cycle.
 - `Storage` — SwiftData models, Keychain vault, configuration, logging, backup/DNS/cleanup security services.
-- `MachO` — Mach-O parsing, Debian/IPA tweak extraction, FairPlay inspection, virtual sandbox.
+- `KagiStoreMachO` — Mach-O parsing, Debian/IPA tweak extraction, FairPlay inspection, virtual sandbox.
 - `Signing` — Apple ID and certificate signing, slimming, cloning, batch coordination.
 - `Network` — feeds, transfers, OTA/AFC installation, JIT, self-update.
 - `KagiStore/` (app), `KagiStoreWidgets/` (widget + Live Activity extension), `KagiStoreShare/` (share extension), `KagiStoreTests/` (unit and UI tests).

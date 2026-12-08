@@ -3,7 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
-import MachO
+import KagiStoreMachO
 import Network
 import Signing
 import Storage

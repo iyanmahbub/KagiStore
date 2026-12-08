@@ -3,7 +3,7 @@
 import CoreSpotlight
 import Foundation
 import KagiFoundation
-import MachO
+import KagiStoreMachO
 import Network
 import Observation
 import Signing
