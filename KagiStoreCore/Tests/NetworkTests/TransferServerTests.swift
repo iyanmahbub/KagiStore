@@ -214,7 +214,7 @@ final class WebDAVTransferTests: XCTestCase {
     }
 
     func testWebDAVPortalEscapesFileNamesInTextAndLinks() {
-        let portal = WebDAVTransferServer.portalHTML(files: ["<svg onload=\"alert(1)\">&bad.ipa"])
+        let portal = WebDAVPortal.render(files: ["<svg onload=\"alert(1)\">&bad.ipa"])
 
         XCTAssertFalse(portal.contains("<svg"))
         XCTAssertTrue(portal.contains("&lt;svg onload=&quot;alert(1)&quot;&gt;&amp;bad.ipa"))
