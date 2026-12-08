@@ -177,7 +177,10 @@ jobs:
             exit 0
           fi
           cat "$log"
-          diagnostics="$(tail -n 30 "$log" | cut -c 1-200 | paste -sd ' ' - | cut -c 1-6000)"
+          diagnostics="$(grep -n -B 4 -A 8 -E 'error:|fatal error:|Test Case .*failed|Executed .* failures' "$log" | tail -n 80 | cut -c 1-260 | paste -sd ' ' - | cut -c 1-12000 || true)"
+          if [[ -z "$diagnostics" ]]; then
+            diagnostics="$(tail -n 60 "$log" | cut -c 1-240 | paste -sd ' ' - | cut -c 1-10000)"
+          fi
           diagnostics="${diagnostics//'%'/'%25'}"
           diagnostics="${diagnostics//':'/'%3A'}"
           echo "::error title=Core package test diagnostics::$diagnostics"
