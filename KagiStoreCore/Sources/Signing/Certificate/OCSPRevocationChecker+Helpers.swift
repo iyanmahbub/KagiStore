@@ -12,8 +12,10 @@ extension OCSPRevocationChecker {
     ) async -> Data? {
         for candidate in candidates {
             if let summary = try? Self.parseCertificate(der: candidate),
-               summary.subjectDER == Self.extractIssuerDER(fromCandidateMatch: summary, leaf: leaf) || summary.commonName == leaf.issuerCommonName {
-                if summary.organizationalUnit == leaf.issuerOrganizationalUnit || leaf.issuerOrganizationalUnit == nil {
+               summary.subjectDER == Self.extractIssuerDER(fromCandidateMatch: summary, leaf: leaf)
+                    || summary.commonName == leaf.issuerCommonName {
+                if summary.organizationalUnit == leaf.issuerOrganizationalUnit
+                    || leaf.issuerOrganizationalUnit == nil {
                     return candidate
                 }
             }
@@ -208,8 +210,10 @@ extension OCSPRevocationChecker {
                 let parts = try ASN1Reader.readChildren(of: attrSeq)
                 guard parts.count >= 2, parts[0].tag == 0x06 else { continue }
                 let oid = decodeOID(parts[0].value)
-                if let str = String(data: parts[1].value, encoding: .utf8) ?? String(data: parts[1].value, encoding: .isoLatin1) {
-                    result[oid] = str
+                let decodedValue = String(data: parts[1].value, encoding: .utf8)
+                    ?? String(data: parts[1].value, encoding: .isoLatin1)
+                if let decodedValue {
+                    result[oid] = decodedValue
                 }
             }
         }

@@ -13,9 +13,11 @@ struct DiagnosticLogView: View {
         NavigationStack {
             List {
                 if entries.isEmpty {
-                    ContentUnavailableView("No diagnostics",
-                                           systemImage: "text.alignleft",
-                                           description: Text("Lifecycle events will appear here without credentials or file paths."))
+                    ContentUnavailableView(
+                        "No diagnostics",
+                        systemImage: "text.alignleft",
+                        description: Text("Lifecycle events will appear here without credentials or file paths.")
+                    )
                 } else {
                     ForEach(entries.indices, id: \.self) { index in
                         Text(entries[index])

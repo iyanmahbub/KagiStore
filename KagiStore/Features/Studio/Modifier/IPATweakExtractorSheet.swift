@@ -38,7 +38,10 @@ struct IPATweakExtractorSheet: View {
                     }
                     .disabled(isScanning)
                 } footer: {
-                    Text("Extracts non-system .dylib and .framework binaries injected into modded IPAs so you can reuse them on clean updates.")
+                    Text(
+                        "Extracts non-system .dylib and .framework binaries injected into modded IPAs "
+                            + "so you can reuse them on clean updates."
+                    )
                 }
 
                 if let errorMessage {
@@ -60,13 +63,24 @@ struct IPATweakExtractorSheet: View {
                                 }
                             } label: {
                                 HStack {
-                                    Image(systemName: selectedArtifactIDs.contains(artifact.id) ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(selectedArtifactIDs.contains(artifact.id) ? Color.accentColor : Color.secondary)
+                                    Image(
+                                        systemName: selectedArtifactIDs.contains(artifact.id)
+                                            ? "checkmark.circle.fill"
+                                            : "circle"
+                                    )
+                                        .foregroundStyle(
+                                            selectedArtifactIDs.contains(artifact.id)
+                                                ? Color.accentColor
+                                                : Color.secondary
+                                        )
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(artifact.name)
                                             .font(.headline)
-                                        let size = ByteCountFormatter.string(fromByteCount: artifact.sizeBytes, countStyle: .file)
-        Text("\(artifact.relativeBundlePath) · \(size)")
+                                        let size = ByteCountFormatter.string(
+                                            fromByteCount: artifact.sizeBytes,
+                                            countStyle: .file
+                                        )
+                                        Text("\(artifact.relativeBundlePath) · \(size)")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -114,7 +128,10 @@ struct IPATweakExtractorSheet: View {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-        let stageVault = FileManager.default.temporaryDirectory.appendingPathComponent("KagiVaultScan-\(UUID().uuidString)", isDirectory: true)
+        let stageVault = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "KagiVaultScan-\(UUID().uuidString)",
+            isDirectory: true
+        )
         scanTempVault = stageVault
 
         do {

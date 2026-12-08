@@ -10,7 +10,8 @@ import UniformTypeIdentifiers
 
 /// Entry namespace for the Studio feature: tweak vault, IPA modifier, and inspector flows.
 public enum StudioFeature {}
-/// Tweak Vault manager with per-tweak toggles, `.deb`/`.dylib`/`.framework`/`.bundle`/`.appex` import, and IPA Tweak Extractor flow.
+/// Tweak Vault manager with per-tweak toggles and imports for `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex`.
+/// It also includes the IPA Tweak Extractor flow.
 struct StudioView: View {
     let container: AppContainer
     @Environment(\.modelContext) private var modelContext
@@ -57,7 +58,8 @@ struct StudioView: View {
                 if filteredTweaks.isEmpty {
                     StatusCardView(
                         title: "No tweaks in Vault",
-                        detail: "Import .deb, .dylib, .framework, .bundle, or .appex tweaks, or extract them from an .ipa."
+                        detail: "Import .deb, .dylib, .framework, .bundle, or .appex tweaks, "
+                            + "or extract them from an .ipa."
                     )
                 } else {
                     ForEach(filteredTweaks) { tweak in
@@ -120,7 +122,10 @@ struct StudioView: View {
         var importedCount = 0
         for url in urls {
             do {
-                let item = try container.tweakService.importTweak(from: url, intoVaultDirectory: container.tweakVaultDirectory)
+                let item = try container.tweakService.importTweak(
+                    from: url,
+                    intoVaultDirectory: container.tweakVaultDirectory
+                )
                 let report = try? container.tweakService.inspectDependencies(for: item)
                 let attrs = try? FileManager.default.attributesOfItem(atPath: item.fileURL.path)
                 let byteSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0

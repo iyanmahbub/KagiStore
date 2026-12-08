@@ -36,7 +36,10 @@ struct TransferHistoryView: View {
                     ContentUnavailableView(
                         "No transferred files",
                         systemImage: "tray",
-                        description: Text("Upload files through the Wi-Fi Transfer portal or drag them into the WebDAV share.")
+                        description: Text(
+                            "Upload files through the Wi-Fi Transfer portal "
+                                + "or drag them into the WebDAV share."
+                        )
                     )
                 }
             } else {

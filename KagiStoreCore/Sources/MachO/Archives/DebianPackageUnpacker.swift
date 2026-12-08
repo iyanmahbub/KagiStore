@@ -3,8 +3,8 @@
 import CCompression
 import CZstd
 import Foundation
-import KagiStoreArchives
 import KagiFoundation
+import KagiStoreArchives
 import Storage
 
 /// Unpacks Debian `.deb` archives (`ar` + `tar` compressed with gzip, xz/lzma, zstd, or uncompressed).

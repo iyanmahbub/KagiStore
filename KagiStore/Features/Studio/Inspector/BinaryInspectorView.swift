@@ -68,7 +68,10 @@ struct BinaryInspectorView: View {
                     ContentUnavailableView(
                         "Inspect a binary",
                         systemImage: "cpu",
-                        description: Text("Choose a decrypted .app bundle, .dylib, or .ipa to review FairPlay status and linked libraries.")
+                        description: Text(
+                            "Choose a decrypted .app bundle, .dylib, or .ipa "
+                                + "to review FairPlay status and linked libraries."
+                        )
                     )
                 }
             }

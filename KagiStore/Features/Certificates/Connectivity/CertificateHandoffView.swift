@@ -80,7 +80,8 @@ struct CertificateHandoffView: View {
             Text(statusMessage ?? "")
         }
         .confirmationDialog(
-            "The handoff URL is not a secure transport. Continue only if the .p12 is passphrase-protected and you trust the destination.",
+            "The handoff URL is not a secure transport. Continue only if the .p12 is passphrase-protected "
+                + "and you trust the destination.",
             isPresented: $showingConfirmation,
             titleVisibility: .visible
         ) {
@@ -105,12 +106,17 @@ struct CertificateHandoffView: View {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Authenticate before sharing a signing certificate.")
+            try await context.evaluatePolicy(
+                .deviceOwnerAuthentication,
+                localizedReason: "Authenticate before sharing a signing certificate."
+            )
             guard let data = try await container.vault.data(for: CertificateVaultKeys.p12(certificate.id)) else {
                 throw KagiError.storage("The certificate is not available in the Keychain Vault.")
             }
+            let safeCertificateName = certificate.name.replacingOccurrences(of: " ", with: "-")
+            let exportName = "\(safeCertificateName)-\(UUID().uuidString.prefix(6)).p12"
             let exportURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("\(certificate.name.replacingOccurrences(of: " ", with: "-"))-\(UUID().uuidString.prefix(6)).p12")
+                .appendingPathComponent(exportName)
             try data.write(to: exportURL, options: [.atomic, .completeFileProtection])
             certificateExportURL = exportURL
         } catch {

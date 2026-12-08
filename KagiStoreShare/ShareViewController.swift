@@ -109,8 +109,12 @@ final class ShareViewController: UIViewController {
             if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 if let fileURL = try await loadFileURL(from: provider) {
                     if let payload = classify(fileURL) { return payload }
-                    if fileURL.pathExtension.lowercased() == "plist" || fileURL.pathExtension.lowercased() == "rppairing" {
-                        let data = try BoundedFileReader.read(from: fileURL, maximumSize: Int64(PairingFileValidator.maximumFileSize))
+                    if fileURL.pathExtension.lowercased() == "plist"
+                        || fileURL.pathExtension.lowercased() == "rppairing" {
+                        let data = try BoundedFileReader.read(
+                            from: fileURL,
+                            maximumSize: Int64(PairingFileValidator.maximumFileSize)
+                        )
                         return .pairing(data, suggestedName: fileURL.deletingPathExtension().lastPathComponent)
                     }
                 }
@@ -199,7 +203,11 @@ final class ShareViewController: UIViewController {
         components.host = route
         components.queryItems = query
         guard let url = components.url else {
-            throw NSError(domain: "KagiStoreShare", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unable to build the KagiStore handoff URL."])
+            throw NSError(
+                domain: "KagiStoreShare",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Unable to build the KagiStore handoff URL."]
+            )
         }
         var responder: UIResponder? = self
         while let current = responder {

@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreArchives
 import KagiFoundation
+import KagiStoreArchives
 
 /// A profile embedded in the local signed IPA, including its app or extension identifier.
 public struct EmbeddedProvisioningProfile: Sendable, Equatable {

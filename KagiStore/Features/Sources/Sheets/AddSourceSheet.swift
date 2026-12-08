@@ -30,7 +30,10 @@ struct AddSourceSheet: View {
                 }
                 if let validationError { Text(validationError).foregroundStyle(.red) }
                 Section {
-                    Text("AltStore and ESign JSON feeds are supported. GitHub repository URLs load their latest releases.")
+                    Text(
+                        "AltStore and ESign JSON feeds are supported. "
+                            + "GitHub repository URLs load their latest releases."
+                    )
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -51,7 +54,9 @@ struct AddSourceSheet: View {
         let value = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
         let githubRepository = try? SourceFeedParser().githubReleasesURL(forRepository: value)
         let githubPage = githubRepository.flatMap { _ in URL(string: "https://github.com/\(value)") }
-        guard let url = githubPage ?? URL(string: value), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else {
+        guard let url = githubPage ?? URL(string: value),
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme) else {
             validationError = "Enter an HTTP(S) feed URL or a GitHub owner/repository identifier."
             return
         }

@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreArchives
 import KagiFoundation
+import KagiStoreArchives
 
 /// Resolves a safe PNG icon from an IPA's bundle metadata for local installation manifests.
 enum LocalHTTPSIconExtractor {

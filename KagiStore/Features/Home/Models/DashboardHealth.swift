@@ -29,8 +29,14 @@ struct DashboardHealth: Sendable, Equatable {
 
     var headline: String {
         if certificates.isEmpty { return "Import a signing certificate to unlock signing." }
-        if revokedCount > 0 { return "\(revokedCount) certificate\(revokedCount == 1 ? " is" : "s are") revoked. Re-sign affected apps." }
-        if expiringSoonCount > 0 { return "\(expiringSoonCount) certificate\(expiringSoonCount == 1 ? " expires" : "s expire") within a week." }
+        if revokedCount > 0 {
+            return "\(revokedCount) certificate\(revokedCount == 1 ? " is" : "s are") revoked. "
+                + "Re-sign affected apps."
+        }
+        if expiringSoonCount > 0 {
+            return "\(expiringSoonCount) certificate\(expiringSoonCount == 1 ? " expires" : "s expire") "
+                + "within a week."
+        }
         return "Signing certificates look healthy."
     }
 

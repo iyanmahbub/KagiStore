@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreArchives
 import KagiFoundation
+import KagiStoreArchives
 import Storage
 
 /// Scans an imported `.ipa` archive or unpacked `.app` bundle and extracts embedded `.dylib`, `.framework`, `.bundle`,

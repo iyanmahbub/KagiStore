@@ -51,7 +51,10 @@ struct DownloadsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Text("\(container.downloads.activeCount) active transfer\(container.downloads.activeCount == 1 ? "" : "s")")
+                        Text(
+                            "\(container.downloads.activeCount) active transfer"
+                                + (container.downloads.activeCount == 1 ? "" : "s")
+                        )
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -109,7 +112,8 @@ struct DownloadsView: View {
         }
         .confirmationDialog("Remove finished transfers from this list?", isPresented: $confirmClearCompleted) {
             Button("Remove", role: .destructive) {
-                for download in container.downloads.downloads where download.status == .completed || download.status == .failed {
+                for download in container.downloads.downloads
+                    where download.status == .completed || download.status == .failed {
                     container.downloads.cancel(download.id)
                 }
             }

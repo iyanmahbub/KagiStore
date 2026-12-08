@@ -37,7 +37,10 @@ extension AppContainer {
                 from: fileURL,
                 maximumSize: Int64(PairingFileValidator.maximumFileSize)
             )
-            _ = try await pairingFileStore.importFile(data, suggestedName: fileURL.deletingPathExtension().lastPathComponent)
+            _ = try await pairingFileStore.importFile(
+                data,
+                suggestedName: fileURL.deletingPathExtension().lastPathComponent
+            )
             return "Pairing file imported."
         }
     }
@@ -51,7 +54,11 @@ extension AppContainer {
             guard url.scheme?.lowercased() == "https" else {
                 throw KagiError.invalidInput("IPA downloads must use HTTPS.")
             }
-            _ = downloads.enqueue(name: url.deletingPathExtension().lastPathComponent, from: url, fileName: url.lastPathComponent)
+            _ = downloads.enqueue(
+                name: url.deletingPathExtension().lastPathComponent,
+                from: url,
+                fileName: url.lastPathComponent
+            )
             return "The IPA download was added to the import queue."
         case .addSource(let url):
             guard url.scheme?.lowercased() == "https" else {
@@ -111,22 +118,33 @@ extension AppContainer {
     nonisolated func readIncomingData(from url: URL, maximumSize: Int64) async throws -> Data {
         guard maximumSize > 0 else { throw KagiError.invalidInput("The file size limit is invalid.") }
         if url.isFileURL {
-            let didStartAccess = url.startAccessingSecurityScopedResource()
-            defer {
-                if didStartAccess { url.stopAccessingSecurityScopedResource() }
-            }
-            do {
-                return try BoundedFileReader.read(from: url, maximumSize: maximumSize)
-            } catch BoundedFileReader.ReadError.emptyFile {
-                throw KagiError.invalidInput("The selected credential file is empty.")
-            } catch BoundedFileReader.ReadError.exceedsMaximumSize {
-                throw KagiError.invalidInput("The selected credential file exceeds the allowed size limit.")
-            }
+            return try readLocalCredentialData(from: url, maximumSize: maximumSize)
         }
+        try validateRemoteCredentialURL(url)
+        return try await downloadRemoteCredentialData(from: url, maximumSize: maximumSize)
+    }
+
+    private nonisolated func readLocalCredentialData(from url: URL, maximumSize: Int64) throws -> Data {
+        let didStartAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didStartAccess { url.stopAccessingSecurityScopedResource() }
+        }
+        do {
+            return try BoundedFileReader.read(from: url, maximumSize: maximumSize)
+        } catch BoundedFileReader.ReadError.emptyFile {
+            throw KagiError.invalidInput("The selected credential file is empty.")
+        } catch BoundedFileReader.ReadError.exceedsMaximumSize {
+            throw KagiError.invalidInput("The selected credential file exceeds the allowed size limit.")
+        }
+    }
+
+    private nonisolated func validateRemoteCredentialURL(_ url: URL) throws {
         guard url.scheme?.lowercased() == "https", url.host != nil else {
             throw KagiError.invalidInput("Credential downloads must use HTTPS.")
         }
+    }
 
+    private nonisolated func downloadRemoteCredentialData(from url: URL, maximumSize: Int64) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.httpMethod = "GET"
         request.httpShouldHandleCookies = false
@@ -141,16 +159,10 @@ extension AppContainer {
         )
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200..<300).contains(httpResponse.statusCode),
-              httpResponse.url?.scheme?.lowercased() == "https",
-              httpResponse.url?.host != nil else {
-            throw KagiError.unavailable("The remote file could not be downloaded over HTTPS.")
-        }
-        let expectedContentLength = httpResponse.expectedContentLength
-        guard expectedContentLength <= maximumSize || expectedContentLength < 0 else {
-            throw KagiError.invalidInput("The remote credential file exceeds the allowed size limit.")
-        }
+        let expectedContentLength = try expectedCredentialContentLength(
+            from: response,
+            maximumSize: maximumSize
+        )
 
         var data = Data()
         if expectedContentLength > 0, let expectedCapacity = Int(exactly: expectedContentLength) {
@@ -167,6 +179,23 @@ extension AppContainer {
         return data
     }
 
+    private nonisolated func expectedCredentialContentLength(
+        from response: URLResponse,
+        maximumSize: Int64
+    ) throws -> Int64 {
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode),
+              httpResponse.url?.scheme?.lowercased() == "https",
+              httpResponse.url?.host != nil else {
+            throw KagiError.unavailable("The remote file could not be downloaded over HTTPS.")
+        }
+        let expectedContentLength = httpResponse.expectedContentLength
+        guard expectedContentLength <= maximumSize || expectedContentLength < 0 else {
+            throw KagiError.invalidInput("The remote credential file exceeds the allowed size limit.")
+        }
+        return expectedContentLength
+    }
+
     func saveIncomingCertificate(_ data: Data) async throws -> String {
         guard !data.isEmpty else { throw KagiError.invalidInput("The certificate file is empty.") }
         guard Int64(data.count) <= Self.maximumIncomingCredentialFileSize else {
@@ -178,7 +207,8 @@ extension AppContainer {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: destination, options: [.atomic, .completeFileProtection])
         }.value
-        return "Certificate file saved for review in \(destination.lastPathComponent). Add a matching profile in Certificates."
+        return "Certificate file saved for review in \(destination.lastPathComponent). "
+            + "Add a matching profile in Certificates."
     }
 
     func publishCertificateHealth(from certificates: [StoredCertificate]) {

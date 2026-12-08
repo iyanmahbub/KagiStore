@@ -14,8 +14,17 @@ extension AppleIDSigningService {
         let entries = try ZipArchiveService.readEntries(from: Data(contentsOf: archiveURL))
         guard let infoEntry = entries.first(where: { entry in
             let parts = entry.path.split(separator: "/")
-            return parts.count == 3 && parts[0] == "Payload" && parts[1].lowercased().hasSuffix(".app") && parts[2] == "Info.plist"
-        }), let plist = try PropertyListSerialization.propertyList(from: infoEntry.data, format: nil) as? [String: Any] else {
+            return parts.count == 3
+                && parts[0] == "Payload"
+                && parts[1].lowercased().hasSuffix(".app")
+                && parts[2] == "Info.plist"
+        }) else {
+            throw KagiError.invalidInput("Unable to locate Payload/*.app/Info.plist in archive.")
+        }
+        guard let plist = try PropertyListSerialization.propertyList(
+            from: infoEntry.data,
+            format: nil
+        ) as? [String: Any] else {
             throw KagiError.invalidInput("Unable to locate Payload/*.app/Info.plist in archive.")
         }
         return plist

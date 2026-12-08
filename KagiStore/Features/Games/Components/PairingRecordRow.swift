@@ -36,7 +36,10 @@ struct ActiveJITSessionCard: View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent("Bundle", value: session.bundleIdentifier)
             LabeledContent("debugserver", value: session.debugServerHost)
-            Text("Attached \(session.attachedAt.formatted(date: .omitted, time: .standard)). The session ends when the app is terminated.")
+            Text(
+                "Attached \(session.attachedAt.formatted(date: .omitted, time: .standard)). "
+                    + "The session ends when the app is terminated."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

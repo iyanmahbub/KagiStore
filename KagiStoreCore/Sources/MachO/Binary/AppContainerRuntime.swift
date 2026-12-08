@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreArchives
 import KagiFoundation
+import KagiStoreArchives
 
 /// Loads external `.app` bundles inside KagiStore's sandbox container so a Free Apple ID
 /// profile can host more than the three-app device limit, mirroring how app containers

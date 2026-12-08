@@ -27,7 +27,8 @@ public struct FairPlayInspector: Sendable {
         public var summary: String {
             guard !slices.isEmpty else { return "No Mach-O encryption load commands were found." }
             if isFairPlayEncrypted {
-                return "\(encryptedCount) of \(slices.count) slice(s) are FairPlay encrypted and must be decrypted before signing."
+                return "\(encryptedCount) of \(slices.count) slice(s) are FairPlay encrypted "
+                    + "and must be decrypted before signing."
             }
             return "Binary is not FairPlay encrypted; safe to sign."
         }
@@ -108,7 +109,10 @@ public struct FairPlayInspector: Sendable {
         var binaries: [URL] = []
         for folder in ["Frameworks", "PlugIns", "Extensions", "Watch"] {
             let directory = appBundleURL.appendingPathComponent(folder, isDirectory: true)
-            guard let enumerator = fileManager.enumerator(at: directory, includingPropertiesForKeys: [.isDirectoryKey]) else { continue }
+            guard let enumerator = fileManager.enumerator(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey]
+            ) else { continue }
             for case let url as URL in enumerator {
                 let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
                 if values?.isDirectory != true, url.pathExtension.lowercased() == "dylib" {
@@ -203,7 +207,14 @@ public struct FairPlayInspector: Sendable {
                 let offset = swap ? readUInt32BE(bytes, cursor + 8) : readUInt32LE(bytes, cursor + 8)
                 let cryptSize = swap ? readUInt32BE(bytes, cursor + 12) : readUInt32LE(bytes, cursor + 12)
                 let cryptID = swap ? readUInt32BE(bytes, cursor + 16) : readUInt32LE(bytes, cursor + 16)
-                reports.append(SliceReport(architecture: architecture, cryptID: cryptID, cryptOffset: offset, cryptSize: cryptSize))
+                reports.append(
+                    SliceReport(
+                        architecture: architecture,
+                        cryptID: cryptID,
+                        cryptOffset: offset,
+                        cryptSize: cryptSize
+                    )
+                )
             }
             cursor += size
         }
@@ -235,6 +246,10 @@ public struct FairPlayInspector: Sendable {
     }
 
     private static func readUInt32BE(_ bytes: [UInt8], _ offset: Int) -> UInt32 {
-        UInt32(bytes[offset]) << 24 | UInt32(bytes[offset + 1]) << 16 | UInt32(bytes[offset + 2]) << 8 | UInt32(bytes[offset + 3])
+        let firstByte = UInt32(bytes[offset]) << 24
+        let secondByte = UInt32(bytes[offset + 1]) << 16
+        let thirdByte = UInt32(bytes[offset + 2]) << 8
+        let fourthByte = UInt32(bytes[offset + 3])
+        return firstByte | secondByte | thirdByte | fourthByte
     }
 }

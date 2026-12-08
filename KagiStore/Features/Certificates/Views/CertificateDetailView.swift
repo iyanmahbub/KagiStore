@@ -37,7 +37,8 @@ struct CertificateDetailView: View {
             matched,
             matched
                 ? "Device UDID \(normalized) is authorized by this profile."
-                : "Device UDID \(normalized) is NOT listed in ProvisionedDevices (\(certificate.provisionedDevices.count) total)."
+                : "Device UDID \(normalized) is NOT listed in ProvisionedDevices "
+                    + "(\(certificate.provisionedDevices.count) total)."
         )
     }
 
@@ -100,7 +101,11 @@ struct CertificateDetailView: View {
                     LabeledContent("Serial", value: serial)
                 }
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: udidStatusDescription.included ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
+                    Image(
+                        systemName: udidStatusDescription.included
+                            ? "checkmark.shield.fill"
+                            : "exclamationmark.triangle.fill"
+                    )
                         .foregroundStyle(udidStatusDescription.included ? .green : .orange)
                     Text(udidStatusDescription.detail)
                         .font(.subheadline)
@@ -198,13 +203,17 @@ struct CertificateDetailView: View {
         let authenticated: Bool
         if authContext.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) {
             do {
-                authenticated = try await authContext.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+                authenticated = try await authContext.evaluatePolicy(
+                    .deviceOwnerAuthentication,
+                    localizedReason: reason
+                )
             } catch {
                 statusAlertMessage = error.localizedDescription
                 return
             }
         } else {
-            statusAlertMessage = authError?.localizedDescription ?? "Biometric or passcode authentication is required to export .p12 credentials."
+            statusAlertMessage = authError?.localizedDescription
+                ?? "Biometric or passcode authentication is required to export .p12 credentials."
             return
         }
 

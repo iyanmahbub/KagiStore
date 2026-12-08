@@ -24,7 +24,8 @@ struct SourceRefreshCoordinator {
         var message: String? {
             guard !failures.isEmpty else { return nil }
             let list = failures.map { "\($0.sourceName): \($0.reason)" }.joined(separator: "\n")
-            return "\(failures.count) source(s) could not refresh. Previously cached listings remain available offline.\n\n\(list)"
+            return "\(failures.count) source(s) could not refresh. "
+                + "Previously cached listings remain available offline.\n\n\(list)"
         }
     }
 
@@ -90,7 +91,9 @@ struct SourceRefreshCoordinator {
                 try context.save()
                 refreshed += 1
             } catch {
-                failures.append(Failure(id: sourceID, sourceName: storedSource.name, reason: error.localizedDescription))
+                failures.append(
+                    Failure(id: sourceID, sourceName: storedSource.name, reason: error.localizedDescription)
+                )
             }
         }
 

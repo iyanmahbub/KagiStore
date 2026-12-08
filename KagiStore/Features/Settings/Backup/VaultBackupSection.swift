@@ -50,7 +50,10 @@ struct VaultBackupSection: View {
             }
             .disabled(isWorking)
 
-            Text("Backups use PBKDF2-SHA256 (210,000 rounds) and AES-GCM. The passphrase is never stored; losing it makes the backup unrecoverable.")
+            Text(
+                "Backups use PBKDF2-SHA256 (210,000 rounds) and AES-GCM. "
+                    + "The passphrase is never stored; losing it makes the backup unrecoverable."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

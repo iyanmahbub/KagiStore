@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreArchives
 import KagiFoundation
+import KagiStoreArchives
 
 extension DebianPackageUnpacker {
     private struct TarParsingState {
