@@ -172,6 +172,7 @@ extension ZipArchiveService {
 
     public static func sanitizeRelativePath(_ rawPath: String) -> String? {
         let unified = rawPath.replacingOccurrences(of: "\\", with: "/")
+        guard !unified.hasPrefix("/") else { return nil }
         var parts: [String] = []
         for segment in unified.split(separator: "/", omittingEmptySubsequences: true) {
             if segment == "." { continue }

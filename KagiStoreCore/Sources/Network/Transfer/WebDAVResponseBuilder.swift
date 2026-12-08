@@ -62,10 +62,10 @@ public enum WebDAVResponseBuilder {
         ])
         let isDirectory = values.isDirectory == true
         let relative: String
-        if url.path == root.path {
+        if resolvedURL.path == root.path {
             relative = ""
-        } else if url.path.hasPrefix(root.path + "/") {
-            relative = String(url.path.dropFirst(root.path.count + 1))
+        } else if resolvedURL.path.hasPrefix(root.path + "/") {
+            relative = String(resolvedURL.path.dropFirst(root.path.count + 1))
         } else {
             throw ResponseError.invalidPath
         }
