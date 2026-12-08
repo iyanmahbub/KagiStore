@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+#if os(iOS)
 import ActivityKit
 import Foundation
 
@@ -23,3 +24,4 @@ public struct DownloadActivityAttributes: ActivityAttributes {
         self.downloadID = downloadID
     }
 }
+#endif
