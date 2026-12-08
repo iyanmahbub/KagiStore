@@ -165,7 +165,20 @@ jobs:
           echo "::error title=SwiftLint diagnostics::$diagnostics"
           exit 1
       - name: Core package tests
-        run: swift test --package-path KagiStoreCore
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=/tmp/kagistore-core-tests.log
+          if swift test --package-path KagiStoreCore > "$log" 2>&1; then
+            cat "$log"
+            exit 0
+          fi
+          cat "$log"
+          diagnostics="$(tail -n 30 "$log" | cut -c 1-200 | paste -sd ' ' - | cut -c 1-6000)"
+          diagnostics="${diagnostics//'%'/'%25'}"
+          diagnostics="${diagnostics//':'/'%3A'}"
+          echo "::error title=Core package test diagnostics::$diagnostics"
+          exit 1
       - name: Test and archive selected identity
         shell: bash
         env:
