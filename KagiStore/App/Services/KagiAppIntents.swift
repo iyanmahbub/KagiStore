@@ -34,10 +34,10 @@ actor KagiAppIntentActionRegistry {
 
 @available(iOS 17.0, *)
 public struct RefreshAllAppsIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Refresh All Apps"
-    public static var description =
+    public static let title: LocalizedStringResource = "Refresh All Apps"
+    public static let description =
         IntentDescription("Re-sign eligible apps from local archives and check certificate health.")
-    public static var openAppWhenRun = true
+    public static let openAppWhenRun = true
 
     public init() {}
 
@@ -49,10 +49,10 @@ public struct RefreshAllAppsIntent: AppIntent {
 
 @available(iOS 17.0, *)
 public struct InstallIPAFromURLIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Import IPA from URL"
-    public static var description =
+    public static let title: LocalizedStringResource = "Import IPA from URL"
+    public static let description =
         IntentDescription("Download an IPA from a secure URL into the KagiStore import library.")
-    public static var openAppWhenRun = true
+    public static let openAppWhenRun = true
 
     @Parameter(title: "IPA URL")
     public var ipaURL: URL
@@ -67,10 +67,10 @@ public struct InstallIPAFromURLIntent: AppIntent {
 
 @available(iOS 17.0, *)
 public struct EnableJITIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Enable JIT"
-    public static var description =
+    public static let title: LocalizedStringResource = "Enable JIT"
+    public static let description =
         IntentDescription("Request just-in-time debugging for an installed app over a paired device tunnel.")
-    public static var openAppWhenRun = true
+    public static let openAppWhenRun = true
 
     @Parameter(title: "Bundle Identifier")
     public var bundleIdentifier: String
@@ -85,9 +85,9 @@ public struct EnableJITIntent: AppIntent {
 
 @available(iOS 17.0, *)
 public struct CheckCertificateHealthIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Check Certificate Health"
-    public static var description = IntentDescription("Check certificate expiry and revocation status.")
-    public static var openAppWhenRun = true
+    public static let title: LocalizedStringResource = "Check Certificate Health"
+    public static let description = IntentDescription("Check certificate expiry and revocation status.")
+    public static let openAppWhenRun = true
 
     public init() {}
 
@@ -99,9 +99,9 @@ public struct CheckCertificateHealthIntent: AppIntent {
 
 @available(iOS 17.0, *)
 public struct ImportPairingFileIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Import Pairing File"
-    public static var description = IntentDescription("Import a Lockdown or Remote Pairing file from Files.")
-    public static var openAppWhenRun = true
+    public static let title: LocalizedStringResource = "Import Pairing File"
+    public static let description = IntentDescription("Import a Lockdown or Remote Pairing file from Files.")
+    public static let openAppWhenRun = true
 
     @Parameter(title: "Pairing File URL")
     public var fileURL: URL
