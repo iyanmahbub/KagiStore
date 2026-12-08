@@ -58,7 +58,7 @@ extension TweakDependencyInspector {
         version: UInt32
     ) {
         let platform = readUInt32LE(bytes, commandOffset + 8)
-        guard (platform == 2 || platform == 7), commandSize >= 24 else { return }
+        guard platform == 2 || platform == 7, commandSize >= 24 else { return }
         writeUInt32LE(&bytes, commandOffset + 12, version)
     }
 }

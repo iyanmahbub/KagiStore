@@ -19,12 +19,14 @@ public actor BatchSigningCoordinator {
         public var artifact: SignedArchiveArtifact?
         public var errorMessage: String?
 
-        public init(id: UUID = UUID(),
-                                    name: String,
-                                    archiveURL: URL,
-                                    status: Status = .queued,
-                                    artifact: SignedArchiveArtifact? = nil,
-                                    errorMessage: String? = nil) {
+        public init(
+            id: UUID = UUID(),
+            name: String,
+            archiveURL: URL,
+            status: Status = .queued,
+            artifact: SignedArchiveArtifact? = nil,
+            errorMessage: String? = nil
+        ) {
             self.id = id
             self.name = name
             self.archiveURL = archiveURL

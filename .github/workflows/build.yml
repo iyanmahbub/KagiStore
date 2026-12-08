@@ -161,9 +161,11 @@ jobs:
             exit 0
           fi
           cat "$log"
-          diagnostics="$(grep 'Violation' "$log" | sort -u | paste -sd ' ' - | cut -c 1-12000)"
-          diagnostics="${diagnostics//'%'/'%25'}"
-          echo "::error title=SwiftLint diagnostics::$diagnostics"
+          while IFS= read -r diagnostic; do
+            [[ -n "$diagnostic" ]] || continue
+            diagnostic="${diagnostic//'%'/'%25'}"
+            echo "::error title=SwiftLint diagnostic::$diagnostic"
+          done < <(grep 'Violation' "$log" | sort -u)
           exit 1
       - name: Core package tests
         shell: bash

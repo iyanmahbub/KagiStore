@@ -27,88 +27,109 @@ extension AppleIDSigningService {
         emailAddress: String,
         kind: KeypairKind = .rsa2048
     ) throws -> LocalDevelopmentKeyMaterial {
-        guard let pkeyCtx = EVP_PKEY_CTX_new_id(kind == .rsa2048 ? EVP_PKEY_RSA : EVP_PKEY_EC, nil) else {
+        let privateKey = try generatePrivateKey(kind: kind)
+        defer { EVP_PKEY_free(privateKey) }
+
+        let privateKeyPEM = try exportPrivateKeyPEM(from: privateKey)
+        let publicKeyDER = try exportPublicKeyDER(from: privateKey)
+        let csrPEM = try createSignedCSR(
+            using: privateKey,
+            commonName: commonName,
+            emailAddress: emailAddress
+        )
+        return LocalDevelopmentKeyMaterial(
+            privateKeyPEM: privateKeyPEM,
+            csrPEM: csrPEM,
+            publicKeyDER: publicKeyDER
+        )
+    }
+
+    private func generatePrivateKey(kind: KeypairKind) throws -> OpaquePointer {
+        let keyType = kind == .rsa2048 ? EVP_PKEY_RSA : EVP_PKEY_EC
+        guard let context = EVP_PKEY_CTX_new_id(keyType, nil) else {
             throw KagiError.unavailable("Failed to initialize cryptographic key generator.")
         }
-        defer { EVP_PKEY_CTX_free(pkeyCtx) }
-
-        guard EVP_PKEY_keygen_init(pkeyCtx) > 0 else {
+        defer { EVP_PKEY_CTX_free(context) }
+        guard EVP_PKEY_keygen_init(context) > 0 else {
             throw KagiError.unavailable("Failed to start cryptographic key generation.")
         }
 
-        if kind == .rsa2048 {
-            guard EVP_PKEY_CTX_set_rsa_keygen_bits(pkeyCtx, 2048) > 0 else {
+        switch kind {
+        case .rsa2048:
+            guard EVP_PKEY_CTX_set_rsa_keygen_bits(context, 2048) > 0 else {
                 throw KagiError.unavailable("Failed to configure 2048-bit RSA modulus.")
             }
-        } else {
-            guard EVP_PKEY_CTX_set_ec_paramgen_curve_nid(pkeyCtx, NID_X9_62_prime256v1) > 0 else {
+        case .ecP256:
+            guard EVP_PKEY_CTX_set_ec_paramgen_curve_nid(context, NID_X9_62_prime256v1) > 0 else {
                 throw KagiError.unavailable("Failed to configure P-256 elliptic curve.")
             }
         }
 
-        var rawPKey: OpaquePointer?
-        guard EVP_PKEY_keygen(pkeyCtx, &rawPKey) > 0, let pkey = rawPKey else {
+        var rawKey: OpaquePointer?
+        guard EVP_PKEY_keygen(context, &rawKey) > 0, let privateKey = rawKey else {
             throw KagiError.unavailable("Failed to generate local development keypair.")
         }
-        defer { EVP_PKEY_free(pkey) }
+        return privateKey
+    }
 
-        // Export Private Key PEM
-        guard let privBio = BIO_new(BIO_s_mem()) else {
+    private func exportPrivateKeyPEM(from privateKey: OpaquePointer) throws -> Data {
+        guard let buffer = BIO_new(BIO_s_mem()) else {
             throw KagiError.unavailable("Failed to allocate memory buffer for private key.")
         }
-        defer { BIO_free(privBio) }
-        guard PEM_write_bio_PrivateKey(privBio, pkey, nil, nil, 0, nil, nil) > 0 else {
+        defer { BIO_free(buffer) }
+        guard PEM_write_bio_PrivateKey(buffer, privateKey, nil, nil, 0, nil, nil) > 0 else {
             throw KagiError.unavailable("Failed to serialize generated private key.")
         }
-        let privateKeyPEM = Self.readBIOData(privBio)
+        return Self.readBIOData(buffer)
+    }
 
-        // Export SubjectPublicKeyInfo DER
-        guard let pubBio = BIO_new(BIO_s_mem()) else {
+    private func exportPublicKeyDER(from privateKey: OpaquePointer) throws -> Data {
+        guard let buffer = BIO_new(BIO_s_mem()) else {
             throw KagiError.unavailable("Failed to allocate memory buffer for public key.")
         }
-        defer { BIO_free(pubBio) }
-        guard i2d_PUBKEY_bio(pubBio, pkey) > 0 else {
+        defer { BIO_free(buffer) }
+        guard i2d_PUBKEY_bio(buffer, privateKey) > 0 else {
             throw KagiError.unavailable("Failed to serialize public key DER.")
         }
-        let publicKeyDER = Self.readBIOData(pubBio)
+        return Self.readBIOData(buffer)
+    }
 
-        // Build and sign X509_REQ (PKCS#10 CSR)
-        guard let req = X509_REQ_new() else {
+    private func createSignedCSR(
+        using privateKey: OpaquePointer,
+        commonName: String,
+        emailAddress: String
+    ) throws -> String {
+        guard let request = X509_REQ_new() else {
             throw KagiError.unavailable("Failed to allocate X.509 CSR structure.")
         }
-        defer { X509_REQ_free(req) }
+        defer { X509_REQ_free(request) }
 
-        _ = X509_REQ_set_version(req, 0)
-        if let subj = X509_REQ_get_subject_name(req) {
-            _ = emailAddress.withCString { ptr in
-                X509_NAME_add_entry_by_txt(subj, "emailAddress", MBSTRING_UTF8, ptr, -1, -1, 0)
+        _ = X509_REQ_set_version(request, 0)
+        if let subject = X509_REQ_get_subject_name(request) {
+            _ = emailAddress.withCString { pointer in
+                X509_NAME_add_entry_by_txt(subject, "emailAddress", MBSTRING_UTF8, pointer, -1, -1, 0)
             }
-            _ = commonName.withCString { ptr in
-                X509_NAME_add_entry_by_txt(subj, "CN", MBSTRING_UTF8, ptr, -1, -1, 0)
+            _ = commonName.withCString { pointer in
+                X509_NAME_add_entry_by_txt(subject, "CN", MBSTRING_UTF8, pointer, -1, -1, 0)
             }
-            _ = "US".withCString { ptr in
-                X509_NAME_add_entry_by_txt(subj, "C", MBSTRING_ASC, ptr, -1, -1, 0)
+            _ = "US".withCString { pointer in
+                X509_NAME_add_entry_by_txt(subject, "C", MBSTRING_ASC, pointer, -1, -1, 0)
             }
         }
-        guard X509_REQ_set_pubkey(req, pkey) > 0,
-              X509_REQ_sign(req, pkey, EVP_sha256()) > 0 else {
+        guard X509_REQ_set_pubkey(request, privateKey) > 0,
+              X509_REQ_sign(request, privateKey, EVP_sha256()) > 0 else {
             throw KagiError.unavailable("Failed to sign PKCS#10 Certificate Signing Request.")
         }
 
-        guard let csrBio = BIO_new(BIO_s_mem()) else {
+        guard let buffer = BIO_new(BIO_s_mem()) else {
             throw KagiError.unavailable("Failed to allocate CSR buffer.")
         }
-        defer { BIO_free(csrBio) }
-        guard PEM_write_bio_X509_REQ(csrBio, req) > 0,
-              let csrString = String(data: Self.readBIOData(csrBio), encoding: .utf8) else {
+        defer { BIO_free(buffer) }
+        guard PEM_write_bio_X509_REQ(buffer, request) > 0,
+              let csrPEM = String(data: Self.readBIOData(buffer), encoding: .utf8) else {
             throw KagiError.unavailable("Failed to encode CSR as PEM.")
         }
-
-        return LocalDevelopmentKeyMaterial(
-            privateKeyPEM: privateKeyPEM,
-            csrPEM: csrString,
-            publicKeyDER: publicKeyDER
-        )
+        return csrPEM
     }
 
     /// Packages a DER X.509 development certificate and PEM private key into a password-protected `.p12` archive.

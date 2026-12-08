@@ -173,18 +173,67 @@ public struct FairPlayInspector: Sendable {
     }
 
     private static func parseSlice(_ bytes: [UInt8]) throws -> [SliceReport] {
+        let header = try parseMachOHeader(bytes)
+        let architecture = architectureName(cpuType: header.cpuType)
+        var cursor = header.headerSize
+        let end = header.headerSize + header.commandBytes
+        var reports: [SliceReport] = []
+
+        for _ in 0..<header.commandCount {
+            guard cursor + 8 <= end else {
+                throw KagiError.invalidInput("Truncated Mach-O load command.")
+            }
+            let command = header.swap ? readUInt32BE(bytes, cursor) : readUInt32LE(bytes, cursor)
+            let size = Int(header.swap ? readUInt32BE(bytes, cursor + 4) : readUInt32LE(bytes, cursor + 4))
+            guard size >= 8, cursor + size <= end else {
+                throw KagiError.invalidInput("Invalid Mach-O load command size.")
+            }
+            if command == lcEncryptionInfo || command == lcEncryptionInfo64 {
+                reports.append(
+                    parseEncryptionCommand(
+                        in: bytes,
+                        offset: cursor,
+                        swap: header.swap,
+                        architecture: architecture
+                    )
+                )
+            }
+            cursor += size
+        }
+
+        guard !reports.isEmpty else {
+            return [SliceReport(architecture: architecture, cryptID: 0, cryptOffset: 0, cryptSize: 0)]
+        }
+        return reports
+    }
+
+    private static func parseMachOHeader(_ bytes: [UInt8]) throws -> (
+        headerSize: Int,
+        swap: Bool,
+        cpuType: UInt32,
+        commandCount: Int,
+        commandBytes: Int
+    ) {
         guard bytes.count >= 28 else { throw KagiError.invalidInput("Truncated Mach-O header.") }
         let magic = readUInt32LE(bytes, 0)
-        let is64: Bool
+        let headerSize: Int
         let swap: Bool
         switch magic {
-        case 0xFEEDFACF: is64 = true; swap = false
-        case 0xCFFAEDFE: is64 = true; swap = true
-        case 0xFEEDFACE: is64 = false; swap = false
-        case 0xCEFAEDFE: is64 = false; swap = true
-        default: throw KagiError.invalidInput("Unsupported Mach-O slice magic.")
+        case 0xFEEDFACF:
+            headerSize = 32
+            swap = false
+        case 0xCFFAEDFE:
+            headerSize = 32
+            swap = true
+        case 0xFEEDFACE:
+            headerSize = 28
+            swap = false
+        case 0xCEFAEDFE:
+            headerSize = 28
+            swap = true
+        default:
+            throw KagiError.invalidInput("Unsupported Mach-O slice magic.")
         }
-        let headerSize = is64 ? 32 : 28
         guard bytes.count >= headerSize else { throw KagiError.invalidInput("Truncated Mach-O header.") }
         let cpuType = swap ? readUInt32BE(bytes, 4) : readUInt32LE(bytes, 4)
         let commandCount = Int(swap ? readUInt32BE(bytes, 16) : readUInt32LE(bytes, 16))
@@ -192,36 +241,24 @@ public struct FairPlayInspector: Sendable {
         guard headerSize + commandBytes <= bytes.count else {
             throw KagiError.invalidInput("Mach-O load commands exceed slice bounds.")
         }
-        let architecture = architectureName(cpuType: cpuType)
-        var cursor = headerSize
-        let end = headerSize + commandBytes
-        var reports: [SliceReport] = []
-        for _ in 0..<commandCount {
-            guard cursor + 8 <= end else { throw KagiError.invalidInput("Truncated Mach-O load command.") }
-            let command = swap ? readUInt32BE(bytes, cursor) : readUInt32LE(bytes, cursor)
-            let size = Int(swap ? readUInt32BE(bytes, cursor + 4) : readUInt32LE(bytes, cursor + 4))
-            guard size >= 8, cursor + size <= end else {
-                throw KagiError.invalidInput("Invalid Mach-O load command size.")
-            }
-            if command == lcEncryptionInfo || command == lcEncryptionInfo64 {
-                let offset = swap ? readUInt32BE(bytes, cursor + 8) : readUInt32LE(bytes, cursor + 8)
-                let cryptSize = swap ? readUInt32BE(bytes, cursor + 12) : readUInt32LE(bytes, cursor + 12)
-                let cryptID = swap ? readUInt32BE(bytes, cursor + 16) : readUInt32LE(bytes, cursor + 16)
-                reports.append(
-                    SliceReport(
-                        architecture: architecture,
-                        cryptID: cryptID,
-                        cryptOffset: offset,
-                        cryptSize: cryptSize
-                    )
-                )
-            }
-            cursor += size
-        }
-        if reports.isEmpty {
-            reports.append(SliceReport(architecture: architecture, cryptID: 0, cryptOffset: 0, cryptSize: 0))
-        }
-        return reports
+        return (headerSize, swap, cpuType, commandCount, commandBytes)
+    }
+
+    private static func parseEncryptionCommand(
+        in bytes: [UInt8],
+        offset: Int,
+        swap: Bool,
+        architecture: String
+    ) -> SliceReport {
+        let cryptOffset = swap ? readUInt32BE(bytes, offset + 8) : readUInt32LE(bytes, offset + 8)
+        let cryptSize = swap ? readUInt32BE(bytes, offset + 12) : readUInt32LE(bytes, offset + 12)
+        let cryptID = swap ? readUInt32BE(bytes, offset + 16) : readUInt32LE(bytes, offset + 16)
+        return SliceReport(
+            architecture: architecture,
+            cryptID: cryptID,
+            cryptOffset: cryptOffset,
+            cryptSize: cryptSize
+        )
     }
 
     private static func architectureName(cpuType: UInt32) -> String {

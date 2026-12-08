@@ -114,7 +114,7 @@ extension AppleIDSigningService {
             }
         }
     }
-    // swiftlint:enable function_body_length cyclomatic_complexity
+    // swiftlint:enable function_body_length
 
     private static func urlFromBag(_ keys: [String], bag: [String: String], fallback: String) -> URL? {
         for key in keys {

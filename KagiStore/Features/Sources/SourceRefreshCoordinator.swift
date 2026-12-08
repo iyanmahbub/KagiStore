@@ -51,12 +51,7 @@ struct SourceRefreshCoordinator {
         for storedSource in sources {
             let sourceID = storedSource.id
             do {
-                let requestURL: URL
-                if storedSource.url.host?.lowercased() == "github.com" {
-                    requestURL = try parser.githubReleasesURL(for: storedSource.url)
-                } else {
-                    requestURL = storedSource.url
-                }
+                let requestURL = try resolvedRequestURL(for: storedSource.url)
                 var request = URLRequest(url: requestURL)
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
                 request.timeoutInterval = 30
@@ -98,5 +93,11 @@ struct SourceRefreshCoordinator {
         }
 
         return Outcome(refreshed: refreshed, failures: failures)
+    }
+
+    @MainActor
+    private func resolvedRequestURL(for sourceURL: URL) throws -> URL {
+        guard sourceURL.host?.lowercased() == "github.com" else { return sourceURL }
+        return try parser.githubReleasesURL(for: sourceURL)
     }
 }

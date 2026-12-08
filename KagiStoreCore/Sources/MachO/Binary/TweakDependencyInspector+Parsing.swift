@@ -115,70 +115,151 @@ extension TweakDependencyInspector {
         header: MachOHeader,
         architecture: String
     ) throws -> SliceSummary {
-        var installName: String?
-        var linked: [String] = []
-        var rpaths: [String] = []
-        var encrypted = false
-
+        var summary = SliceSummary(
+            architecture: architecture,
+            installName: nil,
+            linkedLibraries: [],
+            rpaths: [],
+            isEncrypted: false
+        )
         var cursor = header.headerSize
         let commandsEnd = header.headerSize + header.commandBytes
         for _ in 0..<header.commandCount {
             guard cursor + 8 <= commandsEnd else {
                 throw KagiError.invalidInput("Truncated Mach-O load command.")
             }
-            let cmd = header.read(cursor)
-            let cmdsize = Int(header.read(cursor + 4))
-            guard cmdsize >= 8, cursor + cmdsize <= commandsEnd else {
+            let command = header.read(cursor)
+            let commandSize = Int(header.read(cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= commandsEnd else {
                 throw KagiError.invalidInput("Invalid Mach-O load command size.")
             }
-
-            switch cmd {
-            case lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib:
-                if cmdsize >= 24,
-                   let str = readCString(
-                       bytes,
-                       commandOffset: cursor,
-                       commandSize: cmdsize,
-                       stringOffset: Int(header.read(cursor + 8))
-                   ) {
-                    linked.append(str)
-                }
-            case lcIdDylib:
-                if cmdsize >= 24 {
-                    installName = readCString(
-                        bytes,
-                        commandOffset: cursor,
-                        commandSize: cmdsize,
-                        stringOffset: Int(header.read(cursor + 8))
-                    )
-                }
-            case lcRpath:
-                if cmdsize >= 12,
-                   let str = readCString(
-                       bytes,
-                       commandOffset: cursor,
-                       commandSize: cmdsize,
-                       stringOffset: Int(header.read(cursor + 8))
-                   ) {
-                    rpaths.append(str)
-                }
-            case lcEncryptionInfo, lcEncryptionInfo64:
-                if cmdsize >= 20, header.read(cursor + 16) != 0 {
-                    encrypted = true
-                }
-            default:
-                break
-            }
-
-            cursor += cmdsize
+            processLoadCommand(
+                command,
+                bytes: bytes,
+                header: header,
+                offset: cursor,
+                commandSize: commandSize,
+                summary: &summary
+            )
+            cursor += commandSize
         }
+        return summary
+    }
 
-        return SliceSummary(
-            architecture: architecture,
-            installName: installName,
-            linkedLibraries: linked,
-            rpaths: rpaths,
-            isEncrypted: encrypted
+    private static func processLoadCommand(
+        _ command: UInt32,
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        switch command {
+        case lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib:
+            appendLinkedLibrary(
+                bytes: bytes,
+                header: header,
+                offset: offset,
+                commandSize: commandSize,
+                summary: &summary
+            )
+        case lcIdDylib:
+            updateInstallName(
+                bytes: bytes,
+                header: header,
+                offset: offset,
+                commandSize: commandSize,
+                summary: &summary
+            )
+        case lcRpath:
+            appendRpath(
+                bytes: bytes,
+                header: header,
+                offset: offset,
+                commandSize: commandSize,
+                summary: &summary
+            )
+        case lcEncryptionInfo, lcEncryptionInfo64:
+            updateEncryptionFlag(header: header, offset: offset, commandSize: commandSize, summary: &summary)
+        default:
+            break
+        }
+    }
+
+    private static func appendLinkedLibrary(
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        guard let path = loadCommandString(
+            bytes: bytes,
+            header: header,
+            offset: offset,
+            commandSize: commandSize,
+            minimumSize: 24
+        ) else { return }
+        summary.linkedLibraries.append(path)
+    }
+
+    private static func updateInstallName(
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        guard commandSize >= 24 else { return }
+        summary.installName = loadCommandString(
+            bytes: bytes,
+            header: header,
+            offset: offset,
+            commandSize: commandSize,
+            minimumSize: 24
+        )
+    }
+
+    private static func appendRpath(
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        guard let path = loadCommandString(
+            bytes: bytes,
+            header: header,
+            offset: offset,
+            commandSize: commandSize,
+            minimumSize: 12
+        ) else { return }
+        summary.rpaths.append(path)
+    }
+
+    private static func updateEncryptionFlag(
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        guard commandSize >= 20, header.read(offset + 16) != 0 else { return }
+        summary.isEncrypted = true
+    }
+
+    private static func loadCommandString(
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        minimumSize: Int
+    ) -> String? {
+        guard commandSize >= minimumSize else { return nil }
+        return readCString(
+            bytes,
+            commandOffset: offset,
+            commandSize: commandSize,
+            stringOffset: Int(header.read(offset + 8))
         )
     }
 

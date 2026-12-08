@@ -176,20 +176,23 @@ extension OCSPRevocationChecker {
         return (revocationDate, reason)
     }
 
+    private static var crlReasonDescriptions: [UInt8: String] {
+        [
+            0: "Unspecified",
+            1: "Key Compromise",
+            2: "CA Compromise",
+            3: "Affiliation Changed",
+            4: "Superseded",
+            5: "Cessation of Operation",
+            6: "Certificate Hold",
+            8: "Remove from CRL",
+            9: "Privilege Withdrawn",
+            10: "AA Compromise"
+        ]
+    }
+
     static func crlReasonDescription(_ code: UInt8) -> String {
-        switch code {
-        case 0: "Unspecified"
-        case 1: "Key Compromise"
-        case 2: "CA Compromise"
-        case 3: "Affiliation Changed"
-        case 4: "Superseded"
-        case 5: "Cessation of Operation"
-        case 6: "Certificate Hold"
-        case 8: "Remove from CRL"
-        case 9: "Privilege Withdrawn"
-        case 10: "AA Compromise"
-        default: "Reason \(code)"
-        }
+        crlReasonDescriptions[code] ?? "Reason \(code)"
     }
 
     static func normalizedPositiveIntegerPayload(_ bytes: Data) -> Data {

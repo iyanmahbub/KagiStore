@@ -82,10 +82,12 @@ extension TweakDependencyInspector {
         return Data(fullBytes)
     }
 
-    static func minimumFirstSectionOffset(in bytes: [UInt8],
-                                                  headerSize: Int,
-                                                  ncmds: Int,
-                                                  sizeofcmds: Int) -> Int {
+    static func minimumFirstSectionOffset(
+        in bytes: [UInt8],
+        headerSize: Int,
+        ncmds: Int,
+        sizeofcmds: Int
+    ) -> Int {
         var minOffset = bytes.count
         var cursor = headerSize
         let end = headerSize + sizeofcmds
@@ -179,10 +181,12 @@ extension TweakDependencyInspector {
         let headerSize = 32
         let ncmds = Int(readUInt32LE(bytes, 16))
         let sizeofcmds = Int(readUInt32LE(bytes, 20))
-        let maxHeaderEnd = minimumFirstSectionOffset(in: bytes,
-                                                     headerSize: headerSize,
-                                                     ncmds: ncmds,
-                                                     sizeofcmds: sizeofcmds)
+        let maxHeaderEnd = minimumFirstSectionOffset(
+            in: bytes,
+            headerSize: headerSize,
+            ncmds: ncmds,
+            sizeofcmds: sizeofcmds
+        )
 
         var rebuiltCommands: [UInt8] = []
         rebuiltCommands.reserveCapacity(sizeofcmds + 128)
@@ -192,39 +196,23 @@ extension TweakDependencyInspector {
 
         for _ in 0..<ncmds {
             guard cursor + 8 <= end else { break }
-            let cmd = readUInt32LE(bytes, cursor)
-            let cmdsize = Int(readUInt32LE(bytes, cursor + 4))
-            guard cmdsize >= 8, cursor + cmdsize <= end else { break }
+            let command = readUInt32LE(bytes, cursor)
+            let commandSize = Int(readUInt32LE(bytes, cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= end else { break }
 
-            if [lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib].contains(cmd),
-                cmdsize >= 24 {
-                let strOffset = Int(readUInt32LE(bytes, cursor + 8))
-                let timestamp = readUInt32LE(bytes, cursor + 12)
-                let currentVer = readUInt32LE(bytes, cursor + 16)
-                let compatVer = readUInt32LE(bytes, cursor + 20)
-                if let currentPath = readCString(bytes,
-                    commandOffset: cursor,
-                    commandSize: cmdsize,
-                    stringOffset: strOffset) {
-                    let updatedPath = transform(currentPath)
-                    if updatedPath != currentPath {
-                        changed = true
-                        let replacement = buildDylibCommand(
-                            cmd: cmd,
-                            path: updatedPath,
-                            timestamp: timestamp,
-                            currentVersion: currentVer,
-                            compatVersion: compatVer
-                        )
-                        rebuiltCommands.append(contentsOf: replacement)
-                        cursor += cmdsize
-                        continue
-                    }
-                }
+            if let replacement = transformedDylibCommand(
+                from: bytes,
+                command: command,
+                offset: cursor,
+                commandSize: commandSize,
+                transform: transform
+            ) {
+                changed = true
+                rebuiltCommands.append(contentsOf: replacement)
+            } else {
+                rebuiltCommands.append(contentsOf: bytes[cursor..<(cursor + commandSize)])
             }
-
-            rebuiltCommands.append(contentsOf: bytes[cursor..<(cursor + cmdsize)])
-            cursor += cmdsize
+            cursor += commandSize
         }
 
         guard changed else { return }
@@ -238,6 +226,42 @@ extension TweakDependencyInspector {
         }
         bytes.replaceSubrange(headerSize..<(headerSize + rebuiltCommands.count), with: rebuiltCommands)
         writeUInt32LE(&bytes, 20, UInt32(rebuiltCommands.count))
+    }
+
+    private static func transformedDylibCommand(
+        from bytes: [UInt8],
+        command: UInt32,
+        offset: Int,
+        commandSize: Int,
+        transform: (String) -> String
+    ) -> [UInt8]? {
+        guard isDylibLoadCommand(command), commandSize >= 24,
+              let currentPath = readCString(
+                  bytes,
+                  commandOffset: offset,
+                  commandSize: commandSize,
+                  stringOffset: Int(readUInt32LE(bytes, offset + 8))
+              ) else {
+            return nil
+        }
+        let updatedPath = transform(currentPath)
+        guard updatedPath != currentPath else { return nil }
+        return buildDylibCommand(
+            cmd: command,
+            path: updatedPath,
+            timestamp: readUInt32LE(bytes, offset + 12),
+            currentVersion: readUInt32LE(bytes, offset + 16),
+            compatVersion: readUInt32LE(bytes, offset + 20)
+        )
+    }
+
+    private static func isDylibLoadCommand(_ command: UInt32) -> Bool {
+        switch command {
+        case lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib:
+            true
+        default:
+            false
+        }
     }
 
     static func rewriteInstallNameInThin64(
