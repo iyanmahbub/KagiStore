@@ -87,7 +87,7 @@ final class MachOEngineTests: XCTestCase {
 
         let service = TweakLibraryService(substrateFrameworkSourceURL: ellekitFramework)
         let tweakItem = TweakItem(name: "DemoTweak", fileURL: debFileURL, isEnabled: true)
-        let injectedNames = try service.inject([tweakItem], intoAppBundle: appDir)
+        let injectedNames = try service.injectIntoAppBundle([tweakItem], at: appDir)
         XCTAssertEqual(injectedNames, ["DemoTweak.dylib"])
         XCTAssertTrue(fm.fileExists(atPath: appDir.appendingPathComponent("Frameworks/CydiaSubstrate.framework/CydiaSubstrate").path))
 
@@ -115,7 +115,7 @@ final class MachOEngineTests: XCTestCase {
             .write(to: tweakURL)
         let tweak = TweakItem(name: "A", fileURL: tweakURL, isEnabled: true)
 
-        XCTAssertThrowsError(try TweakLibraryService().inject([tweak], intoAppBundle: appURL)) { error in
+        XCTAssertThrowsError(try TweakLibraryService().injectIntoAppBundle([tweak], at: appURL)) { error in
             XCTAssertTrue(error.localizedDescription.contains("Insufficient Mach-O header padding to add LC_RPATH"))
         }
     }

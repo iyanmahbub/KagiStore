@@ -7,7 +7,8 @@ import KagiStoreDomain
 /// Loads external `.app` bundles inside KagiStore's sandbox container so a Free Apple ID
 /// profile can host more than the three-app device limit, mirroring how app containers
 /// mounts guest apps without a separate installation slot.
-public struct VirtualSandboxLoader: Sendable {
+/// Its immutable settings and `FileManager` operations are safe to use across actors.
+public struct VirtualSandboxLoader: @unchecked Sendable {
     /// One container guest prepared on disk.
     public struct GuestApp: Sendable, Equatable, Identifiable {
         public let id: UUID

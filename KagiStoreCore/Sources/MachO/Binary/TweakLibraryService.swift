@@ -29,7 +29,9 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
 
         let ext = sourceURL.pathExtension.lowercased()
         guard ["deb", "dylib", "framework", "bundle", "appex"].contains(ext) else {
-            throw KagiError.invalidInput("Unsupported tweak format .\(ext). Supported formats: .deb, .dylib, .framework, .bundle, .appex.")
+            throw KagiError.invalidInput(
+                "Unsupported tweak format .\(ext). Supported formats: .deb, .dylib, .framework, .bundle, .appex."
+            )
         }
 
         try fileManager.createDirectory(at: vaultDirectory, withIntermediateDirectories: true)
@@ -42,9 +44,16 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
 
         let displayName: String
         if ext == "deb" {
-            let tempDir = fileManager.temporaryDirectory.appendingPathComponent("KagiDebMeta-\(UUID().uuidString)", isDirectory: true)
+            let tempDir = fileManager.temporaryDirectory.appendingPathComponent(
+                "KagiDebMeta-\(UUID().uuidString)",
+                isDirectory: true
+            )
             defer { try? fileManager.removeItem(at: tempDir) }
-            if let unpacked = try? DebianPackageUnpacker.unpack(debURL: destination, to: tempDir, fileManager: fileManager),
+            if let unpacked = try? DebianPackageUnpacker.unpack(
+                debURL: destination,
+                to: tempDir,
+                fileManager: fileManager
+            ),
                let name = unpacked.controlFields["name"] ?? unpacked.controlFields["package"],
                !name.isEmpty {
                 displayName = name
@@ -58,7 +67,7 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
         return TweakItem(name: displayName, fileURL: destination, isEnabled: true)
     }
 
-    /// Inspects a stored tweak item, unpacking `.deb` or `.framework` payloads when needed, to report Mach-O dependencies.
+    /// Inspects a stored tweak item to report Mach-O dependencies.
     public func inspectDependencies(for tweak: TweakItem) throws -> MachODependencyReport {
         let fileManager = FileManager.default
         let ext = tweak.fileURL.pathExtension.lowercased()
@@ -73,11 +82,21 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
             return try inspector.inspect(binaryURL: execURL)
         case "appex":
             guard let execURL = Self.bundleExecutableURL(for: tweak.fileURL) else {
-                return MachODependencyReport(architectures: [], linkedLibraries: [], rpaths: [], requiresSubstrateLoader: false)
+                return MachODependencyReport(
+                    architectures: [],
+                    linkedLibraries: [],
+                    rpaths: [],
+                    requiresSubstrateLoader: false
+                )
             }
             return try inspector.inspect(binaryURL: execURL)
         case "bundle":
-            return MachODependencyReport(architectures: [], linkedLibraries: [], rpaths: [], requiresSubstrateLoader: false)
+            return MachODependencyReport(
+                architectures: [],
+                linkedLibraries: [],
+                rpaths: [],
+                requiresSubstrateLoader: false
+            )
         case "deb":
             let tempDir = fileManager.temporaryDirectory.appendingPathComponent("KagiDebInspect-\(UUID().uuidString)", isDirectory: true)
             defer { try? fileManager.removeItem(at: tempDir) }
@@ -135,7 +154,7 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
             throw KagiError.invalidInput("Archive Payload directory does not contain an .app bundle.")
         }
 
-        _ = try inject(enabled, intoAppBundle: appBundleURL)
+        _ = try injectIntoAppBundle(enabled, at: appBundleURL)
 
         let baseName = archive.deletingPathExtension().lastPathComponent
         let suffix = UUID().uuidString.prefix(8)

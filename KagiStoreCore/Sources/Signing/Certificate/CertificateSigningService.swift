@@ -138,7 +138,7 @@ public struct CertificateSigningService: Signing.Service, Sendable {
         )
 
         // 4. Inject enabled tweaks via TweakLibraryService before Zsign computes CodeResources & Mach-O signatures
-        let injectedTweaks = try tweakService.inject(configuration.tweaks, intoAppBundle: appBundleURL)
+        let injectedTweaks = try tweakService.injectIntoAppBundle(configuration.tweaks, at: appBundleURL)
 
         // 5. Write temporary .p12, .mobileprovision, and optional custom entitlements XML
         let credsDir = workDir.appendingPathComponent("credentials", isDirectory: true)

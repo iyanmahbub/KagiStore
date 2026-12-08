@@ -6,7 +6,7 @@ import KagiStoreDomain
 // MARK: - Tweak Injection Pipeline
 
 extension TweakLibraryService {
-    public func inject(_ tweaks: [TweakItem], intoAppBundle appBundleURL: URL) throws -> [String] {
+    public func injectIntoAppBundle(_ tweaks: [TweakItem], at appBundleURL: URL) throws -> [String] {
         let enabledTweaks = tweaks.filter(\.isEnabled)
         guard !enabledTweaks.isEmpty else { return [] }
 
@@ -46,6 +46,11 @@ extension TweakLibraryService {
             fileManager: fileManager
         )
         return outcome.displayNames
+    }
+
+    @available(*, deprecated, renamed: "injectIntoAppBundle(_:at:)")
+    public func inject(_ tweaks: [TweakItem], intoAppBundle appBundleURL: URL) throws -> [String] {
+        try injectIntoAppBundle(tweaks, at: appBundleURL)
     }
 
     /// Expands `.deb` payloads and copies loose artifacts into a scratch directory so later
