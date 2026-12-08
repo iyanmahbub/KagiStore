@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Archives
 import Foundation
+import KagiStoreArchives
 import KagiStoreDomain
 
 /// Loads external `.app` bundles inside KagiStore's sandbox container so a Free Apple ID

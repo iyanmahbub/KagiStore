@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Archives
 import Foundation
+import KagiStoreArchives
 import KagiStoreDomain
 
 /// A profile embedded in the local signed IPA, including its app or extension identifier.

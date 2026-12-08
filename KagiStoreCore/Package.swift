@@ -16,7 +16,7 @@ let package = Package(
     products: [
         .library(name: "KagiStoreDomain", targets: ["KagiStoreDomain"]),
         .library(name: "CZstd", targets: ["CZstd"]),
-        .library(name: "Archives", targets: ["Archives"]),
+        .library(name: "Archives", targets: ["KagiStoreArchives"]),
         .library(name: "MachO", targets: ["MachO"]),
         .library(name: "Signing", targets: ["Signing"]),
         .library(name: "Network", targets: ["Network"]),
@@ -53,8 +53,9 @@ let package = Package(
             path: "Sources/Storage",
             swiftSettings: strictConcurrency
         ),
+        // Keep the module name package-qualified to avoid collisions with SDK modules.
         .target(
-            name: "Archives",
+            name: "KagiStoreArchives",
             dependencies: ["CCompression", "KagiStoreDomain"],
             path: "Sources/Archives",
             swiftSettings: strictConcurrency
@@ -62,7 +63,7 @@ let package = Package(
         .target(
             name: "MachO",
             dependencies: [
-                "Archives",
+                "KagiStoreArchives",
                 "CCompression",
                 "CZstd",
                 "KagiStoreDomain",
@@ -74,7 +75,7 @@ let package = Package(
         .target(
             name: "Signing",
             dependencies: [
-                "Archives",
+                "KagiStoreArchives",
                 "MachO",
                 "KagiStoreDomain",
                 "Storage",
@@ -86,7 +87,7 @@ let package = Package(
         .target(
             name: "Network",
             dependencies: [
-                "Archives",
+                "KagiStoreArchives",
                 "MachO",
                 "Signing",
                 "KagiStoreDomain",
@@ -97,7 +98,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ArchivesTests",
-            dependencies: ["Archives"],
+            dependencies: ["KagiStoreArchives"],
             path: "Tests/ArchivesTests",
             swiftSettings: strictConcurrency
         ),
@@ -115,13 +116,13 @@ let package = Package(
         ),
         .testTarget(
             name: "SigningTests",
-            dependencies: ["Signing", "MachO", "Archives", "KagiStoreDomain", "Storage"],
+            dependencies: ["Signing", "MachO", "KagiStoreArchives", "KagiStoreDomain", "Storage"],
             path: "Tests/SigningTests",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "NetworkTests",
-            dependencies: ["Network", "Archives", "Signing", "MachO", "KagiStoreDomain", "Storage"],
+            dependencies: ["Network", "KagiStoreArchives", "Signing", "MachO", "KagiStoreDomain", "Storage"],
             path: "Tests/NetworkTests",
             swiftSettings: strictConcurrency
         )

@@ -1,9 +1,9 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Archives
 import CCompression
 import CZstd
 import Foundation
+import KagiStoreArchives
 import KagiStoreDomain
 import Storage
 

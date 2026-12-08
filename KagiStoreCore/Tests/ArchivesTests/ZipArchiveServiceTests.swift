@@ -2,7 +2,7 @@
 
 import Foundation
 import XCTest
-@testable import Archives
+@testable import KagiStoreArchives
 
 final class ZipArchiveServiceTests: XCTestCase {
     private func makeStagingDirectory() throws -> URL {

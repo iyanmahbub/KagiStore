@@ -73,7 +73,7 @@ Every published channel attaches `SHA256SUMS.txt`, `RELEASE_NOTES.md`, an OTA ma
 
 ## Architecture
 
-The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiStoreDomain`, `CZstd`, `Archives`, `Storage`, `MachO`, `Signing`, and `Network` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
+The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiStoreDomain`, `CZstd`, `KagiStoreArchives` (the `Archives` product), `Storage`, `MachO`, `Signing`, and `Network` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
 
 The app target organizes screens into twelve feature domains under `KagiStore/Features/` (`Home`, `Discover`, `Games`, `Search`, `Sources`, `Library`, `Downloads`, `Updates`, `Studio`, `Files`, `Certificates`, `Settings`). A widget extension provides certificate status and download Live Activities, and a share extension hands repository links, IPAs, and pairing records back to the app.
 

@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Archives
 import Foundation
+import KagiStoreArchives
 import KagiStoreDomain
 import Security
 import Storage

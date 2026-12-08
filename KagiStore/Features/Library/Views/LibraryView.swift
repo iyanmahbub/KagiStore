@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Archives
 import Foundation
+import KagiStoreArchives
 import KagiStoreDomain
 import MachO
 import Network
@@ -125,7 +125,8 @@ struct LibraryView: View {
                 if filteredApps.isEmpty {
                     StatusCardView(
                         title: "Library is empty",
-                        detail: "Import an .ipa archive or download apps from Discover to sign, clone, slim, and inject tweaks."
+                        detail: "Import an .ipa archive or download apps from Discover to sign, clone, slim, "
+                            + "and inject tweaks."
                     )
                 } else {
                     ForEach(filteredApps) { app in
@@ -262,9 +263,15 @@ struct LibraryView: View {
         }
     }
 
-    private func inspectAndCreateLibraryRecord(from ipaURL: URL, originKind: String) throws -> StoredLibraryApp {
+    private func inspectAndCreateLibraryRecord(
+        from ipaURL: URL,
+        originKind: String
+    ) throws -> StoredLibraryApp {
         let fm = FileManager.default
-        let tempDir = fm.temporaryDirectory.appendingPathComponent("KagiInspect-\(UUID().uuidString)", isDirectory: true)
+        let tempDir = fm.temporaryDirectory.appendingPathComponent(
+            "KagiInspect-\(UUID().uuidString)",
+            isDirectory: true
+        )
         defer { try? fm.removeItem(at: tempDir) }
 
         try ZipArchiveService.extractArchive(at: ipaURL, to: tempDir, fileManager: fm)
