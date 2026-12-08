@@ -177,13 +177,16 @@ jobs:
             exit 0
           fi
           cat "$log"
-          diagnostics="$(grep -n -B 4 -A 8 -E 'error:|fatal error:|Test Case .*failed|Executed .* failures' "$log" | tail -n 80 | cut -c 1-260 | paste -sd ' ' - | cut -c 1-12000 || true)"
+          diagnostics="$(grep -E 'error:|fatal error:|Test Case .*failed|Test Suite .*failed|Executed .* with [1-9][0-9]* failures?' "$log" | tail -n 32 | cut -c 1-260 || true)"
           if [[ -z "$diagnostics" ]]; then
-            diagnostics="$(tail -n 60 "$log" | cut -c 1-240 | paste -sd ' ' - | cut -c 1-10000)"
+            diagnostics="$(tail -n 10 "$log" | cut -c 1-220 || true)"
           fi
-          diagnostics="${diagnostics//'%'/'%25'}"
-          diagnostics="${diagnostics//':'/'%3A'}"
-          echo "::error title=Core package test diagnostics::$diagnostics"
+          while IFS= read -r diagnostic; do
+            [[ -n "$diagnostic" ]] || continue
+            diagnostic="${diagnostic//'%'/'%25'}"
+            diagnostic="${diagnostic//':'/'%3A'}"
+            echo "::error title=Core package test diagnostic::$diagnostic"
+          done <<< "$diagnostics"
           exit 1
       - name: Test and archive selected identity
         shell: bash
