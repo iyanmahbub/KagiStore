@@ -8,6 +8,7 @@
   let ipaAsset = null;
   let brand = { name: document.title, bundleIdentifier: "", urlScheme: "" };
   let feedTemplate = { apps: [] };
+  let checksumManifest = null;
 
   function repositoryFromLocation() {
     const segments = window.location.pathname.split("/").filter(Boolean);
@@ -72,13 +73,14 @@
     repository = await resolveRepository();
     if (!repository) return;
     const repositoryEndpoint = `https://api.github.com/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}`;
-    const [releaseResult, brandResult, releaseConfigResult, templateResult] = await Promise.allSettled([
+    const [releaseResult, brandResult, releaseConfigResult, templateResult, checksumResult] = await Promise.allSettled([
       fetch(`${repositoryEndpoint}/releases/latest`, {
         headers: { Accept: "application/vnd.github+json" }
       }),
       fetchRepositoryFile("config/Brand.xcconfig"),
       fetchRepositoryFile("config/Release.xcconfig"),
-      fetch(new URL("app-repo.json", baseURL))
+      fetch(new URL("app-repo.json", baseURL)),
+      fetch(new URL("checksums.json", baseURL), { cache: "no-cache" })
     ]);
 
     if (releaseResult.status === "fulfilled" && releaseResult.value.ok) {
@@ -96,6 +98,9 @@
     };
     if (templateResult.status === "fulfilled" && templateResult.value.ok) {
       try { feedTemplate = await templateResult.value.json(); } catch { feedTemplate = { apps: [] }; }
+    }
+    if (checksumResult.status === "fulfilled" && checksumResult.value.ok) {
+      try { checksumManifest = await checksumResult.value.json(); } catch { checksumManifest = null; }
     }
     renderRepository();
   }
@@ -163,6 +168,16 @@
     }
   }
 
+  function findPublishedChecksum(asset) {
+    if (!asset || !Array.isArray(checksumManifest?.releases)) return "";
+    const match = checksumManifest.releases.find((item) =>
+      item?.name === asset.name && Number(item.size) === Number(asset.size)
+    );
+    return typeof match?.sha256 === "string" && /^[a-f0-9]{64}$/i.test(match.sha256)
+      ? match.sha256.toLowerCase()
+      : "";
+  }
+
   function makeFeed() {
     if (!repository || !release || !ipaAsset || !brand.bundleIdentifier) return null;
     const version = String(release.tag_name || "").replace(/^v/i, "") || "0";
@@ -180,6 +195,7 @@
         date: release.published_at,
         downloadURL: ipaAsset.browser_download_url,
         size: ipaAsset.size,
+        sha256: findPublishedChecksum(ipaAsset),
         localizedDescription: release.body || ""
       }]
     };

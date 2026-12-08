@@ -1,14 +1,23 @@
 name: Nightly Beta
 on:
   push:
-    branches: [staging]
+    branches: [develop, staging]
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   nightly:
-    runs-on: macos-15
+    runs-on: macos-26
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,30 +33,76 @@ jobs:
       - name: Generate brand assets
         run: scripts/generate-icons.sh
       - run: xcodegen generate --spec project.yml
+      - id: release_version
+        name: Set nightly release version
+        run: echo "date=$(date -u +%Y.%m.%d)" >> "$GITHUB_OUTPUT"
       - name: Archive beta
         run: xcodebuild archive -project KagiStore.xcodeproj -scheme KagiStore -configuration Staging -archivePath build/KagiStore.xcarchive CODE_SIGNING_ALLOWED=NO ARCHS=arm64
       - name: Package
-        run: scripts/package-ipa.sh build/KagiStore.xcarchive "build/KagiStore-Nightly-$(date +%Y.%m.%d).ipa"
+        run: scripts/package-ipa.sh build/KagiStore.xcarchive "build/KagiStore-Nightly-${{ steps.release_version.outputs.date }}.ipa"
       - run: scripts/generate-changelog.sh
-      - name: Publish nightly prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          asset="KagiStore-Nightly-$(date +%Y.%m.%d).ipa"
-          if gh release view nightly >/dev/null 2>&1; then
-            gh release upload nightly "build/$asset" --clobber
-            gh release edit nightly --title "KagiStore Nightly $(date +%Y.%m.%d)" --notes-file build/RELEASE_NOTES.md --prerelease
-          else
-            gh release create nightly "build/$asset" --title "KagiStore Nightly $(date +%Y.%m.%d)" --notes-file build/RELEASE_NOTES.md --prerelease --target "$GITHUB_SHA"
-          fi
-      - name: Update repository metadata
+      - name: Generate checksum and feed manifests
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
           GITHUB_REF_NAME: nightly
+          RELEASE_MODE: nightly
+          RELEASE_ASSET: KagiStore-Nightly-${{ steps.release_version.outputs.date }}.ipa
+          RELEASE_ASSET_PATH: build/KagiStore-Nightly-${{ steps.release_version.outputs.date }}.ipa
+          RELEASE_VERSION: ${{ steps.release_version.outputs.date }}-nightly
+          GH_TOKEN: ${{ github.token }}
+          CHECKSUMS_BASE_FILES: docs/website/checksums.json:build/checksum-sources/stable/checksums.json:build/checksum-sources/nightly/checksums.json
+          SHA256SUMS_PATH: build/SHA256SUMS.txt
+          SITE_BASE_URL: ${{ vars.SITE_BASE_URL }}
         run: |
-          export RELEASE_ASSET="KagiStore-Nightly-$(date +%Y.%m.%d).ipa"
+          git fetch origin develop
+          mkdir -p build/checksum-sources/stable build/checksum-sources/nightly
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern checksums.json --dir build/checksum-sources/stable || echo "No previous stable checksum manifest found."
+          gh release download nightly --repo "$GITHUB_REPOSITORY" --pattern checksums.json --dir build/checksum-sources/nightly || echo "No previous nightly checksum manifest found."
           scripts/update-repo.sh
+      - name: Publish nightly prerelease and integrity metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_DATE: ${{ steps.release_version.outputs.date }}
+        run: |
+          asset="KagiStore-Nightly-${NIGHTLY_DATE}.ipa"
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly \
+              "build/$asset" \
+              build/SHA256SUMS.txt \
+              docs/website/app-repo.json \
+              docs/website/checksums.json \
+              --clobber
+            gh release edit nightly --title "KagiStore Nightly ${NIGHTLY_DATE}" --notes-file build/RELEASE_NOTES.md --prerelease
+          else
+            gh release create nightly \
+              "build/$asset" \
+              build/SHA256SUMS.txt \
+              docs/website/app-repo.json \
+              docs/website/checksums.json \
+              --title "KagiStore Nightly ${NIGHTLY_DATE}" \
+              --notes-file build/RELEASE_NOTES.md \
+              --prerelease \
+              --target "$GITHUB_SHA"
+          fi
+      - id: configure_pages
+        name: Configure Pages when enabled
+        uses: actions/configure-pages@v6
+        continue-on-error: true
+      - name: Prepare current Pages site with nightly manifest
+        if: steps.configure_pages.outcome == 'success'
+        run: |
+          mkdir -p build/website
+          git archive origin/develop docs/website | tar -x -C build/website --strip-components=2
+          cp docs/website/app-repo.json build/website/app-repo.json
+          cp docs/website/checksums.json build/website/checksums.json
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.configure_pages.outcome == 'success'
+        with:
+          path: build/website
+      - id: deployment
+        uses: actions/deploy-pages@v5
+        if: steps.configure_pages.outcome == 'success'
       - uses: actions/upload-artifact@v7
         with:
           name: KagiStore-Nightly-${{ github.run_number }}

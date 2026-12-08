@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Verify a KagiStore IPA against its published SHA-256 checksum.">
+  <title>Verify an IPA · KagiStore</title>
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    .verify-card { max-width: 760px; margin: 2rem auto; padding: clamp(1.4rem, 4vw, 2.5rem); border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 24px; background: var(--surface, rgba(255,255,255,.05)); }
+    .verify-card h1 { margin-top: 0; }
+    .verify-card p { line-height: 1.65; color: var(--muted, #aab1bf); }
+    .verify-form { display: grid; gap: 1rem; margin-top: 1.5rem; }
+    .verify-form label { display: grid; gap: .5rem; font-weight: 600; }
+    .verify-form input { width: 100%; min-height: 48px; padding: .75rem .9rem; border: 1px solid var(--line, rgba(255,255,255,.2)); border-radius: 12px; color: inherit; background: rgba(0,0,0,.2); }
+    .verify-form input[type="file"] { padding: .55rem; }
+    .verify-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+    .verify-status { min-height: 1.6em; margin: .25rem 0 0; font-weight: 650; }
+    .verify-status[data-state="success"] { color: #46d69a; }
+    .verify-status[data-state="error"] { color: #ff7f83; }
+    .verify-status[data-state="working"] { color: #8eb9ff; }
+    .checksum-list { display: grid; gap: .75rem; margin-top: 1.25rem; }
+    .checksum-item { padding: .9rem 1rem; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 14px; }
+    .checksum-item strong { display: block; margin-bottom: .3rem; }
+    .checksum-item code { display: block; overflow-wrap: anywhere; user-select: all; }
+    .checksum-item button { margin-top: .65rem; }
+    .back-link { display: inline-flex; margin-top: 1.5rem; }
+  </style>
+  <script defer src="assets/verify-ipa.js"></script>
+</head>
+<body>
+  <main class="verify-card">
+    <p class="eyebrow">Integrity check</p>
+    <h1>Verify an IPA</h1>
+    <p>Select an IPA or enter its SHA-256 hash. The checksum list is loaded from this site; verify the site and release source are the ones you intended to trust.</p>
+    <form class="verify-form" id="verify-form">
+      <label for="ipa-file">IPA file
+        <input id="ipa-file" name="ipa" type="file" accept=".ipa,application/octet-stream">
+      </label>
+      <label for="expected-sha">Expected SHA-256 (optional when a published release is selected)
+        <input id="expected-sha" name="sha256" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="64 hexadecimal characters">
+      </label>
+      <div class="verify-actions">
+        <button class="button button-primary" type="submit">Calculate and compare</button>
+        <button class="button" id="clear-form" type="reset">Clear</button>
+      </div>
+    </form>
+    <p class="verify-status" id="verify-status" role="status" aria-live="polite"></p>
+    <section aria-labelledby="checksums-title">
+      <h2 id="checksums-title">Published checksums</h2>
+      <div class="checksum-list" id="checksum-list"><p>Loading published checksums…</p></div>
+    </section>
+    <a class="back-link" href="index.html">← Back to KagiStore</a>
+  </main>
+</body>
+</html>
