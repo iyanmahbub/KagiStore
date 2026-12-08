@@ -149,7 +149,8 @@ public struct DNSConfigManager: @unchecked Sendable {
 
     private var description: String {
         if routesAppleOCSPDomains {
-            return "Removable DNS-over-HTTPS settings. Apple OCSP names are routed to the selected resolver; its policy must block them."
+            return "Removable DNS-over-HTTPS settings. " +
+                "Apple OCSP names are routed to the selected resolver; its policy must block them."
         }
         return "Removable DNS-over-HTTPS settings for the selected resolver."
     }
