@@ -265,24 +265,29 @@ jobs:
         run: |
           log=/tmp/kagistore-xcodebuild.log
           if [[ -f "$log" ]]; then
-            matches="$(grep -E '(^|[[:space:]])(error:|warning:)|fatal error:|SwiftCompile failed' "$log" | tail -n 12 | cut -c 1-240 || true)"
-            if [[ -n "$matches" ]]; then
-              heading='Compiler diagnostics:'
+            diagnostics="$(grep -E 'error:|fatal error:|SwiftCompile failed|Test Case .*failed|Test Suite .*failed|Executed .* with [1-9][0-9]* failures?|TEST FAILED|BUILD FAILED|ARCHIVE FAILED' "$log" | tail -n 20 | cut -c 1-240 || true)"
+            if [[ -n "$diagnostics" ]]; then
+              heading='Compiler or test failure diagnostics:'
             else
-              heading='No compiler diagnostics were captured; end of the Xcode log:'
-              matches="$(tail -n 12 "$log" | cut -c 1-240 || true)"
+              heading='No compiler or test failure markers were captured; end of the Xcode log:'
+              diagnostics="$(tail -n 20 "$log" | cut -c 1-240 || true)"
             fi
+            warnings="$(grep -E 'warning:' "$log" | tail -n 8 | cut -c 1-240 || true)"
             {
               echo '### Xcode build diagnostics'
               echo "$heading"
-              printf '%s\n' "$matches"
+              printf '%s\n' "$diagnostics"
+              if [[ -n "$warnings" ]]; then
+                echo 'Recent compiler warnings:'
+                printf '%s\n' "$warnings"
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
             while IFS= read -r diagnostic; do
               [[ -n "$diagnostic" ]] || continue
               diagnostic="${diagnostic//'%'/'%25'}"
               diagnostic="${diagnostic//':'/'%3A'}"
               echo "::error title=Xcode build diagnostic::$diagnostic"
-            done <<< "$matches"
+            done <<< "$diagnostics"
           else
             echo 'Xcode build did not start; inspect the failing setup step.' >> "$GITHUB_STEP_SUMMARY"
           fi
