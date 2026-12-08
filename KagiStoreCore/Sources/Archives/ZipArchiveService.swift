@@ -62,7 +62,7 @@ public enum ZipArchiveService {
         let baseURL = sourceDirectory.standardizedFileURL
         guard let enumerator = fileManager.enumerator(
             at: baseURL,
-            includingPropertiesForKeys: [.isDirectoryKey, .posixPermissionsKey, .isSymbolicLinkKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             options: []
         ) else {
             throw KagiError.storage("Unable to enumerate staged archive directory.")
@@ -79,10 +79,8 @@ public enum ZipArchiveService {
                 continue
             }
             let attrs = try? fileManager.attributesOfItem(atPath: standardized.path)
-            let posix = (attrs?[.posixPermissions] as? NSNumber)?
-                         .uint16Value ?
-                         ?
-                         (values?.isDirectory == true ? 0o755 : 0o644)
+            let posix = (attrs?[.posixPermissions] as? NSNumber)?.uint16Value
+                ?? (values?.isDirectory == true ? 0o755 : 0o644)
 
             if values?.isDirectory == true {
                 entries.append(Entry(path: relativePath + "/",

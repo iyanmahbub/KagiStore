@@ -17,7 +17,9 @@ final class ZipArchiveServiceTests: XCTestCase {
         let staged = try makeStagingDirectory()
         let nested = staged.appendingPathComponent("Payload/Example.app", isDirectory: true)
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
-        try Data("manifest".utf8).write(to: staged.appendingPathComponent("Payload/Example.app/Info.plist"))
+        let manifestURL = staged.appendingPathComponent("Payload/Example.app/Info.plist")
+        try Data("manifest".utf8).write(to: manifestURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: manifestURL.path)
         try Data([0xCF, 0xFA, 0xED, 0xFE]).write(to: nested.appendingPathComponent("Example"))
 
         let archive = staged.appendingPathComponent("Example.ipa")
@@ -25,7 +27,8 @@ final class ZipArchiveServiceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
 
         let entries = try ZipArchiveService.readEntries(from: Data(contentsOf: archive))
-        XCTAssertTrue(entries.contains { $0.path == "Payload/Example.app/Info.plist" })
+        let manifest = try XCTUnwrap(entries.first { $0.path == "Payload/Example.app/Info.plist" })
+        XCTAssertEqual(manifest.posixPermissions, 0o640)
         XCTAssertTrue(entries.contains { $0.path == "Payload/Example.app/Example" })
         XCTAssertTrue(entries.contains { $0.isDirectory && $0.path.hasPrefix("Payload/") })
     }
