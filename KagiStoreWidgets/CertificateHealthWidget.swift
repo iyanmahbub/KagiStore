@@ -140,9 +140,9 @@ private struct CertificateHealthWidgetView: View {
         guard let summary else { return .secondary }
         if daysRemaining == 0 { return .red }
         switch summary.revocationStatus {
-        case .valid: .green
-        case .revoked: .red
-        case .unknown, .checkFailed: .orange
+        case .valid: return .green
+        case .revoked: return .red
+        case .unknown, .checkFailed: return .orange
         }
     }
 }
