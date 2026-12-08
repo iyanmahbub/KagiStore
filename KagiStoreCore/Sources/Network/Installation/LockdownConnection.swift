@@ -89,6 +89,21 @@ public enum LockdownCodec {
     }
 }
 
+/// A decoded Lockdown property-list response that can cross the connection actor boundary.
+///
+/// The backing plist uses immutable containers and is never mutated after decoding.
+public struct LockdownMessage: @unchecked Sendable {
+    private let values: [String: Any]
+
+    fileprivate init(_ values: [String: Any]) {
+        self.values = values
+    }
+
+    public subscript(_ key: String) -> Any? {
+        values[key]
+    }
+}
+
 /// A classic Lockdown plist conversation over one raw TCP connection; this is not RPPairing or TLS-PSK.
 public actor LockdownConnection {
     private let connection: NWConnection
@@ -146,9 +161,9 @@ public actor LockdownConnection {
     }
 
     /// Returns the next complete length-prefixed message, awaiting more bytes as needed.
-    public func receiveMessage() async throws -> sending [String: Any] {
+    public func receiveMessage() async throws -> LockdownMessage {
         while true {
-            if let message = try reader.next() { return message }
+            if let message = try reader.next() { return LockdownMessage(message) }
             guard let chunk = try await receiveChunk() else {
                 throw LockdownCodec.LockdownError.connectionClosed
             }

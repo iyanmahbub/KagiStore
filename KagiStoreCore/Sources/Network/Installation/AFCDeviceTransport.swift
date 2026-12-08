@@ -218,7 +218,7 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     }
 
     /// Sends an `installation_proxy` command and waits for its terminal `Complete`/`Error` status.
-    private func sendInstallation(_ command: [String: Any]) async throws -> [String: Any] {
+    private func sendInstallation(_ command: sending [String: Any]) async throws -> [String: Any] {
         guard let installation else {
             throw LockdownCodec.LockdownError.serviceUnavailable("installation_proxy")
         }
