@@ -130,9 +130,9 @@ private struct CertificateHealthWidgetView: View {
         guard let summary else { return "questionmark.circle" }
         if daysRemaining == 0 { return "xmark.circle.fill" }
         switch summary.revocationStatus {
-        case .valid: "checkmark.circle.fill"
-        case .revoked: "xmark.circle.fill"
-        case .unknown, .checkFailed: "questionmark.circle"
+        case .valid: return "checkmark.circle.fill"
+        case .revoked: return "xmark.circle.fill"
+        case .unknown, .checkFailed: return "questionmark.circle"
         }
     }
 
