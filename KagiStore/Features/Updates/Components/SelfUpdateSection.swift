@@ -222,7 +222,7 @@ struct SelfUpdateSection: View {
                     errorMessage = "The release has no usable HTTPS installation manifest."
                     return
                 }
-                _ = openURL(installationURL)
+                openURL(installationURL)
                 statusMessage = "SHA-256 verified. The installation handoff was opened."
                 return
             }

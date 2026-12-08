@@ -12,6 +12,7 @@ final class AutoRefreshScheduler {
     static let defaultRenewalWindowDays = 7
     static let defaultIntervalHours = 24
     private static let secondsPerHour: TimeInterval = 60 * 60
+    private static var registeredTaskIdentifiers = Set<String>()
 
     static var renewalWindow: TimeInterval {
         let days = UserDefaults.standard.object(forKey: renewalWindowPreferenceKey) as? Int
@@ -40,7 +41,11 @@ final class AutoRefreshScheduler {
         self.identifier = identifier
         self.defaults = defaults
         self.refreshOperation = refreshOperation
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { [weak self] task in
+        guard Self.registeredTaskIdentifiers.insert(identifier).inserted else { return }
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: identifier,
+            using: nil
+        ) { [weak self] task in
             guard let refreshTask = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
                 return
