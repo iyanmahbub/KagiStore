@@ -16,6 +16,14 @@
     <string>$(URL_SCHEME)</string>
     <key>AppGroupIdentifier</key>
     <string>$(APP_GROUP_IDENTIFIER)</string>
+    <key>AppRepositoryURL</key>
+    <string>$(APP_REPOSITORY_URL)</string>
+    <key>AppRepositoryFeedURL</key>
+    <string>$(APP_REPOSITORY_FEED_URL)</string>
+    <key>KagiStoreChannel</key>
+    <string>$(KAGISTORE_CHANNEL)</string>
+    <key>KagiStoreChannelRibbon</key>
+    <string>$(KAGISTORE_CHANNEL_RIBBON)</string>
     <!-- Set true only when the app provisioning profile grants the required local-install entitlements. -->
     <key>KagiStoreLocalInstallEntitlementsAvailable</key>
     <false/>

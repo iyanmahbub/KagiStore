@@ -15,6 +15,8 @@ if [[ "${1:-}" == "--env" ]]; then
 elif [[ $# -gt 0 ]]; then
   usage
   exit 2
+elif [[ "${CI:-false}" == "true" && ( "${KAGISTORE_CHANNEL:-}" == "dev" || "${KAGISTORE_CHANNEL:-}" == "beta" ) ]]; then
+  ENVIRONMENT="$KAGISTORE_CHANNEL"
 fi
 
 # Reads a single key from the xcconfig brand layer and trims surrounding noise.
@@ -348,6 +350,92 @@ def write_png(path, width, height, rows):
                            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
+def load_png_canvas(path):
+    """Decode common 8-bit, non-interlaced PNG formats for lossless CI overlays."""
+    data = Path(path).read_bytes()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError(f"Channel icon must be a PNG: {path}")
+    width = height = bit_depth = color_type = interlace = None
+    compressed, palette, transparency = bytearray(), None, None
+    offset = 8
+    while offset + 12 <= len(data):
+        length = struct.unpack_from(">I", data, offset)[0]
+        tag = data[offset + 4:offset + 8]
+        chunk = data[offset + 8:offset + 8 + length]
+        if tag == b"IHDR":
+            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
+        elif tag == b"IDAT":
+            compressed.extend(chunk)
+        elif tag == b"PLTE":
+            palette = chunk
+        elif tag == b"tRNS":
+            transparency = chunk
+        elif tag == b"IEND":
+            break
+        offset += length + 12
+    channel_counts = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+    if not width or not height or bit_depth != 8 or interlace != 0 or color_type not in channel_counts:
+        raise ValueError("Channel icon must be an 8-bit, non-interlaced PNG.")
+    channels = channel_counts[color_type]
+    stride = width * channels
+    raw = zlib.decompress(compressed)
+    previous = bytearray(stride)
+    canvas = Canvas(width, height)
+
+    def paeth(left, up, upper_left):
+        estimate = left + up - upper_left
+        distances = (abs(estimate - left), abs(estimate - up), abs(estimate - upper_left))
+        return (left, up, upper_left)[distances.index(min(distances))]
+
+    cursor = 0
+    for y in range(height):
+        filter_type = raw[cursor]
+        encoded = raw[cursor + 1:cursor + 1 + stride]
+        cursor += stride + 1
+        decoded = bytearray(stride)
+        for index, value in enumerate(encoded):
+            left = decoded[index - channels] if index >= channels else 0
+            up = previous[index]
+            upper_left = previous[index - channels] if index >= channels else 0
+            if filter_type == 1:
+                value += left
+            elif filter_type == 2:
+                value += up
+            elif filter_type == 3:
+                value += (left + up) // 2
+            elif filter_type == 4:
+                value += paeth(left, up, upper_left)
+            elif filter_type != 0:
+                raise ValueError(f"Unsupported PNG row filter: {filter_type}")
+            decoded[index] = value & 0xFF
+        output = bytearray(width * 4)
+        for x in range(width):
+            source = x * channels
+            target = x * 4
+            if color_type == 6:
+                output[target:target + 4] = decoded[source:source + 4]
+            elif color_type == 2:
+                output[target:target + 3] = decoded[source:source + 3]
+                output[target + 3] = 255
+            elif color_type == 3:
+                palette_index = decoded[source]
+                if palette is None or palette_index * 3 + 2 >= len(palette):
+                    raise ValueError("PNG palette index is out of range.")
+                output[target:target + 3] = palette[palette_index * 3:palette_index * 3 + 3]
+                output[target + 3] = transparency[palette_index] if transparency and palette_index < len(transparency) else 255
+            elif color_type == 0:
+                gray = decoded[source]
+                output[target:target + 3] = bytes((gray, gray, gray))
+                output[target + 3] = 255 if not transparency or gray != transparency[-1] else 0
+            elif color_type == 4:
+                gray, alpha = decoded[source:source + 2]
+                output[target:target + 3] = bytes((gray, gray, gray))
+                output[target + 3] = alpha
+        canvas.rows[y] = output
+        previous = decoded
+    return canvas
+
+
 def text_width(text, cap_height, tracking):
     scale = cap_height / GRID_H
     units = sum(GRID_W + tracking for _ in text) - tracking
@@ -449,17 +537,21 @@ def frosted_noise(canvas, size, amount=0.035):
 
 
 def draw_environment_badge(canvas, size):
-    if not environment:
+    if environment not in {"dev", "beta"}:
         return
-    badge = size * 0.17
-    origin_x, origin_y = size * 0.70, size * 0.11
-    tint = to_rgb((35, 180, 115) if environment == "dev" else (234, 156, 35))
-    canvas.rounded_rect((origin_x, origin_y), badge, badge * 0.3, size * 0.006,
-                        WHITE, tint, 1.0)
-    tag = "D" if environment == "dev" else "B"
-    cap = badge * 0.52
-    draw_text(canvas, tag, origin_x + (badge - text_width(tag, cap, 0.0)) / 2.0,
-              origin_y + (badge - cap) / 2.0, cap, 0.09, WHITE)
+    ribbon_width, ribbon_height = size * 0.42, size * 0.14
+    x0, y0 = size - ribbon_width - size * 0.015, size * 0.045
+    x1, y1 = size - size * 0.015, y0 + ribbon_height
+    outline = [(x0 + size * 0.035, y0), (x1, y0),
+               (x1 - size * 0.035, y1), (x0, y1)]
+    tint = to_rgb((25, 126, 91) if environment == "dev" else (164, 103, 27))
+    canvas.filled_polygon(outline, tint, 0.94)
+    canvas.polyline(outline + [outline[0]], size * 0.0025, WHITE, 0.75)
+    tag = environment.upper()
+    cap = size * 0.069
+    left = (x0 + x1 - text_width(tag, cap, size * 0.003)) / 2.0
+    top = y0 + (ribbon_height - cap) / 2.0
+    draw_text(canvas, tag, left, top, cap, 0.095, WHITE, tracking=size * 0.003)
 
 
 def render_default(size, with_badge=False):
@@ -581,13 +673,15 @@ def render_banner(name, width, height, top, bottom, ink):
 top, bottom, ink = brand_palette(display_name)
 master = render_default(1024, with_badge=bool(environment))
 master_path.parent.mkdir(parents=True, exist_ok=True)
-# A master supplied by the operator (a rebrand ICON, or a hand-tuned logo) is
-# authoritative: render only when no master exists, so user artwork is never
-# silently replaced by the generated monogram.
-if preserve_master and master_path.exists():
-    print(f"preserving supplied master artwork at {master_path.name}")
+# Preserve the existing logo's artwork and place a channel banner over it in CI.
+if environment and master_path.exists():
+    master = load_png_canvas(master_path)
+    draw_environment_badge(master, master.width)
 else:
-    master.write_png(master_path)
+    if preserve_master and master_path.exists():
+        print(f"preserving supplied master artwork at {master_path.name}")
+    else:
+        master.write_png(master_path)
 
 sizes = (20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180, 1024)
 # Drop icons left behind by an earlier size list so the asset catalog stays exact.

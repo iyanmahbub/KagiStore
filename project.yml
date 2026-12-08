@@ -5,8 +5,11 @@ options:
     iOS: "17.0"
   createIntermediateGroups: true
 configs:
+  Test: debug
   Dev: debug
+  Beta: release
   Staging: release
+  RC: release
   Release: release
 settings:
   base:
@@ -26,8 +29,11 @@ targets:
           - "Resources/Info.plist"
           - "Resources/KagiStore.entitlements"
     configFiles:
+      Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
       Staging: config/Staging.xcconfig
+      RC: config/RC.xcconfig
       Release: config/Release.xcconfig
     settings:
       base:
@@ -59,8 +65,11 @@ targets:
     platform: iOS
     sources: [KagiStoreWidgets]
     configFiles:
+      Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
       Staging: config/Staging.xcconfig
+      RC: config/RC.xcconfig
       Release: config/Release.xcconfig
     settings:
       base:
@@ -81,15 +90,18 @@ targets:
     platform: iOS
     sources: [KagiStoreShare]
     configFiles:
+      Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
       Staging: config/Staging.xcconfig
+      RC: config/RC.xcconfig
       Release: config/Release.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).share
         INFOPLIST_FILE: KagiStoreShare/Info.plist
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_HostURLScheme: $(APP_URL_SCHEME)
+        INFOPLIST_KEY_HostURLScheme: $(URL_SCHEME)
         INFOPLIST_KEY_AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
         CODE_SIGN_ENTITLEMENTS: KagiStoreShare/KagiStoreShare.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -110,8 +122,11 @@ targets:
       - KagiStoreTests/PackageLinkageTests.swift
       - KagiStoreTests/SnapshotTests
     configFiles:
+      Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
       Staging: config/Staging.xcconfig
+      RC: config/RC.xcconfig
       Release: config/Release.xcconfig
     settings:
       base:
@@ -136,8 +151,11 @@ targets:
     platform: iOS
     sources: [KagiStoreTests/UITests]
     configFiles:
+      Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
       Staging: config/Staging.xcconfig
+      RC: config/RC.xcconfig
       Release: config/Release.xcconfig
     settings:
       base:
@@ -155,7 +173,7 @@ schemes:
         KagiStoreUnitTests: [test]
         KagiStoreUITests: [test]
     test:
-      config: Dev
+      config: Test
       targets:
         - KagiStoreUnitTests
         - KagiStoreUITests

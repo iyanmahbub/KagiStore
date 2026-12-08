@@ -2,6 +2,7 @@ name: Stable Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -9,11 +10,12 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: stable-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-')
     runs-on: macos-26
     environment:
       name: github-pages
@@ -22,66 +24,239 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Validate stable release tag
+        id: identity
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          [[ "$REF_TYPE" == "tag" && "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Stable publication requires a vMAJOR.MINOR.PATCH tag; dispatch this workflow with a tag ref." >&2
+            exit 2
+          }
+          version="${REF_NAME#v}"
+          {
+            echo "tag=$REF_NAME"
+            echo "version=$version"
+            echo "artifact=KagiStore-Stable-${REF_NAME}.ipa"
+            echo "manifest=KagiStore-${REF_NAME}.plist"
+          } >> "$GITHUB_OUTPUT"
       - name: Ensure tag is on develop
         run: |
           git fetch origin develop
           git merge-base --is-ancestor "$GITHUB_SHA" origin/develop
-      - uses: actions/cache@v6
+      - uses: actions/cache@v4
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Developer/Xcode/DerivedData
-          key: ${{ runner.os }}-release-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
-          restore-keys: ${{ runner.os }}-release-
-      - run: brew install xcodegen
-      - name: Generate brand assets
+            .build
+            KagiStoreCore/.build
+            Vendor/
+          key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
+          restore-keys: ${{ runner.os }}-stable-xcode26-
+      - name: Install release tools
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
+      - name: Generate stable artwork
+        env:
+          CI: 'true'
+          KAGISTORE_CHANNEL: stable
         run: scripts/generate-icons.sh
-      - run: xcodegen generate --spec project.yml
-      - name: Archive release
-        run: xcodebuild archive -project KagiStore.xcodeproj -scheme KagiStore -configuration Release -archivePath build/KagiStore.xcarchive CODE_SIGNING_ALLOWED=NO ARCHS=arm64
-      - name: Package
-        run: scripts/package-ipa.sh build/KagiStore.xcarchive "build/KagiStore-${GITHUB_REF_NAME}.ipa"
-      - run: scripts/generate-changelog.sh
-      - name: Generate checksum and feed manifests
+      - name: Generate Xcode project with one bounded repair
+        shell: bash
+        run: |
+          set -euo pipefail
+          attempt=1
+          while ! xcodegen generate --spec project.yml; do
+            if (( attempt >= 2 )); then
+              echo "::error title=Project generation failed::XcodeGen failed after one clean regeneration attempt."
+              exit 1
+            fi
+            echo "::warning title=Project regeneration::Removing the generated project and retrying once."
+            rm -rf KagiStore.xcodeproj
+            attempt=$((attempt + 1))
+          done
+      - name: Lint changed Swift sources with one bounded auto-fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          lint_args=()
+          release_commit="$(git log -1 --format=%H --grep='^ci(release): configure 5-tier release train, caching, and bounded auto-repair$')"
+          if [[ -n "$release_commit" ]]; then
+            lint_base="$(git rev-parse "${release_commit}^")"
+            while IFS= read -r path; do
+              case "$path" in
+                KagiStore/*.swift|KagiStoreCore/Sources/*.swift|KagiStoreWidgets/*.swift|KagiStoreShare/*.swift)
+                  lint_args+=("$path")
+                  ;;
+              esac
+            done < <(git diff --name-only "${lint_base}...HEAD" -- '*.swift')
+          fi
+          if ((${#lint_args[@]} == 0)); then
+            lint_args=(KagiStore KagiStoreCore/Sources KagiStoreWidgets KagiStoreShare)
+          fi
+          log=/tmp/kagistore-swiftlint.log
+          if swiftlint lint --strict "${lint_args[@]}" > "$log" 2>&1; then
+            cat "$log"
+            exit 0
+          fi
+          echo "::warning title=SwiftLint repair::Running one SwiftLint auto-fix pass before the final strict check."
+          cat "$log"
+          if ! swiftlint lint --fix "${lint_args[@]}" >> "$log" 2>&1; then
+            echo "::warning title=SwiftLint repair::The bounded auto-fix reported remaining diagnostics; running the final strict check."
+          fi
+          if swiftlint lint --strict "${lint_args[@]}" >> "$log" 2>&1; then
+            cat "$log"
+            exit 0
+          fi
+          cat "$log"
+          diagnostics="$(tail -n 20 "$log" | cut -c 1-200 | paste -sd ' ' - | cut -c 1-6000)"
+          diagnostics="${diagnostics//'%'/'%25'}"
+          diagnostics="${diagnostics//':'/'%3A'}"
+          echo "::error title=SwiftLint diagnostics::$diagnostics"
+          exit 1
+      - name: Run core tests
+        run: swift test --package-path KagiStoreCore
+      - name: Test and archive stable release
+        shell: bash
+        env:
+          VERSION: ${{ steps.identity.outputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          log=/tmp/kagistore-xcodebuild.log
+          : > "$log"
+          set -o pipefail
+          xcodebuild test \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration Test \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            ARCHS=arm64 2>&1 | tee -a "$log"
+          xcodebuild archive \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration Release \
+            -archivePath build/KagiStore.xcarchive \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 2>&1 | tee -a "$log"
+          CI=true KAGISTORE_CHANNEL=stable \
+            scripts/package-ipa.sh build/KagiStore.xcarchive "build/${{ steps.identity.outputs.artifact }}" stable
+      - name: Generate emoji-free release notes
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ steps.identity.outputs.tag }}
+          GITHUB_SHA: ${{ github.sha }}
+          RELEASE_MODE: stable
+          RELEASE_VERSION: ${{ steps.identity.outputs.version }}
+          RELEASE_ASSET: ${{ steps.identity.outputs.artifact }}
+          RELEASE_ASSET_PATH: build/${{ steps.identity.outputs.artifact }}
+        run: scripts/generate-changelog.sh
+      - name: Collect release checksum history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKSUM_SOURCE_LIMIT: '30'
+        run: scripts/collect-checksum-sources.sh
+      - name: Generate and validate release feed with one bounded repair
+        shell: bash
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-          RELEASE_ASSET: KagiStore-${{ github.ref_name }}.ipa
-          RELEASE_ASSET_PATH: build/KagiStore-${{ github.ref_name }}.ipa
+          GITHUB_REF_NAME: ${{ steps.identity.outputs.tag }}
           RELEASE_MODE: stable
+          RELEASE_VERSION: ${{ steps.identity.outputs.version }}
+          RELEASE_ASSET: ${{ steps.identity.outputs.artifact }}
+          RELEASE_ASSET_PATH: build/${{ steps.identity.outputs.artifact }}
+          RELEASE_MANIFEST: ${{ steps.identity.outputs.manifest }}
+          RELEASE_NOTES_ASSET: RELEASE_NOTES.md
+          RELEASE_NOTES_PATH: build/RELEASE_NOTES.md
+          RELEASE_ARCHITECTURE: arm64
           GH_TOKEN: ${{ github.token }}
-          CHECKSUMS_BASE_FILES: docs/website/checksums.json:build/checksum-sources/stable/checksums.json:build/checksum-sources/nightly/checksums.json
           SHA256SUMS_PATH: build/SHA256SUMS.txt
           SITE_BASE_URL: ${{ vars.SITE_BASE_URL }}
         run: |
-          mkdir -p build/checksum-sources/stable build/checksum-sources/nightly
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern checksums.json --dir build/checksum-sources/stable || echo "No previous stable checksum manifest found."
-          gh release download nightly --repo "$GITHUB_REPOSITORY" --pattern checksums.json --dir build/checksum-sources/nightly || echo "No previous nightly checksum manifest found."
-          scripts/update-repo.sh
-      - name: Publish official release and integrity metadata
+          set -euo pipefail
+          sources=docs/website/checksums.json
+          while IFS= read -r file; do sources="$sources:$file"; done < <(find build/checksum-sources -type f -name checksums.json -print | sort)
+          export CHECKSUMS_BASE_FILES="$sources"
+          attempt=1
+          while true; do
+            if scripts/update-repo.sh && python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+          feed = json.loads(Path('docs/website/app-repo.json').read_text(encoding='utf-8'))
+          checksums = json.loads(Path('docs/website/checksums.json').read_text(encoding='utf-8'))
+          apps = feed.get('apps')
+          records = checksums.get('releases')
+          if not isinstance(apps, list) or not apps or not isinstance(apps[0].get('versions'), list):
+              raise SystemExit('App feed repair validation failed: missing app versions.')
+          if not isinstance(records, list) or not records:
+              raise SystemExit('Checksum feed repair validation failed: missing release records.')
+          if not all(re.fullmatch(r'[0-9a-f]{64}', item.get('sha256', '')) for item in records):
+              raise SystemExit('Checksum feed repair validation failed: invalid SHA-256 record.')
+          PY
+            then
+              break
+            fi
+            if (( attempt >= 2 )); then
+              echo "::error title=Release feed generation failed::Metadata failed validation after one clean regeneration attempt."
+              exit 1
+            fi
+            echo "::warning title=Release feed repair::Discarding malformed generated JSON and retrying once from checked checksum sources."
+            rm -f docs/website/app-repo.json docs/website/checksums.json
+            attempt=$((attempt + 1))
+          done
+      - name: Publish stable release and integrity metadata
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME"
-          "build/KagiStore-${GITHUB_REF_NAME}.ipa"
-          build/SHA256SUMS.txt
-          docs/website/app-repo.json
-          docs/website/checksums.json
-          --title "KagiStore ${GITHUB_REF_NAME}"
-          --notes-file build/RELEASE_NOTES.md
-          --latest
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TAG: ${{ steps.identity.outputs.tag }}
+          VERSION: ${{ steps.identity.outputs.version }}
+          ARTIFACT: ${{ steps.identity.outputs.artifact }}
+          MANIFEST: ${{ steps.identity.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          assets=(
+            "build/$ARTIFACT"
+            build/SHA256SUMS.txt
+            docs/website/app-repo.json
+            docs/website/checksums.json
+            build/RELEASE_NOTES.md
+            "build/$MANIFEST"
+          )
+          title="KagiStore $VERSION"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --notes-file build/RELEASE_NOTES.md --latest
+          else
+            gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+              --title "$title" --notes-file build/RELEASE_NOTES.md --latest \
+              --target "$GITHUB_SHA"
+          fi
       - id: configure_pages
         name: Configure Pages when enabled
         uses: actions/configure-pages@v6
         continue-on-error: true
-      - name: Prepare current Pages site with release manifest
+      - name: Prepare Pages site with stable metadata
         if: steps.configure_pages.outcome == 'success'
         run: |
+          git fetch origin develop
           mkdir -p build/website
           git archive origin/develop docs/website | tar -x -C build/website --strip-components=2
           cp docs/website/app-repo.json build/website/app-repo.json
           cp docs/website/checksums.json build/website/checksums.json
+          mkdir -p build/website/releases build/website/manifests
+          if [[ -d docs/website/releases ]]; then cp -R docs/website/releases/. build/website/releases/; fi
+          if [[ -d docs/website/manifests ]]; then cp -R docs/website/manifests/. build/website/manifests/; fi
       - uses: actions/upload-pages-artifact@v5
         if: steps.configure_pages.outcome == 'success'
         with:
@@ -89,3 +264,17 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v5
         if: steps.configure_pages.outcome == 'success'
+      - name: Summarize compiler errors
+        if: failure()
+        shell: bash
+        run: |
+          log=/tmp/kagistore-xcodebuild.log
+          {
+            echo '### Compiler diagnostics'
+            if [[ -f "$log" ]]; then
+              matches="$(grep -E '(^|[[:space:]])(error:|warning:)|fatal error:|SwiftCompile failed' "$log" | tail -n 12 | cut -c 1-240 || true)"
+              if [[ -n "$matches" ]]; then printf '%s\n' "$matches"; else echo 'No compiler diagnostics were captured.'; fi
+            else
+              echo 'Xcode build did not start; inspect the failing setup step.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
