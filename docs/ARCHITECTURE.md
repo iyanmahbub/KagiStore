@@ -15,9 +15,9 @@ KagiStore/
 │   │   └── Network/          # feeds, transfers, OTA/AFC installation, JIT, self-update
 │   └── Tests/                # StorageTests, MachOTests, SigningTests, NetworkTests
 ├── KagiStore/                # app target
-│   ├── App/                  # entry point, container, tab router, shortcuts, clipboard
+│   ├── App/                  # entry point, container, four-tab router, Spotlight, shortcuts
 │   ├── Core/                 # automation, intents, debug menu
-│   ├── DesignSystem/         # shared controls
+│   ├── DesignSystem/         # shared controls, adaptive theme and icon presets
 │   └── Features/             # 12 domain modules
 ├── KagiStoreWidgets/         # widget + Live Activity extension
 ├── KagiStoreShare/           # share extension
@@ -49,22 +49,34 @@ Dependencies flow in one direction only:
 | `Home` | dashboard, onboarding, health banner |
 | `Discover` | storefront, featured carousel, app detail |
 | `Games` | pairing records, JIT sessions, app-container handoff |
-| `Search` | cross-corpus search over catalog, library, tweak vault |
+| `Search` | cross-corpus search over catalog, library, tweak vault; Spotlight handoff |
 | `Sources` | repository management, combined news, refresh pipeline |
-| `Library` | installed apps, signing sheet, expiry badges |
+| `Library` | signing, batch clone creation, isolated virtual-container profiles, expiry badges |
 | `Downloads` | transfer queue with speed/ETA and Live Activity mirroring |
 | `Updates` | version comparison, skip/hold policy, batch updates |
-| `Studio` | tweak vault, IPA modifier, binary inspector |
-| `Files` | Wi-Fi transfer, local HTTPS installer, storage maintenance |
-| `Certificates` | accounts, cards, connectivity, health |
-| `Settings` | about, appearance, automation, backup, connectivity, diagnostics, security, signing |
+| `Studio` | tweak vault, IPA modifier, binary inspector, local GPX route preview |
+| `Files` | LAN transfer, local HTTPS manifest/certificate tooling, storage maintenance |
+| `Certificates` | accounts, profile-authorized entitlements, extensions, connectivity, health |
+| `Settings` | six adaptive accent/icon presets, about, automation, backup, diagnostics, security, signing |
 
-Feature folders contain no README files; the table above and `CONTRIBUTING.md` are the reference.
+Feature folders contain no README files; the table above and `CONTRIBUTING.md` are the reference. The root shell exposes four primary tabs (`Discover`, `Library`, `Home`, `Certificates`); cross-corpus Search, Settings, and Downloads are app-wide presentations, while other domains remain reachable from their owning screens and Settings. Spotlight stores only app names, bundle identifiers, versions, and origin labels, then routes an activity into Library-scoped Search.
+
+`AppTheme.Preset` owns the persisted accent-to-icon mapping. Theme colors drive the shell tint, and Xcode's alternate-app-icon asset sets pair the non-default presets with KagiStore artwork. The default Store Blue preset keeps the bundled primary icon; selecting a different preset updates the alternate icon only when the sync preference is enabled. Existing `accentColor` settings are migrated to the closest named preset.
+
+## Profile and file workflows
+
+`VirtualContainerProfileStore` persists profile metadata under Application Support. The default profile resolves to the legacy `Documents/VirtualSandbox` directory to preserve existing guests; additional profiles use UUID-named roots below `VirtualSandbox/Profiles/`. Each profile also has a distinct Keychain service namespace, so its cleanup cannot delete the app's primary credentials. The UI routes guest imports, removals, and launch requests through the selected profile's `VirtualSandboxLoader`.
+
+`AppCloner` validates a 1–20 batch plan, stages every IPA under a temporary output directory, and moves results into place only after all clones succeed. Existing output files are never overwritten; generated archives are unsigned and must be signed before install. `GPXRouteSimulator` parses local GPX coordinates and interpolates by route distance for an in-app MapKit preview; it does not inject Core Location updates or spoof the device location.
 
 ## Concurrency
 
 All targets compile with `swiftLanguageModes: [.v6]` and the `StrictConcurrency`/`ExistentialAny` upcoming features. UI state is `@MainActor @Observable`; long-lived services (vault, backup, signing batches, JIT) are actors, and value types crossing isolation boundaries are `Sendable`.
 
-## Automation
+## Automation and release integrity
 
-Repository automation uses `commit-hygiene.yml` to normalize pushed commit messages and `clean-merge.yml` to sanitize and squash-merge approved pull requests. Both derive repository identity from GitHub context. Builds run on every push and pull request.
+Repository automation uses `commit-hygiene.yml` to normalize pushed commit messages and `clean-merge.yml` to validate and squash-merge approved pull requests. Both derive repository identity from GitHub context. The build workflow runs on pushes to `develop` or `main` and on pull requests.
+
+Stable-tag and nightly workflows package an IPA, then `scripts/update-repo.sh` streams it through SHA-256, writes `build/SHA256SUMS.txt`, and refreshes `docs/website/app-repo.json` plus the rolling `docs/website/checksums.json` release list. Nightly builds run on pushes to the default `develop` branch and the optional `staging` branch. Each run merges the checked-in seed with the latest stable and nightly checksum assets, de-duplicates records by tag and IPA name, and retains the newest 30 releases. All three metadata files are attached to the GitHub release. When Pages is enabled for Actions, the release jobs deploy the latest `develop` website files with generated manifests overlaid, so the static verifier and feed remain current without committing generated release metadata back to `develop`. If Pages is not enabled, release publication still succeeds and only the Pages deployment steps are skipped.
+
+`docs/website/verify-ipa.html` and `assets/verify-ipa.js` hash the user-selected IPA locally in the browser and compare it with a selected or uniquely matching published record. The IPA bytes are not uploaded by the verifier. `app.js` includes a published SHA-256 in the generated feed only when the release filename and size match the manifest entry.

@@ -33,7 +33,9 @@
 - **Fast In-Place Profile Renewal:** Download profiles for existing Free Apple ID App IDs and install them through a trusted pairing's `misagent` service without uploading or reinstalling the IPA; device, team, signing certificate, entitlement coverage, and longer expiry are checked first.
 - **Provisioning Profile Inspector:** Inspect profile metadata using property-list parsing without a CMS decoder.
 - **Archive & Property List Utilities:** Inspect archive entries and encode or decode structured property lists.
-- **Adaptive Tab Navigation:** Configure the app's SwiftUI sections and appearance.
+- **Adaptive Themes & Liquid Glass Navigation:** Choose Store Blue, Sky Mint, Berry Sunset, Obsidian Frost, Zeus, or Midnight; match supported alternate Home Screen icons to the accent; use a four-tab shell with round Search/Settings actions and iOS 26 Liquid Glass controls.
+- **Multi-Profile App Containers:** Keep guest app indexes and files in separate workspaces, assign profile-specific Keychain namespaces and choose JIT or JIT-less launch handoffs for compatible hosts.
+- **Batch Cloning & GPX Route Preview:** Create 1–20 collision-safe unsigned IPA clones in a staged batch, then inspect and play back local GPX tracks on a map without changing device location.
 
 ## Stage 4: Transfer, Installation & Automation
 
@@ -65,7 +67,7 @@ Optionally set `KAGISTORE_TLS_CHAIN_FILE=/path/to/chain.pem`. Protect the privat
 
 ### Website bootstrapper
 
-The website and a-Shell mini bootstrap script are in [`docs/website/`](docs/website/). They resolve repository/release data at runtime, provide Direct IPA and a-Shell routes, generate a feed download, and support `kagistore://install?url=...` handoff. Verify the Pages base URL and repository metadata when deploying; public GitHub API rate limits may affect release lookup.
+The website and a-Shell mini bootstrap script are in [`docs/website/`](docs/website/). They provide Direct IPA and a-Shell routes, generate a feed download, support `kagistore://install?url=...` handoff, and include a client-side IPA verifier that compares a local SHA-256 calculation with the published manifest. Stable and nightly releases attach `SHA256SUMS.txt`, `app-repo.json`, and `checksums.json` as release assets; the same generated feed and checksum manifest are overlaid onto the Pages deployment when GitHub Pages is enabled for Actions. The feed carries the IPA checksum and size. Set the repository Actions variable `SITE_BASE_URL` if Pages uses a custom domain; public GitHub API rate limits may still affect runtime release lookup.
 
 ## Architecture
 
@@ -78,7 +80,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the dependency table and 
 ## Requirements
 
 - macOS 15+
-- Xcode 16.4+
+- Xcode 26+
 - iOS 17.0+
 
 ## Building
@@ -95,7 +97,7 @@ make rebrand      # rewrite brand xcconfig + artwork
 
 ## Privacy
 
-KagiStore performs repository caching, package downloads, and credential storage locally. It does not include analytics or telemetry.
+KagiStore performs repository caching, package downloads, and credential storage locally. It does not include analytics or telemetry. Apple ID signing uses the selected HTTPS Anisette server for machine and provisioning metadata; choose an endpoint you trust or configure one you operate. Signing credentials remain in the device Keychain.
 
 ## License
 
