@@ -49,7 +49,9 @@ public struct SourceFeedParser: Sendable {
             object["applications"] as? [[String: Any]] ??
             (object["apps"] as? [String: [String: Any]]).map { Array($0.values) } ?? []
         let rawNews = object["news"] as? [[String: Any]] ?? []
-        guard object.keys.contains("apps") || object.keys.contains("applications") || object.keys.contains("news") else {
+        guard object.keys.contains("apps")
+                || object.keys.contains("applications")
+                || object.keys.contains("news") else {
             if isGitHub(sourceURL), let releases = object["releases"] as? [[String: Any]] {
                 let apps = releases.compactMap { appFromRelease($0, sourceID: sourceID) }
                 let news = releases.map { newsFromRelease($0, sourceID: sourceID, sourceName: name) }
@@ -111,19 +113,33 @@ public struct SourceFeedParser: Sendable {
         let version = string(entry, keys: ["version", "versionString", "shortVersion"]) ?? "Unknown"
         let urlString = string(entry, keys: ["downloadURL", "downloadUrl", "url"])
         let downloadURL = urlString.flatMap(URL.init(string:))
-        return AppPackage(name: name, bundleIdentifier: bundle, version: version, downloadURL: downloadURL, sourceID: sourceID)
+        return AppPackage(
+            name: name,
+            bundleIdentifier: bundle,
+            version: version,
+            downloadURL: downloadURL,
+            sourceID: sourceID
+        )
     }
 
     private func appFromRelease(_ release: [String: Any], sourceID: UUID) -> AppPackage? {
         let assets = release["assets"] as? [[String: Any]] ?? []
-        guard let asset = assets.first(where: { (string($0, keys: ["name"]) ?? "").lowercased().hasSuffix(".ipa") }) ?? assets.first,
+        guard let asset = assets.first(where: {
+            (string($0, keys: ["name"]) ?? "").lowercased().hasSuffix(".ipa")
+        }) ?? assets.first,
               let download = string(asset, keys: ["browser_download_url", "url"]),
               let downloadURL = URL(string: download) else { return nil }
         let title = string(release, keys: ["name", "tag_name"]) ?? inferredName(from: downloadURL)
         let version = string(release, keys: ["tag_name"]) ?? "Unknown"
         let slug = title.lowercased().replacingOccurrences(of: " ", with: "-")
         let bundle = string(release, keys: ["bundleIdentifier", "bundle_id"]) ?? "github.\(slug)"
-        return AppPackage(name: title, bundleIdentifier: bundle, version: version, downloadURL: downloadURL, sourceID: sourceID)
+        return AppPackage(
+            name: title,
+            bundleIdentifier: bundle,
+            version: version,
+            downloadURL: downloadURL,
+            sourceID: sourceID
+        )
     }
 
     private func newsFromRelease(_ release: [String: Any], sourceID: UUID, sourceName: String) -> RepoNewsItem {
@@ -143,7 +159,12 @@ public struct SourceFeedParser: Sendable {
         )
     }
 
-    private func newsFromRepositoryEntry(_ entry: [String: Any], index: Int, sourceID: UUID, sourceName: String) -> RepoNewsItem {
+    private func newsFromRepositoryEntry(
+        _ entry: [String: Any],
+        index: Int,
+        sourceID: UUID,
+        sourceName: String
+    ) -> RepoNewsItem {
         let title = string(entry, keys: ["title", "name"]) ?? "Repository update"
         let id = string(entry, keys: ["id", "identifier"]) ?? "\(sourceID.uuidString)-\(index)"
         let dateText = string(entry, keys: ["date", "publishedAt", "published_at"])

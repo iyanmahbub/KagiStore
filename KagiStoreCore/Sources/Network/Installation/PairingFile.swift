@@ -246,8 +246,10 @@ public actor PairingFileStore {
     public func latestRecord() throws -> PairingFileRecord? {
         let fileURLs = try records()
         let latestURL = fileURLs.max { lhs, rhs in
-            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
             return lhsDate < rhsDate
         }
         guard let latestURL else { return nil }

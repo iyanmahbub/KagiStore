@@ -5,8 +5,8 @@ import KagiStoreArchives
 import KagiStoreDomain
 import Storage
 
-// / Scans an imported `.ipa` archive or unpacked `.app` bundle and extracts embedded `.dylib`, `.framework`, `.bundle`,
-// and `.appex` tweaks into the user's Tweak Vault.
+/// Scans an imported `.ipa` archive or unpacked `.app` bundle and extracts embedded `.dylib`, `.framework`, `.bundle`,
+/// and `.appex` tweaks into the user's Tweak Vault.
 public struct IPATweakExtractor: Sendable {
     private let inspector: TweakDependencyInspector
 
@@ -19,8 +19,8 @@ public struct IPATweakExtractor: Sendable {
         "libclang_rt"
     ]
 
-// / Extracts non-system dylibs and frameworks from an `.ipa` archive into `vaultDirectory` and returns discovered
-    // artifacts.
+    /// Extracts non-system dylibs and frameworks from an `.ipa` archive into `vaultDirectory` and returns discovered
+    /// artifacts.
     public func extractTweaks(
         fromIPA ipaURL: URL,
         intoVaultDirectory vaultDirectory: URL,
@@ -53,9 +53,7 @@ public struct IPATweakExtractor: Sendable {
     ) throws -> [ExtractedTweakArtifact] {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: vaultDirectory, withIntermediateDirectories: true)
-
         let standardizedApp = appBundleURL.standardizedFileURL
-        let mainExecutableLinkedSet = Self.mainExecutableLinkedBasenames(in: standardizedApp, inspector: inspector)
 
         guard let enumerator = fileManager.enumerator(
             at: standardizedApp,
@@ -65,79 +63,100 @@ public struct IPATweakExtractor: Sendable {
             return []
         }
 
+        let context = ExtractionContext(
+            appDirectory: standardizedApp,
+            vaultDirectory: vaultDirectory,
+            includeBundlesAndExtensions: includeBundlesAndExtensions,
+            fileManager: fileManager,
+            enumerator: enumerator
+        )
         var results: [ExtractedTweakArtifact] = []
-
         for case let candidateURL as URL in enumerator {
-            let standardizedCandidate = candidateURL.standardizedFileURL
-            let values = try? standardizedCandidate.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            if values?.isSymbolicLink == true {
-                continue
-            }
-
-            let ext = standardizedCandidate.pathExtension.lowercased()
-            guard let kind = Self.classifyExtension(ext, isDirectory: values?.isDirectory == true) else {
-                continue
-            }
-
-            if (kind == .bundle || kind == .appex) && !includeBundlesAndExtensions {
-                enumerator.skipDescendants()
-                continue
-            }
-
-            let baseName = standardizedCandidate.deletingPathExtension().lastPathComponent
-            if Self.shouldSkipSystemArtifact(named: baseName, fullName: standardizedCandidate.lastPathComponent) {
-                if values?.isDirectory == true {
-                    enumerator.skipDescendants()
-                }
-                continue
-            }
-
-            // If scanning frameworks, prioritize injected frameworks or substrate-linked frameworks.
-            let relativePath = String(standardizedCandidate.path.dropFirst(standardizedApp.path.count + 1))
-            var dependencies: [String] = []
-            if kind == .dylib {
-                if let report = try? inspector.inspect(binaryURL: standardizedCandidate) {
-                    dependencies = report.linkedLibraries
-                }
-            } else if kind == .framework {
-                if let fwExec = Self.frameworkExecutableURL(for: standardizedCandidate) {
-                    if let report = try? inspector.inspect(binaryURL: fwExec) {
-                        dependencies = report.linkedLibraries
-                        let isInjected =
-                            mainExecutableLinkedSet.contains(standardizedCandidate.lastPathComponent.lowercased())
-                            || mainExecutableLinkedSet.contains(fwExec.lastPathComponent.lowercased())
-                        if !isInjected && !report.requiresSubstrateLoader && !mainExecutableLinkedSet.isEmpty {
-                            // Still include frameworks inside Frameworks/ when explicitly extracting from modded IPAs
-                            // unless they are clearly standard Swift runtime stubs.
-                            _ = isInjected
-                        }
-                    }
-                }
-            }
-
-            let destination = Self.uniqueVaultURL(
-                in: vaultDirectory,
-                preferredName: standardizedCandidate.lastPathComponent,
-                fileManager: fileManager
-            )
-            try fileManager.copyItem(at: standardizedCandidate, to: destination)
-            let totalSize = Self.computeByteSize(of: destination, fileManager: fileManager)
-
-            results.append(ExtractedTweakArtifact(
-                name: destination.lastPathComponent,
-                kind: kind,
-                stagedURL: destination,
-                relativeBundlePath: relativePath,
-                sizeBytes: totalSize,
-                dependencies: dependencies
-            ))
-
-            if values?.isDirectory == true {
-                enumerator.skipDescendants()
+            if let artifact = try extractTweak(at: candidateURL, context: context) {
+                results.append(artifact)
             }
         }
-
         return results.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private struct ExtractionContext {
+        let appDirectory: URL
+        let vaultDirectory: URL
+        let includeBundlesAndExtensions: Bool
+        let fileManager: FileManager
+        let enumerator: FileManager.DirectoryEnumerator
+    }
+
+    private func extractTweak(
+        at candidateURL: URL,
+        context: ExtractionContext
+    ) throws -> ExtractedTweakArtifact? {
+        let candidate = candidateURL.standardizedFileURL
+        let values = try? candidate.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values?.isSymbolicLink != true else { return nil }
+        let isDirectory = values?.isDirectory == true
+        let fileExtension = candidate.pathExtension.lowercased()
+        guard let kind = Self.classifyExtension(fileExtension, isDirectory: isDirectory) else {
+            return nil
+        }
+        guard shouldInclude(
+            kind,
+            includeBundlesAndExtensions: context.includeBundlesAndExtensions,
+            enumerator: context.enumerator
+        ) else {
+            return nil
+        }
+
+        let baseName = candidate.deletingPathExtension().lastPathComponent
+        if Self.shouldSkipSystemArtifact(named: baseName, fullName: candidate.lastPathComponent) {
+            if isDirectory { context.enumerator.skipDescendants() }
+            return nil
+        }
+
+        let relativePath = String(candidate.path.dropFirst(context.appDirectory.path.count + 1))
+        let dependencies = linkedLibraries(for: candidate, kind: kind)
+        let destination = Self.uniqueVaultURL(
+            in: context.vaultDirectory,
+            preferredName: candidate.lastPathComponent,
+            fileManager: context.fileManager
+        )
+        try context.fileManager.copyItem(at: candidate, to: destination)
+        let artifact = ExtractedTweakArtifact(
+            name: destination.lastPathComponent,
+            kind: kind,
+            stagedURL: destination,
+            relativeBundlePath: relativePath,
+            sizeBytes: Self.computeByteSize(of: destination, fileManager: context.fileManager),
+            dependencies: dependencies
+        )
+        if isDirectory { context.enumerator.skipDescendants() }
+        return artifact
+    }
+
+    private func shouldInclude(
+        _ kind: TweakArtifactKind,
+        includeBundlesAndExtensions: Bool,
+        enumerator: FileManager.DirectoryEnumerator
+    ) -> Bool {
+        guard (kind == .bundle || kind == .appex) && !includeBundlesAndExtensions else {
+            return true
+        }
+        enumerator.skipDescendants()
+        return false
+    }
+
+    private func linkedLibraries(for candidate: URL, kind: TweakArtifactKind) -> [String] {
+        let binaryURL: URL
+        switch kind {
+        case .dylib:
+            binaryURL = candidate
+        case .framework:
+            guard let executableURL = Self.frameworkExecutableURL(for: candidate) else { return [] }
+            binaryURL = executableURL
+        default:
+            return []
+        }
+        return (try? inspector.inspect(binaryURL: binaryURL))?.linkedLibraries ?? []
     }
 
     // MARK: - Helpers
@@ -171,27 +190,6 @@ public struct IPATweakExtractor: Sendable {
             return true
         }
         return appleSystemPrefixes.contains { lowerBase.hasPrefix($0) }
-    }
-
-    private static func mainExecutableLinkedBasenames(in appURL: URL,
-                                                      inspector: TweakDependencyInspector) -> Set<String> {
-        let infoURL = appURL.appendingPathComponent("Info.plist")
-        guard let infoData = try? Data(contentsOf: infoURL),
-              let plist = try? PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any],
-              let executableName = plist["CFBundleExecutable"] as? String else {
-            return []
-        }
-        let execURL = appURL.appendingPathComponent(executableName)
-        guard let report = try? inspector.inspect(binaryURL: execURL) else {
-            return []
-        }
-        var names: Set<String> = []
-        for lib in report.linkedLibraries {
-            for component in lib.split(separator: "/") {
-                names.insert(component.lowercased())
-            }
-        }
-        return names
     }
 
     static func frameworkExecutableURL(for frameworkURL: URL) -> URL? {

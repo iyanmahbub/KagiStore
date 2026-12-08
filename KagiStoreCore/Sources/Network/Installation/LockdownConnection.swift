@@ -65,7 +65,8 @@ public enum LockdownCodec {
             case .malformedMessage: "The device sent a malformed Lockdown message."
             case .notPaired: "The pairing record is not trusted by this device. Re-pair and import a fresh file."
             case .unsupportedPairingFormat:
-                "This Lockdown transport cannot use a Remote Pairing record. An RPPairing/TLS-PSK/CDTunnel provider is required."
+                "This Lockdown transport cannot use a Remote Pairing record. "
+                    + "An RPPairing/TLS-PSK/CDTunnel provider is required."
             case .serviceUnavailable(let name): "The device did not expose the \(name) service."
             case .deviceError(let reason): reason
             case .connectionClosed: "The device closed the tunnel."

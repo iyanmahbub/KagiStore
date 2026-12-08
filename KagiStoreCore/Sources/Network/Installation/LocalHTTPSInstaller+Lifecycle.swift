@@ -1,0 +1,151 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreArchives
+import KagiStoreDomain
+import Security
+import Storage
+@preconcurrency import Network
+
+extension LocalHTTPSInstaller {
+    func startExternalManifestIfAvailable(
+        customEntitlementsAvailable: Bool,
+        externalManifestURL: URL?
+    ) throws -> LocalInstallationSession? {
+        guard !customEntitlementsAvailable, let externalManifestURL else { return nil }
+        return try startExternalManifestSession(externalManifestURL)
+    }
+
+    func startExternalManifestSession(_ url: URL) throws -> LocalInstallationSession {
+        publish(.preparing)
+        do {
+            let session = try LocalInstallManifest.externalSession(for: url)
+            publish(.externalManifest(manifestURL: session.manifestURL, installationURL: session.installationURL))
+            return session
+        } catch {
+            publish(.failed(error.localizedDescription))
+            throw error
+        }
+    }
+
+    func validatedHost(_ host: String) throws -> String {
+        guard let normalizedHost = LoopbackHTTPSHost.normalizedHost(host) else {
+            throw KagiError.invalidInput(
+                "Enter localhost, an IPv4 or IPv6 address, or a DNS host covered by the TLS identity."
+            )
+        }
+        if let hostIssue = LoopbackHTTPSHost.validationIssue(for: normalizedHost) {
+            throw KagiError.invalidInput(hostIssue)
+        }
+        return normalizedHost
+    }
+
+    func startLocalSession(
+        ipaURL sourceIPA: URL,
+        metadata: LocalInstallManifestMetadata,
+        iconURL sourceIcon: URL?,
+        host: String,
+        requestedPort: UInt16?
+    ) async throws -> LocalInstallationSession {
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("KagiStore-Install-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        workDirectory = directory
+
+        let staged = try stageAssets(from: sourceIPA, icon: sourceIcon, in: directory)
+        ipaURL = staged.ipaURL
+        iconURL = staged.iconURL
+        let listeningPort = try await startListener(host: host, requestedPort: requestedPort)
+        return try makeSession(
+            metadata: metadata,
+            host: host,
+            port: listeningPort,
+            stagedIcon: staged.iconURL
+        )
+    }
+
+    func stageAssets(
+        from sourceIPA: URL,
+        icon sourceIcon: URL?,
+        in directory: URL
+    ) throws -> (ipaURL: URL, iconURL: URL?) {
+        let stagedIPA = directory.appendingPathComponent("app.ipa")
+        try fileManager.copyItem(at: sourceIPA, to: stagedIPA)
+        let stagedIcon: URL?
+        if let sourceIcon,
+           sourceIcon.isFileURL,
+           sourceIcon.pathExtension.lowercased() == "png",
+           fileManager.fileExists(atPath: sourceIcon.path) {
+            let destination = directory.appendingPathComponent("icon.png")
+            try fileManager.copyItem(at: sourceIcon, to: destination)
+            stagedIcon = destination
+        } else {
+            stagedIcon = try? LocalHTTPSIconExtractor.extract(
+                from: sourceIPA,
+                in: directory,
+                fileManager: fileManager
+            )
+        }
+        return (stagedIPA, stagedIcon)
+    }
+
+    func startListener(host: String, requestedPort: UInt16?) async throws -> UInt16 {
+        let identity: sec_identity_t
+        if let suppliedIdentity {
+            identity = suppliedIdentity
+        } else {
+            identity = try LocalHTTPSCertificateAuthority.identity(for: host)
+        }
+        let parameters = LocalHTTPSSupport.tlsParameters(identity: identity)
+        let createdListener: NWListener
+        if let requestedPort, let endpointPort = NWEndpoint.Port(rawValue: requestedPort) {
+            createdListener = try NWListener(using: parameters, on: endpointPort)
+        } else {
+            createdListener = try NWListener(using: parameters, on: .any)
+        }
+        listener = createdListener
+        createdListener.newConnectionHandler = { [weak self] connection in
+            Task { await self?.serve(connection) }
+        }
+        createdListener.stateUpdateHandler = { [weak self] listenerState in
+            Task { await self?.handleListenerState(listenerState) }
+        }
+        let listeningPort = try await withCheckedThrowingContinuation { continuation in
+            startupContinuation = continuation
+            createdListener.start(queue: queue)
+        }
+        guard listener === createdListener else {
+            throw KagiError.unavailable("The local HTTPS listener stopped before its address was resolved.")
+        }
+        return listeningPort
+    }
+
+    func makeSession(
+        metadata: LocalInstallManifestMetadata,
+        host: String,
+        port: UInt16,
+        stagedIcon: URL?
+    ) throws -> LocalInstallationSession {
+        guard let serverURL = LocalHTTPSSupport.serverURL(host: host, port: port),
+              let stagedIPAURL = URL(string: "\(serverURL.absoluteString)app.ipa"),
+              let manifestURL = URL(string: "\(serverURL.absoluteString)manifest.plist") else {
+            throw KagiError.invalidInput("Could not create the local HTTPS installation address.")
+        }
+        let stagedIconURL = stagedIcon.flatMap { _ in
+            URL(string: "\(serverURL.absoluteString)icon.png")
+        }
+        manifestData = try LocalInstallManifest.data(
+            metadata: metadata,
+            ipaURL: stagedIPAURL,
+            iconURL: stagedIconURL
+        )
+        let handoff = try LocalInstallManifest.installationURL(for: manifestURL)
+        let session = LocalInstallationSession(
+            serverURL: serverURL,
+            manifestURL: manifestURL,
+            installationURL: handoff
+        )
+        publish(.serving(manifestURL: manifestURL, installationURL: handoff))
+        return session
+    }
+}

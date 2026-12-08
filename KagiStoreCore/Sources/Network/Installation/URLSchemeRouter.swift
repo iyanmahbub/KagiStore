@@ -34,13 +34,15 @@ public struct URLSchemeRouter: Sendable {
         }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let scheme = components.scheme?.lowercased() else { return nil }
-        let action = (components.host ?
-                      ?
-                      components.path.split(separator: "/").first.map(String.init) ?
-                      ?
-                      "").lowercased()
-        let query = Dictionary(components.queryItems?.map { ($0.name.lowercased(), $0.value ?? "") } ?? [],
-                                                                                uniquingKeysWith: { first, _ in first })
+        let action = (
+            components.host
+                ?? components.path.split(separator: "/").first.map(String.init)
+                ?? ""
+        ).lowercased()
+        let query = Dictionary(
+            components.queryItems?.map { ($0.name.lowercased(), $0.value ?? "") } ?? [],
+            uniquingKeysWith: { first, _ in first }
+        )
 
         if scheme == applicationScheme {
             return applicationRoute(action: action, query: query)

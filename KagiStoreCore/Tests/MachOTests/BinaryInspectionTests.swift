@@ -67,7 +67,7 @@ final class FairPlayInspectorTests: XCTestCase {
     }
 }
 
-final class VirtualSandboxLoaderTests: XCTestCase {
+final class AppContainerRuntimeTests: XCTestCase {
     private func makeSandboxRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiSandboxTest-\(UUID().uuidString)", isDirectory: true)
@@ -95,7 +95,7 @@ final class VirtualSandboxLoaderTests: XCTestCase {
     func testInstallRecordsGuestAndReportsCapacity() throws {
         let root = try makeSandboxRoot()
         let bundle = try makeGuestBundle(in: root, bundleIdentifier: "com.example.guest", name: "Guest")
-        let loader = VirtualSandboxLoader(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
+        let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
 
         let guest = try loader.install(appBundleURL: bundle)
         XCTAssertEqual(guest.bundleIdentifier, "com.example.guest")
@@ -116,14 +116,14 @@ final class VirtualSandboxLoaderTests: XCTestCase {
         let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
         try data.write(to: bundle.appendingPathComponent("Info.plist"))
 
-        let loader = VirtualSandboxLoader(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
+        let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
         XCTAssertThrowsError(try loader.install(appBundleURL: bundle))
     }
 
     func testCloneSuffixRewritesBundleIdentifier() throws {
         let root = try makeSandboxRoot()
         let bundle = try makeGuestBundle(in: root, bundleIdentifier: "com.example.guest", name: "Guest")
-        let loader = VirtualSandboxLoader(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
+        let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
 
         let guest = try loader.install(appBundleURL: bundle, cloneSuffix: "work")
         XCTAssertEqual(guest.clonedBundleIdentifier, "com.example.guest.clone.work")
@@ -133,7 +133,7 @@ final class VirtualSandboxLoaderTests: XCTestCase {
     func testRemoveGuestDeletesContainer() throws {
         let root = try makeSandboxRoot()
         let bundle = try makeGuestBundle(in: root, bundleIdentifier: "com.example.removable", name: "Removable")
-        let loader = VirtualSandboxLoader(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
+        let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
         let guest = try loader.install(appBundleURL: bundle)
 
         XCTAssertEqual(try loader.guests().count, 1)

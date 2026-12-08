@@ -7,13 +7,23 @@ import Storage
 
 /// Pre-sign compatibility, FairPlay DRM, UDID inclusion, and certificate health validator.
 public struct PreSignValidator: Sendable {
+    private struct BundleMetadata {
+        let bundleIdentifier: String
+        let displayName: String
+        let version: String
+        let minimumOSVersion: String?
+        let hasMinimumOSOverride: Bool
+        let executableName: String?
+    }
+
     private let udidMatcher: UDIDMatcher
 
     public init(udidMatcher: UDIDMatcher = UDIDMatcher()) {
         self.udidMatcher = udidMatcher
     }
 
-    /// Validates an unpacked `.app` bundle against the host OS version, FairPlay DRM state, provisioning UDID list, and certificate status.
+    /// Validates an unpacked `.app` bundle against the host OS version, FairPlay DRM state,
+    /// provisioning UDID list, and certificate status.
     public func validate(
         appBundleURL: URL,
         hostOSVersion: String,
@@ -26,126 +36,216 @@ public struct PreSignValidator: Sendable {
         minimumOSVersionOverride: String? = nil,
         evaluationDate: Date = .now
     ) throws -> PreSignValidationReport {
+        let metadata = try bundleMetadata(
+            at: appBundleURL,
+            minimumOSVersionOverride: minimumOSVersionOverride
+        )
+        var issues = minimumOSIssues(metadata, hostOSVersion: hostOSVersion)
+        let executableResult = inspectMainExecutable(metadata, in: appBundleURL)
+        issues.append(contentsOf: executableResult.issues)
+
+        var encrypted = executableResult.isEncrypted
+        if !encrypted, Self.containsEncryptedNestedMachO(in: appBundleURL) {
+            encrypted = true
+            issues.append(PreSignIssue(
+                severity: .error,
+                code: .fairPlayEncrypted,
+                message: "An embedded framework or app extension inside \(metadata.displayName) "
+                    + "is encrypted with FairPlay DRM."
+            ))
+        }
+
+        var udidMatch: UDIDMatchResult?
+        if let mobileProvisionData {
+            let result = try validateProvisioningDevice(
+                mobileProvisionData,
+                deviceUDID: deviceUDID,
+                evaluationDate: evaluationDate
+            )
+            udidMatch = result.match
+            issues.append(contentsOf: result.issues)
+            issues.append(contentsOf: entitlementIssues(
+                profileData: mobileProvisionData,
+                bundleIdentifier: metadata.bundleIdentifier,
+                customEntitlementsXML: customEntitlementsXML,
+                selectedAppGroups: selectedAppGroups
+            ))
+        }
+        issues.append(contentsOf: certificateIssues(
+            expirationDate: certificateExpirationDate,
+            revocationStatus: revocationStatus,
+            evaluationDate: evaluationDate
+        ))
+
+        return PreSignValidationReport(
+            bundleIdentifier: metadata.bundleIdentifier,
+            displayName: metadata.displayName,
+            version: metadata.version,
+            minimumOSVersion: metadata.minimumOSVersion,
+            isFairPlayEncrypted: encrypted,
+            issues: issues,
+            udidMatch: udidMatch
+        )
+    }
+
+    private func bundleMetadata(
+        at appBundleURL: URL,
+        minimumOSVersionOverride: String?
+    ) throws -> BundleMetadata {
         let infoURL = appBundleURL.appendingPathComponent("Info.plist")
         guard let infoData = try? Data(contentsOf: infoURL),
-              let info = try? PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any] else {
+              let info = try? PropertyListSerialization.propertyList(
+                from: infoData,
+                format: nil
+              ) as? [String: Any] else {
             throw KagiError.invalidInput("Application bundle does not contain a readable Info.plist.")
         }
 
-        let bundleID = (info["CFBundleIdentifier"] as? String) ?? "unknown.bundle"
+        let bundleIdentifier = info["CFBundleIdentifier"] as? String ?? "unknown.bundle"
         let displayName = (info["CFBundleDisplayName"] as? String)
             ?? (info["CFBundleName"] as? String)
             ?? appBundleURL.deletingPathExtension().lastPathComponent
         let version = (info["CFBundleShortVersionString"] as? String)
             ?? (info["CFBundleVersion"] as? String)
             ?? "1.0"
-        // A deliberate downgrade replaces the bundle floor before compatibility is judged.
         let overriddenMinimum = minimumOSVersionOverride?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nilIfEmptyAndNumeric
-        let minimumOS = overriddenMinimum ?? (info["MinimumOSVersion"] as? String)
+        return BundleMetadata(
+            bundleIdentifier: bundleIdentifier,
+            displayName: displayName,
+            version: version,
+            minimumOSVersion: overriddenMinimum ?? (info["MinimumOSVersion"] as? String),
+            hasMinimumOSOverride: overriddenMinimum != nil,
+            executableName: info["CFBundleExecutable"] as? String
+        )
+    }
 
-        var issues: [PreSignIssue] = []
-
-        // 1. Minimum iOS compatibility check
-        if overriddenMinimum == nil, let minimumOS, !minimumOS.isEmpty,
-           Self.compareVersions(hostOSVersion, isLessThan: minimumOS) {
-            issues.append(PreSignIssue(
-                severity: .error,
-                code: .minimumOSIncompatible,
-                message: "\(displayName) requires iOS \(minimumOS) or newer (current device runs iOS \(hostOSVersion))."
-            ))
+    private func minimumOSIssues(
+        _ metadata: BundleMetadata,
+        hostOSVersion: String
+    ) -> [PreSignIssue] {
+        guard !metadata.hasMinimumOSOverride,
+              let minimumOS = metadata.minimumOSVersion,
+              !minimumOS.isEmpty,
+              Self.compareVersions(hostOSVersion, isLessThan: minimumOS) else {
+            return []
         }
+        return [PreSignIssue(
+            severity: .error,
+            code: .minimumOSIncompatible,
+            message: "\(metadata.displayName) requires iOS \(minimumOS) or newer "
+                + "(current device runs iOS \(hostOSVersion))."
+        )]
+    }
 
-        // 2. Executable presence & FairPlay App Store encryption detection
-        var encrypted = false
-        if let execName = info["CFBundleExecutable"] as? String, !execName.isEmpty {
-            let execURL = appBundleURL.appendingPathComponent(execName)
-            if let execData = try? Data(contentsOf: execURL) {
-                encrypted = (try? TweakDependencyInspector.isFairPlayEncrypted(machOData: execData)) ?? false
-                if encrypted {
-                    issues.append(PreSignIssue(
-                        severity: .error,
-                        code: .fairPlayEncrypted,
-                        message: "\(displayName) is encrypted with Apple FairPlay DRM and must be decrypted before signing."
-                    ))
-                }
-            } else {
-                issues.append(PreSignIssue(
-                    severity: .error,
-                    code: .missingExecutable,
-                    message: "Missing main executable binary '\(execName)' inside \(appBundleURL.lastPathComponent)."
-                ))
-            }
-        } else {
-            issues.append(PreSignIssue(
-                severity: .error,
-                code: .missingExecutable,
-                message: "Application Info.plist does not declare CFBundleExecutable."
-            ))
+    private func inspectMainExecutable(
+        _ metadata: BundleMetadata,
+        in appBundleURL: URL
+    ) -> (isEncrypted: Bool, issues: [PreSignIssue]) {
+        guard let executableName = metadata.executableName, !executableName.isEmpty else {
+            return (false, [missingExecutableIssue("Application Info.plist does not declare CFBundleExecutable.")])
         }
-
-        // Also inspect embedded frameworks/extensions for FairPlay encryption
-        if !encrypted, Self.containsEncryptedNestedMachO(in: appBundleURL) {
-            encrypted = true
-            issues.append(PreSignIssue(
+        let executableURL = appBundleURL.appendingPathComponent(executableName)
+        guard let executableData = try? Data(contentsOf: executableURL) else {
+            return (
+                false,
+                [missingExecutableIssue(
+                    "Missing main executable binary '\(executableName)' inside "
+                        + "\(appBundleURL.lastPathComponent)."
+                )]
+            )
+        }
+        let encrypted = (try? TweakDependencyInspector.isFairPlayEncrypted(machOData: executableData)) ?? false
+        guard encrypted else { return (false, []) }
+        return (
+            true,
+            [PreSignIssue(
                 severity: .error,
                 code: .fairPlayEncrypted,
-                message: "An embedded framework or app extension inside \(displayName) is encrypted with FairPlay DRM."
+                message: "\(metadata.displayName) is encrypted with Apple FairPlay DRM and must be "
+                    + "decrypted before signing."
+            )]
+        )
+    }
+
+    private func missingExecutableIssue(_ message: String) -> PreSignIssue {
+        PreSignIssue(severity: .error, code: .missingExecutable, message: message)
+    }
+
+    private func validateProvisioningDevice(
+        _ profileData: Data,
+        deviceUDID: String?,
+        evaluationDate: Date
+    ) throws -> (match: UDIDMatchResult, issues: [PreSignIssue]) {
+        let match = try udidMatcher.evaluate(mobileProvisionData: profileData, deviceUDID: deviceUDID)
+        var issues: [PreSignIssue] = []
+        if let expirationDate = match.expirationDate, expirationDate <= evaluationDate {
+            issues.append(PreSignIssue(
+                severity: .error,
+                code: .expiredProfile,
+                message: "The provisioning profile expired on "
+                    + "\(expirationDate.formatted(date: .abbreviated, time: .omitted))."
             ))
         }
-
-        // 3. Provisioning profile UDID inclusion, expiration, and entitlements check
-        var udidMatch: UDIDMatchResult?
-        if let mobileProvisionData {
-            let match = try udidMatcher.evaluate(mobileProvisionData: mobileProvisionData, deviceUDID: deviceUDID)
-            udidMatch = match
-
-            if let profileExp = match.expirationDate, profileExp <= evaluationDate {
-                issues.append(PreSignIssue(
-                    severity: .error,
-                    code: .expiredProfile,
-                    message: "The provisioning profile expired on \(profileExp.formatted(date: .abbreviated, time: .omitted))."
-                ))
-            }
-
-            if let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID),
-               !normalizedUDID.isEmpty,
-               !match.isDeviceIncluded {
-                issues.append(PreSignIssue(
-                    severity: .error,
-                    code: .deviceUDIDMissing,
-                    message: "Device UDID \(normalizedUDID) is not included in the provisioning profile's ProvisionedDevices list."
-                ))
-            }
-
-            do {
-                _ = try SigningEntitlements.data(
-                    profileData: mobileProvisionData,
-                    customEntitlementsXML: customEntitlementsXML,
-                    bundleIdentifier: bundleID,
-                    selectedAppGroups: selectedAppGroups
-                )
-            } catch let error as SigningEntitlements.ValidationError {
-                let code: PreSignIssue.Code
-                if case .applicationIdentifierMismatch = error {
-                    code = .applicationIdentifierMismatch
-                } else {
-                    code = .unauthorizedEntitlement
-                }
-                issues.append(PreSignIssue(severity: .error, code: code, message: error.localizedDescription))
-            }
+        if let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID),
+           !normalizedUDID.isEmpty,
+           !match.isDeviceIncluded {
+            issues.append(PreSignIssue(
+                severity: .error,
+                code: .deviceUDIDMissing,
+                message: "Device UDID \(normalizedUDID) is not included in the provisioning "
+                    + "profile's ProvisionedDevices list."
+            ))
         }
+        return (match, issues)
+    }
 
-        // 4. Certificate expiration & OCSP revocation status
-        if let certificateExpirationDate, certificateExpirationDate <= evaluationDate {
+    private func entitlementIssues(
+        profileData: Data,
+        bundleIdentifier: String,
+        customEntitlementsXML: String?,
+        selectedAppGroups: [String]?
+    ) -> [PreSignIssue] {
+        do {
+            _ = try SigningEntitlements.data(
+                profileData: profileData,
+                customEntitlementsXML: customEntitlementsXML,
+                bundleIdentifier: bundleIdentifier,
+                selectedAppGroups: selectedAppGroups
+            )
+            return []
+        } catch let error as SigningEntitlements.ValidationError {
+            let code: PreSignIssue.Code
+            if case .applicationIdentifierMismatch = error {
+                code = .applicationIdentifierMismatch
+            } else {
+                code = .unauthorizedEntitlement
+            }
+            return [PreSignIssue(severity: .error, code: code, message: error.localizedDescription)]
+        } catch {
+            return [PreSignIssue(
+                severity: .error,
+                code: .unauthorizedEntitlement,
+                message: error.localizedDescription
+            )]
+        }
+    }
+
+    private func certificateIssues(
+        expirationDate: Date?,
+        revocationStatus: RevocationStatus?,
+        evaluationDate: Date
+    ) -> [PreSignIssue] {
+        var issues: [PreSignIssue] = []
+        if let expirationDate, expirationDate <= evaluationDate {
             issues.append(PreSignIssue(
                 severity: .error,
                 code: .expiredCertificate,
-                message: "The signing certificate expired on \(certificateExpirationDate.formatted(date: .abbreviated, time: .omitted))."
+                message: "The signing certificate expired on "
+                    + "\(expirationDate.formatted(date: .abbreviated, time: .omitted))."
             ))
         }
-
         if case .revoked(_, let reason) = revocationStatus {
             let suffix = reason.map { " (\($0))" } ?? ""
             issues.append(PreSignIssue(
@@ -154,16 +254,7 @@ public struct PreSignValidator: Sendable {
                 message: "The signing certificate has been revoked by Apple\(suffix)."
             ))
         }
-
-        return PreSignValidationReport(
-            bundleIdentifier: bundleID,
-            displayName: displayName,
-            version: version,
-            minimumOSVersion: minimumOS,
-            isFairPlayEncrypted: encrypted,
-            issues: issues,
-            udidMatch: udidMatch
-        )
+        return issues
     }
 
     /// Compares dotted numeric OS versions (e.g. `"17.2"` < `"18.0"`).
@@ -183,9 +274,15 @@ public struct PreSignValidator: Sendable {
 
     private static func containsEncryptedNestedMachO(in appBundleURL: URL) -> Bool {
         let fm = FileManager.default
-        let nestedDirs = ["Frameworks", "PlugIns", "Extensions"].map { appBundleURL.appendingPathComponent($0, isDirectory: true) }
+        let nestedDirs = ["Frameworks", "PlugIns", "Extensions"].map {
+            appBundleURL.appendingPathComponent($0, isDirectory: true)
+        }
         for dir in nestedDirs where fm.fileExists(atPath: dir.path) {
-            guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+            guard let items = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else {
                 continue
             }
             for item in items {
@@ -196,7 +293,10 @@ public struct PreSignValidator: Sendable {
                 } else if ext == "framework" || ext == "appex" {
                     let infoURL = item.appendingPathComponent("Info.plist")
                     if let data = try? Data(contentsOf: infoURL),
-                       let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                       let plist = try? PropertyListSerialization.propertyList(
+                        from: data,
+                        format: nil
+                       ) as? [String: Any],
                        let execName = plist["CFBundleExecutable"] as? String,
                        let binData = try? Data(contentsOf: item.appendingPathComponent(execName)),
                        (try? TweakDependencyInspector.isFairPlayEncrypted(machOData: binData)) == true {
@@ -212,7 +312,10 @@ public struct PreSignValidator: Sendable {
 private extension String {
     /// Returns a trimmed dotted-numeric version, or nil when the value is empty or malformed.
     var nilIfEmptyAndNumeric: String? {
-        guard !isEmpty, split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else {
+        guard !isEmpty,
+              split(separator: ".", omittingEmptySubsequences: false).allSatisfy({
+                  !$0.isEmpty && $0.allSatisfy(\.isNumber)
+              }) else {
             return nil
         }
         return self

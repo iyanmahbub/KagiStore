@@ -8,7 +8,7 @@ import KagiStoreDomain
 /// profile can host more than the three-app device limit, mirroring how app containers
 /// mounts guest apps without a separate installation slot.
 /// Its immutable settings and `FileManager` operations are safe to use across actors.
-public struct VirtualSandboxLoader: @unchecked Sendable {
+public struct AppContainerRuntime: @unchecked Sendable {
     /// One container guest prepared on disk.
     public struct GuestApp: Sendable, Equatable, Identifiable {
         public let id: UUID

@@ -153,7 +153,7 @@ final class PairingTunnelTransportTests: XCTestCase {
         let leafKey = try XCTUnwrap(SecKeyCreateRandomKey(attributes as CFDictionary, nil))
         let leafPublicKey = try XCTUnwrap(SecKeyCopyPublicKey(leafKey))
         let now = Date()
-        let rootData = try X509CertificateBuilder.create(
+        let rootData = try X509CertificateBuilder.create(.init(
             subject: "KagiStore Test Root",
             issuer: "KagiStore Test Root",
             publicKey: rootPublicKey,
@@ -164,8 +164,8 @@ final class PairingTunnelTransportTests: XCTestCase {
             notAfter: now.addingTimeInterval(3_600),
             isCertificateAuthority: true,
             subjectAlternativeNames: []
-        )
-        let leafData = try X509CertificateBuilder.create(
+        ))
+        let leafData = try X509CertificateBuilder.create(.init(
             subject: "localhost",
             issuer: "KagiStore Test Root",
             publicKey: leafPublicKey,
@@ -176,7 +176,7 @@ final class PairingTunnelTransportTests: XCTestCase {
             notAfter: now.addingTimeInterval(3_600),
             isCertificateAuthority: false,
             subjectAlternativeNames: ["localhost", "127.0.0.1", "::1"]
-        )
+        ))
         let rootCertificate = try XCTUnwrap(SecCertificateCreateWithData(nil, rootData as CFData))
         let leafCertificate = try XCTUnwrap(SecCertificateCreateWithData(nil, leafData as CFData))
         let policy = SecPolicyCreateSSL(true, "localhost" as CFString)

@@ -27,6 +27,20 @@ extension CertificateSigningService {
             throw KagiError.invalidInput("Missing or invalid Info.plist in \(appBundleURL.lastPathComponent).")
         }
 
+        applyDisplayAndVersionMetadata(configuration, to: &info)
+        applyAppearanceAndFileSharing(configuration, to: &info)
+        try applyMinimumOSOverride(configuration, to: &info, bundleURL: appBundleURL, fileManager: fileManager)
+        applyLiquidGlassCompatibility(configuration, to: &info, bundleURL: appBundleURL)
+        try applyCustomIcon(configuration, to: &info, bundleURL: appBundleURL)
+
+        let serialized = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try serialized.write(to: infoURL, options: .atomic)
+    }
+
+    private static func applyDisplayAndVersionMetadata(
+        _ configuration: SigningConfiguration,
+        to info: inout [String: Any]
+    ) {
         if let displayName = configuration.customDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines),
            !displayName.isEmpty {
             info["CFBundleDisplayName"] = displayName
@@ -37,61 +51,81 @@ extension CertificateSigningService {
             info["CFBundleShortVersionString"] = customVersion
             info["CFBundleVersion"] = customVersion
         }
+    }
 
+    private static func applyAppearanceAndFileSharing(
+        _ configuration: SigningConfiguration,
+        to info: inout [String: Any]
+    ) {
         switch configuration.appearanceOverride {
         case .automatic: break
         case .light: info["UIUserInterfaceStyle"] = "Light"
         case .dark: info["UIUserInterfaceStyle"] = "Dark"
         }
-        if configuration.enableFilesAccess {
-            info["UIFileSharingEnabled"] = true
-            info["UISupportsDocumentBrowser"] = true
-            info["LSSupportsOpeningDocumentsInPlace"] = true
-        }
+        guard configuration.enableFilesAccess else { return }
+        info["UIFileSharingEnabled"] = true
+        info["UISupportsDocumentBrowser"] = true
+        info["LSSupportsOpeningDocumentsInPlace"] = true
+    }
 
-        if let rawMinimum = configuration.minimumOSVersionOverride?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !rawMinimum.isEmpty,
-           Self.isValidVersionNumber(rawMinimum) {
-            info["MinimumOSVersion"] = rawMinimum
-            if let executableName = info["CFBundleExecutable"] as? String {
-                try patchMinimumOSVersion(
-                    inExecutableNamed: executableName,
-                    bundleURL: appBundleURL,
-                    version: rawMinimum,
-                    fileManager: fileManager
-                )
-            }
-            try patchEmbeddedExtensions(in: appBundleURL, version: rawMinimum, fileManager: fileManager)
+    private static func applyMinimumOSOverride(
+        _ configuration: SigningConfiguration,
+        to info: inout [String: Any],
+        bundleURL: URL,
+        fileManager: FileManager
+    ) throws {
+        guard let version = configuration.minimumOSVersionOverride?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !version.isEmpty,
+            Self.isValidVersionNumber(version) else {
+            return
         }
-
-        if configuration.enableLiquidGlassCompatibility {
-            info["UIDesignRequiresCompatibility"] = true
-            if let executableName = info["CFBundleExecutable"] as? String {
-                let executableURL = appBundleURL.appendingPathComponent(executableName)
-                if let executableData = try? Data(contentsOf: executableURL),
-                   let patchedData = try? TweakDependencyInspector.patchBuildVersionSDK(
-                       in: executableData,
-                       sdkVersion: 0x001A0000
-                   ) {
-                    try? patchedData.write(to: executableURL, options: .atomic)
-                }
-            }
+        info["MinimumOSVersion"] = version
+        if let executableName = info["CFBundleExecutable"] as? String {
+            try patchMinimumOSVersion(
+                inExecutableNamed: executableName,
+                bundleURL: bundleURL,
+                version: version,
+                fileManager: fileManager
+            )
         }
+        try patchEmbeddedExtensions(in: bundleURL, version: version, fileManager: fileManager)
+    }
 
-        if let iconData = configuration.customIconPNGData, !iconData.isEmpty {
-            let iconFileName = "KagiCustomAppIcon60x60@3x.png"
-            try iconData.write(to: appBundleURL.appendingPathComponent(iconFileName), options: .atomic)
-            let primaryIcon: [String: Any] = [
-                "CFBundleIconFiles": ["KagiCustomAppIcon60x60"],
-                "UIPrerenderedIcon": false
-            ]
-            info["CFBundleIcons"] = ["CFBundlePrimaryIcon": primaryIcon]
-            info["CFBundleIcons~ipad"] = ["CFBundlePrimaryIcon": primaryIcon]
-            info["CFBundleIconFile"] = iconFileName
+    private static func applyLiquidGlassCompatibility(
+        _ configuration: SigningConfiguration,
+        to info: inout [String: Any],
+        bundleURL: URL
+    ) {
+        guard configuration.enableLiquidGlassCompatibility else { return }
+        info["UIDesignRequiresCompatibility"] = true
+        guard let executableName = info["CFBundleExecutable"] as? String else { return }
+        let executableURL = bundleURL.appendingPathComponent(executableName)
+        guard let executableData = try? Data(contentsOf: executableURL),
+              let patchedData = try? TweakDependencyInspector.patchBuildVersionSDK(
+                  in: executableData,
+                  sdkVersion: 0x001A0000
+              ) else {
+            return
         }
+        try? patchedData.write(to: executableURL, options: .atomic)
+    }
 
-        let serialized = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-        try serialized.write(to: infoURL, options: .atomic)
+    private static func applyCustomIcon(
+        _ configuration: SigningConfiguration,
+        to info: inout [String: Any],
+        bundleURL: URL
+    ) throws {
+        guard let iconData = configuration.customIconPNGData, !iconData.isEmpty else { return }
+        let iconFileName = "KagiCustomAppIcon60x60@3x.png"
+        try iconData.write(to: bundleURL.appendingPathComponent(iconFileName), options: .atomic)
+        let primaryIcon: [String: Any] = [
+            "CFBundleIconFiles": ["KagiCustomAppIcon60x60"],
+            "UIPrerenderedIcon": false
+        ]
+        info["CFBundleIcons"] = ["CFBundlePrimaryIcon": primaryIcon]
+        info["CFBundleIcons~ipad"] = ["CFBundlePrimaryIcon": primaryIcon]
+        info["CFBundleIconFile"] = iconFileName
     }
 
     private static func patchMinimumOSVersion(

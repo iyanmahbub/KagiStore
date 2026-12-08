@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import MachO
 
 /// App-container hosts an installed package can be handed to, each with its registered URL scheme.
 ///
@@ -41,6 +42,21 @@ public enum AppContainerBridge {
         case invalidURL
         case invalidBundleIdentifier
         case invalidPayload
+        case runtimeNotReady
+    }
+
+    /// Creates the host handoff from a validated app-container runtime descriptor.
+    public static func launchURL(
+        for runtime: AppContainerRuntime.LaunchDescriptor,
+        requiresJIT: Bool,
+        variant: AppContainerHost = .primary
+    ) throws -> URL {
+        guard runtime.isReady else { throw BridgeError.runtimeNotReady }
+        return try launchURL(
+            bundleIdentifier: runtime.bundleIdentifier,
+            requiresJIT: requiresJIT,
+            variant: variant
+        )
     }
 
     public static func handoffURL(

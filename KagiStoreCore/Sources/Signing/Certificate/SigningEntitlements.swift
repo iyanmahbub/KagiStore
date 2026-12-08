@@ -9,6 +9,13 @@ import KagiStoreDomain
 /// `application-identifier` must be concrete. Custom values are retained only when the profile
 /// authorizes them; a custom plist cannot add capabilities that the signing profile does not grant.
 enum SigningEntitlements {
+    private struct CustomEntitlementContext {
+        let authorized: [String: Any]
+        let identity: (teamIdentifier: String, applicationIdentifier: String)
+        let selectedAppGroups: [String]?
+        let authorizedGroups: [String]
+    }
+
     enum ValidationError: LocalizedError, Equatable {
         case invalidProfile
         case missingApplicationIdentifier
@@ -77,10 +84,12 @@ enum SigningEntitlements {
         try mergeCustomEntitlements(
             customEntitlementsXML,
             into: &resolved,
-            authorized: authorized,
-            identity: identity,
-            selectedAppGroups: selectedAppGroups,
-            authorizedGroups: authorizedGroups
+            context: CustomEntitlementContext(
+                authorized: authorized,
+                identity: identity,
+                selectedAppGroups: selectedAppGroups,
+                authorizedGroups: authorizedGroups
+            )
         )
 
         do {
@@ -137,10 +146,7 @@ enum SigningEntitlements {
     private static func mergeCustomEntitlements(
         _ customEntitlementsXML: String?,
         into resolved: inout [String: Any],
-        authorized: [String: Any],
-        identity: (teamIdentifier: String, applicationIdentifier: String),
-        selectedAppGroups: [String]?,
-        authorizedGroups: [String]
+        context: CustomEntitlementContext
     ) throws {
         guard let customEntitlementsXML,
               !customEntitlementsXML.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -155,45 +161,79 @@ enum SigningEntitlements {
             throw ValidationError.invalidCustomEntitlements
         }
         for (key, value) in custom {
-            if key == "application-identifier" {
-                guard (value as? String) == identity.applicationIdentifier else {
-                    throw ValidationError.unauthorizedEntitlement(key)
-                }
-                resolved[key] = identity.applicationIdentifier
-                continue
-            }
-            if key == "com.apple.developer.team-identifier" {
-                guard (value as? String) == identity.teamIdentifier else {
-                    throw ValidationError.unauthorizedEntitlement(key)
-                }
-                resolved[key] = identity.teamIdentifier
-                continue
-            }
-            if key == "com.apple.security.application-groups" {
-                guard let requestedGroups = value as? [String] else {
-                    throw ValidationError.unauthorizedEntitlement(key)
-                }
-                for identifier in requestedGroups {
-                    guard MobileProvisionParser.isAppGroupIdentifierAuthorized(identifier, by: authorizedGroups),
-                          selectedAppGroups.map({ $0.contains(identifier) }) ?? true else {
-                        throw ValidationError.unauthorizedAppGroup(identifier)
-                    }
-                }
-                if selectedAppGroups == nil {
-                    var seen = Set<String>()
-                    let unique = requestedGroups.filter { seen.insert($0).inserted }
-                    if unique.isEmpty {
-                        resolved.removeValue(forKey: key)
-                    } else {
-                        resolved[key] = unique
-                    }
-                }
-                continue
-            }
-            guard let allowedValue = authorized[key], isAuthorized(value, by: allowedValue) else {
+            try mergeCustomEntitlement(key, value: value, into: &resolved, context: context)
+        }
+    }
+
+    private static func mergeCustomEntitlement(
+        _ key: String,
+        value: Any,
+        into resolved: inout [String: Any],
+        context: CustomEntitlementContext
+    ) throws {
+        switch key {
+        case "application-identifier":
+            try mergeIdentityEntitlement(
+                key,
+                value: value,
+                expected: context.identity.applicationIdentifier,
+                into: &resolved
+            )
+        case "com.apple.developer.team-identifier":
+            try mergeIdentityEntitlement(
+                key,
+                value: value,
+                expected: context.identity.teamIdentifier,
+                into: &resolved
+            )
+        case "com.apple.security.application-groups":
+            try mergeAppGroups(value, key: key, into: &resolved, context: context)
+        default:
+            guard let allowedValue = context.authorized[key], isAuthorized(value, by: allowedValue) else {
                 throw ValidationError.unauthorizedEntitlement(key)
             }
             resolved[key] = value
+        }
+    }
+
+    private static func mergeIdentityEntitlement(
+        _ key: String,
+        value: Any,
+        expected: String,
+        into resolved: inout [String: Any]
+    ) throws {
+        guard (value as? String) == expected else {
+            throw ValidationError.unauthorizedEntitlement(key)
+        }
+        resolved[key] = expected
+    }
+
+    private static func mergeAppGroups(
+        _ value: Any,
+        key: String,
+        into resolved: inout [String: Any],
+        context: CustomEntitlementContext
+    ) throws {
+        guard let requestedGroups = value as? [String] else {
+            throw ValidationError.unauthorizedEntitlement(key)
+        }
+        for identifier in requestedGroups {
+            let isAuthorized = MobileProvisionParser.isAppGroupIdentifierAuthorized(
+                identifier,
+                by: context.authorizedGroups
+            )
+            let isSelected = context.selectedAppGroups.map { $0.contains(identifier) } ?? true
+            guard isAuthorized && isSelected else {
+                throw ValidationError.unauthorizedAppGroup(identifier)
+            }
+        }
+        guard context.selectedAppGroups == nil else { return }
+        var seen = Set<String>()
+        let unique = requestedGroups.filter { seen.insert($0).inserted }
+        if unique.isEmpty {
+            resolved.removeValue(forKey: key)
+        } else {
+            resolved[key] = unique
         }
     }
 

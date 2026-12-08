@@ -1,11 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CZsignEngine
 import Foundation
 import KagiStoreArchives
 import KagiStoreDomain
 import MachO
 import Storage
-import Zsign
 
 /// Abstraction over the C/C++ `Zsign` signer so unit tests can verify bundle customization
 /// and extension matching deterministically.
@@ -44,7 +44,7 @@ public struct NativeZsignExecutor: ZsignExecuting {
         adhoc: Bool,
         removeProvision: Bool
     ) -> Bool {
-        Zsign.sign(
+        CZsignEngineSigner.sign(
             appPath: appPath,
             provisionPath: provisionPath,
             p12Path: p12Path,
@@ -201,6 +201,37 @@ private extension CertificateSigningService {
             options: request.configuration.slimmingOptions,
             fileManager: workspace.fileManager
         )
+        let validation = try validateSigningRequest(
+            request,
+            workspace: workspace,
+            certificateSummary: certificateSummary,
+            p12Certificates: p12Certificates
+        )
+
+        try Self.applyBundleCustomizations(
+            to: workspace.appBundleURL,
+            configuration: request.configuration,
+            fileManager: workspace.fileManager
+        )
+        let injectedTweaks = try tweakService.injectIntoAppBundle(
+            request.configuration.tweaks,
+            at: workspace.appBundleURL
+        )
+        return SigningPreparation(
+            p12Certificates: p12Certificates,
+            certificateSummary: certificateSummary,
+            slimReport: slimReport,
+            validation: validation,
+            injectedTweaks: injectedTweaks
+        )
+    }
+
+    private func validateSigningRequest(
+        _ request: SigningRequest,
+        in workspace: SigningWorkspace,
+        certificateSummary: X509CertificateSummary?,
+        p12Certificates: (leaf: Data, chain: [Data])?
+    ) throws -> PreSignValidationReport {
         let validation = try preSignValidator.validate(
             appBundleURL: workspace.appBundleURL,
             hostOSVersion: request.hostOSVersion,
@@ -221,23 +252,7 @@ private extension CertificateSigningService {
                 against: request.mobileProvisionData
             )
         }
-
-        try Self.applyBundleCustomizations(
-            to: workspace.appBundleURL,
-            configuration: request.configuration,
-            fileManager: workspace.fileManager
-        )
-        let injectedTweaks = try tweakService.injectIntoAppBundle(
-            request.configuration.tweaks,
-            at: workspace.appBundleURL
-        )
-        return SigningPreparation(
-            p12Certificates: p12Certificates,
-            certificateSummary: certificateSummary,
-            slimReport: slimReport,
-            validation: validation,
-            injectedTweaks: injectedTweaks
-        )
+        return validation
     }
 
     private func writeSigningCredentials(

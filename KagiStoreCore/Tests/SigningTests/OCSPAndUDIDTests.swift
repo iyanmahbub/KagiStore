@@ -94,6 +94,22 @@ final class OCSPAndUDIDTests: XCTestCase {
         let validStatus = await goodChecker.checkCertificate(leafDER: leafDER, additionalIssuerCertificatesDER: [issuerDER])
         XCTAssertEqual(validStatus, .valid)
 
+        let sameSerialWrongIssuerHashOCSP = try Self.makeSignedBasicOCSPResponseDER(
+            leaf: leafSummary,
+            issuer: issuerSummary,
+            signerKey: issuerKey,
+            revoked: false,
+            issuerNameHashOverride: Data(repeating: 0xA5, count: 20)
+        )
+        let wrongIssuerHashChecker = OCSPRevocationChecker(
+            transport: MockOCSPTransport(payload: sameSerialWrongIssuerHashOCSP)
+        )
+        let wrongIssuerHashStatus = await wrongIssuerHashChecker.checkCertificate(
+            leafDER: leafDER,
+            additionalIssuerCertificatesDER: [issuerDER]
+        )
+        XCTAssertEqual(wrongIssuerHashStatus, .unknown)
+
         let revokedOCSP = try Self.makeSignedBasicOCSPResponseDER(
             leaf: leafSummary,
             issuer: issuerSummary,
@@ -225,7 +241,8 @@ final class OCSPAndUDIDTests: XCTestCase {
         leaf: X509CertificateSummary,
         issuer: X509CertificateSummary,
         signerKey: SecKey,
-        revoked: Bool
+        revoked: Bool,
+        issuerNameHashOverride: Data? = nil
     ) throws -> Data {
         let reqDER = OCSPRevocationChecker.buildOCSPRequestDER(leaf: leaf, issuer: issuer)
         let reqRoot = try ASN1Reader.readNode(from: reqDER)
@@ -233,6 +250,21 @@ final class OCSPAndUDIDTests: XCTestCase {
         let reqList = try ASN1Reader.readChildren(of: tbsReq)[0]
         let firstReq = try ASN1Reader.readChildren(of: reqList)[0]
         let certIDNode = try ASN1Reader.readChildren(of: firstReq)[0]
+        let certIDParts = try ASN1Reader.readChildren(of: certIDNode)
+        guard certIDParts.count == 4 else {
+            throw NSError(domain: "TestOCSP", code: -2)
+        }
+        let responseCertID: Data
+        if let issuerNameHashOverride {
+            responseCertID = ASN1Writer.sequence([
+                certIDParts[0].fullTLV,
+                ASN1Writer.tlv(tag: 0x04, value: issuerNameHashOverride),
+                certIDParts[2].fullTLV,
+                certIDParts[3].fullTLV
+            ])
+        } else {
+            responseCertID = certIDNode.fullTLV
+        }
 
         let certStatusTLV: Data
         if revoked {
@@ -244,7 +276,7 @@ final class OCSPAndUDIDTests: XCTestCase {
         }
 
         let thisUpdate = ASN1Writer.tlv(tag: 0x18, value: Data("20261201000000Z".utf8))
-        let singleResponse = ASN1Writer.sequence([certIDNode.fullTLV, certStatusTLV, thisUpdate])
+        let singleResponse = ASN1Writer.sequence([responseCertID, certStatusTLV, thisUpdate])
         let responderID = ASN1Writer.tlv(tag: 0xA1, value: issuer.subjectDER)
         let producedAt = ASN1Writer.tlv(tag: 0x18, value: Data("20261201000000Z".utf8))
         let tbsResponseData = ASN1Writer.sequence([responderID, producedAt, ASN1Writer.sequence([singleResponse])])

@@ -1,0 +1,90 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreArchives
+import KagiStoreDomain
+import Security
+import Storage
+@preconcurrency import Network
+
+extension LocalHTTPSInstaller {
+    func receiveRequest(_ connection: NWConnection) async throws -> Data {
+        var received = Data()
+        while received.range(of: Data("\r\n\r\n".utf8)) == nil {
+            received.append(try await receiveChunk(connection))
+            guard received.count <= 32_768 else {
+                throw KagiError.invalidInput("The HTTP request headers exceeded the configured limit.")
+            }
+        }
+        return received
+    }
+
+    func receiveChunk(_ connection: NWConnection) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let data, !data.isEmpty {
+                    continuation.resume(returning: data)
+                } else if isComplete {
+                    continuation.resume(throwing: KagiError.unavailable("The client closed the connection."))
+                } else {
+                    continuation.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
+                }
+            }
+        }
+    }
+
+    func send(status: Int, contentType: String, body: Data, over connection: NWConnection) async throws {
+        try await sendHeaders(status: status, contentType: contentType, contentLength: body.count, over: connection)
+        if !body.isEmpty {
+            try await sendData(body, over: connection)
+        }
+    }
+
+    func sendHeaders(
+        status: Int,
+        contentType: String,
+        contentLength: Int,
+        over connection: NWConnection
+    ) async throws {
+        let reason: String
+        switch status {
+        case 200: reason = "OK"
+        case 404: reason = "Not Found"
+        case 405: reason = "Method Not Allowed"
+        default: reason = "Bad Request"
+        }
+        let headerText = [
+            "HTTP/1.1 \(status) \(reason)",
+            "Content-Type: \(contentType)",
+            "Content-Length: \(contentLength)",
+            "Connection: close",
+            ""
+        ].joined(separator: "\r\n") + "\r\n"
+        try await sendData(Data(headerText.utf8), over: connection)
+    }
+
+    func sendData(_ data: Data, over connection: NWConnection) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            connection.send(content: data, completion: .contentProcessed { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            })
+        }
+    }
+
+    func publish(_ newState: LocalInstallationState) {
+        state = newState
+        for continuation in continuations.values {
+            continuation.yield(newState)
+        }
+    }
+
+    func removeContinuation(_ id: UUID) {
+        continuations[id] = nil
+    }
+}

@@ -88,6 +88,15 @@ final class WebDAVTransferTests: XCTestCase {
         XCTAssertTrue(portal.contains("function sha256Bytes(bytes)"))
         XCTAssertTrue(portal.contains("Password protection is enabled"))
         XCTAssertTrue(portal.contains("Basic Authentication does not encrypt traffic"))
+        XCTAssertFalse(portal.contains("{{ACCEPT_LIST}}"))
+        XCTAssertFalse(portal.contains("{{SUPPORTED_TYPES}}"))
+    }
+
+    func testTransferPortalEscapesConfiguredAcceptValues() {
+        let portal = UploadPortalPage.render(accept: ["<ipa", "x\" onfocus=\"alert(1)"])
+
+        XCTAssertTrue(portal.contains("accept=\".&lt;ipa,.x&quot; onfocus=&quot;alert(1)\""))
+        XCTAssertTrue(portal.contains("Supported formats: &lt;IPA, X&quot; ONFOCUS=&quot;ALERT(1)."))
     }
 
     func testRepositoryFileCatalogListsRegularIPAsAndEscapesFileNames() throws {
@@ -175,6 +184,33 @@ final class WebDAVTransferTests: XCTestCase {
         XCTAssertTrue(TransferAuthentication.isAuthorized(authorizedRequest, credentials: credentials))
         XCTAssertFalse(TransferAuthentication.isAuthorized(rejectedRequest, credentials: credentials))
         XCTAssertTrue(TransferAuthentication.isAuthorized(rootRequest, credentials: nil))
+    }
+
+    func testOnlyEnabledRootGETBypassesWebDAVAuthentication() {
+        let rootGET = HTTPRequestHead(method: "GET", target: "/", headers: [:])
+        let rootHEAD = HTTPRequestHead(method: "HEAD", target: "/", headers: [:])
+        let portalEnabled = true
+
+        XCTAssertTrue(WebDAVTransferServer.isPublicPortalRequest(
+            rootGET,
+            relativePath: "",
+            enabled: portalEnabled
+        ))
+        XCTAssertFalse(WebDAVTransferServer.isPublicPortalRequest(
+            rootGET,
+            relativePath: "",
+            enabled: false
+        ))
+        XCTAssertFalse(WebDAVTransferServer.isPublicPortalRequest(
+            rootHEAD,
+            relativePath: "",
+            enabled: portalEnabled
+        ))
+        XCTAssertFalse(WebDAVTransferServer.isPublicPortalRequest(
+            rootGET,
+            relativePath: "app.ipa",
+            enabled: portalEnabled
+        ))
     }
 
     func testWebDAVPortalEscapesFileNamesInTextAndLinks() {

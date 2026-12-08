@@ -131,7 +131,8 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
 
     // MARK: - 3. Free Apple ID Authentication & Provisioning
 
-    /// Authenticates a Free Apple ID via GrandSlam SRP-6a + Anisette v3, ensures a development certificate, and registers the current device UDID.
+    /// Authenticates a Free Apple ID via GrandSlam SRP-6a + Anisette v3, ensures a development
+    /// certificate, and registers the current device UDID.
     public func authenticateAndPrepareIdentity(
         appleIDEmail: String,
         password: String,
@@ -141,117 +142,32 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         verificationCodeProvider: AppleIDVerificationCodeProvider
     ) async throws -> (credentials: AppleIDDeveloperCredentials, anisetteRecord: AnisetteProvisioningRecord) {
-        let normalizedEmail = appleIDEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalizedEmail.isEmpty, !password.isEmpty else {
-            throw KagiError.invalidInput("Enter both your Apple ID email and password.")
-        }
-
-        let (anisetteBundle, updatedRecord) = try await generateAnisetteHeaders(
-            serverURL: anisetteServerURL,
-            existingRecord: existingAnisetteRecord
-        )
-
-        let urlBag = try await fetchGrandSlamURLBag(anisette: anisetteBundle)
-        guard let gsServiceURLString = urlBag["gsService"],
-              let gsServiceURL = URL(string: gsServiceURLString) else {
-            throw KagiError.unavailable("Apple GrandSlam service lookup did not return an authentication endpoint.")
-        }
-
-        let srpAuth = try await performGrandSlamSRP(
-            email: normalizedEmail,
+        let context = try await authenticateAppleID(
+            email: appleIDEmail,
             password: password,
-            gsServiceURL: gsServiceURL,
-            urlBag: urlBag,
-            anisette: anisetteBundle,
+            anisetteServerURL: anisetteServerURL,
+            existingRecord: existingAnisetteRecord,
             verificationCodeProvider: verificationCodeProvider
         )
-
-        // List developer teams
-        let teamsResp = try await developerPortalAction(
-            endpointPath: "/services/QH65B2/listTeams.action",
-            body: [:],
-            adsid: srpAuth.adsid,
-            xcodeToken: srpAuth.xcodeToken,
-            anisette: anisetteBundle
+        let team = try await primaryDeveloperTeam(using: context)
+        try await registerDeviceIfNeeded(
+            deviceUDID,
+            team: team,
+            context: context,
+            deviceName: deviceName
         )
-        guard let teams = teamsResp["teams"] as? [[String: Any]],
-              let primaryTeam = teams.first,
-              let teamID = primaryTeam["teamId"] as? String else {
-            throw KagiError.unavailable(
-            "No Apple Developer team is associated with \(normalizedEmail). "
-                + "Sign in once to accept the free developer terms."
-        )
-        }
-        let teamName = (primaryTeam["name"] as? String) ?? normalizedEmail
-
-        // Register current device UDID if supplied
-        if let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID), !normalizedUDID.isEmpty {
-            try await ensureDeviceRegistered(
-                teamID: teamID,
-                deviceUDID: normalizedUDID,
-                deviceName: deviceName,
-                adsid: srpAuth.adsid,
-                xcodeToken: srpAuth.xcodeToken,
-                anisette: anisetteBundle
-            )
-        }
-
-        // Generate local RSA-2048 keypair + CSR and submit development certificate
-        let keyMaterial = try generateLocalKeypairAndCSR(
-            commonName: "iOS Development",
-            emailAddress: normalizedEmail,
-            kind: .rsa2048
-        )
-        let certDER = try await submitDevelopmentCSR(
-            teamID: teamID,
-            csrPEM: keyMaterial.csrPEM,
-            adsid: srpAuth.adsid,
-            xcodeToken: srpAuth.xcodeToken,
-            anisette: anisetteBundle
-        )
-
-        let generatedP12Password = UUID().uuidString
-        let p12Data = try createPKCS12Archive(
-            certificateDER: certDER,
-            privateKeyPEM: keyMaterial.privateKeyPEM,
-            password: generatedP12Password
-        )
-
-        let certSummary = try? OCSPRevocationChecker.parseCertificate(der: certDER)
-        let appIDsResp = try? await developerPortalAction(
-            endpointPath: "/services/QH65B2/ios/listAppIds.action",
-            body: ["teamId": teamID],
-            adsid: srpAuth.adsid,
-            xcodeToken: srpAuth.xcodeToken,
-            anisette: anisetteBundle
-        )
-        let existingAppIDs = (appIDsResp?["appIds"] as? [[String: Any]]) ?? []
-
-        let summary = AppleIDAccountSummary(
-            appleIDEmail: normalizedEmail,
-            teamIdentifier: teamID,
-            teamName: teamName,
-            certificateSerialNumber: certSummary?.serialNumberHex ?? "00",
-            expirationDate: Date().addingTimeInterval(7 * 86_400),
-            registeredAppIDCount: existingAppIDs.count,
-            maxWeeklyAppIDs: Self.maximumWeeklyAppIDs,
+        let credentials = try await createDeveloperCredentials(
+            context,
+            team: team,
             anisetteServerURL: anisetteServerURL
         )
-
-        let credentials = AppleIDDeveloperCredentials(
-            summary: summary,
-            adsid: srpAuth.adsid,
-            xcodeToken: srpAuth.xcodeToken,
-            idmsToken: srpAuth.idmsToken,
-            p12Data: p12Data,
-            p12Password: generatedP12Password
-        )
-        return (credentials, updatedRecord)
+        return (credentials, context.updatedRecord)
     }
 
     // MARK: - 4. 7-Day Development Profile Provisioning & Signing
 
-    /// Registers an App ID (`<bundleID>.<teamID>`), downloads a 7-day `IOS_APP_DEVELOPMENT` `.mobileprovision`, and signs the `.ipa`.
+    /// Registers an App ID (`<bundleID>.<teamID>`), downloads a 7-day
+    /// `IOS_APP_DEVELOPMENT` `.mobileprovision`, and signs the `.ipa`.
     public func signIPAWithAppleID(
         archiveURL: URL,
         credentials: AppleIDDeveloperCredentials,
@@ -287,14 +203,15 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
     ) async throws -> AppleIDSigningResult {
         let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID) ?? ""
         guard !normalizedUDID.isEmpty else {
-            throw KagiError.invalidInput("Free Apple ID signing requires your device UDID so Apple can include it in the 7-day development profile.")
+            throw KagiError.invalidInput(
+                "Free Apple ID signing requires your device UDID so Apple can include it "
+                    + "in the 7-day development profile."
+            )
         }
-
         let (anisetteBundle, updatedAnisetteRecord) = try await generateAnisetteHeaders(
             serverURL: credentials.summary.anisetteServerURL,
             existingRecord: existingAnisetteRecord
         )
-
         let teamID = credentials.summary.teamIdentifier
         try await ensureDeviceRegistered(
             teamID: teamID,
@@ -304,43 +221,18 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
             xcodeToken: credentials.xcodeToken,
             anisette: anisetteBundle
         )
-
-        // Inspect original bundle ID from archive so we register a unique team-scoped App ID
-        let originalInfo = try Self.inspectMainAppInfoPlist(inIPA: archiveURL)
-        let baseBundleID = configuration.customBundleIdentifier
-            ?? (originalInfo["CFBundleIdentifier"] as? String)
-            ?? (Bundle.main.bundleIdentifier ?? "app.sideloaded")
-        let appDisplayName = configuration.customDisplayName
-            ?? (originalInfo["CFBundleDisplayName"] as? String)
-            ?? (originalInfo["CFBundleName"] as? String)
-            ?? "App"
-
-        let scopedBundleID = baseBundleID.lowercased().hasSuffix(".\(teamID.lowercased())")
-            ? baseBundleID
-            : "\(baseBundleID).\(teamID.lowercased())"
-
-        let profileData = try await ensureAppIDAndDownloadDevelopmentProfile(
-            teamID: teamID,
-            bundleIdentifier: scopedBundleID,
-            appName: appDisplayName,
-            adsid: credentials.adsid,
-            xcodeToken: credentials.xcodeToken,
+        let profile = try await prepareSigningProfile(
+            archiveURL: archiveURL,
+            credentials: credentials,
+            configuration: configuration,
             anisette: anisetteBundle
         )
-
-        var updatedConfig = configuration
-        updatedConfig.customBundleIdentifier = scopedBundleID
-        // Free accounts usually lack wildcard extension App IDs unless explicitly provisioned
-        if updatedConfig.extensionProfiles.isEmpty {
-            updatedConfig.removeUncoveredExtensions = true
-        }
-
         var signed = try await certificateSigner.signIPA(
             archiveURL: archiveURL,
             p12Data: credentials.p12Data,
             p12Password: credentials.p12Password,
-            mobileProvisionData: profileData,
-            configuration: updatedConfig,
+            mobileProvisionData: profile.data,
+            configuration: profile.configuration,
             hostOSVersion: hostOSVersion,
             deviceUDID: normalizedUDID,
             revocationStatus: .valid,
@@ -350,5 +242,188 @@ public struct AppleIDSigningService: Signing.Service, Sendable {
         signed.signingIdentityName = "Apple ID (\(credentials.summary.appleIDEmail))"
         signed.expirationDate = min(signed.expirationDate ?? .distantFuture, Date().addingTimeInterval(7 * 86_400))
         return AppleIDSigningResult(artifact: signed, anisetteRecord: updatedAnisetteRecord)
+    }
+}
+
+private struct AppleIDAuthenticationContext {
+    let normalizedEmail: String
+    let anisetteBundle: AnisetteHeaderBundle
+    let updatedRecord: AnisetteProvisioningRecord
+    let tokens: AppleIDSigningService.GrandSlamTokens
+}
+
+private struct AppleIDDeveloperTeam {
+    let identifier: String
+    let name: String
+}
+
+private struct PreparedAppleIDProfile {
+    let data: Data
+    let configuration: SigningConfiguration
+}
+
+private extension AppleIDSigningService {
+    func authenticateAppleID(
+        email: String,
+        password: String,
+        anisetteServerURL: URL,
+        existingRecord: AnisetteProvisioningRecord?,
+        verificationCodeProvider: AppleIDVerificationCodeProvider
+    ) async throws -> AppleIDAuthenticationContext {
+        let normalizedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalizedEmail.isEmpty, !password.isEmpty else {
+            throw KagiError.invalidInput("Enter both your Apple ID email and password.")
+        }
+        let (anisetteBundle, updatedRecord) = try await generateAnisetteHeaders(
+            serverURL: anisetteServerURL,
+            existingRecord: existingRecord
+        )
+        let urlBag = try await fetchGrandSlamURLBag(anisette: anisetteBundle)
+        guard let serviceURLString = urlBag["gsService"],
+              let serviceURL = URL(string: serviceURLString) else {
+            throw KagiError.unavailable("Apple GrandSlam service lookup did not return an authentication endpoint.")
+        }
+        let tokens = try await performGrandSlamSRP(
+            email: normalizedEmail,
+            password: password,
+            gsServiceURL: serviceURL,
+            urlBag: urlBag,
+            anisette: anisetteBundle,
+            verificationCodeProvider: verificationCodeProvider
+        )
+        return AppleIDAuthenticationContext(
+            normalizedEmail: normalizedEmail,
+            anisetteBundle: anisetteBundle,
+            updatedRecord: updatedRecord,
+            tokens: tokens
+        )
+    }
+
+    func primaryDeveloperTeam(using context: AppleIDAuthenticationContext) async throws -> AppleIDDeveloperTeam {
+        let response = try await developerPortalAction(
+            endpointPath: "/services/QH65B2/listTeams.action",
+            body: [:],
+            adsid: context.tokens.adsid,
+            xcodeToken: context.tokens.xcodeToken,
+            anisette: context.anisetteBundle
+        )
+        guard let teams = response["teams"] as? [[String: Any]],
+              let primaryTeam = teams.first,
+              let identifier = primaryTeam["teamId"] as? String else {
+            throw KagiError.unavailable(
+                "No Apple Developer team is associated with \(context.normalizedEmail). "
+                    + "Sign in once to accept the free developer terms."
+            )
+        }
+        return AppleIDDeveloperTeam(
+            identifier: identifier,
+            name: primaryTeam["name"] as? String ?? context.normalizedEmail
+        )
+    }
+
+    func registerDeviceIfNeeded(
+        _ deviceUDID: String?,
+        team: AppleIDDeveloperTeam,
+        context: AppleIDAuthenticationContext,
+        deviceName: String
+    ) async throws {
+        guard let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID), !normalizedUDID.isEmpty else {
+            return
+        }
+        try await ensureDeviceRegistered(
+            teamID: team.identifier,
+            deviceUDID: normalizedUDID,
+            deviceName: deviceName,
+            adsid: context.tokens.adsid,
+            xcodeToken: context.tokens.xcodeToken,
+            anisette: context.anisetteBundle
+        )
+    }
+
+    func createDeveloperCredentials(
+        _ context: AppleIDAuthenticationContext,
+        team: AppleIDDeveloperTeam,
+        anisetteServerURL: URL
+    ) async throws -> AppleIDDeveloperCredentials {
+        let keyMaterial = try generateLocalKeypairAndCSR(
+            commonName: "iOS Development",
+            emailAddress: context.normalizedEmail,
+            kind: .rsa2048
+        )
+        let certificateDER = try await submitDevelopmentCSR(
+            teamID: team.identifier,
+            csrPEM: keyMaterial.csrPEM,
+            adsid: context.tokens.adsid,
+            xcodeToken: context.tokens.xcodeToken,
+            anisette: context.anisetteBundle
+        )
+        let p12Password = UUID().uuidString
+        let p12Data = try createPKCS12Archive(
+            certificateDER: certificateDER,
+            privateKeyPEM: keyMaterial.privateKeyPEM,
+            password: p12Password
+        )
+        let certificateSummary = try? OCSPRevocationChecker.parseCertificate(der: certificateDER)
+        let appIDsResponse = try? await developerPortalAction(
+            endpointPath: "/services/QH65B2/ios/listAppIds.action",
+            body: ["teamId": team.identifier],
+            adsid: context.tokens.adsid,
+            xcodeToken: context.tokens.xcodeToken,
+            anisette: context.anisetteBundle
+        )
+        let appIDs = appIDsResponse?["appIds"] as? [[String: Any]] ?? []
+        let summary = AppleIDAccountSummary(
+            appleIDEmail: context.normalizedEmail,
+            teamIdentifier: team.identifier,
+            teamName: team.name,
+            certificateSerialNumber: certificateSummary?.serialNumberHex ?? "00",
+            expirationDate: Date().addingTimeInterval(7 * 86_400),
+            registeredAppIDCount: appIDs.count,
+            maxWeeklyAppIDs: Self.maximumWeeklyAppIDs,
+            anisetteServerURL: anisetteServerURL
+        )
+        return AppleIDDeveloperCredentials(
+            summary: summary,
+            adsid: context.tokens.adsid,
+            xcodeToken: context.tokens.xcodeToken,
+            idmsToken: context.tokens.idmsToken,
+            p12Data: p12Data,
+            p12Password: p12Password
+        )
+    }
+
+    func prepareSigningProfile(
+        archiveURL: URL,
+        credentials: AppleIDDeveloperCredentials,
+        configuration: SigningConfiguration,
+        anisette: AnisetteHeaderBundle
+    ) async throws -> PreparedAppleIDProfile {
+        let originalInfo = try Self.inspectMainAppInfoPlist(inIPA: archiveURL)
+        let baseBundleID = configuration.customBundleIdentifier
+            ?? (originalInfo["CFBundleIdentifier"] as? String)
+            ?? (Bundle.main.bundleIdentifier ?? "app.sideloaded")
+        let appName = configuration.customDisplayName
+            ?? (originalInfo["CFBundleDisplayName"] as? String)
+            ?? (originalInfo["CFBundleName"] as? String)
+            ?? "App"
+        let teamID = credentials.summary.teamIdentifier
+        let teamSuffix = ".\(teamID.lowercased())"
+        let scopedBundleID = baseBundleID.lowercased().hasSuffix(teamSuffix)
+            ? baseBundleID
+            : "\(baseBundleID)\(teamSuffix)"
+        let profileData = try await ensureAppIDAndDownloadDevelopmentProfile(
+            teamID: teamID,
+            bundleIdentifier: scopedBundleID,
+            appName: appName,
+            adsid: credentials.adsid,
+            xcodeToken: credentials.xcodeToken,
+            anisette: anisette
+        )
+        var updatedConfiguration = configuration
+        updatedConfiguration.customBundleIdentifier = scopedBundleID
+        if updatedConfiguration.extensionProfiles.isEmpty {
+            updatedConfiguration.removeUncoveredExtensions = true
+        }
+        return PreparedAppleIDProfile(data: profileData, configuration: updatedConfiguration)
     }
 }

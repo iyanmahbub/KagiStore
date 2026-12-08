@@ -1,0 +1,84 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import ActivityKit
+import Foundation
+
+extension DownloadManager {
+    /// Hands the transfer to the background session; callbacks arrive through the queue handler.
+    func performBackgroundDownload(_ id: UUID, transport: BackgroundDownloadTransport) {
+        guard let index = index(for: id) else { return }
+        let entry = downloads[index]
+        let imports: URL
+        do {
+            imports = try importsDirectory()
+        } catch {
+            fail(id, message: error.localizedDescription)
+            return
+        }
+        let destination = uniqueDestination(in: imports, name: entry.fileName)
+        transport.start(id: id, url: entry.remoteURL, destination: destination)
+    }
+
+    /// Applies one background-session callback to the queue model.
+    func applyTransportEvent(_ event: BackgroundDownloadTransport.Event) {
+        switch event {
+        case .progress(let id, let received, let expected):
+            applyProgress(id, received: received, expected: expected)
+        case .finished(let id, let fileURL):
+            completeBackgroundDownload(id, fileURL: fileURL)
+        case .paused(let id, _):
+            pauseBackgroundDownload(id)
+        case .failed(let id, let message, _):
+            fail(id, message: message)
+        }
+    }
+
+    private func applyProgress(_ id: UUID, received: Int64, expected: Int64?) {
+        guard let index = index(for: id) else { return }
+        if let expected { downloads[index].totalBytes = expected }
+        downloads[index].bytesReceived = received
+        downloads[index].updatedAt = .now
+        updateActivity(for: downloads[index], status: "Downloading", progress: downloads[index].progress ?? 0.05)
+    }
+
+    private func completeBackgroundDownload(_ id: UUID, fileURL: URL) {
+        inFlight.remove(id)
+        guard let index = index(for: id) else {
+            tasks[id] = nil
+            persist()
+            scheduleQueuedDownloads()
+            return
+        }
+        downloads[index].localURL = fileURL
+        downloads[index].status = .completed
+        downloads[index].errorMessage = nil
+        downloads[index].bytesReceived = downloads[index].totalBytes ?? downloads[index].bytesReceived
+        downloads[index].estimatedSecondsRemaining = 0
+        downloads[index].updatedAt = .now
+        tasks[id] = nil
+        updateActivity(for: downloads[index], status: "Complete", progress: 1)
+        endActivity(id, after: 2)
+        persist()
+        scheduleQueuedDownloads()
+    }
+
+    private func pauseBackgroundDownload(_ id: UUID) {
+        guard let index = index(for: id) else { return }
+        downloads[index].status = .paused
+        downloads[index].updatedAt = .now
+        updateActivity(for: downloads[index], status: "Paused", progress: downloads[index].progress ?? 0)
+        persist()
+    }
+
+    func fail(_ id: UUID, message: String) {
+        inFlight.remove(id)
+        guard let index = index(for: id) else { return }
+        downloads[index].status = .failed
+        downloads[index].errorMessage = message
+        tasks[id] = nil
+        updateActivity(for: downloads[index], status: "Failed", progress: 0)
+        endActivity(id, after: 2)
+        persist()
+        scheduleQueuedDownloads()
+    }
+}

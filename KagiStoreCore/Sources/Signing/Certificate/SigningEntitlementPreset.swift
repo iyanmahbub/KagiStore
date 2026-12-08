@@ -53,25 +53,7 @@ public enum SigningEntitlementPreset: String, CaseIterable, Identifiable, Sendab
             throw PresetError.invalidPropertyList
         }
 
-        let values: [String: Any]
-        switch self {
-        case .profileDefaults, .custom:
-            return ""
-        case .appGroups:
-            guard !selectedAppGroups.isEmpty else { throw PresetError.noSelectedAppGroups }
-            values = ["com.apple.security.application-groups": selectedAppGroups]
-        case .pushNotifications:
-            guard let value = authorized["aps-environment"] else {
-                throw PresetError.missingProfileValue("push notifications")
-            }
-            values = ["aps-environment": value]
-        case .associatedDomains:
-            guard let value = authorized["com.apple.developer.associated-domains"] as? [String], !value.isEmpty else {
-                throw PresetError.missingProfileValue("associated domains")
-            }
-            values = ["com.apple.developer.associated-domains": value]
-        }
-
+        let values = try authorizedValues(in: authorized, selectedAppGroups: selectedAppGroups)
         let data: Data
         do {
             data = try PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0)
@@ -79,5 +61,29 @@ public enum SigningEntitlementPreset: String, CaseIterable, Identifiable, Sendab
             throw PresetError.invalidPropertyList
         }
         return String(data: data, encoding: .utf8)
+    }
+
+    private func authorizedValues(
+        in entitlements: [String: Any],
+        selectedAppGroups: [String]
+    ) throws -> [String: Any] {
+        switch self {
+        case .profileDefaults, .custom:
+            return [:]
+        case .appGroups:
+            guard !selectedAppGroups.isEmpty else { throw PresetError.noSelectedAppGroups }
+            return ["com.apple.security.application-groups": selectedAppGroups]
+        case .pushNotifications:
+            guard let value = entitlements["aps-environment"] else {
+                throw PresetError.missingProfileValue("push notifications")
+            }
+            return ["aps-environment": value]
+        case .associatedDomains:
+            guard let value = entitlements["com.apple.developer.associated-domains"] as? [String],
+                  !value.isEmpty else {
+                throw PresetError.missingProfileValue("associated domains")
+            }
+            return ["com.apple.developer.associated-domains": value]
+        }
     }
 }

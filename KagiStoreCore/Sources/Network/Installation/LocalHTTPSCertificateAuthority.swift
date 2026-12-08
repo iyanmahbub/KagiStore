@@ -72,7 +72,7 @@ public enum LocalHTTPSCertificateAuthority {
             leafCertificate = existing
         } else {
             let now = Date()
-            let created = try X509CertificateBuilder.create(
+            let created = try X509CertificateBuilder.create(.init(
                 subject: normalizedHost,
                 issuer: rootCommonName,
                 publicKey: leafPublicKey,
@@ -83,7 +83,7 @@ public enum LocalHTTPSCertificateAuthority {
                 notAfter: now.addingTimeInterval(365 * 24 * 60 * 60),
                 isCertificateAuthority: false,
                 subjectAlternativeNames: LoopbackHTTPSHost.certificateSubjectAlternativeNames(for: normalizedHost)
-            )
+            ))
             try writeCertificate(created, to: leafURL)
             leafCertificate = created
         }
@@ -112,7 +112,11 @@ public enum LocalHTTPSCertificateAuthority {
             "PayloadIdentifier": "com.kagistore.localhttps.root.\(certificateUUID.uuidString)",
             "PayloadUUID": certificateUUID.uuidString,
             "PayloadDisplayName": "KagiStore Local HTTPS Root",
-            "PayloadDescription": "Trusts local HTTPS certificates issued on this device. The private key stays in Keychain. After installing, enable full trust in Settings > General > About > Certificate Trust Settings.",
+            "PayloadDescription": [
+                "Trusts local HTTPS certificates issued on this device.",
+                "The private key stays in Keychain.",
+                "After installing, enable full trust in Settings > General > About > Certificate Trust Settings."
+            ].joined(separator: " "),
             "PayloadCertificateFileName": "KagiStore-Local-Root.cer",
             "PayloadContent": certificate
         ]
@@ -139,14 +143,6 @@ public enum LocalHTTPSCertificateAuthority {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent("KagiStore-Local-HTTPS-Trust.mobileconfig")
         try trustProfileData(uuid: uuid).write(to: destination, options: [.atomic, .completeFileProtection])
-        return destination
-    }
-
-    /// Writes the public root certificate as DER. No private-key material is included.
-    public static func exportRootCertificate(to directory: URL) throws -> URL {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let destination = directory.appendingPathComponent("KagiStore-Local-HTTPS-Root.cer")
-        try rootCertificateData().write(to: destination, options: [.atomic, .completeFileProtection])
         return destination
     }
 
@@ -181,7 +177,7 @@ public enum LocalHTTPSCertificateAuthority {
                 return RootMaterial(key: rootKey, publicKey: publicKey, certificate: stored)
             }
             let now = Date()
-            let certificate = try X509CertificateBuilder.create(
+            let certificate = try X509CertificateBuilder.create(.init(
                 subject: rootCommonName,
                 issuer: rootCommonName,
                 publicKey: publicKey,
@@ -192,7 +188,7 @@ public enum LocalHTTPSCertificateAuthority {
                 notAfter: now.addingTimeInterval(10 * 365 * 24 * 60 * 60),
                 isCertificateAuthority: true,
                 subjectAlternativeNames: []
-            )
+            ))
             try writeCertificate(certificate, to: certificateURL)
             try addCertificate(certificate, label: "KagiStore Local HTTPS Root")
             return RootMaterial(key: rootKey, publicKey: publicKey, certificate: certificate)

@@ -23,7 +23,8 @@ let package = Package(
         .library(name: "Storage", targets: ["Storage"])
     ],
     dependencies: [
-        .package(url: "https://github.com/faroukbmiled/zsign.git", branch: "package")
+        // Shared by the native signer and the Apple ID cryptographic workflows.
+        .package(url: "https://github.com/krzyzanowskim/OpenSSL", from: "3.3.3001")
     ],
     targets: [
         .target(
@@ -46,6 +47,45 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("Compression")
             ]
+        ),
+        .target(
+            name: "CZsignEngineNative",
+            dependencies: [
+                .product(name: "OpenSSL", package: "OpenSSL")
+            ],
+            path: "Sources/CZsignEngine/Native",
+            sources: [
+                "src/archo.cpp",
+                "src/bundle.cpp",
+                "src/macho.cpp",
+                "src/openssl.cpp",
+                "src/signing.cpp",
+                "src/common/base64.cpp",
+                "src/common/fs.cpp",
+                "src/common/json.cpp",
+                "src/common/log.cpp",
+                "src/common/sha.cpp",
+                "src/common/timer.cpp",
+                "src/common/util.cpp",
+                "swift/utils.mm",
+                "swift/zsign.mm"
+            ],
+            publicHeadersPath: "src/include",
+            cxxSettings: [
+                .headerSearchPath("src"),
+                .headerSearchPath("src/common"),
+                .unsafeFlags(["-std=c++17"])
+            ],
+            linkerSettings: [
+                .linkedFramework("Foundation"),
+                .linkedFramework("OpenSSL")
+            ]
+        ),
+        .target(
+            name: "CZsignEngine",
+            dependencies: ["CZsignEngineNative"],
+            path: "Sources/CZsignEngine/Swift",
+            swiftSettings: strictConcurrency
         ),
         .target(
             name: "Storage",
@@ -79,7 +119,8 @@ let package = Package(
                 "MachO",
                 "KagiStoreDomain",
                 "Storage",
-                .product(name: "Zsign", package: "zsign")
+                "CZsignEngine",
+                .product(name: "OpenSSL", package: "OpenSSL")
             ],
             path: "Sources/Signing",
             swiftSettings: strictConcurrency
@@ -94,6 +135,7 @@ let package = Package(
                 "Storage"
             ],
             path: "Sources/Network",
+            resources: [.process("Resources")],
             swiftSettings: strictConcurrency
         ),
         .testTarget(

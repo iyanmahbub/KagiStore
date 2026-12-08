@@ -48,20 +48,52 @@ public enum ProfileRenewalValidator {
         }
         let current = try MobileProvisionParser.propertyList(from: currentProfileData)
         let replacement = try MobileProvisionParser.propertyList(from: replacementProfileData)
+        try validateTeamContinuity(current: current, replacement: replacement)
+
+        let signedEntitlements = try signedEntitlementPair(
+            currentProfileData: currentProfileData,
+            replacementProfileData: replacementProfileData,
+            bundleIdentifier: bundleIdentifier,
+            deviceUDID: normalizedUDID,
+            evaluationDate: evaluationDate
+        )
+        try validateDeviceAndExpiration(
+            current: current,
+            replacement: replacement,
+            normalizedUDID: normalizedUDID
+        )
+        try validateCertificateCoverage(
+            signingCertificate,
+            currentProfileData: currentProfileData,
+            replacementProfileData: replacementProfileData
+        )
+        try validateEntitlementContinuity(
+            signedEntitlements.current,
+            replacement: signedEntitlements.replacement
+        )
+    }
+
+    private static func validateTeamContinuity(
+        current: [String: Any],
+        replacement: [String: Any]
+    ) throws {
         guard let currentEntitlements = current["Entitlements"] as? [String: Any],
-              let replacementEntitlements = replacement["Entitlements"] as? [String: Any],
-              let currentExpiry = current["ExpirationDate"] as? Date,
-              let replacementExpiry = replacement["ExpirationDate"] as? Date else {
+              let replacementEntitlements = replacement["Entitlements"] as? [String: Any] else {
             throw ValidationError.invalidProfile
         }
-
         let currentTeam = teamIdentifier(in: current, entitlements: currentEntitlements)
         let replacementTeam = teamIdentifier(in: replacement, entitlements: replacementEntitlements)
         guard let currentTeam, let replacementTeam else { throw ValidationError.invalidProfile }
         guard currentTeam == replacementTeam else { throw ValidationError.teamIdentifierMismatch }
+    }
 
-        let currentSignedEntitlements: [String: Any]
-        let replacementSignedEntitlements: [String: Any]
+    private static func signedEntitlementPair(
+        currentProfileData: Data,
+        replacementProfileData: Data,
+        bundleIdentifier: String,
+        deviceUDID: String,
+        evaluationDate: Date
+    ) throws -> (current: [String: Any], replacement: [String: Any]) {
         do {
             let currentData = try SigningEntitlements.data(
                 profileData: currentProfileData,
@@ -74,11 +106,13 @@ public enum ProfileRenewalValidator {
             try SigningEntitlements.validateProfile(
                 replacementProfileData,
                 bundleIdentifier: bundleIdentifier,
-                deviceUDID: normalizedUDID,
+                deviceUDID: deviceUDID,
                 evaluationDate: evaluationDate
             )
-            currentSignedEntitlements = try MobileProvisionParser.propertyList(from: currentData)
-            replacementSignedEntitlements = try MobileProvisionParser.propertyList(from: replacementData)
+            return (
+                try MobileProvisionParser.propertyList(from: currentData),
+                try MobileProvisionParser.propertyList(from: replacementData)
+            )
         } catch let error as SigningEntitlements.ValidationError {
             if error == .deviceNotProvisioned { throw ValidationError.deviceNotProvisioned }
             if case .applicationIdentifierMismatch = error { throw ValidationError.bundleIdentifierMismatch }
@@ -86,21 +120,42 @@ public enum ProfileRenewalValidator {
         } catch {
             throw ValidationError.invalidProfile
         }
+    }
 
+    private static func validateDeviceAndExpiration(
+        current: [String: Any],
+        replacement: [String: Any],
+        normalizedUDID: String
+    ) throws {
         guard UDIDMatcher().evaluate(propertyList: current, deviceUDID: normalizedUDID).isDeviceIncluded else {
             throw ValidationError.deviceNotProvisioned
         }
+        guard let currentExpiry = current["ExpirationDate"] as? Date,
+              let replacementExpiry = replacement["ExpirationDate"] as? Date else {
+            throw ValidationError.invalidProfile
+        }
         guard currentExpiry < replacementExpiry else { throw ValidationError.expirationNotExtended }
+    }
 
+    private static func validateCertificateCoverage(
+        _ certificate: Data,
+        currentProfileData: Data,
+        replacementProfileData: Data
+    ) throws {
         do {
-            try SigningEntitlements.validateCertificate(signingCertificate, against: currentProfileData)
-            try SigningEntitlements.validateCertificate(signingCertificate, against: replacementProfileData)
+            try SigningEntitlements.validateCertificate(certificate, against: currentProfileData)
+            try SigningEntitlements.validateCertificate(certificate, against: replacementProfileData)
         } catch {
             throw ValidationError.certificateNotAuthorized
         }
+    }
 
-        for (key, currentValue) in currentSignedEntitlements {
-            guard let replacementValue = replacementSignedEntitlements[key],
+    private static func validateEntitlementContinuity(
+        _ current: [String: Any],
+        replacement: [String: Any]
+    ) throws {
+        for (key, currentValue) in current {
+            guard let replacementValue = replacement[key],
                   SigningEntitlements.isAuthorized(currentValue, by: replacementValue) else {
                 throw ValidationError.entitlementRegression(key)
             }

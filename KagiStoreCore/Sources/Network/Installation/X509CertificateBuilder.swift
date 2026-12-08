@@ -6,6 +6,19 @@ import Security
 
 /// Minimal DER encoder for the self-signed local CA and its server-authentication leaf certificates.
 enum X509CertificateBuilder {
+    struct CertificateParameters {
+        let subject: String
+        let issuer: String
+        let publicKey: SecKey
+        let authorityPublicKey: SecKey
+        let signingKey: SecKey
+        let serialNumber: Data
+        let notBefore: Date
+        let notAfter: Date
+        let isCertificateAuthority: Bool
+        let subjectAlternativeNames: [String]
+    }
+
     enum CertificateError: LocalizedError {
         case invalidPublicKey
         case signingFailed(String)
@@ -32,50 +45,42 @@ enum X509CertificateBuilder {
     private static let extendedKeyUsage: [UInt8] = [0x55, 0x1D, 0x25]
     private static let serverAuthentication: [UInt8] = [0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01]
 
-    static func create(
-        subject: String,
-        issuer: String,
-        publicKey: SecKey,
-        authorityPublicKey: SecKey,
-        signingKey: SecKey,
-        serialNumber: Data,
-        notBefore: Date,
-        notAfter: Date,
-        isCertificateAuthority: Bool,
-        subjectAlternativeNames: [String]
-    ) throws -> Data {
-        guard let externalPublicKey = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else {
+    static func create(_ parameters: CertificateParameters) throws -> Data {
+        guard let externalPublicKey = SecKeyCopyExternalRepresentation(parameters.publicKey, nil) as Data? else {
             throw CertificateError.invalidPublicKey
         }
         let subjectPublicKeyInfo = sequence(
             sequence(rsaEncryption, null()),
             bitString(externalPublicKey, unusedBits: 0)
         )
-        guard let authorityKeyBytes = SecKeyCopyExternalRepresentation(authorityPublicKey, nil) as Data? else {
+        guard let authorityKeyBytes = SecKeyCopyExternalRepresentation(
+            parameters.authorityPublicKey,
+            nil
+        ) as Data? else {
             throw CertificateError.invalidPublicKey
         }
         let keyIdentifier = Data(Insecure.SHA1.hash(data: externalPublicKey))
         let authorityKeyIdentifier = Data(Insecure.SHA1.hash(data: authorityKeyBytes))
         let signatureAlgorithm = sequence(sha256WithRSA, null())
         let extensions = certificateExtensions(
-            isCertificateAuthority: isCertificateAuthority,
-            subjectAlternativeNames: subjectAlternativeNames,
+            isCertificateAuthority: parameters.isCertificateAuthority,
+            subjectAlternativeNames: parameters.subjectAlternativeNames,
             keyIdentifier: keyIdentifier,
             authorityKeyID: authorityKeyIdentifier
         )
         let tbsCertificate = sequence(
             explicit(tag: 0xA0, integer(Data([0x02]))),
-            integer(serialNumber),
+            integer(parameters.serialNumber),
             signatureAlgorithm,
-            distinguishedName(issuer),
-            sequence(time(notBefore), time(notAfter)),
-            distinguishedName(subject),
+            distinguishedName(parameters.issuer),
+            sequence(time(parameters.notBefore), time(parameters.notAfter)),
+            distinguishedName(parameters.subject),
             subjectPublicKeyInfo,
             explicit(tag: 0xA3, sequence(extensions))
         )
         var signingError: Unmanaged<CFError>?
         guard let signature = SecKeyCreateSignature(
-            signingKey,
+            parameters.signingKey,
             .rsaSignatureMessagePKCS1v15SHA256,
             tbsCertificate as CFData,
             &signingError

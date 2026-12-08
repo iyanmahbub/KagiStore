@@ -20,10 +20,12 @@ public enum LoopbackHTTPSHost {
         return "kagi-\(suffix).\(backloopZone)"
     }
 
-    /// Rejects malformed host names. Localhost, IPv4/IPv6 literals, and DNS hosts are accepted for generated identities.
+    /// Rejects malformed host names. Localhost, IPv4/IPv6 literals, and DNS hosts are accepted
+    /// for generated identities.
     public static func validationIssue(for host: String) -> String? {
         guard normalizedHost(host) != nil else {
-            return "Enter localhost, an IPv4 or IPv6 address, or a fully qualified DNS host name covered by the TLS identity."
+            return "Enter localhost, an IPv4 or IPv6 address, or a fully qualified DNS host name "
+                + "covered by the TLS identity."
         }
         return nil
     }
