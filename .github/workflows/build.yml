@@ -175,7 +175,9 @@ jobs:
             find "$HOME/Library/Developer/Xcode/DerivedData" \
               -type d -name ModuleCache.noindex -prune -exec rm -rf {} +
           fi
-          if swift test --package-path KagiStoreCore > "$log" 2>&1; then
+          # Disable incremental cross-module scheduling that triggers the Swift 6.3.3 scanner cycle.
+          if swift test --package-path KagiStoreCore \
+            -Xswiftc -disable-incremental-imports > "$log" 2>&1; then
             cat "$log"
             exit 0
           fi
