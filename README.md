@@ -12,6 +12,8 @@
   <img src="https://img.shields.io/badge/Strict%20Concurrency-enabled-green?style=flat-square" alt="Strict Concurrency" />
 </p>
 
+**Quick links:** [Stable release](../../releases/latest) · [Preview builds](../../releases) · [Architecture](docs/ARCHITECTURE.md) · [Build](#building) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
+
 ## Download
 
 [![Download Stable Release](https://img.shields.io/badge/Download-Stable%20Release-blue?style=flat-square)](../../releases/latest) — Install the latest production release.
@@ -20,7 +22,7 @@
 
 ## Features
 
-- **Dual Signing Engine (Certificate + Free Apple ID):** Sign `.ipa` packages on-device using `.p12` + `.mobileprovision` identities via C/C++ `Zsign`, or manage multiple Free Apple ID teams with 2026 Anisette v3 provisioning, server health checks, URL-scoped Keychain state, GrandSlam 2FA, App ID usage refresh, and 7-day development profiles.
+- **Dual Signing Engine (Certificate + Free Apple ID):** Sign `.ipa` packages on-device using `.p12` + `.mobileprovision` identities via the locally vendored `CZsignEngine`, or manage multiple Free Apple ID teams with 2026 Anisette v3 provisioning, server health checks, URL-scoped Keychain state, GrandSlam 2FA, App ID usage refresh, and 7-day development profiles.
 - **Live Apple OCSP Revocation & UDID Checking:** Query Apple's OCSP responders (`http://ocsp.apple.com/...`) with cryptographic signature verification, inspect certificate capabilities and entitlements, verify device UDID provisioning inclusion, and Self-Heal expiring or revoked apps.
 - **App Cloner & IPA Slimmer:** Install side-by-side clones with custom bundle suffixes, apply PPQ bundle protection, customize icons/appearance/Files access/Liquid Glass compatibility, and strip embedded `Watch/` apps and unused `.lproj` localizations.
 - **Tweak Manager & IPA Tweak Extractor:** Import and inject `.deb` (`ar` + `tar`/`gz`/`xz`/`zstd`), `.dylib`, `.framework`, `.bundle`, and `.appex` plugins with Mach-O `LC_LOAD_DYLIB` inspection, `@rpath` rewriting, `ElleKit` Substrate loader injection, and embedded tweak extraction from modded IPAs.
@@ -37,7 +39,7 @@
 - **Multi-Profile App Containers:** Keep guest app indexes and files in separate workspaces, assign profile-specific Keychain namespaces and choose JIT or JIT-less launch handoffs for compatible hosts.
 - **Batch Cloning & GPX Route Preview:** Create 1–20 collision-safe unsigned IPA clones in a staged batch, then inspect and play back local GPX tracks on a map without changing device location.
 
-## Stage 4: Transfer, Installation & Automation
+## Transfer, Installation & Automation
 
 ### Dual installation paths
 
@@ -73,9 +75,31 @@ Every published channel attaches `SHA256SUMS.txt`, `RELEASE_NOTES.md`, an OTA ma
 
 ## Architecture
 
-The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiStoreDomain`, `CZstd`, `KagiStoreArchives` (the `Archives` product), `Storage`, `MachO`, `Signing`, and `Network` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
+The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiStoreDomain`, `CZstd`, `CCompression`, the local `CZsignEngineNative`/`CZsignEngine` signing bridge, `KagiStoreArchives` (the `Archives` product), `Storage`, `MachO`, `Signing`, and `Network` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
+
+Native signing sources are vendored locally; the OpenSSL binary package remains an explicit SwiftPM dependency because native signing and Apple ID authentication use its cryptographic APIs.
 
 The app target organizes screens into twelve feature domains under `KagiStore/Features/` (`Home`, `Discover`, `Games`, `Search`, `Sources`, `Library`, `Downloads`, `Updates`, `Studio`, `Files`, `Certificates`, `Settings`). A widget extension provides certificate status and download Live Activities, and a share extension hands repository links, IPAs, and pairing records back to the app.
+
+### Repository layout
+
+```text
+KagiStore/
+  App/                     App lifecycle, routing, launch, and keyboard commands
+  DesignSystem/            Shared controls, themes, and visual tokens
+  Features/                Product screens grouped by domain
+  Resources/Assets.xcassets App icons and image assets
+KagiStoreCore/
+  Sources/CZsignEngine/    Local native signing bridge and upstream notices
+  Sources/               Domain, storage, archive, Mach-O, signing, and network modules
+  Tests/                  Core package unit and integration tests
+KagiStoreShare/           Share extension for repository links and imported files
+KagiStoreWidgets/         Certificate-health widget and download activities
+.github/workflows/        Build, release, Pages, and scheduled automation
+scripts/                  Dependency setup, packaging, rebranding, and release helpers
+docs/                      Architecture guide and release website
+config/                    Channel-specific Xcode build settings
+```
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the dependency table and domain map.
 
@@ -88,7 +112,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the dependency table and 
 ## Building
 
 ```bash
-make setup        # Homebrew tools + zsign/ElleKit vendor checkouts
+make setup        # Homebrew tools + SHA-256-verified ElleKit artifact
 make icons        # regenerate brand artwork
 make generate     # XcodeGen project from project.yml
 make core-test    # swift test against KagiStoreCore
@@ -96,6 +120,10 @@ make test         # xcodebuild test on the simulator
 make ipa          # unsigned Dev archive + IPA packaging
 make rebrand      # rewrite brand xcconfig + artwork
 ```
+
+## Automated upstream monitoring
+
+The weekly watcher reads a comma-separated repository list from the Actions variable `UPSTREAM_WATCH_REPOS`; no target repositories are embedded in the workflow. It compares each configured default-branch head and latest release against cached observations, and only opens tracking issues when the current repository is private because GitHub issues inherit repository visibility.
 
 ## Privacy
 

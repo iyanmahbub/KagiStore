@@ -20,7 +20,7 @@ rebrand:
 	ICON="$(ICON)" bash scripts/rebrand.sh
 lint:
 	swiftlint lint --strict
-# Resolves the local KagiStoreCore package (CZstd, Archives, MachO, Signing, Network, Storage).
+# Resolves the local KagiStoreCore package and its explicit cryptography dependency.
 core-resolve:
 	swift package --package-path $(CORE) resolve
 # Runs the package test suites directly; faster than a full app test on CI.

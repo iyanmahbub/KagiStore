@@ -100,7 +100,9 @@ jobs:
             stable) label=Stable ;;
           esac
           artifact="KagiStore-${label}-${version}-build-${RUN_NUMBER}.ipa"
+          sha_short="${GITHUB_SHA::7}"
           {
+            echo "sha_short=$sha_short"
             echo "channel=$channel"
             echo "configuration=$configuration"
             echo "version=$version"
@@ -201,6 +203,7 @@ jobs:
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration "$CONFIGURATION" \
+            -destination 'generic/platform=iOS' \
             -archivePath build/KagiStore.xcarchive \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
@@ -208,6 +211,26 @@ jobs:
             ARCHS=arm64 2>&1 | tee -a "$log"
           CI=true KAGISTORE_CHANNEL="$CHANNEL" \
             scripts/package-ipa.sh build/KagiStore.xcarchive "build/$ARTIFACT" "$CHANNEL"
+          test_archive=build/KagiStore-Test.xcarchive
+          if [[ "$CONFIGURATION" == Test ]]; then
+            test_archive=build/KagiStore.xcarchive
+          else
+            xcodebuild archive \
+              -project KagiStore.xcodeproj \
+              -scheme KagiStore \
+              -configuration Test \
+              -destination 'generic/platform=iOS' \
+              -archivePath "$test_archive" \
+              MARKETING_VERSION="$VERSION" \
+              CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
+              CODE_SIGNING_ALLOWED=NO \
+              ARCHS=arm64 2>&1 | tee -a "$log"
+          fi
+          CI=true KAGISTORE_CHANNEL=test \
+            scripts/package-ipa.sh \
+              "$test_archive" \
+              "build/KagiStore-Test-${GITHUB_SHA::7}.ipa" \
+              test
       - name: Summarize compiler errors
         if: failure()
         shell: bash
@@ -226,9 +249,15 @@ jobs:
               echo 'Xcode build did not start; inspect the failing setup step.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: KagiStore-${{ steps.identity.outputs.channel }}-${{ steps.identity.outputs.version }}-build-${{ github.run_number }}
           path: build/${{ steps.identity.outputs.artifact }}
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KagiStore-Test-IPA
+          path: build/KagiStore-Test-${{ steps.identity.outputs.sha_short }}.ipa
           if-no-files-found: error
           retention-days: 14
