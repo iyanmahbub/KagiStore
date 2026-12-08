@@ -120,8 +120,9 @@ public enum DebianPackageUnpacker {
                 payloadLength -= extLen
             }
 
-            let payload =
-                data.subdata(in: data.startIndex.advanced(by: payloadStart)..<data.startIndex.advanced(by: payloadStart + payloadLength))
+            let payloadStartIndex = data.startIndex.advanced(by: payloadStart)
+            let payloadEndIndex = data.startIndex.advanced(by: payloadStart + payloadLength)
+            let payload = data.subdata(in: payloadStartIndex..<payloadEndIndex)
             members.append(ArMember(name: memberName, payload: payload))
 
             cursor += 60 + memberSize
@@ -232,104 +233,6 @@ public enum DebianPackageUnpacker {
         throw KagiError.invalidInput("Compressed Debian stream exceeded decompression bounds.")
     }
 
-    // MARK: - Safe POSIX / PAX / GNU Tar Extractor
-
-    public static func extractTar(
-        data: Data,
-        to destinationDirectory: URL,
-        fileManager: FileManager = .default
-    ) throws {
-        let bytes = [UInt8](data)
-        try fileManager.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
-        let rootPath = destinationDirectory.standardizedFileURL.path
-
-        var cursor = 0
-        var pendingLongName: String?
-        var pendingPaxPath: String?
-
-        while cursor + 512 <= bytes.count {
-            let header = Array(bytes[cursor..<(cursor + 512)])
-            if header.allSatisfy({ $0 == 0 }) {
-                break
-            }
-
-            let namePart = readNullTerminatedString(header, offset: 0, length: 100)
-            let prefixPart = readNullTerminatedString(header, offset: 345, length: 155)
-            let sizeValue = parseTarSize(header, offset: 124, length: 12)
-            let modeValue = parseTarOctal(header, offset: 100, length: 8)
-            let typeFlag = header[156]
-
-            let dataStart = cursor + 512
-            let dataEnd = dataStart + sizeValue
-            guard sizeValue >= 0, dataEnd <= bytes.count else {
-                throw KagiError.invalidInput("Truncated tar entry inside Debian archive.")
-            }
-
-            let alignedBlocks = (sizeValue + 511) / 512
-            cursor = dataStart + alignedBlocks * 512
-
-            // GNU LongLink ('L' = 0x4C)
-            if typeFlag == 0x4C {
-                let raw = bytes[dataStart..<dataEnd].prefix { $0 != 0 }
-                pendingLongName = String(bytes: raw, encoding: .utf8)
-                continue
-            }
-
-            // PAX extended header ('x' = 0x78)
-            if typeFlag == 0x78 {
-                if let text = String(bytes: bytes[dataStart..<dataEnd], encoding: .utf8) {
-                    pendingPaxPath = parsePaxPath(text)
-                }
-                continue
-            }
-
-            // Global PAX header ('g' = 0x67)
-            if typeFlag == 0x67 {
-                continue
-            }
-
-            let combinedName: String
-            if let pax = pendingPaxPath {
-                combinedName = pax
-            } else if let long = pendingLongName {
-                combinedName = long
-            } else if !prefixPart.isEmpty {
-                combinedName = "\(prefixPart)/\(namePart)"
-            } else {
-                combinedName = namePart
-            }
-            pendingLongName = nil
-            pendingPaxPath = nil
-
-            guard let safeRelative = ZipArchiveService.sanitizeRelativePath(combinedName),
-                  !safeRelative.isEmpty else {
-                continue
-            }
-
-            let outputURL = destinationDirectory.appendingPathComponent(safeRelative).standardizedFileURL
-            guard outputURL.path == rootPath || outputURL.path.hasPrefix(rootPath + "/") else {
-                throw KagiError.invalidInput("Tar entry attempted path traversal: \(combinedName)")
-            }
-
-            // Directory ('5' = 0x35)
-            if typeFlag == 0x35 || combinedName.hasSuffix("/") {
-                try fileManager.createDirectory(at: outputURL, withIntermediateDirectories: true)
-                continue
-            }
-
-            // Regular file ('0' = 0x30 or NUL = 0x00)
-            if typeFlag == 0x30 || typeFlag == 0x00 {
-                try fileManager.createDirectory(at: outputURL.deletingLastPathComponent(),
-                                                                                        withIntermediateDirectories: true)
-                let entryData =
-                    data.subdata(in: data.startIndex.advanced(by: dataStart)..<data.startIndex.advanced(by: dataEnd))
-                try entryData.write(to: outputURL, options: .atomic)
-                let perms = modeValue == 0 ? 0o644 : (modeValue & 0o777)
-                try? fileManager.setAttributes([.posixPermissions: perms], ofItemAtPath: outputURL.path)
-            }
-        }
-    }
-
     public static func parseControlText(_ text: String) -> [String: String] {
         var result: [String: String] = [:]
         var lastKey: String?
@@ -348,39 +251,5 @@ public enum DebianPackageUnpacker {
             }
         }
         return result
-    }
-
-    private static func readNullTerminatedString(_ bytes: [UInt8], offset: Int, length: Int) -> String {
-        let slice = bytes[offset..<(offset + length)].prefix { $0 != 0 }
-        return String(bytes: slice, encoding: .utf8) ?? ""
-    }
-
-    private static func parseTarOctal(_ bytes: [UInt8], offset: Int, length: Int) -> Int {
-        let str = readNullTerminatedString(bytes, offset: offset, length: length)
-            .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
-        return Int(str, radix: 8) ?? 0
-    }
-
-    private static func parseTarSize(_ bytes: [UInt8], offset: Int, length: Int) -> Int {
-        // GNU base-256 size encoding when high bit is set
-        if (bytes[offset] & 0x80) != 0 {
-            var value = 0
-            for idx in (offset + 1)..<(offset + length) {
-                value = (value << 8) | Int(bytes[idx])
-            }
-            return value
-        }
-        return parseTarOctal(bytes, offset: offset, length: length)
-    }
-
-    private static func parsePaxPath(_ paxContent: String) -> String? {
-        for line in paxContent.split(separator: "\n") {
-            guard let space = line.firstIndex(of: " ") else { continue }
-            let kv = line[line.index(after: space)...]
-            if kv.hasPrefix("path=") {
-                return String(kv.dropFirst(5))
-            }
-        }
-        return nil
     }
 }
