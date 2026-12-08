@@ -166,7 +166,8 @@ struct DiscoverView: View {
                                         .font(.subheadline).foregroundStyle(.white.opacity(0.85))
                                 }
                                 .foregroundStyle(.white)
-                                .frame(width: 290, minHeight: 150, alignment: .leading)
+                                .frame(width: 290, alignment: .leading)
+                                .frame(minHeight: 150, alignment: .leading)
                                 .padding(20)
                                 .background(
                                     LinearGradient(
