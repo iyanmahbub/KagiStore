@@ -168,10 +168,12 @@ jobs:
         run: |
           set -euo pipefail
           log=/tmp/kagistore-core-tests.log
-          # Serialize dependency scanning to avoid SwiftPM's false framework/module cycle reports.
-          if swift test --package-path KagiStoreCore \
-            -Xswiftc -Xfrontend \
-            -Xswiftc -no-parallel-scan > "$log" 2>&1; then
+          # Remove shared Swift module caches before rebuilding package test dependencies.
+          swift package clean --package-path KagiStoreCore
+          rm -rf "$HOME/Library/Caches/org.swift.swiftpm/ModuleCache.noindex"
+          find "$HOME/Library/Developer/Xcode/DerivedData" \
+            -type d -name ModuleCache.noindex -prune -exec rm -rf {} +
+          if swift test --package-path KagiStoreCore > "$log" 2>&1; then
             cat "$log"
             exit 0
           fi
