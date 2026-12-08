@@ -5,7 +5,7 @@ import Foundation
 import KagiFoundation
 import Storage
 import XCTest
-@testable import Network
+@testable import KagiStoreNetwork
 
 @MainActor
 final class AppUpdateTrackerTests: XCTestCase {

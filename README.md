@@ -75,7 +75,7 @@ Every published channel attaches `SHA256SUMS.txt`, `RELEASE_NOTES.md`, an OTA ma
 
 ## Architecture
 
-The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiFoundation`, `CZstd`, `CCompression`, the local `CZsignEngineNative`/`CZsignEngine` signing bridge, `KagiStoreArchives` (the `Archives` product), `Storage`, `KagiStoreMachO`, `Signing`, and `Network` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
+The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiFoundation`, `CZstd`, `CCompression`, the local `CZsignEngineNative`/`CZsignEngine` signing bridge, `KagiStoreArchives` (the `Archives` product), `Storage`, `KagiStoreMachO`, `Signing`, and `KagiStoreNetwork` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
 
 The `CZsignEngine` C/C++ signer, OpenSSL XCFramework, and pinned ElleKit artifact are vendored under `KagiStoreCore/` with their licenses and verification metadata. SwiftPM resolves OpenSSL from the local `Dependencies/OpenSSL` package; `scripts/setup-deps.sh` verifies the ElleKit package SHA-256 before unpacking it.
 

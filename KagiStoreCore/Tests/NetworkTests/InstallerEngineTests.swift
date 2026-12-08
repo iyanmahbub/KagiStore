@@ -4,7 +4,7 @@ import CryptoKit
 import Foundation
 import KagiFoundation
 import XCTest
-@testable import Network
+@testable import KagiStoreNetwork
 
 final class PairingAndInstallationTests: XCTestCase {
     func testManifestIncludesPackageAndMetadataAssets() throws {

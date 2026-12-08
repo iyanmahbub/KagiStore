@@ -3,7 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreMachO
-import Network
+import KagiStoreNetwork
 import Storage
 import SwiftUI
 import UIKit

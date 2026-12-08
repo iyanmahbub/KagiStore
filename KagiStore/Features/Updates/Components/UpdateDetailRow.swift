@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 import SwiftUI
 
 /// Rich update row showing installed/available versions, policy state, and source.

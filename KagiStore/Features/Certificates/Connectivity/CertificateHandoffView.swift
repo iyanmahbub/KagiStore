@@ -2,8 +2,8 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreNetwork
 import LocalAuthentication
-import Network
 import Storage
 import SwiftData
 import SwiftUI

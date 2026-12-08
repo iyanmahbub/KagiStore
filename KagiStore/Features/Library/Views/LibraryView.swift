@@ -4,7 +4,7 @@ import Foundation
 import KagiFoundation
 import KagiStoreArchives
 import KagiStoreMachO
-import Network
+import KagiStoreNetwork
 import Signing
 import Storage
 import SwiftData

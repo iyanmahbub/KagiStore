@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 import SwiftUI
 
 /// One imported pairing record with export and store-handoff actions.

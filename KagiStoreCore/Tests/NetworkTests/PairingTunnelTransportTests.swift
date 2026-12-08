@@ -3,7 +3,7 @@
 import Foundation
 import Security
 import XCTest
-@testable import Network
+@testable import KagiStoreNetwork
 
 /// Covers the Lockdown wire framing that the AFC/JIT tunnels depend on, plus the
 /// loopback host rules that keep `installd`'s certificate check satisfiable.

@@ -4,7 +4,18 @@ import CryptoKit
 import Foundation
 import Network
 import Security
-import Synchronization
+
+/// Serializes root-certificate creation across concurrent requests.
+/// The `NSLock` protects the critical section and is intentionally unchecked-Sendable.
+private final class CertificateAuthorityLock: @unchecked Sendable {
+    private let lock = NSLock()
+
+    func withLock<T>(_ operation: () throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try operation()
+    }
+}
 
 /// Creates a device-only root CA and host-specific TLS identities for local HTTPS listeners.
 ///
@@ -50,9 +61,11 @@ public enum LocalHTTPSCertificateAuthority {
     }
 
     private static let rootKeyTag = Data("com.kagistore.localhttps.root-rsa".utf8)
-    private static let lock = Mutex<Void>(())
+    private static let lock = CertificateAuthorityLock()
     private static let rootCommonName = "KagiStore Local HTTPS Root"
+}
 
+extension LocalHTTPSCertificateAuthority {
     /// Returns a `sec_identity_t` suitable for `NWProtocolTLS` and covering `host`.
     public static func identity(for host: String) throws -> sec_identity_t {
         guard let normalizedHost = LoopbackHTTPSHost.normalizedHost(host),
@@ -157,7 +170,9 @@ public enum LocalHTTPSCertificateAuthority {
         let fingerprint = SHA256.hash(data: certificate).map { String(format: "%02x", $0) }.joined()
         return Summary(subject: subject, sha256Fingerprint: fingerprint, expirationDate: expiration)
     }
+}
 
+extension LocalHTTPSCertificateAuthority {
     private struct RootMaterial {
         let key: SecKey
         let publicKey: SecKey
@@ -165,7 +180,7 @@ public enum LocalHTTPSCertificateAuthority {
     }
 
     private static func rootMaterial() throws -> RootMaterial {
-        try lock.withLock { _ in
+        try lock.withLock {
             let rootKey = try key(for: rootKeyTag)
             guard let publicKey = SecKeyCopyPublicKey(rootKey) else {
                 throw AuthorityError.keyUnavailable
@@ -281,7 +296,9 @@ public enum LocalHTTPSCertificateAuthority {
         }
         throw AuthorityError.identityUnavailable
     }
+}
 
+extension LocalHTTPSCertificateAuthority {
     private static func addCertificate(_ data: Data, label: String) throws {
         guard let certificate = SecCertificateCreateWithData(nil, data as CFData) else {
             throw AuthorityError.certificateUnavailable

@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 import SwiftUI
 
 /// Configuration sheet for requesting JIT over the pairing tunnel.

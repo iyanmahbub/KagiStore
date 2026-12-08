@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 
 /// Bridges an escaping sendable progress callback to an async sequence a SwiftUI view can drain,
 /// keeping `@State` mutation on the main actor.

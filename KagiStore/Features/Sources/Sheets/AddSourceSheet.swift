@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiFoundation
-import Network
+import KagiStoreNetwork
 import Storage
 import SwiftData
 import SwiftUI

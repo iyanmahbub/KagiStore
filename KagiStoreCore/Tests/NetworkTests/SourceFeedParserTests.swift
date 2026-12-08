@@ -1,9 +1,9 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import KagiFoundation
 import Foundation
+import KagiFoundation
 import XCTest
-@testable import Network
+@testable import KagiStoreNetwork
 
 final class SourceFeedParserTests: XCTestCase {
     private let parser = SourceFeedParser()

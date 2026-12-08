@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import KagiFoundation
-import Network
+import KagiStoreNetwork
 import SwiftUI
 
 /// Floating download bar shown above the tab bar on every screen while transfers are active.

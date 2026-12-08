@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import KagiFoundation
-import Network
+import KagiStoreNetwork
 import SwiftUI
 
 /// Primary acquisition affordance with a spring transition into live transfer progress.

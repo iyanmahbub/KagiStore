@@ -3,7 +3,7 @@
 import Foundation
 import KagiFoundation
 import XCTest
-@testable import Network
+@testable import KagiStoreNetwork
 
 final class WebDAVTransferTests: XCTestCase {
     func testPropfindReturnsRFC4918MultiStatusXML() throws {

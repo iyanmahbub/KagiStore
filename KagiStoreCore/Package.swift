@@ -19,7 +19,7 @@ let package = Package(
         .library(name: "Archives", targets: ["KagiStoreArchives"]),
         .library(name: "KagiStoreMachO", targets: ["KagiStoreMachO"]),
         .library(name: "Signing", targets: ["Signing"]),
-        .library(name: "Network", targets: ["Network"]),
+        .library(name: "KagiStoreNetwork", targets: ["KagiStoreNetwork"]),
         .library(name: "Storage", targets: ["Storage"])
     ],
     dependencies: [
@@ -126,8 +126,9 @@ let package = Package(
             path: "Sources/Signing",
             swiftSettings: strictConcurrency
         ),
+        // Keep Apple's `Network` framework unambiguous inside this package target.
         .target(
-            name: "Network",
+            name: "KagiStoreNetwork",
             dependencies: [
                 "KagiStoreArchives",
                 "KagiStoreMachO",
@@ -165,7 +166,7 @@ let package = Package(
         ),
         .testTarget(
             name: "NetworkTests",
-            dependencies: ["Network", "KagiStoreArchives", "Signing", "KagiStoreMachO", "KagiFoundation", "Storage"],
+            dependencies: ["KagiStoreNetwork", "KagiStoreArchives", "Signing", "KagiStoreMachO", "KagiFoundation", "Storage"],
             path: "Tests/NetworkTests",
             swiftSettings: strictConcurrency
         )

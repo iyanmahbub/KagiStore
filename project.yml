@@ -56,7 +56,7 @@ targets:
       - package: KagiStoreCore
         product: Signing
       - package: KagiStoreCore
-        product: Network
+        product: KagiStoreNetwork
       - package: KagiStoreCore
         product: Storage
       - target: KagiStoreWidgets
@@ -85,7 +85,7 @@ targets:
       - package: KagiStoreCore
         product: KagiFoundation
       - package: KagiStoreCore
-        product: Network
+        product: KagiStoreNetwork
   KagiStoreShare:
     type: app-extension
     platform: iOS
@@ -111,7 +111,7 @@ targets:
       - package: KagiStoreCore
         product: KagiFoundation
       - package: KagiStoreCore
-        product: Network
+        product: KagiStoreNetwork
       - package: KagiStoreCore
         product: Storage
   KagiStoreUnitTests:
@@ -144,7 +144,7 @@ targets:
       - package: KagiStoreCore
         product: Signing
       - package: KagiStoreCore
-        product: Network
+        product: KagiStoreNetwork
       - package: KagiStoreCore
         product: Storage
   KagiStoreUITests:

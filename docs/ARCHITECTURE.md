@@ -37,7 +37,7 @@ Dependencies flow in one direction only:
 | `Storage` | `KagiFoundation` |
 | `KagiStoreMachO` | `KagiStoreArchives`, `CZstd`, `KagiFoundation`, `Storage` |
 | `Signing` | `KagiStoreArchives`, `KagiStoreMachO`, `KagiFoundation`, `Storage`, `CZsignEngine`, local `OpenSSL` |
-| `Network` | `KagiStoreArchives`, `KagiStoreMachO`, `Signing`, `KagiFoundation`, `Storage` |
+| `KagiStoreNetwork` | `KagiStoreArchives`, `KagiStoreMachO`, `Signing`, `KagiFoundation`, `Storage` |
 
 The `Archives` and `KagiStoreMachO` library products export package-qualified Swift module names to avoid colliding with SDK modules during dependency scanning. `KagiStoreArchives` exists so both `KagiStoreMachO` and `Signing` can build archives without a cycle: signing embeds tweaks into archives, while archive extraction also needs to reason about Mach-O payloads. Everything above `Storage` is UI-free and testable with `swift test --package-path KagiStoreCore`.
 

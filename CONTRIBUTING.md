@@ -18,7 +18,7 @@ One local Swift package, `KagiStoreCore`, sits alongside the app, widget, share,
 - `Storage` — SwiftData models, Keychain vault, configuration, logging, backup/DNS/cleanup security services.
 - `KagiStoreMachO` — Mach-O parsing, Debian/IPA tweak extraction, FairPlay inspection, virtual sandbox.
 - `Signing` — Apple ID and certificate signing, slimming, cloning, batch coordination.
-- `Network` — feeds, transfers, OTA/AFC installation, JIT, self-update.
+- `KagiStoreNetwork` — feeds, transfers, OTA/AFC installation, JIT, self-update.
 - `KagiStore/` (app), `KagiStoreWidgets/` (widget + Live Activity extension), `KagiStoreShare/` (share extension), `KagiStoreTests/` (unit and UI tests).
 
 Feature code lives in `KagiStore/Features/`, exactly twelve domains: `Home`, `Discover`, `Games`, `Search`, `Sources`, `Library`, `Downloads`, `Updates`, `Studio`, `Files`, `Certificates`, `Settings`. Each domain owns its `Components/`, `Sheets/`, and `Views/` subfolders (plus domain-specific ones), and no domain carries a README — `docs/ARCHITECTURE.md` is the map.

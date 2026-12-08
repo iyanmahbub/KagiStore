@@ -4,7 +4,7 @@ import CoreSpotlight
 import Foundation
 import KagiFoundation
 import KagiStoreMachO
-import Network
+import KagiStoreNetwork
 import Observation
 import Signing
 import Storage

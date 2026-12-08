@@ -3,7 +3,7 @@
 import Foundation
 import KagiFoundation
 import XCTest
-@testable import Network
+@testable import KagiStoreNetwork
 
 final class FastProfileRenewalTests: XCTestCase {
     func testRenewalUsesOnlyProfileInstallOperationsAndDoesNotUploadOrInstallIPA() async throws {

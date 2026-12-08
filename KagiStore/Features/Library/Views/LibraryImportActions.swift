@@ -3,7 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
-import Network
+import KagiStoreNetwork
 import Storage
 import UIKit
 

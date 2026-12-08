@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiFoundation
-import Network
+import KagiStoreNetwork
 import Signing
 import Storage
 import SwiftData

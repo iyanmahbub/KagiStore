@@ -3,7 +3,21 @@
 import Foundation
 import KagiFoundation
 import Network
-import Synchronization
+
+/// Serializes the ready, failure, and timeout callbacks so they resume once.
+/// Access to `hasResumed` is guarded by `lock`.
+private final class LockdownContinuationGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hasResumed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !hasResumed else { return false }
+        hasResumed = true
+        return true
+    }
+}
 
 /// Framing codec for classic Lockdown property-list messages.
 ///
@@ -44,8 +58,8 @@ public enum LockdownCodec {
             // Slice-relative indexes: copy the whole buffer out by offset, then drop the bytes.
             let body = Data([UInt8](buffer)[4..<total])
             buffer.removeSubrange(0..<total)
-            guard let plist = try PropertyListSerialization.propertyList(from: body, options: [], format: nil),
-                  let dictionary = plist as? [String: Any] else {
+            let plist = try PropertyListSerialization.propertyList(from: body, options: [], format: nil)
+            guard let dictionary = plist as? [String: Any] else {
                 throw LockdownError.malformedMessage
             }
             return dictionary
@@ -91,14 +105,9 @@ public actor LockdownConnection {
     public func start(timeout: TimeInterval = 10) async throws {
         let queue = DispatchQueue(label: "com.kagistore.lockdown")
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            let resumeState = Mutex(false)
+            let resumeGate = LockdownContinuationGate()
             let resumeOnce: @Sendable (Result<Void, any Error>) -> Void = { result in
-                let shouldResume = resumeState.withLock { resumed in
-                    guard !resumed else { return false }
-                    resumed = true
-                    return true
-                }
-                guard shouldResume else { return }
+                guard resumeGate.claim() else { return }
                 continuation.resume(with: result)
             }
             connection.stateUpdateHandler = { state in
