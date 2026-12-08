@@ -30,7 +30,10 @@ struct RuntimePatchSigningSection: View {
                         .font(.footnote)
                         .foregroundStyle(.orange)
                 }
-                Text("This rewrites app metadata and iOS Mach-O deployment targets before signing; it cannot make newer APIs run on an older OS.")
+                Text(
+                    "This rewrites app metadata and iOS Mach-O deployment targets before signing; "
+                        + "it cannot make newer APIs run on an older OS."
+                )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

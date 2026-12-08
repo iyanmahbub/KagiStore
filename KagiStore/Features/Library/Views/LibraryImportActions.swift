@@ -1,0 +1,94 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreArchives
+import KagiStoreDomain
+import Network
+import Storage
+import UIKit
+
+extension LibraryView {
+    @MainActor
+    func ingestCompletedDownloads() {
+        var didInsert = false
+        for item in container.downloads.downloads where item.status == .completed {
+            guard let localURL = item.localURL,
+                  localURL.pathExtension.lowercased() == "ipa",
+                  !apps.contains(where: { $0.archiveURL == localURL || $0.originalArchiveURL == localURL }) else {
+                continue
+            }
+            if let imported = try? inspectAndCreateLibraryRecord(from: localURL, originKind: "downloaded") {
+                modelContext.insert(imported)
+                try? modelContext.save()
+                didInsert = true
+            }
+        }
+        if didInsert {
+            Task { await container.indexLibraryForSpotlight() }
+        }
+    }
+
+    @MainActor
+    func importIPA(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        do {
+            let dest = container.importedArchivesDirectory
+                .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(url.lastPathComponent)")
+            try FileManager.default.copyItem(at: url, to: dest)
+            let record = try inspectAndCreateLibraryRecord(from: dest, originKind: "imported")
+            modelContext.insert(record)
+            try modelContext.save()
+            Task { await container.indexLibraryForSpotlight() }
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    func inspectAndCreateLibraryRecord(
+        from ipaURL: URL,
+        originKind: String
+    ) throws -> StoredLibraryApp {
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent(
+            "KagiInspect-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        defer { try? fm.removeItem(at: tempDir) }
+
+        try ZipArchiveService.extractArchive(at: ipaURL, to: tempDir, fileManager: fm)
+        guard let appBundle = tempDir.firstPayloadAppBundle(fileManager: fm) else {
+            throw KagiError.invalidInput("Selected archive does not contain a Payload/*.app bundle.")
+        }
+
+        let osVersion = UIDevice.current.systemVersion
+        let report = try container.preSignValidator.validate(
+            appBundleURL: appBundle,
+            hostOSVersion: osVersion
+        )
+
+        return StoredLibraryApp(
+            name: report.displayName,
+            bundleIdentifier: report.bundleIdentifier,
+            version: report.version,
+            originKind: originKind,
+            archiveURL: ipaURL,
+            originalArchiveURL: ipaURL,
+            minimumOSVersion: report.minimumOSVersion,
+            isFairPlayEncrypted: report.isFairPlayEncrypted
+        )
+    }
+
+    @MainActor
+    func deleteLibraryApp(_ app: StoredLibraryApp) {
+        if let archiveURL = app.archiveURL, archiveURL != app.originalArchiveURL {
+            try? FileManager.default.removeItem(at: archiveURL)
+        }
+        modelContext.delete(app)
+        try? modelContext.save()
+        Task { await LibrarySpotlightIndexer.remove(app) }
+    }
+
+}

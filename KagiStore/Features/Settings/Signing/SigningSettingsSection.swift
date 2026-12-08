@@ -19,6 +19,10 @@ struct SigningSettingsSection: View {
                 Text("Every 2 weeks").tag(14)
             }
             Stepper("Batch retries: \(retryCount)", value: $retryCount, in: 0...5)
+            Stepper("Maximum concurrent batch jobs: \(batchConcurrency)", value: $batchConcurrency, in: 1...8)
+            Text("Batch scheduling currently serializes native signing to protect staged bundle state.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Text("""
     Revocation responses are checked against the certificate issuer and cached with the
     certificate record. Batch signing retries failed archives before reporting a summary.

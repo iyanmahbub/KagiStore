@@ -54,7 +54,10 @@ struct HTTPSInstallerSectionView: View {
                 }
             }
 
-            Button(hasImportedTLSIdentity ? "Replace TLS identity" : "Import optional TLS identity (.p12)", action: onImportIdentity)
+            Button(
+                hasImportedTLSIdentity ? "Replace TLS identity" : "Import optional TLS identity (.p12)",
+                action: onImportIdentity
+            )
                 .disabled(isWorking || hasActiveSession)
             if hasImportedTLSIdentity {
                 SecureField("TLS identity password", text: $tlsIdentityPassword)
@@ -71,13 +74,23 @@ struct HTTPSInstallerSectionView: View {
                     .font(.footnote)
                     .foregroundStyle(.orange)
             }
-            Text(hasImportedTLSIdentity
-                 ? "The imported identity must be system-trusted and match the advertised host. The local CA profile below is only for identities generated on this device."
-                 : "A device-only identity is generated for localhost and the selected host. Install the removable local CA profile and enable full trust in Settings > General > About > Certificate Trust Settings on each verifying device.")
+            Text(
+                hasImportedTLSIdentity
+                    ? "The imported identity must be system-trusted and match the advertised host. "
+                        + "The local CA profile below is only for identities generated on this device."
+                    : "A device-only identity is generated for localhost and the selected host. "
+                        + "Install the removable local CA profile and enable full trust in "
+                        + "Settings > General > About > Certificate Trust Settings on each verifying device."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if !localInstallEntitlementsAvailable {
-                Label("This build lacks iOS local-install entitlements. The HTTPS server may start, but iOS can reject its installation handoff; use an external manifest on devices that enforce this policy.", systemImage: "info.circle")
+                Label(
+                    "This build lacks iOS local-install entitlements. The HTTPS server may start, "
+                        + "but iOS can reject its installation handoff; use an external manifest "
+                        + "on devices that enforce this policy.",
+                    systemImage: "info.circle"
+                )
                     .font(.footnote)
                     .foregroundStyle(.orange)
             }
@@ -110,9 +123,12 @@ struct HTTPSInstallerSectionView: View {
                     ? externalManifestURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     : selectedAppID == nil
             )))
-            Text(isUsingExternalManifest
-                 ? "The external HTTPS manifest must point to an IPA URL reachable by the installing device."
-                 : "The local listener works offline. Opening the iOS installation handoff remains subject to device policy and signing requirements.")
+            Text(
+                isUsingExternalManifest
+                    ? "The external HTTPS manifest must point to an IPA URL reachable by the installing device."
+                    : "The local listener works offline. Opening the iOS installation handoff remains "
+                        + "subject to device policy and signing requirements."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

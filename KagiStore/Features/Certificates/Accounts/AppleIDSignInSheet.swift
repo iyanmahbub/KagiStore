@@ -16,6 +16,8 @@ struct AppleIDSignInSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) private var appleIDAccounts: [StoredAppleIDAccount]
     @AppStorage("deviceUDID") private var deviceUDID = ""
+    @AppStorage("anisetteServerMode") private var anisetteServerMode = "default"
+    @AppStorage("anisetteCustomServerURL") private var customAnisetteServerURL = ""
 
     @State private var email = ""
     @State private var password = ""
@@ -132,7 +134,11 @@ struct AppleIDSignInSheet: View {
                 }
             }
             .onAppear {
-                if anisetteURLString.isEmpty {
+                guard anisetteURLString.isEmpty else { return }
+                switch anisetteServerMode {
+                case "custom", "selfHosted":
+                    anisetteURLString = customAnisetteServerURL
+                default:
                     anisetteURLString = container.configuration.anisetteServerURL?.absoluteString
                         ?? AppleIDSigningService.defaultAnisetteURL.absoluteString
                 }
@@ -165,77 +171,82 @@ struct AppleIDSignInSheet: View {
         isSigningIn = true
         errorMessage = nil
         defer { isSigningIn = false }
-
-        guard let resolvedAnisette = anisetteServerURLFromInput() else {
+        guard let serverURL = anisetteServerURLFromInput() else {
             errorMessage = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
             return
         }
-        let existingRecord = await AnisetteRecordVault.load(
-            serverURL: resolvedAnisette,
-            vault: container.vault
-        )
-
+        let existingRecord = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
         do {
             let (credentials, updatedRecord) = try await container.appleIDSigner.authenticateAndPrepareIdentity(
                 appleIDEmail: email,
                 password: password,
                 deviceUDID: deviceUDID,
-                anisetteServerURL: resolvedAnisette,
+                anisetteServerURL: serverURL,
                 existingAnisetteRecord: existingRecord
             ) { sentViaSMS in
                 await requestTwoFactorCode(sentViaSMS: sentViaSMS)
             }
-
-            try await AnisetteRecordVault.save(
-                updatedRecord,
-                serverURL: resolvedAnisette,
-                vault: container.vault
+            try await persistCredentialSession(
+                credentials,
+                updatedRecord: updatedRecord,
+                serverURL: serverURL
             )
-
-            var persistedCredentials = credentials
-            let summary = credentials.summary
-            let existingAccount = appleIDAccounts.first {
-                $0.appleIDEmail.caseInsensitiveCompare(summary.appleIDEmail) == .orderedSame
-                    && $0.teamIdentifier == summary.teamIdentifier
-            }
-            let accountID = existingAccount?.id ?? summary.id
-            persistedCredentials.summary.id = accountID
-
-            let storedAccount: StoredAppleIDAccount
-            if let existingAccount {
-                existingAccount.appleIDEmail = summary.appleIDEmail
-                existingAccount.teamIdentifier = summary.teamIdentifier
-                existingAccount.teamName = summary.teamName
-                existingAccount.certificateSerialNumber = summary.certificateSerialNumber
-                existingAccount.expirationDate = summary.expirationDate
-                existingAccount.registeredAppIDCount = summary.registeredAppIDCount
-                existingAccount.maxWeeklyAppIDs = summary.maxWeeklyAppIDs
-                existingAccount.anisetteServerURL = summary.anisetteServerURL
-                existingAccount.updatedAt = .now
-                storedAccount = existingAccount
-            } else {
-                storedAccount = StoredAppleIDAccount(
-                    id: accountID,
-                    appleIDEmail: summary.appleIDEmail,
-                    teamIdentifier: summary.teamIdentifier,
-                    teamName: summary.teamName,
-                    certificateSerialNumber: summary.certificateSerialNumber,
-                    expirationDate: summary.expirationDate,
-                    registeredAppIDCount: summary.registeredAppIDCount,
-                    maxWeeklyAppIDs: summary.maxWeeklyAppIDs,
-                    anisetteServerURL: summary.anisetteServerURL
-                )
-            }
-
-            let encodedCreds = try JSONEncoder().encode(persistedCredentials)
-            try await container.vault.save(encodedCreds, for: CertificateVaultKeys.appleIDCredentials(accountID))
-
-            if existingAccount == nil { modelContext.insert(storedAccount) }
-            try modelContext.save()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    @MainActor
+    private func persistCredentialSession(
+        _ credentials: AppleIDDeveloperCredentials,
+        updatedRecord: AnisetteProvisioningRecord,
+        serverURL: URL
+    ) async throws {
+        try await AnisetteRecordVault.save(updatedRecord, serverURL: serverURL, vault: container.vault)
+        let (persistedCredentials, storedAccount, isNewAccount) = makePersistableAccount(credentials)
+        let encoded = try JSONEncoder().encode(persistedCredentials)
+        try await container.vault.save(encoded, for: CertificateVaultKeys.appleIDCredentials(storedAccount.id))
+        if isNewAccount { modelContext.insert(storedAccount) }
+        try modelContext.save()
+    }
+
+    @MainActor
+    private func makePersistableAccount(
+        _ credentials: AppleIDDeveloperCredentials
+    ) -> (AppleIDDeveloperCredentials, StoredAppleIDAccount, Bool) {
+        var persistedCredentials = credentials
+        let summary = credentials.summary
+        let existingAccount = appleIDAccounts.first {
+            $0.appleIDEmail.caseInsensitiveCompare(summary.appleIDEmail) == .orderedSame
+                && $0.teamIdentifier == summary.teamIdentifier
+        }
+        let accountID = existingAccount?.id ?? summary.id
+        persistedCredentials.summary.id = accountID
+        guard let existingAccount else {
+            let newAccount = StoredAppleIDAccount(
+                id: accountID,
+                appleIDEmail: summary.appleIDEmail,
+                teamIdentifier: summary.teamIdentifier,
+                teamName: summary.teamName,
+                certificateSerialNumber: summary.certificateSerialNumber,
+                expirationDate: summary.expirationDate,
+                registeredAppIDCount: summary.registeredAppIDCount,
+                maxWeeklyAppIDs: summary.maxWeeklyAppIDs,
+                anisetteServerURL: summary.anisetteServerURL
+            )
+            return (persistedCredentials, newAccount, true)
+        }
+        existingAccount.appleIDEmail = summary.appleIDEmail
+        existingAccount.teamIdentifier = summary.teamIdentifier
+        existingAccount.teamName = summary.teamName
+        existingAccount.certificateSerialNumber = summary.certificateSerialNumber
+        existingAccount.expirationDate = summary.expirationDate
+        existingAccount.registeredAppIDCount = summary.registeredAppIDCount
+        existingAccount.maxWeeklyAppIDs = summary.maxWeeklyAppIDs
+        existingAccount.anisetteServerURL = summary.anisetteServerURL
+        existingAccount.updatedAt = .now
+        return (persistedCredentials, existingAccount, false)
     }
 
     @MainActor

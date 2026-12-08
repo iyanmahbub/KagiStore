@@ -45,7 +45,10 @@ struct SourceListView: View {
                 Button("Refresh") { Task { await onRefresh() } }.font(.subheadline)
             }.padding(.horizontal)
             if sources.isEmpty {
-                Text("Add a source to populate your storefront.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal)
+                Text("Add a source to populate your storefront.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
             } else {
                 ForEach(orderedSources) { source in
                     NavigationLink { SourceDetailView(source: source) } label: {
@@ -54,16 +57,25 @@ struct SourceListView: View {
                                 .foregroundStyle(.tint)
                                 .frame(width: 34, height: 34)
                                 .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
-                            VStack(alignment: .leading) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(source.name).font(.headline)
-                                Text(source.url.host ?? source.url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(source.url.host ?? source.url.absoluteString)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Text(source.lastRefreshedAt == .distantPast
+                                     ? "Not refreshed yet"
+                                     : "Updated \(source.lastRefreshedAt.formatted(.relative(presentation: .named)))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
                             }
                             Spacer()
                             Button {
                                 source.isFavorite.toggle()
                                 try? modelContext.save()
                             } label: { Image(systemName: source.isFavorite ? "pin.fill" : "pin") }
-                            .buttonStyle(.borderless).accessibilityLabel(source.isFavorite ? "Unpin source" : "Pin source")
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(source.isFavorite ? "Unpin source" : "Pin source")
                         }
                         .padding(.horizontal).padding(.vertical, 8)
                     }

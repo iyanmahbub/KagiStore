@@ -104,7 +104,11 @@ struct GPXLocationSimulatorView: View {
                 MapScaleView()
             }
             if route == nil {
-                ContentUnavailableView("No GPX route", systemImage: "map", description: Text("Choose a GPX file to begin."))
+                ContentUnavailableView(
+                    "No GPX route",
+                    systemImage: "map",
+                    description: Text("Choose a GPX file to begin.")
+                )
                     .padding()
             }
         }

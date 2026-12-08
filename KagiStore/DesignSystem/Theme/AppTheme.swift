@@ -64,15 +64,17 @@ public enum AppTheme {
             guard let value else { return nil }
             let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let token = normalized.hasPrefix("#") ? String(normalized.dropFirst()) : normalized
-            switch token {
-            case "blue", "0a7aff": .storeBlue
-            case "green", "mint", "teal", "14b8a6": .skyMint
-            case "purple", "pink", "magenta", "red", "d946ef": .berrySunset
-            case "gray", "grey", "slate", "64748b": .obsidianFrost
-            case "orange", "yellow", "gold", "f4c84a": .zeus
-            case "violet", "lavender", "a092ff": .midnight
-            default: nil
-            }
+            let presets: [String: Self] = [
+                "blue": .storeBlue, "0a7aff": .storeBlue,
+                "green": .skyMint, "mint": .skyMint, "teal": .skyMint, "14b8a6": .skyMint,
+                "purple": .berrySunset, "pink": .berrySunset, "magenta": .berrySunset,
+                "red": .berrySunset, "d946ef": .berrySunset,
+                "gray": .obsidianFrost, "grey": .obsidianFrost, "slate": .obsidianFrost,
+                "64748b": .obsidianFrost,
+                "orange": .zeus, "yellow": .zeus, "gold": .zeus, "f4c84a": .zeus,
+                "violet": .midnight, "lavender": .midnight, "a092ff": .midnight
+            ]
+            return presets[token]
         }
     }
 
@@ -82,10 +84,27 @@ public enum AppTheme {
 
     public static var accent: Color {
         let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "useCustomAccent"),
+           let hex = defaults.string(forKey: "customAccentHex"),
+           let custom = color(hex: hex) {
+            return custom
+        }
         let rawValue = defaults.string(forKey: presetStorageKey)
         return Preset(rawValue: rawValue ?? "")?.accent
             ?? Preset.legacyAccent(defaults.string(forKey: "accentColor"))?.accent
             ?? Preset.storeBlue.accent
+    }
+
+    /// Parses a six-digit RGB color for a user-selected accent swatch.
+    public static func color(hex: String) -> Color? {
+        let token = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard token.count == 6, let value = UInt32(token, radix: 16) else { return nil }
+        return Color(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
     }
 
     /// Applies the alternate icon paired with a preset when the platform supports it.

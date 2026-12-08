@@ -1,15 +1,25 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import SwiftUI
+import UIKit
 
 /// Adaptive accent presets, coordinated Home Screen icons, and system appearance preferences.
 struct AppearanceSettingsSection: View {
     @AppStorage(AppTheme.presetStorageKey) private var presetRawValue = AppTheme.Preset.storeBlue.rawValue
     @AppStorage(AppTheme.syncIconStorageKey) private var syncIconToTheme = true
     @AppStorage("appearanceStyle") private var appearance = "system"
+    @AppStorage("useCustomAccent") private var useCustomAccent = false
+    @AppStorage("customAccentHex") private var customAccentHex = ""
 
     private var selectedPreset: AppTheme.Preset {
         AppTheme.Preset(rawValue: presetRawValue) ?? .storeBlue
+    }
+
+    private var customAccentColor: Binding<Color> {
+        Binding(
+            get: { AppTheme.color(hex: customAccentHex) ?? selectedPreset.accent },
+            set: { customAccentHex = Self.hexValue(for: $0) ?? customAccentHex }
+        )
     }
 
     var body: some View {
@@ -27,6 +37,17 @@ struct AppearanceSettingsSection: View {
                 }
             }
 
+            Toggle("Use custom accent color", isOn: $useCustomAccent)
+            ColorPicker("Custom accent", selection: customAccentColor, supportsOpacity: false)
+                .disabled(!useCustomAccent)
+            TextField("Accent hex (for example #0A7AFF)", text: $customAccentHex)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .disabled(!useCustomAccent)
+            Text("Enter a six-digit RGB color. Invalid values fall back to the selected theme accent.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
             Toggle("Match Home Screen icon to accent", isOn: $syncIconToTheme)
 
             Picker("Color scheme", selection: $appearance) {
@@ -35,7 +56,10 @@ struct AppearanceSettingsSection: View {
                 Text("Dark").tag("dark")
             }
         } footer: {
-            Text("Choose an accent and system color scheme independently. When icon matching is on, the Home Screen icon follows the selected preset.")
+            Text(
+                "Choose an accent and system color scheme independently. When icon matching is on, "
+                    + "the Home Screen icon follows the selected preset."
+            )
         }
         .onAppear {
             migrateLegacyAccentIfNeeded()
@@ -60,5 +84,17 @@ struct AppearanceSettingsSection: View {
             return
         }
         presetRawValue = legacy.rawValue
+    }
+
+    private static func hexValue(for color: Color) -> String? {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
+        let redByte = Int((red * 255).rounded())
+        let greenByte = Int((green * 255).rounded())
+        let blueByte = Int((blue * 255).rounded())
+        return String(format: "#%02X%02X%02X", redByte, greenByte, blueByte)
     }
 }

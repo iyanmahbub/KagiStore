@@ -15,6 +15,7 @@ struct ImportCertificateSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @AppStorage("deviceUDID") private var deviceUDID = ""
+    @AppStorage("defaultP12Label") private var defaultP12Label = ""
 
     @State private var nickname = ""
     @State private var password = ""
@@ -100,6 +101,9 @@ struct ImportCertificateSheet: View {
             ) { result in
                 handlePickedFile(result)
             }
+            .onAppear {
+                if nickname.isEmpty { nickname = defaultP12Label }
+            }
             .onDisappear {
                 cleanupTemporaryFiles()
             }
@@ -180,74 +184,96 @@ struct ImportCertificateSheet: View {
         guard let p12URL, let provisionURL else { return }
         isImporting = true
         defer { isImporting = false }
-
         do {
-            let maximumFileSize = AppContainer.maximumIncomingCredentialFileSize
-            let (p12Data, provData) = try await Task.detached(priority: .userInitiated) {
-                (
-                    try BoundedFileReader.read(from: p12URL, maximumSize: maximumFileSize),
-                    try BoundedFileReader.read(from: provisionURL, maximumSize: maximumFileSize)
-                )
-            }.value
-
-            guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(data: p12Data,
-                password: password) else {
+            let files = try await readCredentialFiles(p12URL: p12URL, provisionURL: provisionURL)
+            guard let certificate = try await makeCertificate(
+                p12Data: files.p12Data,
+                provisionData: files.provisionData
+            ) else {
                 errorMessage = "Could not unlock .p12 file. Check the password and try again."
                 return
             }
-
-            let certSummary = try OCSPRevocationChecker.parseCertificate(der: extracted.leaf)
-            let provPlist = try MobileProvisionParser.propertyList(from: provData)
-            let udidMatch = container.udidMatcher.evaluate(propertyList: provPlist, deviceUDID: deviceUDID)
-
-            let entitlementsDict = (provPlist["Entitlements"] as? [String: Any]) ?? [:]
-            let entitlementsXMLData = try? PropertyListSerialization.data(fromPropertyList: entitlementsDict,
-                                                                          format: .xml,
-                                                                          options: 0)
-            let entitlementsXML = entitlementsXMLData.flatMap { String(data: $0, encoding: .utf8) }
-
-            let liveStatus = await container.ocspChecker.checkPKCS12(
-                data: p12Data,
-                password: password,
-                mobileProvisionData: provData
+            try await persistImportedCertificate(
+                certificate,
+                p12Data: files.p12Data,
+                provisionData: files.provisionData
             )
-
-            let effectiveExpiration: Date?
-            if let certExp = certSummary.notAfter, let profExp = udidMatch.expirationDate {
-                effectiveExpiration = min(certExp, profExp)
-            } else {
-                effectiveExpiration = certSummary.notAfter ?? udidMatch.expirationDate
-            }
-
-            let resolvedName = nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? certSummary.commonName
-                : nickname.trimmingCharacters(in: .whitespacesAndNewlines)
-
-            let stored = StoredCertificate(
-                name: resolvedName,
-                expirationDate: effectiveExpiration,
-                teamName: udidMatch.teamName ?? certSummary.organization,
-                teamIdentifier: udidMatch.teamIdentifier ?? certSummary.organizationalUnit,
-                serialNumberHex: certSummary.serialNumberHex,
-                distributionKindRaw: udidMatch.distributionKind.rawValue,
-                provisionsAllDevices: udidMatch.provisionsAllDevices,
-                provisionedDevices: udidMatch.provisionedDevices,
-                appGroups: udidMatch.appGroups,
-                entitlementKeys: udidMatch.entitlementKeys,
-                entitlementsXML: entitlementsXML
-            )
-            stored.applyRevocationStatus(liveStatus)
-
-            try await container.vault.save(p12Data, for: CertificateVaultKeys.p12(stored.id))
-            try await container.vault.save(Data(password.utf8), for: CertificateVaultKeys.password(stored.id))
-            try await container.vault.save(provData, for: CertificateVaultKeys.provision(stored.id))
-
-            modelContext.insert(stored)
-            try modelContext.save()
-            container.refreshCertificateHealthWidget()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func readCredentialFiles(
+        p12URL: URL,
+        provisionURL: URL
+    ) async throws -> (p12Data: Data, provisionData: Data) {
+        let maximumFileSize = AppContainer.maximumIncomingCredentialFileSize
+        return try await Task.detached(priority: .userInitiated) {
+            (
+                p12Data: try BoundedFileReader.read(from: p12URL, maximumSize: maximumFileSize),
+                provisionData: try BoundedFileReader.read(from: provisionURL, maximumSize: maximumFileSize)
+            )
+        }.value
+    }
+
+    @MainActor
+    private func makeCertificate(
+        p12Data: Data,
+        provisionData: Data
+    ) async throws -> StoredCertificate? {
+        guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(
+            data: p12Data,
+            password: password
+        ) else { return nil }
+        let certSummary = try OCSPRevocationChecker.parseCertificate(der: extracted.leaf)
+        let profile = try MobileProvisionParser.propertyList(from: provisionData)
+        let deviceMatch = container.udidMatcher.evaluate(propertyList: profile, deviceUDID: deviceUDID)
+        let entitlements = (profile["Entitlements"] as? [String: Any]) ?? [:]
+        let xmlData = try? PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
+        let entitlementsXML = xmlData.flatMap { String(data: $0, encoding: .utf8) }
+        let status = await container.ocspChecker.checkPKCS12(
+            data: p12Data,
+            password: password,
+            mobileProvisionData: provisionData
+        )
+        let expiration = effectiveExpiration(certificate: certSummary.notAfter, profile: deviceMatch.expirationDate)
+        let resolvedName = nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? certSummary.commonName
+            : nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        let certificate = StoredCertificate(
+            name: resolvedName,
+            expirationDate: expiration,
+            teamName: deviceMatch.teamName ?? certSummary.organization,
+            teamIdentifier: deviceMatch.teamIdentifier ?? certSummary.organizationalUnit,
+            serialNumberHex: certSummary.serialNumberHex,
+            distributionKindRaw: deviceMatch.distributionKind.rawValue,
+            provisionsAllDevices: deviceMatch.provisionsAllDevices,
+            provisionedDevices: deviceMatch.provisionedDevices,
+            appGroups: deviceMatch.appGroups,
+            entitlementKeys: deviceMatch.entitlementKeys,
+            entitlementsXML: entitlementsXML
+        )
+        certificate.applyRevocationStatus(status)
+        return certificate
+    }
+
+    private func effectiveExpiration(certificate: Date?, profile: Date?) -> Date? {
+        if let certificate, let profile { return min(certificate, profile) }
+        return certificate ?? profile
+    }
+
+    @MainActor
+    private func persistImportedCertificate(
+        _ certificate: StoredCertificate,
+        p12Data: Data,
+        provisionData: Data
+    ) async throws {
+        try await container.vault.save(p12Data, for: CertificateVaultKeys.p12(certificate.id))
+        try await container.vault.save(Data(password.utf8), for: CertificateVaultKeys.password(certificate.id))
+        try await container.vault.save(provisionData, for: CertificateVaultKeys.provision(certificate.id))
+        modelContext.insert(certificate)
+        try modelContext.save()
+        container.refreshCertificateHealthWidget()
     }
 }

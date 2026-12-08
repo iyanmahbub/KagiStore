@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 
 /// Entry namespace for the Certificates domain (accounts, health, connectivity).
 public enum CertificatesFeature {}
-/// Primary Certificates dashboard showing imported `.p12` + `.mobileprovision` identities, Free Apple ID accounts, and live OCSP health.
+/// Primary Certificates dashboard for imported identities, Free Apple ID accounts, and live OCSP health.
 struct CertificatesView: View {
     let container: AppContainer
     @Environment(\.modelContext) private var modelContext
@@ -27,6 +27,7 @@ struct CertificatesView: View {
 
     var body: some View {
         List {
+            certificateActionsSection
             identityOverviewSection
             deviceUDIDSection
 
@@ -64,7 +65,8 @@ struct CertificatesView: View {
                 if certificates.isEmpty {
                     StatusCardView(
                         title: "No signing certificates",
-                        detail: "Import a .p12 certificate and .mobileprovision profile or sign in with a Free Apple ID."
+                        detail: "Import a .p12 certificate and .mobileprovision profile, "
+                            + "or sign in with a Free Apple ID."
                     )
                 } else {
                     ForEach(certificates) { cert in
@@ -110,30 +112,6 @@ struct CertificatesView: View {
             }
         }
         .navigationTitle("Certificates")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        showingImportSheet = true
-                    } label: {
-                        Label("Import .p12 + Profile", systemImage: "signature")
-                    }
-                    Button {
-                        showingAppleIDSheet = true
-                    } label: {
-                        Label("Sign in with Free Apple ID", systemImage: "person.badge.key.fill")
-                    }
-                    NavigationLink {
-                        CertificateHandoffView(container: container)
-                    } label: {
-                        Label("Share Certificate", systemImage: "square.and.arrow.up")
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel("Add signing identity")
-            }
-        }
         .sheet(isPresented: $showingImportSheet) {
             ImportCertificateSheet(container: container)
         }
@@ -147,6 +125,35 @@ struct CertificatesView: View {
             Button("OK", role: .cancel) { alertMessage = nil }
         } message: {
             Text(alertMessage ?? "")
+        }
+    }
+
+    private var certificateActionsSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                CertificateActionCard(
+                    title: "Import Certificate",
+                    subtitle: ".p12 + provisioning profile",
+                    symbol: "signature",
+                    tint: .blue
+                ) {
+                    showingImportSheet = true
+                }
+                CertificateActionCard(
+                    title: "Apple ID",
+                    subtitle: "Free signing account",
+                    symbol: "person.badge.key.fill",
+                    tint: .purple
+                ) {
+                    showingAppleIDSheet = true
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowBackground(Color.clear)
+        } header: {
+            Text("SECURITY")
+                .font(.caption.weight(.bold))
+                .tracking(1.2)
         }
     }
 

@@ -62,7 +62,7 @@ struct DownloadProgressOverlay: View {
             .accessibilityLabel("Downloads active")
             .accessibilityValue(lead.statusLine)
             .accessibilityHint("Opens the downloads console")
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
         }
     }
 }

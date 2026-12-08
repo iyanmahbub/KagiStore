@@ -126,6 +126,23 @@ struct SourcesRootView: View {
                                 .lineLimit(1)
                         }
                     }
+                    .swipeActions(edge: .leading) {
+                        Button {
+                            source.isFavorite.toggle()
+                            try? modelContext.save()
+                        } label: {
+                            Label(source.isFavorite ? "Unpin" : "Pin", systemImage: "pin.fill")
+                        }
+                        .tint(.orange)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            modelContext.delete(source)
+                            try? modelContext.save()
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
                 }
                 .onDelete(perform: deleteSources)
             }

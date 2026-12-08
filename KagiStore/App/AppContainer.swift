@@ -113,7 +113,7 @@ final class AppContainer {
 
     var virtualSandboxDirectory: URL {
         let directory = documentsDirectory.appendingPathComponent(
-            VirtualSandboxLoader.containerFolderName,
+            AppContainerRuntime.containerFolderName,
             isDirectory: true
         )
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -141,21 +141,21 @@ final class AppContainer {
         return directory
     }
 
-    /// Guests installed in the virtual sandbox, surfaced by the Library's container tab.
-    func virtualSandboxGuests() -> [VirtualSandboxLoader.GuestApp] {
-        makeSandboxLoader().guests()
+    /// Guests installed in app-container workspaces, surfaced by the Library's container tab.
+    func appContainerGuests() -> [AppContainerRuntime.GuestApp] {
+        makeAppContainerRuntime().guests()
     }
 
-    /// Shared loader configuration for the legacy/default profile.
-    func makeSandboxLoader() -> VirtualSandboxLoader {
-        VirtualSandboxLoader(rootDirectory: virtualSandboxDirectory)
+    /// Shared runtime configuration for the legacy/default profile.
+    func makeAppContainerRuntime() -> AppContainerRuntime {
+        AppContainerRuntime(rootDirectory: virtualSandboxDirectory)
     }
 
-    /// Returns a sandbox whose guest index and files are isolated from other profiles.
-    func makeSandboxLoader(for profile: VirtualContainerProfile) -> VirtualSandboxLoader {
+    /// Returns a runtime whose guest index and files are isolated from other profiles.
+    func makeAppContainerRuntime(for profile: VirtualContainerProfile) -> AppContainerRuntime {
         let directory = virtualContainerProfileStore.containerDirectory(for: profile)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return VirtualSandboxLoader(rootDirectory: directory)
+        return AppContainerRuntime(rootDirectory: directory)
     }
 
     /// Credentials stored for a container profile use a distinct Keychain service namespace.
@@ -176,8 +176,13 @@ final class AppContainer {
         publishCertificateHealth(from: certificates)
     }
 
-    /// Rebuilds Spotlight entries from the current Library without indexing credential material.
+    /// Rebuilds or clears the non-sensitive Library search index according to user preference.
     func indexLibraryForSpotlight() async {
+        let enabled = UserDefaults.standard.object(forKey: "spotlightIndexingEnabled") as? Bool ?? true
+        guard enabled else {
+            await LibrarySpotlightIndexer.clearAll()
+            return
+        }
         guard let apps = try? persistence.container.mainContext.fetch(FetchDescriptor<StoredLibraryApp>()) else {
             return
         }

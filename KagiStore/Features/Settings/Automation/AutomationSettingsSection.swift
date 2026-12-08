@@ -30,16 +30,6 @@ struct AutomationSettingsSection: View {
                 .foregroundStyle(.secondary)
         }
 
-        Section("Shortcuts") {
-            NavigationLink {
-                ShortcutsCatalogView()
-            } label: {
-                LabeledContent("Available actions", value: "\(StoreShortcuts.descriptors.count)")
-            }
-            Text("Every action is also reachable from Siri and the Shortcuts app.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
     }
 }
 

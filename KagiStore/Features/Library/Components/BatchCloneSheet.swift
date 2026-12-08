@@ -43,8 +43,11 @@ struct BatchCloneSheet: View {
                 }
 
                 Section {
-                    Label("Generated archives are unsigned. Open each clone in the Library and sign it before installation.",
-                          systemImage: "info.circle")
+                    Label(
+                        "Generated archives are unsigned. Open each clone in the Library "
+                            + "and sign it before installation.",
+                        systemImage: "info.circle"
+                    )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if app.isFairPlayEncrypted {

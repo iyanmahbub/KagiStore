@@ -1,0 +1,243 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreDomain
+import MachO
+import Signing
+import Storage
+import SwiftData
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+extension SigningSheetView {
+    var hasSelectedIdentity: Bool {
+        switch method {
+        case .certificate: selectedCertificateID != nil
+        case .appleID: selectedAppleIDAccountID != nil
+        }
+    }
+
+    var extensionProfileCandidates: [StoredCertificate] {
+        guard let selectedCertificateID,
+              let selectedTeam = certificates.first(where: { $0.id == selectedCertificateID })?.teamIdentifier else {
+            return certificates
+        }
+        return certificates.filter { $0.teamIdentifier == selectedTeam }
+    }
+
+    @MainActor
+    func loadAuthorizedAppGroups() async {
+        guard method == .certificate,
+              let certificateID = selectedCertificateID,
+              let profileData = try? await container.vault.data(
+                  for: CertificateVaultKeys.provision(certificateID)
+              ),
+              let groups = try? MobileProvisionParser.authorizedAppGroups(from: profileData) else {
+            authorizedAppGroups = []
+            selectedAppGroups = []
+            return
+        }
+        authorizedAppGroups = groups
+        selectedAppGroups = Set(groups.filter(MobileProvisionParser.isValidAppGroupIdentifier))
+        let availableProfileIDs = Set(extensionProfileCandidates.map(\.id))
+        selectedExtensionProfileIDs = selectedExtensionProfileIDs.reduce(into: [:]) { result, entry in
+            if availableProfileIDs.contains(entry.value) {
+                result[entry.key] = entry.value
+            }
+        }
+    }
+
+    @MainActor
+    func loadExtensionIdentifiers() async {
+        guard let archiveURL = app.originalArchiveURL ?? app.archiveURL else {
+            embeddedExtensionIdentifiers = []
+            return
+        }
+        isLoadingExtensionIdentifiers = true
+        extensionProfileLoadError = nil
+        defer { isLoadingExtensionIdentifiers = false }
+        do {
+            let identifiers = try await Task.detached(priority: .userInitiated) {
+                try EmbeddedProvisioningProfileReader.extensionBundleIdentifiers(in: archiveURL)
+            }.value
+            guard !Task.isCancelled else { return }
+            embeddedExtensionIdentifiers = identifiers
+            selectedExtensionProfileIDs = selectedExtensionProfileIDs.reduce(into: [:]) { result, entry in
+                if identifiers.contains(entry.key) {
+                    result[entry.key] = entry.value
+                }
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            embeddedExtensionIdentifiers = []
+            extensionProfileLoadError = error.localizedDescription
+        }
+    }
+
+    @ViewBuilder
+    var appGroupsSection: some View {
+        if method == .certificate {
+            AppGroupsSigningSection(
+                authorizedPatterns: authorizedAppGroups,
+                selectedGroups: $selectedAppGroups
+            )
+        } else {
+            Section("App Groups") {
+                Text(
+                    "Apple ID profiles are checked against the capabilities Apple issues for this app. "
+                        + "No unauthorized group can be added through custom entitlements."
+                )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    var extensionProfilesSection: some View {
+        if method == .certificate {
+            ExtensionProfilesSigningSection(
+                identifiers: embeddedExtensionIdentifiers,
+                candidates: extensionProfileCandidates,
+                isLoading: isLoadingExtensionIdentifiers,
+                loadError: extensionProfileLoadError,
+                selectedProfileIDs: $selectedExtensionProfileIDs,
+                removeUncoveredExtensions: $removeUncoveredExtensions
+            )
+        }
+    }
+
+    var entitlementsSection: some View {
+        EntitlementPresetSection(
+            method: method,
+            certificateID: selectedCertificateID,
+            selectedAppGroups: selectedAppGroups,
+            vault: container.vault,
+            preset: $selectedEntitlementPreset,
+            customXML: $customEntitlementsXML,
+            errorMessage: $errorMessage
+        )
+    }
+
+    @MainActor
+    func runSigning() async {
+        guard let sourceArchive = app.originalArchiveURL ?? app.archiveURL else {
+            errorMessage = "Source .ipa file could not be found in local storage."
+            return
+        }
+        isSigning = true
+        errorMessage = nil
+        defer { isSigning = false }
+        do {
+            let staged = try await stageExtensionProfiles()
+            defer { removeStagedExtensionProfiles(staged) }
+            var configuration = makeConfiguration()
+            configuration.extensionProfiles = staged.assignments
+            configuration.removeUncoveredExtensions = method == .certificate && removeUncoveredExtensions
+            let outcome = try await performSignature(
+                sourceArchive: sourceArchive,
+                configuration: configuration
+            )
+            await refreshAppleIDUsageIfNeeded()
+            try await persistSignedApp(
+                outcome,
+                sourceArchive: sourceArchive,
+                configuration: configuration
+            )
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func stageExtensionProfiles() async throws -> StagedExtensionProfileAssignments {
+        guard method == .certificate else {
+            return StagedExtensionProfileAssignments(assignments: [], directory: nil)
+        }
+        return try await ExtensionProfileAssignmentStager.stage(
+            selectedProfileIDs: selectedExtensionProfileIDs,
+            extensionIdentifiers: embeddedExtensionIdentifiers,
+            eligibleProfileIDs: Set(extensionProfileCandidates.map(\.id)),
+            vault: container.vault
+        )
+    }
+
+    private func removeStagedExtensionProfiles(_ staged: StagedExtensionProfileAssignments) {
+        guard let directory = staged.directory else { return }
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func refreshAppleIDUsageIfNeeded() async {
+        guard method == .appleID,
+              let accountID = selectedAppleIDAccountID,
+              let account = appleIDAccounts.first(where: { $0.id == accountID }) else { return }
+        _ = try? await AppleIDUsageRefresher.refresh(
+            account: account,
+            container: container,
+            modelContext: modelContext
+        )
+    }
+
+    private func persistSignedApp(
+        _ outcome: (artifact: SignedArchiveArtifact, certificateID: UUID?),
+        sourceArchive: URL,
+        configuration: SigningConfiguration
+    ) async throws {
+        let signedRecord = StoredLibraryApp(
+            name: outcome.artifact.displayName,
+            bundleIdentifier: outcome.artifact.bundleIdentifier,
+            version: outcome.artifact.version,
+            sourceID: app.sourceID,
+            originKind: "signed",
+            archiveURL: outcome.artifact.signedIPAURL,
+            originalArchiveURL: sourceArchive,
+            minimumOSVersion: app.minimumOSVersion,
+            isFairPlayEncrypted: false,
+            signedCertificateID: outcome.certificateID,
+            signingIdentityName: outcome.artifact.signingIdentityName,
+            signedViaAppleID: outcome.artifact.signedViaAppleID,
+            signedAt: .now,
+            expirationDate: outcome.artifact.expirationDate,
+            injectedTweakNames: outcome.artifact.injectedTweakNames,
+            customEntitlementsXML: configuration.customEntitlementsXML,
+            cloneSuffix: enableAppCloner ? cloneSuffix : app.cloneSuffix
+        )
+        modelContext.insert(signedRecord)
+        try modelContext.save()
+        await container.indexLibraryForSpotlight()
+    }
+
+    /// Snapshots the sheet's options into the value type the signers consume.
+    func makeConfiguration() -> SigningConfiguration {
+        let chosenTweaks = tweaks
+            .filter { selectedTweakIDs.contains($0.id) }
+            .map { TweakItem(id: $0.id, name: $0.name, fileURL: $0.fileURL, isEnabled: true) }
+        let slimOptions = IPASlimmingOptions(
+            stripWatchApps: stripWatchApps,
+            stripUnusedLocalizations: stripUnusedLocalizations,
+            retainedLocalizations: ["Base", "en"],
+            cloneSuffix: enableAppCloner ? cloneSuffix : nil,
+            enablePPQProtection: enablePPQProtection
+        )
+        let entitlements = customEntitlementsXML
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let minimumOS = patchMinimumOS && RuntimePatchSigningSection.isValidMinimumOS(minimumOSVersion)
+            ? minimumOSVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+            : nil
+        return SigningConfiguration(
+            customBundleIdentifier: customBundleID,
+            customDisplayName: customDisplayName,
+            customVersion: customVersion,
+            customEntitlementsXML: entitlements.isEmpty ? nil : customEntitlementsXML,
+            selectedAppGroups: method == .certificate ? selectedAppGroups.sorted() : nil,
+            appearanceOverride: appearanceOverride,
+            enableFilesAccess: enableFilesAccess,
+            enableLiquidGlassCompatibility: enableLiquidGlassCompat,
+            minimumOSVersionOverride: minimumOS,
+            slimmingOptions: slimOptions,
+            tweaks: chosenTweaks
+        )
+    }
+
+}

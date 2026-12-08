@@ -56,8 +56,13 @@ final class TabRouter {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let stored = defaults.string(forKey: selectionStorageKey).flatMap(AppTab.init(rawValue:))
-        selection = stored.flatMap { Self.primaryTabs.contains($0) ? $0 : nil } ?? .home
+        let configuredDefault = defaults.string(forKey: "defaultLaunchTab")
+            .flatMap(AppTab.init(rawValue:))
+            .flatMap { Self.primaryTabs.contains($0) ? $0 : nil }
+        let stored = defaults.string(forKey: selectionStorageKey)
+            .flatMap(AppTab.init(rawValue:))
+            .flatMap { Self.primaryTabs.contains($0) ? $0 : nil }
+        selection = configuredDefault ?? stored ?? .home
     }
 
     func select(_ tab: AppTab) {

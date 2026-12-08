@@ -33,6 +33,16 @@ enum LibrarySpotlightIndexer {
         }
     }
 
+    static func clearAll() async {
+        do {
+            try await CSSearchableIndex.default().deleteSearchableItems(
+                withDomainIdentifiers: [domainIdentifier]
+            )
+        } catch {
+            // A later disabled-state refresh retries this cleanup.
+        }
+    }
+
     static func remove(_ app: StoredLibraryApp) async {
         do {
             try await CSSearchableIndex.default().deleteSearchableItems(

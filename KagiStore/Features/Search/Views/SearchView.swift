@@ -43,7 +43,14 @@ public enum SearchFeature {
         public let bundleIdentifier: String?
         public let version: String?
 
-        public init(id: String, kind: Kind, title: String, subtitle: String, bundleIdentifier: String? = nil, version: String? = nil) {
+        public init(
+            id: String,
+            kind: Kind,
+            title: String,
+            subtitle: String,
+            bundleIdentifier: String? = nil,
+            version: String? = nil
+        ) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -134,7 +141,10 @@ struct SearchView: View {
                     ContentUnavailableView(
                         "Search KagiStore",
                         systemImage: "magnifyingglass",
-                        description: Text("Find apps in your sources, apps already in your library, and tweaks in the vault.")
+                        description: Text(
+                            "Find apps in your sources, apps already in your library, "
+                                + "and tweaks in the vault."
+                        )
                     )
                 }
             } else if results.isEmpty {
@@ -150,7 +160,11 @@ struct SearchView: View {
             }
         }
         .navigationTitle("Search")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Apps, bundles, tweaks")
+        .searchable(
+            text: $query,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Apps, bundles, tweaks"
+        )
         .onAppear(perform: applyPendingSearchQuery)
         .onChange(of: container.tabs.searchQuery) { _, _ in
             applyPendingSearchQuery()

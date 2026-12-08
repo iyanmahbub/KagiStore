@@ -18,13 +18,13 @@ public enum LibraryFeature {}
 /// a signing sheet, and one-tap certificate renewal.
 struct LibraryView: View {
     let container: AppContainer
-    @Environment(\.modelContext) private var modelContext
-    @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) private var apps: [StoredLibraryApp]
+    @Environment(\.modelContext) var modelContext
+    @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var apps: [StoredLibraryApp]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var discoverApps: [StoredDiscoverApp]
-    @Query(sort: \StoredCertificate.importedAt, order: .reverse) private var certificates: [StoredCertificate]
-    @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) private var appleIDAccounts: [StoredAppleIDAccount]
-    @Query(sort: \StoredTweak.name) private var tweaks: [StoredTweak]
-    @AppStorage("deviceUDID") private var deviceUDID = ""
+    @Query(sort: \StoredCertificate.importedAt, order: .reverse) var certificates: [StoredCertificate]
+    @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) var appleIDAccounts: [StoredAppleIDAccount]
+    @Query(sort: \StoredTweak.name) var tweaks: [StoredTweak]
+    @AppStorage("deviceUDID") var deviceUDID = ""
 
     @State private var selectedFilter: LibraryBucket = .all
     @State private var searchText = ""
@@ -32,8 +32,8 @@ struct LibraryView: View {
     @State private var appToSign: StoredLibraryApp?
     @State private var appToClone: StoredLibraryApp?
     @State private var profileRenewalApp: StoredLibraryApp?
-    @State private var isSelfHealing = false
-    @State private var statusMessage: String?
+    @State var isSelfHealing = false
+    @State var statusMessage: String?
 
     enum LibraryBucket: String, CaseIterable, Identifiable {
         case all = "All"
@@ -53,7 +53,7 @@ struct LibraryView: View {
         }
     }
 
-    private var affectedSignedApps: [StoredLibraryApp] {
+    var affectedSignedApps: [StoredLibraryApp] {
         apps.filter { app in
             guard app.originKind == "signed" else { return false }
             if let exp = app.expirationDate, exp.timeIntervalSinceNow <= 2 * 86_400 {
@@ -75,6 +75,18 @@ struct LibraryView: View {
                 signedCount: apps.filter { $0.originKind == "signed" }.count,
                 importedCount: apps.filter { $0.originKind == "imported" }.count
             )
+            Section("Library Actions") {
+                NavigationLink {
+                    VirtualContainerListView(container: container)
+                } label: {
+                    Label("App Containers", systemImage: "shippingbox")
+                }
+                Button {
+                    showingIPAPicker = true
+                } label: {
+                    Label("Import IPA", systemImage: "square.and.arrow.down")
+                }
+            }
             Section {
                 Picker("Category", selection: $selectedFilter) {
                     ForEach(LibraryBucket.allCases) { bucket in
@@ -138,6 +150,24 @@ struct LibraryView: View {
                             onCloneTap: { appToClone = app },
                             onFastRenewTap: { profileRenewalApp = app }
                         )
+                        .swipeActions(edge: .leading) {
+                            if let update = availableUpdatePackage(for: app), let url = update.downloadURL {
+                                Button {
+                                    _ = container.downloads.enqueue(name: app.name, from: url)
+                                } label: {
+                                    Label("Update", systemImage: "arrow.down.circle")
+                                }
+                                .tint(.green)
+                            }
+                            if app.originKind == "signed" && app.signedViaAppleID {
+                                Button {
+                                    profileRenewalApp = app
+                                } label: {
+                                    Label("Renew", systemImage: "arrow.clockwise")
+                                }
+                                .tint(.orange)
+                            }
+                        }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 deleteLibraryApp(app)
@@ -157,24 +187,6 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .searchable(text: $searchText, prompt: "Search downloaded, imported, or signed apps")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    VirtualContainerListView(container: container)
-                } label: {
-                    Image(systemName: "shippingbox")
-                }
-                .accessibilityLabel("Virtual containers")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showingIPAPicker = true
-                } label: {
-                    Image(systemName: "square.and.arrow.down")
-                }
-                .accessibilityLabel("Import IPA into Library")
-            }
-        }
         .fileImporter(
             isPresented: $showingIPAPicker,
             allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .data, .archive, .data],
@@ -209,12 +221,15 @@ struct LibraryView: View {
     }
 
     private func availableUpdate(for app: StoredLibraryApp) -> String? {
+        availableUpdatePackage(for: app)?.version
+    }
+
+    private func availableUpdatePackage(for app: StoredLibraryApp) -> StoredDiscoverApp? {
         let baseBundleID = app.bundleIdentifier.components(separatedBy: ".clone.").first ?? app.bundleIdentifier
-        let candidates = discoverApps.filter { $0.bundleIdentifier == baseBundleID }
-        for candidate in candidates where PreSignValidator.compareVersions(app.version, isLessThan: candidate.version) {
-            return candidate.version
+        return discoverApps.first { candidate in
+            candidate.bundleIdentifier == baseBundleID
+                && PreSignValidator.compareVersions(app.version, isLessThan: candidate.version)
         }
-        return nil
     }
 
     private func isSignedCertificateRevoked(for app: StoredLibraryApp) -> Bool {
@@ -223,215 +238,5 @@ struct LibraryView: View {
             return false
         }
         return !cert.revocationStatus.isUsableForSigning
-    }
-
-    @MainActor
-    private func ingestCompletedDownloads() {
-        var didInsert = false
-        for item in container.downloads.downloads where item.status == .completed {
-            guard let localURL = item.localURL,
-                  localURL.pathExtension.lowercased() == "ipa",
-                  !apps.contains(where: { $0.archiveURL == localURL || $0.originalArchiveURL == localURL }) else {
-                continue
-            }
-            if let imported = try? inspectAndCreateLibraryRecord(from: localURL, originKind: "downloaded") {
-                modelContext.insert(imported)
-                try? modelContext.save()
-                didInsert = true
-            }
-        }
-        if didInsert {
-            Task { await container.indexLibraryForSpotlight() }
-        }
-    }
-
-    @MainActor
-    private func importIPA(from url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-
-        do {
-            let dest = container.importedArchivesDirectory
-                .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(url.lastPathComponent)")
-            try FileManager.default.copyItem(at: url, to: dest)
-            let record = try inspectAndCreateLibraryRecord(from: dest, originKind: "imported")
-            modelContext.insert(record)
-            try modelContext.save()
-            Task { await container.indexLibraryForSpotlight() }
-        } catch {
-            statusMessage = error.localizedDescription
-        }
-    }
-
-    private func inspectAndCreateLibraryRecord(
-        from ipaURL: URL,
-        originKind: String
-    ) throws -> StoredLibraryApp {
-        let fm = FileManager.default
-        let tempDir = fm.temporaryDirectory.appendingPathComponent(
-            "KagiInspect-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        defer { try? fm.removeItem(at: tempDir) }
-
-        try ZipArchiveService.extractArchive(at: ipaURL, to: tempDir, fileManager: fm)
-        guard let appBundle = tempDir.firstPayloadAppBundle(fileManager: fm) else {
-            throw KagiError.invalidInput("Selected archive does not contain a Payload/*.app bundle.")
-        }
-
-        let osVersion = UIDevice.current.systemVersion
-        let report = try container.preSignValidator.validate(
-            appBundleURL: appBundle,
-            hostOSVersion: osVersion
-        )
-
-        return StoredLibraryApp(
-            name: report.displayName,
-            bundleIdentifier: report.bundleIdentifier,
-            version: report.version,
-            originKind: originKind,
-            archiveURL: ipaURL,
-            originalArchiveURL: ipaURL,
-            minimumOSVersion: report.minimumOSVersion,
-            isFairPlayEncrypted: report.isFairPlayEncrypted
-        )
-    }
-
-    @MainActor
-    private func deleteLibraryApp(_ app: StoredLibraryApp) {
-        if let archiveURL = app.archiveURL, archiveURL != app.originalArchiveURL {
-            try? FileManager.default.removeItem(at: archiveURL)
-        }
-        modelContext.delete(app)
-        try? modelContext.save()
-        Task { await LibrarySpotlightIndexer.remove(app) }
-    }
-
-    @MainActor
-    private func performSelfHeal() async {
-        guard !isSelfHealing else { return }
-        isSelfHealing = true
-        defer { isSelfHealing = false }
-
-        let healthyCert = certificates
-            .filter { cert in
-                cert.revocationStatus.isUsableForSigning
-                    && ((cert.expirationDate ?? .distantFuture) > Date())
-            }
-            .sorted { ($0.expirationDate ?? .distantPast) > ($1.expirationDate ?? .distantPast) }
-            .first
-        let fallbackAppleID = appleIDAccounts.first
-        guard healthyCert != nil || fallbackAppleID != nil else {
-            statusMessage = """
-            Import an active certificate or sign in with a Free Apple ID before running certificate renewal.
-            """
-            return
-        }
-
-        var healedCount = 0
-        for target in affectedSignedApps {
-            guard let sourceArchive = target.originalArchiveURL ?? target.archiveURL,
-                  FileManager.default.fileExists(atPath: sourceArchive.path) else {
-                continue
-            }
-            do {
-                let outcome = try await resign(
-                    target,
-                    sourceArchive: sourceArchive,
-                    healthyCert: healthyCert,
-                    fallbackAppleID: fallbackAppleID
-                )
-                guard let outcome else { continue }
-                target.archiveURL = outcome.artifact.signedIPAURL
-                target.signedCertificateID = outcome.certificateID
-                target.signingIdentityName = outcome.artifact.signingIdentityName
-                target.signedViaAppleID = outcome.artifact.signedViaAppleID
-                target.signedAt = .now
-                target.expirationDate = outcome.artifact.expirationDate
-                healedCount += 1
-            } catch {
-                statusMessage = "Certificate renewal stopped on \(target.name): \(error.localizedDescription)"
-                break
-            }
-        }
-
-        if healedCount > 0 {
-            try? modelContext.save()
-            await container.indexLibraryForSpotlight()
-            statusMessage = """
-            Certificate renewal re-signed \(healedCount) app(s) with preserved bundle identifiers and tweaks.
-            """
-        }
-    }
-
-    /// Re-signs one affected app with the healthiest certificate, falling back to a Free Apple ID.
-    /// Returns `nil` when neither identity has usable credentials in the Keychain.
-    private func resign(
-        _ target: StoredLibraryApp,
-        sourceArchive: URL,
-        healthyCert: StoredCertificate?,
-        fallbackAppleID: StoredAppleIDAccount?
-    ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?)? {
-        let preservedTweaks = tweaks
-            .filter {
-                target.injectedTweakNames.contains($0.fileURL.lastPathComponent)
-                    || target.injectedTweakNames.contains($0.name)
-            }
-            .map { TweakItem(id: $0.id, name: $0.name, fileURL: $0.fileURL, isEnabled: true) }
-        let config = SigningConfiguration(
-            customBundleIdentifier: target.bundleIdentifier,
-            customDisplayName: target.name,
-            customVersion: target.version,
-            customEntitlementsXML: target.customEntitlementsXML,
-            slimmingOptions: IPASlimmingOptions(cloneSuffix: target.cloneSuffix),
-            tweaks: preservedTweaks
-        )
-        let hostOS = UIDevice.current.systemVersion
-
-        if let cert = healthyCert,
-           let p12 = try await container.vault.data(for: CertificateVaultKeys.p12(cert.id)),
-           let passData = try await container.vault.data(for: CertificateVaultKeys.password(cert.id)),
-           let prov = try await container.vault.data(for: CertificateVaultKeys.provision(cert.id)) {
-            let password = String(data: passData, encoding: .utf8) ?? ""
-            let artifact = try await container.certificateSigner.signIPA(
-                archiveURL: sourceArchive,
-                p12Data: p12,
-                p12Password: password,
-                mobileProvisionData: prov,
-                configuration: config,
-                hostOSVersion: hostOS,
-                deviceUDID: deviceUDID,
-                revocationStatus: cert.revocationStatus,
-                outputDirectory: container.signedArchivesDirectory
-            )
-            return (artifact, cert.id)
-        }
-        if let account = fallbackAppleID,
-           let credData = try await container.vault.data(
-               for: CertificateVaultKeys.appleIDCredentials(account.id)
-           ),
-           let creds = try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: credData) {
-            let existingRecord = await AnisetteRecordVault.load(
-                serverURL: account.anisetteServerURL,
-                vault: container.vault
-            )
-            let result = try await container.appleIDSigner.signIPAWithAppleIDAndRecord(
-                archiveURL: sourceArchive,
-                credentials: creds,
-                deviceUDID: deviceUDID,
-                deviceName: UIDevice.current.name,
-                configuration: config,
-                hostOSVersion: hostOS,
-                existingAnisetteRecord: existingRecord,
-                outputDirectory: container.signedArchivesDirectory
-            )
-            try await AnisetteRecordVault.save(
-                result.anisetteRecord,
-                serverURL: account.anisetteServerURL,
-                vault: container.vault
-            )
-            return (result.artifact, nil)
-        }
-        return nil
     }
 }

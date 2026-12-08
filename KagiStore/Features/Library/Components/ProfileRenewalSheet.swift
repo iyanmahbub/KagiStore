@@ -165,8 +165,33 @@ struct ProfileRenewalSheet: View {
         }
     }
 
+}
+
+private struct ProfileRenewalInputs {
+    let account: StoredAppleIDAccount
+    let credentials: AppleIDDeveloperCredentials
+    let pairing: PairingFileRecord
+    let deviceUDID: String
+    let signingCertificate: Data
+    let embeddedProfiles: [EmbeddedProvisioningProfile]
+    let initialAnisetteRecord: AnisetteProvisioningRecord?
+    let fallbackBundleIdentifier: String
+}
+
+private struct ReplacementDownload {
+    let profileData: Data
+    let cachedProfiles: [String: Data]
+    let anisetteRecord: AnisetteProvisioningRecord?
+}
+
+private struct ProfileRenewalResult {
+    let tunnelProfiles: [AFCTunnelProfileRenewal]
+    let earliestExpiration: Date
+}
+
+private extension ProfileRenewalSheet {
     @MainActor
-    private func renewProfiles() async {
+    func renewProfiles() async {
         guard !isRenewing,
               let account = selectedAccount,
               let selectedPairingFileURL,
@@ -180,97 +205,167 @@ struct ProfileRenewalSheet: View {
         defer { isRenewing = false }
 
         do {
-            guard let credentialData = try await container.vault.data(
-                for: CertificateVaultKeys.appleIDCredentials(account.id)
-            ) else {
-                throw KagiError.unavailable("The selected Apple ID session is missing from Keychain.")
-            }
-            let credentials = try JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: credentialData)
-            let pairing = try await container.pairingFileStore.readRecord(from: selectedPairingFileURL)
-            guard let resolvedUDID = UDIDMatcher.normalizeUDID(pairing.deviceIdentifier),
-                  !resolvedUDID.isEmpty else {
-                throw KagiError.invalidInput(
-                    "Choose a classic Lockdown pairing record that includes the target device UDID."
-                )
-            }
-            if let enteredUDID = UDIDMatcher.normalizeUDID(deviceUDID),
-               enteredUDID != resolvedUDID {
-                throw KagiError.invalidInput("The entered UDID does not match the selected pairing record's device.")
-            }
-            guard let certificate = OCSPRevocationChecker.extractCertificatesFromPKCS12(
-                data: credentials.p12Data,
-                password: credentials.p12Password
-            )?.leaf else {
-                throw KagiError.invalidInput("The Apple ID session does not contain a readable signing certificate.")
-            }
-
-            let embeddedProfiles = try EmbeddedProvisioningProfileReader.read(from: archiveURL)
-            var anisetteRecord = await AnisetteRecordVault.load(
-                serverURL: account.anisetteServerURL,
-                vault: container.vault
+            let inputs = try await loadRenewalInputs(
+                account: account,
+                pairingFileURL: selectedPairingFileURL,
+                archiveURL: archiveURL
             )
-            var replacementByAppID: [String: Data] = [:]
-            var tunnelProfiles: [AFCTunnelProfileRenewal] = []
-            var renewedExpirationDates: [Date] = []
-
-            for embedded in embeddedProfiles {
-                let portalAppID = Self.portalAppIdentifier(
-                    in: embedded.profileData,
-                    teamIdentifier: credentials.summary.teamIdentifier,
-                    fallback: app.bundleIdentifier
-                )
-                let replacement: Data
-                if let cached = replacementByAppID[portalAppID] {
-                    replacement = cached
-                } else {
-                    let downloaded = try await container.appleIDSigner.downloadExistingDevelopmentProfile(
-                        bundleIdentifier: portalAppID,
-                        deviceUDID: resolvedUDID,
-                        credentials: credentials,
-                        existingAnisetteRecord: anisetteRecord
-                    )
-                    replacement = downloaded.profileData
-                    anisetteRecord = downloaded.anisetteRecord
-                    try await AnisetteRecordVault.save(
-                        downloaded.anisetteRecord,
-                        serverURL: account.anisetteServerURL,
-                        vault: container.vault
-                    )
-                    replacementByAppID[portalAppID] = replacement
-                }
-                try ProfileRenewalValidator.validate(
-                    currentProfileData: embedded.profileData,
-                    replacementProfileData: replacement,
-                    bundleIdentifier: embedded.bundleIdentifier,
-                    deviceUDID: resolvedUDID,
-                    signingCertificate: certificate
-                )
-                let replacementProfile = try MobileProvisionParser.propertyList(from: replacement)
-                if let expiration = replacementProfile["ExpirationDate"] as? Date {
-                    renewedExpirationDates.append(expiration)
-                }
-                tunnelProfiles.append(AFCTunnelProfileRenewal(
-                    bundleIdentifier: embedded.bundleIdentifier,
-                    profileData: replacement
-                ))
-            }
-
-            let tunnel = AFCTunnelInstaller(transport: AFCDeviceTransport())
-            try await tunnel.renewProfiles(tunnelProfiles, pairingData: pairing.data)
-            guard let renewedExpiry = renewedExpirationDates.min() else {
-                throw KagiError.unavailable("Apple returned no profile expiration date.")
-            }
-            app.expirationDate = renewedExpiry
-            app.signedAt = .now
-            try modelContext.save()
-            statusMessage = "Renewed \(tunnelProfiles.count) provisioning profile(s) in place. "
-                + "The existing app and its data were not reinstalled."
+            let result = try await prepareRenewalProfiles(inputs)
+            try await installRenewedProfiles(result, pairing: inputs.pairing)
         } catch {
             statusMessage = error.localizedDescription
         }
     }
 
-    private static func portalAppIdentifier(
+    @MainActor
+    func loadRenewalInputs(
+        account: StoredAppleIDAccount,
+        pairingFileURL: URL,
+        archiveURL: URL
+    ) async throws -> ProfileRenewalInputs {
+        guard let credentialData = try await container.vault.data(
+            for: CertificateVaultKeys.appleIDCredentials(account.id)
+        ) else {
+            throw KagiError.unavailable("The selected Apple ID session is missing from Keychain.")
+        }
+        let credentials = try JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: credentialData)
+        let pairing = try await container.pairingFileStore.readRecord(from: pairingFileURL)
+        guard let resolvedUDID = UDIDMatcher.normalizeUDID(pairing.deviceIdentifier),
+              !resolvedUDID.isEmpty else {
+            throw KagiError.invalidInput(
+                "Choose a classic Lockdown pairing record that includes the target device UDID."
+            )
+        }
+        if let enteredUDID = UDIDMatcher.normalizeUDID(deviceUDID), enteredUDID != resolvedUDID {
+            throw KagiError.invalidInput("The entered UDID does not match the selected pairing record's device.")
+        }
+        guard let certificate = OCSPRevocationChecker.extractCertificatesFromPKCS12(
+            data: credentials.p12Data,
+            password: credentials.p12Password
+        )?.leaf else {
+            throw KagiError.invalidInput("The Apple ID session does not contain a readable signing certificate.")
+        }
+        let embeddedProfiles = try EmbeddedProvisioningProfileReader.read(from: archiveURL)
+        let anisetteRecord = await AnisetteRecordVault.load(
+            serverURL: account.anisetteServerURL,
+            vault: container.vault
+        )
+        return ProfileRenewalInputs(
+            account: account,
+            credentials: credentials,
+            pairing: pairing,
+            deviceUDID: resolvedUDID,
+            signingCertificate: certificate,
+            embeddedProfiles: embeddedProfiles,
+            initialAnisetteRecord: anisetteRecord,
+            fallbackBundleIdentifier: app.bundleIdentifier
+        )
+    }
+
+    @MainActor
+    func prepareRenewalProfiles(_ inputs: ProfileRenewalInputs) async throws -> ProfileRenewalResult {
+        var cachedProfiles: [String: Data] = [:]
+        var anisetteRecord = inputs.initialAnisetteRecord
+        var tunnelProfiles: [AFCTunnelProfileRenewal] = []
+        var expirationDates: [Date] = []
+
+        for embedded in inputs.embeddedProfiles {
+            let downloaded = try await downloadReplacementProfile(
+                for: embedded,
+                inputs: inputs,
+                cachedProfiles: cachedProfiles,
+                anisetteRecord: anisetteRecord
+            )
+            cachedProfiles = downloaded.cachedProfiles
+            anisetteRecord = downloaded.anisetteRecord
+            if let expiration = try validateReplacement(downloaded.profileData, for: embedded, inputs: inputs) {
+                expirationDates.append(expiration)
+            }
+            tunnelProfiles.append(AFCTunnelProfileRenewal(
+                bundleIdentifier: embedded.bundleIdentifier,
+                profileData: downloaded.profileData
+            ))
+        }
+
+        guard let earliestExpiration = expirationDates.min() else {
+            throw KagiError.unavailable("Apple returned no profile expiration date.")
+        }
+        return ProfileRenewalResult(
+            tunnelProfiles: tunnelProfiles,
+            earliestExpiration: earliestExpiration
+        )
+    }
+
+    @MainActor
+    func downloadReplacementProfile(
+        for embedded: EmbeddedProvisioningProfile,
+        inputs: ProfileRenewalInputs,
+        cachedProfiles: [String: Data],
+        anisetteRecord: AnisetteProvisioningRecord?
+    ) async throws -> ReplacementDownload {
+        let portalAppID = Self.portalAppIdentifier(
+            in: embedded.profileData,
+            teamIdentifier: inputs.credentials.summary.teamIdentifier,
+            fallback: inputs.fallbackBundleIdentifier
+        )
+        if let cached = cachedProfiles[portalAppID] {
+            return ReplacementDownload(
+                profileData: cached,
+                cachedProfiles: cachedProfiles,
+                anisetteRecord: anisetteRecord
+            )
+        }
+        let downloaded = try await container.appleIDSigner.downloadExistingDevelopmentProfile(
+            bundleIdentifier: portalAppID,
+            deviceUDID: inputs.deviceUDID,
+            credentials: inputs.credentials,
+            existingAnisetteRecord: anisetteRecord
+        )
+        try await AnisetteRecordVault.save(
+            downloaded.anisetteRecord,
+            serverURL: inputs.account.anisetteServerURL,
+            vault: container.vault
+        )
+        var updatedCache = cachedProfiles
+        updatedCache[portalAppID] = downloaded.profileData
+        return ReplacementDownload(
+            profileData: downloaded.profileData,
+            cachedProfiles: updatedCache,
+            anisetteRecord: downloaded.anisetteRecord
+        )
+    }
+
+    func validateReplacement(
+        _ replacement: Data,
+        for embedded: EmbeddedProvisioningProfile,
+        inputs: ProfileRenewalInputs
+    ) throws -> Date? {
+        try ProfileRenewalValidator.validate(
+            currentProfileData: embedded.profileData,
+            replacementProfileData: replacement,
+            bundleIdentifier: embedded.bundleIdentifier,
+            deviceUDID: inputs.deviceUDID,
+            signingCertificate: inputs.signingCertificate
+        )
+        let replacementProfile = try MobileProvisionParser.propertyList(from: replacement)
+        return replacementProfile["ExpirationDate"] as? Date
+    }
+
+    @MainActor
+    func installRenewedProfiles(
+        _ result: ProfileRenewalResult,
+        pairing: PairingFileRecord
+    ) async throws {
+        let tunnel = AFCTunnelInstaller(transport: AFCDeviceTransport())
+        try await tunnel.renewProfiles(result.tunnelProfiles, pairingData: pairing.data)
+        app.expirationDate = result.earliestExpiration
+        app.signedAt = .now
+        try modelContext.save()
+        statusMessage = "Renewed \(result.tunnelProfiles.count) provisioning profile(s) in place. "
+            + "The existing app and its data were not reinstalled."
+    }
+
+    static func portalAppIdentifier(
         in profileData: Data,
         teamIdentifier: String,
         fallback: String

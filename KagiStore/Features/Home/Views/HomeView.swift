@@ -87,6 +87,8 @@ struct HomeView: View {
                 }
                 .padding(.horizontal)
 
+                HomeCommandCenterSection(container: container)
+
                 if healthSummary.expiringSoonCount > 0 || healthSummary.revokedCount > 0 {
                     CertificateHealthBanner(summary: healthSummary)
                         .padding(.horizontal)
@@ -191,17 +193,21 @@ struct HomeView: View {
             } else {
                 ForEach(recentApps) { app in
                     NavigationLink {
-                        AppDetailView(listing: GroupedAppListing(
-                            bundleIdentifier: app.bundleIdentifier,
-                            apps: [AppPackage(
-                                id: app.id,
-                                name: app.name,
+                        AppDetailView(
+                            listing: GroupedAppListing(
                                 bundleIdentifier: app.bundleIdentifier,
-                                version: app.version,
-                                downloadURL: app.archiveURL,
-                                sourceID: app.sourceID
-                            )]
-                        ))
+                                apps: [AppPackage(
+                                    id: app.id,
+                                    name: app.name,
+                                    bundleIdentifier: app.bundleIdentifier,
+                                    version: app.version,
+                                    downloadURL: app.archiveURL,
+                                    sourceID: app.sourceID
+                                )]
+                            ),
+                            container: container,
+                            manager: container.downloads
+                        )
                     } label: {
                         RecentImportRow(app: app)
                     }

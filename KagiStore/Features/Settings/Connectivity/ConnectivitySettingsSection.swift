@@ -20,7 +20,10 @@ struct ConnectivitySettingsSection: View {
         Section("Network Privacy") {
             LabeledContent("Anisette server", value: container.configuration.anisetteServerURL?.host ?? "Default")
             LabeledContent("Certificate host", value: container.configuration.sslCertificateBaseURL?.host ?? "Default")
-            LabeledContent("OCSP domains routed", value: "\(routesAppleOCSP ? DNSConfigManager.defaultPinnedHosts.count : 0)")
+            LabeledContent(
+                "OCSP domains routed",
+                value: "\(routesAppleOCSP ? DNSConfigManager.defaultPinnedHosts.count : 0)"
+            )
 
             TextField("DoH resolver URL", text: $serverURL)
                 .keyboardType(.URL)
@@ -30,7 +33,10 @@ struct ConnectivitySettingsSection: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             Toggle("Route Apple OCSP domains to this resolver", isOn: $routesAppleOCSP)
-            Text("Routing does not install a blocklist. When enabled, choose a DoH resolver whose own policy denies the listed Apple OCSP and CRL names.")
+            Text(
+                "Routing does not install a blocklist. When enabled, choose a DoH resolver "
+                    + "whose own policy denies the listed Apple OCSP and CRL names."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
@@ -50,7 +56,10 @@ struct ConnectivitySettingsSection: View {
                     .foregroundStyle(.green)
                     .font(.footnote)
             }
-            Text("The generated .mobileconfig can be removed in Settings › General › VPN & Device Management. Install it only after reviewing the resolver and matching domains.")
+            Text(
+                "The generated .mobileconfig can be removed in Settings › General › VPN & Device Management. "
+                    + "Install it only after reviewing the resolver and matching domains."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

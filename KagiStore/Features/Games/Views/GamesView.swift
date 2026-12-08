@@ -104,7 +104,10 @@ struct GamesView: View {
                 Label("Import Pairing File", systemImage: "square.and.arrow.down")
             }
             if pairingFiles.isEmpty {
-                Text("Import a classic Lockdown pairing property list for AFC/JIT, or a Remote Pairing record to inspect and share it.")
+                Text(
+                    "Import a classic Lockdown pairing property list for AFC/JIT, "
+                        + "or a Remote Pairing record to inspect and share it."
+                )
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(pairingFiles, id: \.path) { fileURL in
@@ -116,7 +119,11 @@ struct GamesView: View {
                 }
             }
             PairingTunnelNotice()
-            Text("The current AFC/JIT transports accept classic Lockdown pairing only. Remote Pairing records can be validated and shared, but an RPPairing/TLS-PSK/CDTunnel provider is not bundled.")
+            Text(
+                "The current AFC/JIT transports accept classic Lockdown pairing only. "
+                    + "Remote Pairing records can be validated and shared, but an RPPairing/"
+                    + "TLS-PSK/CDTunnel provider is not bundled."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

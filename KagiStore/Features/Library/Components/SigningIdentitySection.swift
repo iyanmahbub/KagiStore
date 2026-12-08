@@ -20,6 +20,7 @@ struct SigningIdentitySection: View {
     @Binding var selectedCertificateID: UUID?
     @Binding var selectedAppleIDAccountID: UUID?
     @Binding var deviceUDID: String
+    let allowMultipleAppleIDs: Bool
 
     var body: some View {
         Section("Signing Mode") {
@@ -48,11 +49,15 @@ struct SigningIdentitySection: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                Picker("Apple ID Account", selection: $selectedAppleIDAccountID) {
-                    ForEach(appleIDAccounts) { account in
-                        Text("\(account.appleIDEmail) · \(account.teamIdentifier)")
-                            .tag(Optional(account.id))
+                if allowMultipleAppleIDs {
+                    Picker("Apple ID Account", selection: $selectedAppleIDAccountID) {
+                        ForEach(appleIDAccounts) { account in
+                            Text("\(account.appleIDEmail) · \(account.teamIdentifier)")
+                                .tag(Optional(account.id))
+                        }
                     }
+                } else if let selectedAccount = appleIDAccounts.first(where: { $0.id == selectedAppleIDAccountID }) {
+                    LabeledContent("Apple ID", value: selectedAccount.appleIDEmail)
                 }
                 if let selectedAccount = appleIDAccounts.first(where: { $0.id == selectedAppleIDAccountID }) {
                     Text(

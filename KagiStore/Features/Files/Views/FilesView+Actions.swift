@@ -1,0 +1,208 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import Network
+import Storage
+import SwiftUI
+import UIKit
+
+extension FilesView {
+    func toggleTransferServer() async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            if isServerRunning {
+                await container.transferHubServer.stop()
+                serverURL = nil
+                isServerRunning = false
+                statusMessage = "Transfer server stopped."
+                return
+            }
+            if requiresPassword && (transferUsername.isEmpty || transferPassword.isEmpty) {
+                statusMessage = "Enter a username and password before starting the transfer server."
+                return
+            }
+            await updateCredentials(isEnabled: requiresPassword)
+            serverURL = try await container.transferHubServer.start()
+            isServerRunning = true
+            statusMessage = "Transfer server is ready on the local network."
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func updateCredentials(isEnabled: Bool) async {
+        guard isEnabled else {
+            await container.transferHubServer.setCredentials(nil)
+            return
+        }
+        guard !transferUsername.isEmpty, !transferPassword.isEmpty else { return }
+        await container.transferHubServer.setCredentials(
+            TransferCredentials(username: transferUsername, password: transferPassword)
+        )
+    }
+
+    func importTLSIdentity(_ result: Result<[URL], any Error>) {
+        guard case .success(let urls) = result, let fileURL = urls.first else {
+            if case .failure(let error) = result { statusMessage = error.localizedDescription }
+            return
+        }
+        guard fileURL.pathExtension.lowercased() == "p12" else {
+            statusMessage = "Choose a PKCS#12 identity file with a .p12 extension."
+            return
+        }
+        let generation = UUID()
+        tlsImportGeneration = generation
+        Task {
+            let didStartAccess = fileURL.startAccessingSecurityScopedResource()
+            defer {
+                if didStartAccess { fileURL.stopAccessingSecurityScopedResource() }
+            }
+            do {
+                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
+                let data = try await Task.detached(priority: .userInitiated) {
+                    try BoundedFileReader.read(from: fileURL, maximumSize: maximumSize)
+                }.value
+                guard tlsImportGeneration == generation else { return }
+                tlsIdentityData = data
+                statusMessage = "TLS identity imported for this session. Its private key remains in memory "
+                    + "only while Files is open."
+            } catch BoundedFileReader.ReadError.emptyFile {
+                if tlsImportGeneration == generation { statusMessage = "The TLS identity file is empty." }
+            } catch BoundedFileReader.ReadError.exceedsMaximumSize {
+                if tlsImportGeneration == generation { statusMessage = "The TLS identity exceeds the 32 MiB limit." }
+            } catch {
+                if tlsImportGeneration == generation { statusMessage = error.localizedDescription }
+            }
+        }
+    }
+
+    func startLocalHTTPSInstaller() async {
+        if isUsingExternalManifest {
+            startExternalManifestSession()
+            return
+        }
+        guard let selected = selectedSignedApp() else { return }
+        if let hostIssue = LoopbackHTTPSHost.validationIssue(for: advertisedTLSHost) {
+            statusMessage = hostIssue
+            return
+        }
+
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await startInstaller(for: selected.app, archiveURL: selected.archiveURL)
+        } catch {
+            await failInstallerStartup(error)
+        }
+    }
+
+    func startExternalManifestSession() {
+        let manifestText = externalManifestURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let externalManifest = URL(string: manifestText),
+              externalManifest.scheme?.lowercased() == "https",
+              externalManifest.host != nil else {
+            statusMessage = "Enter a valid HTTPS external manifest URL."
+            return
+        }
+        do {
+            let session = try LocalInstallManifest.externalSession(for: externalManifest)
+            localInstallationSession = session
+            localInstallationState = .externalManifest(
+                manifestURL: session.manifestURL,
+                installationURL: session.installationURL
+            )
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func selectedSignedApp() -> (app: StoredLibraryApp, archiveURL: URL)? {
+        guard let selectedInstallAppID,
+              let app = libraryApps.first(where: { $0.id == selectedInstallAppID }),
+              let archiveURL = app.archiveURL,
+              FileManager.default.fileExists(atPath: archiveURL.path) else {
+            statusMessage = "Select a signed IPA from the library first."
+            return nil
+        }
+        return (app, archiveURL)
+    }
+
+    func startInstaller(for app: StoredLibraryApp, archiveURL: URL) async throws {
+        let identity = try tlsIdentityData.map { data in
+            try TLSIdentityImporter.identity(
+                fromPKCS12: data,
+                password: tlsIdentityPassword,
+                validFor: advertisedTLSHost
+            )
+        }
+        let installer = LocalHTTPSInstaller(identity: identity)
+        localHTTPSInstaller = installer
+        let updates = await installer.stateUpdates()
+        localStateTask = Task { @MainActor in
+            for await state in updates {
+                localInstallationState = state
+            }
+        }
+        let session = try await installer.start(
+            ipaURL: archiveURL,
+            metadata: LocalInstallManifestMetadata(
+                bundleIdentifier: app.bundleIdentifier,
+                displayName: app.name,
+                version: app.version
+            ),
+            advertisedHost: advertisedTLSHost,
+            customEntitlementsAvailable: localInstallEntitlementsAvailable
+        )
+        localInstallationSession = session
+        localInstallationState = await installer.currentState()
+    }
+
+    func failInstallerStartup(_ error: any Error) async {
+        localStateTask?.cancel()
+        localStateTask = nil
+        await localHTTPSInstaller?.stop()
+        localHTTPSInstaller = nil
+        localInstallationSession = nil
+        statusMessage = error.localizedDescription
+    }
+
+    func exportLocalTrustProfile() {
+        do {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-Local-TLS-Exports", isDirectory: true)
+            localTrustProfileURL = try LocalHTTPSCertificateAuthority.exportTrustProfile(to: directory)
+            statusMessage = "Exported a removable trust profile containing the public root certificate only."
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func exportLocalRootCertificate() {
+        do {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-Local-TLS-Exports", isDirectory: true)
+            localRootCertificateURL = try LocalHTTPSCertificateAuthority.exportRootCertificate(to: directory)
+            statusMessage = "Exported the public root certificate. Its private key remains in this device's Keychain."
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func stopLocalHTTPSInstaller() async {
+        localStateTask?.cancel()
+        localStateTask = nil
+        await localHTTPSInstaller?.stop()
+        localHTTPSInstaller = nil
+        localInstallationSession = nil
+        localInstallationState = .stopped
+    }
+
+    func refreshStorageMetrics() {
+        do {
+            cacheMetrics = try StorageCleaner.metrics()
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+}

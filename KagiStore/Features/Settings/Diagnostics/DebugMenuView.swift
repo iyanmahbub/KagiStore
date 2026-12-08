@@ -18,11 +18,10 @@ public struct DebugMenuView: View {
         NavigationStack {
             List {
                 Section("Build") {
-                    LabeledContent("Configuration",
-                                   value: Bundle.main.object(forInfoDictionaryKey: "AppEnvironment") as?
-                                                             String ?
-                                                             ?
-                                                             "Unknown")
+                    LabeledContent(
+                        "Configuration",
+                        value: Bundle.main.object(forInfoDictionaryKey: "AppEnvironment") as? String ?? "Unknown"
+                    )
                     LabeledContent("Bundle", value: Bundle.main.bundleIdentifier ?? "Unknown")
                 }
                 Section("Recent Events") {
