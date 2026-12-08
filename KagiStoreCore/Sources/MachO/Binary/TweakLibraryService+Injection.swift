@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiStoreDomain
+import Storage
 
 // MARK: - Tweak Injection Pipeline
 
