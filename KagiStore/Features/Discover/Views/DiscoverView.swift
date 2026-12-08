@@ -157,9 +157,10 @@ struct DiscoverView: View {
                     HStack(spacing: 14) {
                         ForEach(Array(appGroups.prefix(5))) { featured in
                             Button { selectedApp = featured } label: {
+                                let featuredTitle = featured.apps.first?.name ?? featured.bundleIdentifier
                                 VStack(alignment: .leading, spacing: 10) {
                                     Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.white)
-                                    Text(featured.apps.first?.name ?? featured.bundleIdentifier).font(.title.bold())
+                                    Text(featuredTitle).font(.title.bold())
                                     Text(featured.availabilityDescription)
                                         .font(.subheadline).foregroundStyle(.white.opacity(0.85))
                                 }

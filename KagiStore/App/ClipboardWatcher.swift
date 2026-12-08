@@ -108,7 +108,7 @@ final class ClipboardWatcher {
             propose(payload)
         } else if pasteboard.hasURLs, let url = pasteboard.url, let payload = classify(url.absoluteString) {
             propose(payload)
-        } else if pasteboard.hasItems,
+        } else if pasteboard.contains(pasteboardTypes: [UTTypeSymbols.remotePairing]),
                   let data = pasteboard.data(forPasteboardType: UTTypeSymbols.remotePairing) {
             propose(.pairingFile(data))
         }

@@ -25,7 +25,7 @@ struct DashboardHealth: Sendable, Equatable {
 
     var expiringSoonCount: Int { certificates.filter(\.isExpiringSoon).count }
     var revokedCount: Int { certificates.filter(\.isRevoked).count }
-    var hasAppleIDCertificate: Bool { certificates.contains(\.isAppleIDManaged) }
+    var hasAppleIDCertificate: Bool { certificates.contains(where: \.isAppleIDManaged) }
 
     var headline: String {
         if certificates.isEmpty { return "Import a signing certificate to unlock signing." }
