@@ -34,7 +34,7 @@ final class FairPlayInspectorTests: XCTestCase {
         try Self.makeThin64(cryptID: 1).write(to: directory.appendingPathComponent("Example"))
 
         XCTAssertThrowsError(try FairPlayInspector().assertDecrypted(appBundleURL: directory)) { error in
-            guard case FairPlayInspector.EncryptionDetected = error else {
+            guard error is FairPlayInspector.EncryptionDetected else {
                 return XCTFail("Expected EncryptionDetected, got \(error)")
             }
         }
@@ -136,7 +136,7 @@ final class AppContainerRuntimeTests: XCTestCase {
         let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
         let guest = try loader.install(appBundleURL: bundle)
 
-        XCTAssertEqual(try loader.guests().count, 1)
+        XCTAssertEqual(loader.guests().count, 1)
         try loader.removeGuest(id: guest.id)
         XCTAssertTrue(loader.guests().isEmpty)
     }

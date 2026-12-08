@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreArchives
 import Storage
 import XCTest
 @testable import KagiStoreMachO
@@ -249,7 +250,7 @@ final class MachOEngineTests: XCTestCase {
 
     private static func wrapInRawZstdFrame(_ payload: Data) -> Data {
         var out = Data()
-        var magic: UInt32 = 0xFD2FB528.littleEndian
+        var magic = UInt32(0xFD2FB528).littleEndian
         withUnsafeBytes(of: &magic) { out.append(contentsOf: $0) }
         out.append(0xA0) // single_segment=1, fcs_flag=2 (4-byte FCS)
         var fcs = UInt32(payload.count).littleEndian
