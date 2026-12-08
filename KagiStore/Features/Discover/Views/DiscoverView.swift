@@ -156,7 +156,7 @@ struct DiscoverView: View {
             if !appGroups.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 14) {
-                        ForEach(Array(appGroups.prefix(5))) { featured in
+                        ForEach(appGroups.prefix(5)) { featured in
                             Button { selectedApp = featured } label: {
                                 let featuredTitle = featured.apps.first?.name ?? featured.bundleIdentifier
                                 VStack(alignment: .leading, spacing: 10) {
