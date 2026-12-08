@@ -168,7 +168,10 @@ jobs:
         run: |
           set -euo pipefail
           log=/tmp/kagistore-core-tests.log
-          if swift test --package-path KagiStoreCore > "$log" 2>&1; then
+          # Serialize dependency scanning to avoid SwiftPM's false framework/module cycle reports.
+          if swift test --package-path KagiStoreCore \
+            -Xswiftc -Xfrontend \
+            -Xswiftc -no-parallel-scan > "$log" 2>&1; then
             cat "$log"
             exit 0
           fi
