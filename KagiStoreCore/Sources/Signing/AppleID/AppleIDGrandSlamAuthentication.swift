@@ -5,7 +5,6 @@ import Foundation
 import KagiFoundation
 import OpenSSL
 import Security
-import Signing
 import Storage
 
 extension AppleIDSigningService {

@@ -4,7 +4,6 @@ import CryptoKit
 import Foundation
 import KagiFoundation
 import Security
-import Signing
 import Storage
 
 // MARK: - Low-Level Crypto & Network Utilities

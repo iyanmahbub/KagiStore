@@ -9,7 +9,8 @@ import Storage
 ///
 /// The cloner reuses ``IPASlimmer`` for bundle-identifier math so a cloned archive gets
 /// the same identifiers as an in-place clone signed by `CertificateSigningService`.
-public struct AppCloner: Sendable {
+/// Its immutable settings and `FileManager` operations are safe to use across actors.
+public struct AppCloner: @unchecked Sendable {
     public struct ClonePlan: Sendable, Equatable {
         public var originalBundleIdentifier: String
         public var cloneBundleIdentifier: String
