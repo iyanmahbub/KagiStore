@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import Storage
 import XCTest
 @testable import KagiStoreNetwork
 
