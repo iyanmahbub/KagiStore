@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Storage
 
 /// Aggregate signing health computed from the certificate store.

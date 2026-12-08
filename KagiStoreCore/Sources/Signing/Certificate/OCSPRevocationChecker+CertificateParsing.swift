@@ -57,9 +57,9 @@ extension OCSPRevocationChecker {
         return Data(spkiChildren[1].value.dropFirst())
     }
 
-    /// Reads the AIA extension for OCSP responder and CA Issuers endpoints.
     // Nested ASN.1 sequence traversal is inherently branch-heavy.
     // swiftlint:disable cyclomatic_complexity
+    /// Reads the AIA extension for OCSP responder and CA Issuers endpoints.
     static func authorityInformationURLs(from extensionNodes: [ASN1Node]) throws -> (ocsp: URL?, caIssuers: URL?) {
         var ocspURL: URL?
         var caIssuersURL: URL?

@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import KagiStoreDomain
+import KagiFoundation
 import Network
 import SwiftUI
 
@@ -41,7 +41,7 @@ struct OneViewInstallButton: View {
             switch self {
             case .available: "Get"
             case .downloading(_, let detail, _, _): detail
-            case .completed: "Downloaded"
+            case .completed: "Open"
             case .failed: "Retry"
             case .unavailable: "Unavailable"
             }
@@ -59,8 +59,8 @@ struct OneViewInstallButton: View {
 
         var isActionable: Bool {
             switch self {
-            case .available, .failed: true
-            case .downloading, .completed, .unavailable: false
+            case .available, .failed, .completed: true
+            case .downloading, .unavailable: false
             }
         }
 
@@ -83,6 +83,7 @@ struct OneViewInstallButton: View {
     let stage: Stage
     var install: () -> Void
     var cancel: () -> Void
+    var open: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -122,7 +123,7 @@ struct OneViewInstallButton: View {
                 .overlay { Capsule().strokeBorder(Color.primary.opacity(0.08)) }
                 .transition(reduceMotion ? .identity : .scale(scale: 0.9).combined(with: .opacity))
             default:
-                Button(action: install) {
+                Button(action: stage.isCompleted ? open : install) {
                     Label(stage.title, systemImage: stage.symbol)
                         .font(.subheadline.weight(.semibold))
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))

@@ -3,7 +3,7 @@
 import CZsignEngine
 import Foundation
 import KagiStoreArchives
-import KagiStoreDomain
+import KagiFoundation
 import MachO
 import Storage
 

@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import KagiStoreDomain
+import KagiFoundation
 import Foundation
 import XCTest
 @testable import Network

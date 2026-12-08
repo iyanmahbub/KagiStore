@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import KagiStoreDomain
+import KagiFoundation
 import Network
 import SwiftUI
 
@@ -63,6 +63,38 @@ struct DownloadProgressOverlay: View {
             .accessibilityValue(lead.statusLine)
             .accessibilityHint("Opens the downloads console")
             .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+            .modifier(ProgressBubbleGlow(reduceMotion: reduceMotion))
+        }
+    }
+}
+
+private struct ProgressBubbleGlow: ViewModifier {
+    let reduceMotion: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            content.phaseAnimator([false, true]) { bubble, isGlowing in
+                bubble
+                    .background {
+                        Capsule()
+                            .fill(Color.accentColor.opacity(isGlowing ? 0.08 : 0.025))
+                            .blur(radius: isGlowing ? 10 : 4)
+                    }
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(Color.accentColor.opacity(isGlowing ? 0.17 : 0.06), lineWidth: 1)
+                    }
+                    .shadow(
+                        color: Color.accentColor.opacity(isGlowing ? 0.16 : 0.04),
+                        radius: isGlowing ? 12 : 4,
+                        y: 4
+                    )
+            } animation: { _ in
+                .easeInOut(duration: 1.2)
+            }
         }
     }
 }

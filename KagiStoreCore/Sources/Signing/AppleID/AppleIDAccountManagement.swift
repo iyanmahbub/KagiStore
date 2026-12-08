@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Current Developer Portal App ID usage for a Free Apple ID team.
 public struct AppleIDAccountUsage: Sendable, Equatable {

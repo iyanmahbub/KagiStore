@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiStoreArchives
-import KagiStoreDomain
+import KagiFoundation
 import Storage
 
 /// Imports, unpacks, rewrites Mach-O headers, and injects the `ElleKit` Substrate loader

@@ -5,8 +5,9 @@ KagiStore is an iOS 17+ Swift 6 application. XcodeGen generates the Xcode projec
 ```
 KagiStore/
 ├── KagiStoreCore/            # SwiftPM package (swift-tools-version 6.0)
+│   ├── Dependencies/        # Local OpenSSL XCFramework and SHA-verified ElleKit
 │   ├── Sources/
-│   │   ├── Domain/           # KagiStoreDomain: errors, shared protocols, signing vocabulary
+│   │   ├── Domain/           # KagiFoundation: errors, shared protocols, signing vocabulary
 │   │   ├── CZstd/            # C shim over zstd decompression
 │   │   ├── Archives/         # ZIP/IPA reading + writing
 │   │   ├── Storage/          # SwiftData, Keychain vault, configuration, logging, security tooling
@@ -30,15 +31,17 @@ Dependencies flow in one direction only:
 
 | Target | Depends on |
 | --- | --- |
-| `KagiStoreDomain` | — |
+| `KagiFoundation` | — |
 | `CZstd` | — |
-| `KagiStoreArchives` (product `Archives`) | `KagiStoreDomain` |
-| `Storage` | `KagiStoreDomain` |
-| `MachO` | `KagiStoreArchives`, `CZstd`, `KagiStoreDomain`, `Storage` |
-| `Signing` | `KagiStoreArchives`, `MachO`, `KagiStoreDomain`, `Storage`, `Zsign` |
-| `Network` | `KagiStoreArchives`, `MachO`, `Signing`, `KagiStoreDomain`, `Storage` |
+| `KagiStoreArchives` (product `Archives`) | `KagiFoundation` |
+| `Storage` | `KagiFoundation` |
+| `MachO` | `KagiStoreArchives`, `CZstd`, `KagiFoundation`, `Storage` |
+| `Signing` | `KagiStoreArchives`, `MachO`, `KagiFoundation`, `Storage`, `CZsignEngine`, local `OpenSSL` |
+| `Network` | `KagiStoreArchives`, `MachO`, `Signing`, `KagiFoundation`, `Storage` |
 
 The `Archives` library product exports the `KagiStoreArchives` Swift module to avoid colliding with SDK module names during dependency scanning. It exists so both `MachO` and `Signing` can build archives without a cycle: signing embeds tweaks into archives, while archive extraction also needs to reason about Mach-O payloads. Everything above `Storage` is UI-free and testable with `swift test --package-path KagiStoreCore`.
+
+`CZsignEngine` wraps the local C/C++ signer; its MIT notice is preserved beside the sources. The OpenSSL XCFramework and SHA-256-pinned ElleKit artifact live under `KagiStoreCore/Dependencies/`, so the core package has no external SwiftPM URL dependency.
 
 ## Feature domains
 

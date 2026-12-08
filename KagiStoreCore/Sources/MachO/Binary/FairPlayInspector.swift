@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Reads `LC_ENCRYPTION_INFO_64` before signing so App Store encrypted IPAs are rejected
 /// with a precise reason instead of failing later inside the signer.

@@ -2,7 +2,7 @@
 
 import CryptoKit
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Storage
 import XCTest
 @testable import Network

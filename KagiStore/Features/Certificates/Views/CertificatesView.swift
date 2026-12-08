@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import LocalAuthentication
 import Network
 import Signing
@@ -16,6 +16,7 @@ public enum CertificatesFeature {}
 struct CertificatesView: View {
     let container: AppContainer
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) private var certificates: [StoredCertificate]
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) private var appleIDAccounts: [StoredAppleIDAccount]
     @AppStorage("deviceUDID") private var deviceUDID = ""
@@ -126,6 +127,10 @@ struct CertificatesView: View {
         } message: {
             Text(alertMessage ?? "")
         }
+        .animation(
+            reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84),
+            value: certificates.count
+        )
     }
 
     private var certificateActionsSection: some View {

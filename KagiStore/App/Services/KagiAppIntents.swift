@@ -2,7 +2,7 @@
 
 import AppIntents
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Actions shared by Siri Shortcuts and URL-scheme dispatch.
 enum KagiAppIntentAction: Sendable {

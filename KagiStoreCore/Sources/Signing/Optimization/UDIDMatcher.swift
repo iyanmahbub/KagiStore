@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Compares a device UDID against a `.mobileprovision` profile's `ProvisionedDevices` and `Entitlements`.
 public struct UDIDMatcher: Sendable {

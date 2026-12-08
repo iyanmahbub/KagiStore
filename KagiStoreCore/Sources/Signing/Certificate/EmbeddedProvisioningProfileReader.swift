@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiStoreArchives
-import KagiStoreDomain
+import KagiFoundation
 
 /// A profile embedded in the local signed IPA, including its app or extension identifier.
 public struct EmbeddedProvisioningProfile: Sendable, Equatable {

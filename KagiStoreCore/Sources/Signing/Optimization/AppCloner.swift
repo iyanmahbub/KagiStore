@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiStoreArchives
-import KagiStoreDomain
+import KagiFoundation
 import Storage
 
 /// Bundle suffix and PPQ-protection cloner that produces side-by-side installs.

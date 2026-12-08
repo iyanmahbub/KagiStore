@@ -63,7 +63,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 
     var searchTerms: String {
         switch self {
-        case .engines: "zsign certificate apple id anisette tunnel local ca fallback container"
+        case .engines: "zsign signing transport engine certificate apple id anisette tunnel local ca fallback container"
         case .signing: "p12 team quota app id ppq entitlement profile defaults app groups push domains extension ocsp"
         case .installation: "root certificate manifest pairing altserver webdav lan port password"
         case .automation: "renewal background refresh stable beta rc nightly update download queue shortcuts"

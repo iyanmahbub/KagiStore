@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Network
 import Storage
 import SwiftData
@@ -69,16 +69,13 @@ struct AppDetailView: View {
                     OneViewInstallButton(
                         stage: installStage,
                         install: queueCurrentArchive,
-                        cancel: cancelCurrentDownload
+                        cancel: cancelCurrentDownload,
+                        open: {
+                            container.tabs.select(.library)
+                            dismiss()
+                        }
                     )
                     .frame(maxWidth: .infinity, alignment: .center)
-                    if currentDownload?.status == .completed {
-                        NavigationLink {
-                            LibraryView(container: container)
-                        } label: {
-                            Label("Open Library to sign this IPA", systemImage: "signature")
-                        }
-                    }
                 }
             }
         }

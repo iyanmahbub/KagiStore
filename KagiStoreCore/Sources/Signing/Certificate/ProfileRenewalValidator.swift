@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Ensures an Apple-issued replacement profile can safely refresh an installed signature in place.
 public enum ProfileRenewalValidator {

@@ -2,14 +2,14 @@
 
 import CryptoKit
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Security
 import Signing
 import Storage
 
 extension AppleIDSigningService {
     // The trusted-device/SMS state machine is intentionally grouped by Apple protocol flow.
-    // swiftlint:disable function_body_length cyclomatic_complexity
+    // swiftlint:disable function_body_length
     // Apple challenge completion needs the session, endpoint bag, delivery mode, and callback.
     // swiftlint:disable:next function_parameter_count
     func completeTwoFactorChallenge(

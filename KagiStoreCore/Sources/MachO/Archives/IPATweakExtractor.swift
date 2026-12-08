@@ -2,7 +2,7 @@
 
 import Foundation
 import KagiStoreArchives
-import KagiStoreDomain
+import KagiFoundation
 import Storage
 
 /// Scans an imported `.ipa` archive or unpacked `.app` bundle and extracts embedded `.dylib`, `.framework`, `.bundle`,

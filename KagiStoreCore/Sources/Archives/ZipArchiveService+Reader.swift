@@ -2,7 +2,7 @@
 
 import CCompression
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 extension ZipArchiveService {
     public static func readEntries(from data: Data) throws -> [Entry] {

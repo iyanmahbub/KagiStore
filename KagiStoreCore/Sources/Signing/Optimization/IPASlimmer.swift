@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 // / App Cloner bundle identifier rewriting, PPQ protection, and IPA Slimmer path pruning for embedded `Watch/` apps and
 // unused `.lproj` directories.

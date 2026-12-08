@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Pure-Swift ZIP archive reader and writer used to unpack and repack `.ipa` bundles without external dependencies.
 public enum ZipArchiveService {

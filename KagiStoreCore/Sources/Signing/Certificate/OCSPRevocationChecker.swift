@@ -2,7 +2,7 @@
 
 import CryptoKit
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Security
 
 /// Queries Apple's OCSP responder (`http://ocsp.apple.com/...`) and cryptographically verifies
@@ -153,9 +153,9 @@ public struct OCSPRevocationChecker: Sendable {
         )
     }
 
-    /// Verifies the cryptographic signature on `BasicOCSPResponse` and parses the matching `SingleResponse`.
     // The DER parser follows nested ASN.1 fields in validation order.
     // swiftlint:disable function_body_length cyclomatic_complexity
+    /// Verifies the cryptographic signature on `BasicOCSPResponse` and parses the matching `SingleResponse`.
     public static func verifyAndParseOCSPResponse(
         _ data: Data,
         leaf: X509CertificateSummary,

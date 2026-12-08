@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Progress states for an AFC-based installation or profile renewal.
 public struct AFCTunnelProfileRenewal: Sendable, Equatable {

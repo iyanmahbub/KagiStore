@@ -82,7 +82,7 @@ struct LaunchTransitionView: View {
             withAnimation(.easeInOut(duration: 0.45)) {
                 shimmerOffset = 150
             }
-            try? await Task.sleep(nanoseconds: 350_000_000)
+            try? await Task.sleep(nanoseconds: 450_000_000)
             onComplete()
         }
     }

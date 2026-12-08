@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Modular Anisette v3 machine-identity generation shared by every Free Apple ID flow.
 ///

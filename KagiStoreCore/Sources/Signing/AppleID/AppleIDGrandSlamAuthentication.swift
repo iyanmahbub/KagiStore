@@ -2,7 +2,7 @@
 
 import CryptoKit
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import OpenSSL
 import Security
 import Signing
@@ -64,7 +64,7 @@ extension AppleIDSigningService {
             "461A5B9D32E688F87748544523B524B0D57D5EA77A2775D2ECFA032CFBDB",
             "F52FB3786160279004E57AE6AF874E7303CE53299CCC041C7BC308D82A56",
             "98F3A8D0C38271AE35F8E9DBFBB694B5C803D89F7AE435DE236D525F5475",
-            "9B65E372FCD68EF20FA7111F9E4AFF73",
+            "9B65E372FCD68EF20FA7111F9E4AFF73"
         ].joined()
         var bnN: OpaquePointer?
         _ = nHex.withCString { BN_hex2bn(&bnN, $0) }
@@ -104,7 +104,7 @@ extension AppleIDSigningService {
             "svct": "iCloud",
             "loc": "en_US"
         ]
-        for (k, v) in anisette.headers { cpd[k] = v }
+        for (headerName, headerValue) in anisette.headers { cpd[headerName] = headerValue }
 
         let initReq: [String: Any] = [
             "Header": ["Version": "1.0.1"],

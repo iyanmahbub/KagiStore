@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 @preconcurrency import Network
 
 /// Local `NWListener` HTTP/WebDAV console that accepts browser uploads and Finder/Files mounting.

@@ -12,7 +12,7 @@ KagiStore is an iOS 17+ app written in Swift 6 with complete strict concurrency 
 
 One local Swift package, `KagiStoreCore`, sits alongside the app, widget, share, and test targets. Its targets stack in one direction:
 
-- `KagiStoreDomain` — pure Foundation. Domain errors, shared protocols such as `AppService`, and signing vocabulary (`RevocationStatus`, `ProvisioningDistributionKind`). No UIKit, SwiftUI, or OSLog.
+- `KagiFoundation` — pure Foundation. Domain errors, shared protocols such as `AppService`, and signing vocabulary (`RevocationStatus`, `ProvisioningDistributionKind`). No UIKit, SwiftUI, or OSLog.
 - `CZstd` — the C shim over zstd decompression.
 - `Archives` — ZIP/IPA reading and writing; exists so `MachO` and `Signing` can both depend on it without a cycle.
 - `Storage` — SwiftData models, Keychain vault, configuration, logging, backup/DNS/cleanup security services.

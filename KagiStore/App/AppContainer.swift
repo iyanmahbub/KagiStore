@@ -2,7 +2,7 @@
 
 import CoreSpotlight
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import MachO
 import Network
 import Observation

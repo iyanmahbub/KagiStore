@@ -39,7 +39,7 @@
 - **Multi-Profile App Containers:** Keep guest app indexes and files in separate workspaces, assign profile-specific Keychain namespaces and choose JIT or JIT-less launch handoffs for compatible hosts.
 - **Batch Cloning & GPX Route Preview:** Create 1–20 collision-safe unsigned IPA clones in a staged batch, then inspect and play back local GPX tracks on a map without changing device location.
 
-## Transfer, Installation & Automation
+## Installation, Transfer & Automation
 
 ### Dual installation paths
 
@@ -75,9 +75,9 @@ Every published channel attaches `SHA256SUMS.txt`, `RELEASE_NOTES.md`, an OTA ma
 
 ## Architecture
 
-The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiStoreDomain`, `CZstd`, `CCompression`, the local `CZsignEngineNative`/`CZsignEngine` signing bridge, `KagiStoreArchives` (the `Archives` product), `Storage`, `MachO`, `Signing`, and `Network` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
+The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiFoundation`, `CZstd`, `CCompression`, the local `CZsignEngineNative`/`CZsignEngine` signing bridge, `KagiStoreArchives` (the `Archives` product), `Storage`, `MachO`, `Signing`, and `Network` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
 
-Native signing sources are vendored locally; the OpenSSL binary package remains an explicit SwiftPM dependency because native signing and Apple ID authentication use its cryptographic APIs.
+The `CZsignEngine` C/C++ signer, OpenSSL XCFramework, and pinned ElleKit artifact are vendored under `KagiStoreCore/` with their licenses and verification metadata. SwiftPM resolves OpenSSL from the local `Dependencies/OpenSSL` package; `scripts/setup-deps.sh` verifies the ElleKit package SHA-256 before unpacking it.
 
 The app target organizes screens into twelve feature domains under `KagiStore/Features/` (`Home`, `Discover`, `Games`, `Search`, `Sources`, `Library`, `Downloads`, `Updates`, `Studio`, `Files`, `Certificates`, `Settings`). A widget extension provides certificate status and download Live Activities, and a share extension hands repository links, IPAs, and pairing records back to the app.
 
@@ -90,9 +90,11 @@ KagiStore/
   Features/                Product screens grouped by domain
   Resources/Assets.xcassets App icons and image assets
 KagiStoreCore/
+  Dependencies/            Local OpenSSL XCFramework and SHA-verified ElleKit package
+  Sources/Domain/          KagiFoundation models and shared protocols
   Sources/CZsignEngine/    Local native signing bridge and upstream notices
-  Sources/               Domain, storage, archive, Mach-O, signing, and network modules
-  Tests/                  Core package unit and integration tests
+  Sources/                 Storage, archive, Mach-O, signing, and network modules
+  Tests/                   Core package unit and integration tests
 KagiStoreShare/           Share extension for repository links and imported files
 KagiStoreWidgets/         Certificate-health widget and download activities
 .github/workflows/        Build, release, Pages, and scheduled automation
@@ -121,17 +123,13 @@ make ipa          # unsigned Dev archive + IPA packaging
 make rebrand      # rewrite brand xcconfig + artwork
 ```
 
-## Automated upstream monitoring
-
-The weekly watcher reads a comma-separated repository list from the Actions variable `UPSTREAM_WATCH_REPOS`; no target repositories are embedded in the workflow. It compares each configured default-branch head and latest release against cached observations, and only opens tracking issues when the current repository is private because GitHub issues inherit repository visibility.
-
 ## Privacy
 
 KagiStore performs repository caching, package downloads, and credential storage locally. It does not include analytics or telemetry. Apple ID signing uses the selected HTTPS Anisette server for machine and provisioning metadata; choose an endpoint you trust or configure one you operate. Signing credentials remain in the device Keychain.
 
 ## License
 
-Released under the [GNU General Public License v3.0](LICENSE).
+KagiStore is free software under GPL-3.0; redistribution and modification are governed by the [GNU General Public License v3.0](LICENSE). Third-party components retain their own terms; see [`KagiStoreCore/Sources/CZsignEngine/THIRD-PARTY-NOTICES.md`](KagiStoreCore/Sources/CZsignEngine/THIRD-PARTY-NOTICES.md).
 
 ## Contributing
 

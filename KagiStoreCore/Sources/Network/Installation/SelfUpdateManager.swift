@@ -2,7 +2,7 @@
 
 import CryptoKit
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Signing
 
 private enum ReleaseFeedCodingKeys: String, CodingKey {

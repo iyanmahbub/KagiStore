@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Network
 
 /// Sequences debugserver startup and process-control entitlement over an authorized pairing tunnel.

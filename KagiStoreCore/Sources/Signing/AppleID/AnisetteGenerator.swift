@@ -3,7 +3,7 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Modular Anisette v3 machine-identity generation shared by every Free Apple ID flow.
 ///
@@ -75,9 +75,9 @@ public struct AnisetteGenerator: Sendable {
         return Self.randomIdentifierBytes()
     }
 
-    /// Requests Anisette v3 headers, provisioning a machine identity on first use.
     // This protocol flow intentionally keeps provisioning and legacy fallback together.
     // swiftlint:disable function_body_length
+    /// Requests Anisette v3 headers, provisioning a machine identity on first use.
     public func headers(
         serverURL: URL,
         existingRecord: AnisetteProvisioningRecord? = nil,
@@ -299,7 +299,7 @@ public struct AnisetteGenerator: Sendable {
         guard !adiPB.isEmpty else { throw GenerationError.provisioningStateMissing }
         return adiPB
     }
-    // swiftlint:enable function_body_length cyclomatic_complexity
+    // swiftlint:enable function_body_length
 
     private func request(
         url: URL,

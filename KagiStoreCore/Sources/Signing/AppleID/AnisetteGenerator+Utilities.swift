@@ -2,7 +2,7 @@
 
 import CryptoKit
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 extension AnisetteGenerator {
 // MARK: - Deterministic helpers
@@ -85,7 +85,8 @@ extension AnisetteGenerator {
     }
 
     static func propertyList(from data: Data) throws -> [String: Any] {
-        let trimmed = String(decoding: data.prefix(64), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = String(bytes: data.prefix(64), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var candidate = data
         if trimmed.hasPrefix("<dict") {
             var wrapped = Data("<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\">".utf8)

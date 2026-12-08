@@ -1,18 +1,15 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import LocalAuthentication
-import Signing
-import Storage
-import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Visual circular progress ring representing remaining certificate validity.
 struct ExpiryCountdownRing: View {
     let expirationDate: Date?
     var size: CGFloat = 56
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var displayedProgress = 0.0
 
     private var progress: Double {
         guard let expirationDate else { return 0.5 }
@@ -35,7 +32,7 @@ struct ExpiryCountdownRing: View {
             Circle()
                 .stroke(tintColor.opacity(0.18), lineWidth: 5)
             Circle()
-                .trim(from: 0, to: progress)
+                .trim(from: 0, to: displayedProgress)
                 .stroke(tintColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Image(systemName: progress > 0 ? "checkmark.seal.fill" : "xmark.seal.fill")
@@ -43,5 +40,20 @@ struct ExpiryCountdownRing: View {
                 .foregroundStyle(tintColor)
         }
         .frame(width: size, height: size)
+        .onAppear { updateProgress(to: progress) }
+        .onChange(of: expirationDate) { _, _ in updateProgress(to: progress) }
+        .onChange(of: reduceMotion) { _, enabled in
+            if enabled { displayedProgress = progress }
+        }
+    }
+
+    private func updateProgress(to target: Double) {
+        guard !reduceMotion else {
+            displayedProgress = target
+            return
+        }
+        withAnimation(.spring(response: 0.72, dampingFraction: 0.86)) {
+            displayedProgress = target
+        }
     }
 }

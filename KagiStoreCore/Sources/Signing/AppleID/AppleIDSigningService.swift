@@ -4,7 +4,7 @@ import CommonCrypto
 import CryptoKit
 import Foundation
 import KagiStoreArchives
-import KagiStoreDomain
+import KagiFoundation
 import OpenSSL
 import Security
 

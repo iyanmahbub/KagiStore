@@ -53,7 +53,7 @@ struct FilesView: View {
     @State var localInstallationState: LocalInstallationState = .idle
     @State var localStateTask: Task<Void, Never>?
     @State var selectedInstallAppID: UUID?
-    @State var externalManifestEnabled = false
+    @AppStorage("preferredTransportEngine") private var preferredTransportEngine = "automatic"
     @State var externalManifestURLText = ""
     @State var showingTLSImporter = false
     @State var cacheMetrics = StorageMetrics(cachedFileCount: 0, cacheBytes: 0)
@@ -71,7 +71,14 @@ struct FilesView: View {
     }
 
     var isUsingExternalManifest: Bool {
-        externalManifestEnabled
+        preferredTransportEngine == "externalManifest"
+    }
+
+    var externalManifestEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { preferredTransportEngine == "externalManifest" },
+            set: { isEnabled in preferredTransportEngine = isEnabled ? "externalManifest" : "automatic" }
+        )
     }
 
     var body: some View {
@@ -196,7 +203,7 @@ struct FilesView: View {
             advertisedHost: $advertisedTLSHost,
             trustProfileURL: localTrustProfileURL,
             rootCertificateURL: localRootCertificateURL,
-            externalManifestEnabled: $externalManifestEnabled,
+            externalManifestEnabled: externalManifestEnabledBinding,
             externalManifestURLText: $externalManifestURLText,
             installationSession: localInstallationSession,
             installationState: localInstallationState,

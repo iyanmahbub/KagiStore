@@ -48,7 +48,7 @@ targets:
         INFOPLIST_KEY_AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
     dependencies:
       - package: KagiStoreCore
-        product: KagiStoreDomain
+        product: KagiFoundation
       - package: KagiStoreCore
         product: Archives
       - package: KagiStoreCore
@@ -83,7 +83,7 @@ targets:
         SWIFT_VERSION: "6.0"
     dependencies:
       - package: KagiStoreCore
-        product: KagiStoreDomain
+        product: KagiFoundation
       - package: KagiStoreCore
         product: Network
   KagiStoreShare:
@@ -109,7 +109,7 @@ targets:
         SWIFT_VERSION: "6.0"
     dependencies:
       - package: KagiStoreCore
-        product: KagiStoreDomain
+        product: KagiFoundation
       - package: KagiStoreCore
         product: Network
       - package: KagiStoreCore
@@ -136,7 +136,7 @@ targets:
     dependencies:
       - target: KagiStore
       - package: KagiStoreCore
-        product: KagiStoreDomain
+        product: KagiFoundation
       - package: KagiStoreCore
         product: Archives
       - package: KagiStoreCore

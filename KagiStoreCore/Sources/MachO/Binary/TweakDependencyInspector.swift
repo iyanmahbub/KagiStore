@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 // / Parses and patches 64-bit and fat Mach-O binaries (`LC_LOAD_DYLIB`, `LC_LOAD_WEAK_DYLIB`, `LC_RPATH`,
 // `LC_ID_DYLIB`, `LC_ENCRYPTION_INFO_64`, and `LC_BUILD_VERSION`).

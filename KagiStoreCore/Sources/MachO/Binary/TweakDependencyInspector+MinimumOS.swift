@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 extension TweakDependencyInspector {
     /// Rewrites iOS deployment-target load commands before the app is re-signed.

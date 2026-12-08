@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 /// Concrete ``AFCTunnelTransport`` backed by classic Lockdown pairing records.
 ///

@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Storage
 
 /// Decodes AltStore, ESign, and GitHub release feeds into domain models.
