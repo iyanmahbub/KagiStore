@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreMachO
 import XCTest
 @testable import KagiStoreArchives
 

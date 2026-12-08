@@ -141,7 +141,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ArchivesTests",
-            dependencies: ["KagiStoreArchives"],
+            dependencies: ["KagiStoreArchives", "KagiStoreMachO"],
             path: "Tests/ArchivesTests",
             swiftSettings: strictConcurrency
         ),
