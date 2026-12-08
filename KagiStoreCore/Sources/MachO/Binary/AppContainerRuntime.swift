@@ -249,19 +249,6 @@ public struct AppContainerRuntime: @unchecked Sendable {
         }
     }
 
-    private func firstGuestAppBundle(in container: URL) -> URL? {
-        guard let contents = try? fileManager.contentsOfDirectory(
-            at: container,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else { return nil }
-        return contents.first { candidate in
-            guard candidate.pathExtension.lowercased() == "app",
-                  let values = try? candidate.resourceValues(forKeys: [.isDirectoryKey]) else { return false }
-            return values.isDirectory == true
-        }
-    }
-
     public func removeGuest(id: UUID) throws {
         var index = loadIndex()
         index.guests.removeAll { $0.id == id }
@@ -370,5 +357,20 @@ public struct AppContainerRuntime: @unchecked Sendable {
         let encoded = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         try encoded.write(to: infoURL, options: .atomic)
         return cloned
+    }
+}
+
+private extension AppContainerRuntime {
+    func firstGuestAppBundle(in container: URL) -> URL? {
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: container,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return nil }
+        return contents.first { candidate in
+            guard candidate.pathExtension.lowercased() == "app",
+                  let values = try? candidate.resourceValues(forKeys: [.isDirectoryKey]) else { return false }
+            return values.isDirectory == true
+        }
     }
 }
