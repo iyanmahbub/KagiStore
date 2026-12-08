@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import ActivityKit
+@preconcurrency import ActivityKit
 import Foundation
 
 extension DownloadManager {
