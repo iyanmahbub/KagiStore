@@ -48,7 +48,7 @@ public enum TLSIdentityImporter {
             throw ImportError.identityUnavailable
         }
         // Security returns CF objects through `Any`; restore its typed handle after the ID check.
-        let identity = unsafeBitCast(identityRef, to: SecIdentity.self)
+        let identity = unsafeDowncast(identityRef, to: SecIdentity.self)
         guard let tlsIdentity = sec_identity_create(identity) else {
             throw ImportError.identityUnavailable
         }

@@ -166,14 +166,19 @@ extension LocalHTTPSCertificateAuthority {
             throw AuthorityError.certificateUnavailable
         }
         let subject = SecCertificateCopySubjectSummary(secCertificate) as String? ?? rootCommonName
-        let expiration: Date?
-        if #available(iOS 18.0, macOS 15.0, *) {
-            expiration = SecCertificateCopyNotValidAfterDate(secCertificate) as Date?
-        } else {
-            expiration = nil
-        }
+        let expiration = certificateExpirationDate(for: secCertificate)
         let fingerprint = SHA256.hash(data: certificate).map { String(format: "%02x", $0) }.joined()
         return Summary(subject: subject, sha256Fingerprint: fingerprint, expirationDate: expiration)
+    }
+
+    private static func certificateExpirationDate(for certificate: SecCertificate) -> Date? {
+        if #available(iOS 18.0, macOS 15.0, *) {
+            return SecCertificateCopyNotValidAfterDate(certificate) as Date?
+        }
+        let oid = kSecOIDX509V1ValidityNotAfter
+        let values = SecCertificateCopyValues(certificate, [oid] as CFArray, nil) as? [String: Any]
+        let validity = values?[oid as String] as? [String: Any]
+        return validity?[kSecPropertyKeyValue as String] as? Date
     }
 }
 
@@ -218,7 +223,7 @@ extension LocalHTTPSCertificateAuthority {
     private static func securityKey(from result: CFTypeRef?) -> SecKey? {
         guard let result, CFGetTypeID(result) == SecKeyGetTypeID() else { return nil }
         // Security returns `SecKey` through `CFTypeRef`; restore its opaque handle after the ID check.
-        return unsafeBitCast(result, to: SecKey.self)
+        return unsafeDowncast(result, to: SecKey.self)
     }
 
     private static func key(for tag: Data) throws -> SecKey {
