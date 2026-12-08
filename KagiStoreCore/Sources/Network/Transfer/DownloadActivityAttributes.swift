@@ -5,7 +5,7 @@ import ActivityKit
 import Foundation
 
 /// Shared payload rendered by download Live Activities.
-public struct DownloadActivityAttributes: ActivityAttributes {
+public struct DownloadActivityAttributes: ActivityAttributes, Sendable {
     public struct ContentState: Codable, Hashable, Sendable {
         public let progress: Double
         public let status: String
