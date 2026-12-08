@@ -69,82 +69,113 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
 
     /// Inspects a stored tweak item to report Mach-O dependencies.
     public func inspectDependencies(for tweak: TweakItem) throws -> MachODependencyReport {
-        let fileManager = FileManager.default
-        let ext = tweak.fileURL.pathExtension.lowercased()
-
-        switch ext {
+        switch tweak.fileURL.pathExtension.lowercased() {
         case "dylib":
             return try inspector.inspect(binaryURL: tweak.fileURL)
         case "framework":
-            guard let execURL = IPATweakExtractor.frameworkExecutableURL(for: tweak.fileURL) else {
-                throw KagiError.invalidInput("Framework \(tweak.name) does not contain a readable executable.")
-            }
-            return try inspector.inspect(binaryURL: execURL)
+            return try inspectFramework(tweak)
         case "appex":
-            guard let execURL = Self.bundleExecutableURL(for: tweak.fileURL) else {
-                return MachODependencyReport(
-                    architectures: [],
-                    linkedLibraries: [],
-                    rpaths: [],
-                    requiresSubstrateLoader: false
-                )
-            }
-            return try inspector.inspect(binaryURL: execURL)
+            return try inspectAppExtension(tweak)
         case "bundle":
-            return MachODependencyReport(
-                architectures: [],
-                linkedLibraries: [],
-                rpaths: [],
-                requiresSubstrateLoader: false
-            )
+            return Self.emptyDependencyReport
         case "deb":
-            let tempDir = fileManager.temporaryDirectory.appendingPathComponent("KagiDebInspect-\(UUID().uuidString)", isDirectory: true)
-            defer { try? fileManager.removeItem(at: tempDir) }
-            let unpacked = try DebianPackageUnpacker.unpack(debURL: tweak.fileURL, to: tempDir, fileManager: fileManager)
-            let stagedItems = Self.collectInjectableArtifacts(in: unpacked.rootDirectory, fileManager: fileManager)
-            var archs: [String] = []
-            var linked: [String] = []
-            var rpaths: [String] = []
-            var needsSubstrate = false
-
-            for item in stagedItems {
-                let targetBinary: URL?
-                if item.pathExtension.lowercased() == "dylib" {
-                    targetBinary = item
-                } else if item.pathExtension.lowercased() == "framework" {
-                    targetBinary = IPATweakExtractor.frameworkExecutableURL(for: item)
-                } else {
-                    targetBinary = nil
-                }
-                if let targetBinary, let report = try? inspector.inspect(binaryURL: targetBinary) {
-                    for arch in report.architectures where !archs.contains(arch) { archs.append(arch) }
-                    for lib in report.linkedLibraries where !linked.contains(lib) { linked.append(lib) }
-                    for rp in report.rpaths where !rpaths.contains(rp) { rpaths.append(rp) }
-                    if report.requiresSubstrateLoader { needsSubstrate = true }
-                }
-            }
-            if let depends = unpacked.controlFields["depends"]?.lowercased(),
-               depends.contains("substrate") || depends.contains("ellekit") || depends.contains("libhooker") {
-                needsSubstrate = true
-            }
-            return MachODependencyReport(
-                architectures: archs,
-                linkedLibraries: linked,
-                rpaths: rpaths,
-                requiresSubstrateLoader: needsSubstrate
-            )
+            return try inspectDebianPackage(at: tweak.fileURL)
         default:
-            throw KagiError.invalidInput("Unsupported tweak file extension: .\(ext)")
+            throw KagiError.invalidInput(
+                "Unsupported tweak file extension: .\(tweak.fileURL.pathExtension.lowercased())"
+            )
         }
     }
 
-    /// Conforms to `TweakInjecting`: unpacks `archive` (`.ipa`), injects enabled tweaks into the `.app` bundle, and repacks a new `.ipa`.
+    private static let emptyDependencyReport = MachODependencyReport(
+        architectures: [],
+        linkedLibraries: [],
+        rpaths: [],
+        requiresSubstrateLoader: false
+    )
+
+    private func inspectFramework(_ tweak: TweakItem) throws -> MachODependencyReport {
+        guard let executable = IPATweakExtractor.frameworkExecutableURL(for: tweak.fileURL) else {
+            throw KagiError.invalidInput("Framework \(tweak.name) does not contain a readable executable.")
+        }
+        return try inspector.inspect(binaryURL: executable)
+    }
+
+    private func inspectAppExtension(_ tweak: TweakItem) throws -> MachODependencyReport {
+        guard let executable = Self.bundleExecutableURL(for: tweak.fileURL) else {
+            return Self.emptyDependencyReport
+        }
+        return try inspector.inspect(binaryURL: executable)
+    }
+
+    private func inspectDebianPackage(at archiveURL: URL) throws -> MachODependencyReport {
+        let fileManager = FileManager.default
+        let tempDir = fileManager.temporaryDirectory.appendingPathComponent(
+            "KagiDebInspect-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        defer { try? fileManager.removeItem(at: tempDir) }
+
+        let unpacked = try DebianPackageUnpacker.unpack(
+            debURL: archiveURL,
+            to: tempDir,
+            fileManager: fileManager
+        )
+        let artifacts = Self.collectInjectableArtifacts(in: unpacked.rootDirectory, fileManager: fileManager)
+        let reports = artifacts.compactMap { inspectStagedArtifact(at: $0) }
+        let usesSubstrate = reports.contains { $0.requiresSubstrateLoader }
+            || Self.packageRequiresSubstrate(unpacked.controlFields["depends"])
+
+        return MachODependencyReport(
+            architectures: Self.uniqueValues(\.architectures, in: reports),
+            linkedLibraries: Self.uniqueValues(\.linkedLibraries, in: reports),
+            rpaths: Self.uniqueValues(\.rpaths, in: reports),
+            requiresSubstrateLoader: usesSubstrate
+        )
+    }
+
+    private func inspectStagedArtifact(at artifactURL: URL) -> MachODependencyReport? {
+        let executable: URL?
+        switch artifactURL.pathExtension.lowercased() {
+        case "dylib":
+            executable = artifactURL
+        case "framework":
+            executable = IPATweakExtractor.frameworkExecutableURL(for: artifactURL)
+        default:
+            return nil
+        }
+        guard let executable else { return nil }
+        return try? inspector.inspect(binaryURL: executable)
+    }
+
+    private static func uniqueValues(
+        _ keyPath: KeyPath<MachODependencyReport, [String]>,
+        in reports: [MachODependencyReport]
+    ) -> [String] {
+        var values: [String] = []
+        for report in reports {
+            for value in report[keyPath: keyPath] where !values.contains(value) {
+                values.append(value)
+            }
+        }
+        return values
+    }
+
+    private static func packageRequiresSubstrate(_ dependencies: String?) -> Bool {
+        guard let dependencies = dependencies?.lowercased() else { return false }
+        return ["substrate", "ellekit", "libhooker"].contains { dependencies.contains($0) }
+    }
+
+    /// Unpacks an IPA, injects enabled tweaks, and repacks the result.
     public func inject(_ tweaks: [TweakItem], into archive: URL) async throws -> URL {
         let enabled = tweaks.filter(\.isEnabled)
         guard !enabled.isEmpty else { return archive }
 
         let fileManager = FileManager.default
-        let workDir = fileManager.temporaryDirectory.appendingPathComponent("KagiTweakIPA-\(UUID().uuidString)", isDirectory: true)
+        let workDir = fileManager.temporaryDirectory.appendingPathComponent(
+            "KagiTweakIPA-\(UUID().uuidString)",
+            isDirectory: true
+        )
         defer { try? fileManager.removeItem(at: workDir) }
 
         let extractDir = workDir.appendingPathComponent("unpacked", isDirectory: true)
@@ -177,7 +208,10 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
             Self.rewriteJailbreakDylibPath(existing)
         }
         if report.installName != nil {
-            patched = (try? TweakDependencyInspector.rewriteInstallName(in: patched, newInstallName: installName)) ?? patched
+            patched = (try? TweakDependencyInspector.rewriteInstallName(
+                in: patched,
+                newInstallName: installName
+            )) ?? patched
         }
         if patched != originalData {
             try patched.write(to: binaryURL, options: .atomic)
@@ -187,7 +221,7 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
         return report.requiresSubstrateLoader || updatedReport.requiresSubstrateLoader
     }
 
-    /// Rewrites hardcoded rootful/rootless jailbreak paths (`CydiaSubstrate`, `libsubstrate.dylib`, `/var/jb/...`) to `@rpath/...`.
+    /// Rewrites jailbreak loader and framework paths to app-bundle `@rpath` entries.
     public static func rewriteJailbreakDylibPath(_ path: String) -> String {
         let lower = path.lowercased()
         if lower.contains("cydiasubstrate") || substrateLoaderSuffixes.contains(where: { lower.hasSuffix($0) }) {
@@ -274,79 +308,86 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
             "var/jb/Library/Application Support"
         ]
 
-        var collected: [URL] = []
-        var visitedPaths: Set<String> = []
-
-        for relative in searchRoots {
-            let dir = debRoot.appendingPathComponent(relative, isDirectory: true)
-            guard fileManager.fileExists(atPath: dir.path),
-                  let enumerator = fileManager.enumerator(
-                    at: dir,
-                    includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                    options: [.skipsHiddenFiles]
-                  ) else {
-                continue
-            }
-
-            for case let url as URL in enumerator {
-                let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                if values?.isSymbolicLink == true { continue }
-                let ext = url.pathExtension.lowercased()
-                if ["dylib", "framework", "bundle", "appex"].contains(ext) {
-                    let std = url.standardizedFileURL.path
-                    if visitedPaths.insert(std).inserted {
-                        collected.append(url)
-                    }
-                    if values?.isDirectory == true {
-                        enumerator.skipDescendants()
-                    }
-                }
-            }
+        var collector = InjectableArtifactCollector(fileManager: fileManager)
+        for relativePath in searchRoots {
+            collector.collect(
+                in: debRoot.appendingPathComponent(relativePath, isDirectory: true)
+            )
         }
-
-        // Fallback scan if package uses non-standard hierarchy
-        if collected.isEmpty,
-           let enumerator = fileManager.enumerator(
-            at: debRoot,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
-           ) {
-            for case let url as URL in enumerator {
-                let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                if values?.isSymbolicLink == true { continue }
-                let ext = url.pathExtension.lowercased()
-                if ["dylib", "framework", "bundle", "appex"].contains(ext) {
-                    collected.append(url)
-                    if values?.isDirectory == true {
-                        enumerator.skipDescendants()
-                    }
-                }
-            }
+        if collector.artifacts.isEmpty {
+            collector.collect(in: debRoot)
         }
-
-        return collected
+        return collector.artifacts
     }
 
     static func alignAppExtensionBundleIdentifier(at appexURL: URL, hostAppURL: URL) {
         let hostInfoURL = hostAppURL.appendingPathComponent("Info.plist")
         let extInfoURL = appexURL.appendingPathComponent("Info.plist")
-        guard let hostData = try? Data(contentsOf: hostInfoURL),
-              let hostPlist = try? PropertyListSerialization.propertyList(from: hostData, format: nil) as? [String: Any],
+        guard let hostPlist = Self.propertyList(at: hostInfoURL),
               let hostBundleID = hostPlist["CFBundleIdentifier"] as? String,
-              let extData = try? Data(contentsOf: extInfoURL),
-              var extPlist = try? PropertyListSerialization.propertyList(
-            from: extData,
-            options: [.mutableContainersAndLeaves],
-            format: nil
-        ) as? [String: Any] else {
+              var extPlist = Self.mutablePropertyList(at: extInfoURL) else {
             return
         }
-        let currentExtID = (extPlist["CFBundleIdentifier"] as? String) ?? appexURL.deletingPathExtension().lastPathComponent
+
+        let currentExtID = (extPlist["CFBundleIdentifier"] as? String)
+            ?? appexURL.deletingPathExtension().lastPathComponent
         guard !currentExtID.hasPrefix(hostBundleID + ".") else { return }
-        let suffix = currentExtID.split(separator: ".").last.map(String.init) ?? appexURL.deletingPathExtension().lastPathComponent
+        let fallbackName = appexURL.deletingPathExtension().lastPathComponent
+        let suffix = currentExtID.split(separator: ".").last.map(String.init) ?? fallbackName
         extPlist["CFBundleIdentifier"] = "\(hostBundleID).\(suffix)"
+
         if let serialized = try? PropertyListSerialization.data(fromPropertyList: extPlist, format: .xml, options: 0) {
             try? serialized.write(to: extInfoURL, options: .atomic)
+        }
+    }
+
+    private static func propertyList(at url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
+    }
+
+    private static func mutablePropertyList(at url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return (try? PropertyListSerialization.propertyList(
+            from: data,
+            options: [.mutableContainersAndLeaves],
+            format: nil
+        )) as? [String: Any]
+    }
+
+}
+
+private struct InjectableArtifactCollector {
+    private let fileManager: FileManager
+    private var visitedPaths: Set<String> = []
+    private(set) var artifacts: [URL] = []
+
+    init(fileManager: FileManager) {
+        self.fileManager = fileManager
+    }
+
+    mutating func collect(in directory: URL) {
+        guard fileManager.fileExists(atPath: directory.path),
+              let enumerator = fileManager.enumerator(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+              ) else {
+            return
+        }
+
+        for case let url as URL in enumerator {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values?.isSymbolicLink == true { continue }
+            guard ["dylib", "framework", "bundle", "appex"].contains(url.pathExtension.lowercased()) else {
+                continue
+            }
+            if visitedPaths.insert(url.standardizedFileURL.path).inserted {
+                artifacts.append(url)
+            }
+            if values?.isDirectory == true {
+                enumerator.skipDescendants()
+            }
         }
     }
 }

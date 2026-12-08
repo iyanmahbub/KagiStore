@@ -60,11 +60,13 @@ public struct VirtualSandboxLoader: @unchecked Sendable {
         public var name: String
         public var installedAt: Date
 
-        public init(id: UUID = UUID(),
-                                    containerName: String,
-                                    bundleIdentifier: String,
-                                    name: String,
-                                    installedAt: Date = .now) {
+        public init(
+            id: UUID = UUID(),
+            containerName: String,
+            bundleIdentifier: String,
+            name: String,
+            installedAt: Date = .now
+        ) {
             self.id = id
             self.containerName = containerName
             self.bundleIdentifier = bundleIdentifier
@@ -110,8 +112,10 @@ public struct VirtualSandboxLoader: @unchecked Sendable {
     @discardableResult
     public func install(archiveURL: URL) throws -> GuestApp {
         try fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
-        let sandbox = fileManager.temporaryDirectory.appendingPathComponent("KagiSandbox-\(UUID().uuidString)",
-                                                                                                isDirectory: true)
+        let sandbox = fileManager.temporaryDirectory.appendingPathComponent(
+            "KagiSandbox-\(UUID().uuidString)",
+            isDirectory: true
+        )
         defer { try? fileManager.removeItem(at: sandbox) }
         try ZipArchiveService.extractArchive(at: archiveURL, to: sandbox, fileManager: fileManager)
         guard let appBundle = sandbox.firstPayloadAppBundle(fileManager: fileManager) else {
@@ -123,59 +127,99 @@ public struct VirtualSandboxLoader: @unchecked Sendable {
     /// Copies an already-unpacked `.app` bundle into a guest container.
     @discardableResult
     public func install(appBundleURL: URL, cloneSuffix: String? = nil) throws -> GuestApp {
-        guard let info = try? Data(contentsOf: appBundleURL.appendingPathComponent("Info.plist")),
-              let plist = try? PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any] else {
-            throw SandboxError.missingInfoPlist
-        }
-        let bundleIdentifier = (plist["CFBundleIdentifier"] as? String) ?? "guest.\(UUID().uuidString.prefix(8))"
-        let displayName = (plist["CFBundleDisplayName"] as? String)
-            ?? (plist["CFBundleName"] as? String)
-            ?? appBundleURL.deletingPathExtension().lastPathComponent
-        let version = (plist["CFBundleShortVersionString"] as? String) ?? (plist["CFBundleVersion"] as? String) ?? "1.0"
-        let minimumOS = plist["MinimumOSVersion"] as? String
-        guard let executable = plist["CFBundleExecutable"] as? String, !executable.isEmpty else {
-            throw SandboxError.missingExecutable("CFBundleExecutable")
-        }
-        guard fileManager.fileExists(atPath: appBundleURL.appendingPathComponent(executable).path) else {
-            throw SandboxError.missingExecutable(executable)
-        }
-
+        let metadata = try appMetadata(for: appBundleURL)
         let containerID = UUID()
         let container = rootDirectory.appendingPathComponent(containerID.uuidString, isDirectory: true)
         do {
-            try fileManager.createDirectory(at: container, withIntermediateDirectories: true)
-            let destination = container.appendingPathComponent(appBundleURL.lastPathComponent, isDirectory: true)
-            try fileManager.copyItem(at: appBundleURL, to: destination)
-            var clonedBundleIdentifier: String?
-            if let suffix = cloneSuffix, !suffix.isEmpty {
-                clonedBundleIdentifier = try rewriteBundleIdentifier(
-                    in: destination,
-                    original: bundleIdentifier,
-                    suffix: suffix
-                )
-            }
-            try recordGuest(
-                RecordedGuest(
-                    id: containerID,
-                    containerName: containerID.uuidString,
-                    bundleIdentifier: clonedBundleIdentifier ?? bundleIdentifier,
-                    name: displayName
-                )
-            )
-            return GuestApp(
-                id: containerID,
-                name: displayName,
-                bundleIdentifier: bundleIdentifier,
-                version: version,
-                containerURL: destination,
-                executableName: executable,
-                minimumOSVersion: minimumOS,
-                clonedBundleIdentifier: clonedBundleIdentifier
+            return try installAppBundle(
+                appBundleURL,
+                metadata: metadata,
+                containerID: containerID,
+                cloneSuffix: cloneSuffix
             )
         } catch {
             try? fileManager.removeItem(at: container)
             throw error
         }
+    }
+
+    private struct AppMetadata {
+        let bundleIdentifier: String
+        let displayName: String
+        let version: String
+        let executableName: String
+        let minimumOSVersion: String?
+    }
+
+    private func appMetadata(for appBundleURL: URL) throws -> AppMetadata {
+        guard let infoData = try? Data(contentsOf: appBundleURL.appendingPathComponent("Info.plist")),
+              let plist = try? PropertyListSerialization.propertyList(
+                from: infoData,
+                format: nil
+              ) as? [String: Any] else {
+            throw SandboxError.missingInfoPlist
+        }
+        let bundleIdentifier = (plist["CFBundleIdentifier"] as? String)
+            ?? "guest.\(UUID().uuidString.prefix(8))"
+        let displayName = (plist["CFBundleDisplayName"] as? String)
+            ?? (plist["CFBundleName"] as? String)
+            ?? appBundleURL.deletingPathExtension().lastPathComponent
+        let version = (plist["CFBundleShortVersionString"] as? String)
+            ?? (plist["CFBundleVersion"] as? String)
+            ?? "1.0"
+        guard let executableName = plist["CFBundleExecutable"] as? String, !executableName.isEmpty else {
+            throw SandboxError.missingExecutable("CFBundleExecutable")
+        }
+        let executableURL = appBundleURL.appendingPathComponent(executableName)
+        guard fileManager.fileExists(atPath: executableURL.path) else {
+            throw SandboxError.missingExecutable(executableName)
+        }
+        return AppMetadata(
+            bundleIdentifier: bundleIdentifier,
+            displayName: displayName,
+            version: version,
+            executableName: executableName,
+            minimumOSVersion: plist["MinimumOSVersion"] as? String
+        )
+    }
+
+    private func installAppBundle(
+        _ appBundleURL: URL,
+        metadata: AppMetadata,
+        containerID: UUID,
+        cloneSuffix: String?
+    ) throws -> GuestApp {
+        let container = rootDirectory.appendingPathComponent(containerID.uuidString, isDirectory: true)
+        try fileManager.createDirectory(at: container, withIntermediateDirectories: true)
+        let destination = container.appendingPathComponent(appBundleURL.lastPathComponent, isDirectory: true)
+        try fileManager.copyItem(at: appBundleURL, to: destination)
+
+        var clonedBundleIdentifier: String?
+        if let cloneSuffix, !cloneSuffix.isEmpty {
+            clonedBundleIdentifier = try rewriteBundleIdentifier(
+                in: destination,
+                original: metadata.bundleIdentifier,
+                suffix: cloneSuffix
+            )
+        }
+        try recordGuest(
+            RecordedGuest(
+                id: containerID,
+                containerName: containerID.uuidString,
+                bundleIdentifier: clonedBundleIdentifier ?? metadata.bundleIdentifier,
+                name: metadata.displayName
+            )
+        )
+        return GuestApp(
+            id: containerID,
+            name: metadata.displayName,
+            bundleIdentifier: metadata.bundleIdentifier,
+            version: metadata.version,
+            containerURL: destination,
+            executableName: metadata.executableName,
+            minimumOSVersion: metadata.minimumOSVersion,
+            clonedBundleIdentifier: clonedBundleIdentifier
+        )
     }
 
     // MARK: - Query & manage
