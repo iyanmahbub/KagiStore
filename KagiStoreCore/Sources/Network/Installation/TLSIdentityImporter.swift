@@ -40,8 +40,16 @@ public enum TLSIdentityImporter {
               let first = items.first else {
             throw ImportError.invalidPKCS12
         }
-        guard let identity = first[kSecImportItemIdentity as String] as? SecIdentity,
-              let tlsIdentity = sec_identity_create(identity) else {
+        guard let identityValue = first[kSecImportItemIdentity as String] else {
+            throw ImportError.identityUnavailable
+        }
+        let identityRef = identityValue as CFTypeRef
+        guard CFGetTypeID(identityRef) == SecIdentityGetTypeID() else {
+            throw ImportError.identityUnavailable
+        }
+        // Security returns CF objects through `Any`; restore its typed handle after the ID check.
+        let identity = unsafeBitCast(identityRef, to: SecIdentity.self)
+        guard let tlsIdentity = sec_identity_create(identity) else {
             throw ImportError.identityUnavailable
         }
         if let host {
