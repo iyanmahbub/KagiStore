@@ -140,7 +140,7 @@ extension AppleIDSigningService {
         return url
     }
 
-    private func sendGrandSlamRequest(
+    func sendGrandSlamRequest(
         url: URL,
         payload: [String: Any],
         anisette: AnisetteHeaderBundle

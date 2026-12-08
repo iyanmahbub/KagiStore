@@ -58,7 +58,7 @@ public struct AnisetteGenerator: Sendable {
     }
 
     init(
-        transport: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse),
+        transport: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse),
         provisioningSocket: any AnisetteProvisioningSocket
     ) {
         self.transport = transport
@@ -249,6 +249,7 @@ public struct AnisetteGenerator: Sendable {
         var provisionHeaders = lookupHeaders
         provisionHeaders["Content-Type"] = "text/x-xml-plist"
         provisionHeaders["X-Apple-I-MD-LU"] = localUserID
+        let finishHeaders = provisionHeaders
         let start = try await request(url: startURL, method: "POST", headers: provisionHeaders, body: startBody)
         guard (200..<300).contains(start.response.statusCode) else {
             throw KagiError.unavailable("Apple midStartProvisioning returned HTTP \(start.response.statusCode).")
@@ -280,7 +281,7 @@ public struct AnisetteGenerator: Sendable {
             let finish = try await self.request(
                 url: finishURL,
                 method: "POST",
-                headers: provisionHeaders,
+                headers: finishHeaders,
                 body: finishBody
             )
             guard (200..<300).contains(finish.response.statusCode) else {
