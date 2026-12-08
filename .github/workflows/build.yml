@@ -201,11 +201,31 @@ jobs:
           log=/tmp/kagistore-xcodebuild.log
           : > "$log"
           set -o pipefail
+          simulator_id="$(
+            xcrun simctl list devices available |
+              awk '
+                /iPhone/ && !found {
+                  for (i = 1; i <= NF; i++) {
+                    if ($i ~ /^\([0-9A-Fa-f-]+\)$/) {
+                      gsub(/[()]/, "", $i)
+                      print $i
+                      found = 1
+                      break
+                    }
+                  }
+                }
+              '
+          )"
+          if [[ -z "$simulator_id" ]]; then
+            echo "::error title=Simulator selection failed::No available iPhone simulator was found."
+            exit 1
+          fi
+          echo "Using iPhone simulator $simulator_id"
           xcodebuild test \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration Test \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -destination "platform=iOS Simulator,id=$simulator_id" \
             ARCHS=arm64 2>&1 | tee -a "$log"
           xcodebuild archive \
             -project KagiStore.xcodeproj \
