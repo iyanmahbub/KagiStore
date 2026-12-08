@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreArchives
 import Security
 import XCTest
 @testable import Signing

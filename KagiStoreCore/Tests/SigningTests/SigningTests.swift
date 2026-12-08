@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreArchives
 import Storage
 import XCTest
 @testable import KagiStoreMachO
@@ -39,8 +40,8 @@ final class SigningEngineTests: XCTestCase {
         let coordinator = BatchSigningCoordinator()
         let first = URL(fileURLWithPath: "/tmp/First.ipa")
         let second = URL(fileURLWithPath: "/tmp/Second.ipa")
-        _ = coordinator.enqueue(archiveURL: first)
-        _ = coordinator.enqueue(archiveURL: second)
+        _ = await coordinator.enqueue(archiveURL: first)
+        _ = await coordinator.enqueue(archiveURL: second)
 
         let configuration = SigningConfiguration()
         let summary = await coordinator.run(configuration: configuration) { url, _ in
