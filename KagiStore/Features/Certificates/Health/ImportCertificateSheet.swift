@@ -126,7 +126,10 @@ struct ImportCertificateSheet: View {
         let currentTarget = pickingTarget
         pickingTarget = nil
         guard let currentTarget, case .success(let urls) = result, let selected = urls.first else { return }
+        copyPickedFile(selected, for: currentTarget)
+    }
 
+    private func copyPickedFile(_ selected: URL, for target: PickerTarget) {
         let tempCopy = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(UUID().uuidString)-\(selected.lastPathComponent)")
         pendingTempCopyURL = tempCopy
@@ -144,29 +147,35 @@ struct ImportCertificateSheet: View {
                     return
                 }
                 pendingTempCopyURL = nil
-                let previousURL: URL?
-                if currentTarget == .p12 {
-                    previousURL = p12URL
+                let previousURL = target == .p12 ? p12URL : provisionURL
+                if target == .p12 {
                     p12URL = tempCopy
                 } else {
-                    previousURL = provisionURL
                     provisionURL = tempCopy
                 }
                 if let previousURL { try? FileManager.default.removeItem(at: previousURL) }
                 errorMessage = nil
-            } catch BoundedFileReader.ReadError.emptyFile {
-                try? FileManager.default.removeItem(at: tempCopy)
-                if pendingTempCopyURL == tempCopy { pendingTempCopyURL = nil }
-                errorMessage = "The selected certificate or profile file is empty."
-            } catch BoundedFileReader.ReadError.exceedsMaximumSize {
-                try? FileManager.default.removeItem(at: tempCopy)
-                if pendingTempCopyURL == tempCopy { pendingTempCopyURL = nil }
-                errorMessage = "Certificate and profile files must be no larger than 32 MiB."
             } catch {
-                try? FileManager.default.removeItem(at: tempCopy)
-                if pendingTempCopyURL == tempCopy { pendingTempCopyURL = nil }
-                errorMessage = error.localizedDescription
+                handleFileCopyFailure(error, temporaryURL: tempCopy)
             }
+        }
+    }
+
+    private func handleFileCopyFailure(_ error: any Error, temporaryURL: URL) {
+        try? FileManager.default.removeItem(at: temporaryURL)
+        if pendingTempCopyURL == temporaryURL { pendingTempCopyURL = nil }
+        errorMessage = fileCopyErrorMessage(for: error)
+    }
+
+    private func fileCopyErrorMessage(for error: any Error) -> String {
+        guard let readError = error as? BoundedFileReader.ReadError else { return error.localizedDescription }
+        switch readError {
+        case .emptyFile:
+            return "The selected certificate or profile file is empty."
+        case .exceedsMaximumSize:
+            return "Certificate and profile files must be no larger than 32 MiB."
+        default:
+            return error.localizedDescription
         }
     }
 

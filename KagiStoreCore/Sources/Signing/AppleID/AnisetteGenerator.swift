@@ -207,7 +207,7 @@ public struct AnisetteGenerator: Sendable {
     }
 
     // The Apple two-phase machine provisioning handshake is intentionally kept cohesive.
-    // swiftlint:disable function_body_length cyclomatic_complexity
+    // swiftlint:disable function_body_length
     // These explicit inputs mirror the two provisioning endpoints and socket exchange.
     // swiftlint:disable:next function_parameter_count
     private func provisionMachine(

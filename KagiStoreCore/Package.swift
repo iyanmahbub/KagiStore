@@ -23,8 +23,8 @@ let package = Package(
         .library(name: "Storage", targets: ["Storage"])
     ],
     dependencies: [
-        // Shared by the native signer and the Apple ID cryptographic workflows.
-        .package(url: "https://github.com/krzyzanowskim/OpenSSL", from: "3.3.3001")
+        // A locally vendored XCFramework keeps signing builds self-contained and reproducible.
+        .package(path: "Dependencies/OpenSSL")
     ],
     targets: [
         .target(

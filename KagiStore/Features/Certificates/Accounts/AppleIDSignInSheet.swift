@@ -32,6 +32,12 @@ struct AppleIDSignInSheet: View {
     @State private var twoFactorCode = ""
     @State private var twoFactorContinuation: CheckedContinuation<String?, Never>?
 
+    private struct PersistableAccount {
+        let credentials: AppleIDDeveloperCredentials
+        let storedAccount: StoredAppleIDAccount
+        let isNewAccount: Bool
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -67,8 +73,7 @@ struct AppleIDSignInSheet: View {
                         HStack {
                             Label("Check Server", systemImage: "network.badge.shield.half.filled")
                             Spacer()
-                            if isCheckingServer { ProgressView().controlSize(.small) }
-                            else if serverHealth != nil {
+                            if isCheckingServer { ProgressView().controlSize(.small) } else if serverHealth != nil {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundStyle(.green)
                             }
@@ -204,17 +209,17 @@ struct AppleIDSignInSheet: View {
         serverURL: URL
     ) async throws {
         try await AnisetteRecordVault.save(updatedRecord, serverURL: serverURL, vault: container.vault)
-        let (persistedCredentials, storedAccount, isNewAccount) = makePersistableAccount(credentials)
-        let encoded = try JSONEncoder().encode(persistedCredentials)
-        try await container.vault.save(encoded, for: CertificateVaultKeys.appleIDCredentials(storedAccount.id))
-        if isNewAccount { modelContext.insert(storedAccount) }
+        let account = makePersistableAccount(credentials)
+        let encoded = try JSONEncoder().encode(account.credentials)
+        try await container.vault.save(encoded, for: CertificateVaultKeys.appleIDCredentials(account.storedAccount.id))
+        if account.isNewAccount { modelContext.insert(account.storedAccount) }
         try modelContext.save()
     }
 
     @MainActor
     private func makePersistableAccount(
         _ credentials: AppleIDDeveloperCredentials
-    ) -> (AppleIDDeveloperCredentials, StoredAppleIDAccount, Bool) {
+    ) -> PersistableAccount {
         var persistedCredentials = credentials
         let summary = credentials.summary
         let existingAccount = appleIDAccounts.first {
@@ -235,7 +240,11 @@ struct AppleIDSignInSheet: View {
                 maxWeeklyAppIDs: summary.maxWeeklyAppIDs,
                 anisetteServerURL: summary.anisetteServerURL
             )
-            return (persistedCredentials, newAccount, true)
+            return PersistableAccount(
+                credentials: persistedCredentials,
+                storedAccount: newAccount,
+                isNewAccount: true
+            )
         }
         existingAccount.appleIDEmail = summary.appleIDEmail
         existingAccount.teamIdentifier = summary.teamIdentifier
@@ -246,7 +255,11 @@ struct AppleIDSignInSheet: View {
         existingAccount.maxWeeklyAppIDs = summary.maxWeeklyAppIDs
         existingAccount.anisetteServerURL = summary.anisetteServerURL
         existingAccount.updatedAt = .now
-        return (persistedCredentials, existingAccount, false)
+        return PersistableAccount(
+            credentials: persistedCredentials,
+            storedAccount: existingAccount,
+            isNewAccount: false
+        )
     }
 
     @MainActor

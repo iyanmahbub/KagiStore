@@ -9,6 +9,11 @@ import SwiftUI
 
 /// Search domain entry point.
 public enum SearchFeature {
+    /// The kind of search result.
+    public enum ResultKind: String, Hashable {
+        case catalogApp, libraryApp, tweak
+    }
+
     /// Which corpus the query runs against.
     public enum Scope: String, CaseIterable, Identifiable {
         case catalog, library, tweaks
@@ -32,12 +37,8 @@ public enum SearchFeature {
 
     /// A single ranked result with enough context to navigate.
     public struct Result: Identifiable, Hashable {
-        public enum Kind: String, Hashable {
-            case catalogApp, libraryApp, tweak
-        }
-
         public let id: String
-        public let kind: Kind
+        public let kind: ResultKind
         public let title: String
         public let subtitle: String
         public let bundleIdentifier: String?
@@ -45,7 +46,7 @@ public enum SearchFeature {
 
         public init(
             id: String,
-            kind: Kind,
+            kind: ResultKind,
             title: String,
             subtitle: String,
             bundleIdentifier: String? = nil,

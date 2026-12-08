@@ -1,12 +1,19 @@
 # Third-party notices
 
-The native signing engine source in `Native/` is adapted from the MIT-licensed package
-[`faroukbmiled/zsign`](https://github.com/faroukbmiled/zsign), branch `package`,
-commit `2f6dc7aec937bb993c1c07384c25d391dc344c80`. The upstream MIT license and copyright notice are preserved in
-[`LICENSE.zsign`](LICENSE.zsign).
+The native signing engine under `KagiStoreCore/Sources/CZsignEngine/Native/` is adapted
+from MIT-licensed Zsign source, branch `package`, commit
+`2f6dc7aec937bb993c1c07384c25d391dc344c80`. The original MIT license and copyright notice
+are preserved in [`LICENSE.zsign`](LICENSE.zsign).
+
+The local OpenSSL SwiftPM binary package is under `KagiStoreCore/Dependencies/OpenSSL/`.
+It retains the iOS, iOS Simulator, and macOS XCFramework slices from OpenSSL package
+`3.3.3001`, commit `623c84da314e85363236507ca38a4bde65df21c3`; its Apache License 2.0 is
+included alongside the package.
+
+The ElleKit Debian artifact used by tweak injection is vendored under
+`KagiStoreCore/Dependencies/ElleKit/`. Its pinned source commit is
+`52e9eae411e1a391fa6507776086488ee0fa864c`, and `scripts/setup-deps.sh` verifies its
+SHA-256 before unpacking it.
 
 KagiStore copyright headers identify local maintenance and modifications; they do not
-replace the upstream license or claim authorship of the original implementation.
-
-The native target uses the existing OpenSSL Swift package for its cryptographic API;
-KagiStoreCore's Apple ID authentication also imports that module directly.
+replace upstream licenses or claim authorship of original third-party implementations.

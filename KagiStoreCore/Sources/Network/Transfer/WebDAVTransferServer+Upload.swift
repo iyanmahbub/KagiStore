@@ -4,6 +4,13 @@ import Foundation
 import KagiStoreDomain
 import Network
 
+private struct PreparedWebDAVUpload {
+    let length: Int64
+    let destination: URL
+    let temporary: URL
+    let existed: Bool
+}
+
 extension WebDAVTransferServer {
     func storeUpload(
         _ request: HTTPRequestHead,
@@ -29,7 +36,7 @@ extension WebDAVTransferServer {
     private func prepareUpload(
         _ request: HTTPRequestHead,
         target: TransferPathGuard.ResolvedTarget
-    ) throws -> (length: Int64, destination: URL, temporary: URL, existed: Bool) {
+    ) throws -> PreparedWebDAVUpload {
         let length = try uploadLength(request)
         guard length <= configuration.maximumUploadBytes else {
             throw HTTPFailure(status: 413, message: "Upload exceeds the configured size limit")
@@ -49,7 +56,12 @@ extension WebDAVTransferServer {
         guard fileManager.createFile(atPath: temporary.path, contents: nil) else {
             throw HTTPFailure(status: 500, message: "Could not stage the upload")
         }
-        return (length, destination, temporary, existed)
+        return PreparedWebDAVUpload(
+            length: length,
+            destination: destination,
+            temporary: temporary,
+            existed: existed
+        )
     }
 
     private func uploadLength(_ request: HTTPRequestHead) throws -> Int64 {

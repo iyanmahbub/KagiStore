@@ -15,9 +15,11 @@ extension WebDAVTransferServer {
             buffer.append(try await readChunk(from: connection))
         }
         guard let range = buffer.range(of: delimiter),
-              let head = HTTPRequestHead.parse(
-                  String(decoding: buffer.subdata(in: buffer.startIndex..<range.lowerBound), as: UTF8.self)
-              ) else {
+              let requestText = String(
+                  bytes: buffer.subdata(in: buffer.startIndex..<range.lowerBound),
+                  encoding: .utf8
+              ),
+              let head = HTTPRequestHead.parse(requestText) else {
             throw HTTPFailure(status: 400, message: "Malformed request")
         }
         return (head, buffer.subdata(in: range.upperBound..<buffer.endIndex))

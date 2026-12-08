@@ -43,37 +43,47 @@ extension FilesView {
     }
 
     func importTLSIdentity(_ result: Result<[URL], any Error>) {
-        guard case .success(let urls) = result, let fileURL = urls.first else {
-            if case .failure(let error) = result { statusMessage = error.localizedDescription }
-            return
-        }
-        guard fileURL.pathExtension.lowercased() == "p12" else {
-            statusMessage = "Choose a PKCS#12 identity file with a .p12 extension."
-            return
-        }
+        guard let fileURL = tlsIdentityURL(from: result) else { return }
         let generation = UUID()
         tlsImportGeneration = generation
-        Task {
-            let didStartAccess = fileURL.startAccessingSecurityScopedResource()
-            defer {
-                if didStartAccess { fileURL.stopAccessingSecurityScopedResource() }
+        Task { await loadTLSIdentity(fileURL, generation: generation) }
+    }
+
+    private func tlsIdentityURL(from result: Result<[URL], any Error>) -> URL? {
+        switch result {
+        case .failure(let error):
+            statusMessage = error.localizedDescription
+            return nil
+        case .success(let urls):
+            guard let fileURL = urls.first else { return nil }
+            guard fileURL.pathExtension.lowercased() == "p12" else {
+                statusMessage = "Choose a PKCS#12 identity file with a .p12 extension."
+                return nil
             }
-            do {
-                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
-                let data = try await Task.detached(priority: .userInitiated) {
-                    try BoundedFileReader.read(from: fileURL, maximumSize: maximumSize)
-                }.value
-                guard tlsImportGeneration == generation else { return }
-                tlsIdentityData = data
-                statusMessage = "TLS identity imported for this session. Its private key remains in memory "
-                    + "only while Files is open."
-            } catch BoundedFileReader.ReadError.emptyFile {
-                if tlsImportGeneration == generation { statusMessage = "The TLS identity file is empty." }
-            } catch BoundedFileReader.ReadError.exceedsMaximumSize {
-                if tlsImportGeneration == generation { statusMessage = "The TLS identity exceeds the 32 MiB limit." }
-            } catch {
-                if tlsImportGeneration == generation { statusMessage = error.localizedDescription }
-            }
+            return fileURL
+        }
+    }
+
+    private func loadTLSIdentity(_ fileURL: URL, generation: UUID) async {
+        let didStartAccess = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if didStartAccess { fileURL.stopAccessingSecurityScopedResource() }
+        }
+        do {
+            let maximumSize = AppContainer.maximumIncomingCredentialFileSize
+            let data = try await Task.detached(priority: .userInitiated) {
+                try BoundedFileReader.read(from: fileURL, maximumSize: maximumSize)
+            }.value
+            guard tlsImportGeneration == generation else { return }
+            tlsIdentityData = data
+            statusMessage = "TLS identity imported for this session. Its private key remains in memory "
+                + "only while Files is open."
+        } catch BoundedFileReader.ReadError.emptyFile {
+            if tlsImportGeneration == generation { statusMessage = "The TLS identity file is empty." }
+        } catch BoundedFileReader.ReadError.exceedsMaximumSize {
+            if tlsImportGeneration == generation { statusMessage = "The TLS identity exceeds the 32 MiB limit." }
+        } catch {
+            if tlsImportGeneration == generation { statusMessage = error.localizedDescription }
         }
     }
 

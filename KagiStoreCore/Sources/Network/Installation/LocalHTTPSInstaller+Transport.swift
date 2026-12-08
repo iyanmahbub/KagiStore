@@ -3,9 +3,9 @@
 import Foundation
 import KagiStoreArchives
 import KagiStoreDomain
+@preconcurrency import Network
 import Security
 import Storage
-@preconcurrency import Network
 
 extension LocalHTTPSInstaller {
     func receiveRequest(_ connection: NWConnection) async throws -> Data {

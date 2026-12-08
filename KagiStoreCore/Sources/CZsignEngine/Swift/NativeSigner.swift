@@ -4,6 +4,8 @@ import CZsignEngineNative
 
 /// App-facing entry point for signing a staged application bundle.
 public enum CZsignEngineSigner {
+    // Keep the bridge aligned with Zsign's fixed native argument list.
+    // swiftlint:disable:next function_parameter_count
     public static func sign(
         appPath: String,
         provisionPath: String,

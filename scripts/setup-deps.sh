@@ -16,7 +16,7 @@ brew install xcodegen swiftlint xz
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENDOR_DIR="${ROOT_DIR}/Vendor"
 ELLEKIT_DIR="${VENDOR_DIR}/ElleKit"
-ELLEKIT_DEB_URL="https://raw.githubusercontent.com/dhinakg/ellekit-official/52e9eae411e1a391fa6507776086488ee0fa864c/pool/ellekit_1.2_iphoneos-arm64.deb"
+ELLEKIT_DEB_PATH="${ROOT_DIR}/KagiStoreCore/Dependencies/ElleKit/ellekit_1.2_iphoneos-arm64.deb"
 ELLEKIT_DEB_SHA256="e21dc91bdc1be193dc915daecfff45256239b4fe583a36861e662ab1f43906dc"
 
 mkdir -p "${VENDOR_DIR}"
@@ -67,9 +67,13 @@ else
 fi
 
 if [[ ! -d "${ELLEKIT_DIR}/CydiaSubstrate.framework" ]]; then
+  if [[ ! -f "${ELLEKIT_DEB_PATH}" ]]; then
+    echo "Vendored ElleKit package is missing: ${ELLEKIT_DEB_PATH}." >&2
+    exit 1
+  fi
   TMP_DEB_DIR="$(mktemp -d)"
   trap 'rm -rf "${TMP_DEB_DIR}"' EXIT
-  curl -fsSL "${ELLEKIT_DEB_URL}" -o "${TMP_DEB_DIR}/ellekit.deb"
+  cp "${ELLEKIT_DEB_PATH}" "${TMP_DEB_DIR}/ellekit.deb"
   actual_sha256="$(shasum -a 256 "${TMP_DEB_DIR}/ellekit.deb" | awk '{print $1}')"
   if [[ "${actual_sha256}" != "${ELLEKIT_DEB_SHA256}" ]]; then
     echo "ElleKit package SHA-256 mismatch: expected ${ELLEKIT_DEB_SHA256}, got ${actual_sha256}." >&2

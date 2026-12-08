@@ -143,9 +143,11 @@ extension TransferHubServer {
         return totalWritten
     }
 
-    func serveGET(_ target: TransferPathGuard.ResolvedTarget,
-                          headOnly: Bool,
-                          over connection: NWConnection) async throws {
+    func serveGET(
+        _ target: TransferPathGuard.ResolvedTarget,
+        headOnly: Bool,
+        over connection: NWConnection
+    ) async throws {
         if target.relativePath.isEmpty {
             let body = Data(Self.uploadPortal(accept: Self.allowedExtensions.sorted()).utf8)
             try await sendResponse(

@@ -3,9 +3,9 @@
 import Foundation
 import KagiStoreArchives
 import KagiStoreDomain
+@preconcurrency import Network
 import Security
 import Storage
-@preconcurrency import Network
 
 /// Serves one signed IPA and its manifest over a TLS-protected local listener.
 ///
