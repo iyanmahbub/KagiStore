@@ -188,22 +188,24 @@ struct NavigationShell: View {
     @available(iOS 18.0, *)
     private var modernTabView: some View {
         @Bindable var router = container.tabs
-        if #available(iOS 26.0, *) {
-            TabView(selection: $router.selection) {
-                modernTabContent
+        return Group {
+            if #available(iOS 26.0, *) {
+                TabView(selection: $router.selection) {
+                    modernTabContent
+                }
+                .tabViewStyle(.sidebarAdaptable)
+                .tabBarMinimizeBehavior(.onScrollDown)
+            } else {
+                TabView(selection: $router.selection) {
+                    modernTabContent
+                }
+                .tabViewStyle(.sidebarAdaptable)
             }
-            .tabViewStyle(.sidebarAdaptable)
-            .tabBarMinimizeBehavior(.onScrollDown)
-        } else {
-            TabView(selection: $router.selection) {
-                modernTabContent
-            }
-            .tabViewStyle(.sidebarAdaptable)
         }
     }
 
     @available(iOS 18.0, *)
-    private var modernTabContent: some View {
+    private var modernTabContent: some TabContent<AppTab> {
         ForEach(container.tabs.visibleTabs) { tab in
             Tab(
                 tab.title,
@@ -218,7 +220,7 @@ struct NavigationShell: View {
 
     private var legacyTabView: some View {
         @Bindable var router = container.tabs
-        TabView(selection: $router.selection) {
+        return TabView(selection: $router.selection) {
             ForEach(router.visibleTabs) { tab in
                 primaryTabRoot(for: tab)
                     .toolbar(.hidden, for: .tabBar)
