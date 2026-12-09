@@ -16,16 +16,17 @@ struct VariableBlurOverlay: UIViewRepresentable {
     var intensity: CGFloat = 0.8
     var style: UIBlurEffect.Style = .systemUltraThinMaterial
 
-    func makeUIView(context: Context) -> VariableBlurHostView {
+    func makeUIView(context: Context) -> UIView {
         VariableBlurHostView()
     }
 
-    func updateUIView(_ view: VariableBlurHostView, context: Context) {
-        view.configure(edge: edge, intensity: intensity, style: style)
+    func updateUIView(_ view: UIView, context: Context) {
+        guard let hostView = view as? VariableBlurHostView else { return }
+        hostView.configure(edge: edge, intensity: intensity, style: style)
     }
 }
 
-private final class VariableBlurHostView: UIView {
+fileprivate final class VariableBlurHostView: UIView {
     private let effectView = UIVisualEffectView()
     private let gradientMask = CAGradientLayer()
     private var edge: VariableBlurOverlay.Edge = .top
