@@ -112,7 +112,11 @@ struct CertificatesView: View {
                 LabeledContent("Pinned hosts", value: "\(DNSConfigManager().state().pinnedHostCount)")
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("Certificates")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(.bar, for: .navigationBar)
         .sheet(isPresented: $showingImportSheet) {
             ImportCertificateSheet(container: container)
         }
@@ -188,13 +192,15 @@ struct CertificatesView: View {
 
     private var deviceUDIDSection: some View {
         Section {
-            HStack {
-                Image(systemName: "iphone.gen3")
-                    .foregroundStyle(.tint)
-                TextField("Current Device UDID (for provisioning match)", text: $deviceUDID)
+            LabeledContent {
+                TextField("Paste UDID", text: $deviceUDID)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
-                    .font(.subheadline.monospaced())
+                    .font(.caption.monospaced())
+            } label: {
+                Label("Current Device UDID", systemImage: "iphone.gen3")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         } header: {
             Text("Device Provisioning")

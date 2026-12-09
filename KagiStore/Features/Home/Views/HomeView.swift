@@ -101,6 +101,9 @@ struct HomeView: View {
             .padding(.vertical)
         }
         .navigationTitle("Home")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(.bar, for: .navigationBar)
         .task {
             await reload()
             if !didOfferOnboarding {

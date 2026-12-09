@@ -53,6 +53,8 @@ struct LibraryAppRow: View {
                 HStack(spacing: 6) {
                     Text(app.originKind.capitalized)
                         .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.14), in: Capsule())
@@ -82,13 +84,16 @@ struct LibraryAppRow: View {
                             .padding(.vertical, 2)
                             .background(.red.opacity(0.15), in: Capsule())
                             .foregroundStyle(.red)
-                    } else if let exp = app.expirationDate {
-                        ExpiryStatusPill(expirationDate: exp)
                     }
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 4)
+
+            if let expirationDate = app.expirationDate {
+                ExpiryStatusPill(expirationDate: expirationDate)
+                    .fixedSize()
+            }
 
             Button(app.originKind == "signed" ? "Re-Sign" : "Sign") {
                 onSignTap()

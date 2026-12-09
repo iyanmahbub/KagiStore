@@ -26,6 +26,9 @@ struct DiscoverView: View {
     @State private var selectedApp: GroupedAppListing?
     @State private var isRefreshing = false
     @State private var refreshMessage: String?
+    @State private var showingSources = false
+    @AppStorage("floatingActionDestination")
+    private var floatingActionRawValue = FloatingActionDestination.search.rawValue
 
     private var updateBundleIdentifiers: Set<String> {
         let candidateApps = cachedApps.filter { app in
@@ -52,6 +55,7 @@ struct DiscoverView: View {
                 bundleIdentifier: $0.bundleIdentifier,
                 version: $0.version,
                 downloadURL: $0.downloadURL,
+                iconURL: $0.iconURL,
                 sourceID: $0.sourceID
             )
         }
@@ -77,6 +81,13 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                DiscoverHeroCarousel(
+                    listings: Array(appGroups.prefix(5)),
+                    sources: sources,
+                    manager: container.downloads,
+                    selection: $selectedApp
+                )
+                DiscoverNewsStrip(items: cachedNews)
                 catalogSummary
                 DiscoverFiltersBar(
                     sources: sources,
@@ -84,10 +95,18 @@ struct DiscoverView: View {
                     category: $selectedCategory,
                     sourceID: $selectedSourceID
                 )
-                featuredSection
-                appSection(title: "New & Updated", apps: Array(appGroups.prefix(8)))
-                appSection(title: "Recently Added", apps: Array(appGroups.dropFirst(8).prefix(8)))
-                NewsFeedView(items: cachedNews)
+                DiscoverAppListingSection(
+                    title: "New & Updated",
+                    apps: Array(appGroups.prefix(8)),
+                    manager: container.downloads,
+                    selection: $selectedApp
+                )
+                DiscoverAppListingSection(
+                    title: "Recently Added",
+                    apps: Array(appGroups.dropFirst(8).prefix(8)),
+                    manager: container.downloads,
+                    selection: $selectedApp
+                )
                 SourceListView(sources: sources, onRefresh: refreshSources)
             }
             .padding(.vertical)
@@ -95,6 +114,78 @@ struct DiscoverView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Discover")
         .searchable(text: $searchText, prompt: "Apps, sources, and bundles")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showingSources = true } label: {
+                    Image(systemName: sources.isEmpty ? "tray.full" : "shippingbox")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 38, height: 38)
+                        .overlay(alignment: .bottomTrailing) {
+                            Text("\(sources.count)")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .padding(4)
+                                .background(.tint, in: Circle())
+                                .offset(x: 4, y: 3)
+                        }
+                }
+                .buttonStyle(.plain)
+                .background(.regularMaterial, in: Circle())
+                .accessibilityLabel("Sources, \(sources.count) active")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 4) {
+                    Button {
+                        Task { await refreshSources() }
+                    } label: {
+                        Image(systemName: isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(width: 38, height: 38)
+                            .overlay(alignment: .topTrailing) {
+                                if !updateBundleIdentifiers.isEmpty {
+                                    Text("\(updateBundleIdentifiers.count)")
+                                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 2)
+                                        .background(.red, in: Capsule())
+                                        .offset(x: 2, y: -2)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isRefreshing)
+                    .accessibilityLabel("Updates, \(updateBundleIdentifiers.count) pending")
+                    if floatingActionRawValue != FloatingActionDestination.settings.rawValue {
+                        ProfileAvatarButton {
+                            container.tabs.settingsPresented = true
+                        }
+                        .padding(2)
+                    }
+                }
+                .padding(3)
+                .background {
+                    if #available(iOS 26.0, *) {
+                        Capsule().fill(.clear).glassEffect(.regular, in: Capsule())
+                    } else {
+                        Capsule().fill(.regularMaterial)
+                    }
+                }
+            }
+        }
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(.bar, for: .navigationBar)
+        .sheet(isPresented: $showingSources) {
+            NavigationStack {
+                SourcesRootView(container: container)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { showingSources = false }
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $showingAddSource) {
             AddSourceSheet { name, url in
                 modelContext.insert(StoredRepoSource(name: name, url: url))
@@ -148,74 +239,6 @@ struct DiscoverView: View {
         .padding(14)
         .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(.horizontal)
-    }
-
-    private var featuredSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Featured").font(.title2.bold()).padding(.horizontal)
-            if !appGroups.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(appGroups.prefix(5)) { featured in
-                            Button { selectedApp = featured } label: {
-                                let featuredTitle = featured.apps.first?.name ?? featured.bundleIdentifier
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.white)
-                                    Text(featuredTitle).font(.title.bold())
-                                    Text(featured.availabilityDescription)
-                                        .font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                                }
-                                .foregroundStyle(.white)
-                                .frame(width: 290, alignment: .leading)
-                                .frame(minHeight: 150, alignment: .leading)
-                                .padding(20)
-                                .background(
-                                    LinearGradient(
-                                        colors: [.indigo, .blue, .teal],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    in: RoundedRectangle(cornerRadius: 24)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-            } else {
-                ContentUnavailableView(
-                    "Your storefront starts here",
-                    systemImage: "sparkles.rectangle.stack",
-                    description: Text("Add a repository to discover apps, updates, and release news.")
-                )
-                    .padding(.horizontal)
-            }
-        }
-    }
-
-    private func appSection(title: String, apps: [GroupedAppListing]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(title).font(.title2.bold())
-                Spacer()
-                if !apps.isEmpty { Text("\(apps.count)").font(.caption).foregroundStyle(.secondary) }
-            }
-            .padding(.horizontal)
-            if apps.isEmpty {
-                Text("Apps from your repositories will appear here.")
-                    .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(apps) { app in
-                            Button { selectedApp = app } label: { AppStoreCard(listing: app) }
-                                .buttonStyle(.plain)
-                        }
-                    }.padding(.horizontal)
-                }
-            }
-        }
     }
 
     @MainActor

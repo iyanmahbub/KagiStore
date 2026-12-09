@@ -10,7 +10,13 @@ struct TweakSelectionSection: View {
     @Binding var selectedTweakIDs: Set<UUID>
 
     var body: some View {
-        Section("Tweak Injector (\(selectedTweakIDs.count) Selected)") {
+        Section("Tweak Runtime & Injector (\(selectedTweakIDs.count) Selected)") {
+            Text(
+                "Auto detects package requirements. Modern (ElleKit) and Classic (Substrate) "
+                    + "compatibility is preserved during injection."
+            )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             if tweaks.isEmpty {
                 Text("Import tweaks in the Tweaks tab to inject them during signing.")
                     .font(.footnote)
@@ -29,7 +35,10 @@ struct TweakSelectionSection: View {
                     )) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tweak.name)
-                            Text(".\(tweak.kindRaw)\(tweak.requiresSubstrateLoader ? " · Auto-injects ElleKit" : "")")
+                            Text(
+                                ".\(tweak.kindRaw) · "
+                                    + (tweak.requiresSubstrateLoader ? "Modern (ElleKit)" : "Auto-detected")
+                            )
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

@@ -28,6 +28,30 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 }
 
+enum FloatingActionDestination: String, CaseIterable, Identifiable {
+    case search
+    case settings
+    case studio
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .search: "Search"
+        case .settings: "Settings"
+        case .studio: "Studio"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .search: "magnifyingglass"
+        case .settings: "gearshape"
+        case .studio: "slider.horizontal.3"
+        }
+    }
+}
+
 /// Routes the four primary tabs and app-wide presentations.
 @MainActor @Observable
 final class TabRouter {
@@ -47,6 +71,7 @@ final class TabRouter {
     var searchPresented = false
     var searchQuery = ""
     var settingsPresented = false
+    var studioPresented = false
     var downloadsPresented = false
 
     var visibleTabs: [AppTab] { Self.primaryTabs }

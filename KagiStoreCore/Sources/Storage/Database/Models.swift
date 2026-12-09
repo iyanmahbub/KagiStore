@@ -9,19 +9,24 @@ public struct AppPackage: Codable, Identifiable, Hashable, Sendable {
     public var bundleIdentifier: String
     public var version: String
     public var downloadURL: URL?
+    public var iconURL: URL?
     public var sourceID: UUID?
 
-    public init(id: UUID = UUID(),
-                                name: String,
-                                bundleIdentifier: String,
-                                version: String,
-                                downloadURL: URL? = nil,
-                                sourceID: UUID? = nil) {
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        bundleIdentifier: String,
+        version: String,
+        downloadURL: URL? = nil,
+        iconURL: URL? = nil,
+        sourceID: UUID? = nil
+    ) {
         self.id = id
         self.name = name
         self.bundleIdentifier = bundleIdentifier
         self.version = version
         self.downloadURL = downloadURL
+        self.iconURL = iconURL
         self.sourceID = sourceID
     }
 }

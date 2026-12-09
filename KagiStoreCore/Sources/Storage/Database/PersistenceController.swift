@@ -37,6 +37,7 @@ public final class StoredDiscoverApp {
     public var bundleIdentifier: String
     public var version: String
     public var downloadURL: URL?
+    public var iconURL: URL?
     public var sourceID: UUID
     public var updatedAt: Date
 
@@ -46,6 +47,7 @@ public final class StoredDiscoverApp {
         bundleIdentifier: String,
         version: String,
         downloadURL: URL?,
+        iconURL: URL? = nil,
         sourceID: UUID,
         updatedAt: Date = .now
     ) {
@@ -54,6 +56,7 @@ public final class StoredDiscoverApp {
         self.bundleIdentifier = bundleIdentifier
         self.version = version
         self.downloadURL = downloadURL
+        self.iconURL = iconURL
         self.sourceID = sourceID
         self.updatedAt = updatedAt
     }

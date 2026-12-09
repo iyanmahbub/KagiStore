@@ -11,19 +11,29 @@ struct NavigationShell: View {
     @AppStorage("useCustomAccent") private var useCustomAccent = false
     @AppStorage("customAccentHex") private var customAccentHex = ""
     @AppStorage("appearanceStyle") private var appearance = "system"
+    @AppStorage("floatingActionDestination")
+    var floatingActionRawValue = FloatingActionDestination.search.rawValue
+    @AppStorage("appLockEnabled") var appLockEnabled = false
 
-    private var accentColor: Color {
+    var accentColor: Color {
         if useCustomAccent, let custom = AppTheme.color(hex: customAccentHex) {
             return custom
         }
         return AppTheme.Preset(rawValue: themePresetRawValue)?.accent ?? AppTheme.accent
     }
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var tabSelection
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Namespace var tabSelection
     @State private var showingDebug = false
     @State private var showLaunchTransition = true
-    @State private var searchBounce = 0
+    @State var searchBounce = 0
+    @State var isAppUnlocked = false
+    @State var isAppLockAuthenticating = false
+    @State var appLockMessage: String?
+
+    var floatingAction: FloatingActionDestination {
+        FloatingActionDestination(rawValue: floatingActionRawValue) ?? .search
+    }
 
     private var preferredColorScheme: ColorScheme? {
         switch appearance {
@@ -40,13 +50,16 @@ struct NavigationShell: View {
                 NavigationStack {
                     destination(for: tab)
                         .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                circleAction("gearshape", label: "Settings") {
-                                    router.settingsPresented = true
+                            if tab != .discover && tab != .library && floatingAction != .settings {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    ProfileAvatarButton {
+                                        router.settingsPresented = true
+                                    }
                                 }
                             }
                         }
                 }
+                .toolbar(.hidden, for: .tabBar)
                 .tabItem { Label(tab.title, systemImage: tab.symbol) }
                 .tag(tab)
             }
@@ -62,7 +75,8 @@ struct NavigationShell: View {
                 .animation(reduceMotion ? nil : .snappy, value: container.downloads.activeCount)
                 floatingTabBar
             }
-            .padding(.bottom, 8)
+            // The tab capsule, top spacing, and bottom breathing room reserve at least 96 pt.
+            .padding(.bottom, 32)
         }
         .sheet(isPresented: $router.searchPresented) {
             NavigationStack {
@@ -81,6 +95,17 @@ struct NavigationShell: View {
             }
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $router.studioPresented) {
+            NavigationStack {
+                StudioView(container: container)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { router.studioPresented = false }
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $router.downloadsPresented) {
             NavigationStack {
                 DownloadsView(container: container)
@@ -93,6 +118,9 @@ struct NavigationShell: View {
             .presentationDragIndicator(.visible)
         }
         .task {
+            if appLockEnabled {
+                await authenticateForUnlock()
+            }
             container.refreshCertificateHealthWidget()
             container.autoRefreshScheduler.checkForegroundSchedule()
             await container.indexLibraryForSpotlight()
@@ -101,6 +129,21 @@ struct NavigationShell: View {
             if newPhase == .active {
                 container.autoRefreshScheduler.checkForegroundSchedule()
                 Task { await container.indexLibraryForSpotlight() }
+                if appLockEnabled {
+                    isAppUnlocked = false
+                    Task { await authenticateForUnlock() }
+                }
+            } else if newPhase == .background && appLockEnabled {
+                isAppUnlocked = false
+            }
+        }
+        .onChange(of: appLockEnabled) { _, enabled in
+            if enabled {
+                isAppUnlocked = false
+                Task { await authenticateForUnlock() }
+            } else {
+                isAppUnlocked = true
+                appLockMessage = nil
             }
         }
         .onAppear {
@@ -120,6 +163,16 @@ struct NavigationShell: View {
                 .zIndex(1)
             }
         }
+        .overlay {
+            if appLockEnabled && !isAppUnlocked {
+                AppLockGateView(
+                    isAuthenticating: isAppLockAuthenticating,
+                    message: appLockMessage,
+                    onUnlock: { Task { await authenticateForUnlock() } }
+                )
+                .zIndex(2)
+            }
+        }
         .alert("Automation", isPresented: Binding(
             get: { container.automationMessage != nil },
             set: { if !$0 { container.clearAutomationMessage() } }
@@ -133,111 +186,4 @@ struct NavigationShell: View {
         .sheet(isPresented: $showingDebug) { DebugMenuView(logger: container.logger) }
         #endif
     }
-
-    private var floatingTabBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 4) {
-                ForEach(container.tabs.visibleTabs) { tab in
-                    Button {
-                        container.tabs.select(tab)
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: tab.symbol)
-                                .symbolVariant(container.tabs.selection == tab ? .fill : .none)
-                                .font(.system(size: 17, weight: .semibold))
-                            Text(tab.title)
-                                .font(.system(size: 10, weight: .semibold))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(container.tabs.selection == tab ? accentColor : Color.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background {
-                            if container.tabs.selection == tab {
-                                Capsule()
-                                    .fill(accentColor.opacity(0.14))
-                                    .matchedGeometryEffect(id: "selected-tab-capsule", in: tabSelection)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tab.title)
-                }
-            }
-            .padding(6)
-            .animation(
-                reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82),
-                value: container.tabs.selection
-            )
-            .background {
-                if #available(iOS 26.0, *) {
-                    Capsule().fill(.clear).glassEffect(.regular, in: Capsule())
-                } else {
-                    Capsule().fill(.regularMaterial)
-                }
-            }
-            .overlay { Capsule().strokeBorder(Color.primary.opacity(0.08)) }
-
-            circleAction("magnifyingglass", label: "Search", size: 52, bounceToken: searchBounce) {
-                if reduceMotion {
-                    container.tabs.searchPresented = true
-                } else {
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
-                        searchBounce += 1
-                        container.tabs.searchPresented = true
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-    }
-
-    @ViewBuilder
-    private func circleAction(
-        _ symbol: String,
-        label: String,
-        size: CGFloat = 36,
-        bounceToken: Int? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .symbolEffect(.bounce, value: reduceMotion ? 0 : (bounceToken ?? 0))
-                .foregroundStyle(.primary)
-                .frame(width: size, height: size)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .background {
-            if #available(iOS 26.0, *) {
-                Circle().fill(.clear).glassEffect(.regular, in: Circle())
-            } else {
-                Circle().fill(.regularMaterial)
-            }
-        }
-        .overlay { Circle().strokeBorder(Color.primary.opacity(0.08)) }
-        .accessibilityLabel(label)
-    }
-
-    // This exhaustive enum-to-view mapping is the tab router's navigation table.
-    // swiftlint:disable cyclomatic_complexity
-    @ViewBuilder
-    private func destination(for tab: AppTab) -> some View {
-        switch tab {
-        case .home: HomeView(container: container)
-        case .discover: DiscoverView(container: container)
-        case .search: SearchView(container: container)
-        case .library: LibraryView(container: container)
-        case .games: GamesView(container: container)
-        case .studio: StudioView(container: container)
-        case .certificates: CertificatesView(container: container)
-        case .files: FilesView(container: container)
-        case .downloads: DownloadsView(container: container)
-        case .updates: UpdatesView(container: container)
-        case .sources: SourcesRootView(container: container)
-        case .settings: SettingsFeatureView(container: container)
-        }
-    }
-    // swiftlint:enable cyclomatic_complexity
 }

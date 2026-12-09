@@ -22,6 +22,7 @@ struct SigningSheetView: View {
     @Query(sort: \StoredTweak.name) var tweaks: [StoredTweak]
     @AppStorage("deviceUDID") var deviceUDID = ""
     @AppStorage("preferredSigningEngine") var preferredSigningEngine = "automatic"
+    @AppStorage("autoFallbackEnabled") var autoFallbackEnabled = true
     @AppStorage("ppqProtectionEnabled") var ppqProtectionByDefault = false
     @AppStorage("defaultSigningTeamID") var defaultSigningTeamID = ""
     @AppStorage("defaultEntitlementPreset") var defaultEntitlementPreset = "profileDefaults"
@@ -57,9 +58,28 @@ struct SigningSheetView: View {
     @State var isSigning = false
     @State var errorMessage: String?
 
+    private var signingEngineDescription: String {
+        switch preferredSigningEngine {
+        case "certificate": "Standard uses an imported .p12 certificate and provisioning profile."
+        case "appleID": "Fast Native uses a saved Apple ID team with the local signing pipeline."
+        default: "Auto selects a usable saved identity."
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                Section("Signing Engine") {
+                    Picker("Engine", selection: $preferredSigningEngine) {
+                        Text("Auto").tag("automatic")
+                        Text("Standard").tag("certificate")
+                        Text("Fast Native").tag("appleID")
+                    }
+                    Text(signingEngineDescription)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Toggle("Auto-Fallback", isOn: $autoFallbackEnabled)
+                }
                 SigningIdentitySection(
                     certificates: certificates,
                     appleIDAccounts: appleIDAccounts,
@@ -114,6 +134,12 @@ struct SigningSheetView: View {
                     .disabled(isSigning || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
                 }
             }
+            .onChange(of: preferredSigningEngine) { _, _ in
+                applyPreferredSigningEngine()
+            }
+            .onChange(of: autoFallbackEnabled) { _, _ in
+                applyPreferredSigningEngine()
+            }
             .onAppear {
                 customDisplayName = app.name
                 customBundleID = app.bundleIdentifier
@@ -131,15 +157,8 @@ struct SigningSheetView: View {
                 selectedAppleIDAccountID = appleIDAccounts.first(where: {
                     $0.teamIdentifier == preferredTeam
                 })?.id ?? appleIDAccounts.first?.id
-                switch preferredSigningEngine {
-                case "certificate": method = .certificate
-                case "appleID" where selectedAppleIDAccountID != nil: method = .appleID
-                default:
-                    if selectedCertificateID == nil && selectedAppleIDAccountID != nil {
-                        method = .appleID
-                    }
-                }
                 selectedTweakIDs = Set(tweaks.filter(\.isEnabled).map(\.id))
+                applyPreferredSigningEngine()
             }
             .task(id: "\(method.rawValue)-\(selectedCertificateID?.uuidString ?? "none")") {
                 await loadAuthorizedAppGroups()
@@ -147,6 +166,21 @@ struct SigningSheetView: View {
             .task(id: (app.originalArchiveURL ?? app.archiveURL)?.absoluteString ?? "missing-archive") {
                 await loadExtensionIdentifiers()
             }
+        }
+    }
+
+    private func applyPreferredSigningEngine() {
+        let hasUsableCertificate = certificates.contains {
+            $0.revocationStatus.isUsableForSigning && ($0.expirationDate ?? .distantFuture) > .now
+        }
+        let hasAppleIDAccount = selectedAppleIDAccountID != nil
+        switch preferredSigningEngine {
+        case "certificate":
+            method = autoFallbackEnabled && !hasUsableCertificate && hasAppleIDAccount ? .appleID : .certificate
+        case "appleID":
+            method = autoFallbackEnabled && !hasAppleIDAccount && hasUsableCertificate ? .certificate : .appleID
+        default:
+            method = hasUsableCertificate || !hasAppleIDAccount ? .certificate : .appleID
         }
     }
 }

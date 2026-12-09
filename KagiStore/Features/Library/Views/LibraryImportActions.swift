@@ -29,6 +29,24 @@ extension LibraryView {
     }
 
     @MainActor
+    func importSelectedFile(from url: URL) {
+        guard url.pathExtension.lowercased() == "ipa" else {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let destination = container.importedArchivesDirectory
+                .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(url.lastPathComponent)")
+            do {
+                try FileManager.default.copyItem(at: url, to: destination)
+                statusMessage = "Imported \(url.lastPathComponent) to the Inbox."
+            } catch {
+                statusMessage = error.localizedDescription
+            }
+            return
+        }
+        importIPA(from: url)
+    }
+
+    @MainActor
     func importIPA(from url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }

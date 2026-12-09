@@ -20,36 +20,70 @@ struct LibraryView: View {
     let container: AppContainer
     @Environment(\.modelContext) var modelContext
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var apps: [StoredLibraryApp]
-    @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var discoverApps: [StoredDiscoverApp]
+    @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) var discoverApps: [StoredDiscoverApp]
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) var certificates: [StoredCertificate]
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) var appleIDAccounts: [StoredAppleIDAccount]
     @Query(sort: \StoredTweak.name) var tweaks: [StoredTweak]
     @AppStorage("deviceUDID") var deviceUDID = ""
 
-    @State private var selectedFilter: LibraryBucket = .all
-    @State private var searchText = ""
-    @State private var showingIPAPicker = false
-    @State private var appToSign: StoredLibraryApp?
-    @State private var appToClone: StoredLibraryApp?
-    @State private var profileRenewalApp: StoredLibraryApp?
+    @State var selectedMode: LibraryMode = .apps
+    @State var selectedFilter: LibraryBucket = .all
+    @State var searchText = ""
+    @State var showingIPAPicker = false
+    @State var showingURLPrompt = false
+    @State var downloadURLText = ""
+    @State var shareItems: [URL] = []
+    @State var showingShareSheet = false
+    @State var showingFilesConsole = false
+    @State var showingContainers = false
+    @State var sortByName = false
+    @State var appToSign: StoredLibraryApp?
+    @State var appToClone: StoredLibraryApp?
+    @State var appToJIT: StoredLibraryApp?
+    @State var profileRenewalApp: StoredLibraryApp?
+    @AppStorage("floatingActionDestination")
+    private var floatingActionRawValue = FloatingActionDestination.search.rawValue
     @State var isSelfHealing = false
     @State var statusMessage: String?
 
-    enum LibraryBucket: String, CaseIterable, Identifiable {
-        case all = "All"
-        case downloaded = "Downloaded"
-        case imported = "Imported"
-        case signed = "Signed"
+    enum LibraryMode: String, CaseIterable, Identifiable {
+        case apps = "Apps"
+        case files = "Files"
         var id: String { rawValue }
     }
 
-    private var filteredApps: [StoredLibraryApp] {
+    enum LibraryBucket: String, CaseIterable, Identifiable {
+        case all = "All"
+        case signed = "Signed"
+        case imported = "Imported"
+        case container = "Container"
+        case updates = "Updates"
+        var id: String { rawValue }
+    }
+
+    var filteredApps: [StoredLibraryApp] {
         apps.filter { app in
-            let matchesBucket = selectedFilter == .all || app.originKind == selectedFilter.rawValue.lowercased()
+            let matchesBucket: Bool
+            switch selectedFilter {
+            case .all: matchesBucket = true
+            case .signed: matchesBucket = app.originKind == "signed"
+            case .imported: matchesBucket = app.originKind == "imported"
+            case .container: matchesBucket = false
+            case .updates: matchesBucket = availableUpdatePackage(for: app) != nil
+            }
             let matchesSearch = searchText.isEmpty
                 || app.name.localizedCaseInsensitiveContains(searchText)
                 || app.bundleIdentifier.localizedCaseInsensitiveContains(searchText)
             return matchesBucket && matchesSearch
+        }
+    }
+
+    var orderedApps: [StoredLibraryApp] {
+        filteredApps.sorted { lhs, rhs in
+            if sortByName {
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+            return lhs.addedAt > rhs.addedAt
         }
     }
 
@@ -69,131 +103,109 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        List {
-            LibraryOverviewCard(
-                appCount: apps.count,
-                signedCount: apps.filter { $0.originKind == "signed" }.count,
-                importedCount: apps.filter { $0.originKind == "imported" }.count
-            )
-            Section("Library Actions") {
-                NavigationLink {
-                    VirtualContainerListView(container: container)
-                } label: {
-                    Label("App Containers", systemImage: "shippingbox")
-                }
-                Button {
-                    showingIPAPicker = true
-                } label: {
-                    Label("Import IPA", systemImage: "square.and.arrow.down")
+        VStack(spacing: 0) {
+            Picker("Library view", selection: $selectedMode) {
+                ForEach(LibraryMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
                 }
             }
-            Section {
-                Picker("Category", selection: $selectedFilter) {
-                    ForEach(LibraryBucket.allCases) { bucket in
-                        Text(bucket.rawValue).tag(bucket)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                .listRowBackground(Color.clear)
-            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
 
-            if !affectedSignedApps.isEmpty {
-                Section {
-                    HStack(spacing: 12) {
-                        Image(systemName: "bolt.heart.fill")
-                            .font(.title2)
-                            .foregroundStyle(.orange)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Certificate Renewal Available (\(affectedSignedApps.count))")
-                                .font(.headline)
-                            Text("""
-    Re-sign expiring or revoked apps with your healthiest active certificate or Free Apple ID,
-    preserving bundle IDs, tweaks, and entitlements.
-    """)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button {
-                            Task { await performSelfHeal() }
-                        } label: {
-                            if isSelfHealing {
-                                ProgressView()
-                            } else {
-                                Text("Renew")
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
-                        .disabled(isSelfHealing)
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-
-            Section {
-                if filteredApps.isEmpty {
-                    StatusCardView(
-                        title: "Library is empty",
-                        detail: "Import an .ipa archive or download apps from Discover to sign, clone, slim, "
-                            + "and inject tweaks."
-                    )
-                } else {
-                    ForEach(filteredApps) { app in
-                        LibraryAppRow(
-                            app: app,
-                            availableUpdateVersion: availableUpdate(for: app),
-                            certificateRevoked: isSignedCertificateRevoked(for: app),
-                            onSignTap: { appToSign = app },
-                            onCloneTap: { appToClone = app },
-                            onFastRenewTap: { profileRenewalApp = app }
-                        )
-                        .swipeActions(edge: .leading) {
-                            if let update = availableUpdatePackage(for: app), let url = update.downloadURL {
-                                Button {
-                                    _ = container.downloads.enqueue(name: app.name, from: url)
-                                } label: {
-                                    Label("Update", systemImage: "arrow.down.circle")
-                                }
-                                .tint(.green)
-                            }
-                            if app.originKind == "signed" && app.signedViaAppleID {
-                                Button {
-                                    profileRenewalApp = app
-                                } label: {
-                                    Label("Renew", systemImage: "arrow.clockwise")
-                                }
-                                .tint(.orange)
-                            }
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                deleteLibraryApp(app)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                            Button {
-                                appToSign = app
-                            } label: {
-                                Label("Sign", systemImage: "signature")
-                            }
-                            .tint(.blue)
-                        }
-                    }
-                }
+            if selectedMode == .apps {
+                appsContent
+            } else {
+                LibraryFilesBrowserView(container: container, searchText: searchText)
             }
         }
         .navigationTitle("Library")
-        .searchable(text: $searchText, prompt: "Search downloaded, imported, or signed apps")
+        .navigationBarTitleDisplayMode(.large)
+        .searchable(text: $searchText, prompt: selectedMode == .apps ? "Search apps" : "Search files")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                HStack(spacing: 2) {
+                    LibraryToolbarIconButton(symbol: "arrow.down.to.line", label: "Download URL") {
+                        showingURLPrompt = true
+                    }
+                    LibraryToolbarIconButton(symbol: "square.and.arrow.down", label: "Import File") {
+                        showingIPAPicker = true
+                    }
+                    LibraryToolbarIconButton(symbol: "slider.horizontal.3", label: "Studio") {
+                        container.tabs.studioPresented = true
+                    }
+                }
+                .padding(3)
+                .background(LibraryToolbarCapsuleSurface())
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 2) {
+                    Menu {
+                        Button(
+                            sortByName ? "Sort by Recently Added" : "Sort by Name",
+                            systemImage: "arrow.up.arrow.down"
+                        ) {
+                            sortByName.toggle()
+                        }
+                        ForEach(LibraryBucket.allCases) { bucket in
+                            Button {
+                                selectedMode = .apps
+                                selectedFilter = bucket
+                            } label: {
+                                if selectedFilter == bucket {
+                                    Label(bucket.rawValue, systemImage: "checkmark")
+                                } else {
+                                    Text(bucket.rawValue)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                            .frame(width: 34, height: 34)
+                    }
+                    .accessibilityLabel("Sort and filter Library")
+                    Menu {
+                        Button("App Containers", systemImage: "shippingbox") { showingContainers = true }
+                        Button("LAN / WebDAV Transfer", systemImage: "wifi.router") { showingFilesConsole = true }
+                        Button("Downloads", systemImage: "arrow.down.circle") {
+                            container.tabs.downloadsPresented = true
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .frame(width: 34, height: 34)
+                    }
+                    .accessibilityLabel("More Library actions")
+                    if floatingActionRawValue != FloatingActionDestination.settings.rawValue {
+                        ProfileAvatarButton {
+                            container.tabs.settingsPresented = true
+                        }
+                        .padding(2)
+                    }
+                }
+                .padding(3)
+                .background(LibraryToolbarCapsuleSurface())
+            }
+        }
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(.bar, for: .navigationBar)
         .fileImporter(
             isPresented: $showingIPAPicker,
             allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .data, .archive, .data],
             allowsMultipleSelection: false
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
-            importIPA(from: url)
+            importSelectedFile(from: url)
+        }
+        .alert("Download from URL", isPresented: $showingURLPrompt) {
+            TextField("https://example.com/app.ipa", text: $downloadURLText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) { downloadURLText = "" }
+            Button("Download", action: downloadFromURL)
+                .disabled(URL(string: downloadURLText)?.scheme?.lowercased() != "https")
+        } message: {
+            Text("Paste an HTTPS link to an app archive. The file will appear in your Library downloads.")
         }
         .sheet(item: $appToSign) { targetApp in
             SigningSheetView(app: targetApp, container: container)
@@ -201,15 +213,37 @@ struct LibraryView: View {
         .sheet(item: $appToClone) { targetApp in
             BatchCloneSheet(app: targetApp, existingApps: apps, container: container)
         }
+        .sheet(item: $appToJIT) { targetApp in
+            LibraryJITQuickActionSheet(app: targetApp, container: container)
+        }
         .sheet(item: $profileRenewalApp) { targetApp in
             ProfileRenewalSheet(app: targetApp, container: container)
         }
-        .task {
-            ingestCompletedDownloads()
+        .sheet(isPresented: $showingShareSheet) {
+            LibraryActivitySheet(items: shareItems)
         }
-        .onChange(of: container.downloads.downloads) { _, _ in
-            ingestCompletedDownloads()
+        .sheet(isPresented: $showingFilesConsole) {
+            NavigationStack {
+                FilesView(container: container)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { showingFilesConsole = false }
+                        }
+                    }
+            }
         }
+        .sheet(isPresented: $showingContainers) {
+            NavigationStack {
+                VirtualContainerListView(container: container)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { showingContainers = false }
+                        }
+                    }
+            }
+        }
+        .task { ingestCompletedDownloads() }
+        .onChange(of: container.downloads.downloads) { _, _ in ingestCompletedDownloads() }
         .alert("Library", isPresented: Binding(
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
@@ -218,25 +252,5 @@ struct LibraryView: View {
         } message: {
             Text(statusMessage ?? "")
         }
-    }
-
-    private func availableUpdate(for app: StoredLibraryApp) -> String? {
-        availableUpdatePackage(for: app)?.version
-    }
-
-    private func availableUpdatePackage(for app: StoredLibraryApp) -> StoredDiscoverApp? {
-        let baseBundleID = app.bundleIdentifier.components(separatedBy: ".clone.").first ?? app.bundleIdentifier
-        return discoverApps.first { candidate in
-            candidate.bundleIdentifier == baseBundleID
-                && PreSignValidator.compareVersions(app.version, isLessThan: candidate.version)
-        }
-    }
-
-    private func isSignedCertificateRevoked(for app: StoredLibraryApp) -> Bool {
-        guard let certID = app.signedCertificateID,
-              let cert = certificates.first(where: { $0.id == certID }) else {
-            return false
-        }
-        return !cert.revocationStatus.isUsableForSigning
     }
 }

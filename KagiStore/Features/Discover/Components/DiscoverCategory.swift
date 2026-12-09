@@ -5,36 +5,36 @@ import Foundation
 /// Lightweight storefront categories inferred from package names until feeds publish genres.
 enum DiscoverCategory: String, CaseIterable, Identifiable {
     case all
-    case updates
-    case productivity
-    case utilities
-    case entertainment
     case games
+    case apps
+    case tweaked
+    case emulators
+    case updates
 
     var id: String { rawValue }
+
     var title: String {
         switch self {
-        case .all: "All Apps"
-        case .updates: "Updates"
-        case .productivity: "Productivity"
-        case .utilities: "Utilities"
-        case .entertainment: "Entertainment"
+        case .all: "All"
         case .games: "Games"
+        case .apps: "Apps"
+        case .tweaked: "Tweaked"
+        case .emulators: "Emulators"
+        case .updates: "Updates"
         }
     }
 
     private var keywords: [String] {
         switch self {
-        case .all, .updates: []
-        case .productivity: ["task", "todo", "calendar", "notes", "mail", "office", "write", "planner"]
-        case .utilities: ["file", "tool", "utility", "browser", "keyboard", "settings", "system"]
-        case .entertainment: ["music", "video", "stream", "photo", "media", "movie", "podcast"]
+        case .all, .apps, .updates: []
         case .games: ["game", "arcade", "play", "quest", "puzzle"]
+        case .tweaked: ["tweak", "patched", "modified", "plus", "premium"]
+        case .emulators: ["emulator", "emu", "retro", "console", "rom"]
         }
     }
 
     func matches(name: String, bundleIdentifier: String) -> Bool {
-        guard self != .all, self != .updates else { return true }
+        guard self != .all, self != .apps, self != .updates else { return true }
         let searchableText = "\(name) \(bundleIdentifier)".localizedLowercase
         return keywords.contains { searchableText.contains($0) }
     }

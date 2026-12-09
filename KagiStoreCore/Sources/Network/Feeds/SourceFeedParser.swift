@@ -102,6 +102,15 @@ public struct SourceFeedParser: Sendable {
         url.host?.lowercased() == "api.github.com" || url.host?.lowercased() == "github.com"
     }
 
+    private static func webURL(_ url: URL) -> URL? {
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
     private func inferredName(from url: URL) -> String {
         let component = url.pathComponents.filter { $0 != "/" }.last
         return component?.replacingOccurrences(of: ".git", with: "") ?? url.host ?? "Repository"
@@ -113,11 +122,15 @@ public struct SourceFeedParser: Sendable {
         let version = string(entry, keys: ["version", "versionString", "shortVersion"]) ?? "Unknown"
         let urlString = string(entry, keys: ["downloadURL", "downloadUrl", "url"])
         let downloadURL = urlString.flatMap(URL.init(string:))
+        let iconURL = string(entry, keys: ["iconURL", "iconUrl", "icon_url", "icon"])
+            .flatMap(URL.init(string:))
+            .flatMap(Self.webURL)
         return AppPackage(
             name: name,
             bundleIdentifier: bundle,
             version: version,
             downloadURL: downloadURL,
+            iconURL: iconURL,
             sourceID: sourceID
         )
     }
@@ -133,11 +146,19 @@ public struct SourceFeedParser: Sendable {
         let version = string(release, keys: ["tag_name"]) ?? "Unknown"
         let slug = title.lowercased().replacingOccurrences(of: " ", with: "-")
         let bundle = string(release, keys: ["bundleIdentifier", "bundle_id"]) ?? "github.\(slug)"
+        let iconURL = assets.first(where: { asset in
+            let name = (string(asset, keys: ["name"]) ?? "").lowercased()
+            return [".png", ".jpg", ".jpeg", ".webp"].contains { name.hasSuffix($0) }
+        })
+        .flatMap { string($0, keys: ["browser_download_url", "url"]) }
+        .flatMap(URL.init(string:))
+        .flatMap(Self.webURL)
         return AppPackage(
             name: title,
             bundleIdentifier: bundle,
             version: version,
             downloadURL: downloadURL,
+            iconURL: iconURL,
             sourceID: sourceID
         )
     }

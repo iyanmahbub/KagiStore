@@ -69,6 +69,7 @@ struct SourceRefreshCoordinator {
                         bundleIdentifier: app.bundleIdentifier,
                         version: app.version,
                         downloadURL: app.downloadURL,
+                        iconURL: app.iconURL,
                         sourceID: sourceID
                     ))
                 }
