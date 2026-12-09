@@ -52,11 +52,7 @@ struct AddSourceSheet: View {
 
     private func addSource() {
         let value = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let githubRepository = try? SourceFeedParser().githubReleasesURL(forRepository: value)
-        let githubPage = githubRepository.flatMap { _ in URL(string: "https://github.com/\(value)") }
-        guard let url = githubPage ?? URL(string: value),
-              let scheme = url.scheme?.lowercased(),
-              ["http", "https"].contains(scheme) else {
+        guard let url = try? SourceFeedParser().normalizeSourceURL(value) else {
             validationError = "Enter an HTTP(S) feed URL or a GitHub owner/repository identifier."
             return
         }

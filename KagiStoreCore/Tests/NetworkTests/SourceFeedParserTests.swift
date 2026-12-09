@@ -50,19 +50,36 @@ final class SourceFeedParserTests: XCTestCase {
         XCTAssertEqual(try parser.githubReleasesURL(forRepository: "acme/sample").absoluteString, "https://api.github.com/repos/acme/sample/releases")
     }
 
-    func testGroupsMatchingBundleIdentifiersAcrossSources() {
+    func testGroupsBundleIdentifiersCaseInsensitivelyAcrossSources() {
         let firstSource = UUID()
         let secondSource = UUID()
         let apps = [
             AppPackage(name: "Reader", bundleIdentifier: "org.example.reader", version: "1.0", sourceID: firstSource),
-            AppPackage(name: "Reader Plus", bundleIdentifier: "org.example.reader", version: "2.0", sourceID: secondSource),
+            AppPackage(
+                name: "Reader Plus",
+                bundleIdentifier: "ORG.EXAMPLE.READER",
+                version: "2.0",
+                sourceID: secondSource
+            ),
             AppPackage(name: "Clock", bundleIdentifier: "org.example.clock", version: "1.0", sourceID: firstSource)
         ]
         let groups = parser.groupAppsByBundleID(apps)
         let reader = groups.first { $0.bundleIdentifier == "org.example.reader" }
         XCTAssertEqual(reader?.apps.count, 2)
+        XCTAssertEqual(reader?.apps.map(\.bundleIdentifier), ["org.example.reader", "ORG.EXAMPLE.READER"])
         XCTAssertEqual(reader?.sourceCount, 2)
         XCTAssertEqual(reader?.availabilityDescription, "available from 2 sources")
         XCTAssertEqual(groups.count, 2)
+    }
+
+    func testNormalizesGitHubSourceURLsAndBareRepositoryIdentifiers() throws {
+        let repositoryURL = try parser.normalizeSourceURL("Acme/Reader.git")
+        let pageURL = try parser.normalizeSourceURL("HTTPS://GITHUB.COM/Acme/Reader/tree/main#readme")
+        XCTAssertEqual(repositoryURL.absoluteString, "https://github.com/Acme/Reader")
+        XCTAssertEqual(pageURL.absoluteString, "https://github.com/Acme/Reader")
+        XCTAssertEqual(
+            try parser.normalizeSourceURL("HTTP://Feed.Example.test/catalog.json/").absoluteString,
+            "http://feed.example.test/catalog.json"
+        )
     }
 }

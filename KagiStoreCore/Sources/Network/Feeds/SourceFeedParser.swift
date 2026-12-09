@@ -20,21 +20,32 @@ public struct SourceFeedParser: Sendable {
         }
     }
 
-    public init() {}
+    private let encryptedSourceDecoder: EncryptedSourceDecoder
 
-    public func parse(_ data: Data, sourceURL: URL, sourceName: String? = nil) throws -> ParsedSourceFeed {
-        guard let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+    public init(encryptedSourceDecoder: EncryptedSourceDecoder = EncryptedSourceDecoder()) {
+        self.encryptedSourceDecoder = encryptedSourceDecoder
+    }
+
+    public func parse(
+        _ data: Data,
+        sourceURL: URL,
+        sourceName: String? = nil,
+        decryptionKey: Data? = nil
+    ) throws -> ParsedSourceFeed {
+        let normalizedURL = try normalizeSourceURL(sourceURL)
+        let decodedData = try encryptedSourceDecoder.decode(data, key: decryptionKey)
+        guard let json = try? JSONSerialization.jsonObject(with: decodedData, options: [.fragmentsAllowed]) else {
             throw ParseError.invalidJSON
         }
         let sourceID = UUID()
         let feedName = (json as? [String: Any])?["name"] as? String
         let name = [sourceName, feedName]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty } ?? inferredName(from: sourceURL)
-        let source = RepoSource(id: sourceID, name: name, url: sourceURL)
+            .first { !$0.isEmpty } ?? inferredName(from: normalizedURL)
+        let source = RepoSource(id: sourceID, name: name, url: normalizedURL)
 
         if let entries = json as? [[String: Any]] {
-            if isGitHub(sourceURL) {
+            if isGitHub(normalizedURL) {
                 let apps = entries.compactMap { appFromRelease($0, sourceID: sourceID) }
                 let news = entries.map { newsFromRelease($0, sourceID: sourceID, sourceName: name) }
                 return ParsedSourceFeed(source: source, apps: apps, news: news)
@@ -52,7 +63,7 @@ public struct SourceFeedParser: Sendable {
         guard object.keys.contains("apps")
                 || object.keys.contains("applications")
                 || object.keys.contains("news") else {
-            if isGitHub(sourceURL), let releases = object["releases"] as? [[String: Any]] {
+            if isGitHub(normalizedURL), let releases = object["releases"] as? [[String: Any]] {
                 let apps = releases.compactMap { appFromRelease($0, sourceID: sourceID) }
                 let news = releases.map { newsFromRelease($0, sourceID: sourceID, sourceName: name) }
                 return ParsedSourceFeed(source: source, apps: apps, news: news)
@@ -67,17 +78,69 @@ public struct SourceFeedParser: Sendable {
         return ParsedSourceFeed(source: source, apps: apps, news: news, permissions: permissions)
     }
 
-    /// Groups app entries by bundle identifier without discarding source-specific versions.
+    /// Groups app entries case-insensitively without discarding source-specific versions.
     public func groupAppsByBundleID(_ apps: [AppPackage]) -> [GroupedAppListing] {
-        Dictionary(grouping: apps, by: \.bundleIdentifier)
+        Dictionary(grouping: apps) {
+            $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
             .map { GroupedAppListing(bundleIdentifier: $0.key, apps: $0.value) }
             .sorted { $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending }
     }
 
+    /// Accepts HTTP(S) URLs, bare hosts, and GitHub owner/repository identifiers.
+    public func normalizeSourceURL(_ value: String) throws -> URL {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw ParseError.invalidSourceURL }
+        let repositoryPattern = #"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?$"#
+        let candidate: String
+        if trimmed.range(of: repositoryPattern, options: .regularExpression) != nil {
+            candidate = "https://github.com/\(trimmed)"
+        } else if trimmed.contains("://") {
+            candidate = trimmed
+        } else {
+            candidate = "https://\(trimmed)"
+        }
+        guard let url = URL(string: candidate) else { throw ParseError.invalidSourceURL }
+        return try normalizeSourceURL(url)
+    }
+
+    /// Normalizes scheme/host casing, removes fragments, and canonicalizes GitHub repository URLs.
+    public func normalizeSourceURL(_ sourceURL: URL) throws -> URL {
+        guard var components = URLComponents(url: sourceURL, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              let host = components.host?.lowercased(),
+              !host.isEmpty,
+              components.user == nil,
+              components.password == nil else {
+            throw ParseError.invalidSourceURL
+        }
+        components.scheme = scheme
+        components.host = host
+        components.fragment = nil
+        if host == "github.com" {
+            let path = components.path.split(separator: "/", omittingEmptySubsequences: true)
+            if path.count >= 2 {
+                let repository = String(path[1]).hasSuffix(".git")
+                    ? String(path[1].dropLast(4))
+                    : String(path[1])
+                components.path = "/\(path[0])/\(repository)"
+                components.query = nil
+            }
+        } else {
+            while components.path.count > 1 && components.path.hasSuffix("/") {
+                components.path.removeLast()
+            }
+        }
+        guard let normalized = components.url else { throw ParseError.invalidSourceURL }
+        return normalized
+    }
+
     /// Converts an owner/repository URL into GitHub's releases API endpoint.
     public func githubReleasesURL(for sourceURL: URL) throws -> URL {
-        let components = sourceURL.pathComponents.filter { $0 != "/" && !$0.isEmpty }
-        guard sourceURL.host?.lowercased() == "github.com", components.count >= 2 else {
+        let normalized = try normalizeSourceURL(sourceURL)
+        let components = normalized.pathComponents.filter { $0 != "/" && !$0.isEmpty }
+        guard normalized.host?.lowercased() == "github.com", components.count >= 2 else {
             throw ParseError.invalidSourceURL
         }
         return try githubReleasesURL(forRepository: "\(components[0])/\(components[1])")
@@ -121,7 +184,7 @@ public struct SourceFeedParser: Sendable {
               let bundle = string(entry, keys: ["bundleIdentifier", "bundleID", "identifier"]) else { return nil }
         let version = string(entry, keys: ["version", "versionString", "shortVersion"]) ?? "Unknown"
         let urlString = string(entry, keys: ["downloadURL", "downloadUrl", "url"])
-        let downloadURL = urlString.flatMap(URL.init(string:))
+        let downloadURL = urlString.flatMap(URL.init(string:)).flatMap(Self.webURL)
         let iconURL = string(entry, keys: ["iconURL", "iconUrl", "icon_url", "icon"])
             .flatMap(URL.init(string:))
             .flatMap(Self.webURL)
@@ -141,7 +204,7 @@ public struct SourceFeedParser: Sendable {
             (string($0, keys: ["name"]) ?? "").lowercased().hasSuffix(".ipa")
         }) ?? assets.first,
               let download = string(asset, keys: ["browser_download_url", "url"]),
-              let downloadURL = URL(string: download) else { return nil }
+              let downloadURL = URL(string: download).flatMap(Self.webURL) else { return nil }
         let title = string(release, keys: ["name", "tag_name"]) ?? inferredName(from: downloadURL)
         let version = string(release, keys: ["tag_name"]) ?? "Unknown"
         let slug = title.lowercased().replacingOccurrences(of: " ", with: "-")

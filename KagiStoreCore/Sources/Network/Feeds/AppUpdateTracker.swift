@@ -78,8 +78,8 @@ public struct AppUpdateTracker {
     ) -> Summary {
         let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
         let entries = installed.map { app -> Entry in
-            let baseBundleID = Self.baseBundleIdentifier(for: app)
-            let candidates = catalog.filter { $0.bundleIdentifier == baseBundleID }
+            let baseBundleID = Self.baseBundleIdentifier(for: app).lowercased()
+            let candidates = catalog.filter { $0.bundleIdentifier.lowercased() == baseBundleID }
             let newest = candidates.max { lhs, rhs in
                 PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version)
             }

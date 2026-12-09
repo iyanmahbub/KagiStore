@@ -98,7 +98,8 @@ struct SourceRefreshCoordinator {
 
     @MainActor
     private func resolvedRequestURL(for sourceURL: URL) throws -> URL {
-        guard sourceURL.host?.lowercased() == "github.com" else { return sourceURL }
-        return try parser.githubReleasesURL(for: sourceURL)
+        let normalized = try parser.normalizeSourceURL(sourceURL)
+        guard normalized.host?.lowercased() == "github.com" else { return normalized }
+        return try parser.githubReleasesURL(for: normalized)
     }
 }
