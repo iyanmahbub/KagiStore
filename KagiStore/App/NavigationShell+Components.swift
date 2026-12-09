@@ -92,8 +92,10 @@ extension NavigationShell {
             }
             .overlay { Capsule().strokeBorder(Color.primary.opacity(0.08)) }
 
-            circleAction(floatingAction.symbol, label: floatingAction.title, size: 52, bounceToken: searchBounce) {
-                performFloatingAction()
+            if floatingAction != .search {
+                circleAction(floatingAction.symbol, label: floatingAction.title, size: 52, bounceToken: searchBounce) {
+                    performFloatingAction()
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -105,7 +107,7 @@ extension NavigationShell {
             switch floatingAction {
             case .search:
                 searchBounce += 1
-                container.tabs.searchPresented = true
+                container.tabs.openSearch()
             case .settings:
                 container.tabs.settingsPresented = true
             case .studio:

@@ -23,7 +23,7 @@ struct KeyboardShortcutHandler: Commands {
 
             Divider()
 
-            Button("Search") { container.tabs.searchPresented = true }
+            Button("Search") { container.tabs.openSearch() }
                 .keyboardShortcut("f", modifiers: [.command])
             Button("Settings") { container.tabs.settingsPresented = true }
                 .keyboardShortcut(",", modifiers: [.command])

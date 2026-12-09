@@ -79,7 +79,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
         case .automation: "renewal background refresh stable beta rc nightly update download queue shortcuts"
         case .appearance:
             "theme accent color scheme alternate icon default launch home discover library certificates "
-                + "tab navigation bottom-right floating action studio search settings"
+                + "tab navigation reorder visibility pin sidebar bottom-right floating action studio search settings"
         case .privacy:
             "keychain secure credential encrypted backup aes-gcm dns profile cleanup temporary files "
                 + "app lock face id touch id authentication biometric"
@@ -101,7 +101,10 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
         (["install", "tunnel", "ota"], "Installation › Install Method"),
         (["quota", "app id", "apple id"], "Signing › Apple ID & Quotas"),
         (["certificate", "p12", "profile", "ocsp"], "Signing › Certificates & Profiles"),
-        (["theme", "accent", "icon", "navigation", "tab"], "Appearance › Theme & Navigation"),
+        (
+            ["theme", "accent", "icon", "navigation", "tab", "pin", "reorder", "visibility"],
+            "Appearance › Theme & Navigation"
+        ),
         (["backup", "keychain", "storage"], "Privacy › Security & Storage"),
         (["lock", "face id", "touch id"], "Privacy › App Lock"),
         (["shortcut", "keyboard", "logs"], "Diagnostics › Shortcuts & Logs")

@@ -3,7 +3,7 @@
 import SwiftData
 import SwiftUI
 
-/// Root four-tab shell with app-wide Search, Settings, and transfer controls.
+/// Adaptive primary navigation with a native tab experience on iOS 18 and later.
 struct NavigationShell: View {
     let container: AppContainer
 
@@ -21,6 +21,7 @@ struct NavigationShell: View {
         }
         return AppTheme.Preset(rawValue: themePresetRawValue)?.accent ?? AppTheme.accent
     }
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Namespace var tabSelection
@@ -46,157 +47,220 @@ struct NavigationShell: View {
 
     var body: some View {
         @Bindable var router = container.tabs
-        TabView(selection: $router.selection) {
-            ForEach(router.visibleTabs) { tab in
+        rootTabView
+            .tint(accentColor)
+            .preferredColorScheme(preferredColorScheme)
+            .environment(\.tabBarScrollState, tabBarScrollState)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if #available(iOS 18.0, *) {
+                    DownloadProgressOverlay(manager: container.downloads) {
+                        router.downloadsPresented = true
+                    }
+                    .padding(.bottom, container.downloads.activeCount > 0 ? 6 : 0)
+                } else {
+                    legacyBottomBar(router: router)
+                }
+            }
+            .onChange(of: router.selection) { _, selectedTab in
+                tabBarScrollState.select(selectedTab)
+            }
+            .sheet(isPresented: $router.searchPresented) {
                 NavigationStack {
-                    destination(for: tab)
+                    SearchView(container: container)
                         .toolbar {
-                            if tab != .discover && tab != .library && floatingAction != .settings {
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    ProfileAvatarButton {
-                                        router.settingsPresented = true
-                                    }
-                                }
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { router.searchPresented = false }
                             }
                         }
                 }
-                .toolbar(.hidden, for: .tabBar)
-                .tabItem { Label(tab.title, systemImage: tab.symbol) }
-                .tag(tab)
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $router.settingsPresented) {
+                NavigationStack {
+                    SettingsFeatureView(container: container)
+                }
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $router.studioPresented) {
+                NavigationStack {
+                    StudioView(container: container)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { router.studioPresented = false }
+                            }
+                        }
+                }
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $router.downloadsPresented) {
+                NavigationStack {
+                    DownloadsView(container: container)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { router.downloadsPresented = false }
+                            }
+                        }
+                }
+                .presentationDragIndicator(.visible)
+            }
+            .task {
+                container.consumeControlCenterNavigationRequest()
+                if appLockEnabled {
+                    await authenticateForUnlock()
+                }
+                container.refreshCertificateHealthWidget()
+                container.autoRefreshScheduler.checkForegroundSchedule()
+                await container.indexLibraryForSpotlight()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    container.consumeControlCenterNavigationRequest()
+                    container.autoRefreshScheduler.checkForegroundSchedule()
+                    Task { await container.indexLibraryForSpotlight() }
+                    if appLockEnabled {
+                        isAppUnlocked = false
+                        Task { await authenticateForUnlock() }
+                    }
+                } else if newPhase == .background && appLockEnabled {
+                    isAppUnlocked = false
+                }
+            }
+            .onChange(of: appLockEnabled) { _, enabled in
+                if enabled {
+                    isAppUnlocked = false
+                    Task { await authenticateForUnlock() }
+                } else {
+                    isAppUnlocked = true
+                    appLockMessage = nil
+                }
+            }
+            .onAppear {
+                tabBarScrollState.select(router.selection)
+                if reduceMotion { showLaunchTransition = false }
+            }
+            .onChange(of: reduceMotion) { _, enabled in
+                if enabled { showLaunchTransition = false }
+            }
+            .overlay {
+                if showLaunchTransition && !reduceMotion {
+                    LaunchTransitionView {
+                        withAnimation(.easeOut(duration: 0.1)) {
+                            showLaunchTransition = false
+                        }
+                    }
+                    .transition(.opacity)
+                    .zIndex(1)
+                }
+            }
+            .overlay {
+                if appLockEnabled && !isAppUnlocked {
+                    AppLockGateView(
+                        isAuthenticating: isAppLockAuthenticating,
+                        message: appLockMessage,
+                        onUnlock: { Task { await authenticateForUnlock() } }
+                    )
+                    .zIndex(2)
+                }
+            }
+            .alert("Automation", isPresented: Binding(
+                get: { container.automationMessage != nil },
+                set: { if !$0 { container.clearAutomationMessage() } }
+            )) {
+                Button("OK", role: .cancel) { container.clearAutomationMessage() }
+            } message: {
+                Text(container.automationMessage ?? "")
+            }
+            #if DEBUG || STAGING
+            .background(ShakeDetector { showingDebug = true })
+            .sheet(isPresented: $showingDebug) { DebugMenuView(logger: container.logger) }
+            #endif
+    }
+
+    @ViewBuilder
+    private var rootTabView: some View {
+        if #available(iOS 18.0, *) {
+            modernTabView
+        } else {
+            legacyTabView
+        }
+    }
+
+    @available(iOS 18.0, *)
+    private var modernTabView: some View {
+        @Bindable var router = container.tabs
+        if #available(iOS 26.0, *) {
+            TabView(selection: $router.selection) {
+                modernTabContent
+            }
+            .tabViewStyle(.sidebarAdaptable)
+            .tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            TabView(selection: $router.selection) {
+                modernTabContent
+            }
+            .tabViewStyle(.sidebarAdaptable)
+        }
+    }
+
+    @available(iOS 18.0, *)
+    private var modernTabContent: some View {
+        ForEach(container.tabs.visibleTabs) { tab in
+            Tab(
+                tab.title,
+                systemImage: tab.symbol,
+                value: tab,
+                role: tab == .search ? .search : nil
+            ) {
+                primaryTabRoot(for: tab)
+            }
+        }
+    }
+
+    private var legacyTabView: some View {
+        @Bindable var router = container.tabs
+        TabView(selection: $router.selection) {
+            ForEach(router.visibleTabs) { tab in
+                primaryTabRoot(for: tab)
+                    .toolbar(.hidden, for: .tabBar)
+                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    .tag(tab)
             }
         }
         .toolbar(.hidden, for: .tabBar)
-        .tint(accentColor)
-        .preferredColorScheme(preferredColorScheme)
-        .environment(\.tabBarScrollState, tabBarScrollState)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: tabBarScrollState.isVisible ? 8 : 0) {
-                DownloadProgressOverlay(manager: container.downloads) {
-                    router.downloadsPresented = true
-                }
-                .animation(reduceMotion ? nil : .snappy, value: container.downloads.activeCount)
-                if tabBarScrollState.isVisible {
-                    floatingTabBar
-                        .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
-                }
+    }
+
+    private func legacyBottomBar(router: TabRouter) -> some View {
+        VStack(spacing: tabBarScrollState.isVisible ? 8 : 0) {
+            DownloadProgressOverlay(manager: container.downloads) {
+                router.downloadsPresented = true
             }
-            .padding(.bottom, tabBarScrollState.isVisible ? 32 : (container.downloads.activeCount > 0 ? 8 : 0))
-            .background {
-                VariableBlurOverlay(edge: .top, intensity: 0.55, style: .systemUltraThinMaterial)
-                    .allowsHitTesting(false)
+            .animation(reduceMotion ? nil : .snappy, value: container.downloads.activeCount)
+            if tabBarScrollState.isVisible {
+                floatingTabBar
+                    .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
             }
-            .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: tabBarScrollState.isVisible)
         }
-        .onChange(of: router.selection) { _, selectedTab in
-            tabBarScrollState.select(selectedTab)
+        .padding(.bottom, tabBarScrollState.isVisible ? 32 : (container.downloads.activeCount > 0 ? 8 : 0))
+        .background {
+            VariableBlurOverlay(edge: .top, intensity: 0.55, style: .systemUltraThinMaterial)
+                .allowsHitTesting(false)
         }
-        .sheet(isPresented: $router.searchPresented) {
-            NavigationStack {
-                SearchView(container: container)
-                    .toolbar {
+        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: tabBarScrollState.isVisible)
+    }
+
+    @ViewBuilder
+    private func primaryTabRoot(for tab: AppTab) -> some View {
+        NavigationStack {
+            destination(for: tab)
+                .toolbar {
+                    if tab != .discover && tab != .library && tab != .search && floatingAction != .settings {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { router.searchPresented = false }
+                            ProfileAvatarButton {
+                                container.tabs.settingsPresented = true
+                            }
                         }
                     }
-            }
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $router.settingsPresented) {
-            NavigationStack {
-                SettingsFeatureView(container: container)
-            }
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $router.studioPresented) {
-            NavigationStack {
-                StudioView(container: container)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { router.studioPresented = false }
-                        }
-                    }
-            }
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $router.downloadsPresented) {
-            NavigationStack {
-                DownloadsView(container: container)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { router.downloadsPresented = false }
-                        }
-                    }
-            }
-            .presentationDragIndicator(.visible)
-        }
-        .task {
-            if appLockEnabled {
-                await authenticateForUnlock()
-            }
-            container.refreshCertificateHealthWidget()
-            container.autoRefreshScheduler.checkForegroundSchedule()
-            await container.indexLibraryForSpotlight()
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active {
-                container.autoRefreshScheduler.checkForegroundSchedule()
-                Task { await container.indexLibraryForSpotlight() }
-                if appLockEnabled {
-                    isAppUnlocked = false
-                    Task { await authenticateForUnlock() }
                 }
-            } else if newPhase == .background && appLockEnabled {
-                isAppUnlocked = false
-            }
         }
-        .onChange(of: appLockEnabled) { _, enabled in
-            if enabled {
-                isAppUnlocked = false
-                Task { await authenticateForUnlock() }
-            } else {
-                isAppUnlocked = true
-                appLockMessage = nil
-            }
-        }
-        .onAppear {
-            tabBarScrollState.select(router.selection)
-            if reduceMotion { showLaunchTransition = false }
-        }
-        .onChange(of: reduceMotion) { _, enabled in
-            if enabled { showLaunchTransition = false }
-        }
-        .overlay {
-            if showLaunchTransition && !reduceMotion {
-                LaunchTransitionView {
-                    withAnimation(.easeOut(duration: 0.1)) {
-                        showLaunchTransition = false
-                    }
-                }
-                .transition(.opacity)
-                .zIndex(1)
-            }
-        }
-        .overlay {
-            if appLockEnabled && !isAppUnlocked {
-                AppLockGateView(
-                    isAuthenticating: isAppLockAuthenticating,
-                    message: appLockMessage,
-                    onUnlock: { Task { await authenticateForUnlock() } }
-                )
-                .zIndex(2)
-            }
-        }
-        .alert("Automation", isPresented: Binding(
-            get: { container.automationMessage != nil },
-            set: { if !$0 { container.clearAutomationMessage() } }
-        )) {
-            Button("OK", role: .cancel) { container.clearAutomationMessage() }
-        } message: {
-            Text(container.automationMessage ?? "")
-        }
-        #if DEBUG || STAGING
-        .background(ShakeDetector { showingDebug = true })
-        .sheet(isPresented: $showingDebug) { DebugMenuView(logger: container.logger) }
-        #endif
     }
 }

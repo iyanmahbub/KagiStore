@@ -5,7 +5,7 @@ import SwiftUI
 /// High-frequency destinations surfaced as a compact Home command center.
 struct HomeCommandCenterSection: View {
     enum Action: String, CaseIterable, Identifiable {
-        case discover, library, updates, downloads, transfer, certificates
+        case discover, library, updates, downloads, transfer, certificates, studio, settings
 
         var id: String { rawValue }
         var title: String {
@@ -16,6 +16,8 @@ struct HomeCommandCenterSection: View {
             case .downloads: "Downloads"
             case .transfer: "Files & Transfer"
             case .certificates: "Certificates"
+            case .studio: "Studio"
+            case .settings: "Settings"
             }
         }
         var detail: String {
@@ -26,6 +28,8 @@ struct HomeCommandCenterSection: View {
             case .downloads: "Queue and progress"
             case .transfer: "Local Wi-Fi tools"
             case .certificates: "Identity health and quota"
+            case .studio: "Inspect and customize apps"
+            case .settings: "Personalize KagiStore"
             }
         }
         var symbol: String {
@@ -36,6 +40,8 @@ struct HomeCommandCenterSection: View {
             case .downloads: "arrow.down.circle"
             case .transfer: "wifi.router"
             case .certificates: "checkmark.seal"
+            case .studio: "slider.horizontal.3"
+            case .settings: "gearshape"
             }
         }
         var tint: Color {
@@ -46,6 +52,8 @@ struct HomeCommandCenterSection: View {
             case .downloads: .teal
             case .transfer: .orange
             case .certificates: .green
+            case .studio: .pink
+            case .settings: .secondary
             }
         }
     }
@@ -95,6 +103,8 @@ struct HomeCommandCenterSection: View {
         case .downloads: DownloadsView(container: container)
         case .transfer: FilesView(container: container)
         case .certificates: CertificatesView(container: container)
+        case .studio: StudioView(container: container)
+        case .settings: SettingsFeatureView(container: container)
         }
     }
 }

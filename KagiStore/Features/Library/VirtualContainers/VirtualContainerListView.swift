@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 /// Manages independent container workspaces, guest files, and profile-scoped Keychain services.
 struct VirtualContainerListView: View {
     let container: AppContainer
+    var searchText = ""
 
     @AppStorage("activeContainerProfileID") private var activeProfileStorageID = ""
     @State private var profiles: [VirtualContainerProfile] = []
@@ -31,6 +32,14 @@ struct VirtualContainerListView: View {
 
     private var selectedProfile: VirtualContainerProfile? {
         profiles.first(where: { $0.id == selectedProfileID })
+    }
+
+    private var visibleGuests: [AppContainerRuntime.GuestApp] {
+        guard !searchText.isEmpty else { return guests }
+        return guests.filter {
+            $0.name.localizedCaseInsensitiveContains(searchText)
+                || $0.bundleIdentifier.localizedCaseInsensitiveContains(searchText)
+        }
     }
 
     var body: some View {
@@ -170,14 +179,16 @@ private extension VirtualContainerListView {
 
     var guestSection: some View {
         Section("Guests") {
-            if guests.isEmpty {
+            if visibleGuests.isEmpty, !searchText.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            } else if guests.isEmpty {
                 ContentUnavailableView(
                     "No apps in this profile",
                     systemImage: "shippingbox",
                     description: Text("Import an unencrypted .ipa to keep it in this isolated workspace.")
                 )
             } else {
-                ForEach(guests) { guest in
+                ForEach(visibleGuests) { guest in
                     guestRow(guest)
                 }
             }

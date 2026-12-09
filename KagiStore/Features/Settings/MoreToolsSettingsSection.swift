@@ -2,7 +2,7 @@
 
 import SwiftUI
 
-/// Keeps secondary workflows reachable without crowding the four primary tabs.
+/// Keeps secondary workflows reachable without crowding the five primary destinations.
 struct MoreToolsSettingsSection: View {
     let container: AppContainer
 

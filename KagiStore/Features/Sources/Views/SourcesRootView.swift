@@ -47,6 +47,10 @@ struct SourcesRootView: View {
                 .pickerStyle(.segmented)
             }
 
+            if panel == .repositories, !sources.isEmpty {
+                sourceHealthSection
+            }
+
             switch panel {
             case .repositories:
                 sourceRows
@@ -71,7 +75,7 @@ struct SourcesRootView: View {
                         if isRefreshing {
                             ProgressView()
                         } else {
-                            Label("Refresh all", systemImage: "arrow.clockwise")
+                            Label("Audit sources", systemImage: "checkmark.shield")
                         }
                     }
                     .disabled(isRefreshing || sources.isEmpty)
@@ -95,6 +99,62 @@ struct SourcesRootView: View {
         }
     }
 
+    private var sourceHealthSection: some View {
+        let states = sources.map { SourceHealthState(source: $0) }
+        let healthyCount = states.filter { $0 == .current }.count
+        return Section("Repository Health") {
+            LabeledContent("Recently verified", value: "\(healthyCount) of \(sources.count)")
+            LabeledContent("Needs review", value: "\(sources.count - healthyCount)")
+            Button {
+                Task { await refreshAll() }
+            } label: {
+                HStack {
+                    Label(isRefreshing ? "Auditing sources…" : "Run live audit", systemImage: "checkmark.shield")
+                    Spacer()
+                    if isRefreshing { ProgressView() }
+                }
+            }
+            .disabled(isRefreshing)
+            Text(
+                "Checks each feed over the network. A failed refresh keeps its last known-good "
+                    + "catalog available offline."
+            )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func sourceRow(_ source: StoredRepoSource) -> some View {
+        let health = SourceHealthState(source: source)
+        let cachedCount = cachedApps.filter { $0.sourceID == source.id }.count
+        let refreshedLabel = source.lastRefreshedAt == .distantPast
+            ? "Never refreshed"
+            : source.lastRefreshedAt.formatted(date: .abbreviated, time: .omitted)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(source.name).font(.subheadline.weight(.medium))
+                if source.isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.yellow)
+                }
+            }
+            Text(source.url.absoluteString)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            HStack(spacing: 5) {
+                Label(health.title, systemImage: health.symbol)
+                    .foregroundStyle(health.tint)
+                Spacer(minLength: 4)
+                Text("\(cachedCount) cached · \(refreshedLabel)")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption2)
+        }
+        .padding(.vertical, 2)
+    }
+
     @ViewBuilder
     private var sourceRows: some View {
         if sources.isEmpty {
@@ -111,20 +171,7 @@ struct SourcesRootView: View {
                     NavigationLink {
                         SourceDetailView(source: source)
                     } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(source.name).font(.subheadline.weight(.medium))
-                                if source.isFavorite {
-                                    Image(systemName: "star.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(.yellow)
-                                }
-                            }
-                            Text(source.url.absoluteString)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+                        sourceRow(source)
                     }
                     .swipeActions(edge: .leading) {
                         Button {

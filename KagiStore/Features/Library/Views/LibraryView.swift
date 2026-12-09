@@ -35,7 +35,7 @@ struct LibraryView: View {
     @State var shareItems: [URL] = []
     @State var showingShareSheet = false
     @State var showingFilesConsole = false
-    @State var showingContainers = false
+
     @State var sortByName = false
     @State var appToSign: StoredLibraryApp?
     @State var appToClone: StoredLibraryApp?
@@ -49,6 +49,7 @@ struct LibraryView: View {
     enum LibraryMode: String, CaseIterable, Identifiable {
         case apps = "Apps"
         case files = "Files"
+        case containers = "Containers"
         var id: String { rawValue }
     }
 
@@ -87,6 +88,14 @@ struct LibraryView: View {
         }
     }
 
+    private var searchPrompt: String {
+        switch selectedMode {
+        case .apps: "Search apps"
+        case .files: "Search files"
+        case .containers: "Search containers"
+        }
+    }
+
     var affectedSignedApps: [StoredLibraryApp] {
         apps.filter { app in
             guard app.originKind == "signed" else { return false }
@@ -114,16 +123,19 @@ struct LibraryView: View {
             .padding(.top, 8)
             .padding(.bottom, 6)
 
-            if selectedMode == .apps {
+            switch selectedMode {
+            case .apps:
                 appsContent
-            } else {
+            case .files:
                 LibraryFilesBrowserView(container: container, searchText: searchText)
+            case .containers:
+                VirtualContainerListView(container: container, searchText: searchText)
             }
         }
         .background(AppTheme.backgroundGradient.ignoresSafeArea())
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.large)
-        .searchable(text: $searchText, prompt: selectedMode == .apps ? "Search apps" : "Search files")
+        .searchable(text: $searchText, prompt: searchPrompt)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 HStack(spacing: 2) {
@@ -167,7 +179,7 @@ struct LibraryView: View {
                     }
                     .accessibilityLabel("Sort and filter Library")
                     Menu {
-                        Button("App Containers", systemImage: "shippingbox") { showingContainers = true }
+                        Button("App Containers", systemImage: "shippingbox") { selectedMode = .containers }
                         Button("LAN / WebDAV Transfer", systemImage: "wifi.router") { showingFilesConsole = true }
                         Button("Downloads", systemImage: "arrow.down.circle") {
                             container.tabs.downloadsPresented = true
@@ -229,16 +241,6 @@ struct LibraryView: View {
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("Done") { showingFilesConsole = false }
-                        }
-                    }
-            }
-        }
-        .sheet(isPresented: $showingContainers) {
-            NavigationStack {
-                VirtualContainerListView(container: container)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { showingContainers = false }
                         }
                     }
             }

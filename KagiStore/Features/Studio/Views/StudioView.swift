@@ -31,6 +31,8 @@ struct StudioView: View {
 
     var body: some View {
         List {
+            workbenchSection
+
             Section {
                 Button {
                     showingExtractorSheet = true
@@ -75,7 +77,7 @@ struct StudioView: View {
                 }
             }
         }
-        .navigationTitle("Tweaks")
+        .navigationTitle("App Studio")
         .searchable(text: $searchText, prompt: "Filter tweaks by name or type")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -114,6 +116,97 @@ struct StudioView: View {
         } message: {
             Text(alertMessage ?? "")
         }
+    }
+
+    private var workbenchSection: some View {
+        Section("Workbench") {
+            NavigationLink {
+                BinaryInspectorView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Binary Inspector",
+                    detail: "FairPlay, archive integrity, and Mach-O links",
+                    symbol: "cpu"
+                )
+            }
+            NavigationLink {
+                LibraryView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Signing & Cloning",
+                    detail: "Preflight, patch options, and side-by-side installs",
+                    symbol: "signature"
+                )
+            }
+            NavigationLink {
+                GamesView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Pairing & JIT",
+                    detail: "Device sessions and app-container handoff",
+                    symbol: "bolt.horizontal.circle"
+                )
+            }
+            NavigationLink {
+                URLSchemeTesterView()
+            } label: {
+                workflowLabel(
+                    title: "URL Scheme Lab",
+                    detail: "Test a trusted link or installed app scheme",
+                    symbol: "arrow.up.right.square"
+                )
+            }
+            NavigationLink {
+                GPXLocationSimulatorView()
+            } label: {
+                workflowLabel(
+                    title: "Route Simulator",
+                    detail: "Preview GPX routes and location playback",
+                    symbol: "point.topleft.down.curvedto.point.bottomright.up"
+                )
+            }
+            NavigationLink {
+                FilesView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Transfer Workspace",
+                    detail: "Wi-Fi, WebDAV, and local file exchange",
+                    symbol: "wifi.router"
+                )
+            }
+            NavigationLink {
+                VirtualContainerListView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Virtual Containers",
+                    detail: "Profiles, launch mode, and isolated app data",
+                    symbol: "shippingbox"
+                )
+            }
+            Button {
+                container.tabs.settingsPresented = true
+            } label: {
+                workflowLabel(
+                    title: "Diagnostics & Logs",
+                    detail: "Redacted reports and runtime logs",
+                    symbol: "stethoscope"
+                )
+            }
+        }
+    }
+
+    private func workflowLabel(title: String, detail: String, symbol: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(.tint)
+        }
+        .padding(.vertical, 3)
     }
 
     @MainActor

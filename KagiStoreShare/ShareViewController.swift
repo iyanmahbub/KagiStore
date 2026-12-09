@@ -83,10 +83,17 @@ final class ShareViewController: UIViewController {
             case .repository(let url):
                 try openHostApp(with: "source", query: [URLQueryItem(name: "url", value: url.absoluteString)])
                 finish(with: "Opening KagiStore to add the repository…")
-            case .ipa(let fileURL):
-                let staged = try copyIntoSharedContainer(fileURL, preferredName: fileURL.lastPathComponent)
-                try openHostApp(with: "install", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
-                finish(with: "Handing the IPA to KagiStore…")
+            case .ipa(let ipaURL):
+                let handoffURL: URL
+                if ipaURL.isFileURL {
+                    handoffURL = try copyIntoSharedContainer(ipaURL, preferredName: ipaURL.lastPathComponent)
+                } else {
+                    handoffURL = ipaURL
+                }
+                try openHostApp(with: "install", query: [URLQueryItem(name: "url", value: handoffURL.absoluteString)])
+                finish(with: ipaURL.isFileURL
+                    ? "Handing the shared IPA to KagiStore…"
+                    : "Opening KagiStore to download the shared IPA…")
             case .pairing(let data, let suggestedName):
                 let staged = try writeSharedData(data, preferredName: suggestedName)
                 try openHostApp(with: "pairingfile", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
@@ -168,8 +175,8 @@ final class ShareViewController: UIViewController {
             ?? FileManager.default.temporaryDirectory
     }
 
-    /// File URLs are passed to the host app through the `file://` query value, which the
-    /// router maps to `.importPairingFileFromURL` / an IPA import.
+    /// Staged local file URLs are passed to the host app through a `file://` query value;
+    /// remote IPA links stay HTTPS so the host can enqueue them as downloads.
     private func copyIntoSharedContainer(_ source: URL, preferredName: String) throws -> URL {
         let inbox = sharedContainer.appendingPathComponent("ShareInbox", isDirectory: true)
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)

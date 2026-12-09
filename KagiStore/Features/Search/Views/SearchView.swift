@@ -7,148 +7,52 @@ import Storage
 import SwiftData
 import SwiftUI
 
-/// Search domain entry point.
-public enum SearchFeature {
-    /// The kind of search result.
-    public enum ResultKind: String, Hashable {
-        case catalogApp, libraryApp, tweak
-    }
-
-    /// Which corpus the query runs against.
-    public enum Scope: String, CaseIterable, Identifiable {
-        case catalog, library, tweaks
-
-        public var id: String { rawValue }
-        public var title: String {
-            switch self {
-            case .catalog: "Catalog"
-            case .library: "Library"
-            case .tweaks: "Tweaks"
-            }
-        }
-        public var symbol: String {
-            switch self {
-            case .catalog: "safari"
-            case .library: "square.stack"
-            case .tweaks: "slider.horizontal.3"
-            }
-        }
-    }
-
-    /// A single ranked result with enough context to navigate.
-    public struct Result: Identifiable, Hashable {
-        public let id: String
-        public let kind: ResultKind
-        public let title: String
-        public let subtitle: String
-        public let bundleIdentifier: String?
-        public let version: String?
-
-        public init(
-            id: String,
-            kind: ResultKind,
-            title: String,
-            subtitle: String,
-            bundleIdentifier: String? = nil,
-            version: String? = nil
-        ) {
-            self.id = id
-            self.kind = kind
-            self.title = title
-            self.subtitle = subtitle
-            self.bundleIdentifier = bundleIdentifier
-            self.version = version
-        }
-
-        var symbol: String {
-            switch kind {
-            case .catalogApp: "safari"
-            case .libraryApp: "square.stack"
-            case .tweak: "slider.horizontal.3"
-            }
-        }
-    }
-}
-
-/// Cross-corpus search over cached catalog entries, the library, and the tweak vault.
+/// Unified local search across Discover, Library, tweaks, identities, and Settings.
 struct SearchView: View {
     let container: AppContainer
 
-    @Query(sort: \StoredDiscoverApp.name) private var cachedApps: [StoredDiscoverApp]
+    @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
+    @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var cachedApps: [StoredDiscoverApp]
     @Query(sort: \StoredLibraryApp.name) private var libraryApps: [StoredLibraryApp]
     @Query(sort: \StoredTweak.name) private var tweaks: [StoredTweak]
+    @Query(sort: \StoredCertificate.name) private var certificates: [StoredCertificate]
+    @Query(sort: \StoredAppleIDAccount.appleIDEmail) private var accounts: [StoredAppleIDAccount]
 
     @State private var query = ""
-    @State private var scope: SearchFeature.Scope = .catalog
+    @State private var scope: SearchFeature.Scope = .all
     @State private var appToSign: StoredLibraryApp?
+    @State private var searchIsPresented = false
+    @AppStorage("searchRecentQueries") private var recentQueriesStorage = ""
 
     private var normalizedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    var results: [SearchFeature.Result] {
-        guard normalizedQuery.count >= 1 else { return [] }
-        switch scope {
-        case .catalog:
-            return cachedApps.compactMap { app in
-                guard matches(app.name) || matches(app.bundleIdentifier) else { return nil }
-                return SearchFeature.Result(
-                    id: app.id.uuidString,
-                    kind: .catalogApp,
-                    title: app.name,
-                    subtitle: app.bundleIdentifier,
-                    bundleIdentifier: app.bundleIdentifier,
-                    version: app.version
-                )
-            }
-        case .library:
-            return libraryApps.compactMap { app in
-                guard matches(app.name) || matches(app.bundleIdentifier) else { return nil }
-                return SearchFeature.Result(
-                    id: app.id.uuidString,
-                    kind: .libraryApp,
-                    title: app.name,
-                    subtitle: "\(app.bundleIdentifier) · \(app.originKind)",
-                    bundleIdentifier: app.bundleIdentifier,
-                    version: app.version
-                )
-            }
-        case .tweaks:
-            return tweaks.compactMap { tweak in
-                guard matches(tweak.name) || matches(tweak.kindRaw) else { return nil }
-                return SearchFeature.Result(
-                    id: tweak.id.uuidString,
-                    kind: .tweak,
-                    title: tweak.name,
-                    subtitle: tweak.kindRaw.capitalized,
-                    version: tweak.architectures.first
-                )
-            }
-        }
+    private var recentQueries: [String] {
+        recentQueriesStorage
+            .split(separator: "\n")
+            .map(String.init)
+            .filter { !$0.isEmpty }
+    }
+
+    private var results: [SearchFeature.Result] {
+        SearchIndex(
+            sources: sources,
+            cachedApps: cachedApps,
+            libraryApps: libraryApps,
+            tweaks: tweaks,
+            certificates: certificates,
+            accounts: accounts,
+            query: normalizedQuery,
+            scope: scope
+        ).results
     }
 
     var body: some View {
         List {
-            Section {
-                Picker("Scope", selection: $scope) {
-                    ForEach(SearchFeature.Scope.allCases) { item in
-                        Label(item.title, systemImage: item.symbol).tag(item)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-
+            scopePicker
             if normalizedQuery.isEmpty {
-                Section {
-                    ContentUnavailableView(
-                        "Search KagiStore",
-                        systemImage: "magnifyingglass",
-                        description: Text(
-                            "Find apps in your sources, apps already in your library, "
-                                + "and tweaks in the vault."
-                        )
-                    )
-                }
+                emptySearchContent
             } else if results.isEmpty {
                 Section {
                     ContentUnavailableView.search(text: normalizedQuery)
@@ -168,20 +72,28 @@ struct SearchView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("Search")
         .searchable(
             text: $query,
+            isPresented: $searchIsPresented,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Apps, bundles, tweaks"
+            prompt: "Apps, sources, identities, settings"
         )
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .onSubmit(of: .search, recordSearch)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    ForEach(SearchFeature.Scope.allCases) { item in
-                        Button(item.title, systemImage: item.symbol) { scope = item }
-                    }
                     if !normalizedQuery.isEmpty {
+                        Button("Save Recent Search", systemImage: "clock") { recordSearch() }
                         Button("Clear Search", systemImage: "xmark.circle") { query = "" }
+                    }
+                    if !recentQueries.isEmpty {
+                        Button("Clear Recent Searches", systemImage: "trash", role: .destructive) {
+                            recentQueriesStorage = ""
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -192,9 +104,78 @@ struct SearchView: View {
         .sheet(item: $appToSign) { app in
             SigningSheetView(app: app, container: container)
         }
-        .onAppear(perform: applyPendingSearchQuery)
+        .onAppear {
+            if container.tabs.selection == .search || container.tabs.searchPresented {
+                searchIsPresented = true
+            }
+            applyPendingSearchQuery()
+        }
+        .onChange(of: container.tabs.selection) { _, selectedTab in
+            if selectedTab == .search { searchIsPresented = true }
+        }
         .onChange(of: container.tabs.searchQuery) { _, _ in
             applyPendingSearchQuery()
+        }
+    }
+
+    private var scopePicker: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(SearchFeature.Scope.allCases) { item in
+                        Button {
+                            scope = item
+                        } label: {
+                            Label(item.title, systemImage: item.symbol)
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .foregroundStyle(scope == item ? Color.white : Color.primary)
+                                .background(
+                                    scope == item ? Color.accentColor : Color.secondary.opacity(0.12),
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(scope == item ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .scrollClipDisabledIfAvailable()
+        }
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+        .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder
+    private var emptySearchContent: some View {
+        Section {
+            ContentUnavailableView(
+                "Search KagiStore",
+                systemImage: "magnifyingglass",
+                description: Text(
+                    "Find repository apps, Library items, tweaks, certificates, Apple IDs, and Settings."
+                )
+            )
+        }
+        if !recentQueries.isEmpty {
+            Section("Recent Searches") {
+                ForEach(recentQueries, id: \.self) { recentQuery in
+                    Button {
+                        query = recentQuery
+                        searchIsPresented = true
+                    } label: {
+                        Label(recentQuery, systemImage: "clock.arrow.circlepath")
+                            .foregroundStyle(.primary)
+                    }
+                    .swipeActions {
+                        Button("Remove", systemImage: "trash", role: .destructive) {
+                            removeRecentSearch(recentQuery)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -209,16 +190,41 @@ struct SearchView: View {
                 ContentUnavailableView("App no longer available", systemImage: "app.dashed")
             }
         case .libraryApp:
-            if let app = libraryApps.first(where: { $0.id.uuidString == result.id }) {
+            if let app = libraryApps.first(where: { result.id == "library-\($0.id.uuidString)" }) {
                 LibrarySearchResultView(app: app, container: container)
             } else {
                 ContentUnavailableView("App no longer in Library", systemImage: "square.stack")
             }
         case .tweak:
-            if let tweak = tweaks.first(where: { $0.id.uuidString == result.id }) {
+            if let tweak = tweaks.first(where: { result.id == "tweak-\($0.id.uuidString)" }) {
                 TweakDetailView(tweak: tweak, container: container)
             } else {
                 ContentUnavailableView("Tweak no longer available", systemImage: "slider.horizontal.3")
+            }
+        case .repository:
+            if let sourceID = result.context.flatMap(UUID.init(uuidString:)),
+               let source = sources.first(where: { $0.id == sourceID }) {
+                SourceDetailView(source: source)
+            } else {
+                ContentUnavailableView("Source no longer available", systemImage: "antenna.radiowaves.left.and.right")
+            }
+        case .certificate:
+            if let certificate = certificates.first(where: { result.id == "certificate-\($0.id.uuidString)" }) {
+                CertificateDetailView(certificate: certificate, container: container)
+            } else {
+                ContentUnavailableView("Identity no longer available", systemImage: "checkmark.seal")
+            }
+        case .account:
+            if let account = accounts.first(where: { result.id == "account-\($0.id.uuidString)" }) {
+                AccountSearchDestination(account: account, container: container)
+            } else {
+                ContentUnavailableView("Account no longer available", systemImage: "person.crop.circle")
+            }
+        case .setting:
+            if let group = result.context.flatMap(SettingsGroup.init(rawValue:)) {
+                SearchSettingsDestination(container: container, group: group)
+            } else {
+                ContentUnavailableView("Setting no longer available", systemImage: "gearshape")
             }
         }
     }
@@ -235,7 +241,7 @@ struct SearchView: View {
                 }
             }
         case .libraryApp:
-            if let app = libraryApps.first(where: { $0.id.uuidString == result.id }) {
+            if let app = libraryApps.first(where: { result.id == "library-\($0.id.uuidString)" }) {
                 Button("Sign or Re-sign", systemImage: "signature") { appToSign = app }
                     .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
             }
@@ -243,6 +249,14 @@ struct SearchView: View {
             Button("Open Studio", systemImage: "slider.horizontal.3") {
                 container.tabs.studioPresented = true
             }
+        case .repository:
+            Button("Open Discover", systemImage: "safari") { container.tabs.select(.discover) }
+        case .certificate, .account:
+            Button("Open Certificates", systemImage: "checkmark.seal") {
+                container.tabs.select(.certificates)
+            }
+        case .setting:
+            Button("Open Settings", systemImage: "gearshape") { container.tabs.settingsPresented = true }
         }
     }
 
@@ -269,10 +283,85 @@ struct SearchView: View {
         guard !container.tabs.searchQuery.isEmpty else { return }
         query = container.tabs.searchQuery
         scope = .library
+        searchIsPresented = true
         container.tabs.searchQuery = ""
     }
 
-    private func matches(_ value: String) -> Bool {
-        value.localizedCaseInsensitiveContains(normalizedQuery)
+    private func recordSearch() {
+        let value = normalizedQuery
+        guard !value.isEmpty else { return }
+        let filtered = recentQueries.filter { $0.localizedCaseInsensitiveCompare(value) != .orderedSame }
+        recentQueriesStorage = ([value] + filtered).prefix(8).joined(separator: "\n")
+    }
+
+    private func removeRecentSearch(_ value: String) {
+        recentQueriesStorage = recentQueries
+            .filter { $0.localizedCaseInsensitiveCompare(value) != .orderedSame }
+            .joined(separator: "\n")
+    }
+
+}
+
+private struct AccountSearchDestination: View {
+    let account: StoredAppleIDAccount
+    let container: AppContainer
+
+    private var remainingWeeklyIDs: Int {
+        max(0, account.maxWeeklyAppIDs - account.registeredAppIDCount)
+    }
+
+    var body: some View {
+        List {
+            Section("Free Apple ID") {
+                AppleIDAccountRow(account: account)
+            }
+            Section("Account Health") {
+                LabeledContent("Team", value: account.teamName)
+                LabeledContent("Team ID", value: account.teamIdentifier)
+                LabeledContent("App IDs registered", value: "\(account.registeredAppIDCount)")
+                LabeledContent("Weekly capacity remaining", value: "\(remainingWeeklyIDs)")
+                LabeledContent(
+                    "Certificate expires",
+                    value: account.expirationDate.formatted(date: .abbreviated, time: .omitted)
+                )
+            }
+            Section {
+                Button("Manage Certificates & Accounts", systemImage: "checkmark.seal") {
+                    container.tabs.select(.certificates)
+                }
+            }
+        }
+        .navigationTitle(account.appleIDEmail)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct SearchSettingsDestination: View {
+    let container: AppContainer
+    let group: SettingsGroup
+
+    @State private var logEntries: [String] = []
+    @State private var logExportURL: URL?
+    @State private var showingLogs = false
+
+    var body: some View {
+        SettingsGroupDetailView(
+            group: group,
+            container: container,
+            logEntries: $logEntries,
+            logExportURL: $logExportURL,
+            showingLogs: $showingLogs
+        )
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func scrollClipDisabledIfAvailable() -> some View {
+        if #available(iOS 17.0, *) {
+            scrollClipDisabled()
+        } else {
+            self
+        }
     }
 }

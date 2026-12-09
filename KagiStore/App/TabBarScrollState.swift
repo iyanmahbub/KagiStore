@@ -3,7 +3,7 @@
 import Observation
 import SwiftUI
 
-/// Shares scroll-driven visibility between the primary screens and the floating tab bar.
+/// Drives the custom tab-bar fallback on iOS 17; modern tabs use system scroll minimization.
 @MainActor @Observable
 final class TabBarScrollState {
     private(set) var isVisible = true

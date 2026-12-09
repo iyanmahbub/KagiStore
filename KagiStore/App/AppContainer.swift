@@ -176,6 +176,21 @@ final class AppContainer {
         publishCertificateHealth(from: certificates)
     }
 
+    /// Consumes a one-shot navigation request written by a Control Center control.
+    func consumeControlCenterNavigationRequest() {
+        guard let groupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String,
+              let defaults = UserDefaults(suiteName: groupIdentifier),
+              let destination = defaults.string(forKey: "pendingControlCenterDestination") else {
+            return
+        }
+        defaults.removeObject(forKey: "pendingControlCenterDestination")
+        switch destination {
+        case "search": tabs.openSearch()
+        case "library": tabs.select(.library)
+        default: break
+        }
+    }
+
     /// Rebuilds or clears the non-sensitive Library search index according to user preference.
     func indexLibraryForSpotlight() async {
         let enabled = UserDefaults.standard.object(forKey: "spotlightIndexingEnabled") as? Bool ?? true
@@ -200,7 +215,7 @@ final class AppContainer {
             return
         }
         tabs.searchQuery = app.name
-        tabs.searchPresented = true
+        tabs.openSearch()
     }
 
     func handleIncomingURL(_ url: URL) async {

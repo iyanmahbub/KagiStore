@@ -40,7 +40,7 @@ struct SettingsGroupDetailView: View {
                 SelfUpdateSection()
             case .appearance:
                 AppearanceSettingsSection()
-                NavigationPreferencesSection()
+                NavigationPreferencesSection(router: container.tabs)
             case .privacy:
                 PrivacyPreferencesSection()
                 SecuritySettingsSection(container: container)
@@ -59,7 +59,7 @@ struct SettingsGroupDetailView: View {
                     } label: {
                         Label("Siri & Shortcuts Guide", systemImage: "sparkles")
                     }
-                    LabeledContent("Keyboard Shortcuts", value: "⌘F · ⌘R · ⌘I · ⌘,")
+                    LabeledContent("Keyboard Shortcuts", value: "⌘1–5 · ⌘F · ⌘R · ⌘I · ⌘,")
                     Button("Replay onboarding walkthrough") { showingOnboarding = true }
                     #if DEBUG || STAGING
                     Button {
