@@ -35,7 +35,7 @@ struct URLSchemeTesterView: View {
                 }
             }
 
-            Section("Open in iOS") {
+            Section {
                 Button {
                     guard let candidateURL else { return }
                     openURL(candidateURL) { accepted in
@@ -53,6 +53,8 @@ struct URLSchemeTesterView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+            } header: {
+                Text("Open in iOS")
             } footer: {
                 Text(
                     "Only open links and app schemes you trust. This tool passes the address to iOS; "
