@@ -176,7 +176,7 @@ private enum BinaryInspectionLoader {
             || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         let executableData: Data
         if isDirectory {
-            executableData = try executableData(inAppBundle: url)
+            executableData = try readExecutableData(inAppBundle: url)
         } else {
             executableData = try BoundedFileReader.read(from: url, maximumSize: maximumBinarySize)
         }
@@ -194,7 +194,7 @@ private enum BinaryInspectionLoader {
         return try buildOutput(executableData, fileName: fileName, archiveAudit: audit)
     }
 
-    private static func executableData(inAppBundle url: URL) throws -> Data {
+    private static func readExecutableData(inAppBundle url: URL) throws -> Data {
         let infoURL = url.appendingPathComponent("Info.plist")
         let infoData = try BoundedFileReader.read(from: infoURL, maximumSize: 4 * 1_024 * 1_024)
         guard let info = try? PropertyListSerialization.propertyList(
