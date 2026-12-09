@@ -180,56 +180,6 @@ struct SearchView: View {
     }
 
     @ViewBuilder
-    private func destination(for result: SearchFeature.Result) -> some View {
-        switch result.kind {
-        case .catalogApp:
-            if let bundleIdentifier = result.bundleIdentifier,
-               let listing = catalogListing(for: bundleIdentifier) {
-                AppDetailView(listing: listing, container: container, manager: container.downloads)
-            } else {
-                ContentUnavailableView("App no longer available", systemImage: "app.dashed")
-            }
-        case .libraryApp:
-            if let app = libraryApps.first(where: { result.id == "library-\($0.id.uuidString)" }) {
-                LibrarySearchResultView(app: app, container: container)
-            } else {
-                ContentUnavailableView("App no longer in Library", systemImage: "square.stack")
-            }
-        case .tweak:
-            if let tweak = tweaks.first(where: { result.id == "tweak-\($0.id.uuidString)" }) {
-                TweakDetailView(tweak: tweak, container: container)
-            } else {
-                ContentUnavailableView("Tweak no longer available", systemImage: "slider.horizontal.3")
-            }
-        case .repository:
-            if let sourceID = result.context.flatMap(UUID.init(uuidString:)),
-               let source = sources.first(where: { $0.id == sourceID }) {
-                SourceDetailView(source: source)
-            } else {
-                ContentUnavailableView("Source no longer available", systemImage: "antenna.radiowaves.left.and.right")
-            }
-        case .certificate:
-            if let certificate = certificates.first(where: { result.id == "certificate-\($0.id.uuidString)" }) {
-                CertificateDetailView(certificate: certificate, container: container)
-            } else {
-                ContentUnavailableView("Identity no longer available", systemImage: "checkmark.seal")
-            }
-        case .account:
-            if let account = accounts.first(where: { result.id == "account-\($0.id.uuidString)" }) {
-                AccountSearchDestination(account: account, container: container)
-            } else {
-                ContentUnavailableView("Account no longer available", systemImage: "person.crop.circle")
-            }
-        case .setting:
-            if let group = result.context.flatMap(SettingsGroup.init(rawValue:)) {
-                SearchSettingsDestination(container: container, group: group)
-            } else {
-                ContentUnavailableView("Setting no longer available", systemImage: "gearshape")
-            }
-        }
-    }
-
-    @ViewBuilder
     private func resultActions(for result: SearchFeature.Result) -> some View {
         switch result.kind {
         case .catalogApp:
@@ -300,6 +250,86 @@ struct SearchView: View {
             .joined(separator: "\n")
     }
 
+}
+
+private extension SearchView {
+    @ViewBuilder
+    func destination(for result: SearchFeature.Result) -> some View {
+        switch result.kind {
+        case .catalogApp: catalogDestination(for: result)
+        case .libraryApp: libraryDestination(for: result)
+        case .tweak: tweakDestination(for: result)
+        case .repository: sourceDestination(for: result)
+        case .certificate: certificateDestination(for: result)
+        case .account: accountDestination(for: result)
+        case .setting: settingsDestination(for: result)
+        }
+    }
+
+    @ViewBuilder
+    private func catalogDestination(for result: SearchFeature.Result) -> some View {
+        if let bundleIdentifier = result.bundleIdentifier,
+           let listing = catalogListing(for: bundleIdentifier) {
+            AppDetailView(listing: listing, container: container, manager: container.downloads)
+        } else {
+            ContentUnavailableView("App no longer available", systemImage: "app.dashed")
+        }
+    }
+
+    @ViewBuilder
+    private func libraryDestination(for result: SearchFeature.Result) -> some View {
+        if let app = libraryApps.first(where: { result.id == "library-\($0.id.uuidString)" }) {
+            LibrarySearchResultView(app: app, container: container)
+        } else {
+            ContentUnavailableView("App no longer in Library", systemImage: "square.stack")
+        }
+    }
+
+    @ViewBuilder
+    private func tweakDestination(for result: SearchFeature.Result) -> some View {
+        if let tweak = tweaks.first(where: { result.id == "tweak-\($0.id.uuidString)" }) {
+            TweakDetailView(tweak: tweak, container: container)
+        } else {
+            ContentUnavailableView("Tweak no longer available", systemImage: "slider.horizontal.3")
+        }
+    }
+
+    @ViewBuilder
+    private func sourceDestination(for result: SearchFeature.Result) -> some View {
+        if let sourceID = result.context.flatMap(UUID.init(uuidString:)),
+           let source = sources.first(where: { $0.id == sourceID }) {
+            SourceDetailView(source: source)
+        } else {
+            ContentUnavailableView("Source no longer available", systemImage: "antenna.radiowaves.left.and.right")
+        }
+    }
+
+    @ViewBuilder
+    private func certificateDestination(for result: SearchFeature.Result) -> some View {
+        if let certificate = certificates.first(where: { result.id == "certificate-\($0.id.uuidString)" }) {
+            CertificateDetailView(certificate: certificate, container: container)
+        } else {
+            ContentUnavailableView("Identity no longer available", systemImage: "checkmark.seal")
+        }
+    }
+
+    @ViewBuilder
+    private func accountDestination(for result: SearchFeature.Result) -> some View {
+        if let account = accounts.first(where: { result.id == "account-\($0.id.uuidString)" }) {
+            AccountSearchDestination(account: account, container: container)
+        } else {
+            ContentUnavailableView("Account no longer available", systemImage: "person.crop.circle")
+        }
+    }
+
+    @ViewBuilder
+    private func settingsDestination(for result: SearchFeature.Result) -> some View {
+        if let group = result.context.flatMap(SettingsGroup.init(rawValue:)) {
+            SearchSettingsDestination(container: container, group: group)
+        } else {
+            ContentUnavailableView("Setting no longer available", systemImage: "gearshape")
+        }
+    }
 }
 
 private struct AccountSearchDestination: View {
