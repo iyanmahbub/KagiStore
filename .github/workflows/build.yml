@@ -102,8 +102,7 @@ jobs:
             -scheme KagiStore \
             -configuration Test \
             -destination "platform=iOS Simulator,id=$simulator_id" \
-            ARCHS=arm64 \
-            CODE_SIGNING_ALLOWED=NO >"$log" 2>&1; then
+            ARCHS=arm64 >"$log" 2>&1; then
             cat "$log"
           else
             status=$?

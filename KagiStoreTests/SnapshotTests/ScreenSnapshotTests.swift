@@ -21,11 +21,11 @@ final class ScreenSnapshotTests: XCTestCase {
             XCTAssertFalse(tab.title.isEmpty, "\(tab.rawValue) is missing a title")
             XCTAssertFalse(tab.symbol.isEmpty, "\(tab.rawValue) is missing an SF Symbol")
         }
-        XCTAssertEqual(AppTab.allCases.count, 12, "The shell exposes exactly twelve feature domains")
+        XCTAssertEqual(AppTab.allCases.count, 12, "The app retains twelve total destinations")
     }
 
-    func testDefaultShellHasFourPrimaryTabsAndHomeSelection() {
-        XCTAssertEqual(TabRouter.defaultVisible, [.discover, .library, .home, .certificates])
+    func testDefaultShellHasFivePrimaryTabsAndHomeSelection() {
+        XCTAssertEqual(TabRouter.defaultVisible, [.discover, .library, .home, .certificates, .search])
         XCTAssertEqual(TabRouter(defaults: UserDefaults()).selection, .home)
     }
 
@@ -34,14 +34,17 @@ final class ScreenSnapshotTests: XCTestCase {
         let summary = AppUpdateTracker().summary(installed: [], catalog: [], sources: [])
         XCTAssertEqual(summary.badgeCount, 0)
         XCTAssertTrue(summary.entries.isEmpty)
-        XCTAssertEqual(container.tabs.visibleTabs, [.discover, .library, .home, .certificates])
+        XCTAssertEqual(container.tabs.visibleTabs, [.discover, .library, .home, .certificates, .search])
         XCTAssertEqual(container.tabs.selection, .home)
     }
 
     func testInstallButtonStages() {
         XCTAssertEqual(OneViewInstallButton.Stage(download: nil), .available)
 
-        var download = ManagedDownload(name: "Example", remoteURL: URL(string: "https://example.test/app.ipa") ?? URL(fileURLWithPath: "/tmp"))
+        var download = ManagedDownload(
+            name: "Example",
+            remoteURL: URL(string: "https://example.test/app.ipa") ?? URL(fileURLWithPath: "/tmp")
+        )
         download.status = .downloading
         download.totalBytes = 100
         download.bytesReceived = 25
@@ -65,7 +68,7 @@ final class ScreenSnapshotTests: XCTestCase {
     }
 
     func testSearchScopesCoverEveryCorpus() {
-        XCTAssertEqual(SearchFeature.Scope.allCases.count, 3)
+        XCTAssertEqual(SearchFeature.Scope.allCases.count, 6)
         XCTAssertEqual(FilesFeature.Mode.allCases.count, 3)
         XCTAssertEqual(SourcesFeature.Panel.allCases.count, 2)
     }
