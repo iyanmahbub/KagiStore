@@ -34,173 +34,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  core-test:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/cache@v4
         with:
-          fetch-depth: 0
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            KagiStoreCore/.build
+            .build
+          key: ${{ runner.os }}-swiftpm-${{ hashFiles('**/Package.resolved', '**/Package.swift') }}
+          restore-keys: ${{ runner.os }}-swiftpm-
+      - name: Install SwiftLint
+        run: |
+          brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
+      - name: Lint all Swift sources
+        run: swiftlint lint --strict KagiStore KagiStoreCore/Sources KagiStoreWidgets KagiStoreShare
+      - name: Core package tests
+        run: swift test --package-path KagiStoreCore
+
+  simulator-test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/cache@v4
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Developer/Xcode/DerivedData
-            .build
             KagiStoreCore/.build
-            Vendor/
-          key: ${{ runner.os }}-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
-          restore-keys: ${{ runner.os }}-xcode26-
-      - name: Install build tools
+            .build
+          key: ${{ runner.os }}-simulator-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
+          restore-keys: ${{ runner.os }}-simulator-xcode26-
+      - name: Install XcodeGen
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
-          brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
-      - id: identity
-        name: Resolve build identity
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          DISPATCH_CHANNEL: ${{ inputs.channel }}
-          DISPATCH_VERSION: ${{ inputs.version }}
-          RUN_NUMBER: ${{ github.run_number }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$DISPATCH_CHANNEL" ]]; then
-            channel="$DISPATCH_CHANNEL"
-          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
-            channel=test
-          elif [[ "$REF_NAME" == "develop" ]]; then
-            channel=dev
-          elif [[ "$REF_NAME" == "staging" ]]; then
-            channel=beta
-          else
-            channel=test
-          fi
-          case "$channel" in
-            test) configuration=Test ;;
-            dev) configuration=Dev ;;
-            beta) configuration=Beta ;;
-            rc) configuration=RC ;;
-            stable) configuration=Release ;;
-            *) echo "Unsupported build channel: $channel" >&2; exit 2 ;;
-          esac
-          version="$DISPATCH_VERSION"
-          if [[ -z "$version" ]]; then
-            version="$(sed -nE 's/^MARKETING_VERSION[[:space:]]*=[[:space:]]*//p' config/Brand.xcconfig | head -n 1 | tr -d '"')"
-          fi
-          [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || {
-            echo "Marketing version must contain one to three numeric components." >&2
-            exit 2
-          }
-          case "$channel" in
-            test) label=Test ;;
-            dev) label=Dev ;;
-            beta) label=Beta ;;
-            rc) label=RC ;;
-            stable) label=Stable ;;
-          esac
-          artifact="KagiStore-${label}-${version}-build-${RUN_NUMBER}.ipa"
-          sha_short="${GITHUB_SHA::7}"
-          {
-            echo "sha_short=$sha_short"
-            echo "channel=$channel"
-            echo "configuration=$configuration"
-            echo "version=$version"
-            echo "artifact=$artifact"
-          } >> "$GITHUB_OUTPUT"
-      - name: Generate channel artwork
-        env:
-          CI: 'true'
-          KAGISTORE_CHANNEL: ${{ steps.identity.outputs.channel }}
-        run: scripts/generate-icons.sh
-      - name: Generate Xcode project with one bounded repair
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+      - name: Test on an available iPhone Simulator
         shell: bash
         run: |
           set -euo pipefail
-          attempt=1
-          while ! xcodegen generate --spec project.yml; do
-            if (( attempt >= 2 )); then
-              echo "::error title=Project generation failed::XcodeGen failed after one clean regeneration attempt."
-              exit 1
-            fi
-            echo "::warning title=Project regeneration::Removing the generated project and retrying once."
-            rm -rf KagiStore.xcodeproj
-            attempt=$((attempt + 1))
-          done
-      - name: Lint changed Swift sources with one bounded auto-fix
-        shell: bash
-        run: |
-          set -euo pipefail
-          lint_args=()
-          release_commit="$(git log -1 --format=%H --grep='^ci(release): configure 5-tier release train, caching, and bounded auto-repair$')"
-          if [[ -n "$release_commit" ]]; then
-            lint_base="$(git rev-parse "${release_commit}^")"
-            while IFS= read -r path; do
-              case "$path" in
-                KagiStore/*.swift|KagiStoreCore/Sources/*.swift|KagiStoreWidgets/*.swift|KagiStoreShare/*.swift)
-                  lint_args+=("$path")
-                  ;;
-              esac
-            done < <(git diff --name-only "${lint_base}...HEAD" -- '*.swift')
-          fi
-          if ((${#lint_args[@]} == 0)); then
-            lint_args=(KagiStore KagiStoreCore/Sources KagiStoreWidgets KagiStoreShare)
-          fi
-          log=/tmp/kagistore-swiftlint.log
-          if swiftlint lint --strict "${lint_args[@]}" > "$log" 2>&1; then
-            cat "$log"
-            exit 0
-          fi
-          echo "::warning title=SwiftLint repair::Running one SwiftLint auto-fix pass before the final strict check."
-          cat "$log"
-          if ! swiftlint lint --fix "${lint_args[@]}" >> "$log" 2>&1; then
-            echo "::warning title=SwiftLint repair::The bounded auto-fix reported remaining diagnostics; running the final strict check."
-          fi
-          if swiftlint lint --strict "${lint_args[@]}" >> "$log" 2>&1; then
-            cat "$log"
-            exit 0
-          fi
-          cat "$log"
-          while IFS= read -r diagnostic; do
-            [[ -n "$diagnostic" ]] || continue
-            diagnostic="${diagnostic//'%'/'%25'}"
-            echo "::error title=SwiftLint diagnostic::$diagnostic"
-          done < <(grep 'Violation' "$log" | sort -u)
-          exit 1
-      - name: Core package tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          log=/tmp/kagistore-core-tests.log
-          if swift test --package-path KagiStoreCore > "$log" 2>&1; then
-            cat "$log"
-            exit 0
-          fi
-          cat "$log"
-          diagnostics="$(grep -E 'error:|fatal error:|Test Case .*failed|Test Suite .*failed|Executed .* with [1-9][0-9]* failures?' "$log" | tail -n 32 | cut -c 1-260 || true)"
-          if [[ -z "$diagnostics" ]]; then
-            diagnostics="$(tail -n 10 "$log" | cut -c 1-220 || true)"
-          fi
-          while IFS= read -r diagnostic; do
-            [[ -n "$diagnostic" ]] || continue
-            diagnostic="${diagnostic//'%'/'%25'}"
-            diagnostic="${diagnostic//':'/'%3A'}"
-            echo "::error title=Core package test diagnostic::$diagnostic"
-          done <<< "$diagnostics"
-          exit 1
-      - name: Test and archive selected identity
-        shell: bash
-        env:
-          CONFIGURATION: ${{ steps.identity.outputs.configuration }}
-          CHANNEL: ${{ steps.identity.outputs.channel }}
-          VERSION: ${{ steps.identity.outputs.version }}
-          ARTIFACT: ${{ steps.identity.outputs.artifact }}
-          RUN_NUMBER: ${{ github.run_number }}
-        run: |
-          set -euo pipefail
-          log=/tmp/kagistore-xcodebuild.log
-          : > "$log"
-          set -o pipefail
           simulator_id="$(
             xcrun simctl list devices available |
               awk '
@@ -226,7 +101,92 @@ jobs:
             -scheme KagiStore \
             -configuration Test \
             -destination "platform=iOS Simulator,id=$simulator_id" \
-            ARCHS=arm64 2>&1 | tee -a "$log"
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO
+
+  build-ipa:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Developer/Xcode/DerivedData
+            KagiStoreCore/.build
+            .build
+          key: ${{ runner.os }}-archive-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
+          restore-keys: ${{ runner.os }}-archive-xcode26-
+      - name: Install XcodeGen
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - id: identity
+        name: Resolve build identity
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          DISPATCH_CHANNEL: ${{ inputs.channel }}
+          DISPATCH_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$DISPATCH_CHANNEL" ]]; then
+            channel="$DISPATCH_CHANNEL"
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            channel=test
+          else
+            case "$REF_NAME" in
+              develop) channel=dev ;;
+              staging) channel=beta ;;
+              main) channel=stable ;;
+              release/*) channel=rc ;;
+              *) channel=test ;;
+            esac
+          fi
+          case "$channel" in
+            test) configuration=Test; label=Test ;;
+            dev) configuration=Dev; label=Dev ;;
+            beta) configuration=Beta; label=Beta ;;
+            rc) configuration=RC; label=RC ;;
+            stable) configuration=Release; label=Stable ;;
+            *) echo "Unsupported build channel: $channel" >&2; exit 2 ;;
+          esac
+          version="$DISPATCH_VERSION"
+          if [[ -z "$version" ]]; then
+            version="$(sed -nE 's/^MARKETING_VERSION[[:space:]]*=[[:space:]]*//p' config/Brand.xcconfig | head -n 1 | tr -d '"')"
+          fi
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || {
+            echo "Marketing version must contain one to three numeric components." >&2
+            exit 2
+          }
+          artifact="KagiStore-${label}-${version}-build-${RUN_NUMBER}.ipa"
+          {
+            echo "channel=$channel"
+            echo "configuration=$configuration"
+            echo "version=$version"
+            echo "artifact=$artifact"
+          } >> "$GITHUB_OUTPUT"
+      - name: Generate channel artwork
+        env:
+          CI: 'true'
+          KAGISTORE_CHANNEL: ${{ steps.identity.outputs.channel }}
+        run: scripts/generate-icons.sh
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+      - name: Archive and package IPA
+        shell: bash
+        env:
+          CONFIGURATION: ${{ steps.identity.outputs.configuration }}
+          CHANNEL: ${{ steps.identity.outputs.channel }}
+          VERSION: ${{ steps.identity.outputs.version }}
+          ARTIFACT: ${{ steps.identity.outputs.artifact }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
           xcodebuild archive \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
@@ -236,70 +196,12 @@ jobs:
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO \
-            ARCHS=arm64 2>&1 | tee -a "$log"
+            ARCHS=arm64
           CI=true KAGISTORE_CHANNEL="$CHANNEL" \
             scripts/package-ipa.sh build/KagiStore.xcarchive "build/$ARTIFACT" "$CHANNEL"
-          test_archive=build/KagiStore-Test.xcarchive
-          if [[ "$CONFIGURATION" == Test ]]; then
-            test_archive=build/KagiStore.xcarchive
-          else
-            xcodebuild archive \
-              -project KagiStore.xcodeproj \
-              -scheme KagiStore \
-              -configuration Test \
-              -destination 'generic/platform=iOS' \
-              -archivePath "$test_archive" \
-              MARKETING_VERSION="$VERSION" \
-              CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
-              CODE_SIGNING_ALLOWED=NO \
-              ARCHS=arm64 2>&1 | tee -a "$log"
-          fi
-          CI=true KAGISTORE_CHANNEL=test \
-            scripts/package-ipa.sh \
-              "$test_archive" \
-              "build/KagiStore-Test-${GITHUB_SHA::7}.ipa" \
-              test
-      - name: Summarize compiler errors
-        if: failure()
-        shell: bash
-        run: |
-          log=/tmp/kagistore-xcodebuild.log
-          if [[ -f "$log" ]]; then
-            diagnostics="$(grep -E 'error:|fatal error:|SwiftCompile failed|Test Case .*failed|Test Suite .*failed|Executed .* with [1-9][0-9]* failures?|TEST FAILED|BUILD FAILED|ARCHIVE FAILED' "$log" | tail -n 20 | cut -c 1-240 || true)"
-            if [[ -n "$diagnostics" ]]; then
-              heading='Compiler or test failure diagnostics:'
-            else
-              heading='No compiler or test failure markers were captured; end of the Xcode log:'
-              diagnostics="$(tail -n 20 "$log" | cut -c 1-240 || true)"
-            fi
-            warnings="$(grep -E 'warning:' "$log" | tail -n 8 | cut -c 1-240 || true)"
-            {
-              echo '### Xcode build diagnostics'
-              echo "$heading"
-              printf '%s\n' "$diagnostics"
-              if [[ -n "$warnings" ]]; then
-                echo 'Recent compiler warnings:'
-                printf '%s\n' "$warnings"
-              fi
-            } >> "$GITHUB_STEP_SUMMARY"
-            while IFS= read -r diagnostic; do
-              [[ -n "$diagnostic" ]] || continue
-              diagnostic="${diagnostic//'%'/'%25'}"
-              diagnostic="${diagnostic//':'/'%3A'}"
-              echo "::error title=Xcode build diagnostic::$diagnostic"
-            done <<< "$diagnostics"
-          else
-            echo 'Xcode build did not start; inspect the failing setup step.' >> "$GITHUB_STEP_SUMMARY"
-          fi
       - uses: actions/upload-artifact@v7
         with:
           name: KagiStore-${{ steps.identity.outputs.channel }}-${{ steps.identity.outputs.version }}-build-${{ github.run_number }}
           path: build/${{ steps.identity.outputs.artifact }}
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          name: KagiStore-Test-IPA
-          path: build/KagiStore-Test-${{ steps.identity.outputs.sha_short }}.ipa
           if-no-files-found: error
           retention-days: 14
