@@ -80,6 +80,7 @@ struct SearchView: View {
 
     @State private var query = ""
     @State private var scope: SearchFeature.Scope = .catalog
+    @State private var appToSign: StoredLibraryApp?
 
     private var normalizedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -155,7 +156,14 @@ struct SearchView: View {
             } else {
                 Section("\(results.count) result\(results.count == 1 ? "" : "s")") {
                     ForEach(results) { result in
-                        SearchResultRow(result: result)
+                        NavigationLink {
+                            destination(for: result)
+                        } label: {
+                            SearchResultRow(result: result)
+                        }
+                        .contextMenu {
+                            resultActions(for: result)
+                        }
                     }
                 }
             }
@@ -166,10 +174,95 @@ struct SearchView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: "Apps, bundles, tweaks"
         )
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ForEach(SearchFeature.Scope.allCases) { item in
+                        Button(item.title, systemImage: item.symbol) { scope = item }
+                    }
+                    if !normalizedQuery.isEmpty {
+                        Button("Clear Search", systemImage: "xmark.circle") { query = "" }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Search actions")
+            }
+        }
+        .sheet(item: $appToSign) { app in
+            SigningSheetView(app: app, container: container)
+        }
         .onAppear(perform: applyPendingSearchQuery)
         .onChange(of: container.tabs.searchQuery) { _, _ in
             applyPendingSearchQuery()
         }
+    }
+
+    @ViewBuilder
+    private func destination(for result: SearchFeature.Result) -> some View {
+        switch result.kind {
+        case .catalogApp:
+            if let bundleIdentifier = result.bundleIdentifier,
+               let listing = catalogListing(for: bundleIdentifier) {
+                AppDetailView(listing: listing, container: container, manager: container.downloads)
+            } else {
+                ContentUnavailableView("App no longer available", systemImage: "app.dashed")
+            }
+        case .libraryApp:
+            if let app = libraryApps.first(where: { $0.id.uuidString == result.id }) {
+                LibrarySearchResultView(app: app, container: container)
+            } else {
+                ContentUnavailableView("App no longer in Library", systemImage: "square.stack")
+            }
+        case .tweak:
+            if let tweak = tweaks.first(where: { $0.id.uuidString == result.id }) {
+                TweakDetailView(tweak: tweak, container: container)
+            } else {
+                ContentUnavailableView("Tweak no longer available", systemImage: "slider.horizontal.3")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func resultActions(for result: SearchFeature.Result) -> some View {
+        switch result.kind {
+        case .catalogApp:
+            if let bundleIdentifier = result.bundleIdentifier,
+               let package = catalogListing(for: bundleIdentifier)?.apps.first,
+               let downloadURL = package.downloadURL {
+                Button("Download", systemImage: "arrow.down.circle") {
+                    _ = container.downloads.enqueue(name: package.name, from: downloadURL)
+                }
+            }
+        case .libraryApp:
+            if let app = libraryApps.first(where: { $0.id.uuidString == result.id }) {
+                Button("Sign or Re-sign", systemImage: "signature") { appToSign = app }
+                    .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
+            }
+        case .tweak:
+            Button("Open Studio", systemImage: "slider.horizontal.3") {
+                container.tabs.studioPresented = true
+            }
+        }
+    }
+
+    private func catalogListing(for bundleIdentifier: String) -> GroupedAppListing? {
+        let matches = cachedApps.filter {
+            $0.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame
+        }
+        guard let first = matches.first else { return nil }
+        let packages = matches.map { app in
+            AppPackage(
+                id: app.id,
+                name: app.name,
+                bundleIdentifier: app.bundleIdentifier,
+                version: app.version,
+                downloadURL: app.downloadURL,
+                iconURL: app.iconURL,
+                sourceID: app.sourceID
+            )
+        }
+        return GroupedAppListing(bundleIdentifier: first.bundleIdentifier.lowercased(), apps: packages)
     }
 
     private func applyPendingSearchQuery() {

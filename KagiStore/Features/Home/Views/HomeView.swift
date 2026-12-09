@@ -62,6 +62,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
+            TabBarScrollMarker()
             VStack(alignment: .leading, spacing: 20) {
                 header
                 clipboardBanner
@@ -100,6 +101,8 @@ struct HomeView: View {
             }
             .padding(.vertical)
         }
+        .tracksTabBarScroll(for: .home)
+        .background(AppTheme.backgroundGradient.ignoresSafeArea())
         .navigationTitle("Home")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.visible, for: .navigationBar)
@@ -144,7 +147,7 @@ struct HomeView: View {
                 Spacer(minLength: 0)
             }
             .padding(12)
-            .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .crystalSurface(cornerRadius: 14, tint: AppTheme.accent)
             .padding(.horizontal)
         }
     }

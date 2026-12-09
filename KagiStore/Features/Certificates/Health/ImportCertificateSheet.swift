@@ -123,10 +123,18 @@ struct ImportCertificateSheet: View {
     }
 
     private func handlePickedFile(_ result: Result<[URL], any Error>) {
-        let currentTarget = pickingTarget
+        let requestedTarget = pickingTarget
         pickingTarget = nil
-        guard let currentTarget, case .success(let urls) = result, let selected = urls.first else { return }
-        copyPickedFile(selected, for: currentTarget)
+        guard let requestedTarget, case .success(let urls) = result, let selected = urls.first else { return }
+        copyPickedFile(selected, for: detectedTarget(for: selected) ?? requestedTarget)
+    }
+
+    private func detectedTarget(for url: URL) -> PickerTarget? {
+        switch url.pathExtension.lowercased() {
+        case "p12", "pfx": .p12
+        case "mobileprovision", "provisionprofile": .provision
+        default: nil
+        }
     }
 
     private func copyPickedFile(_ selected: URL, for target: PickerTarget) {

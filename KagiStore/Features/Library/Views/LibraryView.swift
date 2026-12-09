@@ -120,6 +120,7 @@ struct LibraryView: View {
                 LibraryFilesBrowserView(container: container, searchText: searchText)
             }
         }
+        .background(AppTheme.backgroundGradient.ignoresSafeArea())
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $searchText, prompt: selectedMode == .apps ? "Search apps" : "Search files")

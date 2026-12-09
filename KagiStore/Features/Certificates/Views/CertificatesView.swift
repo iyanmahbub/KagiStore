@@ -28,6 +28,10 @@ struct CertificatesView: View {
 
     var body: some View {
         List {
+            TabBarScrollMarker()
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             certificateActionsSection
             identityOverviewSection
             deviceUDIDSection
@@ -51,13 +55,16 @@ struct CertificatesView: View {
                             }
                             .disabled(refreshingAppleIDAccountID != nil)
                         }
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    deleteAppleIDAccount(account)
-                                } label: {
-                                    Label("Remove", systemImage: "trash")
-                                }
+                        .padding(8)
+                        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
+                        .listRowBackground(Color.clear)
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                deleteAppleIDAccount(account)
+                            } label: {
+                                Label("Remove", systemImage: "trash")
                             }
+                        }
                     }
                 }
             }
@@ -113,6 +120,9 @@ struct CertificatesView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(AppTheme.backgroundGradient.ignoresSafeArea())
+        .tracksTabBarScroll(for: .certificates)
         .navigationTitle("Certificates")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.visible, for: .navigationBar)
@@ -193,10 +203,15 @@ struct CertificatesView: View {
     private var deviceUDIDSection: some View {
         Section {
             LabeledContent {
-                TextField("Paste UDID", text: $deviceUDID)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .font(.caption.monospaced())
+                HStack(spacing: 8) {
+                    TextField("Paste UDID", text: $deviceUDID)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.caption.monospaced())
+                    PasteButton(payloadType: String.self, onPaste: applyUDIDPaste)
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel("Paste device UDID")
+                }
             } label: {
                 Label("Current Device UDID", systemImage: "iphone.gen3")
                     .lineLimit(1)
@@ -207,6 +222,15 @@ struct CertificatesView: View {
         } footer: {
             Text("Used to verify ProvisionedDevices inclusion before signing and register devices with Free Apple IDs.")
         }
+    }
+
+    private func applyUDIDPaste(_ values: [String]) {
+        guard let value = values.first?.trimmingCharacters(in: .whitespacesAndNewlines),
+              value.range(of: "^[0-9A-Fa-f]{40}$", options: .regularExpression) != nil else {
+            alertMessage = "Paste the 40-character device UDID copied from Finder or Apple Configurator."
+            return
+        }
+        deviceUDID = value.uppercased()
     }
 
     @MainActor

@@ -77,7 +77,7 @@ struct HomeCommandCenterSection: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
                         .padding(12)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .crystalSurface(cornerRadius: 18, tint: action.tint)
                     }
                     .buttonStyle(.plain)
                 }

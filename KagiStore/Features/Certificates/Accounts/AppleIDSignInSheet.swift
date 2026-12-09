@@ -6,7 +6,6 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
-import UIKit
 
 /// Free Apple ID sign-in sheet with Anisette v3 server configuration and 2FA code prompt.
 struct AppleIDSignInSheet: View {
@@ -116,12 +115,10 @@ struct AppleIDSignInSheet: View {
                         TextField("Device UDID", text: $deviceUDID)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
-                        Button(action: detectUDIDFromClipboard) {
-                            Label("Detect UDID automatically", systemImage: "iphone.gen3")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(AppTheme.accent)
+                        PasteButton(payloadType: String.self, onPaste: applyPastedUDID)
+                            .buttonStyle(.bordered)
+                            .tint(AppTheme.accent)
+                            .accessibilityLabel("Paste UDID from clipboard")
                         Text(
                             "iOS protects the hardware UDID. Copy its 40-character value from Finder "
                                 + "or Apple Configurator, then use this button."

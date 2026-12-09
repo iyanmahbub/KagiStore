@@ -27,14 +27,7 @@ struct CertificateActionCard: View {
             }
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
             .padding(14)
-            .background {
-                if #available(iOS 26.0, *) {
-                    shape.fill(.clear).glassEffect(.regular, in: shape)
-                } else {
-                    shape.fill(.regularMaterial)
-                }
-            }
-            .overlay { shape.strokeBorder(Color.primary.opacity(0.08)) }
+            .crystalSurface(cornerRadius: 20, tint: tint)
             .contentShape(shape)
         }
         .buttonStyle(.plain)

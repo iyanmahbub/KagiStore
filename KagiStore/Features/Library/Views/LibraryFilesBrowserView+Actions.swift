@@ -31,7 +31,7 @@ extension LibraryFilesBrowserView {
                     .foregroundStyle(.secondary)
             }
             .padding(9)
-            .background(.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
         }
         .buttonStyle(.plain)
         .contextMenu { fileActions(for: file) }
@@ -75,7 +75,9 @@ extension LibraryFilesBrowserView {
             }
         }
         .padding(.vertical, 8)
+        .padding(.horizontal, 8)
         .contentShape(Rectangle())
+        .crystalSurface(cornerRadius: 14, tint: AppTheme.accent)
     }
 
     @ViewBuilder
@@ -223,7 +225,8 @@ extension LibraryFilesBrowserView {
     }
 
     func canPreview(_ url: URL) -> Bool {
-        ["ipa", "deb", "zip"].contains(url.pathExtension.lowercased())
+        ["ipa", "deb", "zip", "pdf", "txt", "log", "json", "plist"]
+            .contains(url.pathExtension.lowercased())
     }
 
     func fileSize(_ url: URL) -> String {

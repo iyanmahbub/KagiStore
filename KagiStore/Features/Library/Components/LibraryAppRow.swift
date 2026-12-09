@@ -21,9 +21,7 @@ struct LibraryAppRow: View {
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 12)
-                .fill(LinearGradient(colors: [.blue.opacity(0.85), .indigo.opacity(0.85)],
-                                                                                   startPoint: .topLeading,
-                                                                                   endPoint: .bottomTrailing))
+                .fill(AppTheme.crystalGradient)
                 .frame(width: 46, height: 46)
                 .overlay {
                     Image(systemName: app.originKind == "signed" ? "checkmark.seal.fill" : "app.badge.fill")
@@ -118,6 +116,8 @@ struct LibraryAppRow: View {
             .controlSize(.small)
             .accessibilityLabel("More app actions")
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 6)
+        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
     }
 }

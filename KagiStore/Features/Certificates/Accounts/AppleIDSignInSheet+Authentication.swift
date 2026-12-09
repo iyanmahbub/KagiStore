@@ -6,7 +6,6 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
-import UIKit
 
 extension AppleIDSignInSheet {
     private struct PersistableAccount {
@@ -144,11 +143,10 @@ extension AppleIDSignInSheet {
         }
     }
 
-    func detectUDIDFromClipboard() {
-        guard let value = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+    func applyPastedUDID(_ values: [String]) {
+        guard let value = values.first?.trimmingCharacters(in: .whitespacesAndNewlines),
               value.range(of: "^[0-9A-Fa-f]{40}$", options: .regularExpression) != nil else {
-            errorMessage = "iOS does not expose the hardware UDID to apps. "
-                + "Copy the 40-character value from Finder or Apple Configurator first."
+            errorMessage = "Paste the 40-character hardware UDID copied from Finder or Apple Configurator."
             return
         }
         deviceUDID = value.uppercased()

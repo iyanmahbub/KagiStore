@@ -40,6 +40,7 @@ struct LibraryFilesBrowserView: View {
             fileControls
             if isSelecting { batchActions }
             ScrollView {
+                TabBarScrollMarker()
                 if visibleFiles.isEmpty {
                     ContentUnavailableView(
                         "No files here",
@@ -65,8 +66,9 @@ struct LibraryFilesBrowserView: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .tracksTabBarScroll(for: .library)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(AppTheme.backgroundGradient.ignoresSafeArea())
         .task {
             prepareFolders()
             refreshFiles()
@@ -128,7 +130,7 @@ struct LibraryFilesBrowserView: View {
                     .frame(width: 8, height: 8)
             }
             .padding(13)
-            .background(.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)

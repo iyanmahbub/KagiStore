@@ -12,33 +12,33 @@ struct CoreEngineSettingsSection: View {
 
     private var signingDescription: String {
         switch signingEngine {
-        case "certificate": "Uses an imported .p12 certificate and its provisioning profile."
-        case "appleID": "Uses a saved Apple ID team with the local signing pipeline."
-        default: "Chooses a usable signing identity from your saved accounts."
+        case "certificate": "Uses an imported .p12 certificate and matching provisioning profile."
+        case "appleID": "Uses a saved Apple ID team and creates a seven-day development profile."
+        default: "Selects a usable saved identity and follows your automatic fallback preference."
         }
     }
 
     var body: some View {
         Section("Signing Engine") {
             Picker("Preferred engine", selection: $signingEngine) {
-                Text("Auto").tag("automatic")
-                Text("Standard").tag("certificate")
-                Text("Fast Native").tag("appleID")
+                Text("Automatic (recommended)").tag("automatic")
+                Text("Developer Certificate (.p12)").tag("certificate")
+                Text("Free Apple ID (7-day)").tag("appleID")
             }
             .pickerStyle(.menu)
             Text(signingDescription)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Toggle("Auto-Fallback", isOn: $autoFallbackEnabled)
-            Text("Use another saved identity when the preferred signing source is unavailable.")
+            Toggle("Switch identity if unavailable", isOn: $autoFallbackEnabled)
+            Text("Use another saved signing identity when the preferred option cannot be used.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
 
         Section("Tweak Runtime") {
-            LabeledContent("Auto", value: "Detected per tweak")
-            LabeledContent("Modern", value: "ElleKit compatibility")
-            LabeledContent("Classic", value: "Substrate compatibility")
+            LabeledContent("Automatic", value: "Detected for each tweak")
+            LabeledContent("Modern runtime", value: "ElleKit-compatible injection")
+            LabeledContent("Legacy runtime", value: "CydiaSubstrate-compatible injection")
             Text("Runtime requirements are read from each tweak package and preserved during injection.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -46,12 +46,15 @@ struct CoreEngineSettingsSection: View {
 
         Section("Install Method") {
             Picker("Preferred route", selection: $transportEngine) {
-                Text("Auto").tag("automatic")
-                Text("Offline Local").tag("offlineLocal")
-                Text("Direct OTA").tag("externalManifest")
+                Text("Choose Automatically").tag("automatic")
+                Text("Local HTTPS installer").tag("offlineLocal")
+                Text("External HTTPS manifest").tag("externalManifest")
             }
             .pickerStyle(.menu)
-            Text("Silent Tunnel and App Container remain available as separate device workflows.")
+            Text(
+                "Use a local server nearby or an HTTPS manifest hosted for the device. "
+                    + "Silent Tunnel and App Container stay separate workflows."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

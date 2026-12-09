@@ -27,7 +27,7 @@ struct StatTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .crystalSurface(cornerRadius: 14, tint: tint)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
     }
@@ -60,7 +60,7 @@ struct EmptyStateRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .crystalSurface(cornerRadius: 12, tint: AppTheme.accent)
     }
 }
 
@@ -85,9 +85,7 @@ struct CertificateHealthBanner: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background((isCritical ? Color.red : Color.orange).opacity(0.12),
-                                                                    in: RoundedRectangle(cornerRadius: 14,
-                                                                                         style: .continuous))
+        .crystalSurface(cornerRadius: 14, tint: isCritical ? .red : .orange)
         .accessibilityElement(children: .combine)
     }
 }

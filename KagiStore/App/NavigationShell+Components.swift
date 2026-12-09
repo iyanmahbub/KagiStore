@@ -29,7 +29,18 @@ extension NavigationShell {
         }
     }
 
+    @ViewBuilder
     var floatingTabBar: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 12) {
+                floatingTabBarContent
+            }
+        } else {
+            floatingTabBarContent
+        }
+    }
+
+    private var floatingTabBarContent: some View {
         HStack(spacing: 10) {
             HStack(spacing: 4) {
                 ForEach(container.tabs.visibleTabs) { tab in
@@ -49,9 +60,17 @@ extension NavigationShell {
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background {
                             if container.tabs.selection == tab {
-                                Capsule()
-                                    .fill(accentColor.opacity(0.14))
-                                    .matchedGeometryEffect(id: "selected-tab-capsule", in: tabSelection)
+                                if #available(iOS 26.0, *) {
+                                    Capsule()
+                                        .fill(accentColor.opacity(0.14))
+                                        .glassEffect(.regular, in: Capsule())
+                                        .glassEffectID("primary-selected-glass", in: tabSelection)
+                                        .matchedGeometryEffect(id: "primary-selected-tab", in: tabSelection)
+                                } else {
+                                    Capsule()
+                                        .fill(accentColor.opacity(0.14))
+                                        .matchedGeometryEffect(id: "primary-selected-tab", in: tabSelection)
+                                }
                             }
                         }
                     }

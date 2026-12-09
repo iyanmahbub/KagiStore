@@ -36,11 +36,12 @@ struct DiscoverView: View {
         }
         return Set(libraryApps.compactMap { app -> String? in
             let baseID = app.bundleIdentifier.components(separatedBy: ".clone.").first ?? app.bundleIdentifier
+            let normalizedID = baseID.lowercased()
             let hasUpdate = candidateApps.contains { candidate in
-                candidate.bundleIdentifier == baseID
+                candidate.bundleIdentifier.lowercased() == normalizedID
                     && PreSignValidator.compareVersions(app.version, isLessThan: candidate.version)
             }
-            return hasUpdate ? baseID : nil
+            return hasUpdate ? normalizedID : nil
         })
     }
 
@@ -59,7 +60,7 @@ struct DiscoverView: View {
                 sourceID: $0.sourceID
             )
         }
-        let latestDates = Dictionary(grouping: visiblePackages, by: \.bundleIdentifier)
+        let latestDates = Dictionary(grouping: visiblePackages, by: { $0.bundleIdentifier.lowercased() })
             .mapValues { $0.map(\.updatedAt).max() ?? .distantPast }
         let updates = updateBundleIdentifiers
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,6 +81,7 @@ struct DiscoverView: View {
 
     var body: some View {
         ScrollView {
+            TabBarScrollMarker()
             VStack(alignment: .leading, spacing: 24) {
                 DiscoverHeroCarousel(
                     listings: Array(appGroups.prefix(5)),
@@ -111,7 +113,8 @@ struct DiscoverView: View {
             }
             .padding(.vertical)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .tracksTabBarScroll(for: .discover)
+        .background(AppTheme.backgroundGradient.ignoresSafeArea())
         .navigationTitle("Discover")
         .searchable(text: $searchText, prompt: "Apps, sources, and bundles")
         .toolbar {
@@ -130,7 +133,14 @@ struct DiscoverView: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .background(.regularMaterial, in: Circle())
+                .background {
+                    if #available(iOS 26.0, *) {
+                        Circle().fill(.clear).glassEffect(.regular, in: Circle())
+                    } else {
+                        Circle().fill(.regularMaterial)
+                    }
+                }
+                .overlay { Circle().strokeBorder(AppTheme.accent.opacity(0.16)) }
                 .accessibilityLabel("Sources, \(sources.count) active")
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -237,7 +247,7 @@ struct DiscoverView: View {
             .accessibilityLabel("Add repository source")
         }
         .padding(14)
-        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
         .padding(.horizontal)
     }
 

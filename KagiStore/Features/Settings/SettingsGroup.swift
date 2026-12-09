@@ -94,25 +94,26 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
         return terms.allSatisfy { searchableText.localizedCaseInsensitiveContains(String($0)) }
     }
 
+    private static let breadcrumbRules: [(terms: [String], destination: String)] = [
+        (["dns", "doh", "resolver"], "Network › Dynamic DNS"),
+        (["refresh", "renew"], "Automation › Auto-Refresh"),
+        (["runtime", "ellekit", "substrate"], "Engines › Tweak Runtime"),
+        (["install", "tunnel", "ota"], "Installation › Install Method"),
+        (["quota", "app id", "apple id"], "Signing › Apple ID & Quotas"),
+        (["certificate", "p12", "profile", "ocsp"], "Signing › Certificates & Profiles"),
+        (["theme", "accent", "icon", "navigation", "tab"], "Appearance › Theme & Navigation"),
+        (["backup", "keychain", "storage"], "Privacy › Security & Storage"),
+        (["lock", "face id", "touch id"], "Privacy › App Lock"),
+        (["shortcut", "keyboard", "logs"], "Diagnostics › Shortcuts & Logs")
+    ]
+
     func breadcrumb(for query: String) -> String? {
         guard !query.isEmpty else { return nil }
         let normalized = query.localizedLowercase
-        if normalized.contains("dns") || normalized.contains("doh") || normalized.contains("resolver") {
-            return "Network › Dynamic DNS"
+        let match = Self.breadcrumbRules.first { rule in
+            rule.terms.contains { normalized.contains($0) }
         }
-        if normalized.contains("refresh") || normalized.contains("renew") {
-            return "Automation › Auto-Refresh"
-        }
-        if normalized.contains("runtime") || normalized.contains("ellekit") || normalized.contains("substrate") {
-            return "Engines › Tweak Runtime"
-        }
-        if normalized.contains("install") || normalized.contains("tunnel") || normalized.contains("ota") {
-            return "Installation › Install Method"
-        }
-        if normalized.contains("lock") || normalized.contains("face id") || normalized.contains("touch id") {
-            return "Privacy › App Lock"
-        }
-        return "\(title) › Settings"
+        return match?.destination ?? "\(title) › Settings"
     }
 }
 

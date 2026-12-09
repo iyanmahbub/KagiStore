@@ -9,6 +9,10 @@ import SwiftUI
 extension LibraryView {
     var appsContent: some View {
         List {
+            TabBarScrollMarker()
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             LibraryOverviewCard(
                 appCount: apps.count,
                 signedCount: apps.filter { $0.originKind == "signed" }.count,
@@ -75,6 +79,7 @@ extension LibraryView {
                                 onCloneTap: { appToClone = app },
                                 onFastRenewTap: { profileRenewalApp = app }
                             )
+                            .listRowBackground(Color.clear)
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                 if app.originKind == "signed" && app.signedViaAppleID {
                                     Button {
@@ -124,6 +129,8 @@ extension LibraryView {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .tracksTabBarScroll(for: .library)
     }
 
     private var categoryFilterBar: some View {

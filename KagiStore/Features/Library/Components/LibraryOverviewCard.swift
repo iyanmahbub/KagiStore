@@ -18,7 +18,7 @@ struct LibraryOverviewCard: View {
                 metric("Imported", count: importedCount, symbol: "square.and.arrow.down")
             }
             .padding(12)
-            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
             .listRowBackground(Color.clear)
         }
     }

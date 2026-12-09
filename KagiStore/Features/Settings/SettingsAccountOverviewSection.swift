@@ -108,7 +108,8 @@ struct SettingsAccountOverviewSection: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .padding(.vertical, 5)
+        .padding(12)
+        .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
         .contextMenu {
             Button("Copy UDID", systemImage: "doc.on.doc", action: copyUDID)
             Button("Reset Setup Presets", systemImage: "arrow.counterclockwise", action: resetSetupPresets)
@@ -139,7 +140,8 @@ struct SettingsAccountOverviewSection: View {
                 .buttonStyle(.bordered)
             }
         }
-        .padding(.vertical, 3)
+        .padding(10)
+        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
     }
 
     private func activeCertificateCard(_ certificate: StoredCertificate) -> some View {
@@ -172,7 +174,7 @@ struct SettingsAccountOverviewSection: View {
             }
         }
         .padding(12)
-        .background(.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .crystalSurface(cornerRadius: 15, tint: .green)
         .contextMenu {
             Button("Copy Certificate Name", systemImage: "doc.on.doc") {
                 UIPasteboard.general.string = certificate.name
@@ -207,7 +209,8 @@ struct SettingsAccountOverviewSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.vertical, 4)
+        .padding(6)
+        .crystalSurface(cornerRadius: 14, tint: AppTheme.accent)
     }
 
     private func copyUDID() {

@@ -86,9 +86,7 @@ struct DiscoverHeroCarousel: View {
             AsyncImage(url: iconURL) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
-                Image(systemName: "app.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(.white.opacity(0.72))
+                SkeletonShimmerView(cornerRadius: 17, tint: .white)
             }
             .frame(width: 70, height: 70)
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
@@ -137,26 +135,7 @@ struct DiscoverHeroCarousel: View {
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
-    @ViewBuilder
-    private var heroGradient: some View {
-        if #available(iOS 18.0, *) {
-            MeshGradient(
-                width: 2,
-                height: 2,
-                points: [
-                    SIMD2<Float>(0, 0), SIMD2<Float>(1, 0),
-                    SIMD2<Float>(0, 1), SIMD2<Float>(1, 1)
-                ],
-                colors: [.indigo, .blue, .teal, .purple]
-            )
-        } else {
-            LinearGradient(
-                colors: [.indigo, .blue, .teal],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-    }
+    private var heroGradient: some View { AppTheme.crystalGradient }
 
     private func installStage(for listing: GroupedAppListing) -> OneViewInstallButton.Stage {
         guard let downloadURL = listing.apps.first?.downloadURL else {
@@ -210,7 +189,7 @@ struct DiscoverNewsStrip: View {
                             }
                             .frame(width: 210, height: 105, alignment: .leading)
                             .padding(12)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 16))
+                            .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
                         }
                     }
                     .padding(.horizontal)
@@ -295,6 +274,8 @@ struct DiscoverAppListingSection: View {
             .disabled(!stage.isActionable)
         }
         .padding(.vertical, 9)
+        .padding(.horizontal, 8)
+        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
     }
 
     @ViewBuilder
@@ -303,7 +284,7 @@ struct DiscoverAppListingSection: View {
             AsyncImage(url: url) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
-                Image(systemName: "app.fill").foregroundStyle(.tint)
+                SkeletonShimmerView(cornerRadius: 12)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         } else {

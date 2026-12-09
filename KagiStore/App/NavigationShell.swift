@@ -26,6 +26,7 @@ struct NavigationShell: View {
     @Namespace var tabSelection
     @State private var showingDebug = false
     @State private var showLaunchTransition = true
+    @State private var tabBarScrollState = TabBarScrollState()
     @State var searchBounce = 0
     @State var isAppUnlocked = false
     @State var isAppLockAuthenticating = false
@@ -67,16 +68,27 @@ struct NavigationShell: View {
         .toolbar(.hidden, for: .tabBar)
         .tint(accentColor)
         .preferredColorScheme(preferredColorScheme)
+        .environment(\.tabBarScrollState, tabBarScrollState)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 8) {
+            VStack(spacing: tabBarScrollState.isVisible ? 8 : 0) {
                 DownloadProgressOverlay(manager: container.downloads) {
                     router.downloadsPresented = true
                 }
                 .animation(reduceMotion ? nil : .snappy, value: container.downloads.activeCount)
-                floatingTabBar
+                if tabBarScrollState.isVisible {
+                    floatingTabBar
+                        .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                }
             }
-            // The tab capsule, top spacing, and bottom breathing room reserve at least 96 pt.
-            .padding(.bottom, 32)
+            .padding(.bottom, tabBarScrollState.isVisible ? 32 : (container.downloads.activeCount > 0 ? 8 : 0))
+            .background {
+                VariableBlurOverlay(edge: .top, intensity: 0.55, style: .systemUltraThinMaterial)
+                    .allowsHitTesting(false)
+            }
+            .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: tabBarScrollState.isVisible)
+        }
+        .onChange(of: router.selection) { _, selectedTab in
+            tabBarScrollState.select(selectedTab)
         }
         .sheet(isPresented: $router.searchPresented) {
             NavigationStack {
@@ -147,6 +159,7 @@ struct NavigationShell: View {
             }
         }
         .onAppear {
+            tabBarScrollState.select(router.selection)
             if reduceMotion { showLaunchTransition = false }
         }
         .onChange(of: reduceMotion) { _, enabled in

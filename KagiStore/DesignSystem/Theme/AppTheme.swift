@@ -82,6 +82,28 @@ public enum AppTheme {
     public static let syncIconStorageKey = "syncAlternateIconToTheme"
     public static let surface = Material.regular
 
+    /// Low-contrast canvas that keeps the current accent visible without overpowering content.
+    public static var backgroundGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(uiColor: .systemGroupedBackground),
+                accent.opacity(0.055),
+                Color(uiColor: .secondarySystemGroupedBackground)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// Shared storefront and launch-card gradient derived from the selected theme accent.
+    public static var crystalGradient: LinearGradient {
+        LinearGradient(
+            colors: [accent.opacity(0.78), accent, accent.opacity(0.52)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
     public static var accent: Color {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "useCustomAccent"),
