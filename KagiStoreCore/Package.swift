@@ -15,6 +15,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "KagiFoundation", targets: ["KagiFoundation"]),
+        .library(name: "CoreSigner", targets: ["CoreSigner"]),
         .library(name: "CZstd", targets: ["CZstd"]),
         .library(name: "Archives", targets: ["KagiStoreArchives"]),
         .library(name: "KagiStoreMachO", targets: ["KagiStoreMachO"]),
@@ -29,7 +30,13 @@ let package = Package(
     targets: [
         .target(
             name: "KagiFoundation",
-            path: "Sources/Domain"
+            path: "Sources/KagiFoundation"
+        ),
+        .target(
+            name: "CoreSigner",
+            dependencies: ["KagiFoundation"],
+            path: "Sources/Core",
+            swiftSettings: strictConcurrency
         ),
         .target(
             name: "CZstd",
@@ -53,7 +60,7 @@ let package = Package(
             dependencies: [
                 .product(name: "OpenSSL", package: "OpenSSL")
             ],
-            path: "Sources/CZsignEngine/Native",
+            path: "Sources/Standard/Native",
             sources: [
                 "src/archo.cpp",
                 "src/bundle.cpp",
@@ -84,7 +91,7 @@ let package = Package(
         .target(
             name: "CZsignEngine",
             dependencies: ["CZsignEngineNative"],
-            path: "Sources/CZsignEngine/Swift",
+            path: "Sources/Standard/Swift",
             swiftSettings: strictConcurrency
         ),
         .target(
@@ -123,7 +130,7 @@ let package = Package(
                 "CZsignEngine",
                 .product(name: "OpenSSL", package: "OpenSSL")
             ],
-            path: "Sources/Signing",
+            path: "Sources/Native",
             swiftSettings: strictConcurrency
         ),
         // Keep Apple's `Network` framework unambiguous inside this package target.
@@ -162,6 +169,12 @@ let package = Package(
             name: "SigningTests",
             dependencies: ["Signing", "KagiStoreMachO", "KagiStoreArchives", "KagiFoundation", "Storage"],
             path: "Tests/SigningTests",
+            swiftSettings: strictConcurrency
+        ),
+        .testTarget(
+            name: "CoreSignerTests",
+            dependencies: ["CoreSigner", "KagiFoundation"],
+            path: "Tests/CoreSignerTests",
             swiftSettings: strictConcurrency
         ),
         .testTarget(

@@ -39,10 +39,12 @@ extension TransferHubServer {
         try await sendData(payload, over: connection)
     }
 
-    func sendHeaders(status: Int,
-                             headers: [String: String],
-                             contentLength: Int,
-                             over connection: NWConnection) async throws {
+    func sendHeaders(
+        status: Int,
+        headers: [String: String],
+        contentLength: Int,
+        over connection: NWConnection
+    ) async throws {
         let payload = HTTPResponseWriter.data(
             status: status,
             headers: headers,

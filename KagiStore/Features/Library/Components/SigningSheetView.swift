@@ -60,8 +60,8 @@ struct SigningSheetView: View {
 
     private var signingEngineDescription: String {
         switch preferredSigningEngine {
-        case "certificate": "Standard uses an imported .p12 certificate and provisioning profile."
-        case "appleID": "Fast Native uses a saved Apple ID team with the local signing pipeline."
+        case "certificate": "Standard signs apps and tweaks with an imported .p12 certificate and matching profile."
+        case "appleID": "Native signs with an Apple ID team and dynamic provisioning."
         default: "Auto selects a usable saved identity."
         }
     }
@@ -73,7 +73,7 @@ struct SigningSheetView: View {
                     Picker("Engine", selection: $preferredSigningEngine) {
                         Text("Auto").tag("automatic")
                         Text("Standard").tag("certificate")
-                        Text("Fast Native").tag("appleID")
+                        Text("Native").tag("appleID")
                     }
                     Text(signingEngineDescription)
                         .font(.footnote)

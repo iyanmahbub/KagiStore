@@ -8,6 +8,21 @@ import XCTest
 @testable import Signing
 
 final class OCSPAndUDIDTests: XCTestCase {
+    func testNormalizeUDIDAcceptsModernAndLegacyFormats() {
+        XCTAssertEqual(
+            UDIDMatcher.normalizeUDID(" 00008130-0011223344556677 "),
+            "00008130-0011223344556677"
+        )
+        XCTAssertTrue(UDIDMatcher.isSupportedUDID("00008130-0011223344556677"))
+        XCTAssertEqual(
+            UDIDMatcher.normalizeUDID("abcdef0123456789abcdef0123456789abcdef01"),
+            "ABCDEF0123456789ABCDEF0123456789ABCDEF01"
+        )
+        XCTAssertTrue(UDIDMatcher.isSupportedUDID("abcdef0123456789abcdef0123456789abcdef01"))
+        XCTAssertFalse(UDIDMatcher.isSupportedUDID("00008130-001122334455667"))
+        XCTAssertFalse(UDIDMatcher.isSupportedUDID("not-a-udid"))
+    }
+
     func testUDIDMatcherDetectsDevelopmentInclusionCaseInsensitively() throws {
         let profileDict: [String: Any] = [
             "Name": "Dev Profile",

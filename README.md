@@ -91,9 +91,11 @@ KagiStore/
   Resources/Assets.xcassets App icons and image assets
 KagiStoreCore/
   Dependencies/            Local OpenSSL XCFramework and SHA-verified ElleKit package
-  Sources/Domain/          KagiFoundation models and shared protocols
-  Sources/CZsignEngine/    Local native signing bridge and upstream notices
-  Sources/                 Storage, archive, Mach-O, signing, and network modules
+  Sources/KagiFoundation/  KagiFoundation models and shared protocols
+  Sources/Standard/        Standard signing bridge and third-party notices
+  Sources/Native/          Native Apple ID and certificate signing flows
+  Sources/Core/            Reserved in-house CoreSigner module
+  Sources/                 Storage, archive, Mach-O, and network modules
   Tests/                   Core package unit and integration tests
 KagiStoreShare/           Share extension for repository links and imported files
 KagiStoreWidgets/         Certificate-health widget and download activities
@@ -129,7 +131,7 @@ KagiStore performs repository caching, package downloads, and credential storage
 
 ## License
 
-KagiStore is free software under GPL-3.0; redistribution and modification are governed by the [GNU General Public License v3.0](LICENSE). Third-party components retain their own terms; see [`KagiStoreCore/Sources/CZsignEngine/THIRD-PARTY-NOTICES.md`](KagiStoreCore/Sources/CZsignEngine/THIRD-PARTY-NOTICES.md).
+KagiStore is free software under GPL-3.0; redistribution and modification are governed by the [GNU General Public License v3.0](LICENSE). Third-party components retain their own terms; see [`KagiStoreCore/Sources/Standard/THIRD-PARTY-NOTICES.md`](KagiStoreCore/Sources/Standard/THIRD-PARTY-NOTICES.md).
 
 ## Contributing
 

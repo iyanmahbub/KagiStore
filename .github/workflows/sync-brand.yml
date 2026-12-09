@@ -6,6 +6,15 @@ on:
     paths:
       - config/Brand.xcconfig
   workflow_dispatch:
+    inputs:
+      name:
+        description: Optional app name override
+        required: false
+        type: string
+      bundle_prefix:
+        description: Optional bundle identifier prefix override (for example com.example)
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -20,7 +29,52 @@ jobs:
           fetch-depth: 0
 
       - name: Regenerate brand-dependent files
-        run: bash scripts/rebrand.sh
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
+          INPUT_NAME: ${{ github.event.inputs.name || '' }}
+          INPUT_BUNDLE_PREFIX: ${{ github.event.inputs.bundle_prefix || '' }}
+        run: |
+          set -euo pipefail
+
+          read_xcconfig_value() {
+            local key="$1"
+            awk -F= -v key="$key" '
+              /^[[:space:]]*#/ { next }
+              {
+                field = $1
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", field)
+                if (field == key) {
+                  value = substr($0, index($0, "=") + 1)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+                  sub(/^["]/, "", value)
+                  sub(/["]$/, "", value)
+                  print value
+                  exit
+                }
+              }
+            ' config/Brand.xcconfig
+          }
+
+          OWNER="${OWNER:-${GITHUB_REPOSITORY%%/*}}"
+          OWNER_LOWER="${OWNER,,}"
+          REPOSITORY_NAME="${REPOSITORY_NAME:-${GITHUB_REPOSITORY##*/}}"
+          BRAND_NAME="$(read_xcconfig_value APP_BASE_DISPLAY_NAME)"
+          BASE_BUNDLE_ID="$(read_xcconfig_value BASE_BUNDLE_ID)"
+
+          NAME="${INPUT_NAME:-${BRAND_NAME:-$REPOSITORY_NAME}}"
+          USER="$OWNER"
+          AUTHOR="$OWNER"
+          if [[ -n "$INPUT_BUNDLE_PREFIX" ]]; then
+            BUNDLE_PREFIX="$INPUT_BUNDLE_PREFIX"
+          else
+            BUNDLE_PREFIX="${BASE_BUNDLE_ID:-com.${OWNER_LOWER}}"
+            BUNDLE_PREFIX="${BUNDLE_PREFIX%.app}"
+          fi
+
+          echo "Rebranding as $NAME for $USER with bundle prefix $BUNDLE_PREFIX."
+          NAME="$NAME" USER="$USER" AUTHOR="$AUTHOR" BUNDLE_PREFIX="$BUNDLE_PREFIX" bash scripts/rebrand.sh
 
       - name: Commit generated branding
         shell: bash
@@ -37,8 +91,5 @@ jobs:
           git config user.name "$OWNER"
           git config user.email "$OWNER_EMAIL"
           git add -A
-          git commit -m "chore: sync dynamic app branding" \
-            -m "$(printf '%s\n%s' \
-              'Regenerates copyright headers, lint policy, documentation, and icon variants from Brand.xcconfig.' \
-              'Keeps branded source artifacts synchronized across supported branches.')"
+          git commit -m "chore: sync dynamic app branding" -m "Regenerates branding assets and source metadata from Brand.xcconfig while keeping identity synchronized across supported branches."
           git push origin "HEAD:refs/heads/$BRANCH"

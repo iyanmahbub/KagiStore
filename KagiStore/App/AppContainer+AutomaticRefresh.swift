@@ -139,11 +139,15 @@ extension AppContainer {
                     || app.injectedTweakNames.contains($0.fileURL.lastPathComponent)
             }
             .map { TweakItem(id: $0.id, name: $0.name, fileURL: $0.fileURL, isEnabled: true) }
+        let targetCertificate = app.signedCertificateID.flatMap { certificateID in
+            context.certificates.first { $0.id == certificateID }
+        } ?? context.healthyCertificates.first
         let signingConfiguration = SigningConfiguration(
             customBundleIdentifier: app.bundleIdentifier,
             customDisplayName: app.name,
             customVersion: app.version,
             customEntitlementsXML: app.customEntitlementsXML,
+            selectedAppGroups: targetCertificate?.appGroups,
             slimmingOptions: IPASlimmingOptions(cloneSuffix: app.cloneSuffix),
             tweaks: preservedTweaks
         )

@@ -26,7 +26,7 @@ struct VariableBlurOverlay: UIViewRepresentable {
     }
 }
 
-fileprivate final class VariableBlurHostView: UIView {
+private final class VariableBlurHostView: UIView {
     private let effectView = UIVisualEffectView()
     private let gradientMask = CAGradientLayer()
     private var edge: VariableBlurOverlay.Edge = .top

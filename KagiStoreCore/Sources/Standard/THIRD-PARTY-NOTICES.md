@@ -1,6 +1,6 @@
 # Third-party notices
 
-The native signing engine under `KagiStoreCore/Sources/CZsignEngine/Native/` is adapted
+The standard signing engine under `KagiStoreCore/Sources/Standard/Native/` is adapted
 from MIT-licensed Zsign source, branch `package`, commit
 `2f6dc7aec937bb993c1c07384c25d391dc344c80`. The original MIT license and copyright notice
 are preserved in [`LICENSE.zsign`](LICENSE.zsign).

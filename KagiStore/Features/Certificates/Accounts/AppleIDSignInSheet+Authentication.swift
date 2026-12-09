@@ -144,27 +144,29 @@ extension AppleIDSignInSheet {
     }
 
     func applyPastedUDID(_ values: [String]) {
-        guard let value = values.first?.trimmingCharacters(in: .whitespacesAndNewlines),
-              value.range(of: "^[0-9A-Fa-f]{40}$", options: .regularExpression) != nil else {
-            errorMessage = "Paste the 40-character hardware UDID copied from Finder or Apple Configurator."
+        guard let value = values.first,
+              let normalizedUDID = UDIDMatcher.normalizeUDID(value),
+              UDIDMatcher.isSupportedUDID(normalizedUDID) else {
+            errorMessage = "Paste a modern hyphenated 24-digit or legacy 40-digit UDID "
+                + "copied from Finder or Apple Configurator."
             return
         }
-        deviceUDID = value.uppercased()
+        deviceUDID = normalizedUDID
         errorMessage = nil
     }
 
     func anisetteServerTitle(at index: Int) -> String {
         switch index {
-        case 0: "iloader"
-        case 1: "jkcoxson (Mac)"
-        case 2: "SideStore (new)"
-        default: "Anisette server \(index + 1)"
+        case 0: "Primary Server (Default)"
+        case 1: "Secondary Server (macOS)"
+        case 2: "Tertiary Server"
+        default: "Server \(index + 1)"
         }
     }
 
     func anisetteServerTitle(for server: String) -> String {
         guard let index = AnisetteServerCatalog.serverURLStrings.firstIndex(of: server) else {
-            return "Custom Anisette server"
+            return "Custom Server"
         }
         return anisetteServerTitle(at: index)
     }

@@ -80,7 +80,7 @@ extension LibraryView {
         healthyCert: StoredCertificate?,
         fallbackAppleID: StoredAppleIDAccount?
     ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?)? {
-        let configuration = signingConfiguration(for: target)
+        let configuration = signingConfiguration(for: target, fallbackCertificate: healthyCert)
         let hostOSVersion = UIDevice.current.systemVersion
         if let certificateResult = try await signWithCertificate(
             healthyCert,
@@ -98,7 +98,13 @@ extension LibraryView {
         )
     }
 
-    func signingConfiguration(for target: StoredLibraryApp) -> SigningConfiguration {
+    func signingConfiguration(
+        for target: StoredLibraryApp,
+        fallbackCertificate: StoredCertificate?
+    ) -> SigningConfiguration {
+        let targetCertificate = target.signedCertificateID.flatMap { certificateID in
+            certificates.first { $0.id == certificateID }
+        } ?? fallbackCertificate
         let preservedTweaks = tweaks
             .filter {
                 target.injectedTweakNames.contains($0.fileURL.lastPathComponent)
@@ -110,6 +116,7 @@ extension LibraryView {
             customDisplayName: target.name,
             customVersion: target.version,
             customEntitlementsXML: target.customEntitlementsXML,
+            selectedAppGroups: targetCertificate?.appGroups,
             slimmingOptions: IPASlimmingOptions(cloneSuffix: target.cloneSuffix),
             tweaks: preservedTweaks
         )

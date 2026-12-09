@@ -12,18 +12,18 @@ struct CoreEngineSettingsSection: View {
 
     private var signingDescription: String {
         switch signingEngine {
-        case "certificate": "Uses an imported .p12 certificate and matching provisioning profile."
-        case "appleID": "Uses a saved Apple ID team and creates a seven-day development profile."
-        default: "Selects a usable saved identity and follows your automatic fallback preference."
+        case "certificate": "Standard signs with an imported .p12 certificate and matching profile."
+        case "appleID": "Native uses an Apple ID team and dynamic provisioning for development profiles."
+        default: "Auto selects a usable saved identity and follows your fallback preference."
         }
     }
 
     var body: some View {
         Section("Signing Engine") {
             Picker("Preferred engine", selection: $signingEngine) {
-                Text("Automatic (recommended)").tag("automatic")
-                Text("Developer Certificate (.p12)").tag("certificate")
-                Text("Free Apple ID (7-day)").tag("appleID")
+                Text("Auto").tag("automatic")
+                Text("Standard").tag("certificate")
+                Text("Native").tag("appleID")
             }
             .pickerStyle(.menu)
             Text(signingDescription)
@@ -62,7 +62,7 @@ struct CoreEngineSettingsSection: View {
         Section("Anisette v3") {
             Picker("Server", selection: $anisetteMode) {
                 Text("Default").tag("default")
-                Text("Custom").tag("custom")
+                Text("Custom Server").tag("custom")
                 Text("Self-hosted").tag("selfHosted")
             }
             .pickerStyle(.segmented)

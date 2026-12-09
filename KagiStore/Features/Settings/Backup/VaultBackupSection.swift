@@ -16,6 +16,8 @@ struct VaultBackupSection: View {
     @State private var statusMessage: String?
     @State private var isWorking = false
     @State private var showingImporter = false
+    @State private var showingRestorePassphraseAlert = false
+    @State private var pendingRestoreURL: URL?
     @State private var restorePassphrase = ""
 
     private var isPassphraseValid: Bool {
@@ -49,6 +51,20 @@ struct VaultBackupSection: View {
                 Label("Restore from backup", systemImage: "arrow.counterclockwise")
             }
             .disabled(isWorking)
+            .alert("Enter Backup Passphrase", isPresented: $showingRestorePassphraseAlert) {
+                SecureField("Passphrase", text: $restorePassphrase)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Cancel", role: .cancel) {
+                    clearPendingRestore()
+                }
+                Button("Restore") {
+                    Task { await restorePendingBackup() }
+                }
+                .disabled(restorePassphrase.isEmpty || isWorking)
+            } message: {
+                Text("Enter the passphrase used to create this backup.")
+            }
 
             Text(
                 "Backups use PBKDF2-SHA256 (210,000 rounds) and AES-GCM. "
@@ -62,7 +78,7 @@ struct VaultBackupSection: View {
             allowedContentTypes: [UTType(filenameExtension: "kagibackup") ?? .data],
             allowsMultipleSelection: false
         ) { result in
-            Task { await importBackup(result) }
+            importBackup(result)
         }
         .alert("Vault Backup", isPresented: Binding(
             get: { statusMessage != nil },
@@ -95,22 +111,47 @@ struct VaultBackupSection: View {
         }
     }
 
-    private func importBackup(_ result: Result<[URL], any Error>) async {
-        guard case .success(let urls) = result, let url = urls.first else {
+    private func importBackup(_ result: Result<[URL], any Error>) {
+        guard case .success(let urls) = result else {
             if case .failure(let error) = result { statusMessage = error.localizedDescription }
             return
         }
+        guard let url = urls.first else {
+            statusMessage = "No backup file was selected."
+            return
+        }
+        restorePassphrase = ""
+        pendingRestoreURL = url
+        showingRestorePassphraseAlert = true
+    }
+
+    @MainActor
+    private func restorePendingBackup() async {
+        guard let url = pendingRestoreURL, !restorePassphrase.isEmpty else {
+            clearPendingRestore()
+            return
+        }
+        let passphrase = restorePassphrase
+        clearPendingRestore()
+        isWorking = true
+        defer { isWorking = false }
+
         _ = url.startAccessingSecurityScopedResource()
         defer { url.stopAccessingSecurityScopedResource() }
         do {
             let data = try BoundedFileReader.read(from: url, maximumSize: 64 * 1_024 * 1_024)
             let service = VaultBackupService(vault: container.vault, knownKeys: { Self.knownVaultKeys() })
-            let restored = try await service.restore(data, passphrase: restorePassphrase)
-            restorePassphrase = ""
+            let restored = try await service.restore(data, passphrase: passphrase)
             statusMessage = "Restored \(restored) secrets. Re-open certificate screens to refresh cached metadata."
         } catch {
             statusMessage = error.localizedDescription
         }
+    }
+
+    private func clearPendingRestore() {
+        restorePassphrase = ""
+        pendingRestoreURL = nil
+        showingRestorePassphraseAlert = false
     }
 
     /// Keys the app writes into the vault; extend as new secret categories are added.

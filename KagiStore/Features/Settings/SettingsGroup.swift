@@ -69,8 +69,8 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
     var searchTerms: String {
         switch self {
         case .engines:
-            "zsign signing transport engine certificate apple id anisette tunnel local ca fallback container "
-                + "auto standard fast native offline local direct ota external manifest"
+            "signing transport engine certificate apple id anisette tunnel local ca fallback container "
+                + "auto standard native offline local direct ota external manifest"
         case .signing:
             "p12 team quota app id apple id ppq entitlement profile defaults app groups push domains extension ocsp "
                 + "presets setup free paid account certificate"

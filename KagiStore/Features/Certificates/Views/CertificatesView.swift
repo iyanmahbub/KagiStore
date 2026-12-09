@@ -225,12 +225,14 @@ struct CertificatesView: View {
     }
 
     private func applyUDIDPaste(_ values: [String]) {
-        guard let value = values.first?.trimmingCharacters(in: .whitespacesAndNewlines),
-              value.range(of: "^[0-9A-Fa-f]{40}$", options: .regularExpression) != nil else {
-            alertMessage = "Paste the 40-character device UDID copied from Finder or Apple Configurator."
+        guard let value = values.first,
+              let normalizedUDID = UDIDMatcher.normalizeUDID(value),
+              UDIDMatcher.isSupportedUDID(normalizedUDID) else {
+            alertMessage = "Paste a modern hyphenated 24-digit or legacy 40-digit UDID "
+                + "copied from Finder or Apple Configurator."
             return
         }
-        deviceUDID = value.uppercased()
+        deviceUDID = normalizedUDID
     }
 
     @MainActor
