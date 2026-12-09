@@ -96,23 +96,31 @@ final class TabRouter {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: ["defaultLaunchTab": AppTab.home.rawValue])
-        tabOrder = Self.decodeTabs(defaults.string(forKey: "primaryTabOrder"), fallback: Self.primaryTabs)
-        hiddenTabs = Self.decodeTabSet(defaults.string(forKey: "hiddenPrimaryTabs"))
-        if hiddenTabs.count == Self.primaryTabs.count {
-            hiddenTabs.remove(.home)
+        let decodedOrder = Self.decodeTabs(
+            defaults.string(forKey: "primaryTabOrder"),
+            fallback: Self.primaryTabs
+        )
+        var decodedHiddenTabs = Self.decodeTabSet(defaults.string(forKey: "hiddenPrimaryTabs"))
+        if decodedHiddenTabs.count == Self.primaryTabs.count {
+            decodedHiddenTabs.remove(.home)
         }
-        pinnedTabs = Self.decodeTabSet(defaults.string(forKey: "pinnedPrimaryTabs"))
-
-        let visibleTabs = Self.primaryTabs.filter { !hiddenTabs.contains($0) }
+        let decodedPinnedTabs = Self.decodeTabSet(defaults.string(forKey: "pinnedPrimaryTabs"))
+        let visibleTabs = Self.primaryTabs.filter { !decodedHiddenTabs.contains($0) }
         let configuredDefault = defaults.string(forKey: "defaultLaunchTab").flatMap(AppTab.init(rawValue:))
         let storedSelection = defaults.string(forKey: "selectedPrimaryTab").flatMap(AppTab.init(rawValue:))
+        let initialSelection: AppTab
         if let configuredDefault, visibleTabs.contains(configuredDefault) {
-            selection = configuredDefault
+            initialSelection = configuredDefault
         } else if let storedSelection, visibleTabs.contains(storedSelection) {
-            selection = storedSelection
+            initialSelection = storedSelection
         } else {
-            selection = visibleTabs.first ?? .home
+            initialSelection = visibleTabs.first ?? .home
         }
+
+        tabOrder = decodedOrder
+        hiddenTabs = decodedHiddenTabs
+        pinnedTabs = decodedPinnedTabs
+        selection = initialSelection
     }
 
     func select(_ tab: AppTab) {
