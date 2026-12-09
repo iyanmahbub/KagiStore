@@ -4,6 +4,7 @@ import Foundation
 import KagiStoreNetwork
 import Storage
 import SwiftUI
+import UIKit
 
 /// Anisette, certificate, and network-privacy connectivity diagnostics.
 struct ConnectivitySettingsSection: View {
@@ -14,10 +15,11 @@ struct ConnectivitySettingsSection: View {
     @State private var serverURL = DNSConfigManager.defaultServerURL
     @State private var serverAddresses = DNSConfigManager.defaultServerAddresses.joined(separator: ", ")
     @State private var routesAppleOCSP = false
+    @State private var isTestingConnection = false
     @State private var statusMessage: String?
 
     var body: some View {
-        Section("Network Privacy") {
+        Section("Dynamic DNS & Network Privacy") {
             LabeledContent("Anisette server", value: container.configuration.anisetteServerURL?.host ?? "Default")
             LabeledContent("Certificate host", value: container.configuration.sslCertificateBaseURL?.host ?? "Default")
             LabeledContent(
@@ -25,14 +27,38 @@ struct ConnectivitySettingsSection: View {
                 value: "\(routesAppleOCSP ? DNSConfigManager.defaultPinnedHosts.count : 0)"
             )
 
-            TextField("DoH resolver URL", text: $serverURL)
+            TextField("DoH URL", text: $serverURL)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            TextField("Resolver bootstrap IPs", text: $serverAddresses)
+                .contextMenu {
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = serverURL }
+                    Button("Test Connection", systemImage: "network") {
+                        Task { await testResolverConnection() }
+                    }
+                    Button("Reset", systemImage: "arrow.counterclockwise", role: .destructive) { resetDNSSettings() }
+                }
+            TextField("Bootstrap IPs", text: $serverAddresses)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .contextMenu {
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = serverAddresses }
+                    Button("Test Connection", systemImage: "network") {
+                        Task { await testResolverConnection() }
+                    }
+                    Button("Reset", systemImage: "arrow.counterclockwise", role: .destructive) { resetDNSSettings() }
+                }
             Toggle("Route Apple OCSP domains to this resolver", isOn: $routesAppleOCSP)
+            Button {
+                Task { await testResolverConnection() }
+            } label: {
+                if isTestingConnection {
+                    Label("Testing Connection…", systemImage: "network")
+                } else {
+                    Label("Test Connection", systemImage: "network")
+                }
+            }
+            .disabled(isTestingConnection)
             Text(
                 "Routing does not install a blocklist. When enabled, choose a DoH resolver "
                     + "whose own policy denies the listed Apple OCSP and CRL names."
@@ -71,6 +97,40 @@ struct ConnectivitySettingsSection: View {
         } message: {
             Text(statusMessage ?? "")
         }
+    }
+
+    @MainActor
+    private func testResolverConnection() async {
+        guard let url = URL(string: serverURL),
+              url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty else {
+            statusMessage = "Enter a valid HTTPS DoH URL before testing the connection."
+            return
+        }
+        isTestingConnection = true
+        defer { isTestingConnection = false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 8
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            if let httpResponse = response as? HTTPURLResponse {
+                statusMessage = "Reached \(host) (HTTP \(httpResponse.statusCode)). "
+                    + "DoH services may not support HEAD health checks."
+            } else {
+                statusMessage = "Reached \(host). The server responded to the connection check."
+            }
+        } catch {
+            statusMessage = "Could not reach \(host): \(error.localizedDescription)"
+        }
+    }
+
+    private func resetDNSSettings() {
+        serverURL = DNSConfigManager.defaultServerURL
+        serverAddresses = DNSConfigManager.defaultServerAddresses.joined(separator: ", ")
+        routesAppleOCSP = false
+        profileURL = nil
+        statusMessage = "Dynamic DNS preferences reset to their defaults."
     }
 
     private func exportDNSProfile() {

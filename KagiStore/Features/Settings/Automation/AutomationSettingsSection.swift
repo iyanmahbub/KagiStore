@@ -9,6 +9,13 @@ struct AutomationSettingsSection: View {
     @AppStorage("autoRefreshEnabled") private var autoRefreshEnabled = true
     @AppStorage("autoRefreshWindowDays") private var windowDays = AutoRefreshScheduler.defaultRenewalWindowDays
     @AppStorage("autoRefreshIntervalHours") private var intervalHours = AutoRefreshScheduler.defaultIntervalHours
+    @AppStorage(AutoRefreshScheduler.lastRefreshPreferenceKey) private var lastRefreshTimestamp = 0.0
+
+    private var lastRefreshDescription: String {
+        guard lastRefreshTimestamp > 0 else { return "Never" }
+        return Date(timeIntervalSince1970: lastRefreshTimestamp)
+            .formatted(date: .abbreviated, time: .shortened)
+    }
 
     var body: some View {
         Section("Background Refresh") {
@@ -21,6 +28,7 @@ struct AutomationSettingsSection: View {
                 .onChange(of: intervalHours) { _, _ in
                     container.autoRefreshScheduler.schedule()
                 }
+            LabeledContent("Last Refreshed", value: lastRefreshDescription)
             Text("""
     This is an earliest refresh request, not a guaranteed timer; iOS decides when background work runs.
     Eligible apps are re-signed from local archives when valid credentials are available. Profile

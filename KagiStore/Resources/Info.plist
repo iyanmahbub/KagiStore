@@ -82,7 +82,7 @@
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>NSFaceIDUsageDescription</key>
-    <string>Authenticate before exporting a signing certificate.</string>
+    <string>Protect KagiStore with App Lock and authenticate before exporting a signing certificate.</string>
     <key>UIBackgroundModes</key>
     <array>
         <string>fetch</string>

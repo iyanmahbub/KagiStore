@@ -2,33 +2,56 @@
 
 import SwiftUI
 
-/// Defaults consumed by certificate and Free Apple ID signing workflows.
+/// Plain-language defaults for the app's supported signing and installation paths.
 struct CoreEngineSettingsSection: View {
     @AppStorage("preferredSigningEngine") private var signingEngine = "automatic"
     @AppStorage("preferredTransportEngine") private var transportEngine = "automatic"
+    @AppStorage("autoFallbackEnabled") private var autoFallbackEnabled = true
     @AppStorage("anisetteServerMode") private var anisetteMode = "default"
     @AppStorage("anisetteCustomServerURL") private var customAnisetteURL = ""
+
+    private var signingDescription: String {
+        switch signingEngine {
+        case "certificate": "Uses an imported .p12 certificate and its provisioning profile."
+        case "appleID": "Uses a saved Apple ID team with the local signing pipeline."
+        default: "Chooses a usable signing identity from your saved accounts."
+        }
+    }
 
     var body: some View {
         Section("Signing Engine") {
             Picker("Preferred engine", selection: $signingEngine) {
                 Text("Auto").tag("automatic")
-                Text("Certificate (Zsign)").tag("certificate")
-                Text("Apple ID (Anisette v3)").tag("appleID")
+                Text("Standard").tag("certificate")
+                Text("Fast Native").tag("appleID")
             }
             .pickerStyle(.menu)
-            Text("Auto selects an available signing identity and falls back to a connected Apple ID when needed.")
+            Text(signingDescription)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Toggle("Auto-Fallback", isOn: $autoFallbackEnabled)
+            Text("Use another saved identity when the preferred signing source is unavailable.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
 
-        Section("Transport Engine") {
+        Section("Tweak Runtime") {
+            LabeledContent("Auto", value: "Detected per tweak")
+            LabeledContent("Modern", value: "ElleKit compatibility")
+            LabeledContent("Classic", value: "Substrate compatibility")
+            Text("Runtime requirements are read from each tweak package and preserved during injection.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+
+        Section("Install Method") {
             Picker("Preferred route", selection: $transportEngine) {
-                Text("Automatic (Local HTTPS)").tag("automatic")
-                Text("External Manifest").tag("externalManifest")
+                Text("Auto").tag("automatic")
+                Text("Offline Local").tag("offlineLocal")
+                Text("Direct OTA").tag("externalManifest")
             }
-            .pickerStyle(.segmented)
-            Text("Use a hosted HTTPS manifest when local device entitlements or trust are unavailable.")
+            .pickerStyle(.menu)
+            Text("Silent Tunnel and App Container remain available as separate device workflows.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

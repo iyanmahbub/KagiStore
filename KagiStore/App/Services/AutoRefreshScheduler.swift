@@ -9,6 +9,7 @@ final class AutoRefreshScheduler {
     static let enabledPreferenceKey = "autoRefreshEnabled"
     static let renewalWindowPreferenceKey = "autoRefreshWindowDays"
     static let intervalPreferenceKey = "autoRefreshIntervalHours"
+    static let lastRefreshPreferenceKey = "autoRefreshLastRefreshedAt"
     static let defaultRenewalWindowDays = 7
     static let defaultIntervalHours = 24
     private static let secondsPerHour: TimeInterval = 60 * 60
@@ -87,6 +88,7 @@ final class AutoRefreshScheduler {
 
     func refreshNow() async throws {
         try await refreshOperation()
+        defaults.set(Date().timeIntervalSince1970, forKey: Self.lastRefreshPreferenceKey)
         if isEnabled { schedule() }
     }
 
@@ -100,6 +102,7 @@ final class AutoRefreshScheduler {
         }
         do {
             try await refreshTask.value
+            defaults.set(Date().timeIntervalSince1970, forKey: Self.lastRefreshPreferenceKey)
             task.setTaskCompleted(success: true)
         } catch {
             task.setTaskCompleted(success: false)

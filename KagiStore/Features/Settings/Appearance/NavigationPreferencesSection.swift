@@ -5,6 +5,8 @@ import SwiftUI
 /// The user's launch destination for the four primary navigation tabs.
 struct NavigationPreferencesSection: View {
     @AppStorage("defaultLaunchTab") private var launchTab = "home"
+    @AppStorage("floatingActionDestination")
+    private var floatingActionRawValue = FloatingActionDestination.search.rawValue
 
     var body: some View {
         Section("Navigation") {
@@ -14,7 +16,16 @@ struct NavigationPreferencesSection: View {
                 Text("Library").tag("library")
                 Text("Certificates").tag("certificates")
             }
-            Text("Search is always available from the floating button and remains separate from the tab capsule.")
+            Picker("Bottom-right action", selection: $floatingActionRawValue) {
+                ForEach(FloatingActionDestination.allCases) { destination in
+                    Label(destination.title, systemImage: destination.symbol)
+                        .tag(destination.rawValue)
+                }
+            }
+            Text(
+                "The circular action opens Search, Settings, or Studio. "
+                    + "The profile avatar is hidden when Settings is selected."
+            )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

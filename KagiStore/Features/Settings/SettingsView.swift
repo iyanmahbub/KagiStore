@@ -11,7 +11,7 @@ public enum SettingsFeature {
         ?? URL(fileURLWithPath: "/")
 }
 
-/// Seven searchable preference groups with focused detail pages.
+/// Eight searchable preference groups with focused detail pages.
 struct SettingsFeatureView: View {
     let container: AppContainer
 
@@ -29,37 +29,42 @@ struct SettingsFeatureView: View {
 
     var body: some View {
         List {
+            if searchText.isEmpty {
+                SettingsAccountOverviewSection(container: container)
+            }
             if visibleGroups.isEmpty {
                 ContentUnavailableView.search(text: searchText)
             } else {
                 ForEach(visibleGroups) { group in
-                    Section {
-                        NavigationLink {
-                            SettingsGroupDetailView(
-                                group: group,
-                                container: container,
-                                logEntries: $logEntries,
-                                logExportURL: $logExportURL,
-                                showingLogs: $showingLogs
-                            )
-                        } label: {
-                            SettingsGroupRow(group: group)
-                        }
-                    } header: {
-                        Text(group.title)
+                    NavigationLink {
+                        SettingsGroupDetailView(
+                            group: group,
+                            container: container,
+                            logEntries: $logEntries,
+                            logExportURL: $logExportURL,
+                            showingLogs: $showingLogs
+                        )
+                    } label: {
+                        SettingsGroupRow(
+                            group: group,
+                            breadcrumb: group.breadcrumb(for: searchText)
+                        )
                     }
                 }
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("Settings")
+        .tint(AppTheme.accent)
         .searchable(
             text: $searchText,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Search Settings..."
+            prompt: "Search Settings"
         )
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }
+                    .tint(AppTheme.accent)
             }
         }
         .sheet(isPresented: $showingLogs) {

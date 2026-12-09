@@ -10,14 +10,19 @@ struct SecuritySettingsSection: View {
 
     @State private var lastCleanup: Date?
     @State private var statusMessage: String?
+    @AppStorage("appLockEnabled") private var appLockEnabled = false
 
     var body: some View {
         Section("Security") {
+            Toggle("App Lock", isOn: $appLockEnabled)
+            Text("Require Face ID, Touch ID, or the device passcode when KagiStore returns to the foreground.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Button(role: .destructive) {
                 let report = WorkspaceCleaner().purgeTemporaryWorkspace()
                 lastCleanup = .now
                 let reclaimed = ByteCountFormatter.string(fromByteCount: report.reclaimedBytes, countStyle: .file)
-        statusMessage = "Purged \(report.removedCount) items (\(reclaimed))."
+                statusMessage = "Purged \(report.removedCount) items (\(reclaimed))."
             } label: {
                 Label("Purge temporary workspace", systemImage: "trash")
             }

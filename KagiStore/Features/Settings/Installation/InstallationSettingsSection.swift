@@ -11,17 +11,25 @@ struct InstallationSettingsSection: View {
             NavigationLink {
                 FilesView(container: container)
             } label: {
-                Label("HTTPS Installer, Local CA & Files", systemImage: "lock.shield")
+                Label("Offline Local · HTTPS Installer & Files", systemImage: "lock.shield")
+            }
+            NavigationLink {
+                FilesView(container: container)
+            } label: {
+                Label("Direct OTA · External Manifest", systemImage: "arrow.up.forward.app")
             }
             NavigationLink {
                 VirtualContainerListView(container: container)
             } label: {
-                Label("App Container & Device Handoff", systemImage: "shippingbox")
+                Label("App Container", systemImage: "shippingbox")
             }
             NavigationLink {
                 CertificateHandoffView(container: container)
             } label: {
-                Label("Pairing & Certificate Transfer", systemImage: "point.3.connected.trianglepath.dotted")
+                Label(
+                    "Silent Tunnel · Pairing & Certificate Transfer",
+                    systemImage: "point.3.connected.trianglepath.dotted"
+                )
             }
         }
 

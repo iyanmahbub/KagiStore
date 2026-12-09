@@ -3,7 +3,7 @@
 import Foundation
 import SwiftUI
 
-/// Focused controls for one of the seven Settings groups.
+/// Focused controls for one of the Settings groups.
 struct SettingsGroupDetailView: View {
     let group: SettingsGroup
     let container: AppContainer
@@ -30,9 +30,10 @@ struct SettingsGroupDetailView: View {
                         Label("Manage Certificates & Apple IDs", systemImage: "person.badge.key")
                     }
                 }
+            case .network:
+                ConnectivitySettingsSection(container: container)
             case .installation:
                 InstallationSettingsSection(container: container)
-                ConnectivitySettingsSection(container: container)
             case .automation:
                 AutomationSettingsSection(container: container)
                 AutomationPreferenceSettingsSection(container: container)
@@ -43,7 +44,6 @@ struct SettingsGroupDetailView: View {
             case .privacy:
                 PrivacyPreferencesSection()
                 SecuritySettingsSection(container: container)
-                ConnectivitySettingsSection(container: container)
                 VaultBackupSection(container: container)
             case .diagnostics:
                 DiagnosticsPreferencesSection(container: container)
@@ -81,6 +81,7 @@ struct SettingsGroupDetailView: View {
                 AboutSettingsSection(container: container)
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle(group.title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingOnboarding) {
