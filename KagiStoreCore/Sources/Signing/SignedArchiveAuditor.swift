@@ -1,0 +1,343 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiFoundation
+import KagiStoreArchives
+import KagiStoreMachO
+
+/// Audits IPA structure and signing metadata without modifying or re-signing the archive.
+public struct SignedArchiveAuditor: Sendable {
+    public enum AuditError: LocalizedError, Equatable {
+        case archiveTooLarge
+        case invalidArchive
+        case unsafeEntry(String)
+        case duplicateEntry(String)
+        case missingAppBundle
+        case ambiguousAppBundles
+        case invalidInfoPlist
+        case invalidBundleIdentifier
+        case missingExecutable(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .archiveTooLarge: "The IPA exceeds the 512 MiB audit size limit."
+            case .invalidArchive: "The selected file is not a readable IPA archive."
+            case .unsafeEntry(let path): "The IPA contains an unsafe archive path: \(path)"
+            case .duplicateEntry(let path): "The IPA contains duplicate file paths: \(path)"
+            case .missingAppBundle: "The IPA does not contain a Payload/*.app bundle."
+            case .ambiguousAppBundles: "The IPA contains more than one top-level application bundle."
+            case .invalidInfoPlist: "The app bundle does not contain a readable Info.plist."
+            case .invalidBundleIdentifier: "The app bundle does not declare a valid CFBundleIdentifier."
+            case .missingExecutable(let name): "The app bundle is missing its declared executable: \(name)"
+            }
+        }
+    }
+
+    public enum FindingCode: String, Sendable, Equatable {
+        case missingProvisioningProfile
+        case invalidProvisioningProfile
+        case expiredProvisioningProfile
+        case missingCodeResources
+        case malformedMachO
+        case fairPlayEncrypted
+    }
+
+    public enum Severity: String, Sendable, Equatable {
+        case warning
+        case error
+    }
+
+    public struct Finding: Sendable, Equatable, Identifiable {
+        public let code: FindingCode
+        public let severity: Severity
+        public let message: String
+        public var id: String { "\(code.rawValue)-\(message)" }
+
+        public init(code: FindingCode, severity: Severity, message: String) {
+            self.code = code
+            self.severity = severity
+            self.message = message
+        }
+    }
+
+    public struct Report: Sendable, Equatable {
+        public let appBundlePath: String
+        public let bundleIdentifier: String
+        public let displayName: String
+        public let version: String
+        public let executablePath: String
+        public let hasProvisioningProfile: Bool
+        public let profileExpirationDate: Date?
+        public let hasCodeResources: Bool
+        public let isFairPlayEncrypted: Bool?
+        public let linkedLibraries: [String]
+        public let findings: [Finding]
+        /// Set only when `includeMainExecutable` is requested.
+        public let mainExecutableData: Data?
+
+        public var isStructurallyValid: Bool { !findings.contains { $0.severity == .error } }
+
+        public var isInstallReady: Bool {
+            isStructurallyValid
+                && hasProvisioningProfile
+                && hasCodeResources
+                && isFairPlayEncrypted == false
+                && profileExpirationDate.map { $0 > .now } == true
+        }
+    }
+
+    private struct AppBundleSnapshot {
+        let path: String
+        let info: [String: Any]
+        let executablePath: String
+        let executableData: Data
+        let profileData: Data?
+        let hasCodeResources: Bool
+    }
+
+    private struct AuditDiagnostics {
+        let bundleIdentifier: String
+        let expirationDate: Date?
+        let fairPlay: FairPlayInspector.Report?
+        let dependencies: MachODependencyReport?
+        let findings: [Finding]
+    }
+
+    private static let maximumArchiveSize = 512 * 1_024 * 1_024
+
+    public init() {}
+
+    /// Reads and audits an IPA from disk, rejecting oversized inputs before loading them.
+    public func audit(
+        archiveURL: URL,
+        requireSignedArtifact: Bool = false,
+        includeMainExecutable: Bool = false
+    ) throws -> Report {
+        guard archiveURL.isFileURL, archiveURL.pathExtension.lowercased() == "ipa",
+              let values = try? archiveURL.resourceValues(forKeys: [.fileSizeKey]),
+              let fileSize = values.fileSize else {
+            throw AuditError.invalidArchive
+        }
+        guard fileSize <= Self.maximumArchiveSize else { throw AuditError.archiveTooLarge }
+        guard let data = try? Data(contentsOf: archiveURL, options: [.mappedIfSafe]) else {
+            throw AuditError.invalidArchive
+        }
+        return try audit(
+            data: data,
+            requireSignedArtifact: requireSignedArtifact,
+            includeMainExecutable: includeMainExecutable
+        )
+    }
+
+    /// Audits a bounded IPA payload, optionally returning its main executable for binary inspection.
+    public func audit(
+        data: Data,
+        requireSignedArtifact: Bool = false,
+        includeMainExecutable: Bool = false
+    ) throws -> Report {
+        guard data.count <= Self.maximumArchiveSize else { throw AuditError.archiveTooLarge }
+        let bundle = try appBundle(in: index(archiveEntries(from: data)))
+        let identifier = (bundle.info["CFBundleIdentifier"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let identifier, !identifier.isEmpty else { throw AuditError.invalidBundleIdentifier }
+
+        var findings: [Finding] = []
+        let expirationDate = bundle.profileData.flatMap {
+            profileDate(from: $0, requireSignedArtifact: requireSignedArtifact, findings: &findings)
+        }
+        auditSigningMaterials(
+            hasProfile: bundle.profileData != nil,
+            profileExpirationDate: expirationDate,
+            hasCodeResources: bundle.hasCodeResources,
+            requireSignedArtifact: requireSignedArtifact,
+            findings: &findings
+        )
+        let fairPlay = inspectFairPlay(
+            bundle.executableData,
+            requireSignedArtifact: requireSignedArtifact,
+            findings: &findings
+        )
+        let dependencies = try? TweakDependencyInspector().inspect(machOData: bundle.executableData)
+        let diagnostics = AuditDiagnostics(
+            bundleIdentifier: identifier,
+            expirationDate: expirationDate,
+            fairPlay: fairPlay,
+            dependencies: dependencies,
+            findings: findings
+        )
+        return makeReport(for: bundle, diagnostics: diagnostics, includeMainExecutable: includeMainExecutable)
+    }
+
+}
+
+private extension SignedArchiveAuditor {
+    func archiveEntries(from data: Data) throws -> [ZipArchiveService.Entry] {
+        do {
+            return try ZipArchiveService.readEntries(from: data)
+        } catch {
+            throw AuditError.invalidArchive
+        }
+    }
+
+    private func appBundle(in entries: [String: ZipArchiveService.Entry]) throws -> AppBundleSnapshot {
+        let appRoot = try mainAppRoot(in: entries)
+        guard let infoEntry = entries["\(appRoot.lowercased())/info.plist"] else {
+            throw AuditError.invalidInfoPlist
+        }
+        let propertyList: Any
+        do {
+            propertyList = try PropertyListSerialization.propertyList(from: infoEntry.data, options: [], format: nil)
+        } catch {
+            throw AuditError.invalidInfoPlist
+        }
+        guard let info = propertyList as? [String: Any] else { throw AuditError.invalidInfoPlist }
+        let executableName = (info["CFBundleExecutable"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let executableName,
+              !executableName.isEmpty,
+              !executableName.contains("/"),
+              !executableName.contains("\\") else {
+            throw AuditError.missingExecutable("(not declared)")
+        }
+        let executablePath = "\(appRoot)/\(executableName)"
+        guard let executable = entries[executablePath.lowercased()], !executable.isDirectory else {
+            throw AuditError.missingExecutable(executableName)
+        }
+        let profilePath = "\(appRoot)/embedded.mobileprovision".lowercased()
+        let resourcesPath = "\(appRoot)/_codesignature/coderesources".lowercased()
+        return AppBundleSnapshot(
+            path: appRoot,
+            info: info,
+            executablePath: executablePath,
+            executableData: executable.data,
+            profileData: entries[profilePath]?.data,
+            hasCodeResources: entries[resourcesPath] != nil
+        )
+    }
+
+    private func makeReport(
+        for bundle: AppBundleSnapshot,
+        diagnostics: AuditDiagnostics,
+        includeMainExecutable: Bool
+    ) -> Report {
+        let displayName = (bundle.info["CFBundleDisplayName"] as? String)
+            ?? (bundle.info["CFBundleName"] as? String)
+            ?? bundle.path.split(separator: "/").last.map(String.init)?.replacingOccurrences(of: ".app", with: "")
+            ?? "Application"
+        let version = (bundle.info["CFBundleShortVersionString"] as? String)
+            ?? (bundle.info["CFBundleVersion"] as? String)
+            ?? "Unknown"
+        return Report(
+            appBundlePath: bundle.path,
+            bundleIdentifier: diagnostics.bundleIdentifier,
+            displayName: displayName,
+            version: version,
+            executablePath: bundle.executablePath,
+            hasProvisioningProfile: bundle.profileData != nil,
+            profileExpirationDate: diagnostics.expirationDate,
+            hasCodeResources: bundle.hasCodeResources,
+            isFairPlayEncrypted: diagnostics.fairPlay?.isFairPlayEncrypted,
+            linkedLibraries: diagnostics.dependencies?.linkedLibraries ?? [],
+            findings: diagnostics.findings,
+            mainExecutableData: includeMainExecutable ? bundle.executableData : nil
+        )
+    }
+
+    func index(_ entries: [ZipArchiveService.Entry]) throws -> [String: ZipArchiveService.Entry] {
+        var indexed: [String: ZipArchiveService.Entry] = [:]
+        for entry in entries {
+            guard let safePath = ZipArchiveService.sanitizeRelativePath(entry.path), !safePath.isEmpty else {
+                throw AuditError.unsafeEntry(entry.path)
+            }
+            let key = safePath.lowercased()
+            guard indexed[key] == nil else { throw AuditError.duplicateEntry(safePath) }
+            indexed[key] = entry
+        }
+        return indexed
+    }
+
+    func mainAppRoot(in entries: [String: ZipArchiveService.Entry]) throws -> String {
+        let roots = Set(entries.keys.compactMap { key -> String? in
+            let components = key.split(separator: "/")
+            guard components.count >= 2,
+                  components[0] == "payload",
+                  components[1].hasSuffix(".app") else { return nil }
+            return "Payload/\(components[1])"
+        })
+        guard !roots.isEmpty else { throw AuditError.missingAppBundle }
+        guard roots.count == 1 else { throw AuditError.ambiguousAppBundles }
+        guard let root = roots.sorted().first else { throw AuditError.missingAppBundle }
+        return root
+    }
+
+    func profileDate(
+        from data: Data,
+        requireSignedArtifact: Bool,
+        findings: inout [Finding]
+    ) -> Date? {
+        do {
+            let profile = try MobileProvisionParser.propertyList(from: data)
+            return profile["ExpirationDate"] as? Date
+        } catch {
+            findings.append(Finding(
+                code: .invalidProvisioningProfile,
+                severity: requireSignedArtifact ? .error : .warning,
+                message: "The embedded provisioning profile could not be read."
+            ))
+            return nil
+        }
+    }
+
+    func inspectFairPlay(
+        _ executableData: Data,
+        requireSignedArtifact: Bool,
+        findings: inout [Finding]
+    ) -> FairPlayInspector.Report? {
+        guard let report = try? FairPlayInspector().inspect(data: executableData) else {
+            findings.append(Finding(
+                code: .malformedMachO,
+                severity: requireSignedArtifact ? .error : .warning,
+                message: "The declared app executable could not be parsed as a Mach-O binary."
+            ))
+            return nil
+        }
+        guard report.isFairPlayEncrypted else { return report }
+        findings.append(Finding(
+            code: .fairPlayEncrypted,
+            severity: requireSignedArtifact ? .error : .warning,
+            message: "The main executable is FairPlay encrypted and cannot be installed or signed."
+        ))
+        return report
+    }
+
+    func auditSigningMaterials(
+        hasProfile: Bool,
+        profileExpirationDate: Date?,
+        hasCodeResources: Bool,
+        requireSignedArtifact: Bool,
+        findings: inout [Finding]
+    ) {
+        let severity: Severity = requireSignedArtifact ? .error : .warning
+        if !hasProfile {
+            findings.append(Finding(
+                code: .missingProvisioningProfile,
+                severity: severity,
+                message: "No embedded provisioning profile was found in the app bundle."
+            ))
+        }
+        if !hasCodeResources {
+            findings.append(Finding(
+                code: .missingCodeResources,
+                severity: severity,
+                message: "No _CodeSignature/CodeResources file was found in the app bundle."
+            ))
+        }
+        if let profileExpirationDate, profileExpirationDate <= .now {
+            findings.append(Finding(
+                code: .expiredProvisioningProfile,
+                severity: severity,
+                message: "The embedded provisioning profile has expired."
+            ))
+        }
+    }
+}

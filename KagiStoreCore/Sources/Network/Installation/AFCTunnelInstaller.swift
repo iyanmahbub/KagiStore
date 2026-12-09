@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import Signing
 
 /// Progress states for an AFC-based installation or profile renewal.
 public struct AFCTunnelProfileRenewal: Sendable, Equatable {
@@ -67,6 +68,13 @@ public struct AFCTunnelInstaller: Sendable {
               FileManager.default.fileExists(atPath: archiveURL.path),
               !bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw KagiError.invalidInput("Choose an existing IPA and provide its bundle identifier.")
+        }
+        let audit = try SignedArchiveAuditor().audit(archiveURL: archiveURL, requireSignedArtifact: true)
+        guard audit.isInstallReady,
+              audit.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame else {
+            let finding = audit.findings.first(where: { $0.severity == .error })?.message
+                ?? "The IPA bundle identifier does not match the requested app."
+            throw KagiError.invalidInput("The IPA is not ready to install: \(finding)")
         }
 
         progress?(.connecting)

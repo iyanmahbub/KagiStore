@@ -164,6 +164,11 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
 
 private extension CertificateSigningService {
     private func makeWorkspace(for archiveURL: URL) throws -> SigningWorkspace {
+        let audit = try SignedArchiveAuditor().audit(archiveURL: archiveURL)
+        guard audit.isStructurallyValid else {
+            throw KagiError.invalidInput(audit.findings.first(where: { $0.severity == .error })?.message
+                ?? "The source IPA failed structural audit.")
+        }
         let fileManager = FileManager.default
         let workDirectory = fileManager.temporaryDirectory.appendingPathComponent(
             "KagiSign-\(UUID().uuidString)",

@@ -2,17 +2,20 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreArchives
 import KagiStoreMachO
+import Signing
 import Storage
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// FairPlay and dependency inspection for one imported IPA or dylib.
+/// FairPlay and dependency inspection for one imported IPA, app bundle, or dylib.
 struct BinaryInspectorView: View {
     let container: AppContainer
 
     @State private var report: FairPlayInspector.Report?
     @State private var machOReport: MachODependencyReport?
+    @State private var archiveAudit: SignedArchiveAuditor.Report?
     @State private var fileName: String?
     @State private var showingImporter = false
     @State private var statusMessage: String?
@@ -46,6 +49,10 @@ struct BinaryInspectorView: View {
                 }
             }
 
+            if let archiveAudit {
+                archiveAuditSection(archiveAudit)
+            }
+
             if let machOReport {
                 Section("Dependencies") {
                     if machOReport.linkedLibraries.isEmpty {
@@ -69,8 +76,8 @@ struct BinaryInspectorView: View {
                         "Inspect a binary",
                         systemImage: "cpu",
                         description: Text(
-                            "Choose a decrypted .app bundle, .dylib, or .ipa "
-                                + "to review FairPlay status and linked libraries."
+                            "Choose an IPA, .app bundle, or .dylib to review FairPlay status, "
+                                + "archive signing material, and linked libraries."
                         )
                     )
                 }
@@ -79,7 +86,13 @@ struct BinaryInspectorView: View {
         .navigationTitle("Binary Inspector")
         .fileImporter(
             isPresented: $showingImporter,
-            allowedContentTypes: [.data, .archive, UTType(filenameExtension: "ipa") ?? .data],
+            allowedContentTypes: [
+                .data,
+                .archive,
+                .folder,
+                UTType(filenameExtension: "ipa") ?? .data,
+                UTType(filenameExtension: "app") ?? .folder
+            ],
             allowsMultipleSelection: false
         ) { result in
             Task { await inspect(result) }
@@ -94,22 +107,128 @@ struct BinaryInspectorView: View {
         }
     }
 
+    private func archiveAuditSection(_ audit: SignedArchiveAuditor.Report) -> some View {
+        Section("IPA Archive Audit") {
+            LabeledContent("Bundle ID", value: audit.bundleIdentifier)
+                .textSelection(.enabled)
+            LabeledContent("Provisioning profile", value: audit.hasProvisioningProfile ? "Present" : "Missing")
+            LabeledContent("Code signature resources", value: audit.hasCodeResources ? "Present" : "Missing")
+            LabeledContent("Install readiness", value: audit.isInstallReady ? "Ready" : "Review findings")
+            if let expiration = audit.profileExpirationDate {
+                LabeledContent("Profile expires", value: expiration.formatted(date: .abbreviated, time: .omitted))
+            }
+            ForEach(audit.findings) { finding in
+                Label(finding.message, systemImage: finding.severity == .error
+                    ? "exclamationmark.triangle.fill"
+                    : "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(finding.severity == .error ? Color.red : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private func inspect(_ result: Result<[URL], any Error>) async {
         guard case .success(let urls) = result, let url = urls.first else {
             if case .failure(let error) = result { statusMessage = error.localizedDescription }
             return
         }
-        _ = url.startAccessingSecurityScopedResource()
-        defer { url.stopAccessingSecurityScopedResource() }
+        let hasSecurityScope = url.startAccessingSecurityScopedResource()
+        defer {
+            if hasSecurityScope { url.stopAccessingSecurityScopedResource() }
+        }
+        report = nil
+        machOReport = nil
+        archiveAudit = nil
+        fileName = nil
+        statusMessage = nil
         isInspecting = true
         defer { isInspecting = false }
         do {
-            let data = try BoundedFileReader.read(from: url, maximumSize: 512 * 1_024 * 1_024)
-            report = try FairPlayInspector().inspect(data: data)
-            machOReport = try TweakDependencyInspector().inspect(machOData: data)
-            fileName = url.lastPathComponent
+            let output = try await Task.detached(priority: .userInitiated) {
+                try BinaryInspectionLoader.inspect(url)
+            }.value
+            report = output.fairPlayReport
+            machOReport = output.dependencyReport
+            archiveAudit = output.archiveAudit
+            fileName = output.fileName
         } catch {
             statusMessage = error.localizedDescription
         }
+    }
+}
+
+private struct BinaryInspectionOutput: Sendable {
+    let fileName: String
+    let fairPlayReport: FairPlayInspector.Report?
+    let dependencyReport: MachODependencyReport?
+    let archiveAudit: SignedArchiveAuditor.Report?
+}
+
+private enum BinaryInspectionLoader {
+    static func inspect(_ url: URL) throws -> BinaryInspectionOutput {
+        let fileName = url.lastPathComponent
+        if url.pathExtension.lowercased() == "ipa" {
+            return try inspectArchive(url, fileName: fileName)
+        }
+        let isDirectory = url.hasDirectoryPath
+            || url.pathExtension.lowercased() == "app"
+            || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        let executableData: Data
+        if isDirectory {
+            executableData = try executableData(inAppBundle: url)
+        } else {
+            executableData = try BoundedFileReader.read(from: url, maximumSize: maximumBinarySize)
+        }
+        return try buildOutput(executableData, fileName: fileName, archiveAudit: nil)
+    }
+
+    private static let maximumBinarySize: Int64 = 512 * 1_024 * 1_024
+
+    private static func inspectArchive(_ url: URL, fileName: String) throws -> BinaryInspectionOutput {
+        let archiveData = try BoundedFileReader.read(from: url, maximumSize: maximumBinarySize)
+        let audit = try SignedArchiveAuditor().audit(data: archiveData, includeMainExecutable: true)
+        guard let executableData = audit.mainExecutableData else {
+            throw KagiError.invalidInput("The IPA did not contain a readable main executable.")
+        }
+        return try buildOutput(executableData, fileName: fileName, archiveAudit: audit)
+    }
+
+    private static func executableData(inAppBundle url: URL) throws -> Data {
+        let infoURL = url.appendingPathComponent("Info.plist")
+        let infoData = try BoundedFileReader.read(from: infoURL, maximumSize: 4 * 1_024 * 1_024)
+        guard let info = try? PropertyListSerialization.propertyList(
+            from: infoData,
+            options: [],
+            format: nil
+        ) as? [String: Any],
+              let executable = info["CFBundleExecutable"] as? String,
+              !executable.isEmpty,
+              !executable.contains("/"),
+              !executable.contains("\\") else {
+            throw KagiError.invalidInput("The selected app bundle has no safe CFBundleExecutable value.")
+        }
+        return try BoundedFileReader.read(
+            from: url.appendingPathComponent(executable),
+            maximumSize: maximumBinarySize
+        )
+    }
+
+    private static func buildOutput(
+        _ data: Data,
+        fileName: String,
+        archiveAudit: SignedArchiveAuditor.Report?
+    ) throws -> BinaryInspectionOutput {
+        let fairPlayReport = try? FairPlayInspector().inspect(data: data)
+        let dependencyReport = try? TweakDependencyInspector().inspect(machOData: data)
+        guard fairPlayReport != nil || dependencyReport != nil || archiveAudit != nil else {
+            throw KagiError.invalidInput("The selected file does not contain an inspectable Mach-O binary.")
+        }
+        return BinaryInspectionOutput(
+            fileName: fileName,
+            fairPlayReport: fairPlayReport,
+            dependencyReport: dependencyReport,
+            archiveAudit: archiveAudit
+        )
     }
 }
