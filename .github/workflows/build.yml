@@ -96,13 +96,34 @@ jobs:
             exit 1
           fi
           echo "Using iPhone simulator $simulator_id"
-          xcodebuild test \
+          log=/tmp/kagistore-simulator-test.log
+          if xcodebuild test \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration Test \
             -destination "platform=iOS Simulator,id=$simulator_id" \
             ARCHS=arm64 \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO >"$log" 2>&1; then
+            cat "$log"
+          else
+            status=$?
+            tail -n 160 "$log"
+            diagnostics="$(grep -E 'error:|fatal error:|Test Case .*failed|Test Suite .*failed|Executed .* with [1-9][0-9]* failures?|TEST FAILED|BUILD FAILED' "$log" | tail -n 32 | cut -c 1-260 || true)"
+            if [[ -z "$diagnostics" ]]; then
+              diagnostics="$(tail -n 12 "$log" | cut -c 1-260 || true)"
+            fi
+            {
+              echo '### Simulator test diagnostics'
+              printf '%s\n' "$diagnostics"
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r diagnostic; do
+              [[ -n "$diagnostic" ]] || continue
+              diagnostic="${diagnostic//'%'/'%25'}"
+              diagnostic="${diagnostic//':'/'%3A'}"
+              echo "::error title=Simulator test diagnostic::$diagnostic"
+            done <<< "$diagnostics"
+            exit "$status"
+          fi
 
   build-ipa:
     runs-on: macos-26
@@ -187,7 +208,34 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          xcodebuild archive \
+          run_logged() {
+            local label="$1"
+            shift
+            local log="/tmp/kagistore-${label}.log"
+            if "$@" >"$log" 2>&1; then
+              cat "$log"
+              return 0
+            fi
+            local status=$?
+            tail -n 160 "$log"
+            local diagnostics
+            diagnostics="$(grep -E 'error:|fatal error:|TEST FAILED|BUILD FAILED|ARCHIVE FAILED' "$log" | tail -n 32 | cut -c 1-260 || true)"
+            if [[ -z "$diagnostics" ]]; then
+              diagnostics="$(tail -n 12 "$log" | cut -c 1-260 || true)"
+            fi
+            {
+              echo "### ${label} diagnostics"
+              printf '%s\n' "$diagnostics"
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r diagnostic; do
+              [[ -n "$diagnostic" ]] || continue
+              diagnostic="${diagnostic//'%'/'%25'}"
+              diagnostic="${diagnostic//':'/'%3A'}"
+              echo "::error title=IPA build diagnostic::$diagnostic"
+            done <<< "$diagnostics"
+            return "$status"
+          }
+          run_logged archive xcodebuild archive \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration "$CONFIGURATION" \
@@ -197,7 +245,7 @@ jobs:
             CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO \
             ARCHS=arm64
-          CI=true KAGISTORE_CHANNEL="$CHANNEL" \
+          run_logged package env CI=true KAGISTORE_CHANNEL="$CHANNEL" \
             scripts/package-ipa.sh build/KagiStore.xcarchive "build/$ARTIFACT" "$CHANNEL"
       - uses: actions/upload-artifact@v7
         with:
