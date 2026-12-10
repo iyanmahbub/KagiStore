@@ -54,6 +54,85 @@ final class ScreenSnapshotTests: XCTestCase {
         XCTAssertEqual(progress ?? 0, 0.25, accuracy: 0.001)
     }
 
+    func testExpiringSoonIncludes48HourBoundaryAndPrioritizesRevocation() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let revoked = DashboardHealth.CertificateState(
+            id: UUID(),
+            name: "Revoked",
+            expirationDate: now.addingTimeInterval(90_000),
+            status: "revoked",
+            isAppleIDManaged: false
+        )
+        let nearExpiry = DashboardHealth.CertificateState(
+            id: UUID(),
+            name: "Near",
+            expirationDate: now.addingTimeInterval(48 * 60 * 60),
+            status: "valid",
+            isAppleIDManaged: false
+        )
+        let outsideWindow = DashboardHealth.CertificateState(
+            id: UUID(),
+            name: "Later",
+            expirationDate: now.addingTimeInterval(48 * 60 * 60 + 1),
+            status: "valid",
+            isAppleIDManaged: false
+        )
+        let health = DashboardHealth(certificates: [outsideWindow, nearExpiry, revoked])
+
+        XCTAssertEqual(health.urgentCertificates(asOf: now).map(\.id), [revoked.id, nearExpiry.id])
+    }
+
+    func testExpiringAppFilterUses48HoursAndPrioritizesRevokedSigningIdentity() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let revokedCertificateID = UUID()
+        let revokedCertificate = StoredCertificate(
+            id: revokedCertificateID,
+            name: "Revoked identity",
+            ocspStatusRaw: "revoked"
+        )
+        let revokedApp = StoredLibraryApp(
+            id: UUID(),
+            name: "Revoked app",
+            bundleIdentifier: "com.example.revoked",
+            version: "1.0",
+            originKind: "signed",
+            signedCertificateID: revokedCertificateID,
+            expirationDate: now.addingTimeInterval(90_000)
+        )
+        let nearExpiry = StoredLibraryApp(
+            id: UUID(),
+            name: "Near expiry",
+            bundleIdentifier: "com.example.near",
+            version: "1.0",
+            originKind: "signed",
+            expirationDate: now.addingTimeInterval(48 * 60 * 60)
+        )
+        let outsideWindow = StoredLibraryApp(
+            id: UUID(),
+            name: "Outside window",
+            bundleIdentifier: "com.example.later",
+            version: "1.0",
+            originKind: "signed",
+            expirationDate: now.addingTimeInterval(48 * 60 * 60 + 1)
+        )
+        let imported = StoredLibraryApp(
+            id: UUID(),
+            name: "Imported archive",
+            bundleIdentifier: "com.example.imported",
+            version: "1.0",
+            originKind: "imported",
+            expirationDate: now.addingTimeInterval(60)
+        )
+
+        let urgent = DashboardHealth.urgentApps(
+            [outsideWindow, nearExpiry, imported, revokedApp],
+            certificates: [revokedCertificate],
+            asOf: now
+        )
+
+        XCTAssertEqual(urgent.map(\.id), [revokedApp.id, nearExpiry.id])
+    }
+
     func testDashboardHealthSummarizesCertificates() {
         let revoked = DashboardHealth.CertificateState(
             id: UUID(),

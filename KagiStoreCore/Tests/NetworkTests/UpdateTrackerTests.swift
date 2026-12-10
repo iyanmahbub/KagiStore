@@ -57,19 +57,25 @@ final class AppUpdateTrackerTests: XCTestCase {
         )
 
         tracker.skipVersion("1.2", for: appID)
+        let persistedTracker = AppUpdateTracker(defaults: defaults)
         let update = AppPackage(
             name: "Example",
             bundleIdentifier: "com.example.app",
             version: "1.2"
         )
         XCTAssertEqual(
-            tracker.decision(
+            persistedTracker.decision(
                 installedVersion: installed.version,
                 available: update,
-                policy: tracker.policy(for: appID)
+                policy: persistedTracker.policy(for: appID)
             ),
             .skipped
         )
+        XCTAssertTrue(persistedTracker.summary(
+            installed: [installed],
+            catalog: [newer],
+            sources: []
+        ).actionable.isEmpty)
 
         tracker.setHeld(true, for: appID)
         XCTAssertEqual(

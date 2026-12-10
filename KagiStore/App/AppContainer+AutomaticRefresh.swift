@@ -28,22 +28,28 @@ private struct ReplacementSigningRequest {
 
 extension AppContainer {
     func performAutomaticRefresh() async throws {
-        let context = persistence.container.mainContext
-        let refreshContext = try await makeAutomaticRefreshContext(context: context)
-        let apps = try context.fetch(FetchDescriptor<StoredLibraryApp>())
+        await logger.record(.automaticRenewalStarted)
+        do {
+            let context = persistence.container.mainContext
+            let refreshContext = try await makeAutomaticRefreshContext(context: context)
+            let apps = try context.fetch(FetchDescriptor<StoredLibraryApp>())
 
-        var refreshedCount = 0
-        for app in apps where app.originKind == "signed" {
-            try Task.checkCancellation()
-            if try await renewIfNeeded(app: app, context: refreshContext) {
-                refreshedCount += 1
+            var refreshedCount = 0
+            for app in apps where app.originKind == "signed" {
+                try Task.checkCancellation()
+                if try await renewIfNeeded(app: app, context: refreshContext) {
+                    refreshedCount += 1
+                }
             }
+            try Task.checkCancellation()
+            try context.save()
+            publishCertificateHealth(from: refreshContext.certificates)
+            await indexLibraryForSpotlight()
+            await logger.record(refreshedCount > 0 ? .automaticRenewalCompleted : .certificateCheckCompleted)
+        } catch {
+            await logger.record(.automaticRenewalFailed)
+            throw error
         }
-        try Task.checkCancellation()
-        try context.save()
-        publishCertificateHealth(from: refreshContext.certificates)
-        await indexLibraryForSpotlight()
-        await logger.record(refreshedCount > 0 ? .signingCompleted : .sourceRefreshCompleted)
     }
 
     private func makeAutomaticRefreshContext(context: ModelContext) async throws -> AutomaticRefreshContext {
@@ -177,6 +183,7 @@ extension AppContainer {
         } catch {
             removeGeneratedArchive(at: generatedArchiveURL)
             await logger.record(.signingFailed)
+            await logger.record(.automaticRenewalFailed)
             return false
         }
     }

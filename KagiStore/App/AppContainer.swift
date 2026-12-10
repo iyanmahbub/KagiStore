@@ -68,8 +68,19 @@ final class AppContainer {
         self.vault = vault
         self.tabs = tabs
         self.configuration = configuration
-        self.downloads = DownloadManager()
-        self.logger = KagiLogger(subsystem: Bundle.main.bundleIdentifier ?? "app.diagnostics")
+        let activityLogger = KagiLogger(subsystem: Bundle.main.bundleIdentifier ?? "app.diagnostics")
+        self.logger = activityLogger
+        let downloadManager = DownloadManager()
+        self.downloads = downloadManager
+        downloadManager.activityHandler = { event in
+            Task {
+                switch event {
+                case .started: await activityLogger.record(.downloadStarted)
+                case .completed: await activityLogger.record(.downloadCompleted)
+                case .failed: await activityLogger.record(.downloadFailed)
+                }
+            }
+        }
         self.ocspChecker = OCSPRevocationChecker()
         self.udidMatcher = UDIDMatcher()
         self.preSignValidator = PreSignValidator()

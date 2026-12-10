@@ -19,6 +19,7 @@ struct DashboardHealth: Sendable, Equatable {
         }
         var isRevoked: Bool { status.localizedCaseInsensitiveContains("revoked") }
         var isExpiringSoon: Bool { (daysRemaining ?? .max) <= 7 && !isRevoked }
+
     }
 
     var certificates: [CertificateState] = []
@@ -26,6 +27,26 @@ struct DashboardHealth: Sendable, Equatable {
     var expiringSoonCount: Int { certificates.filter(\.isExpiringSoon).count }
     var revokedCount: Int { certificates.filter(\.isRevoked).count }
     var hasAppleIDCertificate: Bool { certificates.contains(where: \.isAppleIDManaged) }
+
+    static func urgentApps(
+        _ apps: [StoredLibraryApp],
+        certificates: [StoredCertificate],
+        asOf date: Date
+    ) -> [HomeExpiringApp] {
+        let revokedIDs = Set(certificates.compactMap { certificate -> UUID? in
+            if case .revoked = certificate.revocationStatus { return certificate.id }
+            return nil
+        })
+        let candidates = apps.filter { $0.originKind == "signed" }.map { app in
+            HomeExpiringAppCandidate(
+                id: app.id,
+                name: app.name,
+                expirationDate: app.expirationDate,
+                certificateID: app.signedCertificateID
+            )
+        }
+        return HomeExpiringApps.filter(candidates, revokedCertificateIDs: revokedIDs, asOf: date)
+    }
 
     var headline: String {
         if certificates.isEmpty { return "Import a signing certificate to unlock signing." }

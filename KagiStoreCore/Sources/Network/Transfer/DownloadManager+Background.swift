@@ -8,6 +8,7 @@ extension DownloadManager {
     func performBackgroundDownload(_ id: UUID, transport: BackgroundDownloadTransport) {
         guard let index = index(for: id) else { return }
         let entry = downloads[index]
+        activityHandler?(.started)
         let imports: URL
         do {
             imports = try importsDirectory()
@@ -56,6 +57,7 @@ extension DownloadManager {
         downloads[index].estimatedSecondsRemaining = 0
         downloads[index].updatedAt = .now
         tasks[id] = nil
+        activityHandler?(.completed)
         updateActivity(for: downloads[index], status: "Complete", progress: 1)
         endActivity(id, after: 2)
         persist()
@@ -76,6 +78,7 @@ extension DownloadManager {
         downloads[index].status = .failed
         downloads[index].errorMessage = message
         tasks[id] = nil
+        activityHandler?(.failed)
         updateActivity(for: downloads[index], status: "Failed", progress: 0)
         endActivity(id, after: 2)
         persist()

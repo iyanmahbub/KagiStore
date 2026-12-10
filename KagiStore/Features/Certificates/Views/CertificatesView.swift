@@ -240,6 +240,8 @@ struct CertificatesView: View {
         guard !isCheckingAll else { return }
         isCheckingAll = true
         defer { isCheckingAll = false }
+        await container.logger.record(.certificateCheckStarted)
+        var checkFailed = false
 
         for cert in certificates {
             let certID = cert.id
@@ -254,10 +256,12 @@ struct CertificatesView: View {
                 password: password,
                 mobileProvisionData: provData
             )
+            if status == .checkFailed { checkFailed = true }
             cert.applyRevocationStatus(status)
         }
         try? modelContext.save()
         container.refreshCertificateHealthWidget()
+        await container.logger.record(checkFailed ? .certificateCheckFailed : .certificateCheckCompleted)
     }
 
     @MainActor

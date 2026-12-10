@@ -2,6 +2,13 @@
 
 import Foundation
 
+/// Terminal and start events emitted by the download queue for the activity timeline.
+public enum DownloadActivityEvent: Sendable {
+    case started
+    case completed
+    case failed
+}
+
 /// Lifecycle states exposed by the download queue.
 public enum ManagedDownloadStatus: String, Codable, Sendable {
     case queued, downloading, paused, completed, failed

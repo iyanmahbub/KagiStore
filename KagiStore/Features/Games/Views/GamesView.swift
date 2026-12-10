@@ -139,6 +139,7 @@ struct GamesView: View {
         isWorking = true
         tunnelInstallState = .validatingPairing
         defer { isWorking = false }
+        await container.logger.record(.installationStarted)
         do {
             let record = try await container.pairingFileStore.readRecord(from: selectedPairingFileURL)
             let installer = AFCTunnelInstaller(transport: AFCDeviceTransport())
@@ -167,8 +168,10 @@ struct GamesView: View {
             try? await Task.sleep(for: .milliseconds(120))
             drain.cancel()
             tunnelInstallState = .completed
+            await container.logger.record(.installationCompleted)
         } catch {
             tunnelInstallState = .failed(error.localizedDescription)
+            await container.logger.record(.installationFailed)
             statusMessage = error.localizedDescription
         }
     }

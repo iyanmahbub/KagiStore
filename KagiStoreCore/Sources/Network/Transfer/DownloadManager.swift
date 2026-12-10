@@ -9,6 +9,7 @@ import Observation
 @MainActor @Observable
 public final class DownloadManager {
     public internal(set) var downloads: [ManagedDownload] = []
+    public var activityHandler: (@MainActor @Sendable (DownloadActivityEvent) -> Void)?
     let fileManager: FileManager
     let defaults: UserDefaults
     let maximumConcurrentDownloads: Int

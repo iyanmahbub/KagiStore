@@ -6,6 +6,7 @@ extension DownloadManager {
     func performStreamingDownload(_ id: UUID) async {
         guard let downloadIndex = index(for: id) else { return }
         let entry = downloads[downloadIndex]
+        activityHandler?(.started)
         do {
             let request = URLRequest(
                 url: entry.remoteURL,
@@ -34,11 +35,13 @@ extension DownloadManager {
             if let currentIndex = index(for: id), downloads[currentIndex].status != .paused {
                 downloads[currentIndex].status = .failed
                 downloads[currentIndex].errorMessage = "Download cancelled."
+                activityHandler?(.failed)
             }
         } catch {
             if let currentIndex = index(for: id) {
                 downloads[currentIndex].status = .failed
                 downloads[currentIndex].errorMessage = error.localizedDescription
+                activityHandler?(.failed)
                 updateActivity(for: downloads[currentIndex], status: "Failed", progress: 0)
                 endActivity(id, after: 2)
             }
@@ -108,6 +111,7 @@ extension DownloadManager {
         downloads[currentIndex].totalBytes = received
         downloads[currentIndex].estimatedSecondsRemaining = 0
         downloads[currentIndex].updatedAt = .now
+        activityHandler?(.completed)
         updateActivity(for: downloads[currentIndex], status: "Complete", progress: 1)
         endActivity(id, after: 2)
     }

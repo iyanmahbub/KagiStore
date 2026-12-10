@@ -3,57 +3,152 @@
 import Foundation
 import OSLog
 
+/// Outcome category shown on the Home activity timeline.
+public enum ActivityTimelineStatus: String, Codable, Sendable {
+    case inProgress
+    case success
+    case failure
+}
+
+/// Sanitized event metadata with no paths, account details, or credential content.
+public struct ActivityTimelineEntry: Codable, Equatable, Identifiable, Sendable {
+    public let id: UUID
+    public let event: KagiLogger.Event
+    public let status: ActivityTimelineStatus
+    public let timestamp: Date
+
+    public init(
+        id: UUID = UUID(),
+        event: KagiLogger.Event,
+        status: ActivityTimelineStatus,
+        timestamp: Date = .now
+    ) {
+        self.id = id
+        self.event = event
+        self.status = status
+        self.timestamp = timestamp
+    }
+
+    public var title: String {
+        switch event {
+        case .sourceRefreshStarted: "Source refresh started"
+        case .sourceRefreshFailed: "Source refresh failed"
+        case .sourceRefreshCompleted: "Source refresh completed"
+        case .certificateCheckStarted: "Certificate check started"
+        case .certificateCheckFailed: "Certificate check failed"
+        case .certificateCheckCompleted: "Certificate check completed"
+        case .automaticRenewalStarted: "Automatic renewal started"
+        case .automaticRenewalFailed: "Automatic renewal failed"
+        case .automaticRenewalCompleted: "Automatic renewal completed"
+        case .downloadStarted: "Download started"
+        case .downloadFailed: "Download failed"
+        case .downloadCompleted: "Download completed"
+        case .installationStarted: "Installation started"
+        case .installationFailed: "Installation failed"
+        case .installationCompleted: "Installation completed"
+        case .signingStarted: "Signing started"
+        case .signingFailed: "Signing failed"
+        case .signingCompleted: "Signing completed"
+        case .storageCleanupStarted: "Storage cleanup started"
+        case .storageCleanupFailed: "Storage cleanup failed"
+        case .storageCleanupCompleted: "Storage cleanup completed"
+        }
+    }
+}
+
 /// Stores bounded, metadata-free diagnostics and writes them to the system log.
 public actor KagiLogger {
     /// Fixed diagnostic events prevent credentials and paths entering the buffer.
-    public enum Event: String, Sendable {
-        case sourceRefreshStarted, sourceRefreshFailed, sourceRefreshCompleted
-        case downloadStarted, downloadFailed, downloadCompleted
-        case signingStarted, signingFailed, signingCompleted
-        case storageCleanupStarted, storageCleanupFailed, storageCleanupCompleted
-    }
+    public enum Event: String, Codable, CaseIterable, Equatable, Sendable {
+        case sourceRefreshStarted
+        case sourceRefreshFailed
+        case sourceRefreshCompleted
+        case certificateCheckStarted
+        case certificateCheckFailed
+        case certificateCheckCompleted
+        case automaticRenewalStarted
+        case automaticRenewalFailed
+        case automaticRenewalCompleted
+        case downloadStarted
+        case downloadFailed
+        case downloadCompleted
+        case installationStarted
+        case installationFailed
+        case installationCompleted
+        case signingStarted
+        case signingFailed
+        case signingCompleted
+        case storageCleanupStarted
+        case storageCleanupFailed
+        case storageCleanupCompleted
 
-    private struct Entry: Sendable {
-        let message: String
-        let timestamp: Date
+        public var status: ActivityTimelineStatus {
+            if rawValue.hasSuffix("Started") { return .inProgress }
+            if rawValue.hasSuffix("Failed") { return .failure }
+            return .success
+        }
     }
 
     private let logger: Logger
+    private let defaults: UserDefaults
+    private let storageKey: String
     private var capacity: Int
-    private var entries: [Entry] = []
+    private var entries: [ActivityTimelineEntry]
 
-    public init(subsystem: String, capacity: Int = 200) {
+    public init(
+        subsystem: String,
+        capacity: Int = 200,
+        defaults: UserDefaults = .standard
+    ) {
         logger = Logger(subsystem: subsystem, category: "diagnostics")
+        self.defaults = defaults
+        storageKey = "activity-timeline.\(subsystem)"
         self.capacity = max(1, capacity)
+        let savedData = defaults.data(forKey: storageKey)
+        let restored = savedData.flatMap { try? JSONDecoder().decode([ActivityTimelineEntry].self, from: $0) } ?? []
+        entries = Array(restored.suffix(max(1, capacity)))
     }
 
     public func record(_ event: Event) {
-        let message = event.rawValue
-        logger.info("\(message, privacy: .public)")
-        entries.append(Entry(message: message, timestamp: .now))
+        logger.info("\(event.rawValue, privacy: .public)")
+        entries.append(ActivityTimelineEntry(event: event, status: event.status))
         trimToCapacity()
+        persist()
     }
 
-    public func snapshot() -> [String] { entries.map(\.message) }
+    public func snapshot() -> [String] { entries.map { $0.event.rawValue } }
 
-    public func clear() { entries.removeAll() }
+    public func timelineSnapshot(limit: Int = 50) -> [ActivityTimelineEntry] {
+        Array(entries.suffix(max(0, limit)).reversed())
+    }
+
+    public func clear() {
+        entries.removeAll()
+        persist()
+    }
 
     /// Changes the in-memory activity ledger limit and immediately evicts the oldest entries.
     public func setCapacity(_ value: Int) {
         capacity = max(1, value)
         trimToCapacity()
+        persist()
     }
 
-    /// Timestamped export; every fixed event is metadata-free by construction.
+    /// Timestamped export; fixed event names are metadata-free by construction.
     public func timestampedSnapshot() -> [String] {
         let formatter = ISO8601DateFormatter()
         return entries.map { entry in
-            "\(formatter.string(from: entry.timestamp)) \(entry.message)"
+            "\(formatter.string(from: entry.timestamp)) \(entry.event.rawValue)"
         }
     }
 
     private func trimToCapacity() {
         guard entries.count > capacity else { return }
         entries.removeFirst(entries.count - capacity)
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        defaults.set(data, forKey: storageKey)
     }
 }

@@ -41,7 +41,7 @@ struct VaultBackupSection: View {
 
             if let exportURL {
                 ShareLink(item: exportURL) {
-                    Label("Share .kagibackup", systemImage: "square.and.arrow.up")
+                    Label("Share .kgbackup", systemImage: "square.and.arrow.up")
                 }
             }
 
@@ -104,7 +104,7 @@ struct VaultBackupSection: View {
             )
             let data = try await service.export(passphrase: passphrase, appVersion: container.configuration.version)
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("KagiStore-\(UUID().uuidString.prefix(8)).kagibackup")
+                .appendingPathComponent("KagiStore-\(UUID().uuidString.prefix(8)).kgbackup")
             try data.write(to: url, options: [.atomic, .completeFileProtection])
             exportURL = url
             passphrase = ""

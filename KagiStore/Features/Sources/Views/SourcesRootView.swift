@@ -292,6 +292,7 @@ struct SourcesRootView: View {
         guard !sources.isEmpty else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        await container.logger.record(.sourceRefreshStarted)
         let outcome = await SourceRefreshCoordinator().refresh(
             sources: sources,
             cachedApps: cachedApps,
@@ -300,6 +301,7 @@ struct SourcesRootView: View {
             feedKeys: await savedFeedKeys()
         )
         statusMessage = outcome.message ?? "Refreshed \(outcome.refreshed) source\(outcome.refreshed == 1 ? "" : "s")."
+        await container.logger.record(outcome.failures.isEmpty ? .sourceRefreshCompleted : .sourceRefreshFailed)
         if outcome.refreshed > 0 {
             let freshApps = (try? modelContext.fetch(FetchDescriptor<StoredDiscoverApp>())) ?? cachedApps
             await DiscoverUpdateNotifications.checkForUpdates(

@@ -269,7 +269,7 @@ private enum StorageSettingsSearchCatalog {
         SettingsSearchEntry(
             id: "backup.vault",
             title: "Encrypted vault backup",
-            detail: "Create or restore a passphrase-protected .kagibackup file.",
+            detail: "Create or restore a passphrase-protected .kgbackup file.",
             group: .storageBackupsAbout,
             anchor: "backup.vault",
             symbol: "lock.doc",

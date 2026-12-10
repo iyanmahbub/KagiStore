@@ -37,7 +37,7 @@ public struct VaultBackupManifest: Codable, Equatable, Sendable {
     }
 }
 
-/// Encrypted `.kagibackup` export and restore for every Keychain Vault key.
+/// Encrypted `.kgbackup` export and restore for every Keychain Vault key.
 public actor VaultBackupService {
     public enum BackupError: LocalizedError, Equatable {
         case invalidPassphrase
@@ -55,7 +55,7 @@ public actor VaultBackupService {
         }
     }
 
-    public static let fileExtension = "kagibackup"
+    public static let fileExtension = "kgbackup"
     public static let manifestIterations: UInt32 = 210_000
     private static let magic = "KAGIBACKUP1"
     /// Vault entry purposes surfaced in the backup manifest.
@@ -69,7 +69,7 @@ public actor VaultBackupService {
         self.knownKeys = knownKeys
     }
 
-    /// Exports all readable vault entries into a `.kagibackup` blob derived from `passphrase`.
+    /// Exports all readable vault entries into a `.kgbackup` blob derived from `passphrase`.
     public func export(passphrase: String, appVersion: String) async throws -> Data {
         guard !passphrase.isEmpty else { throw BackupError.invalidPassphrase }
         let keys = knownKeys().filter { !$0.isEmpty }

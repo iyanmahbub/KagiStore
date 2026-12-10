@@ -38,9 +38,31 @@ public enum StorageCleaner {
         return StorageMetrics(cachedFileCount: fileCount, cacheBytes: totalBytes)
     }
 
-    public static func clearCache(fileManager: FileManager = .default) throws {
+    public static func clearCache(
+        protecting activeFiles: Set<URL> = [],
+        fileManager: FileManager = .default
+    ) throws {
         guard let cache = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        for item in try fileManager.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil) {
+        try clearContents(at: cache, protecting: activeFiles, fileManager: fileManager)
+    }
+
+    /// Removes disposable children while preserving protected queue paths and symbolic links.
+    public static func clearContents(
+        at directory: URL,
+        protecting activeFiles: Set<URL> = [],
+        fileManager: FileManager = .default
+    ) throws {
+        let protectedPaths = activeFiles.map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
+        for item in try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isSymbolicLinkKey]
+        ) {
+            let itemPath = item.standardizedFileURL.resolvingSymlinksInPath().path
+            let protectsActiveFile = protectedPaths.contains { path in
+                path == itemPath || path.hasPrefix(itemPath + "/")
+            }
+            let isSymlink = (try? item.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
+            guard !protectsActiveFile, !isSymlink else { continue }
             try fileManager.removeItem(at: item)
         }
     }

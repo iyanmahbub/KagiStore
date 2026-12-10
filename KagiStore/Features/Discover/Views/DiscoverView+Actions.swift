@@ -64,6 +64,7 @@ extension DiscoverView {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        await container.logger.record(.sourceRefreshStarted)
         let outcome = await SourceRefreshCoordinator().refresh(
             sources: sources,
             cachedApps: cachedApps,
@@ -72,6 +73,7 @@ extension DiscoverView {
             feedKeys: await savedFeedKeys()
         )
         refreshMessage = outcome.message
+        await container.logger.record(outcome.failures.isEmpty ? .sourceRefreshCompleted : .sourceRefreshFailed)
         if outcome.refreshed > 0 { await scheduleUpdateNotifications() }
     }
 

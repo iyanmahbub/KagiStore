@@ -14,6 +14,8 @@ struct VirtualContainerListView: View {
     let container: AppContainer
     var searchText = ""
     var initialArchiveURL: URL? = nil
+    var initialProfileID: UUID? = nil
+    var launchAfterInitialImport = false
 
     @AppStorage("activeContainerProfileID") private var activeProfileStorageID = ""
     @State private var profiles: [VirtualContainerProfile] = []
@@ -276,7 +278,7 @@ private extension VirtualContainerListView {
     func loadProfiles() {
         do {
             profiles = try container.virtualContainerProfileStore.load()
-            let storedID = UUID(uuidString: activeProfileStorageID)
+            let storedID = initialProfileID ?? UUID(uuidString: activeProfileStorageID)
             let selected = profiles.first(where: { $0.id == storedID })
                 ?? profiles.first(where: \.isDefault)
                 ?? profiles.first
@@ -359,6 +361,7 @@ private extension VirtualContainerListView {
             }.value
             reloadGuests()
             statusMessage = "Installed \(guest.name) into the \(selectedProfile.name) profile."
+            if launchAfterInitialImport { launch(guest, requiresJIT: true) }
         } catch {
             statusMessage = error.localizedDescription
         }
@@ -376,13 +379,13 @@ private extension VirtualContainerListView {
         }
     }
 
-    func launch(_ guest: AppContainerRuntime.GuestApp) {
+    func launch(_ guest: AppContainerRuntime.GuestApp, requiresJIT: Bool? = nil) {
         guard let selectedProfile else { return }
         let runtime = container.makeAppContainerRuntime(for: selectedProfile)
         let descriptor = runtime.launchDescriptor(for: guest)
         guard let url = try? AppContainerBridge.launchURL(
             for: descriptor,
-            requiresJIT: selectedProfile.launchMode.requiresJIT
+            requiresJIT: requiresJIT ?? selectedProfile.launchMode.requiresJIT
         ) else {
             statusMessage = descriptor.isReady
                 ? "An app-container host is not installed or did not accept this bundle identifier."
