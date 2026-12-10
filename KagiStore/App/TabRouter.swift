@@ -5,7 +5,7 @@ import Observation
 import SwiftUI
 
 /// Destinations available in the app's primary navigation and utility sheets.
-enum AppTab: String, CaseIterable, Identifiable, Hashable {
+enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
     case home, discover, search, library, games, studio, certificates, files, downloads, updates, sources, settings
 
     var id: String { rawValue }

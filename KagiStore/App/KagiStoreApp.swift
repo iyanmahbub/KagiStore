@@ -13,8 +13,18 @@ struct KagiStoreApp: App {
     private let startupError: String?
 
     init() {
+        let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
+        if isUITesting { UITestFixtures.resetPreferences() }
         do {
-            container = AppContainer(persistence: try PersistenceController())
+            let persistence = try PersistenceController(inMemory: isUITesting)
+            let appContainer = AppContainer(persistence: persistence)
+            if isUITesting {
+                UITestFixtures.seed(persistence.container.mainContext)
+                if ProcessInfo.processInfo.arguments.contains("--uitesting-settings") {
+                    appContainer.tabs.settingsPresented = true
+                }
+            }
+            container = appContainer
             startupError = nil
         } catch {
             container = nil

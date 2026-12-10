@@ -17,6 +17,8 @@ struct DiagnosticsSettingsSection: View {
     private var showLiveInstallLogs = DiagnosticPreferences.liveInstallConsoleDefault
 
     var body: some View {
+        SelfTestRunnerView(container: container)
+
         Section("Live Install Console") {
             Toggle("Show Live Logs During Install", isOn: $showLiveInstallLogs)
             Text("Displays real-time signing and installation console steps on screen.")

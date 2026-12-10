@@ -8,7 +8,7 @@ import KagiFoundation
 /// A provisioning profile can contain wildcard identifiers, but an installed app's signed
 /// `application-identifier` must be concrete. Custom values are retained only when the profile
 /// authorizes them; a custom plist cannot add capabilities that the signing profile does not grant.
-enum SigningEntitlements {
+public enum SigningEntitlements {
     private struct CustomEntitlementContext {
         let authorized: [String: Any]
         let identity: (teamIdentifier: String, applicationIdentifier: String)
@@ -54,7 +54,7 @@ enum SigningEntitlements {
         }
     }
 
-    static func data(
+    public static func data(
         profileData: Data,
         customEntitlementsXML: String? = nil,
         bundleIdentifier: String,

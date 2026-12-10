@@ -48,30 +48,62 @@ extension ZipArchiveService {
         var end: Int { offset + size }
     }
 
-    /// Scans backwards for the End of Central Directory signature and decodes its bounds.
+    /// Scans ZIP end records and resolves ZIP64 bounds when legacy fields are saturated.
+    // swiftlint:disable:next function_body_length
     static func centralDirectory(in bytes: [UInt8]) throws -> CentralDirectory {
         guard bytes.count >= 22 else {
             throw KagiError.invalidInput("Archive is too small to be a valid ZIP/IPA file.")
         }
         let minOffset = max(0, bytes.count - 65_557)
         var eocdOffset: Int?
-        for idx in stride(from: bytes.count - 22, through: minOffset, by: -1) {
-            if bytes[idx] == 0x50, bytes[idx + 1] == 0x4B,
-               bytes[idx + 2] == 0x05, bytes[idx + 3] == 0x06 {
-                eocdOffset = idx
+        for index in stride(from: bytes.count - 22, through: minOffset, by: -1) {
+            if bytes[index] == 0x50, bytes[index + 1] == 0x4B,
+               bytes[index + 2] == 0x05, bytes[index + 3] == 0x06 {
+                eocdOffset = index
                 break
             }
         }
         guard let eocdOffset else {
             throw KagiError.invalidInput("Missing ZIP End of Central Directory record.")
         }
-        let entryCount = Int(readUInt16(bytes, eocdOffset + 10))
-        let size = Int(readUInt32(bytes, eocdOffset + 12))
-        let offset = Int(readUInt32(bytes, eocdOffset + 16))
-        guard offset >= 0, size >= 0, offset + size <= bytes.count else {
+        let legacyCount = Int(readUInt16(bytes, eocdOffset + 10))
+        let legacySize = Int(readUInt32(bytes, eocdOffset + 12))
+        let legacyOffset = Int(readUInt32(bytes, eocdOffset + 16))
+        let locatorOffset = eocdOffset - 20
+        let hasZIP64Locator = locatorOffset >= 0
+            && readUInt32(bytes, locatorOffset) == 0x07064B50
+        let needsZIP64 = legacyCount == Int(UInt16.max)
+            || legacySize == Int(UInt32.max)
+            || legacyOffset == Int(UInt32.max)
+        if hasZIP64Locator || needsZIP64 {
+            guard hasZIP64Locator,
+                  readUInt32(bytes, locatorOffset + 4) == 0,
+                  readUInt32(bytes, locatorOffset + 16) == 1,
+                  let recordOffset = safeInt(readUInt64(bytes, locatorOffset + 8)),
+                  locatorOffset >= 56,
+                  recordOffset <= locatorOffset - 56,
+                  readUInt32(bytes, recordOffset) == 0x06064B50,
+                  let recordSize = safeInt(readUInt64(bytes, recordOffset + 4)),
+                  recordSize >= 44,
+                  recordSize <= locatorOffset - recordOffset - 12,
+                  readUInt32(bytes, recordOffset + 16) == 0,
+                  readUInt32(bytes, recordOffset + 20) == 0,
+                  let entriesOnDisk = safeInt(readUInt64(bytes, recordOffset + 24)),
+                  let entryCount = safeInt(readUInt64(bytes, recordOffset + 32)),
+                  entriesOnDisk == entryCount,
+                  let size = safeInt(readUInt64(bytes, recordOffset + 40)),
+                  let offset = safeInt(readUInt64(bytes, recordOffset + 48)),
+                  offset <= bytes.count,
+                  size <= bytes.count - offset else {
+                throw KagiError.invalidInput("Corrupt ZIP64 end-of-central-directory records.")
+            }
+            return CentralDirectory(entryCount: entryCount, offset: offset, size: size)
+        }
+        guard legacyOffset <= bytes.count,
+              legacySize <= bytes.count - legacyOffset else {
             throw KagiError.invalidInput("Corrupt ZIP central directory bounds.")
         }
-        return CentralDirectory(entryCount: entryCount, offset: offset, size: size)
+        return CentralDirectory(entryCount: legacyCount, offset: legacyOffset, size: legacySize)
     }
 
     private struct CentralRecord {
@@ -114,6 +146,7 @@ extension ZipArchiveService {
         )
     }
 
+    // swiftlint:disable:next function_body_length
     private static func readCentralRecord(
         in bytes: [UInt8],
         cursor: inout Int,
@@ -125,36 +158,128 @@ extension ZipArchiveService {
             throw KagiError.invalidInput("Corrupt ZIP central directory entry.")
         }
         let compressionMethod = readUInt16(bytes, cursor + 10)
-        let compressedSize = Int(readUInt32(bytes, cursor + 20))
-        let uncompressedSize = Int(readUInt32(bytes, cursor + 24))
+        let rawCompressedSize = readUInt32(bytes, cursor + 20)
+        let rawUncompressedSize = readUInt32(bytes, cursor + 24)
         let nameLength = Int(readUInt16(bytes, cursor + 28))
         let extraLength = Int(readUInt16(bytes, cursor + 30))
         let commentLength = Int(readUInt16(bytes, cursor + 32))
+        let diskNumber = readUInt16(bytes, cursor + 34)
         let externalAttributes = readUInt32(bytes, cursor + 38)
-        let localHeaderOffset = Int(readUInt32(bytes, cursor + 42))
+        let rawLocalHeaderOffset = readUInt32(bytes, cursor + 42)
         let headerEnd = cursor + 46 + nameLength + extraLength + commentLength
         guard headerEnd <= directory.end else {
             throw KagiError.invalidInput("Corrupt ZIP central directory entry length.")
         }
-        let nameBytes = bytes[(cursor + 46)..<(cursor + 46 + nameLength)]
+        let nameStart = cursor + 46
+        let extraStart = nameStart + nameLength
+        let nameBytes = bytes[nameStart..<extraStart]
         guard let name = String(bytes: nameBytes, encoding: .utf8)
             ?? String(bytes: nameBytes, encoding: .isoLatin1) else {
             throw KagiError.invalidInput("Invalid ZIP entry filename.")
+        }
+        let needsUncompressed = rawUncompressedSize == UInt32.max
+        let needsCompressed = rawCompressedSize == UInt32.max
+        let needsOffset = rawLocalHeaderOffset == UInt32.max
+        let needsDisk = diskNumber == UInt16.max
+        var uncompressedSize = UInt64(rawUncompressedSize)
+        var compressedSize = UInt64(rawCompressedSize)
+        var localHeaderOffset = UInt64(rawLocalHeaderOffset)
+        if needsUncompressed || needsCompressed || needsOffset || needsDisk {
+            guard let zip64 = zip64ExtraValues(
+                in: bytes,
+                start: extraStart,
+                length: extraLength,
+                needsUncompressed: needsUncompressed,
+                needsCompressed: needsCompressed,
+                needsOffset: needsOffset,
+                needsDisk: needsDisk
+            ) else {
+                throw KagiError.invalidInput("ZIP64 central directory entry is missing its extended values.")
+            }
+            if needsUncompressed, let value = zip64.uncompressedSize { uncompressedSize = value }
+            if needsCompressed, let value = zip64.compressedSize { compressedSize = value }
+            if needsOffset, let value = zip64.localHeaderOffset { localHeaderOffset = value }
+            if needsDisk, zip64.diskNumber != 0 {
+                throw KagiError.invalidInput("Multi-disk ZIP64 archives are not supported.")
+            }
+        }
+        guard diskNumber == 0 || needsDisk,
+              let resolvedUncompressedSize = safeInt(uncompressedSize),
+              let resolvedCompressedSize = safeInt(compressedSize),
+              let resolvedLocalHeaderOffset = safeInt(localHeaderOffset) else {
+            throw KagiError.invalidInput("ZIP entry size or offset exceeds this device's address space.")
         }
         cursor = headerEnd
         return CentralRecord(
             name: name,
             compressionMethod: compressionMethod,
-            compressedSize: compressedSize,
-            uncompressedSize: uncompressedSize,
+            compressedSize: resolvedCompressedSize,
+            uncompressedSize: resolvedUncompressedSize,
             externalAttributes: externalAttributes,
-            localHeaderOffset: localHeaderOffset
+            localHeaderOffset: resolvedLocalHeaderOffset
         )
+    }
+
+    private struct ZIP64ExtraValues {
+        var uncompressedSize: UInt64?
+        var compressedSize: UInt64?
+        var localHeaderOffset: UInt64?
+        var diskNumber: UInt32?
+    }
+
+    private static func zip64ExtraValues(
+        in bytes: [UInt8],
+        start: Int,
+        length: Int,
+        needsUncompressed: Bool,
+        needsCompressed: Bool,
+        needsOffset: Bool,
+        needsDisk: Bool
+    ) -> ZIP64ExtraValues? {
+        let end = start + length
+        var cursor = start
+        while cursor + 4 <= end {
+            let fieldID = readUInt16(bytes, cursor)
+            let fieldLength = Int(readUInt16(bytes, cursor + 2))
+            let fieldStart = cursor + 4
+            guard fieldStart + fieldLength <= end else { return nil }
+            if fieldID == 0x0001 {
+                var valueOffset = fieldStart
+                var values = ZIP64ExtraValues()
+                if needsUncompressed {
+                    guard valueOffset + 8 <= fieldStart + fieldLength else { return nil }
+                    values.uncompressedSize = readUInt64(bytes, valueOffset)
+                    valueOffset += 8
+                }
+                if needsCompressed {
+                    guard valueOffset + 8 <= fieldStart + fieldLength else { return nil }
+                    values.compressedSize = readUInt64(bytes, valueOffset)
+                    valueOffset += 8
+                }
+                if needsOffset {
+                    guard valueOffset + 8 <= fieldStart + fieldLength else { return nil }
+                    values.localHeaderOffset = readUInt64(bytes, valueOffset)
+                    valueOffset += 8
+                }
+                if needsDisk {
+                    guard valueOffset + 4 <= fieldStart + fieldLength else { return nil }
+                    values.diskNumber = readUInt32(bytes, valueOffset)
+                }
+                return values
+            }
+            cursor = fieldStart + fieldLength
+        }
+        return nil
+    }
+
+    private static func safeInt(_ value: UInt64) -> Int? {
+        guard value <= UInt64(Int.max) else { return nil }
+        return Int(value)
     }
 
     private static func readPayload(for record: CentralRecord, in bytes: [UInt8], data: Data) throws -> Data {
         let localHeaderOffset = record.localHeaderOffset
-        guard localHeaderOffset + 30 <= bytes.count,
+        guard localHeaderOffset <= bytes.count - 30,
               bytes[localHeaderOffset] == 0x50, bytes[localHeaderOffset + 1] == 0x4B,
               bytes[localHeaderOffset + 2] == 0x03, bytes[localHeaderOffset + 3] == 0x04 else {
             throw KagiError.invalidInput("Corrupt ZIP local file header.")
@@ -162,6 +287,10 @@ extension ZipArchiveService {
         let localNameLength = Int(readUInt16(bytes, localHeaderOffset + 26))
         let localExtraLength = Int(readUInt16(bytes, localHeaderOffset + 28))
         let payloadStart = localHeaderOffset + 30 + localNameLength + localExtraLength
+        guard payloadStart <= bytes.count,
+              record.compressedSize <= bytes.count - payloadStart else {
+            throw KagiError.invalidInput("Truncated ZIP entry payload.")
+        }
         let payloadEnd = payloadStart + record.compressedSize
         guard payloadEnd <= bytes.count else {
             throw KagiError.invalidInput("Truncated ZIP entry payload.")
@@ -238,5 +367,9 @@ extension ZipArchiveService {
 
     private static func readUInt32(_ bytes: [UInt8], _ offset: Int) -> UInt32 {
         UInt32(readUInt16(bytes, offset)) | (UInt32(readUInt16(bytes, offset + 2)) << 16)
+    }
+
+    private static func readUInt64(_ bytes: [UInt8], _ offset: Int) -> UInt64 {
+        UInt64(readUInt32(bytes, offset)) | (UInt64(readUInt32(bytes, offset + 4)) << 32)
     }
 }

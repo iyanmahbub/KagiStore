@@ -4,6 +4,11 @@ import CCompression
 import Foundation
 
 extension ZipArchiveService {
+    public enum ArchiveFormat: Sendable {
+        case standard
+        case zip64
+    }
+
     private struct EncodedEntry {
         let path: String
         let name: Data
@@ -16,23 +21,51 @@ extension ZipArchiveService {
         let payload: Data
     }
 
-    public static func writeEntries(_ entries: [Entry]) throws -> Data {
+    public static func writeEntries(
+        _ entries: [Entry],
+        format: ArchiveFormat = .standard
+    ) throws -> Data {
         var archive = Data()
         var centralDirectory = Data()
         for entry in entries {
+            guard archive.count <= Int(UInt32.max),
+                  entry.path.utf8.count <= Int(UInt16.max),
+                  entry.data.count <= Int(UInt32.max) else {
+                throw KagiError.invalidInput("Archive entry exceeds the writer's supported size.")
+            }
             let encoded = encode(entry, at: UInt32(archive.count))
             appendLocalHeader(encoded, to: &archive)
-            appendCentralHeader(encoded, to: &centralDirectory)
+            switch format {
+            case .standard:
+                appendCentralHeader(encoded, to: &centralDirectory)
+            case .zip64:
+                appendZIP64CentralHeader(encoded, to: &centralDirectory)
+            }
         }
-        let directoryOffset = UInt32(archive.count)
-        let directorySize = UInt32(centralDirectory.count)
+        let directoryOffset = archive.count
+        let directorySize = centralDirectory.count
         archive.append(centralDirectory)
-        appendEndRecord(
-            to: &archive,
-            entryCount: entries.count,
-            directorySize: directorySize,
-            directoryOffset: directoryOffset
-        )
+        switch format {
+        case .standard:
+            guard entries.count <= Int(UInt16.max),
+                  directoryOffset <= Int(UInt32.max),
+                  directorySize <= Int(UInt32.max) else {
+                throw KagiError.invalidInput("Archive exceeds the standard ZIP format limits.")
+            }
+            appendEndRecord(
+                to: &archive,
+                entryCount: entries.count,
+                directorySize: UInt32(directorySize),
+                directoryOffset: UInt32(directoryOffset)
+            )
+        case .zip64:
+            appendZIP64EndRecords(
+                to: &archive,
+                entryCount: entries.count,
+                directorySize: UInt64(directorySize),
+                directoryOffset: UInt64(directoryOffset)
+            )
+        }
         return archive
     }
 
@@ -105,6 +138,69 @@ extension ZipArchiveService {
         directory.append(entry.name)
     }
 
+    private static func appendZIP64CentralHeader(_ entry: EncodedEntry, to directory: inout Data) {
+        let modeType: UInt32 = entry.isDirectory ? 0o040000 : 0o100000
+        let permissions = entry.permissions == 0
+            ? (entry.isDirectory ? 0o755 : 0o644)
+            : entry.permissions
+        let externalAttributes = ((modeType | UInt32(permissions)) << 16)
+            | (entry.isDirectory ? 0x10 : 0x00)
+        appendUInt32(&directory, 0x02014B50)
+        appendUInt16(&directory, 0x032D)
+        appendUInt16(&directory, 45)
+        appendUInt16(&directory, 0x0800)
+        appendUInt16(&directory, entry.method)
+        appendUInt16(&directory, 0)
+        appendUInt16(&directory, 0)
+        appendUInt32(&directory, entry.checksum)
+        appendUInt32(&directory, UInt32.max)
+        appendUInt32(&directory, UInt32.max)
+        appendUInt16(&directory, UInt16(entry.name.count))
+        appendUInt16(&directory, 28)
+        appendUInt16(&directory, 0)
+        appendUInt16(&directory, 0)
+        appendUInt16(&directory, 0)
+        appendUInt32(&directory, externalAttributes)
+        appendUInt32(&directory, UInt32.max)
+        directory.append(entry.name)
+        appendUInt16(&directory, 0x0001)
+        appendUInt16(&directory, 24)
+        appendUInt64(&directory, UInt64(entry.dataLength))
+        appendUInt64(&directory, UInt64(entry.payload.count))
+        appendUInt64(&directory, UInt64(entry.localHeaderOffset))
+    }
+
+    private static func appendZIP64EndRecords(
+        to archive: inout Data,
+        entryCount: Int,
+        directorySize: UInt64,
+        directoryOffset: UInt64
+    ) {
+        let endRecordOffset = UInt64(archive.count)
+        appendUInt32(&archive, 0x06064B50)
+        appendUInt64(&archive, 44)
+        appendUInt16(&archive, 45)
+        appendUInt16(&archive, 45)
+        appendUInt32(&archive, 0)
+        appendUInt32(&archive, 0)
+        appendUInt64(&archive, UInt64(entryCount))
+        appendUInt64(&archive, UInt64(entryCount))
+        appendUInt64(&archive, directorySize)
+        appendUInt64(&archive, directoryOffset)
+        appendUInt32(&archive, 0x07064B50)
+        appendUInt32(&archive, 0)
+        appendUInt64(&archive, endRecordOffset)
+        appendUInt32(&archive, 1)
+        appendUInt32(&archive, 0x06054B50)
+        appendUInt16(&archive, 0)
+        appendUInt16(&archive, 0)
+        appendUInt16(&archive, UInt16.max)
+        appendUInt16(&archive, UInt16.max)
+        appendUInt32(&archive, UInt32.max)
+        appendUInt32(&archive, UInt32.max)
+        appendUInt16(&archive, 0)
+    }
+
     private static func appendEndRecord(
         to archive: inout Data,
         entryCount: Int,
@@ -163,6 +259,11 @@ extension ZipArchiveService {
     }
 
     private static func appendUInt32(_ data: inout Data, _ value: UInt32) {
+        let le = value.littleEndian
+        withUnsafeBytes(of: le) { data.append(contentsOf: $0) }
+    }
+
+    private static func appendUInt64(_ data: inout Data, _ value: UInt64) {
         let le = value.littleEndian
         withUnsafeBytes(of: le) { data.append(contentsOf: $0) }
     }

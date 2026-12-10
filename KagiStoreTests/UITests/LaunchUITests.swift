@@ -4,9 +4,97 @@ import XCTest
 
 @MainActor
 final class LaunchUITests: XCTestCase {
-    func testApplicationLaunches() {
+    func testFivePrimaryTabsAreAvailable() {
+        let app = launchApp()
+        for tab in ["Discover", "Library", "Home", "Certificates", "Search"] {
+            XCTAssertTrue(app.buttons[tab].waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
+        }
+        app.buttons["Library"].tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        app.buttons["Certificates"].tap()
+        XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
+    }
+
+    func testDiscoverFixtureOpensAppDetailsOffline() {
+        let app = launchApp()
+        app.buttons["Discover"].tap()
+        let fixture = app.staticTexts["Fixture App"]
+        XCTAssertTrue(fixture.waitForExistence(timeout: 8))
+        fixture.tap()
+        XCTAssertTrue(app.staticTexts["com.kagistore.fixture"].waitForExistence(timeout: 5))
+    }
+
+    func testSearchQueryAndFilterControlsRespond() {
+        let app = launchApp()
+        app.buttons["Search"].tap()
+        let searchField = app.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        searchField.tap()
+        searchField.typeText("Fixture App")
+        XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Official Stock"].exists)
+        app.buttons["Official Stock"].tap()
+        XCTAssertTrue(app.buttons["Official Stock"].isSelected)
+    }
+
+    func testLibrarySigningSheetAndFileTransferSheetOpen() {
+        let app = launchApp()
+        app.buttons["Library"].tap()
+        let sign = app.buttons["Sign"].firstMatch
+        XCTAssertTrue(sign.waitForExistence(timeout: 5))
+        sign.tap()
+        XCTAssertTrue(app.navigationBars["Sign Library Fixture"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+
+        app.buttons["More Library actions"].tap()
+        app.buttons["LAN / WebDAV Transfer"].tap()
+        XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 5))
+    }
+
+    func testCertificatesHealthFixtureAndSettingsLiveLogToggle() {
+        let app = launchApp()
+        app.buttons["Certificates"].tap()
+        XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Not verified yet"].exists)
+
+        let settings = launchApp(arguments: ["--uitesting-settings"])
+        XCTAssertTrue(settings.navigationBars["Settings"].waitForExistence(timeout: 8))
+        settings.buttons["Storage, Backups & About"].tap()
+        let liveLogsToggle = settings.switches["Show Live Logs During Install"]
+        scrollTo(liveLogsToggle, in: settings)
+        XCTAssertTrue(liveLogsToggle.waitForExistence(timeout: 5))
+        let initialValue = liveLogsToggle.value as? String
+        liveLogsToggle.tap()
+        XCTAssertNotEqual(liveLogsToggle.value as? String, initialValue)
+    }
+
+    func testSelfTestRunnerStreamsResultsAndCopiesReport() {
+        let app = launchApp(arguments: ["--uitesting-settings"])
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
+        app.buttons["Storage, Backups & About"].tap()
+        let runButton = app.buttons["selfTest.run"]
+        scrollTo(runButton, in: app)
+        XCTAssertTrue(runButton.waitForExistence(timeout: 5))
+        runButton.tap()
+        let archiveResult = app.staticTexts["ZIP64 archive pipeline and signing fallback"]
+        scrollTo(archiveResult, in: app)
+        XCTAssertTrue(archiveResult.waitForExistence(timeout: 10))
+        let copyButton = app.buttons["selfTest.copyReport"]
+        scrollTo(copyButton, in: app)
+        XCTAssertTrue(copyButton.waitForExistence(timeout: 10))
+    }
+
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 {
+            if element.isHittable { return }
+            app.swipeUp()
+        }
+    }
+
+    private func launchApp(arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments = ["--uitesting"] + arguments
         app.launch()
-        XCTAssertTrue(app.exists)
+        return app
     }
 }

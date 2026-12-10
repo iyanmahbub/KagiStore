@@ -34,6 +34,26 @@ final class ZipArchiveServiceTests: XCTestCase {
         XCTAssertTrue(entries.contains { $0.isDirectory && $0.path.hasPrefix("Payload/") })
     }
 
+    func testZIP64ArchiveRoundTripAndExtraction() throws {
+        let entries = [
+            ZipArchiveService.Entry(path: "Payload/SelfTest.app/Info.plist", data: Data("fixture".utf8)),
+            ZipArchiveService.Entry(path: "Payload/SelfTest.app/App", data: Data([0xCA, 0xFE]))
+        ]
+        let archive = try ZipArchiveService.writeEntries(entries, format: .zip64)
+        let decoded = try ZipArchiveService.readEntries(from: archive)
+
+        XCTAssertEqual(decoded.map(\.path), entries.map(\.path))
+        XCTAssertEqual(decoded.map(\.data), entries.map(\.data))
+
+        let destination = try makeStagingDirectory()
+        try ZipArchiveService.extractArchive(data: archive, to: destination)
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: destination.appendingPathComponent("Payload/SelfTest.app/App").path
+            )
+        )
+    }
+
     func testExtractionRejectsTraversalEntries() throws {
         let staged = try makeStagingDirectory()
         try Data("escape".utf8).write(to: staged.appendingPathComponent("safe.txt"))
