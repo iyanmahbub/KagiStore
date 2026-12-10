@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-@preconcurrency import Network
 import Foundation
+@preconcurrency import Network
 
 /// Performs a short TCP reachability check for the local device tunnel endpoint.
 public actor TunnelHeartbeatChecker {

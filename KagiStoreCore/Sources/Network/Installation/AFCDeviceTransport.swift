@@ -57,30 +57,8 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
             state: ["host": host, "port": "62078"]
         )
 
-        try await connection.send([
-            Key.label: "KagiStore",
-            Key.request: "QueryType",
-            Key.hostID: record.hostID
-        ])
-        let type = try await connection.receiveMessage()
-        guard (type["Type"] as? String) == "com.apple.mobile.lockdown" else {
-            throw LockdownCodec.LockdownError.deviceError("The tunnel did not answer as a Lockdown service.")
-        }
-
-        try await connection.send([
-            Key.label: "KagiStore",
-            Key.request: "StartSession",
-            Key.hostID: record.hostID,
-            Key.systemBUID: record.systemBUID
-        ])
-        let session = try await connection.receiveMessage()
-        if let error = session["Error"] as? String {
-            throw LockdownCodec.LockdownError.deviceError(error)
-        }
-        guard let id = session[Key.sessionID] as? String else {
-            throw LockdownCodec.LockdownError.notPaired
-        }
-        sessionID = id
+        try await validateLockdownService(connection, hostID: record.hostID)
+        sessionID = try await startSession(on: connection, record: record)
 
         afc = try await startService(named: "com.apple.afc", over: connection)
         installation = try await startService(named: "com.apple.mobile.installation_proxy", over: connection)
@@ -104,20 +82,7 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         guard let payload = try? Data(contentsOf: localURL, options: .mappedIfSafe) else {
             throw KagiError.invalidInput("The IPA could not be read from disk.")
         }
-        // AFC `FileOpen` flags: O_RDWR(2) | O_CREAT(0x200) | O_TRUNC(0x400) = 0x602.
-        try await afc.send([
-            "Command": "FileOpen",
-            "Path": remotePath,
-            "Flags": 0x0602
-        ])
-        let opened = try await afc.receiveMessage()
-        if let error = opened["Error"] as? String {
-            throw LockdownCodec.LockdownError.deviceError("AFC FileOpen failed: \(error)")
-        }
-        guard let handle = opened["Handle"] as? UInt64 ?? (opened["Handle"] as? NSNumber)?.uint64Value else {
-            throw LockdownCodec.LockdownError.deviceError("AFC did not return a file handle.")
-        }
-
+        let handle = try await openRemoteFile(at: remotePath, over: afc)
         await DiagnosticLogger.shared.record(
             domain: .games,
             operation: "device-tunnel-upload",
@@ -126,37 +91,8 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
             humanSummary: "Transferring the archive through the authorized device tunnel.",
             state: ["byteCount": String(payload.count)]
         )
-        let chunkSize = 1 * 1_024 * 1_024
-        var offset = 0
-        while offset < payload.count {
-            let end = min(offset + chunkSize, payload.count)
-            let chunk = payload.subdata(in: offset..<end)
-            try await afc.send([
-                "Command": "FileWrite",
-                "Handle": handle,
-                "Data": chunk,
-                "DataSize": UInt64(chunk.count)
-            ])
-            let written = try await afc.receiveMessage()
-            if let error = written["Error"] as? String {
-                throw LockdownCodec.LockdownError.deviceError("AFC FileWrite failed: \(error)")
-            }
-            offset = end
-            await DiagnosticLogger.shared.record(
-                domain: .games,
-                operation: "device-tunnel-upload",
-                stage: "progress",
-                severity: .trace,
-                humanSummary: "Device tunnel archive transfer is progressing.",
-                state: ["bytesTransferred": String(offset), "byteCount": String(payload.count)]
-            )
-        }
-
-        try await afc.send(["Command": "FileClose", "Handle": handle])
-        let closed = try await afc.receiveMessage()
-        if let error = closed["Error"] as? String {
-            throw LockdownCodec.LockdownError.deviceError("AFC FileClose failed: \(error)")
-        }
+        try await write(payload, to: handle, over: afc)
+        try await closeRemoteFile(handle, over: afc)
         await DiagnosticLogger.shared.record(
             domain: .games,
             operation: "device-tunnel-upload",
@@ -302,6 +238,83 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     private struct LockdownFields {
         let hostID: String
         let systemBUID: String
+    }
+
+    private func validateLockdownService(_ connection: LockdownConnection, hostID: String) async throws {
+        try await connection.send([
+            Key.label: "KagiStore",
+            Key.request: "QueryType",
+            Key.hostID: hostID
+        ])
+        let response = try await connection.receiveMessage()
+        guard (response["Type"] as? String) == "com.apple.mobile.lockdown" else {
+            throw LockdownCodec.LockdownError.deviceError("The tunnel did not answer as a Lockdown service.")
+        }
+    }
+
+    private func startSession(on connection: LockdownConnection, record: LockdownFields) async throws -> String {
+        try await connection.send([
+            Key.label: "KagiStore",
+            Key.request: "StartSession",
+            Key.hostID: record.hostID,
+            Key.systemBUID: record.systemBUID
+        ])
+        let response = try await connection.receiveMessage()
+        if let error = response["Error"] as? String {
+            throw LockdownCodec.LockdownError.deviceError(error)
+        }
+        guard let id = response[Key.sessionID] as? String else {
+            throw LockdownCodec.LockdownError.notPaired
+        }
+        return id
+    }
+
+    private func openRemoteFile(at path: String, over afc: LockdownConnection) async throws -> UInt64 {
+        // AFC `FileOpen` flags: O_RDWR(2) | O_CREAT(0x200) | O_TRUNC(0x400) = 0x602.
+        try await afc.send(["Command": "FileOpen", "Path": path, "Flags": 0x0602])
+        let response = try await afc.receiveMessage()
+        if let error = response["Error"] as? String {
+            throw LockdownCodec.LockdownError.deviceError("AFC FileOpen failed: \(error)")
+        }
+        guard let handle = response["Handle"] as? UInt64 ?? (response["Handle"] as? NSNumber)?.uint64Value else {
+            throw LockdownCodec.LockdownError.deviceError("AFC did not return a file handle.")
+        }
+        return handle
+    }
+
+    private func write(_ payload: Data, to handle: UInt64, over afc: LockdownConnection) async throws {
+        let chunkSize = 1 * 1_024 * 1_024
+        var offset = 0
+        while offset < payload.count {
+            let end = min(offset + chunkSize, payload.count)
+            try await afc.send([
+                "Command": "FileWrite",
+                "Handle": handle,
+                "Data": payload.subdata(in: offset..<end),
+                "DataSize": UInt64(end - offset)
+            ])
+            let response = try await afc.receiveMessage()
+            if let error = response["Error"] as? String {
+                throw LockdownCodec.LockdownError.deviceError("AFC FileWrite failed: \(error)")
+            }
+            offset = end
+            await DiagnosticLogger.shared.record(
+                domain: .games,
+                operation: "device-tunnel-upload",
+                stage: "progress",
+                severity: .trace,
+                humanSummary: "Device tunnel archive transfer is progressing.",
+                state: ["bytesTransferred": String(offset), "byteCount": String(payload.count)]
+            )
+        }
+    }
+
+    private func closeRemoteFile(_ handle: UInt64, over afc: LockdownConnection) async throws {
+        try await afc.send(["Command": "FileClose", "Handle": handle])
+        let response = try await afc.receiveMessage()
+        if let error = response["Error"] as? String {
+            throw LockdownCodec.LockdownError.deviceError("AFC FileClose failed: \(error)")
+        }
     }
 
     private static func lockdownFields(from record: PairingFileRecord) throws -> LockdownFields {

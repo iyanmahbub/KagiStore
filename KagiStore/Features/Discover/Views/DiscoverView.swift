@@ -84,6 +84,85 @@ struct DiscoverView: View {
     }
 
     var body: some View {
+        storefrontContent
+        .coordinateSpace(name: DiscoverCollapseCoordinateSpace.name)
+        .onPreferenceChange(DiscoverCollapseOffsetKey.self) { offset in
+            isHeaderCollapsed = offset > 48
+        }
+        .tracksTabBarScroll(for: .discover)
+        .background(AppTheme.backgroundGradient.ignoresSafeArea())
+        .navigationTitle(isHeaderCollapsed ? "Discover" : "")
+        .navigationBarTitleDisplayMode(.inline)
+        .animation(.snappy(duration: 0.24), value: isHeaderCollapsed)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                activeQueuePill
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 8) {
+                    addMenu
+                    DiscoverIdentityMenu(onOpenCertificates: openIdentitySettings)
+                }
+            }
+        }
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(.bar, for: .navigationBar)
+        .sheet(item: $activePresentation, onDismiss: refreshSandboxedBundleIdentifiers) { presentation in
+            sheetContent(for: presentation)
+        }
+        .refreshable { await refreshSources() }
+        .task {
+            seedCuratedSourcesIfNeeded()
+            refreshSandboxedBundleIdentifiers()
+            consumeSandboxImportRequest()
+        }
+        .onChange(of: container.tabs.sandboxImportURL) { _, _ in
+            consumeSandboxImportRequest()
+        }
+        .onAppear { cellularMonitor.start() }
+        .onChange(of: cellularMonitor.isUsingWiFi) { _, isUsingWiFi in
+            if isUsingWiFi { enqueueWiFiDeferredPackages() }
+        }
+        .onChange(of: container.downloads.downloads) { _, downloads in
+            handlePendingSandboxDownload(downloads)
+        }
+        .onChange(of: activePresentation?.id) { _, _ in
+            guard let activePresentation, case .appDetail(let listing) = activePresentation else { return }
+            recordRecentlyViewed(listing)
+        }
+        .confirmationDialog(
+            cellularMonitor.isConnected
+                ? "Download on Cellular or Queue for Wi-Fi?"
+                : "No Internet Connection",
+            isPresented: $showingLargeDownloadConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(cellularMonitor.isConnected ? "Download on Cellular" : "Download When Connected") {
+                enqueuePackages(pendingLargePackages)
+            }
+            Button("Queue for Wi-Fi") { deferPendingPackagesForWiFi() }
+            Button("Cancel", role: .cancel) {
+                pendingLargePackages = []
+                pendingDownloadFollowUp = nil
+                pendingSandboxDownloadURL = nil
+                pendingSandboxDownloadID = nil
+            }
+        } message: {
+            Text(cellularMonitor.isConnected
+                ? "At least one selected package is over 200 MB."
+                : "The download will wait for a network connection.")
+        }
+        .alert("Discover", isPresented: Binding(
+            get: { refreshMessage != nil },
+            set: { if !$0 { refreshMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { refreshMessage = nil }
+        } message: {
+            Text(verbatim: refreshMessage ?? "")
+        }
+    }
+
+    private var storefrontContent: some View {
         ScrollView {
             TabBarScrollMarker()
             DiscoverCollapseMarker()
@@ -183,81 +262,6 @@ struct DiscoverView: View {
                 )
             }
             .padding(.vertical, 16)
-        }
-        .coordinateSpace(name: DiscoverCollapseCoordinateSpace.name)
-        .onPreferenceChange(DiscoverCollapseOffsetKey.self) { offset in
-            isHeaderCollapsed = offset > 48
-        }
-        .tracksTabBarScroll(for: .discover)
-        .background(AppTheme.backgroundGradient.ignoresSafeArea())
-        .navigationTitle(isHeaderCollapsed ? "Discover" : "")
-        .navigationBarTitleDisplayMode(.inline)
-        .animation(.snappy(duration: 0.24), value: isHeaderCollapsed)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                activeQueuePill
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 8) {
-                    addMenu
-                    DiscoverIdentityMenu(onOpenCertificates: openIdentitySettings)
-                }
-            }
-        }
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarBackground(.bar, for: .navigationBar)
-        .sheet(item: $activePresentation, onDismiss: refreshSandboxedBundleIdentifiers) { presentation in
-            sheetContent(for: presentation)
-        }
-        .refreshable { await refreshSources() }
-        .task {
-            seedCuratedSourcesIfNeeded()
-            refreshSandboxedBundleIdentifiers()
-            consumeSandboxImportRequest()
-        }
-        .onChange(of: container.tabs.sandboxImportURL) { _, _ in
-            consumeSandboxImportRequest()
-        }
-        .onAppear { cellularMonitor.start() }
-        .onChange(of: cellularMonitor.isUsingWiFi) { _, isUsingWiFi in
-            if isUsingWiFi { enqueueWiFiDeferredPackages() }
-        }
-        .onChange(of: container.downloads.downloads) { _, downloads in
-            handlePendingSandboxDownload(downloads)
-        }
-        .onChange(of: activePresentation?.id) { _, _ in
-            guard let activePresentation, case .appDetail(let listing) = activePresentation else { return }
-            recordRecentlyViewed(listing)
-        }
-        .confirmationDialog(
-            cellularMonitor.isConnected
-                ? "Download on Cellular or Queue for Wi-Fi?"
-                : "No Internet Connection",
-            isPresented: $showingLargeDownloadConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button(cellularMonitor.isConnected ? "Download on Cellular" : "Download When Connected") {
-                enqueuePackages(pendingLargePackages)
-            }
-            Button("Queue for Wi-Fi") { deferPendingPackagesForWiFi() }
-            Button("Cancel", role: .cancel) {
-                pendingLargePackages = []
-                pendingDownloadFollowUp = nil
-                pendingSandboxDownloadURL = nil
-                pendingSandboxDownloadID = nil
-            }
-        } message: {
-            Text(cellularMonitor.isConnected
-                ? "At least one selected package is over 200 MB."
-                : "The download will wait for a network connection.")
-        }
-        .alert("Discover", isPresented: Binding(
-            get: { refreshMessage != nil },
-            set: { if !$0 { refreshMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) { refreshMessage = nil }
-        } message: {
-            Text(refreshMessage ?? "")
         }
     }
 

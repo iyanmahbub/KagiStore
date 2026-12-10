@@ -187,6 +187,15 @@ extension TweakDependencyInspector {
         let header = loadCommand.header
         let offset = loadCommand.offset
         let commandSize = loadCommand.commandSize
+        if updateLegacyPlatform(loadCommand, summary: &summary) {
+            return
+        }
+        if loadCommand.command == lcBuildVersion, commandSize >= 24 {
+            summary.platform = header.read(offset + 8)
+            summary.minimumOSVersion = readableVersion(header.read(offset + 12))
+            summary.sdkVersion = readableVersion(header.read(offset + 16))
+            return
+        }
         switch loadCommand.command {
         case lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib:
             appendLinkedLibrary(
@@ -214,24 +223,28 @@ extension TweakDependencyInspector {
             )
         case lcEncryptionInfo, lcEncryptionInfo64:
             updateEncryptionFlag(header: header, offset: offset, commandSize: commandSize, summary: &summary)
-        case lcVersionMinMacOSX, lcVersionMinIPhoneOS, lcVersionMinTVOS, lcVersionMinWatchOS
-            where commandSize >= 16:
-            switch loadCommand.command {
-            case lcVersionMinMacOSX: summary.platform = 1
-            case lcVersionMinIPhoneOS: summary.platform = 2
-            case lcVersionMinTVOS: summary.platform = 3
-            case lcVersionMinWatchOS: summary.platform = 4
-            default: break
-            }
-            summary.minimumOSVersion = readableVersion(header.read(offset + 8))
-            summary.sdkVersion = readableVersion(header.read(offset + 12))
-        case lcBuildVersion where commandSize >= 24:
-            summary.platform = header.read(offset + 8)
-            summary.minimumOSVersion = readableVersion(header.read(offset + 12))
-            summary.sdkVersion = readableVersion(header.read(offset + 16))
         default:
             break
         }
+    }
+
+    private static func updateLegacyPlatform(
+        _ loadCommand: LoadCommandContext,
+        summary: inout SliceSummary
+    ) -> Bool {
+        guard loadCommand.commandSize >= 16 else { return false }
+        let platform: UInt32
+        switch loadCommand.command {
+        case lcVersionMinMacOSX: platform = 1
+        case lcVersionMinIPhoneOS: platform = 2
+        case lcVersionMinTVOS: platform = 3
+        case lcVersionMinWatchOS: platform = 4
+        default: return false
+        }
+        summary.platform = platform
+        summary.minimumOSVersion = readableVersion(loadCommand.header.read(loadCommand.offset + 8))
+        summary.sdkVersion = readableVersion(loadCommand.header.read(loadCommand.offset + 12))
+        return true
     }
 
     private static func readableVersion(_ packedVersion: UInt32) -> String {

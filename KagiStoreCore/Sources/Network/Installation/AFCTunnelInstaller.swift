@@ -62,7 +62,6 @@ public struct AFCTunnelInstaller: Sendable {
         bundleIdentifier: String,
         progress: (@Sendable (AFCTunnelInstallState) -> Void)? = nil
     ) async throws {
-        var currentStage = "pairing-validation"
         await DiagnosticLogger.shared.record(
             domain: .games,
             operation: "device-tunnel-install",
@@ -79,7 +78,6 @@ public struct AFCTunnelInstaller: Sendable {
             severity: .info,
             humanSummary: "Pairing record validation completed."
         )
-        currentStage = "archive-validation"
         guard archiveURL.isFileURL,
               archiveURL.pathExtension.lowercased() == "ipa",
               FileManager.default.fileExists(atPath: archiveURL.path),
@@ -95,7 +93,6 @@ public struct AFCTunnelInstaller: Sendable {
             humanSummary: "Package signature and install readiness audit completed.",
             state: ["bundleIdentifier": audit.bundleIdentifier]
         )
-        currentStage = "device-tunnel-connection"
         guard audit.isInstallReady,
               audit.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame else {
             let finding = audit.findings.first(where: { $0.severity == .error })?.message
@@ -103,6 +100,21 @@ public struct AFCTunnelInstaller: Sendable {
             throw KagiError.invalidInput("The IPA is not ready to install: \(finding)")
         }
 
+        try await connectUploadAndInstall(
+            pairing: pairing,
+            archiveURL: archiveURL,
+            bundleIdentifier: bundleIdentifier,
+            progress: progress
+        )
+    }
+
+    private func connectUploadAndInstall(
+        pairing: PairingFileRecord,
+        archiveURL: URL,
+        bundleIdentifier: String,
+        progress: (@Sendable (AFCTunnelInstallState) -> Void)?
+    ) async throws {
+        var currentStage = "device-tunnel-connection"
         progress?(.connecting)
         do {
             try await transport.connect(host: host, pairingRecord: pairing)

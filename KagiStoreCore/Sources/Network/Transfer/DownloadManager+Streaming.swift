@@ -39,44 +39,50 @@ extension DownloadManager {
                 state: ["byteCount": String(received)]
             )
         } catch is CancellationError {
-            if let currentIndex = index(for: id), downloads[currentIndex].status != .paused {
-                downloads[currentIndex].status = .failed
-                downloads[currentIndex].errorMessage = "Download cancelled."
-                activityHandler?(.failed)
-            }
+            handleStreamingCancellation(id)
         } catch {
-            if let currentIndex = index(for: id) {
-                let nsError = error as NSError
-                if downloads[currentIndex].advanceToFallback() {
-                    recordQueueDiagnostic(
-                        operation: "download-transfer",
-                        stage: "mirror-failover",
-                        severity: .warning,
-                        summary: "Download failed; trying the next configured mirror.",
-                        errorCode: "\(nsError.domain):\(nsError.code)"
-                    )
-                    updateActivity(for: downloads[currentIndex], status: "Retrying mirror", progress: 0)
-                } else {
-                    recordQueueDiagnostic(
-                        operation: "download-transfer",
-                        stage: "failed",
-                        severity: .error,
-                        summary: "Download failed after all configured mirrors.",
-                        errorCode: "\(nsError.domain):\(nsError.code)",
-                        state: ["reason": error.localizedDescription]
-                    )
-                    downloads[currentIndex].status = .failed
-                    downloads[currentIndex].errorMessage = error.localizedDescription
-                    activityHandler?(.failed)
-                    updateActivity(for: downloads[currentIndex], status: "Failed", progress: 0)
-                    endActivity(id, after: 2)
-                }
-            }
+            handleStreamingFailure(error, id: id)
         }
         tasks[id] = nil
         inFlight.remove(id)
         persist()
         scheduleQueuedDownloads()
+    }
+
+    private func handleStreamingCancellation(_ id: UUID) {
+        guard let currentIndex = index(for: id), downloads[currentIndex].status != .paused else { return }
+        downloads[currentIndex].status = .failed
+        downloads[currentIndex].errorMessage = "Download cancelled."
+        activityHandler?(.failed)
+    }
+
+    private func handleStreamingFailure(_ error: any Error, id: UUID) {
+        guard let currentIndex = index(for: id) else { return }
+        let nsError = error as NSError
+        if downloads[currentIndex].advanceToFallback() {
+            recordQueueDiagnostic(
+                operation: "download-transfer",
+                stage: "mirror-failover",
+                severity: .warning,
+                summary: "Download failed; trying the next configured mirror.",
+                errorCode: "\(nsError.domain):\(nsError.code)"
+            )
+            updateActivity(for: downloads[currentIndex], status: "Retrying mirror", progress: 0)
+            return
+        }
+        recordQueueDiagnostic(
+            operation: "download-transfer",
+            stage: "failed",
+            severity: .error,
+            summary: "Download failed after all configured mirrors.",
+            errorCode: "\(nsError.domain):\(nsError.code)",
+            state: ["reason": error.localizedDescription]
+        )
+        downloads[currentIndex].status = .failed
+        downloads[currentIndex].errorMessage = error.localizedDescription
+        activityHandler?(.failed)
+        updateActivity(for: downloads[currentIndex], status: "Failed", progress: 0)
+        endActivity(id, after: 2)
     }
 
     /// Drains a `URLSession` byte stream into `staging`, reporting smoothed progress every

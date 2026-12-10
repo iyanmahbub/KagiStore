@@ -61,18 +61,10 @@ public actor LocalHTTPSInstaller {
         guard listener == nil, workDirectory == nil else {
             throw KagiError.unavailable("An installation session is already active.")
         }
-        if let externalSession = try startExternalManifestIfAvailable(
+        if let externalSession = try await startExternalSessionIfAvailable(
             customEntitlementsAvailable: customEntitlementsAvailable,
             externalManifestURL: externalManifestURL
         ) {
-            await DiagnosticLogger.shared.record(
-                domain: .files,
-                operation: "external-manifest",
-                stage: "handoff-ready",
-                severity: .info,
-                humanSummary: "External installation manifest is ready.",
-                state: ["host": externalSession.manifestURL.host ?? "unknown"]
-            )
             return externalSession
         }
         guard sourceIPA.isFileURL, fileManager.fileExists(atPath: sourceIPA.path) else {
@@ -81,13 +73,48 @@ public actor LocalHTTPSInstaller {
         let normalizedHost = try validatedHost(advertisedHost)
         publish(.preparing)
 
+        return try await startLocalSessionWithLogging(
+            ipaURL: sourceIPA,
+            metadata: metadata,
+            iconURL: sourceIcon,
+            host: normalizedHost,
+            requestedPort: port
+        )
+    }
+
+    private func startExternalSessionIfAvailable(
+        customEntitlementsAvailable: Bool,
+        externalManifestURL: URL?
+    ) async throws -> LocalInstallationSession? {
+        guard let session = try startExternalManifestIfAvailable(
+            customEntitlementsAvailable: customEntitlementsAvailable,
+            externalManifestURL: externalManifestURL
+        ) else { return nil }
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "external-manifest",
+            stage: "handoff-ready",
+            severity: .info,
+            humanSummary: "External installation manifest is ready.",
+            state: ["host": session.manifestURL.host ?? "unknown"]
+        )
+        return session
+    }
+
+    private func startLocalSessionWithLogging(
+        ipaURL: URL,
+        metadata: LocalInstallManifestMetadata,
+        iconURL: URL?,
+        host: String,
+        requestedPort: UInt16?
+    ) async throws -> LocalInstallationSession {
         do {
             let session = try await startLocalSession(
-                ipaURL: sourceIPA,
+                ipaURL: ipaURL,
                 metadata: metadata,
-                iconURL: sourceIcon,
-                host: normalizedHost,
-                requestedPort: port
+                iconURL: iconURL,
+                host: host,
+                requestedPort: requestedPort
             )
             await DiagnosticLogger.shared.record(
                 domain: .files,

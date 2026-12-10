@@ -133,6 +133,27 @@ extension LocalHTTPSInstaller {
             contentLength: contentLength,
             over: connection
         )
+        let transferredBytes = try await transferIPA(
+            at: ipaURL,
+            contentLength: contentLength,
+            over: connection
+        )
+        publish(.ipaServed)
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-install-package-transfer",
+            stage: "completed",
+            severity: .info,
+            humanSummary: "Local package transfer completed.",
+            state: ["bytesTransferred": String(transferredBytes), "byteCount": String(contentLength)]
+        )
+    }
+
+    private func transferIPA(
+        at ipaURL: URL,
+        contentLength: Int,
+        over connection: NWConnection
+    ) async throws -> Int {
         let handle = try FileHandle(forReadingFrom: ipaURL)
         defer { try? handle.close() }
         var transferredBytes = 0
@@ -155,15 +176,7 @@ extension LocalHTTPSInstaller {
                 nextProgressReport += 1_048_576
             }
         }
-        publish(.ipaServed)
-        await DiagnosticLogger.shared.record(
-            domain: .files,
-            operation: "local-install-package-transfer",
-            stage: "completed",
-            severity: .info,
-            humanSummary: "Local package transfer completed.",
-            state: ["bytesTransferred": String(transferredBytes), "byteCount": String(contentLength)]
-        )
+        return transferredBytes
     }
 
     func serveIcon(over connection: NWConnection) async throws {

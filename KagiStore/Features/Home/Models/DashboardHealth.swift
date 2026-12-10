@@ -48,6 +48,16 @@ struct DashboardHealth: Sendable, Equatable {
         return HomeExpiringApps.filter(candidates, revokedCertificateIDs: revokedIDs, asOf: date)
     }
 
+    func urgentCertificates(asOf date: Date) -> [CertificateState] {
+        let expirationCutoff = date.addingTimeInterval(48 * 60 * 60)
+        return certificates
+            .filter { $0.isRevoked || ($0.expirationDate.map { $0 <= expirationCutoff } ?? false) }
+            .sorted { lhs, rhs in
+                if lhs.isRevoked != rhs.isRevoked { return lhs.isRevoked }
+                return (lhs.expirationDate ?? .distantFuture) < (rhs.expirationDate ?? .distantFuture)
+            }
+    }
+
     var headline: String {
         if certificates.isEmpty { return "Import a signing certificate to unlock signing." }
         if revokedCount > 0 {
