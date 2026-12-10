@@ -11,7 +11,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Import sheet for `.p12` certificate + password + `.mobileprovision` profile.
-struct ImportCertificateSheet: View {
+struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
     var startsWithZIPImport = false
     @Environment(\.dismiss) private var dismiss
@@ -352,39 +352,12 @@ extension ImportCertificateSheet {
             let scoped = archiveURL.startAccessingSecurityScopedResource()
             defer { if scoped { archiveURL.stopAccessingSecurityScopedResource() } }
             do {
-                let maximumArchiveSize = AppContainer.maximumIncomingCredentialFileSize
-                let maximumExpandedSize: Int64 = 64 * 1_024 * 1_024
-                let files = try await Task.detached(priority: .userInitiated) {
-                    let archiveData = try BoundedFileReader.read(
-                        from: archiveURL,
-                        maximumSize: maximumArchiveSize
-                    )
-                    try ZipArchiveService.extractArchive(
-                        data: archiveData,
-                        to: extractionRoot,
-                        maximumUncompressedBytes: maximumExpandedSize
-                    )
-                    let enumerator = FileManager.default.enumerator(
-                        at: extractionRoot,
-                        includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-                        options: [.skipsHiddenFiles]
-                    )
-                    var p12Files: [URL] = []
-                    var profiles: [URL] = []
-                    while let fileURL = enumerator?.nextObject() as? URL {
-                        guard let values = try? fileURL.resourceValues(
-                            forKeys: [.isRegularFileKey, .isSymbolicLinkKey]
-                        ), values.isRegularFile == true, values.isSymbolicLink != true else { continue }
-                        switch fileURL.pathExtension.lowercased() {
-                        case "p12", "pfx": p12Files.append(fileURL)
-                        case "mobileprovision", "provisionprofile": profiles.append(fileURL)
-                        default: break
-                        }
-                    }
-                    return (p12Files.sorted { $0.path < $1.path }, profiles.sorted { $0.path < $1.path })
-                }.value
-                guard files.0.count == 1, files.1.count == 1,
-                      let p12URL = files.0.first, let provisionURL = files.1.first else {
+                let files = try await extractCertificateFiles(
+                    from: archiveURL,
+                    into: extractionRoot
+                )
+                guard files.p12.count == 1, files.profiles.count == 1,
+                      let p12URL = files.p12.first, let provisionURL = files.profiles.first else {
                     try? FileManager.default.removeItem(at: extractionRoot)
                     throw KagiError.invalidInput(
                         "The ZIP bundle must contain exactly one .p12 and one .mobileprovision file."

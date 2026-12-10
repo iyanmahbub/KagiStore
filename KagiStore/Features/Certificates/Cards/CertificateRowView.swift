@@ -12,8 +12,8 @@ import UniformTypeIdentifiers
 struct CertificateRowView: View {
     let certificate: StoredCertificate
     let deviceUDID: String
-    var nickname: String? = nil
-    var groupName: String? = nil
+    var nickname: String?
+    var groupName: String?
 
     private var daysRemaining: Int? {
         guard let expiry = certificate.expirationDate else { return nil }

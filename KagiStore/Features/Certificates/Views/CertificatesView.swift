@@ -12,9 +12,9 @@ import UserNotifications
 /// Entry namespace for the Certificates domain (accounts, health, connectivity).
 public enum CertificatesFeature {}
 /// Primary Certificates dashboard for imported identities, Free Apple ID accounts, and live OCSP health.
-struct CertificatesView: View {
+struct CertificatesView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
-    @Environment(\.modelContext) private var modelContext
+    @Environment(\.modelContext) var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) private var certificates: [StoredCertificate]
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) private var appleIDAccounts: [StoredAppleIDAccount]
@@ -444,13 +444,4 @@ struct CertificatesView: View {
         }
     }
 
-    @MainActor
-    private func deleteAppleIDAccount(_ account: StoredAppleIDAccount) {
-        let accountID = account.id
-        modelContext.delete(account)
-        try? modelContext.save()
-        Task {
-            try? await container.vault.delete(CertificateVaultKeys.appleIDCredentials(accountID))
-        }
-    }
 }

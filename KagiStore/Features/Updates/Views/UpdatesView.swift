@@ -33,7 +33,7 @@ public enum UpdatesFeature {
 }
 
 /// Update center backed by cached source catalogs, local policy, and verified self-update.
-struct UpdatesView: View {
+struct UpdatesView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
@@ -206,15 +206,13 @@ struct UpdatesView: View {
                 }
             }
             Button {
-                tracker.setHeld(!entry.policy.isHeld, for: entry.installed.id)
-                reload()
+                toggleHeldUpdates(for: entry)
             } label: {
                 Label(entry.policy.isHeld ? "Resume updates" : "Hold updates",
                       systemImage: "pause.circle")
             }
             Button {
-                tracker.setIgnored(!entry.policy.isIgnored, for: entry.installed.id)
-                reload()
+                toggleIgnoredUpdates(for: entry)
             } label: {
                 Label(entry.policy.isIgnored ? "Show in Updates" : "Ignore in Updates",
                       systemImage: "eye.slash")
@@ -224,14 +222,7 @@ struct UpdatesView: View {
                 Menu("Preferred sources") {
                     ForEach(matchingSources, id: \.id) { source in
                         Button {
-                            var pinned = entry.policy.pinnedSourceIDs
-                            if pinned.contains(source.id) {
-                                pinned.remove(source.id)
-                            } else {
-                                pinned.insert(source.id)
-                            }
-                            tracker.setPinnedSources(pinned, for: entry.installed.id)
-                            reload()
+                            togglePinnedSource(source.id, for: entry)
                         } label: {
                             Label(source.name, systemImage: entry.policy.pinnedSourceIDs.contains(source.id)
                                   ? "checkmark.circle.fill" : "circle")
@@ -246,8 +237,7 @@ struct UpdatesView: View {
                 }
             }
             Button(role: .destructive) {
-                tracker.clearPolicy(for: entry.installed.id)
-                reload()
+                clearUpdatePolicy(for: entry)
             } label: {
                 Label("Clear policy", systemImage: "arrow.counterclockwise")
             }
@@ -255,6 +245,32 @@ struct UpdatesView: View {
             Label("Update preferences", systemImage: "slider.horizontal.3")
                 .font(.caption)
         }
+    }
+
+    private func toggleHeldUpdates(for entry: AppUpdateTracker.Entry) {
+        tracker.setHeld(!entry.policy.isHeld, for: entry.installed.id)
+        reload()
+    }
+
+    private func toggleIgnoredUpdates(for entry: AppUpdateTracker.Entry) {
+        tracker.setIgnored(!entry.policy.isIgnored, for: entry.installed.id)
+        reload()
+    }
+
+    private func clearUpdatePolicy(for entry: AppUpdateTracker.Entry) {
+        tracker.clearPolicy(for: entry.installed.id)
+        reload()
+    }
+
+    private func togglePinnedSource(_ sourceID: UUID, for entry: AppUpdateTracker.Entry) {
+        var pinned = entry.policy.pinnedSourceIDs
+        if pinned.contains(sourceID) {
+            pinned.remove(sourceID)
+        } else {
+            pinned.insert(sourceID)
+        }
+        tracker.setPinnedSources(pinned, for: entry.installed.id)
+        reload()
     }
 
     private func matchingSourceOptions(for entry: AppUpdateTracker.Entry) -> [StoredRepoSource] {

@@ -166,8 +166,10 @@ enum AppSelfTestChecks {
                 guard try await vault.data(for: key) == secret else {
                     throw SelfTestError.failed("Keychain round-trip did not return the saved test value.")
                 }
-                let persistence = try PersistenceController(inMemory: true)
-                _ = persistence.container.mainContext
+                try await MainActor.run {
+                    let persistence = try PersistenceController(inMemory: true)
+                    _ = persistence.container.mainContext
+                }
                 let directory = FileManager.default.temporaryDirectory
                     .appendingPathComponent("KagiStore-SelfTest-\(UUID().uuidString)", isDirectory: true)
                 defer { try? FileManager.default.removeItem(at: directory) }

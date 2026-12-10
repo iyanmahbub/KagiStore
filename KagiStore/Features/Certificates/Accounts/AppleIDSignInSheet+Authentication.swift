@@ -8,6 +8,12 @@ import SwiftData
 import SwiftUI
 
 extension AppleIDSignInSheet {
+    private struct ServerAuthenticationResult {
+        let credentials: AppleIDDeveloperCredentials
+        let updatedRecord: AnisetteProvisioningRecord
+        let serverURL: URL
+    }
+
     private struct PersistableAccount {
         let credentials: AppleIDDeveloperCredentials
         let storedAccount: StoredAppleIDAccount
@@ -45,11 +51,7 @@ extension AppleIDSignInSheet {
     @MainActor
     private func authenticateWithServerFailover(
         preferredURL: URL
-    ) async throws -> (
-        credentials: AppleIDDeveloperCredentials,
-        updatedRecord: AnisetteProvisioningRecord,
-        serverURL: URL
-    ) {
+    ) async throws -> ServerAuthenticationResult {
         var candidates = [preferredURL]
         for value in AnisetteServerCatalog.serverURLStrings {
             guard let candidate = URL(string: value), !candidates.contains(candidate) else { continue }
@@ -70,7 +72,11 @@ extension AppleIDSignInSheet {
                 ) { sentViaSMS in
                     await requestTwoFactorCode(sentViaSMS: sentViaSMS)
                 }
-                return (credentials, updatedRecord, candidate)
+                return ServerAuthenticationResult(
+                    credentials: credentials,
+                    updatedRecord: updatedRecord,
+                    serverURL: candidate
+                )
             } catch {
                 lastError = error
                 guard index + 1 < candidates.count, isRetryableServerRejection(error) else { throw error }
