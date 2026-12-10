@@ -139,25 +139,25 @@ final class NativeCodeSignerTests: XCTestCase {
         archive.append(contentsOf: Self.littleEndian64(0))
         archive.append(contentsOf: Self.littleEndian64(0))
         archive.append(contentsOf: Self.littleEndian64(0))
-        archive.append(contentsOf: [
-            0x50, 0x4b, 0x06, 0x07,
-            0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x01, 0x00, 0x00, 0x00
-        ])
-        archive.append(contentsOf: [
-            0x50, 0x4b, 0x05, 0x06,
-            0x00, 0x00, 0x00, 0x00,
-            0xff, 0xff, 0xff, 0xff,
-            0xff, 0xff, 0xff, 0xff,
-            0x00, 0x00
-        ])
+        archive.append(contentsOf: [0x50, 0x4b, 0x06, 0x07])
+        archive.append(contentsOf: Self.littleEndian(0))
+        archive.append(contentsOf: Self.littleEndian64(0))
+        archive.append(contentsOf: Self.littleEndian(1))
+        archive.append(contentsOf: [0x50, 0x4b, 0x05, 0x06])
+        archive.append(contentsOf: Self.littleEndian16(0))
+        archive.append(contentsOf: Self.littleEndian16(0))
+        archive.append(contentsOf: Self.littleEndian16(UInt16.max))
+        archive.append(contentsOf: Self.littleEndian16(UInt16.max))
+        archive.append(contentsOf: Self.littleEndian(UInt32.max))
+        archive.append(contentsOf: Self.littleEndian(UInt32.max))
+        archive.append(contentsOf: Self.littleEndian16(0))
 
-        XCTAssertEqual(archive.count, 98, "ZIP64 fixture should contain a 56-byte record, 20-byte locator, and 22-byte EOCD")
-        let archiveData = Data(archive)
-        let fixtureHex = archive.map { String(format: "%02x", $0) }.joined()
-        print("ZIP64_FIXTURE \(archive.count) \(fixtureHex)")
-        let result = try signer.inspectArchive(archiveData)
+        XCTAssertEqual(
+            archive.count,
+            98,
+            "ZIP64 fixture should contain a 56-byte record, 20-byte locator, and 22-byte EOCD"
+        )
+        let result = try signer.inspectArchive(Data(archive))
 
         XCTAssertTrue(result.isZIP64)
         XCTAssertEqual(result.entryCount, 0)
