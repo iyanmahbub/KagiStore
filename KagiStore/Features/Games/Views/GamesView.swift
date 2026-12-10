@@ -53,6 +53,8 @@ struct GamesView: View {
     @State private var selectedInstallAppID: UUID?
     @State private var tunnelInstallState: AFCTunnelInstallState?
     @State private var showingJITSheet = false
+    @State private var showingDiagnosticLog = false
+    @State private var diagnosticEventID: UUID?
 
     var body: some View {
         List {
@@ -98,6 +100,11 @@ struct GamesView: View {
                 onSubmit: { Task { await enableJIT() } }
             )
         }
+        .sheet(isPresented: $showingDiagnosticLog) {
+            ActivityLogsView(logger: container.diagnostics, initialEventID: diagnosticEventID) {
+                showingDiagnosticLog = false
+            }
+        }
         .task {
             await refreshPairingFiles()
         }
@@ -105,6 +112,7 @@ struct GamesView: View {
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
         )) {
+            Button("View Diagnostic Log") { showingDiagnosticLog = true }
             Button("OK", role: .cancel) { statusMessage = nil }
         } message: {
             Text(statusMessage ?? "")
@@ -379,6 +387,14 @@ struct GamesView: View {
         tunnelInstallState = .validatingPairing
         defer { isWorking = false }
         await container.logger.record(.installationStarted)
+        await container.diagnostics.record(
+            domain: .games,
+            operation: "tunnel-install",
+            stage: "started",
+            severity: .info,
+            humanSummary: "Device tunnel installation started.",
+            state: ["transport": "AFC", "address": AFCTunnelInstaller.defaultHost]
+        )
         do {
             let record = try await container.pairingFileStore.readRecord(from: selectedPairingFileURL)
             let installer = AFCTunnelInstaller(transport: AFCDeviceTransport())
@@ -389,6 +405,7 @@ struct GamesView: View {
             let drain = Task { @MainActor in
                 for await state in stream {
                     tunnelInstallState = state
+                    await recordTunnelState(state)
                 }
             }
             do {
@@ -409,10 +426,70 @@ struct GamesView: View {
             tunnelInstallState = .completed
             await container.logger.record(.installationCompleted)
         } catch {
+            let nsError = error as NSError
             tunnelInstallState = .failed(error.localizedDescription)
             await container.logger.record(.installationFailed)
+            diagnosticEventID = await container.diagnostics.record(
+                domain: .games,
+                operation: "tunnel-install",
+                stage: "failed",
+                severity: .error,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Device tunnel installation failed.",
+                technicalDetail: error.localizedDescription
+            )
             statusMessage = error.localizedDescription
         }
+    }
+
+    private func recordTunnelState(_ state: AFCTunnelInstallState) async {
+        let stage: String
+        let severity: DiagnosticSeverity
+        let summary: String
+        var detail: String?
+        var stateValues: [String: String] = ["transport": "AFC"]
+        switch state {
+        case .validatingPairing:
+            stage = "pairing-validation"
+            severity = .trace
+            summary = "Validating tunnel authorization record."
+        case .connecting:
+            stage = "connecting"
+            severity = .trace
+            summary = "Connecting to the authorized device tunnel."
+        case .uploading(let progress):
+            stage = "upload-progress"
+            severity = .trace
+            summary = "Transferring archive through the device tunnel."
+            stateValues["progressPercent"] = String(Int((progress * 100).rounded()))
+        case .installing:
+            stage = "install-request"
+            severity = .info
+            summary = "Submitting the staged archive for installation."
+        case .renewingProfile:
+            stage = "profile-renewal"
+            severity = .info
+            summary = "Renewing the application provisioning profile."
+        case .completed:
+            stage = "completed"
+            severity = .info
+            summary = "Device tunnel installation completed."
+        case .failed(let message):
+            stage = "transport-failed"
+            severity = .error
+            summary = "Device tunnel operation failed."
+            detail = message
+        }
+        await container.diagnostics.record(
+            domain: .games,
+            operation: "tunnel-install",
+            stage: stage,
+            severity: severity,
+            errorCode: nil,
+            humanSummary: summary,
+            technicalDetail: detail,
+            state: stateValues
+        )
     }
 
     /// Entry point for the JIT sheet; the inputs live in ``JITConfigurationSheet``.
@@ -445,6 +522,13 @@ struct GamesView: View {
     private func enableJIT() async {
         isWorking = true
         defer { isWorking = false }
+        await container.diagnostics.record(
+            domain: .games,
+            operation: "jit-handoff",
+            stage: "started",
+            severity: .info,
+            humanSummary: "Just-in-time authorization request started."
+        )
         do {
             guard let selectedPairingFileURL else {
                 throw KagiError.unavailable("Select a pairing record first.")
@@ -457,8 +541,25 @@ struct GamesView: View {
                 debugServerHost: "\(AFCTunnelInstaller.defaultHost):\(JITDebuggerClient.defaultPort)"
             )
             statusMessage = "JIT request completed."
+            await container.diagnostics.record(
+                domain: .games,
+                operation: "jit-handoff",
+                stage: "completed",
+                severity: .info,
+                humanSummary: "Just-in-time authorization request completed."
+            )
         } catch {
+            let nsError = error as NSError
             statusMessage = error.localizedDescription
+            diagnosticEventID = await container.diagnostics.record(
+                domain: .games,
+                operation: "jit-handoff",
+                stage: "failed",
+                severity: .error,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Just-in-time authorization request failed.",
+                technicalDetail: error.localizedDescription
+            )
         }
     }
 

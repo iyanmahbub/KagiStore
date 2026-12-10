@@ -33,6 +33,7 @@ final class AppContainer {
     let persistence: PersistenceController
     let vault: KeychainVault
     let logger: KagiLogger
+    let diagnostics: DiagnosticLogger
     let tabs: TabRouter
     let downloads: DownloadManager
     let configuration: AppConfiguration
@@ -88,6 +89,7 @@ final class AppContainer {
         self.configuration = configuration
         let activityLogger = KagiLogger(subsystem: Bundle.main.bundleIdentifier ?? "app.diagnostics")
         self.logger = activityLogger
+        self.diagnostics = .shared
         let maxConcurrentDownloads = UserDefaults.standard.object(forKey: "downloads.maxConcurrent") as? Int ?? 2
         let downloadManager = DownloadManager(maximumConcurrentDownloads: maxConcurrentDownloads)
         self.downloads = downloadManager

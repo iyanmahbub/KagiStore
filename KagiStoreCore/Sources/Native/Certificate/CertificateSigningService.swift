@@ -154,20 +154,172 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
             revocationStatus: revocationStatus,
             outputDirectory: outputDirectory
         )
-        let workspace = try makeWorkspace(for: request.archiveURL)
-        defer { try? workspace.fileManager.removeItem(at: workspace.workDirectory) }
+        let clock = ContinuousClock()
+        let archiveStart = clock.now
+        var currentStage = "archive-validation"
+        await recordSigningStage(currentStage, stage: "started", severity: .info, summary: "Validating source archive.")
+        do {
+            let workspace = try await makeWorkspace(for: request.archiveURL)
+            defer { try? workspace.fileManager.removeItem(at: workspace.workDirectory) }
+            await recordSigningStage(
+                currentStage,
+                stage: "completed",
+                severity: .info,
+                summary: "Archive validated and unpacked.",
+                state: ["durationMilliseconds": Self.elapsedMilliseconds(since: archiveStart, clock: clock)]
+            )
 
-        let preparation = try prepareSigning(request, in: workspace)
-        let credentials = try writeSigningCredentials(for: request, preparation: preparation, in: workspace)
-        try signExtensions(for: request, preparation: preparation, credentials: credentials, in: workspace)
-        try signRootBundle(request, preparation: preparation, credentials: credentials, in: workspace)
-        return try createSignedArtifact(request, preparation: preparation, in: workspace)
+            currentStage = "signing-preflight-and-patch"
+            let stageStart = clock.now
+            await recordSigningStage(
+                currentStage,
+                stage: "started",
+                severity: .trace,
+                summary: "Preparing signing inputs."
+            )
+            let preparation = try await prepareSigning(request, in: workspace)
+            let credentials = try writeSigningCredentials(for: request, preparation: preparation, in: workspace)
+            await recordSigningStage(
+                currentStage,
+                stage: "completed",
+                severity: .info,
+                summary: "Pre-flight checks and bundle preparation completed.",
+                state: [
+                    "durationMilliseconds": Self.elapsedMilliseconds(since: stageStart),
+                    "tweakCount": String(preparation.injectedTweaks.count)
+                ]
+            )
+
+            currentStage = "extension-signing"
+            let extensionStart = clock.now
+            await recordSigningStage(
+                currentStage,
+                stage: "started",
+                severity: .trace,
+                summary: "Signing app extensions."
+            )
+            try signExtensions(for: request, preparation: preparation, credentials: credentials, in: workspace)
+            await recordSigningStage(
+                currentStage,
+                stage: "completed",
+                severity: .info,
+                summary: "App extension signing completed.",
+                state: ["durationMilliseconds": Self.elapsedMilliseconds(since: extensionStart)]
+            )
+
+            currentStage = "code-signature"
+            let signatureStart = clock.now
+            await recordSigningStage(
+                currentStage,
+                stage: "started",
+                severity: .trace,
+                summary: "Applying code signature."
+            )
+            try signRootBundle(request, preparation: preparation, credentials: credentials, in: workspace)
+            await recordSigningStage(
+                currentStage,
+                stage: "completed",
+                severity: .info,
+                summary: "Main application signature completed.",
+                state: ["durationMilliseconds": Self.elapsedMilliseconds(since: signatureStart)]
+            )
+
+            currentStage = "archive-repack"
+            let repackStart = clock.now
+            await recordSigningStage(
+                currentStage,
+                stage: "started",
+                severity: .trace,
+                summary: "Repacking signed archive."
+            )
+            let artifact = try createSignedArtifact(request, preparation: preparation, in: workspace)
+            let outputBytes = (try? artifact.signedIPAURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            await recordSigningStage(
+                currentStage,
+                stage: "completed",
+                severity: .info,
+                summary: "Signed archive created.",
+                state: [
+                    "durationMilliseconds": Self.elapsedMilliseconds(since: repackStart),
+                    "byteCount": String(outputBytes)
+                ]
+            )
+            return artifact
+        } catch {
+            let nsError = error as NSError
+            await recordSigningStage(
+                currentStage,
+                stage: "failed",
+                severity: .error,
+                summary: "Signing operation failed.",
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                technicalDetail: error.localizedDescription
+            )
+            throw error
+        }
     }
 }
 
 private extension CertificateSigningService {
-    private func makeWorkspace(for archiveURL: URL) throws -> SigningWorkspace {
+    func recordSigningStage(
+        _ operation: String,
+        stage: String,
+        severity: DiagnosticSeverity,
+        summary: String,
+        errorCode: String? = nil,
+        technicalDetail: String? = nil,
+        state: [String: String] = [:],
+        file: String = #fileID,
+        function: String = #function,
+        line: UInt = #line
+    ) async {
+        await DiagnosticLogger.shared.record(
+            domain: .library,
+            operation: "signing",
+            stage: "\(operation).\(stage)",
+            severity: severity,
+            engineUsed: "Standard",
+            errorCode: errorCode,
+            humanSummary: summary,
+            technicalDetail: technicalDetail,
+            state: state,
+            file: file,
+            function: function,
+            line: line
+        )
+    }
+
+    static func elapsedMilliseconds(
+        since start: ContinuousClock.Instant,
+        clock: ContinuousClock
+    ) -> String {
+        let components = start.duration(to: clock.now).components
+        let milliseconds = components.seconds * 1_000
+            + components.attoseconds / 1_000_000_000_000_000
+        return String(milliseconds)
+    }
+
+    private func makeWorkspace(for archiveURL: URL) async throws -> SigningWorkspace {
+        let clock = ContinuousClock()
+        let auditStart = clock.now
+        await recordSigningStage(
+            "archive-validation",
+            stage: "started",
+            severity: .trace,
+            summary: "Auditing archive structure."
+        )
         let audit = try SignedArchiveAuditor().audit(archiveURL: archiveURL)
+        let archiveSize = (try? archiveURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        await recordSigningStage(
+            "archive-validation",
+            stage: "completed",
+            severity: .info,
+            summary: "Archive structure audit completed.",
+            state: [
+                "byteCount": String(archiveSize),
+                "durationMilliseconds": Self.elapsedMilliseconds(since: auditStart, clock: clock)
+            ]
+        )
         guard audit.isStructurallyValid else {
             throw KagiError.invalidInput(audit.findings.first(where: { $0.severity == .error })?.message
                 ?? "The source IPA failed structural audit.")
@@ -180,7 +332,34 @@ private extension CertificateSigningService {
         try fileManager.createDirectory(at: workDirectory, withIntermediateDirectories: true)
 
         let extractedDirectory = workDirectory.appendingPathComponent("extracted", isDirectory: true)
-        try ZipArchiveService.extractArchive(at: archiveURL, to: extractedDirectory, fileManager: fileManager)
+        let extractionStart = clock.now
+        await recordSigningStage(
+            "ipa-unzip",
+            stage: "started",
+            severity: .trace,
+            summary: "Extracting archive payload."
+        )
+        do {
+            try ZipArchiveService.extractArchive(at: archiveURL, to: extractedDirectory, fileManager: fileManager)
+        } catch {
+            let nsError = error as NSError
+            await recordSigningStage(
+                "ipa-unzip",
+                stage: "failed",
+                severity: .error,
+                summary: "Archive extraction failed.",
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                technicalDetail: error.localizedDescription
+            )
+            throw error
+        }
+        await recordSigningStage(
+            "ipa-unzip",
+            stage: "completed",
+            severity: .info,
+            summary: "Archive extraction completed.",
+            state: ["durationMilliseconds": Self.elapsedMilliseconds(since: extractionStart, clock: clock)]
+        )
         guard let appBundleURL = extractedDirectory.firstPayloadAppBundle(fileManager: fileManager) else {
             throw KagiError.invalidInput("The IPA archive does not contain a Payload/*.app bundle.")
         }
@@ -195,7 +374,7 @@ private extension CertificateSigningService {
     private func prepareSigning(
         _ request: SigningRequest,
         in workspace: SigningWorkspace
-    ) throws -> SigningPreparation {
+    ) async throws -> SigningPreparation {
         let p12Certificates = OCSPRevocationChecker.extractCertificatesFromPKCS12(
             data: request.p12Data,
             password: request.p12Password
@@ -209,6 +388,14 @@ private extension CertificateSigningService {
             options: request.configuration.slimmingOptions,
             fileManager: workspace.fileManager
         )
+        let clock = ContinuousClock()
+        let validationStart = clock.now
+        await recordSigningStage(
+            "pre-flight-validation",
+            stage: "started",
+            severity: .trace,
+            summary: "Checking signing profile, bundle capabilities, and device compatibility."
+        )
         let validation = try validateSigningRequest(
             request,
             in: workspace,
@@ -216,7 +403,24 @@ private extension CertificateSigningService {
             p12Certificates: p12Certificates,
             slimmingReport: slimReport
         )
+        await recordSigningStage(
+            "pre-flight-validation",
+            stage: "completed",
+            severity: .info,
+            summary: "Signing pre-flight validation completed.",
+            state: [
+                "issueCount": String(validation.issues.count),
+                "durationMilliseconds": Self.elapsedMilliseconds(since: validationStart, clock: clock)
+            ]
+        )
 
+        let patchStart = clock.now
+        await recordSigningStage(
+            "bundle-patch-and-injection",
+            stage: "started",
+            severity: .trace,
+            summary: "Applying requested bundle changes and tweak injection."
+        )
         try Self.applyBundleCustomizations(
             to: workspace.appBundleURL,
             configuration: request.configuration,
@@ -225,6 +429,16 @@ private extension CertificateSigningService {
         let injectedTweaks = try tweakService.injectIntoAppBundle(
             request.configuration.tweaks,
             at: workspace.appBundleURL
+        )
+        await recordSigningStage(
+            "bundle-patch-and-injection",
+            stage: "completed",
+            severity: .info,
+            summary: "Bundle changes and tweak injection completed.",
+            state: [
+                "tweakCount": String(injectedTweaks.count),
+                "durationMilliseconds": Self.elapsedMilliseconds(since: patchStart, clock: clock)
+            ]
         )
         return SigningPreparation(
             p12Certificates: p12Certificates,

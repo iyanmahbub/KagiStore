@@ -109,11 +109,45 @@ public actor KagiLogger {
         entries = Array(restored.suffix(max(1, capacity)))
     }
 
-    public func record(_ event: Event) {
+    public func record(_ event: Event) async {
         logger.info("\(event.rawValue, privacy: .public)")
         entries.append(ActivityTimelineEntry(event: event, status: event.status))
         trimToCapacity()
         persist()
+        await DiagnosticLogger.shared.record(
+            domain: Self.domain(for: event),
+            operation: Self.operation(for: event),
+            stage: event.status == .inProgress ? "started" : event.status == .failure ? "failed" : "completed",
+            severity: event.status == .failure ? .error : .info,
+            humanSummary: ActivityTimelineEntry(event: event, status: event.status).title,
+            file: #fileID,
+            function: #function,
+            line: #line
+        )
+    }
+
+    private static func domain(for event: Event) -> DiagnosticDomain {
+        switch event {
+        case .sourceRefreshStarted, .sourceRefreshFailed, .sourceRefreshCompleted: .sources
+        case .certificateCheckStarted, .certificateCheckFailed, .certificateCheckCompleted,
+             .automaticRenewalStarted, .automaticRenewalFailed, .automaticRenewalCompleted: .certificates
+        case .downloadStarted, .downloadFailed, .downloadCompleted: .downloads
+        case .installationStarted, .installationFailed, .installationCompleted: .files
+        case .signingStarted, .signingFailed, .signingCompleted: .library
+        case .storageCleanupStarted, .storageCleanupFailed, .storageCleanupCompleted: .home
+        }
+    }
+
+    private static func operation(for event: Event) -> String {
+        switch event {
+        case .sourceRefreshStarted, .sourceRefreshFailed, .sourceRefreshCompleted: "source-refresh"
+        case .certificateCheckStarted, .certificateCheckFailed, .certificateCheckCompleted: "certificate-check"
+        case .automaticRenewalStarted, .automaticRenewalFailed, .automaticRenewalCompleted: "certificate-renewal"
+        case .downloadStarted, .downloadFailed, .downloadCompleted: "download"
+        case .installationStarted, .installationFailed, .installationCompleted: "installation"
+        case .signingStarted, .signingFailed, .signingCompleted: "signing"
+        case .storageCleanupStarted, .storageCleanupFailed, .storageCleanupCompleted: "storage-cleanup"
+        }
     }
 
     public func snapshot() -> [String] { entries.map { $0.event.rawValue } }

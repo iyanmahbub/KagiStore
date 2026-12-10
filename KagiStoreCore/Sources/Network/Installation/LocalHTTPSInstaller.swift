@@ -51,6 +51,13 @@ public actor LocalHTTPSInstaller {
         customEntitlementsAvailable: Bool = false,
         externalManifestURL: URL? = nil
     ) async throws -> LocalInstallationSession {
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-https-install",
+            stage: "start-requested",
+            severity: .info,
+            humanSummary: "Local installation session start was requested."
+        )
         guard listener == nil, workDirectory == nil else {
             throw KagiError.unavailable("An installation session is already active.")
         }
@@ -58,6 +65,14 @@ public actor LocalHTTPSInstaller {
             customEntitlementsAvailable: customEntitlementsAvailable,
             externalManifestURL: externalManifestURL
         ) {
+            await DiagnosticLogger.shared.record(
+                domain: .files,
+                operation: "external-manifest",
+                stage: "handoff-ready",
+                severity: .info,
+                humanSummary: "External installation manifest is ready.",
+                state: ["host": externalSession.manifestURL.host ?? "unknown"]
+            )
             return externalSession
         }
         guard sourceIPA.isFileURL, fileManager.fileExists(atPath: sourceIPA.path) else {
@@ -67,14 +82,36 @@ public actor LocalHTTPSInstaller {
         publish(.preparing)
 
         do {
-            return try await startLocalSession(
+            let session = try await startLocalSession(
                 ipaURL: sourceIPA,
                 metadata: metadata,
                 iconURL: sourceIcon,
                 host: normalizedHost,
                 requestedPort: port
             )
+            await DiagnosticLogger.shared.record(
+                domain: .files,
+                operation: "local-https-install",
+                stage: "ready",
+                severity: .info,
+                humanSummary: "Local TLS installation server is ready.",
+                state: [
+                    "host": session.serverURL.host ?? "unknown",
+                    "port": String(session.serverURL.port ?? 0)
+                ]
+            )
+            return session
         } catch {
+            let nsError = error as NSError
+            await DiagnosticLogger.shared.record(
+                domain: .files,
+                operation: "local-https-install",
+                stage: "failed",
+                severity: .error,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Local TLS installation server failed to start.",
+                technicalDetail: error.localizedDescription
+            )
             await stop()
             publish(.failed(error.localizedDescription))
             throw error
@@ -97,6 +134,13 @@ public actor LocalHTTPSInstaller {
             self.workDirectory = nil
         }
         publish(.stopped)
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-https-install",
+            stage: "stopped",
+            severity: .info,
+            humanSummary: "Local TLS installation server stopped."
+        )
     }
 
     public func currentState() -> LocalInstallationState {

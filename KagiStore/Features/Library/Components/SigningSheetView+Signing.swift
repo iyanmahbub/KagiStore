@@ -28,8 +28,29 @@ extension SigningSheetView {
         }
 
         var lastFailure: (any Error)?
+        var failedEngine: SigningEngineMode?
         let retryLimit = max(0, signingRetryCount)
         for engine in candidates {
+            if let failedEngine {
+                await container.diagnostics.record(
+                    domain: .library,
+                    operation: "signing-engine-fallback",
+                    stage: "fallback-selected",
+                    severity: .warning,
+                    engineUsed: engine.rawValue,
+                    humanSummary: "Signing switched to the next available engine.",
+                    state: ["previousEngine": failedEngine.rawValue, "selectedEngine": engine.rawValue]
+                )
+            }
+            await container.diagnostics.record(
+                domain: .library,
+                operation: "signing-engine",
+                stage: "attempt-started",
+                severity: .trace,
+                engineUsed: engine.rawValue,
+                humanSummary: "Signing engine attempt started."
+            )
+            failedEngine = nil
             for attempt in 0...retryLimit {
                 do {
                     return try await sign(
@@ -42,9 +63,25 @@ extension SigningSheetView {
                 } catch {
                     if Task.isCancelled { throw CancellationError() }
                     lastFailure = error
-                    guard attempt < retryLimit,
-                          engine == .native,
-                          isTransientNetworkFailure(error) else { break }
+                    let nsError = error as NSError
+                    let canRetry = attempt < retryLimit
+                        && engine == .native
+                        && isTransientNetworkFailure(error)
+                    await container.diagnostics.record(
+                        domain: .library,
+                        operation: "signing-engine",
+                        stage: canRetry ? "retrying" : "attempt-failed",
+                        severity: .warning,
+                        engineUsed: engine.rawValue,
+                        errorCode: "\(nsError.domain):\(nsError.code)",
+                        humanSummary: canRetry
+                            ? "Signing engine encountered a temporary failure and will retry."
+                            : "Signing engine attempt failed.",
+                        technicalDetail: error.localizedDescription,
+                        state: ["attempt": String(attempt + 1), "retryLimit": String(retryLimit)]
+                    )
+                    failedEngine = engine
+                    guard canRetry else { break }
                     try await Task.sleep(for: .milliseconds(Int64(250 * (attempt + 1))))
                 }
             }

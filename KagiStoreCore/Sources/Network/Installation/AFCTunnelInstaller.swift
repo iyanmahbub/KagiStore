@@ -3,6 +3,7 @@
 import Foundation
 import KagiFoundation
 import Signing
+import Storage
 
 /// Progress states for an AFC-based installation or profile renewal.
 public struct AFCTunnelProfileRenewal: Sendable, Equatable {
@@ -61,8 +62,24 @@ public struct AFCTunnelInstaller: Sendable {
         bundleIdentifier: String,
         progress: (@Sendable (AFCTunnelInstallState) -> Void)? = nil
     ) async throws {
+        var currentStage = "pairing-validation"
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-install",
+            stage: "pairing-validation-started",
+            severity: .trace,
+            humanSummary: "Validating the authorized pairing record."
+        )
         progress?(.validatingPairing)
         let pairing = try PairingFileValidator.validate(pairingData)
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-install",
+            stage: "pairing-validated",
+            severity: .info,
+            humanSummary: "Pairing record validation completed."
+        )
+        currentStage = "archive-validation"
         guard archiveURL.isFileURL,
               archiveURL.pathExtension.lowercased() == "ipa",
               FileManager.default.fileExists(atPath: archiveURL.path),
@@ -70,6 +87,15 @@ public struct AFCTunnelInstaller: Sendable {
             throw KagiError.invalidInput("Choose an existing IPA and provide its bundle identifier.")
         }
         let audit = try SignedArchiveAuditor().audit(archiveURL: archiveURL, requireSignedArtifact: true)
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-install",
+            stage: "archive-audited",
+            severity: .info,
+            humanSummary: "Package signature and install readiness audit completed.",
+            state: ["bundleIdentifier": audit.bundleIdentifier]
+        )
+        currentStage = "device-tunnel-connection"
         guard audit.isInstallReady,
               audit.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame else {
             let finding = audit.findings.first(where: { $0.severity == .error })?.message
@@ -80,22 +106,42 @@ public struct AFCTunnelInstaller: Sendable {
         progress?(.connecting)
         do {
             try await transport.connect(host: host, pairingRecord: pairing)
+            currentStage = "archive-upload"
             try await transport.startHeartbeat()
             let remotePath = "\(Self.stagingDirectory)/\(UUID().uuidString).ipa"
             do {
                 progress?(.uploading(0))
                 try await transport.uploadIPA(from: archiveURL, to: remotePath)
+                currentStage = "device-installation"
                 progress?(.uploading(1))
                 progress?(.installing)
                 try await transport.install(remotePath: remotePath, bundleIdentifier: bundleIdentifier)
                 try? await transport.removeItem(at: remotePath)
                 progress?(.completed)
+                await DiagnosticLogger.shared.record(
+                    domain: .games,
+                    operation: "device-tunnel-install",
+                    stage: "completed",
+                    severity: .info,
+                    humanSummary: "Application was installed over the authorized device tunnel."
+                )
                 await transport.disconnect()
             } catch {
                 try? await transport.removeItem(at: remotePath)
                 throw error
             }
         } catch {
+            let nsError = error as NSError
+            await DiagnosticLogger.shared.record(
+                domain: .games,
+                operation: "device-tunnel-install",
+                stage: "failed",
+                severity: .error,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Device tunnel installation failed during \(currentStage).",
+                technicalDetail: error.localizedDescription,
+                state: ["failedStage": currentStage]
+            )
             progress?(.failed(error.localizedDescription))
             await transport.disconnect()
             throw error

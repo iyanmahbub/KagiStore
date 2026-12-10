@@ -4,6 +4,7 @@ import CryptoKit
 import Foundation
 import KagiFoundation
 import Security
+import Storage
 
 /// Queries the certificate revocation responder and cryptographically verifies
 /// the signed `BasicOCSPResponse`.
@@ -21,7 +22,21 @@ public struct OCSPRevocationChecker: Sendable {
         password: String,
         mobileProvisionData: Data? = nil
     ) async -> RevocationStatus {
+        await DiagnosticLogger.shared.record(
+            domain: .certificates,
+            operation: "ocsp-check",
+            stage: "identity-read",
+            severity: .trace,
+            humanSummary: "Preparing certificate revocation check."
+        )
         guard let extracted = Self.extractCertificatesFromPKCS12(data: p12Data, password: password) else {
+            await DiagnosticLogger.shared.record(
+                domain: .certificates,
+                operation: "ocsp-check",
+                stage: "identity-read-failed",
+                severity: .warning,
+                humanSummary: "Certificate identity could not be opened for revocation checking."
+            )
             return .checkFailed
         }
         var additionalCerts = extracted.chain
@@ -38,10 +53,31 @@ public struct OCSPRevocationChecker: Sendable {
         leafDER: Data,
         additionalIssuerCertificatesDER: [Data] = []
     ) async -> RevocationStatus {
+        await DiagnosticLogger.shared.record(
+            domain: .certificates,
+            operation: "ocsp-check",
+            stage: "certificate-parse",
+            severity: .trace,
+            humanSummary: "Parsing certificate metadata for revocation check."
+        )
         guard let leaf = try? Self.parseCertificate(der: leafDER) else {
+            await DiagnosticLogger.shared.record(
+                domain: .certificates,
+                operation: "ocsp-check",
+                stage: "certificate-parse-failed",
+                severity: .warning,
+                humanSummary: "Certificate metadata could not be parsed."
+            )
             return .checkFailed
         }
         guard let responderURL = leaf.ocspResponderURL ?? Self.appleFallbackResponderURL(for: leaf) else {
+            await DiagnosticLogger.shared.record(
+                domain: .certificates,
+                operation: "ocsp-check",
+                stage: "responder-unavailable",
+                severity: .warning,
+                humanSummary: "No certificate revocation responder was available."
+            )
             return .checkFailed
         }
 
@@ -51,6 +87,13 @@ public struct OCSPRevocationChecker: Sendable {
         )
         guard let issuerDER = resolvedIssuerDER,
               let issuer = try? Self.parseCertificate(der: issuerDER) else {
+            await DiagnosticLogger.shared.record(
+                domain: .certificates,
+                operation: "ocsp-check",
+                stage: "issuer-resolution-failed",
+                severity: .warning,
+                humanSummary: "The certificate issuer could not be resolved."
+            )
             return .checkFailed
         }
 
@@ -62,17 +105,53 @@ public struct OCSPRevocationChecker: Sendable {
         request.setValue("application/ocsp-response", forHTTPHeaderField: "Accept")
 
         do {
+            await DiagnosticLogger.shared.record(
+                domain: .network,
+                operation: "ocsp-request",
+                stage: "request-started",
+                severity: .trace,
+                humanSummary: "Sending certificate status request.",
+                state: ["host": responderURL.host ?? "unknown", "scheme": responderURL.scheme ?? "unknown"]
+            )
             let (responseData, httpResponse) = try await transport.send(request: request)
             guard (200..<300).contains(httpResponse.statusCode), !responseData.isEmpty else {
+                await DiagnosticLogger.shared.record(
+                    domain: .network,
+                    operation: "ocsp-request",
+                    stage: "http-failed",
+                    severity: .warning,
+                    errorCode: String(httpResponse.statusCode),
+                    humanSummary: "Certificate status responder returned an invalid response.",
+                    state: ["httpStatus": String(httpResponse.statusCode)]
+                )
                 return .checkFailed
             }
-            return Self.verifyAndParseOCSPResponse(
+            let verdict = Self.verifyAndParseOCSPResponse(
                 responseData,
                 leaf: leaf,
                 issuerDER: issuerDER,
                 issuer: issuer
             )
+            await DiagnosticLogger.shared.record(
+                domain: .certificates,
+                operation: "ocsp-check",
+                stage: "verdict",
+                severity: verdict == .checkFailed ? .warning : .info,
+                humanSummary: "Certificate revocation check completed.",
+                technicalDetail: verdict.displayTitle,
+                state: ["httpStatus": String(httpResponse.statusCode)]
+            )
+            return verdict
         } catch {
+            let nsError = error as NSError
+            await DiagnosticLogger.shared.record(
+                domain: .network,
+                operation: "ocsp-request",
+                stage: "transport-failed",
+                severity: .warning,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Certificate status request could not be completed."
+            )
             return .checkFailed
         }
     }

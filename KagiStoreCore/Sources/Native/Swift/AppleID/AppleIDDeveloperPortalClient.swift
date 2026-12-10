@@ -194,7 +194,50 @@ extension AppleIDSigningService {
         headers["X-Apple-GS-Token"] = xcodeToken
         headers["Accept-Language"] = "en-us"
 
-        let (data, response) = try await Self.httpRequest(url: url, method: "POST", headers: headers, body: xmlBody)
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "developer-portal-request",
+            stage: "started",
+            severity: .trace,
+            engineUsed: "Native",
+            humanSummary: "Developer service request started.",
+            state: ["host": url.host ?? "unknown", "operation": url.lastPathComponent]
+        )
+        let responseTuple: (Data, HTTPURLResponse)
+        do {
+            responseTuple = try await Self.httpRequest(
+                url: url,
+                method: "POST",
+                headers: headers,
+                body: xmlBody
+            )
+        } catch {
+            let nsError = error as NSError
+            await DiagnosticLogger.shared.record(
+                domain: .network,
+                operation: "developer-portal-request",
+                stage: "transport-failed",
+                severity: .error,
+                engineUsed: "Native",
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Developer service request failed.",
+                technicalDetail: error.localizedDescription,
+                state: ["host": url.host ?? "unknown", "operation": url.lastPathComponent]
+            )
+            throw error
+        }
+        let (data, response) = responseTuple
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "developer-portal-request",
+            stage: "http-response",
+            severity: (200..<300).contains(response.statusCode) ? .trace : .warning,
+            engineUsed: "Native",
+            errorCode: (200..<300).contains(response.statusCode) ? nil : String(response.statusCode),
+            humanSummary: "Developer service returned an HTTP response.",
+            state: ["host": url.host ?? "unknown", "operation": url.lastPathComponent,
+                    "httpStatus": String(response.statusCode), "byteCount": String(data.count)]
+        )
         if response.statusCode == 401 || response.statusCode == 403 {
             throw KagiError.unavailable(
                 "Apple Developer session expired or was rejected (HTTP \(response.statusCode)). Sign in again."
@@ -209,6 +252,16 @@ extension AppleIDSigningService {
         }
         let dict = try Self.parseApplePlistOrJSON(data)
         if let resultCode = (dict["resultCode"] as? NSNumber)?.intValue, resultCode != 0 {
+            await DiagnosticLogger.shared.record(
+                domain: .certificates,
+                operation: "developer-portal-request",
+                stage: "service-error",
+                severity: .error,
+                engineUsed: "Native",
+                errorCode: String(resultCode),
+                humanSummary: "Developer service rejected the operation.",
+                state: ["operation": url.lastPathComponent]
+            )
             if resultCode == 7460 {
                 throw KagiError.unavailable(
                     "This Free Apple ID has reached Apple's 10-new-App-ID-per-7-days limit. "

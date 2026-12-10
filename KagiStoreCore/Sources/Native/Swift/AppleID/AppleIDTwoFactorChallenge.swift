@@ -19,6 +19,15 @@ extension AppleIDSigningService {
         anisette: AnisetteHeaderBundle,
         codeProvider: AppleIDVerificationCodeProvider
     ) async throws {
+        await DiagnosticLogger.shared.record(
+            domain: .certificates,
+            operation: "apple-id-two-factor",
+            stage: "prompt-requested",
+            severity: .info,
+            engineUsed: "Native",
+            humanSummary: "Two-factor verification was requested.",
+            state: ["deliveryMethod": sentViaSMS ? "sms" : "trusted-device"]
+        )
         let identityToken = Data("\(adsid):\(idmsToken)".utf8).base64EncodedString()
         var headers = anisette.headers
         headers["User-Agent"] = anisette.userAgent
@@ -87,6 +96,14 @@ extension AppleIDSigningService {
 
         guard let rawCode = await codeProvider(sentViaSMS)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !rawCode.isEmpty else {
+            await DiagnosticLogger.shared.record(
+                domain: .certificates,
+                operation: "apple-id-two-factor",
+                stage: "cancelled",
+                severity: .warning,
+                engineUsed: "Native",
+                humanSummary: "Two-factor verification was cancelled."
+            )
             throw KagiError.invalidInput("Two-factor verification was cancelled.")
         }
 
@@ -112,6 +129,15 @@ extension AppleIDSigningService {
                 throw KagiError.invalidInput("Incorrect two-factor verification code.")
             }
         }
+        await DiagnosticLogger.shared.record(
+            domain: .certificates,
+            operation: "apple-id-two-factor",
+            stage: "verified",
+            severity: .info,
+            engineUsed: "Native",
+            humanSummary: "Two-factor verification succeeded.",
+            state: ["deliveryMethod": sentViaSMS ? "sms" : "trusted-device"]
+        )
     }
     // swiftlint:enable function_body_length
 

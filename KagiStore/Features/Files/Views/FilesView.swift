@@ -63,6 +63,8 @@ struct FilesView: View {
     @State var cacheMetrics = StorageMetrics(cachedFileCount: 0, cacheBytes: 0)
     @State var isWorking = false
     @State var statusMessage: String?
+    @State var showingDiagnosticLog = false
+    @State var diagnosticEventID: UUID?
 
     init(
         container: AppContainer,
@@ -179,9 +181,15 @@ struct FilesView: View {
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
         )) {
+            Button("View Diagnostic Log") { showingDiagnosticLog = true }
             Button("OK", role: .cancel) { statusMessage = nil }
         } message: {
             Text(statusMessage ?? "")
+        }
+        .sheet(isPresented: $showingDiagnosticLog) {
+            ActivityLogsView(logger: container.diagnostics, initialEventID: diagnosticEventID) {
+                showingDiagnosticLog = false
+            }
         }
     }
 

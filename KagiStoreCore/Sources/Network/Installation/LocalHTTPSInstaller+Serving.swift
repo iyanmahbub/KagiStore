@@ -38,6 +38,16 @@ extension LocalHTTPSInstaller {
             let requestData = try await receiveRequest(connection)
             try await serveRequest(requestData, over: connection)
         } catch {
+            let nsError = error as NSError
+            await DiagnosticLogger.shared.record(
+                domain: .files,
+                operation: "local-install-transport",
+                stage: "request-failed",
+                severity: .warning,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Local installation request could not be served.",
+                technicalDetail: error.localizedDescription
+            )
             publish(.failed(error.localizedDescription))
         }
     }
@@ -75,6 +85,14 @@ extension LocalHTTPSInstaller {
         publish(.manifestRequested)
         guard let manifestData else {
             try await sendNotFound(over: connection)
+            await DiagnosticLogger.shared.record(
+                domain: .files,
+                operation: "install-manifest",
+                stage: "not-found",
+                severity: .warning,
+                errorCode: "404",
+                humanSummary: "Local installation manifest was not available."
+            )
             return
         }
         try await send(
@@ -82,6 +100,14 @@ extension LocalHTTPSInstaller {
             contentType: "application/xml",
             body: manifestData,
             over: connection
+        )
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "install-manifest",
+            stage: "served",
+            severity: .info,
+            humanSummary: "Installation manifest was served over TLS.",
+            state: ["httpStatus": "200", "byteCount": String(manifestData.count)]
         )
     }
 
@@ -93,6 +119,14 @@ extension LocalHTTPSInstaller {
         }
         let attributes = try fileManager.attributesOfItem(atPath: ipaURL.path)
         let contentLength = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-install-package-transfer",
+            stage: "started",
+            severity: .info,
+            humanSummary: "Serving the signed package over the local TLS connection.",
+            state: ["byteCount": String(contentLength)]
+        )
         try await sendHeaders(
             status: 200,
             contentType: "application/octet-stream",
@@ -101,10 +135,35 @@ extension LocalHTTPSInstaller {
         )
         let handle = try FileHandle(forReadingFrom: ipaURL)
         defer { try? handle.close() }
+        var transferredBytes = 0
+        var nextProgressReport = 1_048_576
         while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
             try await sendData(chunk, over: connection)
+            transferredBytes += chunk.count
+            if transferredBytes >= nextProgressReport {
+                await DiagnosticLogger.shared.record(
+                    domain: .files,
+                    operation: "local-install-package-transfer",
+                    stage: "progress",
+                    severity: .trace,
+                    humanSummary: "Local package transfer is progressing.",
+                    state: [
+                        "bytesTransferred": String(transferredBytes),
+                        "byteCount": String(contentLength)
+                    ]
+                )
+                nextProgressReport += 1_048_576
+            }
         }
         publish(.ipaServed)
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-install-package-transfer",
+            stage: "completed",
+            severity: .info,
+            humanSummary: "Local package transfer completed.",
+            state: ["bytesTransferred": String(transferredBytes), "byteCount": String(contentLength)]
+        )
     }
 
     func serveIcon(over connection: NWConnection) async throws {

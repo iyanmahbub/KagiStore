@@ -74,6 +74,13 @@ extension DownloadManager {
         downloads[index].updatedAt = .now
         tasks[id] = nil
         activityHandler?(.completed)
+        recordQueueDiagnostic(
+            operation: "download-transfer",
+            stage: "completed",
+            severity: .info,
+            summary: "Background download transfer completed.",
+            state: ["byteCount": String(downloads[index].bytesReceived)]
+        )
         updateActivity(for: downloads[index], status: "Complete", progress: 1)
         endActivity(id, after: 2)
         persist()
@@ -95,11 +102,25 @@ extension DownloadManager {
         if downloads[index].advanceToFallback() {
             tasks[id] = nil
             backgroundTransport?.cancel(id: id)
+            recordQueueDiagnostic(
+                operation: "download-transfer",
+                stage: "mirror-failover",
+                severity: .warning,
+                summary: "Background download failed; trying the next configured mirror.",
+                state: ["reason": message]
+            )
             updateActivity(for: downloads[index], status: "Retrying mirror", progress: 0)
             persist()
             scheduleQueuedDownloads()
             return
         }
+        recordQueueDiagnostic(
+            operation: "download-transfer",
+            stage: "failed",
+            severity: .error,
+            summary: "Background download failed after all configured mirrors.",
+            state: ["reason": message]
+        )
         downloads[index].status = .failed
         downloads[index].errorMessage = message
         tasks[id] = nil

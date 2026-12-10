@@ -31,6 +31,13 @@ extension DownloadManager {
             let received = try await writeStream(byteStream, to: staging, id: id)
             try fileManager.moveItem(at: staging, to: destination)
             markCompleted(id, destination: destination, received: received)
+            recordQueueDiagnostic(
+                operation: "download-transfer",
+                stage: "completed",
+                severity: .info,
+                summary: "Download transfer completed.",
+                state: ["byteCount": String(received)]
+            )
         } catch is CancellationError {
             if let currentIndex = index(for: id), downloads[currentIndex].status != .paused {
                 downloads[currentIndex].status = .failed
@@ -39,9 +46,25 @@ extension DownloadManager {
             }
         } catch {
             if let currentIndex = index(for: id) {
+                let nsError = error as NSError
                 if downloads[currentIndex].advanceToFallback() {
+                    recordQueueDiagnostic(
+                        operation: "download-transfer",
+                        stage: "mirror-failover",
+                        severity: .warning,
+                        summary: "Download failed; trying the next configured mirror.",
+                        errorCode: "\(nsError.domain):\(nsError.code)"
+                    )
                     updateActivity(for: downloads[currentIndex], status: "Retrying mirror", progress: 0)
                 } else {
+                    recordQueueDiagnostic(
+                        operation: "download-transfer",
+                        stage: "failed",
+                        severity: .error,
+                        summary: "Download failed after all configured mirrors.",
+                        errorCode: "\(nsError.domain):\(nsError.code)",
+                        state: ["reason": error.localizedDescription]
+                    )
                     downloads[currentIndex].status = .failed
                     downloads[currentIndex].errorMessage = error.localizedDescription
                     activityHandler?(.failed)

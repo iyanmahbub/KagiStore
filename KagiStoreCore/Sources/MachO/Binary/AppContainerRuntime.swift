@@ -3,6 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
+import Storage
 
 /// Loads external `.app` bundles inside KagiStore's sandbox container so a Free Apple ID
 /// profile can host more than the three-app device limit, mirroring how app containers
@@ -111,34 +112,68 @@ public struct AppContainerRuntime: @unchecked Sendable {
     /// Unpacks `archiveURL` into a new guest container and returns its manifest.
     @discardableResult
     public func install(archiveURL: URL) throws -> GuestApp {
-        try fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
-        let sandbox = fileManager.temporaryDirectory.appendingPathComponent(
-            "KagiSandbox-\(UUID().uuidString)",
-            isDirectory: true
+        recordSandboxEvent(
+            stage: "archive-extraction-started",
+            severity: .trace,
+            summary: "Extracting an application archive into an isolated profile."
         )
-        defer { try? fileManager.removeItem(at: sandbox) }
-        try ZipArchiveService.extractArchive(at: archiveURL, to: sandbox, fileManager: fileManager)
-        guard let appBundle = sandbox.firstPayloadAppBundle(fileManager: fileManager) else {
-            throw SandboxError.invalidArchive
+        do {
+            try fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+            let sandbox = fileManager.temporaryDirectory.appendingPathComponent(
+                "KagiSandbox-\(UUID().uuidString)",
+                isDirectory: true
+            )
+            defer { try? fileManager.removeItem(at: sandbox) }
+            try ZipArchiveService.extractArchive(at: archiveURL, to: sandbox, fileManager: fileManager)
+            guard let appBundle = sandbox.firstPayloadAppBundle(fileManager: fileManager) else {
+                throw SandboxError.invalidArchive
+            }
+            let guest = try install(appBundleURL: appBundle)
+            recordSandboxEvent(
+                stage: "archive-extraction-completed",
+                severity: .info,
+                summary: "Application archive was installed into an isolated profile.",
+                state: ["bundleIdentifier": guest.bundleIdentifier]
+            )
+            return guest
+        } catch {
+            recordSandboxFailure(error, stage: "archive-install-failed")
+            throw error
         }
-        return try install(appBundleURL: appBundle)
     }
 
     /// Copies an already-unpacked `.app` bundle into a guest container.
     @discardableResult
     public func install(appBundleURL: URL, cloneSuffix: String? = nil) throws -> GuestApp {
-        let metadata = try appMetadata(for: appBundleURL)
-        let containerID = UUID()
-        let container = rootDirectory.appendingPathComponent(containerID.uuidString, isDirectory: true)
+        recordSandboxEvent(
+            stage: "guest-install-started",
+            severity: .trace,
+            summary: "Preparing an application bundle in its isolated profile."
+        )
         do {
-            return try installAppBundle(
-                appBundleURL,
-                metadata: metadata,
-                containerID: containerID,
-                cloneSuffix: cloneSuffix
-            )
+            let metadata = try appMetadata(for: appBundleURL)
+            let containerID = UUID()
+            let container = rootDirectory.appendingPathComponent(containerID.uuidString, isDirectory: true)
+            do {
+                let guest = try installAppBundle(
+                    appBundleURL,
+                    metadata: metadata,
+                    containerID: containerID,
+                    cloneSuffix: cloneSuffix
+                )
+                recordSandboxEvent(
+                    stage: "guest-install-completed",
+                    severity: .info,
+                    summary: "Application bundle was placed in its isolated profile.",
+                    state: ["bundleIdentifier": guest.bundleIdentifier]
+                )
+                return guest
+            } catch {
+                try? fileManager.removeItem(at: container)
+                throw error
+            }
         } catch {
-            try? fileManager.removeItem(at: container)
+            recordSandboxFailure(error, stage: "guest-install-failed")
             throw error
         }
     }
@@ -250,13 +285,23 @@ public struct AppContainerRuntime: @unchecked Sendable {
     }
 
     public func removeGuest(id: UUID) throws {
-        var index = loadIndex()
-        index.guests.removeAll { $0.id == id }
-        let container = rootDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
-        if fileManager.fileExists(atPath: container.path) {
-            try fileManager.removeItem(at: container)
+        do {
+            var index = loadIndex()
+            index.guests.removeAll { $0.id == id }
+            let container = rootDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
+            if fileManager.fileExists(atPath: container.path) {
+                try fileManager.removeItem(at: container)
+            }
+            try saveIndex(index)
+            recordSandboxEvent(
+                stage: "guest-removed",
+                severity: .info,
+                summary: "Application was removed from its isolated profile."
+            )
+        } catch {
+            recordSandboxFailure(error, stage: "guest-removal-failed")
+            throw error
         }
-        try saveIndex(index)
     }
 
     /// True when adding one more guest would exceed a Free Apple ID installation budget.
@@ -343,6 +388,41 @@ public struct AppContainerRuntime: @unchecked Sendable {
         let cloned = "\(original).clone.\(sanitized.isEmpty ? "guest" : sanitized)"
         plist["CFBundleIdentifier"] = cloned
         return cloned
+    }
+
+    private func recordSandboxEvent(
+        stage: String,
+        severity: DiagnosticSeverity,
+        summary: String,
+        state: [String: String] = [:]
+    ) {
+        Task {
+            await DiagnosticLogger.shared.record(
+                domain: .library,
+                operation: "sandbox-container",
+                stage: stage,
+                severity: severity,
+                humanSummary: summary,
+                state: state
+            )
+        }
+    }
+
+    private func recordSandboxFailure(_ error: any Error, stage: String) {
+        let nsError = error as NSError
+        let errorCode = "\(nsError.domain):\(nsError.code)"
+        let technicalDetail = error.localizedDescription
+        Task {
+            await DiagnosticLogger.shared.record(
+                domain: .library,
+                operation: "sandbox-container",
+                stage: stage,
+                severity: .error,
+                errorCode: errorCode,
+                humanSummary: "Isolated profile operation failed.",
+                technicalDetail: technicalDetail
+            )
+        }
     }
 
     private func rewriteBundleIdentifier(in bundleURL: URL, original: String, suffix: String) throws -> String {

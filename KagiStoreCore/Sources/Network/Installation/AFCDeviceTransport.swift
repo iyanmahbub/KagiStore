@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import Storage
 
 /// Concrete ``AFCTunnelTransport`` backed by classic Lockdown pairing records.
 ///
@@ -36,9 +37,25 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     // MARK: - AFCTunnelTransport
 
     public func connect(host: String, pairingRecord: PairingFileRecord) async throws {
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-connect",
+            stage: "socket-started",
+            severity: .trace,
+            humanSummary: "Opening the authorized device tunnel.",
+            state: ["host": host, "port": "62078"]
+        )
         let record = try Self.lockdownFields(from: pairingRecord)
         let connection = LockdownConnection(host: host)
         try await connection.start()
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-connect",
+            stage: "socket-ready",
+            severity: .info,
+            humanSummary: "Device tunnel socket handshake completed.",
+            state: ["host": host, "port": "62078"]
+        )
 
         try await connection.send([
             Key.label: "KagiStore",
@@ -68,6 +85,13 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         afc = try await startService(named: "com.apple.afc", over: connection)
         installation = try await startService(named: "com.apple.mobile.installation_proxy", over: connection)
         self.connection = connection
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-connect",
+            stage: "services-ready",
+            severity: .info,
+            humanSummary: "Authorized tunnel services are ready for transfer and installation."
+        )
     }
 
     /// The tunnel is a strict request/response channel: a background ping would interleave
@@ -94,6 +118,14 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
             throw LockdownCodec.LockdownError.deviceError("AFC did not return a file handle.")
         }
 
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-upload",
+            stage: "started",
+            severity: .info,
+            humanSummary: "Transferring the archive through the authorized device tunnel.",
+            state: ["byteCount": String(payload.count)]
+        )
         let chunkSize = 1 * 1_024 * 1_024
         var offset = 0
         while offset < payload.count {
@@ -110,6 +142,14 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
                 throw LockdownCodec.LockdownError.deviceError("AFC FileWrite failed: \(error)")
             }
             offset = end
+            await DiagnosticLogger.shared.record(
+                domain: .games,
+                operation: "device-tunnel-upload",
+                stage: "progress",
+                severity: .trace,
+                humanSummary: "Device tunnel archive transfer is progressing.",
+                state: ["bytesTransferred": String(offset), "byteCount": String(payload.count)]
+            )
         }
 
         try await afc.send(["Command": "FileClose", "Handle": handle])
@@ -117,9 +157,24 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         if let error = closed["Error"] as? String {
             throw LockdownCodec.LockdownError.deviceError("AFC FileClose failed: \(error)")
         }
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-upload",
+            stage: "completed",
+            severity: .info,
+            humanSummary: "Device tunnel archive transfer completed.",
+            state: ["bytesTransferred": String(payload.count)]
+        )
     }
 
     public func install(remotePath: String, bundleIdentifier: String) async throws {
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-install",
+            stage: "started",
+            severity: .info,
+            humanSummary: "Submitting the staged application for installation."
+        )
         guard installation != nil else {
             throw LockdownCodec.LockdownError.serviceUnavailable("installation_proxy")
         }
@@ -136,6 +191,13 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
                 response["ErrorDescription"] as? String ?? "Install failed: \(error)"
             )
         }
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-install",
+            stage: "completed",
+            severity: .info,
+            humanSummary: "Device accepted the installation request."
+        )
     }
 
     public func removeItem(at remotePath: String) async throws {

@@ -4,6 +4,7 @@ import CommonCrypto
 import CryptoKit
 import Foundation
 import KagiFoundation
+import Storage
 
 /// Modular Anisette v3 machine-identity generation shared by every Free Apple ID flow.
 ///
@@ -311,6 +312,13 @@ public struct AnisetteGenerator: Sendable {
     }
     // swiftlint:enable function_body_length
 
+    private static func endpointCategory(_ path: String) -> String {
+        let normalized = path.lowercased()
+        if normalized.contains("/v3/") { return "v3" }
+        if normalized.contains("provision") { return "provisioning" }
+        return "legacy"
+    }
+
     private func request(
         url: URL,
         method: String,
@@ -328,7 +336,44 @@ public struct AnisetteGenerator: Sendable {
             request.setValue(value, forHTTPHeaderField: name)
         }
         request.httpBody = body
-        let (data, response) = try await transport(request)
-        return (data, response)
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "anisette-request",
+            stage: "started",
+            severity: .trace,
+            humanSummary: "Anisette service request started.",
+            state: ["host": url.host ?? "unknown", "route": Self.endpointCategory(url.path), "method": method]
+        )
+        do {
+            let (data, response) = try await transport(request)
+            await DiagnosticLogger.shared.record(
+                domain: .network,
+                operation: "anisette-request",
+                stage: "http-response",
+                severity: (200..<300).contains(response.statusCode) ? .trace : .warning,
+                errorCode: (200..<300).contains(response.statusCode) ? nil : String(response.statusCode),
+                humanSummary: "Anisette service returned an HTTP response.",
+                state: [
+                    "host": url.host ?? "unknown",
+                    "route": Self.endpointCategory(url.path),
+                    "httpStatus": String(response.statusCode),
+                    "byteCount": String(data.count)
+                ]
+            )
+            return (data, response)
+        } catch {
+            let nsError = error as NSError
+            await DiagnosticLogger.shared.record(
+                domain: .network,
+                operation: "anisette-request",
+                stage: "transport-failed",
+                severity: .error,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Anisette service request failed.",
+                technicalDetail: error.localizedDescription,
+                state: ["host": url.host ?? "unknown", "route": Self.endpointCategory(url.path), "method": method]
+            )
+            throw error
+        }
     }
 }

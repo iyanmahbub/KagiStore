@@ -162,6 +162,15 @@ extension SigningSheetView {
         errorMessage = nil
         preflightErrorMessage = nil
         let signingActivityID = container.beginSigningActivity(name: app.name)
+        await container.diagnostics.record(
+            domain: .library,
+            operation: "signing-workflow",
+            stage: "started",
+            severity: .info,
+            engineUsed: SigningEngineMode(persistedValue: preferredSigningEngine).rawValue,
+            humanSummary: "Signing workflow started.",
+            state: ["method": method == .appleID ? "apple-id" : "certificate"]
+        )
         defer {
             isPreflighting = false
             isSigning = false
@@ -195,9 +204,28 @@ extension SigningSheetView {
                 sourceArchive: sourceArchive,
                 configuration: configuration
             )
+            await container.diagnostics.record(
+                domain: .library,
+                operation: "signing-workflow",
+                stage: "completed",
+                severity: .info,
+                engineUsed: outcome.artifact.signedViaAppleID ? "Native" : "Standard",
+                humanSummary: "Signing completed and the artifact was saved."
+            )
             AppHaptics.completion()
             dismiss()
         } catch {
+            let nsError = error as NSError
+            diagnosticEventID = await container.diagnostics.record(
+                domain: .library,
+                operation: "signing-workflow",
+                stage: "failed",
+                severity: .error,
+                engineUsed: SigningEngineMode(persistedValue: preferredSigningEngine).rawValue,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Signing workflow failed.",
+                technicalDetail: error.localizedDescription
+            )
             AppHaptics.error()
             preflightErrorMessage = error.localizedDescription
             errorMessage = error.localizedDescription
@@ -239,7 +267,28 @@ extension SigningSheetView {
             cloneSuffix: enableAppCloner ? cloneSuffix : app.cloneSuffix
         )
         modelContext.insert(signedRecord)
-        try modelContext.save()
+        do {
+            try modelContext.save()
+            await container.diagnostics.record(
+                domain: .database,
+                operation: "persist-signed-app",
+                stage: "completed",
+                severity: .info,
+                humanSummary: "Signed application record saved."
+            )
+        } catch {
+            let nsError = error as NSError
+            await container.diagnostics.record(
+                domain: .database,
+                operation: "persist-signed-app",
+                stage: "failed",
+                severity: .error,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Signed application record could not be saved.",
+                technicalDetail: error.localizedDescription
+            )
+            throw error
+        }
         await container.indexLibraryForSpotlight()
     }
 

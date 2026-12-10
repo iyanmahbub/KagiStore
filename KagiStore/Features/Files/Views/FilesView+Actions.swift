@@ -90,15 +90,29 @@ extension FilesView {
 
     func startLocalHTTPSInstaller() async {
         if preferredTransportEngine == "pairingTunnel" {
+            await container.diagnostics.record(
+                domain: .files,
+                operation: "install-handoff",
+                stage: "pairing-tunnel-selected",
+                severity: .info,
+                humanSummary: "Installation was routed to the device tunnel flow."
+            )
             statusMessage = "Open Games & JIT to select a pairing record and install over the device tunnel."
             return
         }
         if preferredTransportEngine == "virtualContainer" {
+            await container.diagnostics.record(
+                domain: .files,
+                operation: "install-handoff",
+                stage: "virtual-container-selected",
+                severity: .info,
+                humanSummary: "Installation was routed to an isolated app container."
+            )
             statusMessage = "Open App Containers to import and launch the app inside an isolated profile."
             return
         }
         if isUsingExternalManifest {
-            startExternalManifestSession()
+            await startExternalManifestSession()
             return
         }
         guard let selected = selectedSignedApp() else { return }
@@ -109,19 +123,41 @@ extension FilesView {
 
         isWorking = true
         defer { isWorking = false }
+        await container.diagnostics.record(
+            domain: .files,
+            operation: "local-https-install",
+            stage: "server-starting",
+            severity: .info,
+            humanSummary: "Starting the local installation server."
+        )
         do {
             try await startInstaller(for: selected.app, archiveURL: selected.archiveURL)
+            await container.diagnostics.record(
+                domain: .files,
+                operation: "local-https-install",
+                stage: "server-ready",
+                severity: .info,
+                humanSummary: "Local installation server is ready.",
+                state: ["port": String(localInstallationSession?.manifestURL.port ?? 0)]
+            )
         } catch {
             await failInstallerStartup(error)
         }
     }
 
-    func startExternalManifestSession() {
+    func startExternalManifestSession() async {
         let manifestText = externalManifestURLText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let externalManifest = URL(string: manifestText),
               externalManifest.scheme?.lowercased() == "https",
               externalManifest.host != nil else {
             statusMessage = "Enter a valid HTTPS external manifest URL."
+            diagnosticEventID = await container.diagnostics.record(
+                domain: .files,
+                operation: "external-manifest",
+                stage: "validation-failed",
+                severity: .warning,
+                humanSummary: "External manifest URL did not pass HTTPS validation."
+            )
             return
         }
         do {
@@ -131,8 +167,26 @@ extension FilesView {
                 manifestURL: session.manifestURL,
                 installationURL: session.installationURL
             )
+            await container.diagnostics.record(
+                domain: .files,
+                operation: "external-manifest",
+                stage: "generated",
+                severity: .info,
+                humanSummary: "External installation manifest was generated.",
+                state: ["host": session.manifestURL.host ?? "unknown"]
+            )
         } catch {
             statusMessage = error.localizedDescription
+            let nsError = error as NSError
+            diagnosticEventID = await container.diagnostics.record(
+                domain: .files,
+                operation: "external-manifest",
+                stage: "generation-failed",
+                severity: .error,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "External installation manifest could not be generated.",
+                technicalDetail: error.localizedDescription
+            )
         }
     }
 
@@ -189,6 +243,16 @@ extension FilesView {
         localHTTPSInstaller = nil
         localInstallationSession = nil
         statusMessage = error.localizedDescription
+        let nsError = error as NSError
+        diagnosticEventID = await container.diagnostics.record(
+            domain: .files,
+            operation: "local-https-install",
+            stage: "server-start-failed",
+            severity: .error,
+            errorCode: "\(nsError.domain):\(nsError.code)",
+            humanSummary: "Local installation server could not be started.",
+            technicalDetail: error.localizedDescription
+        )
     }
 
     func exportLocalTrustProfile() {
@@ -220,6 +284,13 @@ extension FilesView {
         localHTTPSInstaller = nil
         localInstallationSession = nil
         localInstallationState = .stopped
+        await container.diagnostics.record(
+            domain: .files,
+            operation: "local-https-install",
+            stage: "stopped",
+            severity: .info,
+            humanSummary: "Local installation session stopped."
+        )
     }
 
     func refreshStorageMetrics() {

@@ -403,6 +403,16 @@ public final class PersistenceController {
         }
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         container = try ModelContainer(for: schema, configurations: [configuration])
+        Task {
+            await DiagnosticLogger.shared.record(
+                domain: .database,
+                operation: "persistence-store",
+                stage: "ready",
+                severity: .info,
+                humanSummary: "Local metadata store initialized.",
+                state: ["inMemory": String(inMemory)]
+            )
+        }
     }
 
     private static func prepareApplicationSupportDirectory() throws {

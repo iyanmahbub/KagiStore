@@ -3,6 +3,7 @@
 import ActivityKit
 import Foundation
 import Observation
+import Storage
 
 /// Schedules package and tweak downloads, persists queue state, mirrors active work to
 /// Live Activities, and reports speed/ETA for the Downloads console.
@@ -118,6 +119,13 @@ public final class DownloadManager {
         }
         downloads.append(entry)
         persist()
+        recordQueueDiagnostic(
+            operation: "download-enqueue",
+            stage: deferredForWiFi ? "wifi-deferred" : "queued",
+            severity: .info,
+            summary: deferredForWiFi ? "Download saved for Wi-Fi." : "Download added to the queue.",
+            state: ["fileType": URL(fileURLWithPath: entry.fileName).pathExtension.lowercased()]
+        )
         scheduleQueuedDownloads()
         return entry.id
     }
@@ -128,6 +136,13 @@ public final class DownloadManager {
         downloads[index].status = .queued
         downloads[index].updatedAt = .now
         persist()
+        recordQueueDiagnostic(
+            operation: "download-override",
+            stage: "cellular-allowed",
+            severity: .warning,
+            summary: "User allowed a Wi-Fi-deferred download to continue.",
+            state: ["override": "cellular"]
+        )
         scheduleQueuedDownloads()
     }
 
@@ -137,6 +152,12 @@ public final class DownloadManager {
         downloads[index].status = .wifiDeferred
         downloads[index].updatedAt = .now
         persist()
+        recordQueueDiagnostic(
+            operation: "download-defer",
+            stage: "wifi-only",
+            severity: .info,
+            summary: "Queued download was deferred for Wi-Fi."
+        )
     }
 
     /// Retries a failed transfer from its original URL or next configured fallback.
@@ -152,6 +173,12 @@ public final class DownloadManager {
             downloads[index].updatedAt = .now
         }
         persist()
+        recordQueueDiagnostic(
+            operation: "download-retry",
+            stage: "queued",
+            severity: .info,
+            summary: "Failed download was queued for retry."
+        )
         scheduleQueuedDownloads()
     }
 
@@ -171,6 +198,12 @@ public final class DownloadManager {
             backgroundTransport.pause(id: id)
         }
         persist()
+        recordQueueDiagnostic(
+            operation: "download-pause",
+            stage: "paused",
+            severity: .info,
+            summary: "Download was paused."
+        )
         updateActivity(for: downloads[index], status: "Paused", progress: downloads[index].progress ?? 0)
         scheduleQueuedDownloads()
     }
@@ -184,6 +217,12 @@ public final class DownloadManager {
         downloads[index].estimatedSecondsRemaining = nil
         downloads[index].updatedAt = .now
         persist()
+        recordQueueDiagnostic(
+            operation: "download-resume",
+            stage: "queued",
+            severity: .info,
+            summary: "Paused download was resumed."
+        )
         scheduleQueuedDownloads()
     }
 
@@ -196,6 +235,12 @@ public final class DownloadManager {
         }
         downloads.removeAll { $0.id == id }
         persist()
+        recordQueueDiagnostic(
+            operation: "download-cancel",
+            stage: "cancelled",
+            severity: .info,
+            summary: "Download was cancelled by the user."
+        )
         endActivity(id)
         scheduleQueuedDownloads()
     }
@@ -218,6 +263,13 @@ public final class DownloadManager {
                 await self.performDownload(taskID)
             }
             updateActivity(for: downloads[index], status: "Downloading", progress: 0.05)
+            recordQueueDiagnostic(
+                operation: "download-transfer",
+                stage: "started",
+                severity: .info,
+                summary: "Download transfer started.",
+                state: ["activeCount": String(inFlight.count), "limit": String(maximumConcurrentDownloads)]
+            )
         }
         persist()
     }
@@ -244,6 +296,33 @@ public final class DownloadManager {
 
     func index(for id: UUID) -> Int? {
         downloads.firstIndex { $0.id == id }
+    }
+
+    func recordQueueDiagnostic(
+        operation: String,
+        stage: String,
+        severity: DiagnosticSeverity,
+        summary: String,
+        errorCode: String? = nil,
+        state: [String: String] = [:],
+        file: String = #fileID,
+        function: String = #function,
+        line: UInt = #line
+    ) {
+        Task {
+            await DiagnosticLogger.shared.record(
+                domain: .downloads,
+                operation: operation,
+                stage: stage,
+                severity: severity,
+                errorCode: errorCode,
+                humanSummary: summary,
+                state: state,
+                file: file,
+                function: function,
+                line: line
+            )
+        }
     }
 
     /// Writes the queue to disk immediately — used when the app enters the background.

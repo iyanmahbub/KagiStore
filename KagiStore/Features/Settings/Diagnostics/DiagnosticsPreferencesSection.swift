@@ -29,15 +29,19 @@ struct DiagnosticsPreferencesSection: View {
                 step: 50
             )
                 .onChange(of: retainedEntryLimit) { _, limit in
-                    Task { await container.logger.setCapacity(limit) }
+                    Task {
+                        await container.logger.setCapacity(limit)
+                        await container.diagnostics.setCapacity(limit)
+                    }
                 }
-            Text("The in-memory ledger stores fixed event names and timestamps, not credentials or file paths.")
+            Text("The bounded ledgers retain sanitized operation stages without credentials or local file paths.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
         .id("diagnostics.ledger")
         .task {
             await container.logger.setCapacity(retainedEntryLimit)
+            await container.diagnostics.setCapacity(retainedEntryLimit)
         }
     }
 }

@@ -7,6 +7,7 @@ import SwiftUI
 
 @main
 struct KagiStoreApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(BackgroundSessionCoordinator.self) private var appDelegate
     private let container: AppContainer?
     private let startupError: String?
@@ -18,6 +19,23 @@ struct KagiStoreApp: App {
         } catch {
             container = nil
             startupError = error.localizedDescription
+            let nsError = error as NSError
+            let errorCode = "\(nsError.domain):\(nsError.code)"
+            let technicalDetail = error.localizedDescription
+            Task {
+                await DiagnosticLogger.shared.record(
+                    domain: .database,
+                    operation: "store-initialization",
+                    stage: "failed",
+                    severity: .critical,
+                    errorCode: errorCode,
+                    humanSummary: "Local storage could not be initialized.",
+                    technicalDetail: technicalDetail,
+                    file: #fileID,
+                    function: #function,
+                    line: #line
+                )
+            }
         }
     }
 
@@ -35,6 +53,26 @@ struct KagiStoreApp: App {
                     .task {
                         container.clipboardWatcher.start()
                         appDelegate.register(downloadManager: container.downloads)
+                        await container.diagnostics.record(
+                            domain: .appLifecycle,
+                            operation: "application-start",
+                            stage: "ready",
+                            severity: .info,
+                            humanSummary: "Application services are ready."
+                        )
+                    }
+                    .onChange(of: scenePhase) { _, phase in
+                        Task {
+                            let stage = phase == .active ? "active" : phase == .background ? "background" : "inactive"
+                            await container.diagnostics.record(
+                                domain: .appLifecycle,
+                                operation: "scene-phase",
+                                stage: stage,
+                                severity: .trace,
+                                humanSummary: "Application scene changed state.",
+                                state: ["phase": stage]
+                            )
+                        }
                     }
             } else {
                 ContentUnavailableView(

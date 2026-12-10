@@ -16,11 +16,38 @@ extension SigningSheetView {
         preflightErrorMessage = nil
         errorMessage = nil
         defer { isPreflighting = false }
+        await container.diagnostics.record(
+            domain: .library,
+            operation: "signing-preflight",
+            stage: "started",
+            severity: .trace,
+            engineUsed: SigningEngineMode(persistedValue: preferredSigningEngine).rawValue,
+            humanSummary: "Signing pre-flight validation started."
+        )
         do {
-            preflightReport = try await inspectSigningPlan()
+            let report = try await inspectSigningPlan()
+            preflightReport = report
+            await container.diagnostics.record(
+                domain: .library,
+                operation: "signing-preflight",
+                stage: "completed",
+                severity: report.issues.contains(where: { $0.severity == .error }) ? .warning : .info,
+                humanSummary: "Signing pre-flight validation completed.",
+                state: ["issueCount": String(report.issues.count)]
+            )
         } catch {
+            let nsError = error as NSError
             preflightReport = nil
             preflightErrorMessage = error.localizedDescription
+            diagnosticEventID = await container.diagnostics.record(
+                domain: .library,
+                operation: "signing-preflight",
+                stage: "failed",
+                severity: .error,
+                errorCode: "\(nsError.domain):\(nsError.code)",
+                humanSummary: "Signing pre-flight validation failed.",
+                technicalDetail: error.localizedDescription
+            )
         }
     }
 

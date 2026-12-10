@@ -7,6 +7,7 @@ import KagiFoundation
 import KagiStoreArchives
 import OpenSSL
 import Security
+import Storage
 
 /// Generated Anisette v3 headers and client metadata for Apple GrandSlam and Developer Portal requests.
 public struct AnisetteHeaderBundle: Codable, Equatable, Sendable {
@@ -105,11 +106,33 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         existingRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30
     ) async throws -> (bundle: AnisetteHeaderBundle, updatedRecord: AnisetteProvisioningRecord) {
-        let output = try await AnisetteGenerator(requestTimeout: requestTimeout).headers(
-            serverURL: serverURL,
-            existingRecord: existingRecord
+        await recordAppleID(
+            operation: "anisette-headers",
+            stage: "request-started",
+            severity: .trace,
+            summary: "Requesting machine authentication headers.",
+            state: ["host": serverURL.host ?? "unknown", "scheme": serverURL.scheme ?? "unknown"]
         )
-        return (output.bundle, output.record)
+        do {
+            let output = try await AnisetteGenerator(requestTimeout: requestTimeout).headers(
+                serverURL: serverURL,
+                existingRecord: existingRecord
+            )
+            await recordAppleID(
+                operation: "anisette-headers",
+                stage: "completed",
+                severity: .info,
+                summary: "Machine authentication headers were generated.",
+                state: [
+                    "host": serverURL.host ?? "unknown",
+                    "protocol": output.record.adiPBBase64 == nil ? "v1" : "v3"
+                ]
+            )
+            return (output.bundle, output.record)
+        } catch {
+            await recordAppleIDFailure("anisette-headers", stage: "request-failed", error: error)
+            throw error
+        }
     }
 
     /// Performs a live request through the configured server and verifies usable machine headers.
@@ -118,23 +141,24 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         existingRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30
     ) async throws -> (health: AnisetteServerHealth, updatedRecord: AnisetteProvisioningRecord) {
-        let output = try await AnisetteGenerator(requestTimeout: requestTimeout).headers(
+        let output = try await generateAnisetteHeaders(
             serverURL: serverURL,
-            existingRecord: existingRecord
+            existingRecord: existingRecord,
+            requestTimeout: requestTimeout
         )
         let hasHeaders = output.bundle.headers["X-Apple-I-MD"] != nil
             && output.bundle.headers["X-Apple-I-MD-M"] != nil
         guard hasHeaders else { throw AnisetteGenerator.GenerationError.machineHeadersMissing }
-        let protocolVersion = output.record.adiPBBase64 == nil ? "v1" : "v3"
+        let protocolVersion = output.updatedRecord.adiPBBase64 == nil ? "v1" : "v3"
         let health = AnisetteServerHealth(
             serverURL: serverURL,
             protocolVersion: protocolVersion,
             clientInfo: output.bundle.clientInfo,
             userAgent: output.bundle.userAgent,
             hasMachineHeaders: hasHeaders,
-            isProvisioned: protocolVersion == "v1" || output.record.adiPBBase64 != nil
+            isProvisioned: protocolVersion == "v1" || output.updatedRecord.adiPBBase64 != nil
         )
-        return (health, output.record)
+        return (health, output.updatedRecord)
     }
 
     // MARK: - 3. Free Apple ID Authentication & Provisioning
@@ -151,27 +175,62 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         requestTimeout: TimeInterval = 30,
         verificationCodeProvider: AppleIDVerificationCodeProvider
     ) async throws -> (credentials: AppleIDDeveloperCredentials, anisetteRecord: AnisetteProvisioningRecord) {
-        let context = try await authenticateAppleID(
-            email: appleIDEmail,
-            password: password,
-            anisetteServerURL: anisetteServerURL,
-            existingRecord: existingAnisetteRecord,
-            requestTimeout: requestTimeout,
-            verificationCodeProvider: verificationCodeProvider
+        await recordAppleID(
+            operation: "apple-id-provisioning",
+            stage: "authentication-started",
+            severity: .info,
+            summary: "Apple ID identity preparation started."
         )
-        let team = try await primaryDeveloperTeam(using: context)
-        try await registerDeviceIfNeeded(
-            deviceUDID,
-            team: team,
-            context: context,
-            deviceName: deviceName
-        )
-        let credentials = try await createDeveloperCredentials(
-            context,
-            team: team,
-            anisetteServerURL: anisetteServerURL
-        )
-        return (credentials, context.updatedRecord)
+        do {
+            let context = try await authenticateAppleID(
+                email: appleIDEmail,
+                password: password,
+                anisetteServerURL: anisetteServerURL,
+                existingRecord: existingAnisetteRecord,
+                requestTimeout: requestTimeout,
+                verificationCodeProvider: verificationCodeProvider
+            )
+            await recordAppleID(
+                operation: "apple-id-authentication",
+                stage: "grand-slam-completed",
+                severity: .info,
+                summary: "Apple ID authentication completed."
+            )
+            let team = try await primaryDeveloperTeam(using: context)
+            await recordAppleID(
+                operation: "developer-team-lookup",
+                stage: "completed",
+                severity: .info,
+                summary: "Developer team lookup completed."
+            )
+            try await registerDeviceIfNeeded(
+                deviceUDID,
+                team: team,
+                context: context,
+                deviceName: deviceName
+            )
+            await recordAppleID(
+                operation: "device-registration",
+                stage: "completed",
+                severity: .info,
+                summary: "Device registration step completed."
+            )
+            let credentials = try await createDeveloperCredentials(
+                context,
+                team: team,
+                anisetteServerURL: anisetteServerURL
+            )
+            await recordAppleID(
+                operation: "credential-provisioning",
+                stage: "completed",
+                severity: .info,
+                summary: "Development signing credentials were provisioned."
+            )
+            return (credentials, context.updatedRecord)
+        } catch {
+            await recordAppleIDFailure("apple-id-provisioning", stage: "failed", error: error)
+            throw error
+        }
     }
 
     // MARK: - 4. 7-Day Development Profile Provisioning & Signing
@@ -214,6 +273,12 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         requestTimeout: TimeInterval = 30,
         outputDirectory: URL? = nil
     ) async throws -> AppleIDSigningResult {
+        await recordAppleID(
+            operation: "apple-id-signing",
+            stage: "started",
+            severity: .info,
+            summary: "Apple ID signing workflow started."
+        )
         let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID) ?? ""
         guard !normalizedUDID.isEmpty else {
             throw KagiError.invalidInput(
@@ -226,6 +291,16 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             existingRecord: existingAnisetteRecord,
             requestTimeout: requestTimeout
         )
+        await recordAppleID(
+            operation: "apple-id-signing",
+            stage: "anisette-ready",
+            severity: .trace,
+            summary: "Machine authentication headers are ready.",
+            state: [
+                "host": credentials.summary.anisetteServerURL.host ?? "unknown",
+                "protocol": updatedAnisetteRecord.adiPBBase64 == nil ? "v1" : "v3"
+            ]
+        )
         let teamID = credentials.summary.teamIdentifier
         try await ensureDeviceRegistered(
             teamID: teamID,
@@ -235,11 +310,23 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             xcodeToken: credentials.xcodeToken,
             anisette: anisetteBundle
         )
+        await recordAppleID(
+            operation: "device-registration",
+            stage: "completed",
+            severity: .info,
+            summary: "Development device registration check completed."
+        )
         let profile = try await prepareSigningProfile(
             archiveURL: archiveURL,
             credentials: credentials,
             configuration: configuration,
             anisette: anisetteBundle
+        )
+        await recordAppleID(
+            operation: "development-profile",
+            stage: "created-or-reused",
+            severity: .info,
+            summary: "Development profile preparation completed."
         )
         var signed = try await certificateSigner.signIPA(
             archiveURL: archiveURL,
@@ -255,6 +342,12 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         signed.signedViaAppleID = true
         signed.signingIdentityName = "Apple ID (\(credentials.summary.appleIDEmail))"
         signed.expirationDate = min(signed.expirationDate ?? .distantFuture, Date().addingTimeInterval(7 * 86_400))
+        await recordAppleID(
+            operation: "apple-id-signing",
+            stage: "completed",
+            severity: .info,
+            summary: "Apple ID signing workflow completed."
+        )
         return AppleIDSigningResult(artifact: signed, anisetteRecord: updatedAnisetteRecord)
     }
 }
@@ -277,6 +370,44 @@ private struct PreparedAppleIDProfile {
 }
 
 private extension AppleIDSigningService {
+    func recordAppleID(
+        operation: String,
+        stage: String,
+        severity: DiagnosticSeverity,
+        summary: String,
+        state: [String: String] = [:],
+        file: String = #fileID,
+        function: String = #function,
+        line: UInt = #line
+    ) async {
+        await DiagnosticLogger.shared.record(
+            domain: .certificates,
+            operation: operation,
+            stage: stage,
+            severity: severity,
+            engineUsed: "Native",
+            humanSummary: summary,
+            state: state,
+            file: file,
+            function: function,
+            line: line
+        )
+    }
+
+    func recordAppleIDFailure(_ operation: String, stage: String, error: any Error) async {
+        let nsError = error as NSError
+        await DiagnosticLogger.shared.record(
+            domain: .certificates,
+            operation: operation,
+            stage: stage,
+            severity: .error,
+            engineUsed: "Native",
+            errorCode: "\(nsError.domain):\(nsError.code)",
+            humanSummary: "Apple ID signing operation failed.",
+            technicalDetail: error.localizedDescription
+        )
+    }
+
     func authenticateAppleID(
         email: String,
         password: String,

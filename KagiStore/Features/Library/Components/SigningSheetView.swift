@@ -25,6 +25,8 @@ struct SigningSheetView: View {
     @AppStorage("deviceUDID") var deviceUDID = ""
     @AppStorage("preferredSigningEngine") var preferredSigningEngine = "automatic"
     @AppStorage("autoFallbackEnabled") var autoFallbackEnabled = true
+    @AppStorage(DiagnosticPreferences.liveInstallConsoleKey)
+    var showLiveInstallLogs = DiagnosticPreferences.liveInstallConsoleDefault
     @AppStorage("signingRetryCount") var signingRetryCount = 1
     @AppStorage("ppqProtectionEnabled") var ppqProtectionByDefault = false
     @AppStorage("defaultSigningTeamID") var defaultSigningTeamID = ""
@@ -74,6 +76,8 @@ struct SigningSheetView: View {
     @State var isSigning = false
     @State var confirmedRevokedSigning = false
     @State var showingRevocationConfirmation = false
+    @State var showingDiagnosticLog = false
+    @State var diagnosticEventID: UUID?
     @State var errorMessage: String?
 
     private var signingEngineDescription: String {
@@ -150,22 +154,49 @@ struct SigningSheetView: View {
                     isRunning: isPreflighting || isSigning,
                     onRun: { Task { await runPreflight() } }
                 )
+                if showLiveInstallLogs && (isSigning || isPreflighting) {
+                    LiveInstallConsoleView(logger: container.diagnostics)
+                }
+                if preflightErrorMessage != nil {
+                    Section {
+                        Button("View Diagnostic Log", systemImage: "text.alignleft") {
+                            showingDiagnosticLog = true
+                        }
+                    }
+                }
 
                 if let errorMessage {
                     Section {
                         Text(errorMessage)
                             .foregroundStyle(.red)
                             .font(.footnote)
+                        Button("View Diagnostic Log", systemImage: "text.alignleft") {
+                            showingDiagnosticLog = true
+                        }
                     }
                 }
             }
             .disabled(isSigning || isPreflighting)
             .navigationTitle("Sign \(app.name)")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showingDiagnosticLog) {
+                ActivityLogsView(logger: container.diagnostics, initialEventID: diagnosticEventID) {
+                    showingDiagnosticLog = false
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .disabled(isSigning || isPreflighting)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showLiveInstallLogs.toggle()
+                    } label: {
+                        Image(systemName: showLiveInstallLogs ? "waveform.path" : "waveform")
+                    }
+                    .accessibilityLabel(showLiveInstallLogs ? "Hide live install logs" : "Show live install logs")
+                    .accessibilityHint("Controls the optional live signing and installation console.")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {

@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Storage
 import SwiftData
 import SwiftUI
 import UIKit
@@ -36,6 +37,9 @@ struct NavigationShell: View {
     @State private var showLaunchTransition = true
     @State private var tabBarScrollState = TabBarScrollState()
     @State private var pendingCommandPaletteAction: CommandPaletteAction?
+    @State private var latestDiagnosticEvent: DiagnosticEvent?
+    @State private var dismissedDiagnosticEventID: UUID?
+    @State private var showingDiagnosticLog = false
     @State var searchBounce = 0
     @State var isAppUnlocked = false
     @State var isAppLockAuthenticating = false
@@ -92,6 +96,15 @@ struct NavigationShell: View {
             .onChange(of: router.selection) { _, selectedTab in
                 tabBarScrollState.select(selectedTab)
                 AppHaptics.navigationSelection()
+                Task {
+                    await container.diagnostics.record(
+                        domain: DiagnosticDomain(rawValue: selectedTab.rawValue) ?? .appLifecycle,
+                        operation: "tab-navigation",
+                        stage: "selected",
+                        severity: .trace,
+                        humanSummary: "Application section was selected."
+                    )
+                }
             }
             .sheet(
                 isPresented: $router.commandPalettePresented,
@@ -151,6 +164,16 @@ struct NavigationShell: View {
                 container.autoRefreshScheduler.checkForegroundSchedule()
                 await container.scheduleExpiryReminders()
                 await container.indexLibraryForSpotlight()
+            }
+            .task {
+                let stream = await container.diagnostics.stream(replayExisting: false)
+                for await event in stream {
+                    guard !Task.isCancelled else { break }
+                    if event.severity >= .error {
+                        latestDiagnosticEvent = event
+                        dismissedDiagnosticEventID = nil
+                    }
+                }
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
@@ -234,6 +257,44 @@ struct NavigationShell: View {
                     }
                     .transition(.opacity)
                     .zIndex(3)
+                }
+            }
+            .overlay(alignment: .top) {
+                if let latestDiagnosticEvent,
+                   latestDiagnosticEvent.id != dismissedDiagnosticEventID,
+                   scenePhase == .active,
+                   !appLockEnabled || isAppUnlocked {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("A diagnostic error was recorded.")
+                            .font(.caption.weight(.medium))
+                        Spacer(minLength: 0)
+                        Button("View Diagnostic Log") { showingDiagnosticLog = true }
+                            .font(.caption.weight(.semibold))
+                        Button {
+                            dismissedDiagnosticEventID = latestDiagnosticEvent.id
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .accessibilityLabel("Dismiss diagnostic notice")
+                    }
+                    .padding(12)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .transition(
+                        effectiveReduceMotion ? .identity : .move(edge: .top).combined(with: .opacity)
+                    )
+                }
+            }
+            .animation(effectiveReduceMotion ? nil : .easeInOut(duration: 0.2), value: latestDiagnosticEvent?.id)
+            .sheet(isPresented: $showingDiagnosticLog) {
+                ActivityLogsView(
+                    logger: container.diagnostics,
+                    initialEventID: latestDiagnosticEvent?.id
+                ) {
+                    showingDiagnosticLog = false
                 }
             }
             .alert("Automation", isPresented: Binding(

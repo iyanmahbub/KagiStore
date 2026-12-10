@@ -47,6 +47,15 @@ extension LocalHTTPSInstaller {
         host: String,
         requestedPort: UInt16?
     ) async throws -> LocalInstallationSession {
+        let clock = ContinuousClock()
+        let started = clock.now
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-https-install",
+            stage: "asset-staging-started",
+            severity: .trace,
+            humanSummary: "Staging the signed package for local installation."
+        )
         let directory = fileManager.temporaryDirectory
             .appendingPathComponent("KagiStore-Install-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -55,13 +64,38 @@ extension LocalHTTPSInstaller {
         let staged = try stageAssets(from: sourceIPA, icon: sourceIcon, in: directory)
         ipaURL = staged.ipaURL
         iconURL = staged.iconURL
+        let stagedBytes = (try? staged.ipaURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-https-install",
+            stage: "assets-staged",
+            severity: .info,
+            humanSummary: "Installation package staging completed.",
+            state: ["byteCount": String(stagedBytes), "hasIcon": String(staged.iconURL != nil)]
+        )
         let listeningPort = try await startListener(host: host, requestedPort: requestedPort)
-        return try makeSession(
+        let session = try makeSession(
             metadata: metadata,
             host: host,
             port: listeningPort,
             stagedIcon: staged.iconURL
         )
+        let duration = started.duration(to: clock.now).components
+        let milliseconds = duration.seconds * 1_000
+            + duration.attoseconds / 1_000_000_000_000_000
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-https-install",
+            stage: "manifest-ready",
+            severity: .info,
+            humanSummary: "Install manifest and secure handoff URL were generated.",
+            state: [
+                "host": session.serverURL.host ?? "unknown",
+                "port": String(listeningPort),
+                "durationMilliseconds": String(milliseconds)
+            ]
+        )
+        return session
     }
 
     func stageAssets(
@@ -90,6 +124,14 @@ extension LocalHTTPSInstaller {
     }
 
     func startListener(host: String, requestedPort: UInt16?) async throws -> UInt16 {
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-tls-listener",
+            stage: "bind-started",
+            severity: .trace,
+            humanSummary: "Binding the local TLS installation listener.",
+            state: ["host": host, "requestedPort": String(requestedPort ?? 0)]
+        )
         let identity: sec_identity_t
         if let suppliedIdentity {
             identity = suppliedIdentity
@@ -117,6 +159,14 @@ extension LocalHTTPSInstaller {
         guard listener === createdListener else {
             throw KagiError.unavailable("The local HTTPS listener stopped before its address was resolved.")
         }
+        await DiagnosticLogger.shared.record(
+            domain: .files,
+            operation: "local-tls-listener",
+            stage: "bound",
+            severity: .info,
+            humanSummary: "Local TLS listener bound successfully.",
+            state: ["host": host, "port": String(listeningPort)]
+        )
         return listeningPort
     }
 

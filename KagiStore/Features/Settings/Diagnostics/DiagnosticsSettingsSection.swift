@@ -13,10 +13,19 @@ struct DiagnosticsSettingsSection: View {
     @Binding var logExportURL: URL?
     @Binding var showingLogs: Bool
     @AppStorage("diagnostics.markdownSummary") private var markdownSummary = true
+    @AppStorage(DiagnosticPreferences.liveInstallConsoleKey)
+    private var showLiveInstallLogs = DiagnosticPreferences.liveInstallConsoleDefault
 
     var body: some View {
+        Section("Live Install Console") {
+            Toggle("Show Live Logs During Install", isOn: $showLiveInstallLogs)
+            Text("Displays real-time signing and installation console steps on screen.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+
         Section("Diagnostics Export") {
-            Button("View Diagnostic Log") {
+            Button("Activity & Diagnostic Logs") {
                 Task {
                     logEntries = await container.logger.snapshot()
                     showingLogs = true
