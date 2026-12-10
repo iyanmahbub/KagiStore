@@ -144,7 +144,7 @@ struct TransferHistoryView: View {
             .isRegularFileKey,
             .isSymbolicLinkKey
         ]
-        entries = roots.flatMap { destination, directory in
+        entries = roots.flatMap { destination, directory -> [Entry] in
             guard let contents = try? fileManager.contentsOfDirectory(
                 at: directory,
                 includingPropertiesForKeys: keys,
