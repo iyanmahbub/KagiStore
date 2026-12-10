@@ -13,12 +13,35 @@ public struct AppUpdateTracker {
         /// Version the user chose to skip; nil means no skip.
         public var skippedVersion: String?
         public var isHeld: Bool
+        public var isIgnored: Bool
+        public var pinnedSourceIDs: Set<UUID>
         public var updatedAt: Date
 
-        public init(skippedVersion: String? = nil, isHeld: Bool = false, updatedAt: Date = .now) {
+        public init(
+            skippedVersion: String? = nil,
+            isHeld: Bool = false,
+            isIgnored: Bool = false,
+            pinnedSourceIDs: Set<UUID> = [],
+            updatedAt: Date = .now
+        ) {
             self.skippedVersion = skippedVersion
             self.isHeld = isHeld
+            self.isIgnored = isIgnored
+            self.pinnedSourceIDs = pinnedSourceIDs
             self.updatedAt = updatedAt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case skippedVersion, isHeld, isIgnored, pinnedSourceIDs, updatedAt
+        }
+
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            skippedVersion = try values.decodeIfPresent(String.self, forKey: .skippedVersion)
+            isHeld = try values.decodeIfPresent(Bool.self, forKey: .isHeld) ?? false
+            isIgnored = try values.decodeIfPresent(Bool.self, forKey: .isIgnored) ?? false
+            pinnedSourceIDs = try values.decodeIfPresent(Set<UUID>.self, forKey: .pinnedSourceIDs) ?? []
+            updatedAt = try values.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .now
         }
 
         public static let none = Policy()
@@ -32,6 +55,8 @@ public struct AppUpdateTracker {
         public let sourceName: String?
         public let policy: Policy
         public let decision: Decision
+        /// Other matching repositories, useful when a preferred source is pinned.
+        public let alternativeSources: [String]
         /// When the matching feed row was last refreshed, for staleness hints.
         public let latestRelease: Date?
     }
@@ -42,6 +67,7 @@ public struct AppUpdateTracker {
         case updateAvailable
         case skipped
         case held
+        case ignored
     }
 
     /// Roll-up shown by the Updates screen and the app icon badge.
@@ -80,17 +106,33 @@ public struct AppUpdateTracker {
         let entries = installed.map { app -> Entry in
             let baseBundleID = Self.baseBundleIdentifier(for: app).lowercased()
             let candidates = catalog.filter { $0.bundleIdentifier.lowercased() == baseBundleID }
-            let newest = candidates.max { lhs, rhs in
+            let policy = self.policy(for: app.id)
+            let rankedCandidates = policy.pinnedSourceIDs.isEmpty
+                ? candidates
+                : candidates.filter { policy.pinnedSourceIDs.contains($0.sourceID) }
+            let newest = rankedCandidates.max { lhs, rhs in
                 PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version)
             }
-            let policy = self.policy(for: app.id)
+            let candidateSourceNames = Array(Set(candidates.compactMap { sourceNames[$0.sourceID] }))
+                .sorted()
             let availablePackage = newest.map {
                 AppPackage(id: $0.id,
                            name: $0.name,
                            bundleIdentifier: $0.bundleIdentifier,
                            version: $0.version,
                            downloadURL: $0.downloadURL,
-                           sourceID: $0.sourceID)
+                           iconURL: $0.iconURL,
+                           sourceID: $0.sourceID,
+                           subtitle: $0.subtitle,
+                           developerName: $0.developerName,
+                           appDescription: $0.appDescription,
+                           releaseNotes: $0.releaseNotes,
+                           releaseDate: $0.releaseDate,
+                           minimumOSVersion: $0.minimumOSVersion,
+                           fileSizeBytes: $0.fileSizeBytes,
+                           sha256: $0.sha256,
+                           isTweaked: $0.isTweaked,
+                           isFreeAccountCompatible: $0.isFreeAccountCompatible)
             }
             let decision = self.decision(installedVersion: app.version, available: availablePackage, policy: policy)
             return Entry(
@@ -98,7 +140,8 @@ public struct AppUpdateTracker {
                 available: availablePackage,
                 sourceName: availablePackage?.sourceID.flatMap { sourceNames[$0] },
                 policy: policy,
-                decision: decision,
+                decision: policy.isIgnored && decision == .updateAvailable ? .ignored : decision,
+                alternativeSources: candidateSourceNames,
                 latestRelease: newest?.updatedAt
             )
         }
@@ -135,7 +178,23 @@ public struct AppUpdateTracker {
         save(current, for: appID)
     }
 
-    /// Clears skip and hold flags after an update is installed.
+    /// Marks an app ignored in the update center without removing its installed record.
+    public func setIgnored(_ ignored: Bool, for appID: UUID) {
+        var current = policy(for: appID)
+        current.isIgnored = ignored
+        current.updatedAt = .now
+        save(current, for: appID)
+    }
+
+    /// Pins updates to a set of repositories. An empty set restores automatic selection.
+    public func setPinnedSources(_ sourceIDs: Set<UUID>, for appID: UUID) {
+        var current = policy(for: appID)
+        current.pinnedSourceIDs = sourceIDs
+        current.updatedAt = .now
+        save(current, for: appID)
+    }
+
+    /// Clears skip, hold, ignore, and source preferences for an app.
     public func clearPolicy(for appID: UUID) {
         defaults.removeObject(forKey: policyPrefix + appID.uuidString)
     }

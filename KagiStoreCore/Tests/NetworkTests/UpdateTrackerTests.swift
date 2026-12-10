@@ -4,6 +4,7 @@ import CryptoKit
 import Foundation
 import KagiFoundation
 import Storage
+import Signing
 import XCTest
 @testable import KagiStoreNetwork
 
@@ -224,6 +225,91 @@ final class AppUpdateTrackerTests: XCTestCase {
             XCTFail("A feed redirected to HTTP must not be accepted.")
         } catch {
             XCTAssertEqual(error as? SelfUpdateManager.UpdateError, .insecureDownloadURL)
+        }
+    }
+
+    func testRevisionSuffixesAndPrereleasesCompareCorrectly() {
+        XCTAssertTrue(PreSignValidator.compareVersions("1.2.0-1", isLessThan: "1.2.0-2"))
+        XCTAssertTrue(PreSignValidator.compareVersions("1.2.0-rc.2", isLessThan: "1.2.0"))
+        XCTAssertFalse(PreSignValidator.compareVersions("1.2.0-10", isLessThan: "1.2.0-2"))
+    }
+
+    func testPolicyDecodesEarlierPersistedShape() throws {
+        let legacy = Data("{\"skippedVersion\":\"1.4\",\"isHeld\":true}".utf8)
+        let policy = try JSONDecoder().decode(AppUpdateTracker.Policy.self, from: legacy)
+        XCTAssertEqual(policy.skippedVersion, "1.4")
+        XCTAssertTrue(policy.isHeld)
+        XCTAssertFalse(policy.isIgnored)
+        XCTAssertTrue(policy.pinnedSourceIDs.isEmpty)
+    }
+
+    func testPinnedSourcesAndIgnoredPolicyPersist() throws {
+        let defaults = try makeDefaults()
+        let tracker = AppUpdateTracker(defaults: defaults)
+        let appID = UUID()
+        let preferredSource = UUID()
+        let otherSource = UUID()
+        let installed = StoredLibraryApp(
+            id: appID,
+            name: "Example",
+            bundleIdentifier: "com.example.app",
+            version: "1.0"
+        )
+        let preferred = StoredDiscoverApp(
+            name: "Example", bundleIdentifier: "com.example.app", version: "1.2",
+            downloadURL: URL(string: "https://example.test/preferred.ipa"), sourceID: preferredSource
+        )
+        let newerElsewhere = StoredDiscoverApp(
+            name: "Example", bundleIdentifier: "com.example.app", version: "1.8",
+            downloadURL: URL(string: "https://example.test/other.ipa"), sourceID: otherSource
+        )
+        let sources = [
+            StoredRepoSource(
+                id: preferredSource, name: "Preferred", url: URL(fileURLWithPath: "/one")
+            ),
+            StoredRepoSource(id: otherSource, name: "Other", url: URL(fileURLWithPath: "/two"))
+        ]
+
+        tracker.setPinnedSources([preferredSource], for: appID)
+        tracker.setIgnored(true, for: appID)
+        let summary = tracker.summary(
+            installed: [installed], catalog: [preferred, newerElsewhere], sources: sources
+        )
+        XCTAssertEqual(summary.entries.first?.available?.version, "1.2")
+        XCTAssertEqual(summary.entries.first?.decision, .ignored)
+        XCTAssertEqual(
+            AppUpdateTracker(defaults: defaults).policy(for: appID).pinnedSourceIDs,
+            Set([preferredSource])
+        )
+    }
+
+    func testRollbackStorePersistsArchiveMetadataAndCopiesFile() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rollback-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("installed.ipa")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("archive".utf8).write(to: source)
+        let store = UpdateRollbackStore(directoryURL: directory.appendingPathComponent("backups"))
+
+        let record = try await store.createBackup(
+            appID: UUID(), appName: "Example", version: "1.0", archiveURL: source
+        )
+        let records = await store.records()
+        XCTAssertEqual(records, [record])
+        XCTAssertEqual(try Data(contentsOf: record.backupArchiveURL), Data("archive".utf8))
+    }
+
+    func testSelfUpdateRejectsMalformedSHA256Metadata() throws {
+        let feed = SelfUpdateManager.ReleaseFeed(
+            repository: "repository",
+            owner: "owner",
+            version: "2.0",
+            downloadURL: "https://example.test/app.ipa",
+            sha256: "xyz"
+        )
+        XCTAssertThrowsError(try SelfUpdateManager(installedVersion: "1.0").status(for: feed)) { error in
+            XCTAssertEqual(error as? SelfUpdateManager.UpdateError, .invalidChecksum)
         }
     }
 

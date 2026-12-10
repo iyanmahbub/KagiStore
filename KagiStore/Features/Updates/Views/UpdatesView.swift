@@ -1,23 +1,23 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiFoundation
 import KagiStoreNetwork
+import Signing
 import Storage
 import SwiftData
 import SwiftUI
 
-/// Updates domain entry point: version comparison, skip/hold policy, and batch updates.
+/// Update-center controls and policy options.
 public enum UpdatesFeature {
-    /// Manual policy controls available per app.
     public enum PolicyAction: String, Identifiable {
-        case skipVersion, hold, clear
+        case skipVersion, hold, ignore, clear
 
         public var id: String { rawValue }
         public var title: String {
             switch self {
             case .skipVersion: "Skip this version"
             case .hold: "Hold updates"
+            case .ignore: "Ignore in Updates"
             case .clear: "Clear policy"
             }
         }
@@ -25,25 +25,36 @@ public enum UpdatesFeature {
             switch self {
             case .skipVersion: "arrow.uturn.forward"
             case .hold: "pause.circle"
+            case .ignore: "eye.slash"
             case .clear: "arrow.counterclockwise"
             }
         }
     }
 }
 
-/// Update center driven by `AppUpdateTracker`.
+/// Update center backed by cached source catalogs, local policy, and verified self-update.
 struct UpdatesView: View {
     let container: AppContainer
 
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var cachedApps: [StoredDiscoverApp]
     @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
-
+    @Query(sort: \StoredRepoNews.date, order: .reverse) private var cachedNews: [StoredRepoNews]
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage("updates.header.collapsed") private var isHeaderCollapsed = false
     @State private var summary = AppUpdateTracker.Summary()
     @State private var showingHidden = false
     @State private var statusMessage: String?
+    @State private var isRefreshing = false
+    @State private var isQueueing = false
+    @State private var lastCheckedAt: Date?
+    @State private var requiresNetworkConfirmation = false
+    @State private var rollbackRecords: [UpdateRollbackStore.BackupRecord] = []
+    @State private var cellularMonitor = CellularDownloadMonitor()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var tracker: AppUpdateTracker { AppUpdateTracker() }
+    private let rollbackStore = UpdateRollbackStore()
 
     private var visibleEntries: [AppUpdateTracker.Entry] {
         showingHidden ? summary.entries : summary.actionable
@@ -52,22 +63,21 @@ struct UpdatesView: View {
     var body: some View {
         List {
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: summary.badgeCount == 0 ? "checkmark.circle" : "arrow.down.circle.fill")
-                        .font(.largeTitle)
-                        .foregroundStyle(summary.badgeCount == 0 ? .green : .accentColor)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(summary.badgeCount == 0
-                             ? "Up to date"
-                             : "\(summary.badgeCount) update\(summary.badgeCount == 1 ? "" : "s") available")
-                            .font(.headline)
-                        Text("Compared against \(cachedApps.count) catalog entries from \(sources.count) sources.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                headerContent
+            } header: {
+                HStack {
+                    Text("Update status")
+                    Spacer()
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy) {
+                            isHeaderCollapsed.toggle()
+                        }
+                    } label: {
+                        Image(systemName: isHeaderCollapsed ? "chevron.down" : "chevron.up")
+                            .accessibilityLabel(isHeaderCollapsed ? "Expand update status" : "Collapse update status")
                     }
-                    Spacer(minLength: 0)
+                    .buttonStyle(.plain)
                 }
-                .padding(.vertical, 4)
             }
 
             SelfUpdateSection()
@@ -75,15 +85,30 @@ struct UpdatesView: View {
             if !summary.actionable.isEmpty {
                 Section {
                     Button {
-                        updateAll()
+                        if cellularMonitor.isUsingCellular
+                            || (UserDefaults.standard.bool(forKey: "wifiOnlyDownloads")
+                                && !cellularMonitor.isUsingWiFi) {
+                            requiresNetworkConfirmation = true
+                        } else {
+                            updateAll()
+                        }
                     } label: {
-                        Label("Update All", systemImage: "arrow.down.circle")
+                        Label("Update All · \(summary.actionable.count)", systemImage: "arrow.down.circle.fill")
+                            .font(.headline)
                     }
+                    .disabled(isRefreshing || isQueueing)
+                } footer: {
+                    Text("Available local app archives are backed up before downloads are queued.")
                 }
             }
 
             Section {
-                Toggle("Show held and skipped apps", isOn: $showingHidden)
+                Toggle("Show held, skipped, and ignored apps", isOn: $showingHidden)
+                NavigationLink {
+                    rollbackList
+                } label: {
+                    Label("Rollback backups (\(rollbackRecords.count))", systemImage: "arrow.uturn.backward.circle")
+                }
             }
 
             if visibleEntries.isEmpty {
@@ -91,45 +116,35 @@ struct UpdatesView: View {
                     ContentUnavailableView(
                         "No updates",
                         systemImage: "checkmark.seal",
-                        description: Text("Refresh a source from Discover to check for new releases.")
+                        description: Text("Refresh your sources to check for new releases.")
                     )
                 }
             } else {
                 ForEach(visibleEntries) { entry in
                     Section {
                         UpdateDetailRow(entry: entry)
-                        Menu {
-                            Button {
-                                tracker.skipVersion(entry.available?.version ?? "", for: entry.installed.id)
-                                reload()
-                            } label: {
-                                Label(UpdatesFeature.PolicyAction.skipVersion.title,
-                                      systemImage: UpdatesFeature.PolicyAction.skipVersion.symbol)
-                            }
-                            Button {
-                                tracker.setHeld(true, for: entry.installed.id)
-                                reload()
-                            } label: {
-                                Label(UpdatesFeature.PolicyAction.hold.title,
-                                      systemImage: UpdatesFeature.PolicyAction.hold.symbol)
-                            }
-                            Button(role: .destructive) {
-                                tracker.clearPolicy(for: entry.installed.id)
-                                reload()
-                            } label: {
-                                Label(UpdatesFeature.PolicyAction.clear.title,
-                                      systemImage: UpdatesFeature.PolicyAction.clear.symbol)
-                            }
-                        } label: {
-                            Label("Update Policy", systemImage: "slider.horizontal.3")
-                        }
+                        policyMenu(for: entry)
                     }
                 }
             }
         }
         .navigationTitle("Updates")
-        .task { reload() }
-        .refreshable { reload() }
+        .task {
+            cellularMonitor.start()
+            reload()
+            await loadRollbackRecords()
+        }
+        .refreshable { await refresh() }
+        .confirmationDialog(
+            "Download updates using the current network?",
+            isPresented: $requiresNetworkConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Queue Updates") { updateAll() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Your network is cellular or Wi-Fi-only mode is enabled. Large downloads may use mobile data.")
+        }
         .alert("Updates", isPresented: Binding(
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
@@ -140,20 +155,228 @@ struct UpdatesView: View {
         }
     }
 
+    @ViewBuilder
+    private var headerContent: some View {
+        if !isHeaderCollapsed {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: summary.badgeCount == 0
+                          ? "checkmark.circle" : "arrow.down.circle.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(summary.badgeCount == 0 ? .green : .accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(summary.badgeCount == 0
+                             ? "Up to date"
+                             : "\(summary.badgeCount) update\(summary.badgeCount == 1 ? "" : "s") available")
+                            .font(.headline)
+                        Text("\(libraryApps.count) installed · \(cachedApps.count) catalog entries · "
+                             + "\(sources.count) sources")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                HStack {
+                    Label(checkStatusText,
+                          systemImage: isRefreshing ? "arrow.triangle.2.circlepath" : "clock")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        Task { await refresh() }
+                    } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(isRefreshing)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder
+    private func policyMenu(for entry: AppUpdateTracker.Entry) -> some View {
+        Menu {
+            if let version = entry.available?.version {
+                Button {
+                    tracker.skipVersion(version, for: entry.installed.id)
+                    reload()
+                } label: {
+                    Label(UpdatesFeature.PolicyAction.skipVersion.title, systemImage: "arrow.uturn.forward")
+                }
+            }
+            Button {
+                tracker.setHeld(!entry.policy.isHeld, for: entry.installed.id)
+                reload()
+            } label: {
+                Label(entry.policy.isHeld ? "Resume updates" : "Hold updates",
+                      systemImage: "pause.circle")
+            }
+            Button {
+                tracker.setIgnored(!entry.policy.isIgnored, for: entry.installed.id)
+                reload()
+            } label: {
+                Label(entry.policy.isIgnored ? "Show in Updates" : "Ignore in Updates",
+                      systemImage: "eye.slash")
+            }
+            let matchingSources = matchingSourceOptions(for: entry)
+            if !matchingSources.isEmpty {
+                Menu("Preferred sources") {
+                    ForEach(matchingSources, id: \.id) { source in
+                        Button {
+                            var pinned = entry.policy.pinnedSourceIDs
+                            if pinned.contains(source.id) {
+                                pinned.remove(source.id)
+                            } else {
+                                pinned.insert(source.id)
+                            }
+                            tracker.setPinnedSources(pinned, for: entry.installed.id)
+                            reload()
+                        } label: {
+                            Label(source.name, systemImage: entry.policy.pinnedSourceIDs.contains(source.id)
+                                  ? "checkmark.circle.fill" : "circle")
+                        }
+                    }
+                    if !entry.policy.pinnedSourceIDs.isEmpty {
+                        Button("Use automatic source selection") {
+                            tracker.setPinnedSources([], for: entry.installed.id)
+                            reload()
+                        }
+                    }
+                }
+            }
+            Button(role: .destructive) {
+                tracker.clearPolicy(for: entry.installed.id)
+                reload()
+            } label: {
+                Label("Clear policy", systemImage: "arrow.counterclockwise")
+            }
+        } label: {
+            Label("Update preferences", systemImage: "slider.horizontal.3")
+                .font(.caption)
+        }
+    }
+
+    private func matchingSourceOptions(for entry: AppUpdateTracker.Entry) -> [StoredRepoSource] {
+        let bundleID = AppUpdateTracker.baseBundleIdentifier(for: entry.installed).lowercased()
+        let sourceIDs = Set(cachedApps.filter {
+            $0.bundleIdentifier.lowercased() == bundleID
+        }.map(\.sourceID))
+        return sources.filter { sourceIDs.contains($0.id) }.sorted { $0.name < $1.name }
+    }
+
+    private var rollbackList: some View {
+        List {
+            if rollbackRecords.isEmpty {
+                ContentUnavailableView(
+                    "No rollback archives",
+                    systemImage: "archivebox",
+                    description: Text("A local archive backup is saved when one is available before queuing an update.")
+                )
+            } else {
+                ForEach(rollbackRecords) { record in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(record.appName) · \(record.version)")
+                            .font(.headline)
+                        Text(record.createdAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("App archive snapshot. App-container data is not included.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            ShareLink(item: record.backupArchiveURL) {
+                                Label("Export archive", systemImage: "square.and.arrow.up")
+                            }
+                            Spacer()
+                            Button("Delete", role: .destructive) {
+                                Task { await deleteBackup(record) }
+                            }
+                        }
+                        .font(.caption)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+        }
+        .navigationTitle("Rollback backups")
+    }
+
+    private var checkStatusText: String {
+        guard let lastCheckedAt else { return isRefreshing ? "Checking sources…" : "Not checked this session" }
+        return "Checked \(lastCheckedAt.formatted(date: .omitted, time: .shortened))"
+    }
+
     private func reload() {
         summary = tracker.summary(installed: libraryApps, catalog: cachedApps, sources: sources)
     }
 
+    @MainActor
+    private func refresh() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        let outcome = await SourceRefreshCoordinator().refresh(
+            sources: sources,
+            cachedApps: cachedApps,
+            cachedNews: cachedNews,
+            context: modelContext
+        )
+        lastCheckedAt = .now
+        reload()
+        if let failureMessage = outcome.message {
+            statusMessage = "Refreshed \(outcome.refreshed) source(s).\n\n\(failureMessage)"
+        } else {
+            statusMessage = "Checked and refreshed \(outcome.refreshed) source(s)."
+        }
+    }
+
+    @MainActor
     private func updateAll() {
         let packages = tracker.updatesToEnqueue(from: summary)
         guard !packages.isEmpty else {
             statusMessage = "None of the pending updates include a download URL."
             return
         }
-        for package in packages {
-            guard let url = package.downloadURL else { continue }
-            container.downloads.enqueue(name: package.name, from: url)
+        guard !isQueueing else { return }
+        isQueueing = true
+        Task {
+            defer { isQueueing = false }
+            var backupCount = 0
+            var backupFailures = 0
+            for entry in summary.actionable where entry.available?.downloadURL != nil {
+                do {
+                    try await rollbackStore.createBackup(
+                        appID: entry.installed.id,
+                        appName: entry.installed.name,
+                        version: entry.installed.version,
+                        archiveURL: entry.installed.archiveURL ?? entry.installed.originalArchiveURL
+                    )
+                    backupCount += 1
+                } catch {
+                    backupFailures += 1
+                }
+            }
+            for package in packages {
+                guard let url = package.downloadURL else { continue }
+                container.downloads.enqueue(name: package.name, from: url)
+            }
+            await loadRollbackRecords()
+            let backupSummary = "\(backupCount) backup\(backupCount == 1 ? "" : "s") saved"
+            let failureSummary = backupFailures == 0 ? "" : "; \(backupFailures) app archive(s) unavailable"
+            statusMessage = "Queued \(packages.count) download\(packages.count == 1 ? "" : "s"); "
+                + backupSummary + failureSummary + "."
         }
-        statusMessage = "Queued \(packages.count) download\(packages.count == 1 ? "" : "s")."
+    }
+
+    @MainActor
+    private func loadRollbackRecords() async {
+        rollbackRecords = await rollbackStore.records()
+    }
+
+    @MainActor
+    private func deleteBackup(_ record: UpdateRollbackStore.BackupRecord) async {
+        try? await rollbackStore.deleteBackup(id: record.id)
+        await loadRollbackRecords()
     }
 }

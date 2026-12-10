@@ -107,19 +107,91 @@ public struct PreSignValidator: Sendable {
         )
     }
 
-    /// Compares dotted numeric OS versions (e.g. `"17.2"` < `"18.0"`).
+    /// Compares dotted versions and common numeric revision suffixes (for example `1.2-2`).
     public static func compareVersions(_ lhs: String, isLessThan rhs: String) -> Bool {
-        let leftParts = lhs.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
-        let rightParts = rhs.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
-        let count = max(leftParts.count, rightParts.count)
-        for idx in 0..<count {
-            let lVal = idx < leftParts.count ? leftParts[idx] : 0
-            let rVal = idx < rightParts.count ? rightParts[idx] : 0
-            if lVal != rVal {
-                return lVal < rVal
+        let left = versionParts(lhs)
+        let right = versionParts(rhs)
+        for index in 0..<max(left.core.count, right.core.count) {
+            let leftValue = index < left.core.count ? left.core[index] : 0
+            let rightValue = index < right.core.count ? right.core[index] : 0
+            if leftValue != rightValue { return leftValue < rightValue }
+        }
+        if left.suffix == right.suffix { return false }
+        guard let leftSuffix = left.suffix else {
+            return right.suffix?.contains(where: { $0.isLetter }) == false
+        }
+        guard let rightSuffix = right.suffix else {
+            return leftSuffix.contains(where: { $0.isLetter })
+        }
+        for index in 0..<max(leftSuffix.count, rightSuffix.count) {
+            guard index < leftSuffix.count else { return true }
+            guard index < rightSuffix.count else { return false }
+            if leftSuffix[index] != rightSuffix[index] {
+                return leftSuffix[index] < rightSuffix[index]
             }
         }
         return false
+    }
+
+    private enum VersionPart: Comparable {
+        case number(Int)
+        case text(String)
+
+        static func < (lhs: Self, rhs: Self) -> Bool {
+            switch (lhs, rhs) {
+            case let (.number(left), .number(right)): return left < right
+            case (.number, .text): return true
+            case (.text, .number): return false
+            case let (.text(left), .text(right)): return left < right
+            }
+        }
+    }
+
+    private static func versionParts(_ rawValue: String) -> (core: [Int], suffix: [VersionPart]?) {
+        var value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if value.hasPrefix("v") { value.removeFirst() }
+        let sections = value.split(maxSplits: 1, whereSeparator: { $0 == "-" || $0 == "+" })
+        let coreText = sections.first.map(String.init) ?? ""
+        let numericCore = String(coreText.prefix { $0.isNumber || $0 == "." })
+        let core = numericCore.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard sections.count > 1 else { return (core, nil) }
+        let tail = sections[1]
+        var tokens: [VersionPart] = []
+        var token = ""
+        var isNumeric: Bool?
+        for character in tail {
+            guard character.isLetter || character.isNumber else {
+                if let isNumeric, !token.isEmpty {
+                    appendVersionToken(token, numeric: isNumeric, to: &tokens)
+                }
+                token = ""
+                isNumeric = nil
+                continue
+            }
+            let numeric = character.isNumber
+            if let current = isNumeric, current != numeric, !token.isEmpty {
+                appendVersionToken(token, numeric: current, to: &tokens)
+                token = ""
+            }
+            token.append(character)
+            isNumeric = numeric
+        }
+        if let isNumeric, !token.isEmpty {
+            appendVersionToken(token, numeric: isNumeric, to: &tokens)
+        }
+        return (core, tokens)
+    }
+
+    private static func appendVersionToken(
+        _ token: String,
+        numeric: Bool,
+        to parts: inout [VersionPart]
+    ) {
+        if numeric, let number = Int(token) {
+            parts.append(.number(number))
+        } else {
+            parts.append(.text(token))
+        }
     }
 
 }

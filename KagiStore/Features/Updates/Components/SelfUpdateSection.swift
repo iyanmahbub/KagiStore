@@ -16,6 +16,8 @@ struct SelfUpdateSection: View {
     @State private var verifiedReleaseKey: String?
     @State private var statusMessage: String?
     @State private var errorMessage: String?
+    @State private var isShowingFullNotes = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var channel: SelfUpdateManager.UpdateChannel {
         SelfUpdateManager.UpdateChannel(rawValue: channelRawValue) ?? .stable
@@ -154,8 +156,15 @@ struct SelfUpdateSection: View {
                  ?? "Release notes are unavailable for this build.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .lineLimit(12)
+                .lineLimit(isShowingFullNotes ? nil : 12)
                 .textSelection(.enabled)
+            Button(isShowingFullNotes ? "Show less" : "Show full notes") {
+                withAnimation(reduceMotion ? nil : .snappy) {
+                    isShowingFullNotes.toggle()
+                }
+            }
+            .font(.caption)
+            .buttonStyle(.plain)
         }
     }
 
