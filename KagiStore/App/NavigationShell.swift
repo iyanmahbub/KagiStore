@@ -76,6 +76,11 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     }
 
     var body: some View {
+        overlayShell
+    }
+
+    @ViewBuilder
+    private var baseShell: some View {
         @Bindable var router = container.tabs
         rootTabView
             .tint(accentColor)
@@ -107,6 +112,12 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                     )
                 }
             }
+    }
+
+    @ViewBuilder
+    private var sheetShell: some View {
+        @Bindable var router = container.tabs
+        baseShell
             .sheet(
                 isPresented: $router.commandPalettePresented,
                 onDismiss: performPendingCommandPaletteAction
@@ -156,6 +167,12 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 }
                 .presentationDragIndicator(.visible)
             }
+    }
+
+    @ViewBuilder
+    private var lifecycleShell: some View {
+        @Bindable var router = container.tabs
+        sheetShell
             .task {
                 container.consumeControlCenterNavigationRequest()
                 if appLockEnabled {
@@ -199,6 +216,11 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .onChange(of: reduceMotionInApp) { _, enabled in
                 if enabled { showLaunchTransition = false }
             }
+    }
+
+    @ViewBuilder
+    private var overlayShell: some View {
+        lifecycleShell
             .overlay {
                 if showLaunchTransition && !effectiveReduceMotion {
                     LaunchTransitionView {
