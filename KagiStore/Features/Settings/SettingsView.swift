@@ -75,7 +75,7 @@ struct SettingsFeatureView: View {
             }
         }
         .sheet(isPresented: $showingLogs) {
-            ActivityLogsView(logger: container.diagnostics) {
+            ActivityLogsView(logger: container.diagnostics, initialEventID: nil) {
                 showingLogs = false
             }
         }

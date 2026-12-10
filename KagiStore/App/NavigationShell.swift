@@ -6,6 +6,7 @@ import SwiftUI
 import UIKit
 
 /// Adaptive primary navigation with a native tab experience on iOS 18 and later.
+// swiftlint:disable:next type_body_length
 struct NavigationShell: View {
     let container: AppContainer
 

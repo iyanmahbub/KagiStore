@@ -48,7 +48,7 @@ private enum DiagnosticLogFilter: String, CaseIterable, Identifiable {
 
 struct ActivityLogsView: View {
     let logger: DiagnosticLogger
-    var initialEventID: UUID? = nil
+    var initialEventID: UUID?
     let dismiss: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -108,8 +108,11 @@ struct ActivityLogsView: View {
                                 isExpanded: Binding(
                                     get: { expandedIDs.contains(event.id) },
                                     set: { isExpanded in
-                                        if isExpanded { expandedIDs.insert(event.id) }
-                                        else { expandedIDs.remove(event.id) }
+                                        if isExpanded {
+                                            expandedIDs.insert(event.id)
+                                        } else {
+                                            expandedIDs.remove(event.id)
+                                        }
                                     }
                                 )
                             )

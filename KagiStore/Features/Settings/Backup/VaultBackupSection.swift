@@ -130,10 +130,12 @@ struct VaultBackupSection: View {
                 repositories: repositories,
                 presets: presets,
                 tweaks: tweaks,
-                includeRepositories: includeRepositories,
-                includePresets: includePresets,
-                includeTweaks: includeTweakMetadata,
-                includePreferences: includePreferences
+                selection: SettingsBackupSelection(
+                    repositories: includeRepositories,
+                    presets: includePresets,
+                    tweaks: includeTweakMetadata,
+                    preferences: includePreferences
+                )
             )
             let metadataData = try JSONEncoder().encode(metadata)
             let data = try await service.export(
@@ -230,14 +232,18 @@ struct VaultBackupSection: View {
     private func restoreSettingsMetadata(
         from contents: VaultBackupDecodedContents,
         selection: BackupRestoreSelection
-    ) async throws -> (repositories: Int, presets: Int, tweaks: Int, preferences: Int) {
-        guard let data = contents.additionalEntries["settings.snapshot.v1"] else { return (0, 0, 0, 0) }
+    ) async throws -> SettingsBackupRestoreCounts {
+        guard let data = contents.additionalEntries["settings.snapshot.v1"] else {
+            return SettingsBackupRestoreCounts(repositories: 0, presets: 0, tweaks: 0, preferences: 0)
+        }
         let snapshot = try JSONDecoder().decode(SettingsBackupSnapshot.self, from: data)
         let restored = try snapshot.apply(
-            restoreRepositories: selection.repositories,
-            restorePresets: selection.signingPresets,
-            restoreTweaks: selection.tweakMetadata,
-            restorePreferences: selection.preferences,
+            selection: SettingsBackupSelection(
+                repositories: selection.repositories,
+                presets: selection.signingPresets,
+                tweaks: selection.tweakMetadata,
+                preferences: selection.preferences
+            ),
             context: modelContext,
             tweakDirectory: container.tweakVaultDirectory
         )

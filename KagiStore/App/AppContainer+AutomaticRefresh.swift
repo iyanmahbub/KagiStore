@@ -17,6 +17,12 @@ private struct AutomaticRefreshContext {
     let now: Date
 }
 
+private struct ExpiryNotification {
+    let identifier: String
+    let title: String
+    let expiration: Date
+}
+
 private struct ReplacementSigningRequest {
     let app: StoredLibraryApp
     let sourceArchive: URL
@@ -44,24 +50,35 @@ extension AppContainer {
         let context = persistence.container.mainContext
         let certificates = (try? context.fetch(FetchDescriptor<StoredCertificate>())) ?? []
         let accounts = (try? context.fetch(FetchDescriptor<StoredAppleIDAccount>())) ?? []
-        let certificateExpirations: [(String, String, Date)] = certificates.compactMap { certificate in
-            certificate.expirationDate.map {
-                ("kagistore-expiry-certificate-\(certificate.id.uuidString)", certificate.name, $0)
-            }
+        let certificateExpirations = certificates.compactMap { certificate -> ExpiryNotification? in
+            guard let expiration = certificate.expirationDate else { return nil }
+            return ExpiryNotification(
+                identifier: "kagistore-expiry-certificate-\(certificate.id.uuidString)",
+                title: certificate.name,
+                expiration: expiration
+            )
         }
-        let accountExpirations: [(String, String, Date)] = accounts.map {
-            ("kagistore-expiry-account-\($0.id.uuidString)", $0.appleIDEmail, $0.expirationDate)
+        let accountExpirations = accounts.map {
+            ExpiryNotification(
+                identifier: "kagistore-expiry-account-\($0.id.uuidString)",
+                title: $0.appleIDEmail,
+                expiration: $0.expirationDate
+            )
         }
-        for (identifier, title, expiration) in certificateExpirations + accountExpirations {
-            let interval = expiration.timeIntervalSinceNow
+        for notification in certificateExpirations + accountExpirations {
+            let interval = notification.expiration.timeIntervalSinceNow
             guard interval > 0 else { continue }
             let delay = max(60, interval - leadTime)
             let content = UNMutableNotificationContent()
             content.title = "Signing identity expires soon"
-            content.body = "\(title) expires within the next \(reminderHours) hours."
+            content.body = "\(notification.title) expires within the next \(reminderHours) hours."
             content.sound = .default
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
-            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+            let request = UNNotificationRequest(
+                identifier: notification.identifier,
+                content: content,
+                trigger: trigger
+            )
             try? await center.add(request)
         }
     }

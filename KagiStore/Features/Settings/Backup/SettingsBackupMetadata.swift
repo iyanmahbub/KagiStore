@@ -4,6 +4,20 @@ import Foundation
 import Storage
 import SwiftData
 
+struct SettingsBackupSelection: Sendable {
+    let repositories: Bool
+    let presets: Bool
+    let tweaks: Bool
+    let preferences: Bool
+}
+
+struct SettingsBackupRestoreCounts: Sendable {
+    let repositories: Int
+    let presets: Int
+    let tweaks: Int
+    let preferences: Int
+}
+
 struct SettingsBackupSnapshot: Codable, Sendable {
     struct Repository: Codable, Sendable {
         let id: UUID
@@ -47,12 +61,9 @@ struct SettingsBackupSnapshot: Codable, Sendable {
         repositories: [StoredRepoSource],
         presets: [StoredSigningPreset],
         tweaks: [StoredTweak],
-        includeRepositories: Bool,
-        includePresets: Bool,
-        includeTweaks: Bool,
-        includePreferences: Bool
+        selection: SettingsBackupSelection
     ) throws -> Self {
-        let repositoryRecords = includeRepositories ? repositories.map {
+        let repositoryRecords = selection.repositories ? repositories.map {
             Repository(
                 id: $0.id,
                 name: $0.name,
@@ -65,7 +76,7 @@ struct SettingsBackupSnapshot: Codable, Sendable {
                 sortIndex: $0.sortIndex
             )
         } : []
-        let presetRecords = includePresets ? presets.map {
+        let presetRecords = selection.presets ? presets.map {
             SigningPreset(
                 id: $0.id,
                 name: $0.name,
@@ -73,7 +84,7 @@ struct SettingsBackupSnapshot: Codable, Sendable {
                 randomizeBundleIdentifier: $0.randomizeBundleIdentifier
             )
         } : []
-        let tweakRecords = includeTweaks ? tweaks.map {
+        let tweakRecords = selection.tweaks ? tweaks.map {
             TweakMetadata(
                 id: $0.id,
                 name: $0.name,
@@ -87,7 +98,7 @@ struct SettingsBackupSnapshot: Codable, Sendable {
                 importedAt: $0.importedAt
             )
         } : []
-        let savedPreferences = includePreferences ? try preferenceSnapshot() : [:]
+        let savedPreferences = selection.preferences ? try preferenceSnapshot() : [:]
         return Self(
             repositories: repositoryRecords,
             signingPresets: presetRecords,
@@ -112,19 +123,21 @@ struct SettingsBackupSnapshot: Codable, Sendable {
 
     @MainActor
     func apply(
-        restoreRepositories: Bool,
-        restorePresets: Bool,
-        restoreTweaks: Bool,
-        restorePreferences: Bool,
+        selection: SettingsBackupSelection,
         context: ModelContext,
         tweakDirectory: URL
-    ) throws -> (repositories: Int, presets: Int, tweaks: Int, preferences: Int) {
-        let repositoryCount = restoreRepositories ? try importRepositories(into: context) : 0
-        let presetCount = restorePresets ? try importPresets(into: context) : 0
-        let tweakCount = restoreTweaks ? try importTweaks(into: context, directory: tweakDirectory) : 0
-        let preferenceCount = restorePreferences ? importPreferences() : 0
+    ) throws -> SettingsBackupRestoreCounts {
+        let repositoryCount = selection.repositories ? try importRepositories(into: context) : 0
+        let presetCount = selection.presets ? try importPresets(into: context) : 0
+        let tweakCount = selection.tweaks ? try importTweaks(into: context, directory: tweakDirectory) : 0
+        let preferenceCount = selection.preferences ? importPreferences() : 0
         try context.save()
-        return (repositoryCount, presetCount, tweakCount, preferenceCount)
+        return SettingsBackupRestoreCounts(
+            repositories: repositoryCount,
+            presets: presetCount,
+            tweaks: tweakCount,
+            preferences: preferenceCount
+        )
     }
 
     @MainActor

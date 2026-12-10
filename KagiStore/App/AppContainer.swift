@@ -77,6 +77,8 @@ final class AppContainer {
         activeSigningOperations = max(0, signingTasks.count)
     }
 
+    // Dependency construction stays grouped to make the container's startup wiring explicit.
+    // swiftlint:disable:next function_body_length
     init(
         persistence: PersistenceController,
         vault: KeychainVault = KeychainVault(),

@@ -9,7 +9,8 @@ import Storage
 
 /// Builds the app-specific test suite without capturing application state in concurrent test closures.
 enum AppSelfTestChecks {
-    // swiftlint:disable:next function_body_length
+    // One aggregate builder keeps the app's self-test inventory in a single auditable place.
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     static func make(
         anisetteServerURL: URL,
         signer: AppleIDSigningService,
