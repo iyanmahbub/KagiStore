@@ -1,18 +1,15 @@
 name: Build and Test
 on:
   push:
-    branches: [develop, staging, main]
+    branches: ['**']
+    tags: ['v*']
     paths-ignore:
       - 'docs/**'
-      - '*.md'
-      - '**/*.md'
-      - 'LICENSE'
+      - '**.md'
   pull_request:
     paths-ignore:
       - 'docs/**'
-      - '*.md'
-      - '**/*.md'
-      - 'LICENSE'
+      - '**.md'
   workflow_dispatch:
     inputs:
       channel:
@@ -30,22 +27,26 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   core-test:
     runs-on: macos-26
     timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v4
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
             KagiStoreCore/.build
             .build
-          key: ${{ runner.os }}-swiftpm-${{ hashFiles('**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
+            Vendor/ElleKit/
+          key: ${{ runner.os }}-swiftpm-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
           restore-keys: |
             ${{ runner.os }}-swiftpm-
       - name: Install SwiftLint
@@ -81,17 +82,48 @@ jobs:
           fi
 
   simulator-test:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-26
     timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@v7
+      - id: simulator
+        name: Select and pre-boot iPhone simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          simulator_id="$(xcrun simctl list devices available | awk '
+            /iPhone/ && !found {
+              for (i = 1; i <= NF; i++) {
+                if ($i ~ /^\([0-9A-Fa-f-]+\)$/) {
+                  gsub(/[()]/, "", $i)
+                  print $i
+                  found = 1
+                  break
+                }
+              }
+            }
+          ')"
+          if [[ -z "$simulator_id" ]]; then
+            echo "::error title=Simulator selection failed::No available iPhone simulator was found."
+            exit 1
+          fi
+          if ! xcrun simctl list devices | grep -F "$simulator_id" | grep -q '(Booted)'; then
+            xcrun simctl boot "$simulator_id"
+          fi
+          xcrun simctl bootstatus "$simulator_id" -b
+          echo "id=$simulator_id" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
             ~/Library/Developer/Xcode/DerivedData
             KagiStoreCore/.build
             .build
+            Vendor/ElleKit/
           key: ${{ runner.os }}-simulator-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
           restore-keys: |
             ${{ runner.os }}-simulator-xcode26-
@@ -104,39 +136,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          simulator_id="$(
-            xcrun simctl list devices available |
-              awk '
-                /iPhone/ && !found {
-                  for (i = 1; i <= NF; i++) {
-                    if ($i ~ /^\([0-9A-Fa-f-]+\)$/) {
-                      gsub(/[()]/, "", $i)
-                      print $i
-                      found = 1
-                      break
-                    }
-                  }
-                }
-              '
-          )"
-          if [[ -z "$simulator_id" ]]; then
-            echo "::error title=Simulator selection failed::No available iPhone simulator was found."
-            exit 1
-          fi
-          echo "Using iPhone simulator $simulator_id"
+          simulator_id="${{ steps.simulator.outputs.id }}"
+          echo "Using pre-booted iPhone simulator $simulator_id"
           log=/tmp/kagistore-simulator-test.log
+          result_bundle="$RUNNER_TEMP/KagiStore-Simulator.xcresult"
+          rm -rf "$result_bundle"
           if xcodebuild test \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration Test \
             -destination "platform=iOS Simulator,id=$simulator_id" \
-            -parallel-testing-enabled NO \
+            -parallel-testing-enabled YES \
+            -maximum-parallel-testing-workers 2 \
+            -resultBundlePath "$result_bundle" \
             ARCHS=arm64 >"$log" 2>&1; then
             cat "$log"
           else
             status=$?
             tail -n 160 "$log"
-            diagnostics="$(grep -E 'error:|fatal error:|Test Case .*failed|Test Suite .*failed|Executed .* with [1-9][0-9]* failures?|TEST FAILED|BUILD FAILED' "$log" | tail -n 32 | cut -c 1-260 || true)"
+            diagnostics="$(grep -iE 'error:|fatal error:|test case .*failed|test suite .*failed|executed .* with [1-9][0-9]* failures?|assertion failure|testing failed|timed out|test failed|build failed' "$log" | tail -n 40 | cut -c 1-260 || true)"
             if [[ -z "$diagnostics" ]]; then
               diagnostics="$(tail -n 12 "$log" | cut -c 1-260 || true)"
             fi
@@ -152,10 +170,22 @@ jobs:
             done <<< "$diagnostics"
             exit "$status"
           fi
+      - name: Preserve simulator failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator-test-diagnostics-${{ github.run_id }}
+          path: |
+            /tmp/kagistore-simulator-test.log
+            ${{ runner.temp }}/KagiStore-Simulator.xcresult
+          if-no-files-found: warn
+          retention-days: 5
 
   build-ipa:
     runs-on: macos-26
     timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -164,9 +194,11 @@ jobs:
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
             ~/Library/Developer/Xcode/DerivedData
             KagiStoreCore/.build
             .build
+            Vendor/ElleKit/
           key: ${{ runner.os }}-archive-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
           restore-keys: |
             ${{ runner.os }}-archive-xcode26-
@@ -179,6 +211,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
           DISPATCH_CHANNEL: ${{ inputs.channel }}
           DISPATCH_VERSION: ${{ inputs.version }}
           RUN_NUMBER: ${{ github.run_number }}
@@ -188,6 +221,12 @@ jobs:
             channel="$DISPATCH_CHANNEL"
           elif [[ "$EVENT_NAME" == "pull_request" ]]; then
             channel=test
+          elif [[ "$EVENT_NAME" == "push" && "$REF_TYPE" == "tag" ]]; then
+            case "$REF_NAME" in
+              *-beta*) channel=beta ;;
+              *-rc*) channel=rc ;;
+              *) channel=stable ;;
+            esac
           else
             case "$REF_NAME" in
               develop) channel=dev ;;
@@ -220,11 +259,42 @@ jobs:
             echo "version=$version"
             echo "artifact=$artifact"
           } >> "$GITHUB_OUTPUT"
+      - id: icon_inputs
+        name: Detect icon source changes
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CHANNEL: ${{ steps.identity.outputs.channel }}
+        run: |
+          set -euo pipefail
+          generate=false
+          # Dev and beta artwork is intentionally channel-specific, so it must be rendered per build.
+          if [[ "$CHANNEL" == dev || "$CHANNEL" == beta ]]; then
+            generate=true
+          else
+            case "$EVENT_NAME" in
+              pull_request) base="$PR_BASE_SHA" ;;
+              push) base="$BEFORE_SHA" ;;
+              *) base="$(git rev-parse "$GITHUB_SHA^" 2>/dev/null || true)" ;;
+            esac
+            if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+              base="$(git rev-parse "$GITHUB_SHA^" 2>/dev/null || true)"
+            fi
+            if [[ -z "$base" ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              generate=true
+            elif ! git diff --quiet "$base" "$GITHUB_SHA" -- scripts/ docs/assets/app-icon.png config/Brand.xcconfig; then
+              generate=true
+            fi
+          fi
+          echo "generate=$generate" >> "$GITHUB_OUTPUT"
       - name: Generate channel artwork
+        if: steps.icon_inputs.outputs.generate == 'true'
         env:
           CI: 'true'
           KAGISTORE_CHANNEL: ${{ steps.identity.outputs.channel }}
-        run: scripts/generate-icons.sh
+        run: make icons
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
       - name: Archive and package IPA
@@ -235,6 +305,7 @@ jobs:
           VERSION: ${{ steps.identity.outputs.version }}
           ARTIFACT: ${{ steps.identity.outputs.artifact }}
           RUN_NUMBER: ${{ github.run_number }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
           mkdir -p build
@@ -266,16 +337,23 @@ jobs:
             done <<< "$diagnostics"
             return "$status"
           }
+          build_settings=(
+            MARKETING_VERSION="$VERSION"
+            CURRENT_PROJECT_VERSION="$RUN_NUMBER"
+            CODE_SIGNING_ALLOWED=NO
+            ARCHS=arm64
+            ONLY_ACTIVE_ARCH=YES
+          )
+          if [[ "$REF_TYPE" != tag ]]; then
+            build_settings+=(SWIFT_COMPILATION_MODE=incremental)
+          fi
           run_logged archive xcodebuild archive \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration "$CONFIGURATION" \
             -destination 'generic/platform=iOS' \
             -archivePath build/KagiStore.xcarchive \
-            MARKETING_VERSION="$VERSION" \
-            CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
-            CODE_SIGNING_ALLOWED=NO \
-            ARCHS=arm64
+            "${build_settings[@]}"
           run_logged package env CI=true KAGISTORE_CHANNEL="$CHANNEL" \
             scripts/package-ipa.sh build/KagiStore.xcarchive "build/$ARTIFACT" "$CHANNEL"
       - uses: actions/upload-artifact@v7

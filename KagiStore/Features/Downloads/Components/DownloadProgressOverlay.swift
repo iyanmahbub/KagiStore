@@ -12,7 +12,7 @@ struct DownloadProgressOverlay: View {
     @Bindable var manager: DownloadManager
     var onOpenDownloads: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     private var activeDownloads: [ManagedDownload] {
         manager.downloads.filter { $0.status == .downloading || $0.status == .queued }

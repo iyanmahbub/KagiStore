@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 
 /// Local GPX route preview with deterministic, simulated coordinate playback.
 struct GPXLocationSimulatorView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var route: GPXRoute?
     @State private var progress = 0.0
     @State private var playbackSeconds = 60.0

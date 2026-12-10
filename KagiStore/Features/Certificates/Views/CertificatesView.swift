@@ -15,7 +15,7 @@ public enum CertificatesFeature {}
 struct CertificatesView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
     @Environment(\.modelContext) var modelContext
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) private var certificates: [StoredCertificate]
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) private var appleIDAccounts: [StoredAppleIDAccount]
     @AppStorage("deviceUDID") private var deviceUDID = ""

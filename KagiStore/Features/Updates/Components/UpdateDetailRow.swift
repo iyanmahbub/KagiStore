@@ -8,7 +8,7 @@ import SwiftUI
 /// Rich update card with release notes, compatibility hints, and signing continuity context.
 struct UpdateDetailRow: View {
     let entry: AppUpdateTracker.Entry
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var isShowingNotes = false
 
     private var decisionColor: Color {

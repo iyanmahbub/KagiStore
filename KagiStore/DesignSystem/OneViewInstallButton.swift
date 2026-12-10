@@ -94,7 +94,7 @@ struct OneViewInstallButton: View {
     var cancel: () -> Void
     var open: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     var body: some View {
         Group {
@@ -166,7 +166,7 @@ struct OneViewInstallButton: View {
 private struct DownloadProgressRing: View {
     let progress: Double?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -199,7 +199,7 @@ struct OneViewInstallCompactButton: View {
     var install: () -> Void
     var cancel: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     var body: some View {
         switch stage {

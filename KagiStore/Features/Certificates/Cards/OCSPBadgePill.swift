@@ -7,7 +7,7 @@ import SwiftUI
 struct OCSPBadgePill: View {
     let status: RevocationStatus
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     private var color: Color {
         switch status {

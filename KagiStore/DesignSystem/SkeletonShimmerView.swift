@@ -7,7 +7,7 @@ struct SkeletonShimmerView: View {
     var cornerRadius: CGFloat = 12
     var tint: Color = AppTheme.accent
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var isAnimating = false
 
     var body: some View {

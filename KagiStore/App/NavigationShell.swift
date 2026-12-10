@@ -87,7 +87,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .preferredColorScheme(preferredColorScheme)
             .environment(\.locale, Locale(identifier: selectedLanguage.localeIdentifier))
             .environment(\.layoutDirection, effectiveLayoutDirection)
-            .environment(\.accessibilityReduceMotion, effectiveReduceMotion)
+            .environment(\.appReduceMotionEnabled, effectiveReduceMotion)
             .environment(\.tabBarScrollState, tabBarScrollState)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if #available(iOS 18.0, *) {

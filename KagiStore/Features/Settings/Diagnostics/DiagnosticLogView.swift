@@ -51,7 +51,7 @@ struct ActivityLogsView: View {
     var initialEventID: UUID?
     let dismiss: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var events: [DiagnosticEvent] = []
     @State private var filter = DiagnosticLogFilter.all
     @State private var query = ""

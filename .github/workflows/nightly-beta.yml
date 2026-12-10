@@ -25,12 +25,14 @@ permissions:
   id-token: write
 
 concurrency:
-  group: prerelease-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
 
 jobs:
   release:
     runs-on: macos-26
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -42,11 +44,12 @@ jobs:
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
             ~/Library/Developer/Xcode/DerivedData
             .build
             KagiStoreCore/.build
-            Vendor/
-          key: ${{ runner.os }}-prerelease-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
+            Vendor/ElleKit/
+          key: ${{ runner.os }}-prerelease-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
           restore-keys: ${{ runner.os }}-prerelease-xcode26-
       - name: Install release tools
         run: |
@@ -139,11 +142,41 @@ jobs:
             echo "artifact=$artifact"
             echo "manifest=$manifest"
           } >> "$GITHUB_OUTPUT"
+      - id: icon_inputs
+        name: Detect icon source changes
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CHANNEL: ${{ steps.identity.outputs.icon_channel }}
+        run: |
+          set -euo pipefail
+          generate=false
+          if [[ "$CHANNEL" == dev || "$CHANNEL" == beta ]]; then
+            generate=true
+          else
+            case "$EVENT_NAME" in
+              pull_request) base="$PR_BASE_SHA" ;;
+              push) base="$BEFORE_SHA" ;;
+              *) base="$(git rev-parse "$GITHUB_SHA^" 2>/dev/null || true)" ;;
+            esac
+            if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+              base="$(git rev-parse "$GITHUB_SHA^" 2>/dev/null || true)"
+            fi
+            if [[ -z "$base" ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              generate=true
+            elif ! git diff --quiet "$base" "$GITHUB_SHA" -- scripts/ docs/assets/app-icon.png config/Brand.xcconfig; then
+              generate=true
+            fi
+          fi
+          echo "generate=$generate" >> "$GITHUB_OUTPUT"
       - name: Generate channel artwork
+        if: steps.icon_inputs.outputs.generate == 'true'
         env:
           CI: 'true'
           KAGISTORE_CHANNEL: ${{ steps.identity.outputs.icon_channel }}
-        run: scripts/generate-icons.sh
+        run: make icons
       - name: Generate Xcode project with one bounded repair
         shell: bash
         run: |
@@ -205,6 +238,9 @@ jobs:
           CONFIGURATION: ${{ steps.identity.outputs.configuration }}
           CHANNEL: ${{ steps.identity.outputs.channel }}
           VERSION: ${{ steps.identity.outputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
           ARTIFACT: ${{ steps.identity.outputs.artifact }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
@@ -212,21 +248,51 @@ jobs:
           log=/tmp/kagistore-xcodebuild.log
           : > "$log"
           set -o pipefail
-          xcodebuild test \
-            -project KagiStore.xcodeproj \
-            -scheme KagiStore \
-            -configuration Test \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
-            ARCHS=arm64 2>&1 | tee -a "$log"
+          if [[ "$EVENT_NAME" == workflow_dispatch || ( "$REF_TYPE" == tag && "$REF_NAME" == v* ) ]]; then
+            simulator_id="$(xcrun simctl list devices available | awk '
+              /iPhone/ && !found {
+                for (i = 1; i <= NF; i++) {
+                  if ($i ~ /^\([0-9A-Fa-f-]+\)$/) {
+                    gsub(/[()]/, "", $i)
+                    print $i
+                    found = 1
+                    break
+                  }
+                }
+              }
+            ')"
+            [[ -n "$simulator_id" ]] || { echo "No available iPhone simulator found." >&2; exit 1; }
+            if ! xcrun simctl list devices | grep -F "$simulator_id" | grep -q '(Booted)'; then
+              xcrun simctl boot "$simulator_id"
+            fi
+            xcrun simctl bootstatus "$simulator_id" -b
+            xcodebuild test \
+              -project KagiStore.xcodeproj \
+              -scheme KagiStore \
+              -configuration Test \
+              -destination "platform=iOS Simulator,id=$simulator_id" \
+              -parallel-testing-enabled YES \
+              -maximum-parallel-testing-workers 2 \
+              ARCHS=arm64 2>&1 | tee -a "$log"
+          else
+            echo "Skipping simulator suites for this push; core package tests still run."
+          fi
+          archive_settings=(
+            MARKETING_VERSION="$VERSION"
+            CURRENT_PROJECT_VERSION="$RUN_NUMBER"
+            CODE_SIGNING_ALLOWED=NO
+            ARCHS=arm64
+            ONLY_ACTIVE_ARCH=YES
+          )
+          if [[ "$REF_TYPE" != tag ]]; then
+            archive_settings+=(SWIFT_COMPILATION_MODE=incremental)
+          fi
           xcodebuild archive \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration "$CONFIGURATION" \
             -archivePath build/KagiStore.xcarchive \
-            MARKETING_VERSION="$VERSION" \
-            CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
-            CODE_SIGNING_ALLOWED=NO \
-            ARCHS=arm64 2>&1 | tee -a "$log"
+            "${archive_settings[@]}" 2>&1 | tee -a "$log"
           CI=true KAGISTORE_CHANNEL="$CHANNEL" \
             scripts/package-ipa.sh build/KagiStore.xcarchive "build/$ARTIFACT" "$CHANNEL"
       - name: Generate emoji-free release notes

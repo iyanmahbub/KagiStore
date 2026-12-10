@@ -8,7 +8,7 @@ struct ExpiryCountdownRing: View {
     let expirationDate: Date?
     var size: CGFloat = 56
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var displayedProgress = 0.0
 
     private var progress: Double {

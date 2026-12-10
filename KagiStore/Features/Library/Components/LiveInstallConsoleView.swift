@@ -8,7 +8,7 @@ import UIKit
 struct LiveInstallConsoleView: View {
     let logger: DiagnosticLogger
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var events: [DiagnosticEvent] = []
     @State private var isExpanded = true
 

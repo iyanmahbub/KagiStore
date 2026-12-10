@@ -6,7 +6,7 @@ import SwiftUI
 /// Reorders and toggles the dashboard modules saved in local app preferences.
 struct HomeLayoutEditorSheet: View {
     @Binding var layout: HomeDashboardLayout
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

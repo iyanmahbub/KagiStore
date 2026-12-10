@@ -51,7 +51,7 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
     @State private var requiresNetworkConfirmation = false
     @State private var rollbackRecords: [UpdateRollbackStore.BackupRecord] = []
     @State private var cellularMonitor = CellularDownloadMonitor()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     private var tracker: AppUpdateTracker { AppUpdateTracker() }
     private let rollbackStore = UpdateRollbackStore()

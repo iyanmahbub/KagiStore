@@ -6,7 +6,7 @@ import SwiftUI
 struct LaunchTransitionView: View {
     let onComplete: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var isRevealed = false
     @State private var shimmerOffset: CGFloat = -150
 

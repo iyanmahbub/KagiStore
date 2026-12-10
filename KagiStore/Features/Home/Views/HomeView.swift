@@ -15,7 +15,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @Query(sort: \StoredCertificate.expirationDate) private var certificates: [StoredCertificate]
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var cachedApps: [StoredDiscoverApp]

@@ -17,7 +17,7 @@ struct SelfUpdateSection: View {
     @State private var statusMessage: String?
     @State private var errorMessage: String?
     @State private var isShowingFullNotes = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     private var channel: SelfUpdateManager.UpdateChannel {
         SelfUpdateManager.UpdateChannel(rawValue: channelRawValue) ?? .stable

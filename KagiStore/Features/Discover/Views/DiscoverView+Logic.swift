@@ -242,7 +242,7 @@ extension DiscoverView {
 }
 
 private struct QueueRingMotion: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     func body(content: Content) -> some View {
         if reduceMotion {

@@ -29,7 +29,7 @@ core-test:
 test: generate
 	xcodebuild test -project $(PROJECT).xcodeproj -scheme KagiStore -destination 'platform=iOS Simulator,name=iPhone 16' ARCHS=arm64
 ipa: generate
-	xcodebuild archive -project $(PROJECT).xcodeproj -scheme KagiStore -configuration Dev -archivePath $(ARCHIVE_PATH) CODE_SIGNING_ALLOWED=NO ARCHS=arm64
+	xcodebuild archive -project $(PROJECT).xcodeproj -scheme KagiStore -configuration Dev -archivePath $(ARCHIVE_PATH) CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
 	scripts/package-ipa.sh $(ARCHIVE_PATH) build/KagiStore-Dev.ipa dev
 clean:
 	rm -rf $(PROJECT).xcodeproj build
