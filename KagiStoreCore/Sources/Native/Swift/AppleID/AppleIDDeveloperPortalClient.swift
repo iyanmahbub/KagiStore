@@ -165,7 +165,7 @@ extension AppleIDSigningService {
         )
     }
 
-    func developerPortalAction(
+    func developerPortalAction( // swiftlint:disable:this function_body_length
         endpointPath: String,
         body: [String: Any],
         adsid: String,

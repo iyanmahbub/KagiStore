@@ -89,7 +89,7 @@ extension PreSignValidator {
         return inspectMainExecutableData(metadata, executableData)
     }
 
-    private func inspectMainExecutableData(
+    private func inspectMainExecutableData( // swiftlint:disable:this function_body_length
         _ metadata: BundleMetadata,
         _ executableData: Data
     ) -> MainExecutableAuditResult {

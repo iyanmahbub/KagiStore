@@ -346,7 +346,7 @@ extension SearchView {
         ["Emulators", "Utilities", "Social", "Entertainment", "Developer Tools", "Tweaks", "Open Source"]
     }
 
-    private var keywordAlerts: [String] {
+    var keywordAlerts: [String] {
         keywordAlertsStorage.split(separator: "\n").map(String.init)
     }
 

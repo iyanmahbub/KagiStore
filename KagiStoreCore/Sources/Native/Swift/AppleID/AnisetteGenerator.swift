@@ -11,7 +11,7 @@ import Storage
 /// The generator owns the machine `identifier`, the provisioned `adi_pb` state, and the
 /// per-request one-time password derived from those values, so `AppleIDSigningService`
 /// only has to attach the resulting headers to Apple requests.
-public struct AnisetteGenerator: Sendable {
+public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_length
     /// Header set plus the persisted provisioning record after generation.
     public struct Output: Sendable, Equatable {
         public var bundle: AnisetteHeaderBundle

@@ -171,7 +171,7 @@ extension PreSignValidator {
         )
     }
 
-    private func extensionExecutableIssues(
+    private func extensionExecutableIssues( // swiftlint:disable:this function_body_length
         at extensionURL: URL,
         info: [String: Any],
         identity: ExtensionAuditIdentity,

@@ -126,7 +126,7 @@ final class ClipboardWatcher {
     /// Conservative classification: only URLs with a known shape become suggestions.
     func classify(_ raw: String) -> Payload? {
         guard let kind = ClipboardURLClassifier.classify(raw) else { return nil }
-        switch kind {
+        return switch kind {
         case .applicationArchive(let url): .ipaArchive(url)
         case .repositoryFeed(let url): .repositoryFeed(url)
         case .appStoreListing(let url): .appStoreListing(url)

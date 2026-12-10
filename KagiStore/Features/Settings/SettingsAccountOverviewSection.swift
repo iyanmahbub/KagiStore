@@ -26,7 +26,7 @@ struct SettingsAccountOverviewSection: View {
     private var activeAccount: StoredAppleIDAccount? {
         let teamID = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
         return appleIDAccounts.first(where: {
-            !teamID.isEmpty && $0.teamIdentifier?.caseInsensitiveCompare(teamID) == .orderedSame
+            !teamID.isEmpty && $0.teamIdentifier.caseInsensitiveCompare(teamID) == .orderedSame
         }) ?? appleIDAccounts.first
     }
 
