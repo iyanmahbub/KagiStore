@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CryptoKit
 import Foundation
 import KagiFoundation
 import LocalAuthentication
@@ -16,7 +17,11 @@ struct CertificateDetailView: View {
     let container: AppContainer
     @Environment(\.modelContext) private var modelContext
     @AppStorage("deviceUDID") private var deviceUDID = ""
+    @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
 
+    @State private var x509Summary: X509CertificateSummary?
+    @State private var fingerprintSHA1 = ""
+    @State private var fingerprintSHA256 = ""
     @State private var isCheckingOCSP = false
     @State private var exportedP12Document: ExportedPKCS12Document?
     @State private var showingExportExporter = false
@@ -40,6 +45,23 @@ struct CertificateDetailView: View {
                 : "Device UDID \(normalized) is NOT listed in ProvisionedDevices "
                     + "(\(certificate.provisionedDevices.count) total)."
         )
+    }
+
+    private var signedApps: [StoredLibraryApp] {
+        libraryApps.filter { $0.signedCertificateID == certificate.id }
+    }
+
+    private var capabilityStates: [(String, Bool)] {
+        let keys = Set(certificate.entitlementKeys)
+        let xml = certificate.entitlementsXML ?? ""
+        return [
+            ("Push Notifications", keys.contains("aps-environment")),
+            ("App Groups", !certificate.appGroups.isEmpty),
+            ("Widgets & Extensions", xml.contains("com.apple.developer.extension")),
+            ("Live Activities", keys.contains("com.apple.developer.activitykit")),
+            ("Associated Domains", keys.contains("com.apple.developer.associated-domains")),
+            ("iCloud", keys.contains { $0.contains("icloud") })
+        ]
     }
 
     var body: some View {
@@ -112,7 +134,56 @@ struct CertificateDetailView: View {
                 }
             }
 
+            Section("X.509 Certificate") {
+                LabeledContent(
+                    "Serial Number",
+                    value: x509Summary?.serialNumberHex ?? certificate.serialNumberHex ?? "—"
+                )
+                LabeledContent("Issuer", value: x509Summary?.issuerCommonName ?? "Unavailable")
+                if let issuerUnit = x509Summary?.issuerOrganizationalUnit {
+                    LabeledContent("Issuer Organization", value: issuerUnit)
+                }
+                LabeledContent("Team", value: certificate.teamName ?? "—")
+                LabeledContent("Team ID", value: certificate.teamIdentifier ?? "—")
+                if let notBefore = x509Summary?.notBefore {
+                    LabeledContent("Created", value: notBefore.formatted(date: .abbreviated, time: .shortened))
+                }
+                if let expirationDate = certificate.expirationDate {
+                    LabeledContent("Expires", value: expirationDate.formatted(date: .abbreviated, time: .shortened))
+                }
+                LabeledContent("SHA-1", value: fingerprintSHA1.isEmpty ? "Unavailable" : fingerprintSHA1)
+                    .font(.caption2.monospaced())
+                LabeledContent("SHA-256", value: fingerprintSHA256.isEmpty ? "Unavailable" : fingerprintSHA256)
+                    .font(.caption2.monospaced())
+            }
+
+            Section("Signed Apps (\(signedApps.count))") {
+                if signedApps.isEmpty {
+                    Text("No Library apps currently reference this certificate.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(signedApps) { app in
+                        LabeledContent(app.name, value: app.version)
+                    }
+                    Button("Open Library to Re-Sign", systemImage: "arrow.triangle.2.circlepath") {
+                        container.tabs.select(.library)
+                    }
+                }
+            }
+
             Section("Capabilities & Entitlements (\(certificate.entitlementKeys.count))") {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading) {
+                    ForEach(Array(capabilityStates.enumerated()), id: \.offset) { item in
+                        let capability = item.element
+                        Label(
+                            capability.0,
+                            systemImage: capability.1 ? "checkmark.circle.fill" : "minus.circle"
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(capability.1 ? .green : .secondary)
+                        .padding(.vertical, 3)
+                    }
+                }
                 if !certificate.appGroups.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Authorized App Groups")
@@ -147,6 +218,7 @@ struct CertificateDetailView: View {
                 }
             }
         }
+        .task { await loadX509Metadata() }
         .navigationTitle("Certificate Details")
         .navigationBarTitleDisplayMode(.inline)
         .fileExporter(
@@ -168,6 +240,29 @@ struct CertificateDetailView: View {
         } message: {
             Text(statusAlertMessage ?? "")
         }
+    }
+
+    @MainActor
+    private func loadX509Metadata() async {
+        guard let p12 = try? await container.vault.data(for: CertificateVaultKeys.p12(certificate.id)),
+              let passwordData = try? await container.vault.data(
+                for: CertificateVaultKeys.password(certificate.id)
+              ),
+              let password = String(data: passwordData, encoding: .utf8),
+              let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(
+                data: p12,
+                password: password
+              ),
+              let summary = try? OCSPRevocationChecker.parseCertificate(der: extracted.leaf) else {
+            return
+        }
+        x509Summary = summary
+        fingerprintSHA1 = Self.fingerprint(Data(Insecure.SHA1.hash(data: extracted.leaf)))
+        fingerprintSHA256 = Self.fingerprint(Data(SHA256.hash(data: extracted.leaf)))
+    }
+
+    private static func fingerprint(_ digest: Data) -> String {
+        digest.map { String(format: "%02X", $0) }.joined(separator: ":")
     }
 
     @MainActor

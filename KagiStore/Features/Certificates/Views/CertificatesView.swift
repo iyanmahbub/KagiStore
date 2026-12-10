@@ -3,12 +3,11 @@
 import Foundation
 import KagiFoundation
 import KagiStoreNetwork
-import LocalAuthentication
 import Signing
 import Storage
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
+import UserNotifications
 
 /// Entry namespace for the Certificates domain (accounts, health, connectivity).
 public enum CertificatesFeature {}
@@ -20,11 +19,39 @@ struct CertificatesView: View {
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) private var certificates: [StoredCertificate]
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) private var appleIDAccounts: [StoredAppleIDAccount]
     @AppStorage("deviceUDID") private var deviceUDID = ""
+    @AppStorage("activeCertificateIdentityID") private var activeCertificateIdentityID = ""
+    @AppStorage("certificateIdentityProfiles") private var identityProfilesStorage = ""
+    @State private var identityProfiles: [UUID: CertificateIdentityProfile] = [:]
     @State private var showingImportSheet = false
+    @State private var startsWithZIPImport = false
     @State private var showingAppleIDSheet = false
+    @State private var showingExportGuide = false
+    @State private var editingCertificate: StoredCertificate?
     @State private var isCheckingAll = false
     @State private var refreshingAppleIDAccountID: UUID?
     @State private var alertMessage: String?
+
+    private var activeCertificate: StoredCertificate? {
+        if let id = UUID(uuidString: activeCertificateIdentityID),
+           let selected = certificates.first(where: { $0.id == id }) {
+            return selected
+        }
+        return certificates.first(where: { $0.revocationStatus.isUsableForSigning }) ?? certificates.first
+    }
+
+    private var latestVerifiedAt: Date? {
+        certificates.compactMap(\.lastOCSPCheckAt).max()
+    }
+
+    private var verificationSummary: String {
+        guard let latestVerifiedAt else { return "Not verified yet" }
+        let minutes = max(0, Int(Date.now.timeIntervalSince(latestVerifiedAt) / 60))
+        if minutes < 1 { return "Verified just now" }
+        if minutes < 60 { return "Verified \(minutes)m ago" }
+        let hours = minutes / 60
+        if hours < 24 { return "Verified \(hours)h ago" }
+        return "Verified \(hours / 24)d ago"
+    }
 
     var body: some View {
         List {
@@ -32,12 +59,14 @@ struct CertificatesView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
+            certificateHeaderSection
             certificateActionsSection
             identityOverviewSection
             deviceUDIDSection
+            PairingRecordSection(container: container)
 
             if !appleIDAccounts.isEmpty {
-                Section("Free Apple ID Accounts") {
+                Section("Free & Paid Apple ID Accounts") {
                     ForEach(appleIDAccounts) { account in
                         VStack(alignment: .leading, spacing: 4) {
                             AppleIDAccountRow(account: account)
@@ -81,7 +110,20 @@ struct CertificatesView: View {
                         NavigationLink {
                             CertificateDetailView(certificate: cert, container: container)
                         } label: {
-                            CertificateRowView(certificate: cert, deviceUDID: deviceUDID)
+                            CertificateRowView(
+                                certificate: cert,
+                                deviceUDID: deviceUDID,
+                                nickname: identityProfiles[cert.id]?.nickname,
+                                groupName: identityProfiles[cert.id]?.groupName
+                            )
+                        }
+                        .contextMenu {
+                            Button("Set as Active Identity", systemImage: "checkmark.seal") {
+                                activeCertificateIdentityID = cert.id.uuidString
+                            }
+                            Button("Edit Nickname and Tag", systemImage: "pencil") {
+                                editingCertificate = cert
+                            }
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
@@ -93,22 +135,7 @@ struct CertificatesView: View {
                     }
                 }
             } header: {
-                HStack {
-                    Text("Developer & Enterprise Certificates")
-                    Spacer()
-                    if !certificates.isEmpty {
-                        Button {
-                            Task { await checkAllCertificates() }
-                        } label: {
-                            if isCheckingAll {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Text("Check All OCSP").font(.caption.weight(.semibold))
-                            }
-                        }
-                        .disabled(isCheckingAll)
-                    }
-                }
+                Text("Apple Developer & Distribution Certificates")
             }
             Section("Sharing") {
                 NavigationLink {
@@ -124,14 +151,78 @@ struct CertificatesView: View {
         .background(AppTheme.backgroundGradient.ignoresSafeArea())
         .tracksTabBarScroll(for: .certificates)
         .navigationTitle("Certificates")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarBackground(.bar, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    Task { await checkAllCertificates() }
+                } label: {
+                    HStack(spacing: 5) {
+                        if isCheckingAll {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Check All Now")
+                                .font(.caption.weight(.semibold))
+                            Text(verificationSummary)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .disabled(isCheckingAll || certificates.isEmpty)
+                .accessibilityLabel("Check all certificates now. \(verificationSummary)")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Import .p12 & .mobileprovision", systemImage: "signature") {
+                        startsWithZIPImport = false
+                        showingImportSheet = true
+                    }
+                    Button("Import Certificate .zip Bundle", systemImage: "archivebox") {
+                        startsWithZIPImport = true
+                        showingImportSheet = true
+                    }
+                    Button("Sign In with Apple ID", systemImage: "person.badge.key") {
+                        showingAppleIDSheet = true
+                    }
+                    Button("How to Export .p12 Guide", systemImage: "questionmark.circle") {
+                        showingExportGuide = true
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.headline.weight(.semibold))
+                }
+                .accessibilityLabel("Add Identity")
+            }
+        }
+        .task {
+            identityProfiles = CertificateIdentityProfiles.decode(identityProfilesStorage)
+        }
+        .onChange(of: identityProfiles) { _, value in
+            identityProfilesStorage = CertificateIdentityProfiles.encode(value)
+        }
         .sheet(isPresented: $showingImportSheet) {
-            ImportCertificateSheet(container: container)
+            ImportCertificateSheet(container: container, startsWithZIPImport: startsWithZIPImport)
         }
         .sheet(isPresented: $showingAppleIDSheet) {
             AppleIDSignInSheet(container: container)
+        }
+        .sheet(isPresented: $showingExportGuide) {
+            CertificateExportGuideSheet()
+        }
+        .sheet(item: $editingCertificate) { certificate in
+            CertificateIdentityEditorSheet(
+                certificate: certificate,
+                profile: Binding(
+                    get: { identityProfiles[certificate.id] ?? .empty },
+                    set: { identityProfiles[certificate.id] = $0 }
+                )
+            )
         }
         .alert("Signing Account Status", isPresented: Binding(
             get: { alertMessage != nil },
@@ -145,6 +236,34 @@ struct CertificatesView: View {
             reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84),
             value: certificates.count
         )
+    }
+
+    private var certificateHeaderSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("KEYCHAIN VAULT · ZERO TELEMETRY")
+                    .font(.caption.weight(.bold))
+                    .tracking(1.2)
+                    .foregroundStyle(.secondary)
+                if let activeCertificate {
+                    ActiveIdentityHeroCard(
+                        certificate: activeCertificate,
+                        nickname: identityProfiles[activeCertificate.id]?.nickname ?? "",
+                        colorTag: identityProfiles[activeCertificate.id]?.colorTag ?? "blue",
+                        deviceUDID: deviceUDID,
+                        onEdit: { editingCertificate = activeCertificate },
+                        onSetActive: { activeCertificateIdentityID = activeCertificate.id.uuidString }
+                    )
+                } else {
+                    StatusCardView(
+                        title: "No active signing identity",
+                        detail: "Import a certificate or connect an Apple ID to provision an identity."
+                    )
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+            .listRowBackground(Color.clear)
+        }
     }
 
     private var certificateActionsSection: some View {
@@ -242,6 +361,7 @@ struct CertificatesView: View {
         defer { isCheckingAll = false }
         await container.logger.record(.certificateCheckStarted)
         var checkFailed = false
+        var newlyRevoked: [String] = []
 
         for cert in certificates {
             let certID = cert.id
@@ -257,11 +377,39 @@ struct CertificatesView: View {
                 mobileProvisionData: provData
             )
             if status == .checkFailed { checkFailed = true }
+            if case .valid = cert.revocationStatus, case .revoked = status {
+                newlyRevoked.append(cert.name)
+            }
             cert.applyRevocationStatus(status)
         }
         try? modelContext.save()
         container.refreshCertificateHealthWidget()
         await container.logger.record(checkFailed ? .certificateCheckFailed : .certificateCheckCompleted)
+        if !newlyRevoked.isEmpty {
+            let names = newlyRevoked.joined(separator: ", ")
+            alertMessage = "Apple reports a newly revoked signing identity: \(names). "
+                + "Stop using it and re-sign affected apps."
+            await postRevocationNotification(for: names)
+        }
+    }
+
+    @MainActor
+    private func postRevocationNotification(for certificateNames: String) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = "Signing identity revoked"
+        content.body = "\(certificateNames) was reported revoked. Review affected apps."
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "certificate-revoked-\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
+        try? await center.add(request)
     }
 
     @MainActor

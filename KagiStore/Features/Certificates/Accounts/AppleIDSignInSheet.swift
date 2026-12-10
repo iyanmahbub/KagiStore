@@ -24,6 +24,7 @@ struct AppleIDSignInSheet: View {
     @State var anisetteURLString = ""
     @State var isSigningIn = false
     @State var isCheckingServer = false
+    @State var showingAnisetteServerSheet = false
     @State var serverHealth: AnisetteServerHealth?
     @State var serverHealthError: String?
     @State var errorMessage: String?
@@ -78,6 +79,11 @@ struct AppleIDSignInSheet: View {
                             .textInputAutocapitalization(.never)
                             .keyboardType(.URL)
                             .autocorrectionDisabled()
+                        Button {
+                            showingAnisetteServerSheet = true
+                        } label: {
+                            Label("Manage Servers & Scan QR", systemImage: "qrcode.viewfinder")
+                        }
                         Button {
                             Task { await checkServerHealth() }
                         } label: {
@@ -167,6 +173,9 @@ struct AppleIDSignInSheet: View {
                         .tint(AppTheme.accent)
                     }
                 }
+            }
+            .sheet(isPresented: $showingAnisetteServerSheet) {
+                AnisetteServerSheet(container: container, serverURLString: $anisetteURLString)
             }
             .onAppear {
                 guard anisetteURLString.isEmpty else { return }

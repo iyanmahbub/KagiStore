@@ -111,7 +111,13 @@ extension SigningSheetView {
               let password = String(data: passwordData, encoding: .utf8) else {
             throw SigningSheetError.missingCertificateCredentials
         }
-        return (profileData, identityData, password, certificate.expirationDate, certificate.revocationStatus)
+        return (
+            profileData,
+            identityData,
+            password,
+            certificate.expirationDate,
+            revocationStatusForSigning(certificate.revocationStatus)
+        )
     }
 
     @MainActor

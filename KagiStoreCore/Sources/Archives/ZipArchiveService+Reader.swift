@@ -6,19 +6,34 @@ import KagiFoundation
 
 extension ZipArchiveService {
     public static func readEntries(from data: Data) throws -> [Entry] {
+        try readEntries(from: data, maximumUncompressedBytes: nil)
+    }
+
+    /// Reads archive entries while enforcing an aggregate decompressed-size ceiling when supplied.
+    public static func readEntries(
+        from data: Data,
+        maximumUncompressedBytes: Int64?
+    ) throws -> [Entry] {
+        if let maximumUncompressedBytes, maximumUncompressedBytes < 0 {
+            throw KagiError.invalidInput("ZIP decompressed size limit cannot be negative.")
+        }
         let bytes = [UInt8](data)
         let directory = try centralDirectory(in: bytes)
         var entries: [Entry] = []
         entries.reserveCapacity(directory.entryCount)
 
         var cursor = directory.offset
+        var totalUncompressedBytes: Int64 = 0
         for _ in 0..<directory.entryCount {
+            let remaining = maximumUncompressedBytes.map { max(0, $0 - totalUncompressedBytes) }
             let entry = try readEntry(
                 in: bytes,
                 data: data,
                 cursor: &cursor,
-                directory: directory
+                directory: directory,
+                maximumUncompressedBytes: remaining
             )
+            totalUncompressedBytes += Int64(entry.data.count)
             entries.append(entry)
         }
         return entries
@@ -73,9 +88,14 @@ extension ZipArchiveService {
         in bytes: [UInt8],
         data: Data,
         cursor: inout Int,
-        directory: CentralDirectory
+        directory: CentralDirectory,
+        maximumUncompressedBytes: Int64?
     ) throws -> Entry {
         let record = try readCentralRecord(in: bytes, cursor: &cursor, directory: directory)
+        if let maximumUncompressedBytes,
+           Int64(record.uncompressedSize) > maximumUncompressedBytes {
+            throw KagiError.invalidInput("ZIP bundle exceeds the allowed decompressed size.")
+        }
         let rawPayload = try readPayload(for: record, in: bytes, data: data)
         let isDirectory = record.name.hasSuffix("/")
         let posixMode = UInt16((record.externalAttributes >> 16) & 0xFFFF)

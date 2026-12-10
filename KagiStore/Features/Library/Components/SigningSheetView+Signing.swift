@@ -139,7 +139,7 @@ extension SigningSheetView {
             configuration: configuration,
             hostOSVersion: UIDevice.current.systemVersion,
             deviceUDID: deviceUDID,
-            revocationStatus: certificate.revocationStatus,
+            revocationStatus: revocationStatusForSigning(certificate.revocationStatus),
             outputDirectory: container.signedArchivesDirectory
         )
         return (artifact, certID)

@@ -31,6 +31,7 @@ struct SigningSheetView: View {
     @AppStorage("defaultEntitlementPreset") var defaultEntitlementPreset = "profileDefaults"
     @AppStorage("multiAppleIDEnabled") var multiAppleIDEnabled = true
     @AppStorage("extensionSigningPolicy") var extensionSigningPolicy = "keepMatch"
+    @AppStorage("certificateRevocationGuardrail") var revocationGuardrailRaw = RevocationGuardrail.blockSigning.rawValue
 
     @State var method: SigningMethod = .certificate
     @State var selectedCertificateID: UUID?
@@ -63,6 +64,8 @@ struct SigningSheetView: View {
     @State var customEntitlementsXML = ""
     @State var selectedEntitlementPreset: SigningEntitlementPreset = .profileDefaults
     @State var isSigning = false
+    @State var confirmedRevokedSigning = false
+    @State var showingRevocationConfirmation = false
     @State var errorMessage: String?
 
     private var signingEngineDescription: String {
@@ -197,6 +200,20 @@ struct SigningSheetView: View {
             }
             .task(id: (app.originalArchiveURL ?? app.archiveURL)?.absoluteString ?? "missing-archive") {
                 await loadExtensionIdentifiers()
+            }
+            .confirmationDialog(
+                "This certificate is revoked",
+                isPresented: $showingRevocationConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Continue Anyway", role: .destructive) {
+                    confirmedRevokedSigning = true
+                    Task { await runSigning() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The certificate may be rejected by devices or services. "
+                    + "Continue only if you understand the risk.")
             }
         }
     }

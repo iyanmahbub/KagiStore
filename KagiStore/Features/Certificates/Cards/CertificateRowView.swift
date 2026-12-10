@@ -12,6 +12,8 @@ import UniformTypeIdentifiers
 struct CertificateRowView: View {
     let certificate: StoredCertificate
     let deviceUDID: String
+    var nickname: String? = nil
+    var groupName: String? = nil
 
     private var daysRemaining: Int? {
         guard let expiry = certificate.expirationDate else { return nil }
@@ -28,13 +30,19 @@ struct CertificateRowView: View {
         HStack(spacing: 14) {
             ExpiryCountdownRing(expirationDate: certificate.expirationDate, size: 44)
             VStack(alignment: .leading, spacing: 4) {
-                Text(certificate.name)
+                Text(nickname?.isEmpty == false ? nickname ?? certificate.name : certificate.name)
                     .font(.headline)
                     .lineLimit(1)
                 Text(certificate.teamName ?? certificate.teamIdentifier ?? "Developer Team")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if let groupName, !groupName.isEmpty {
+                    Label(groupName, systemImage: "folder")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 HStack(spacing: 6) {
                     OCSPBadgePill(status: certificate.revocationStatus)
                     if let udidMatched {

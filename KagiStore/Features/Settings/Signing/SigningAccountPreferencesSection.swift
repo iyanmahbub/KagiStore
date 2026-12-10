@@ -13,6 +13,8 @@ struct SigningAccountPreferencesSection: View {
     @AppStorage("defaultEntitlementPreset")
     private var entitlementPreset = SigningEntitlementPreset.profileDefaults.rawValue
     @AppStorage("extensionSigningPolicy") private var extensionPolicy = "keepMatch"
+    @AppStorage("certificateRevocationGuardrail")
+    private var revocationGuardrail = RevocationGuardrail.blockSigning.rawValue
 
     var body: some View {
         Section("Accounts & Identity") {
@@ -39,6 +41,14 @@ struct SigningAccountPreferencesSection: View {
                 Text("Keep & Match Profiles").tag("keepMatch")
                 Text("Remove Uncovered Extensions").tag("removeUncovered")
             }
+            Picker("Revocation guardrail", selection: $revocationGuardrail) {
+                ForEach(RevocationGuardrail.allCases) { policy in
+                    Text(policy.title).tag(policy.rawValue)
+                }
+            }
+            Text(RevocationGuardrail(persistedValue: revocationGuardrail).explanation)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Text("Presets only copy entitlements authorized by the selected provisioning profile.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

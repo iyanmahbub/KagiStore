@@ -19,17 +19,28 @@ public enum ZipArchiveService {
         }
     }
 
-    public static func extractArchive(at archiveURL: URL,
-                                      to destinationDirectory: URL,
-                                      fileManager: FileManager = .default) throws {
+    public static func extractArchive(
+        at archiveURL: URL,
+        to destinationDirectory: URL,
+        maximumUncompressedBytes: Int64? = nil,
+        fileManager: FileManager = .default
+    ) throws {
         let data = try Data(contentsOf: archiveURL)
-        try extractArchive(data: data, to: destinationDirectory, fileManager: fileManager)
+        try extractArchive(
+            data: data,
+            to: destinationDirectory,
+            maximumUncompressedBytes: maximumUncompressedBytes,
+            fileManager: fileManager
+        )
     }
 
-    public static func extractArchive(data: Data,
-                                      to destinationDirectory: URL,
-                                      fileManager: FileManager = .default) throws {
-        let entries = try readEntries(from: data)
+    public static func extractArchive(
+        data: Data,
+        to destinationDirectory: URL,
+        maximumUncompressedBytes: Int64? = nil,
+        fileManager: FileManager = .default
+    ) throws {
+        let entries = try readEntries(from: data, maximumUncompressedBytes: maximumUncompressedBytes)
         try fileManager.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
         let resolvedRoot = destinationDirectory.standardizedFileURL.path
 

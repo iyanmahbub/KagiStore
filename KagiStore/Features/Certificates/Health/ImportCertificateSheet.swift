@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreArchives
 import LocalAuthentication
 import Signing
 import Storage
@@ -12,6 +13,7 @@ import UniformTypeIdentifiers
 /// Import sheet for `.p12` certificate + password + `.mobileprovision` profile.
 struct ImportCertificateSheet: View {
     let container: AppContainer
+    var startsWithZIPImport = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @AppStorage("deviceUDID") private var deviceUDID = ""
@@ -22,6 +24,9 @@ struct ImportCertificateSheet: View {
     @State private var p12URL: URL?
     @State private var provisionURL: URL?
     @State private var pendingTempCopyURL: URL?
+    @State private var archiveExtractionDirectory: URL?
+    @State private var showingBundleImporter = false
+    @State private var didPresentInitialBundlePicker = false
     @State private var pickingTarget: PickerTarget?
     @State private var isImporting = false
     @State private var errorMessage: String?
@@ -64,6 +69,17 @@ struct ImportCertificateSheet: View {
                     }
                 }
 
+                Section("Import Bundle") {
+                    Button {
+                        showingBundleImporter = true
+                    } label: {
+                        Label("Choose Certificate .zip Bundle", systemImage: "archivebox")
+                    }
+                    Text("A bundle may contain one .p12 and one matching .mobileprovision file.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Display") {
                     TextField("Optional Nickname", text: $nickname)
                 }
@@ -100,6 +116,19 @@ struct ImportCertificateSheet: View {
                 allowsMultipleSelection: false
             ) { result in
                 handlePickedFile(result)
+            }
+            .fileImporter(
+                isPresented: $showingBundleImporter,
+                allowedContentTypes: [.zip],
+                allowsMultipleSelection: false
+            ) { result in
+                importZIPBundle(result)
+            }
+            .task {
+                guard startsWithZIPImport, !didPresentInitialBundlePicker else { return }
+                didPresentInitialBundlePicker = true
+                await Task.yield()
+                showingBundleImporter = true
             }
             .onAppear {
                 if nickname.isEmpty { nickname = defaultP12Label }
@@ -189,6 +218,9 @@ struct ImportCertificateSheet: View {
 
     private func cleanupTemporaryFiles() {
         if let pendingTempCopyURL { try? FileManager.default.removeItem(at: pendingTempCopyURL) }
+        if let archiveExtractionDirectory {
+            try? FileManager.default.removeItem(at: archiveExtractionDirectory)
+        }
         if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
         if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
         pendingTempCopyURL = nil
@@ -245,6 +277,18 @@ struct ImportCertificateSheet: View {
         ) else { return nil }
         let certSummary = try OCSPRevocationChecker.parseCertificate(der: extracted.leaf)
         let profile = try MobileProvisionParser.propertyList(from: provisionData)
+        guard let authorizedCertificates = profile["DeveloperCertificates"] as? [Data],
+              authorizedCertificates.contains(extracted.leaf) else {
+            throw KagiError.invalidInput(
+                "The .p12 certificate is not authorized by this provisioning profile."
+            )
+        }
+        let profileTeamID = (profile["TeamIdentifier"] as? [String])?.first
+        if let certificateTeamID = certSummary.organizationalUnit,
+           let profileTeamID,
+           certificateTeamID != profileTeamID {
+            throw KagiError.invalidInput("The certificate Team ID does not match the profile Team ID.")
+        }
         let deviceMatch = container.udidMatcher.evaluate(propertyList: profile, deviceUDID: deviceUDID)
         let entitlements = (profile["Entitlements"] as? [String: Any]) ?? [:]
         let xmlData = try? PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
@@ -292,5 +336,75 @@ struct ImportCertificateSheet: View {
         modelContext.insert(certificate)
         try modelContext.save()
         container.refreshCertificateHealthWidget()
+    }
+}
+
+extension ImportCertificateSheet {
+    @MainActor
+    func importZIPBundle(_ result: Result<[URL], any Error>) {
+        guard case .success(let urls) = result, let archiveURL = urls.first else {
+            if case .failure(let error) = result { errorMessage = error.localizedDescription }
+            return
+        }
+        let extractionRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiCertificateBundle-\(UUID().uuidString)", isDirectory: true)
+        Task {
+            let scoped = archiveURL.startAccessingSecurityScopedResource()
+            defer { if scoped { archiveURL.stopAccessingSecurityScopedResource() } }
+            do {
+                let maximumArchiveSize = AppContainer.maximumIncomingCredentialFileSize
+                let maximumExpandedSize: Int64 = 64 * 1_024 * 1_024
+                let files = try await Task.detached(priority: .userInitiated) {
+                    let archiveData = try BoundedFileReader.read(
+                        from: archiveURL,
+                        maximumSize: maximumArchiveSize
+                    )
+                    try ZipArchiveService.extractArchive(
+                        data: archiveData,
+                        to: extractionRoot,
+                        maximumUncompressedBytes: maximumExpandedSize
+                    )
+                    let enumerator = FileManager.default.enumerator(
+                        at: extractionRoot,
+                        includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                        options: [.skipsHiddenFiles]
+                    )
+                    var p12Files: [URL] = []
+                    var profiles: [URL] = []
+                    while let fileURL = enumerator?.nextObject() as? URL {
+                        guard let values = try? fileURL.resourceValues(
+                            forKeys: [.isRegularFileKey, .isSymbolicLinkKey]
+                        ), values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+                        switch fileURL.pathExtension.lowercased() {
+                        case "p12", "pfx": p12Files.append(fileURL)
+                        case "mobileprovision", "provisionprofile": profiles.append(fileURL)
+                        default: break
+                        }
+                    }
+                    return (p12Files.sorted { $0.path < $1.path }, profiles.sorted { $0.path < $1.path })
+                }.value
+                guard files.0.count == 1, files.1.count == 1,
+                      let p12URL = files.0.first, let provisionURL = files.1.first else {
+                    try? FileManager.default.removeItem(at: extractionRoot)
+                    throw KagiError.invalidInput(
+                        "The ZIP bundle must contain exactly one .p12 and one .mobileprovision file."
+                    )
+                }
+                if let archiveExtractionDirectory {
+                    try? FileManager.default.removeItem(at: archiveExtractionDirectory)
+                }
+                let oldP12URL = self.p12URL
+                let oldProvisionURL = self.provisionURL
+                if let oldP12URL { try? FileManager.default.removeItem(at: oldP12URL) }
+                if let oldProvisionURL { try? FileManager.default.removeItem(at: oldProvisionURL) }
+                self.archiveExtractionDirectory = extractionRoot
+                self.p12URL = p12URL
+                self.provisionURL = provisionURL
+                errorMessage = nil
+            } catch {
+                try? FileManager.default.removeItem(at: extractionRoot)
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }

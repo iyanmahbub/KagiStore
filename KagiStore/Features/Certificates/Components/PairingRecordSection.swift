@@ -1,0 +1,189 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreNetwork
+import Signing
+import Storage
+import SwiftUI
+
+/// Validated Lockdown and Remote Pairing records with safe exports and tunnel diagnostics.
+struct PairingRecordSection: View {
+    let container: AppContainer
+
+    @AppStorage("deviceUDID") private var deviceUDID = ""
+    @State private var records: [PairingRecordItem] = []
+    @State private var tunnelAvailable = false
+    @State private var isCheckingTunnel = false
+    @State private var showingImporter = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Section {
+            HStack {
+                Label("Device tunnel · 10.7.0.1:62078", systemImage: "cable.connector")
+                    .font(.subheadline)
+                Spacer()
+                Text(tunnelAvailable ? "Available" : "Unavailable")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(tunnelAvailable ? .green : .secondary)
+                Button {
+                    Task { await checkTunnel() }
+                } label: {
+                    if isCheckingTunnel {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                }
+                .accessibilityLabel("Check device tunnel")
+            }
+
+            if records.isEmpty {
+                ContentUnavailableView(
+                    "No Pairing Records",
+                    systemImage: "iphone.gen3.badge.key",
+                    description: Text("Import a trusted-device record to use pairing tunnel workflows.")
+                )
+            } else {
+                ForEach(records) { item in
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack {
+                            Text(item.url.lastPathComponent)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(item.format == .lockdown ? "Lockdown" : "Remote Pairing")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(
+                                    (item.format == .lockdown ? Color.green : Color.orange).opacity(0.14),
+                                    in: Capsule()
+                                )
+                        }
+                        HStack(spacing: 6) {
+                            Image(systemName: item.matchesDevice ? "checkmark.circle.fill" : "questionmark.circle")
+                            Text(item.deviceStatus)
+                            Spacer(minLength: 0)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(item.matchesDevice ? .green : .secondary)
+                        HStack {
+                            ShareLink(item: item.url) {
+                                Label("Export", systemImage: "square.and.arrow.up")
+                            }
+                            .font(.caption)
+                            if item.format == .lockdown {
+                                Label("AFC / profile renewal ready", systemImage: "checkmark.shield")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Label("Not supported by current tunnel", systemImage: "info.circle")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
+            Button {
+                showingImporter = true
+            } label: {
+                Label("Import Pairing Record", systemImage: "square.and.arrow.down")
+            }
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+            Text("Pairing files contain private device credentials. Share only with a trusted recipient.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Pairing Records")
+        }
+        .task {
+            await reload()
+            await checkTunnel()
+        }
+        .sheet(isPresented: $showingImporter) {
+            PairingImportSheet(onPick: importRecord)
+        }
+    }
+
+    @MainActor
+    private func reload() async {
+        do {
+            let urls = try await container.pairingFileStore.records()
+            var loaded: [PairingRecordItem] = []
+            for url in urls {
+                guard let record = try? await container.pairingFileStore.readRecord(from: url) else { continue }
+                let normalizedDevice = UDIDMatcher.normalizeUDID(deviceUDID)
+                let normalizedRecord = UDIDMatcher.normalizeUDID(record.deviceIdentifier ?? "")
+                let matches = normalizedDevice != nil && normalizedDevice == normalizedRecord
+                let status: String
+                if record.deviceIdentifier == nil {
+                    status = "Device identifier unavailable"
+                } else if normalizedDevice == nil {
+                    status = "Set the current UDID to verify device match"
+                } else {
+                    status = matches ? "Matches this device" : "Different or unknown device"
+                }
+                loaded.append(PairingRecordItem(
+                    url: url,
+                    format: record.format,
+                    deviceStatus: status,
+                    matchesDevice: matches
+                ))
+            }
+            records = loaded
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func importRecord(_ result: Result<[URL], any Error>) {
+        guard case .success(let urls) = result, let url = urls.first else {
+            if case .failure(let error) = result { errorMessage = error.localizedDescription }
+            return
+        }
+        Task {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let maximumSize = Int64(PairingFileValidator.maximumFileSize)
+                let data = try await Task.detached(priority: .userInitiated) {
+                    try BoundedFileReader.read(from: url, maximumSize: maximumSize)
+                }.value
+                _ = try await container.pairingFileStore.importFile(
+                    data,
+                    suggestedName: url.deletingPathExtension().lastPathComponent
+                )
+                errorMessage = nil
+                await reload()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    @MainActor
+    private func checkTunnel() async {
+        guard !isCheckingTunnel else { return }
+        isCheckingTunnel = true
+        defer { isCheckingTunnel = false }
+        tunnelAvailable = await TunnelHeartbeatChecker().isAvailable()
+    }
+}
+
+private struct PairingRecordItem: Identifiable, Sendable {
+    let url: URL
+    let format: PairingFileFormat
+    let deviceStatus: String
+    let matchesDevice: Bool
+
+    var id: String { url.path }
+}

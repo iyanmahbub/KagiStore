@@ -25,23 +25,13 @@ extension AppleIDSignInSheet {
             errorMessage = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
             return
         }
-        let existingRecord = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
         do {
-            let (credentials, updatedRecord) = try await container.appleIDSigner.authenticateAndPrepareIdentity(
-                appleIDEmail: email,
-                password: password,
-                deviceUDID: deviceUDID,
-                deviceName: developerDeviceName,
-                anisetteServerURL: serverURL,
-                existingAnisetteRecord: existingRecord,
-                requestTimeout: container.anisetteRequestTimeout
-            ) { sentViaSMS in
-                await requestTwoFactorCode(sentViaSMS: sentViaSMS)
-            }
+            let result = try await authenticateWithServerFailover(preferredURL: serverURL)
+            anisetteURLString = result.serverURL.absoluteString
             let account = try await persistCredentialSession(
-                credentials,
-                updatedRecord: updatedRecord,
-                serverURL: serverURL
+                result.credentials,
+                updatedRecord: result.updatedRecord,
+                serverURL: result.serverURL
             )
             signedInTeamName = account.teamName
             signedInTeamIdentifier = account.teamIdentifier
@@ -50,6 +40,50 @@ extension AppleIDSignInSheet {
             currentStep = 1
             errorMessage = error.localizedDescription
         }
+    }
+
+    @MainActor
+    private func authenticateWithServerFailover(
+        preferredURL: URL
+    ) async throws -> (
+        credentials: AppleIDDeveloperCredentials,
+        updatedRecord: AnisetteProvisioningRecord,
+        serverURL: URL
+    ) {
+        var candidates = [preferredURL]
+        for value in AnisetteServerCatalog.serverURLStrings {
+            guard let candidate = URL(string: value), !candidates.contains(candidate) else { continue }
+            candidates.append(candidate)
+        }
+        var lastError: (any Error)?
+        for (index, candidate) in candidates.enumerated() {
+            let record = await AnisetteRecordVault.load(serverURL: candidate, vault: container.vault)
+            do {
+                let (credentials, updatedRecord) = try await container.appleIDSigner.authenticateAndPrepareIdentity(
+                    appleIDEmail: email,
+                    password: password,
+                    deviceUDID: deviceUDID,
+                    deviceName: developerDeviceName,
+                    anisetteServerURL: candidate,
+                    existingAnisetteRecord: record,
+                    requestTimeout: container.anisetteRequestTimeout
+                ) { sentViaSMS in
+                    await requestTwoFactorCode(sentViaSMS: sentViaSMS)
+                }
+                return (credentials, updatedRecord, candidate)
+            } catch {
+                lastError = error
+                guard index + 1 < candidates.count, isRetryableServerRejection(error) else { throw error }
+            }
+        }
+        throw lastError ?? KagiError.unavailable("No configured Anisette server could authenticate the account.")
+    }
+
+    private func isRetryableServerRejection(_ error: any Error) -> Bool {
+        let message = error.localizedDescription.lowercased()
+        return message.contains("-80045")
+            || message.contains("http 503")
+            || message.contains("http 401")
     }
 
     @MainActor

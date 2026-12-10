@@ -44,14 +44,32 @@ final class ZipArchiveServiceTests: XCTestCase {
         try ZipArchiveService.extractArchive(at: archive, to: destination)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination.appendingPathComponent("safe.txt").path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.deletingLastPathComponent().appendingPathComponent("escape").path))
+        let escapedURL = destination.deletingLastPathComponent().appendingPathComponent("escape")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: escapedURL.path))
+    }
+
+    func testReadEntriesEnforcesAggregateUncompressedSizeLimit() throws {
+        let staged = try makeStagingDirectory()
+        try Data(repeating: 0x41, count: 4).write(to: staged.appendingPathComponent("a.bin"))
+        try Data(repeating: 0x42, count: 5).write(to: staged.appendingPathComponent("b.bin"))
+        let archive = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiArchive-\(UUID().uuidString).zip")
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+        try ZipArchiveService.createArchive(from: staged, to: archive)
+        let data = try Data(contentsOf: archive)
+
+        XCTAssertNoThrow(try ZipArchiveService.readEntries(from: data, maximumUncompressedBytes: 9))
+        XCTAssertThrowsError(try ZipArchiveService.readEntries(from: data, maximumUncompressedBytes: 8))
     }
 
     func testSanitizeRelativePathRejectsAbsoluteAndParentTraversal() {
         XCTAssertNil(ZipArchiveService.sanitizeRelativePath("/etc/passwd"))
         XCTAssertNil(ZipArchiveService.sanitizeRelativePath("../../escape"))
         XCTAssertNil(ZipArchiveService.sanitizeRelativePath("a/../../escape"))
-        XCTAssertEqual(ZipArchiveService.sanitizeRelativePath("Payload/App.app/Info.plist"), "Payload/App.app/Info.plist")
+        XCTAssertEqual(
+            ZipArchiveService.sanitizeRelativePath("Payload/App.app/Info.plist"),
+            "Payload/App.app/Info.plist"
+        )
         XCTAssertEqual(ZipArchiveService.sanitizeRelativePath("./Payload//App.app"), "Payload/App.app")
     }
 

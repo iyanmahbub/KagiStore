@@ -9,6 +9,21 @@ import SwiftData
 import SwiftUI
 
 extension SigningSheetView {
+    var selectedRevocationGuardrail: RevocationGuardrail {
+        RevocationGuardrail(persistedValue: revocationGuardrailRaw)
+    }
+
+    func revocationStatusForSigning(_ status: RevocationStatus) -> RevocationStatus? {
+        switch selectedRevocationGuardrail {
+        case .allow:
+            nil
+        case .warnBeforeSigning where confirmedRevokedSigning:
+            nil
+        case .blockSigning, .warnBeforeSigning:
+            status
+        }
+    }
+
     var hasSelectedIdentity: Bool {
         switch method {
         case .certificate: selectedCertificateID != nil
@@ -121,6 +136,21 @@ extension SigningSheetView {
 
     @MainActor
     func runSigning() async {
+        if method == .certificate,
+           let selectedCertificateID,
+           let certificate = certificates.first(where: { $0.id == selectedCertificateID }),
+           case .revoked = certificate.revocationStatus {
+            switch selectedRevocationGuardrail {
+            case .blockSigning:
+                errorMessage = "Signing is blocked because this certificate has been revoked."
+                return
+            case .warnBeforeSigning where !confirmedRevokedSigning:
+                showingRevocationConfirmation = true
+                return
+            case .warnBeforeSigning, .allow:
+                break
+            }
+        }
         guard let sourceArchive = app.originalArchiveURL ?? app.archiveURL else {
             errorMessage = "Source .ipa file could not be found in local storage."
             return
@@ -133,6 +163,7 @@ extension SigningSheetView {
         defer {
             isPreflighting = false
             isSigning = false
+            confirmedRevokedSigning = false
             container.endSigningActivity()
         }
         do {
