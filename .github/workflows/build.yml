@@ -52,7 +52,29 @@ jobs:
       - name: Lint all Swift sources
         run: swiftlint lint --strict KagiStore KagiStoreCore/Sources KagiStoreWidgets KagiStoreShare
       - name: Core package tests
-        run: swift test --package-path KagiStoreCore
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=/tmp/kagistore-core-tests.log
+          if swift test --package-path KagiStoreCore >"$log" 2>&1; then
+            cat "$log"
+          else
+            status=$?
+            tail -n 160 "$log"
+            diagnostics="$(grep -iE 'error:|fatal error:|failed|failure|XCTAssert' "$log" | tail -n 40 | cut -c 1-300 || true)"
+            if [[ -z "$diagnostics" ]]; then
+              diagnostics="$(tail -n 20 "$log" | cut -c 1-300 || true)"
+            fi
+            {
+              echo "### Core package test diagnostics"
+              printf '%s\n' "$diagnostics"
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r diagnostic; do
+              [[ -n "$diagnostic" ]] || continue
+              echo "::error title=Core package test diagnostic::$diagnostic"
+            done <<< "$diagnostics"
+            exit "$status"
+          fi
 
   simulator-test:
     runs-on: macos-26
