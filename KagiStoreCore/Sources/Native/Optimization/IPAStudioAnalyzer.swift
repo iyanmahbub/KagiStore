@@ -354,7 +354,7 @@ public struct IPAStudioAnalyzer: Sendable {
                 : declaredName
             let candidates = ["@3x", "@2x", ""].map { "\(baseName)\($0).png" }
             for candidate in candidates {
-                let path = "\(appRoot)/\(candidate)"
+                let path = Self.normalize("\(appRoot)/\(candidate)")
                 if let entry = entries.first(where: {
                     Self.normalize($0.path) == path && $0.data.count <= 16 * 1_024 * 1_024
                 }) {

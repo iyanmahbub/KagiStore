@@ -249,7 +249,14 @@ final class ExtensionProfileSigningTests: XCTestCase {
             to: payload.appendingPathComponent("Info.plist")
         )
         try Self.makeSigningMachO().write(to: payload.appendingPathComponent("Reader"))
-        try writePlist(["CFBundleIdentifier": "com.example.reader.Share"], to: extensionBundle.appendingPathComponent("Info.plist"))
+        try writePlist(
+            [
+                "CFBundleIdentifier": "com.example.reader.Share",
+                "CFBundleExecutable": "Share"
+            ],
+            to: extensionBundle.appendingPathComponent("Info.plist")
+        )
+        try Self.makeSigningMachO().write(to: extensionBundle.appendingPathComponent("Share"))
 
         let mainProfile = try makeProfile(
             applicationIdentifier: "TEAM123456.*",

@@ -177,33 +177,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 }
             }
             .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .active {
-                    container.consumeControlCenterNavigationRequest()
-                    container.autoRefreshScheduler.checkForegroundSchedule()
-                    Task {
-                        await container.scheduleExpiryReminders()
-                        await container.indexLibraryForSpotlight()
-                    }
-                    if appLockEnabled {
-                        let canReuseUnlock = appLockTimeoutSeconds > 0
-                            && lastBackgroundedAt.map {
-                                Date.now.timeIntervalSince($0) < TimeInterval(appLockTimeoutSeconds)
-                            } == true
-                        if canReuseUnlock {
-                            isAppUnlocked = true
-                            appLockMessage = nil
-                        } else {
-                            isAppUnlocked = false
-                            Task { await authenticateForUnlock() }
-                        }
-                    }
-                    lastBackgroundedAt = nil
-                } else if newPhase == .background && appLockEnabled {
-                    lastBackgroundedAt = .now
-                    if appLockTimeoutSeconds == 0 {
-                        isAppUnlocked = false
-                    }
-                }
+                handleScenePhaseChange(newPhase)
             }
             .onChange(of: appLockEnabled) { _, enabled in
                 lastBackgroundedAt = nil
@@ -310,6 +284,36 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .background(ShakeDetector { showingDebug = true })
             .sheet(isPresented: $showingDebug) { DebugMenuView(logger: container.logger) }
             #endif
+    }
+
+    private func handleScenePhaseChange(_ newPhase: ScenePhase) {
+        if newPhase == .active {
+            container.consumeControlCenterNavigationRequest()
+            container.autoRefreshScheduler.checkForegroundSchedule()
+            Task {
+                await container.scheduleExpiryReminders()
+                await container.indexLibraryForSpotlight()
+            }
+            if appLockEnabled {
+                let canReuseUnlock = appLockTimeoutSeconds > 0
+                    && lastBackgroundedAt.map {
+                        Date.now.timeIntervalSince($0) < TimeInterval(appLockTimeoutSeconds)
+                    } == true
+                if canReuseUnlock {
+                    isAppUnlocked = true
+                    appLockMessage = nil
+                } else {
+                    isAppUnlocked = false
+                    Task { await authenticateForUnlock() }
+                }
+            }
+            lastBackgroundedAt = nil
+        } else if newPhase == .background && appLockEnabled {
+            lastBackgroundedAt = .now
+            if appLockTimeoutSeconds == 0 {
+                isAppUnlocked = false
+            }
+        }
     }
 
     @ViewBuilder
