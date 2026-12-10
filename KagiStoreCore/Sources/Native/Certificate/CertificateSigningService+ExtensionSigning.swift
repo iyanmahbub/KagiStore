@@ -64,23 +64,12 @@ extension CertificateSigningService {
         }
 
         if let assignment {
-            let profileData: Data
-            do {
-                profileData = try Data(contentsOf: assignment.mobileProvisionURL)
-            } catch {
-                throw KagiError.invalidInput("Could not read the profile for extension \(fileName).")
-            }
-            guard Self.teamIdentifier(in: profileData) == mainTeamIdentifier else {
-                throw KagiError.invalidInput(
-                    "The profile for extension \(fileName) must belong to the main app's developer team."
-                )
-            }
-            try signExtension(
+            try signAssignedExtension(
+                assignment,
                 at: extensionURL,
                 bundleIdentifier: bundleIdentifier,
-                profileData: profileData,
-                context: context,
-                failureMessage: "Failed to sign extension \(fileName) with its profile."
+                mainTeamIdentifier: mainTeamIdentifier,
+                context: context
             )
         } else if mainProfileCoversExtension(bundleIdentifier: bundleIdentifier, context: context) {
             try signExtension(
@@ -97,6 +86,34 @@ extension CertificateSigningService {
                 "Extension \(fileName) has no matching profile. Assign one or strip the extension."
             )
         }
+    }
+
+    private func signAssignedExtension(
+        _ assignment: ExtensionProvisioningAssignment,
+        at extensionURL: URL,
+        bundleIdentifier: String,
+        mainTeamIdentifier: String,
+        context: ExtensionSigningContext
+    ) throws {
+        let fileName = extensionURL.lastPathComponent
+        let profileData: Data
+        do {
+            profileData = try Data(contentsOf: assignment.mobileProvisionURL)
+        } catch {
+            throw KagiError.invalidInput("Could not read the profile for extension \(fileName).")
+        }
+        guard Self.teamIdentifier(in: profileData) == mainTeamIdentifier else {
+            throw KagiError.invalidInput(
+                "The profile for extension \(fileName) must belong to the main app's developer team."
+            )
+        }
+        try signExtension(
+            at: extensionURL,
+            bundleIdentifier: bundleIdentifier,
+            profileData: profileData,
+            context: context,
+            failureMessage: "Failed to sign extension \(fileName) with its profile."
+        )
     }
 
     private func mainProfileCoversExtension(

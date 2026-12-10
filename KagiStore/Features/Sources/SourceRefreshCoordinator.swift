@@ -19,6 +19,12 @@ struct SourceRefreshCoordinator: Sendable {
         let decryptionKey: Data?
     }
 
+    private struct CacheContext {
+        let apps: [StoredDiscoverApp]
+        let news: [StoredRepoNews]
+        let modelContext: ModelContext
+    }
+
     private struct FetchOutcome: Sendable {
         let sourceID: UUID
         let feed: ParsedSourceFeed?
@@ -81,9 +87,7 @@ struct SourceRefreshCoordinator: Sendable {
                     feed,
                     outcome: outcome,
                     for: source,
-                    cachedApps: cachedApps,
-                    cachedNews: cachedNews,
-                    context: context
+                    cache: CacheContext(apps: cachedApps, news: cachedNews, modelContext: context)
                 )
                 refreshed += 1
             } catch {
@@ -189,19 +193,21 @@ struct SourceRefreshCoordinator: Sendable {
         _ feed: ParsedSourceFeed,
         outcome: FetchOutcome,
         for source: StoredRepoSource,
-        cachedApps: [StoredDiscoverApp],
-        cachedNews: [StoredRepoNews],
-        context: ModelContext
+        cache: CacheContext
     ) throws {
         source.isUsingMirror = outcome.usedMirror
         source.lastRefreshFailed = false
-        for cached in cachedApps where cached.sourceID == source.id { context.delete(cached) }
-        for cached in cachedNews where cached.sourceID == source.id { context.delete(cached) }
-        insertApps(feed.apps, sourceID: source.id, context: context)
-        insertNews(feed.news, source: source, context: context)
+        for cached in cache.apps where cached.sourceID == source.id {
+            cache.modelContext.delete(cached)
+        }
+        for cached in cache.news where cached.sourceID == source.id {
+            cache.modelContext.delete(cached)
+        }
+        insertApps(feed.apps, sourceID: source.id, context: cache.modelContext)
+        insertNews(feed.news, source: source, context: cache.modelContext)
         source.lastRefreshedAt = .now
         source.lastRefreshDuration = max(0, outcome.duration)
-        try context.save()
+        try cache.modelContext.save()
     }
 
     @MainActor

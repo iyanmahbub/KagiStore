@@ -23,7 +23,7 @@ public enum SourcesFeature {
 }
 
 /// Repository list plus the combined news feed across every source.
-struct SourcesRootView: View {
+struct SourcesRootView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
     @Environment(\.modelContext) private var modelContext
