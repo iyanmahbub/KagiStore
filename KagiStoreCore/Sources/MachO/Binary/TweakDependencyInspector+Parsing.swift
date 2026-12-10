@@ -216,7 +216,7 @@ extension TweakDependencyInspector {
             updateEncryptionFlag(header: header, offset: offset, commandSize: commandSize, summary: &summary)
         case lcVersionMinMacOSX, lcVersionMinIPhoneOS, lcVersionMinTVOS, lcVersionMinWatchOS
             where commandSize >= 16:
-            switch command {
+            switch loadCommand.command {
             case lcVersionMinMacOSX: summary.platform = 1
             case lcVersionMinIPhoneOS: summary.platform = 2
             case lcVersionMinTVOS: summary.platform = 3
