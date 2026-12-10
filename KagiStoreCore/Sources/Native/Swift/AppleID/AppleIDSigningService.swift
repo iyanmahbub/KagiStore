@@ -173,7 +173,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         anisetteServerURL: URL = Self.defaultAnisetteURL,
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30,
-        verificationCodeProvider: AppleIDVerificationCodeProvider
+        verificationCodeProvider: @escaping AppleIDVerificationCodeProvider
     ) async throws -> (credentials: AppleIDDeveloperCredentials, anisetteRecord: AnisetteProvisioningRecord) {
         await recordAppleID(
             operation: "apple-id-provisioning",

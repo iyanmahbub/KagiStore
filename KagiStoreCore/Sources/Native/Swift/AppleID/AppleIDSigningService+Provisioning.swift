@@ -93,7 +93,7 @@ extension AppleIDSigningService {
         }
         let tokens = try await performGrandSlamSRP(
             email: normalizedEmail,
-            password: password,
+            password: request.password,
             gsServiceURL: serviceURL,
             urlBag: urlBag,
             anisette: anisetteBundle,
