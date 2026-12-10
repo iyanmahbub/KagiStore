@@ -153,7 +153,11 @@ final class NativeCodeSignerTests: XCTestCase {
             0x00, 0x00
         ])
 
-        let result = try signer.inspectArchive(Data(archive))
+        XCTAssertEqual(archive.count, 98, "ZIP64 fixture should contain a 56-byte record, 20-byte locator, and 22-byte EOCD")
+        let archiveData = Data(archive)
+        let fixtureHex = archive.map { String(format: "%02x", $0) }.joined()
+        print("ZIP64_FIXTURE \(archive.count) \(fixtureHex)")
+        let result = try signer.inspectArchive(archiveData)
 
         XCTAssertTrue(result.isZIP64)
         XCTAssertEqual(result.entryCount, 0)
