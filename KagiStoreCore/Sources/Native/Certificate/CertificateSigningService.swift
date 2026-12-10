@@ -185,7 +185,7 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Pre-flight checks and bundle preparation completed.",
                 state: [
-                    "durationMilliseconds": Self.elapsedMilliseconds(since: stageStart),
+                    "durationMilliseconds": Self.elapsedMilliseconds(since: stageStart, clock: clock),
                     "tweakCount": String(preparation.injectedTweaks.count)
                 ]
             )
@@ -204,7 +204,7 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
                 stage: "completed",
                 severity: .info,
                 summary: "App extension signing completed.",
-                state: ["durationMilliseconds": Self.elapsedMilliseconds(since: extensionStart)]
+                state: ["durationMilliseconds": Self.elapsedMilliseconds(since: extensionStart, clock: clock)]
             )
 
             currentStage = "code-signature"
@@ -221,7 +221,7 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
                 stage: "completed",
                 severity: .info,
                 summary: "Main application signature completed.",
-                state: ["durationMilliseconds": Self.elapsedMilliseconds(since: signatureStart)]
+                state: ["durationMilliseconds": Self.elapsedMilliseconds(since: signatureStart, clock: clock)]
             )
 
             currentStage = "archive-repack"
@@ -240,7 +240,7 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Signed archive created.",
                 state: [
-                    "durationMilliseconds": Self.elapsedMilliseconds(since: repackStart),
+                    "durationMilliseconds": Self.elapsedMilliseconds(since: repackStart, clock: clock),
                     "byteCount": String(outputBytes)
                 ]
             )

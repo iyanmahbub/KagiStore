@@ -118,10 +118,10 @@ public struct PreSignValidator: Sendable {
         }
         if left.suffix == right.suffix { return false }
         guard let leftSuffix = left.suffix else {
-            return right.suffix?.contains(where: { $0.isLetter }) == false
+            return right.suffix?.contains(where: \.isText) == false
         }
         guard let rightSuffix = right.suffix else {
-            return leftSuffix.contains(where: { $0.isLetter })
+            return leftSuffix.contains(where: \.isText)
         }
         for index in 0..<max(leftSuffix.count, rightSuffix.count) {
             guard index < leftSuffix.count else { return true }
@@ -136,6 +136,10 @@ public struct PreSignValidator: Sendable {
     private enum VersionPart: Comparable {
         case number(Int)
         case text(String)
+
+        var isText: Bool {
+            if case .text = self { true } else { false }
+        }
 
         static func < (lhs: Self, rhs: Self) -> Bool {
             switch (lhs, rhs) {
