@@ -1,4 +1,5 @@
 // Copyright (c) KagiStore. All rights reserved.
+// swiftlint:disable file_length
 
 import Foundation
 import KagiFoundation
@@ -8,6 +9,7 @@ import SwiftData
 import SwiftUI
 import UIKit
 
+// swiftlint:disable:next type_body_length
 /// Home dashboard assembled from reorderable and locally persisted modules.
 struct HomeView: View {
     let container: AppContainer

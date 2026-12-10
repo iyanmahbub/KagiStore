@@ -90,7 +90,7 @@ extension LocalHTTPSInstaller {
             severity: .info,
             humanSummary: "Install manifest and secure handoff URL were generated.",
             state: [
-                "host": session.serverURL.host ?? "unknown",
+                "host": session.serverURL?.host ?? "unknown",
                 "port": String(listeningPort),
                 "durationMilliseconds": String(milliseconds)
             ]

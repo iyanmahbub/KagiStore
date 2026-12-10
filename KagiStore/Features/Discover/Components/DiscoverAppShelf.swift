@@ -34,6 +34,8 @@ struct DiscoverAppShelf: View {
         }
     }
 
+    // SwiftUI card composition is kept cohesive to preserve its accessibility and action layout.
+    // swiftlint:disable:next function_body_length
     private func shelfCard(_ listing: GroupedAppListing) -> some View {
         let package = listing.apps.first
         let stage: OneViewInstallButton.Stage

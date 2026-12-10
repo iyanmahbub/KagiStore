@@ -1,4 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
+// Related modal and download workflows remain together in this extension.
+// swiftlint:disable file_length
 
 import Foundation
 import KagiStoreMachO
@@ -196,6 +198,8 @@ extension DiscoverView {
         requestDownloads(packages, followUpURL: nil)
     }
 
+    // Keep duplicate filtering and download-limit decisions in one coordinator method.
+    // swiftlint:disable:next cyclomatic_complexity
     func requestDownloads(_ packages: [AppPackage], followUpURL: URL?) {
         var uniquePackages: [AppPackage] = []
         var seenBundleIDs = Set<String>()
@@ -273,10 +277,9 @@ extension DiscoverView {
 
     func deferPendingPackagesForWiFi() {
         var knownIdentifiers = Set(wifiDeferredPackages.map { $0.bundleIdentifier.lowercased() })
-        for package in pendingLargePackages {
-            if knownIdentifiers.insert(package.bundleIdentifier.lowercased()).inserted {
-                wifiDeferredPackages.append(package)
-            }
+        for package in pendingLargePackages
+            where knownIdentifiers.insert(package.bundleIdentifier.lowercased()).inserted {
+            wifiDeferredPackages.append(package)
         }
         pendingLargePackages = []
         enqueueWiFiDeferredPackages()

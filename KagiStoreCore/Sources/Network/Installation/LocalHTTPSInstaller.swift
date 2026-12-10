@@ -96,8 +96,8 @@ public actor LocalHTTPSInstaller {
                 severity: .info,
                 humanSummary: "Local TLS installation server is ready.",
                 state: [
-                    "host": session.serverURL.host ?? "unknown",
-                    "port": String(session.serverURL.port ?? 0)
+                    "host": session.serverURL?.host ?? "unknown",
+                    "port": String(session.serverURL?.port ?? 0)
                 ]
             )
             return session

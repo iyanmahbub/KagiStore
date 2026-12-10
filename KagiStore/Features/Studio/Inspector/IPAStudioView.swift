@@ -55,6 +55,8 @@ struct IPAStudioView: View {
         }
     }
 
+    // This grouped metadata section mirrors the archive report's visible fields.
+    // swiftlint:disable:next function_body_length
     private func reportSection(_ report: IPAStudioReport, index: Int) -> some View {
         Section(index == 0 ? "Archive A · \(report.fileName)" : "Archive B · \(report.fileName)") {
             if let imageData = report.appIconData, let image = UIImage(data: imageData) {

@@ -371,7 +371,7 @@ public actor UniversalSearchEngine {
         if field.localizedCaseInsensitiveContains(query) { return 72 }
         guard query.count >= 3 else { return nil }
         let distance = tokens.map { editDistance(query, $0, limit: 2) }.min() ?? 3
-        switch distance {
+        return switch distance {
         case 0: 68
         case 1: 48
         case 2: 28

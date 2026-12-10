@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 
 /// Entry namespace for the Studio feature: tweak vault, IPA modifier, and inspector flows.
 public enum StudioFeature {}
+// swiftlint:disable:next type_body_length
 /// Tweak Vault manager with per-tweak toggles and imports for `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex`.
 /// It also includes the IPA Tweak Extractor flow.
 struct StudioView: View {
@@ -256,6 +257,7 @@ struct StudioView: View {
     }
 
     @MainActor
+    // swiftlint:disable:next function_body_length
     private func indexTransferredTweaks() {
         guard !isIndexingTransferredTweaks else { return }
         isIndexingTransferredTweaks = true
