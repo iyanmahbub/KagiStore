@@ -36,6 +36,7 @@ concurrency:
 jobs:
   core-test:
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v4
@@ -45,6 +46,8 @@ jobs:
             KagiStoreCore/.build
             .build
           key: ${{ runner.os }}-swiftpm-${{ hashFiles('**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
+          restore-keys: |
+            ${{ runner.os }}-swiftpm-
       - name: Install SwiftLint
         run: |
           brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
@@ -79,6 +82,7 @@ jobs:
 
   simulator-test:
     runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v4
@@ -89,6 +93,8 @@ jobs:
             KagiStoreCore/.build
             .build
           key: ${{ runner.os }}-simulator-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
+          restore-keys: |
+            ${{ runner.os }}-simulator-xcode26-
       - name: Install XcodeGen
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
@@ -124,6 +130,7 @@ jobs:
             -scheme KagiStore \
             -configuration Test \
             -destination "platform=iOS Simulator,id=$simulator_id" \
+            -parallel-testing-enabled NO \
             ARCHS=arm64 >"$log" 2>&1; then
             cat "$log"
           else
@@ -148,6 +155,7 @@ jobs:
 
   build-ipa:
     runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -160,6 +168,8 @@ jobs:
             KagiStoreCore/.build
             .build
           key: ${{ runner.os }}-archive-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
+          restore-keys: |
+            ${{ runner.os }}-archive-xcode26-
       - name: Install XcodeGen
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen

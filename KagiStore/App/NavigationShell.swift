@@ -235,33 +235,15 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 }
             }
             .overlay(alignment: .top) {
-                if let latestDiagnosticEvent,
-                   latestDiagnosticEvent.id != dismissedDiagnosticEventID,
-                   scenePhase == .active,
-                   !appLockEnabled || isAppUnlocked {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text("A diagnostic error was recorded.")
-                            .font(.caption.weight(.medium))
-                        Spacer(minLength: 0)
-                        Button("View Diagnostic Log") { showingDiagnosticLog = true }
-                            .font(.caption.weight(.semibold))
-                        Button {
-                            dismissedDiagnosticEventID = latestDiagnosticEvent.id
-                        } label: {
-                            Image(systemName: "xmark")
-                        }
-                        .accessibilityLabel("Dismiss diagnostic notice")
-                    }
-                    .padding(12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .transition(
-                        effectiveReduceMotion ? .identity : .move(edge: .top).combined(with: .opacity)
-                    )
-                }
+                DiagnosticNoticeBanner(
+                    event: latestDiagnosticEvent,
+                    dismissedEventID: $dismissedDiagnosticEventID,
+                    isActive: scenePhase == .active,
+                    appLockEnabled: appLockEnabled,
+                    isAppUnlocked: isAppUnlocked,
+                    reduceMotion: effectiveReduceMotion,
+                    onViewDiagnosticLog: { showingDiagnosticLog = true }
+                )
             }
             .animation(effectiveReduceMotion ? nil : .easeInOut(duration: 0.2), value: latestDiagnosticEvent?.id)
             .sheet(isPresented: $showingDiagnosticLog) {
