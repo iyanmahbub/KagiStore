@@ -5,7 +5,7 @@ import KagiFoundation
 import KagiStoreArchives
 import Storage
 
-/// Imports, unpacks, rewrites Mach-O headers, and injects the `ElleKit` Substrate loader
+/// Imports, unpacks, rewrites Mach-O headers, and injects a compatible dynamic loader
 /// for `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex` tweaks.
 public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable {
     private let inspector: TweakDependencyInspector
@@ -196,7 +196,7 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
     }
 
     /// Injects tweaks into an unpacked `.app`, rewriting `LC_LOAD_DYLIB` paths and
-    /// provisioning `ElleKit` (`CydiaSubstrate.framework`) when needed.
+    /// provisioning the compatible loader framework when needed.
     @discardableResult
     // MARK: - Internal Helpers
 
@@ -240,7 +240,7 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
     /// Install name the injected executable should link against after rewriting.
     static let substrateLoaderInstallName = "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
 
-    /// Libraries that *are* a Substrate-compatible loader, whatever the jailbreak called them.
+    /// Libraries that implement the supported dynamic-loader interface.
     static let substrateLoaderSuffixes = [
         "/libsubstrate.dylib",
         "/libhooker.dylib",
@@ -254,7 +254,7 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
         "/Library/Frameworks/"
     ]
 
-    /// Tweak library directories across rootful, rootless, and ElleKit layouts.
+    /// Tweak library directories across supported layouts.
     static let dynamicLibraryPrefixes = [
         "/var/jb/Library/MobileSubstrate/DynamicLibraries/",
         "/Library/MobileSubstrate/DynamicLibraries/",
@@ -268,7 +268,7 @@ public struct TweakLibraryService: TweakInjecting, MachOEngine.Service, Sendable
             return
         }
 
-        // Locate staged ElleKit CydiaSubstrate.framework from explicit configuration, app bundle, or Vendor/ElleKit.
+        // Locate the staged compatible loader framework from explicit configuration, the app bundle, or bundled files.
         let candidates: [URL?] = [
             substrateFrameworkSourceURL,
             Bundle.main.url(forResource: "CydiaSubstrate", withExtension: "framework"),

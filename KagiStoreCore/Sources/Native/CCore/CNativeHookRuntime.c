@@ -3,7 +3,7 @@
 #include "CNativeHookRuntime.h"
 
 #include <mach/mach.h>
-#include <mach/mach_vm.h>
+#include <mach/vm_map.h>
 #include <mach/vm_region.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
@@ -44,12 +44,12 @@ static int kagi_native_page_protection(uintptr_t address, vm_prot_t *protection)
     if (protection == NULL) {
         return 0;
     }
-    mach_vm_address_t region_address = (mach_vm_address_t)address;
-    mach_vm_size_t region_size = 0;
+    vm_address_t region_address = (vm_address_t)address;
+    vm_size_t region_size = 0;
     vm_region_basic_info_data_64_t region_info = {0};
     mach_msg_type_number_t info_count = VM_REGION_BASIC_INFO_COUNT_64;
     mach_port_t object_name = MACH_PORT_NULL;
-    const kern_return_t status = mach_vm_region(
+    const kern_return_t status = vm_region_64(
         mach_task_self(),
         &region_address,
         &region_size,
@@ -62,7 +62,7 @@ static int kagi_native_page_protection(uintptr_t address, vm_prot_t *protection)
         (void)mach_port_deallocate(mach_task_self(), object_name);
     }
     if (status != KERN_SUCCESS || region_size == 0 || address < region_address
-        || (mach_vm_address_t)address - region_address >= region_size
+        || (vm_address_t)address - region_address >= region_size
         || (region_info.protection & VM_PROT_READ) == 0) {
         return 0;
     }

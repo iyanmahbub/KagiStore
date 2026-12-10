@@ -1,10 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
-// Portions derive from MIT-licensed source; see KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md.
 
 //
-//  zsign.hpp
 //
-//  Created by HAHALOSAH on 5/22/24.
 //
 
 #ifndef zsign_hpp

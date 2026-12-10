@@ -7,10 +7,10 @@ import KagiStoreArchives
 import KagiStoreMachO
 import Storage
 
-/// Abstraction over the C/C++ `Zsign` signer so unit tests can verify bundle customization
+/// Abstraction over the native C/C++ signer so unit tests can verify bundle customization
 /// and extension matching deterministically.
 public protocol ZsignExecuting: Sendable {
-    // Zsign exposes a fixed flat argument list; keep it at this adapter boundary.
+    // The C interface exposes a fixed flat argument list; keep it at this adapter boundary.
     // swiftlint:disable:next function_parameter_count
     func signBundle(
         appPath: String,
@@ -26,11 +26,11 @@ public protocol ZsignExecuting: Sendable {
     ) -> Bool
 }
 
-/// Production C/C++ `Zsign` bridge backed by the `Zsign` SwiftPM target.
+/// Production bridge backed by the Standard native signing target.
 public struct NativeZsignExecutor: ZsignExecuting {
     public init() {}
 
-    // Zsign exposes a fixed flat argument list; keep it at this adapter boundary.
+    // The C interface exposes a fixed flat argument list; keep it at this adapter boundary.
     // swiftlint:disable:next function_parameter_count
     public func signBundle(
         appPath: String,
@@ -106,7 +106,7 @@ struct ExtensionSigningContext {
 }
 
 /// Signs `.ipa` archives and staged `.app` bundles using a `.p12` certificate and
-/// `.mobileprovision` profile via C/C++ `Zsign`.
+/// `.mobileprovision` profile via the Standard native signing target.
 public struct CertificateSigningService: SigningEngine.Service, Sendable {
     let zsignExecutor: any ZsignExecuting
     private let preSignValidator: PreSignValidator

@@ -1,5 +1,4 @@
 // Copyright (c) KagiStore. All rights reserved.
-// Portions derive from MIT-licensed source; see KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md.
 
 #pragma once
 #include "json.h"

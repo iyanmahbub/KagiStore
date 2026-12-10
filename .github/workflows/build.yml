@@ -214,8 +214,9 @@ jobs:
             if "$@" >"$log" 2>&1; then
               cat "$log"
               return 0
+            else
+              local status=$?
             fi
-            local status=$?
             tail -n 160 "$log"
             local diagnostics
             diagnostics="$(grep -E 'error:|fatal error:|TEST FAILED|BUILD FAILED|ARCHIVE FAILED' "$log" | tail -n 32 | cut -c 1-260 || true)"

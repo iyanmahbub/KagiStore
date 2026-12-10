@@ -86,11 +86,7 @@ jobs:
           fi
 
           echo "Rebranding as $NAME for $USER with bundle prefix $BUNDLE_PREFIX."
-          bash scripts/rebrand.sh \
-            "NAME=$NAME" \
-            "USER=$USER" \
-            "AUTHOR=$AUTHOR" \
-            "BUNDLE_PREFIX=$BUNDLE_PREFIX"
+          bash scripts/rebrand.sh NAME="$NAME" USER="$USER" AUTHOR="$AUTHOR" BUNDLE_PREFIX="$BUNDLE_PREFIX"
 
       - name: Commit generated branding
         shell: bash

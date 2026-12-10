@@ -36,7 +36,7 @@ public struct TweakDependencyInspector: Sendable {
         "libellekit"
     ]
 
-    /// Inspects a Mach-O binary on disk and returns its linked dylibs, rpaths, and Substrate requirement.
+    /// Inspects a Mach-O binary on disk and returns its linked libraries, runtime paths, and loader requirement.
     public func inspect(binaryURL: URL) throws -> MachODependencyReport {
         let data = try Data(contentsOf: binaryURL)
         return try inspect(machOData: data)

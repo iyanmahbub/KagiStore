@@ -24,6 +24,27 @@ final class SigningEngineModeTests: XCTestCase {
         XCTAssertEqual(order, [.core, .native, .standard])
     }
 
+    func testAutomaticPlanKeepsActiveCoreFirstWithOrWithoutFallback() {
+        XCTAssertEqual(
+            SigningEngineMode.automatic.signingPlan(
+                coreIsActive: true,
+                hasNativeIdentity: true,
+                hasStandardIdentity: true,
+                fallbackEnabled: true
+            ),
+            [.core, .native, .standard]
+        )
+        XCTAssertEqual(
+            SigningEngineMode.automatic.signingPlan(
+                coreIsActive: true,
+                hasNativeIdentity: true,
+                hasStandardIdentity: true,
+                fallbackEnabled: false
+            ),
+            [.core]
+        )
+    }
+
     func testFallbackDisabledLimitsAutomaticPlanToFirstAvailableEngine() {
         let plan = SigningEngineMode.automatic.signingPlan(
             coreIsActive: false,

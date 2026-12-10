@@ -1,10 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
-// Portions derive from MIT-licensed source; see KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md.
 
 //
 //  p12_password_check.hpp
 //
-//  Created by HAHALOSAH on 8/6/24.
 //
 
 #import <Foundation/Foundation.h>

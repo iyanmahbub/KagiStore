@@ -5,7 +5,7 @@ import KagiFoundation
 
 /// Serial multi-IPA signing queue.
 ///
-/// Signing is deliberately serialized: zsign writes beside the staged bundle, so two
+/// Signing is deliberately serialized: the signing engine writes beside the staged bundle, so two
 /// concurrent runs on the same archive would corrupt `_CodeSignature`. The actor keeps
 /// one job in flight, exposes progress for the Batch Signer console, and supports
 /// cancellation plus retry of only the failed jobs.

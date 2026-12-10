@@ -23,7 +23,7 @@ enum ExtensionProfileAssignmentError: LocalizedError {
     }
 }
 
-/// Copies selected encrypted profile blobs to short-lived files for the synchronous Zsign service API.
+/// Copies selected encrypted profile blobs to short-lived files for the synchronous signing service API.
 enum ExtensionProfileAssignmentStager {
     static func stage(
         selectedProfileIDs: [String: UUID],

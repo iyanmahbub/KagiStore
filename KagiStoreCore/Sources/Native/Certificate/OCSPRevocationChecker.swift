@@ -5,7 +5,7 @@ import Foundation
 import KagiFoundation
 import Security
 
-/// Queries Apple's OCSP responder (`http://ocsp.apple.com/...`) and cryptographically verifies
+/// Queries the certificate revocation responder and cryptographically verifies
 /// the signed `BasicOCSPResponse`.
 public struct OCSPRevocationChecker: Sendable {
     /// Injected responder used by the verification helpers in the companion extension file.

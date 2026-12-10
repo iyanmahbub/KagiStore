@@ -62,6 +62,10 @@ extension SigningSheetView {
             hasNativeIdentity: hasNativeIdentity,
             hasStandardIdentity: hasStandardIdentity
         )
+        if SigningEngineMode.coreIsAvailable {
+            return autoFallbackEnabled ? candidates : Array(candidates.prefix(1))
+        }
+
         let selectedEngine: SigningEngineMode = method == .appleID ? .native : .standard
         if let index = candidates.firstIndex(of: selectedEngine), index > 0 {
             candidates.remove(at: index)
