@@ -3,6 +3,7 @@
 #ifndef KAGI_NATIVE_SIGNER_H
 #define KAGI_NATIVE_SIGNER_H
 
+#include "CNativeHookRuntime.h"
 #include <stddef.h>
 #include <stdint.h>
 
