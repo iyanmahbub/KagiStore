@@ -28,6 +28,13 @@ public struct SourceFeedValidationResult: Equatable, Sendable, Identifiable {
     }
 }
 
+private struct SourceFeedEndpointResponse {
+    let requestURL: URL
+    let data: Data
+    let statusCode: Int?
+    let latencyMilliseconds: Int
+}
+
 /// Concurrently checks feed reachability, HTTP status, and supported JSON structure.
 public struct SourceFeedValidator: Sendable {
     private let parser: SourceFeedParser
@@ -79,27 +86,21 @@ public struct SourceFeedValidator: Sendable {
 
         for (index, sourceURL) in plan.endpoints.enumerated() {
             do {
-                let requestURL: URL
-                if sourceURL.host?.lowercased() == "github.com" {
-                    requestURL = try parser.githubReleasesURL(for: sourceURL)
-                } else {
-                    requestURL = sourceURL
-                }
-                var request = URLRequest(url: requestURL)
-                request.setValue("application/json", forHTTPHeaderField: "Accept")
-                request.timeoutInterval = 20
-                await recordRequestStarted(requestURL, endpointIndex: index)
-                let clock = ContinuousClock()
-                let started = clock.now
-                let (data, response) = try await session.data(for: request)
-                lastLatency = elapsedMilliseconds(since: started, clock: clock)
-                guard let http = response as? HTTPURLResponse else {
+                let response = try await fetchEndpoint(
+                    sourceURL,
+                    endpointIndex: index,
+                    parser: parser,
+                    session: session
+                )
+                lastLatency = response.latencyMilliseconds
+                guard let statusCode = response.statusCode else {
                     throw URLError(.badServerResponse)
                 }
-                await recordHTTPResponse(requestURL, statusCode: http.statusCode)
-                guard (200..<300).contains(http.statusCode) else {
+                guard (200..<300).contains(statusCode) else {
                     throw URLError(.badServerResponse)
                 }
+                let requestURL = response.requestURL
+                let data = response.data
                 guard data.count <= 24 * 1_024 * 1_024 else {
                     lastMessage = "The feed exceeds the 24 MiB validation limit."
                     await recordPayloadLimit(byteCount: data.count)
@@ -141,6 +142,38 @@ public struct SourceFeedValidator: Sendable {
             isValid: false,
             latencyMilliseconds: lastLatency,
             message: lastMessage
+        )
+    }
+
+    private static func fetchEndpoint(
+        _ sourceURL: URL,
+        endpointIndex: Int,
+        parser: SourceFeedParser,
+        session: URLSession
+    ) async throws -> SourceFeedEndpointResponse {
+        let requestURL: URL
+        if sourceURL.host?.lowercased() == "github.com" {
+            requestURL = try parser.githubReleasesURL(for: sourceURL)
+        } else {
+            requestURL = sourceURL
+        }
+        var request = URLRequest(url: requestURL)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 20
+        await recordRequestStarted(requestURL, endpointIndex: endpointIndex)
+        let clock = ContinuousClock()
+        let started = clock.now
+        let (data, response) = try await session.data(for: request)
+        let latencyMilliseconds = elapsedMilliseconds(since: started, clock: clock)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode
+        if let statusCode {
+            await recordHTTPResponse(requestURL, statusCode: statusCode)
+        }
+        return SourceFeedEndpointResponse(
+            requestURL: requestURL,
+            data: data,
+            statusCode: statusCode,
+            latencyMilliseconds: latencyMilliseconds
         )
     }
 
