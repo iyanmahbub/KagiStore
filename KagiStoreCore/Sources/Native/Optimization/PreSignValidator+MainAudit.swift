@@ -62,24 +62,24 @@ extension PreSignValidator {
     private func inspectMainExecutable(
         _ metadata: BundleMetadata,
         in appBundleURL: URL
-    ) -> (isEncrypted: Bool, architectures: [String], issues: [PreSignIssue]) {
+    ) -> MainExecutableAuditResult {
         guard let executableName = metadata.executableName,
               !executableName.isEmpty,
               !executableName.contains("/"),
               !executableName.contains("\\"),
               !executableName.contains("\0") else {
-            return (
-                false,
-                [],
-                [missingExecutableIssue("Application Info.plist does not declare a safe CFBundleExecutable.")]
+            return MainExecutableAuditResult(
+                isEncrypted: false,
+                architectures: [],
+                issues: [missingExecutableIssue("Application Info.plist does not declare a safe CFBundleExecutable.")]
             )
         }
         let executableURL = appBundleURL.appendingPathComponent(executableName)
         guard let executableData = try? Data(contentsOf: executableURL) else {
-            return (
-                false,
-                [],
-                [missingExecutableIssue(
+            return MainExecutableAuditResult(
+                isEncrypted: false,
+                architectures: [],
+                issues: [missingExecutableIssue(
                     "Missing main executable binary '\(executableName)' inside "
                         + "\(appBundleURL.lastPathComponent)."
                 )]
@@ -92,15 +92,15 @@ extension PreSignValidator {
     private func inspectMainExecutableData(
         _ metadata: BundleMetadata,
         _ executableData: Data
-    ) -> (isEncrypted: Bool, architectures: [String], issues: [PreSignIssue]) {
+    ) -> MainExecutableAuditResult {
         let inspection: MachODependencyReport
         do {
             inspection = try TweakDependencyInspector().inspect(machOData: executableData)
         } catch {
-            return (
-                false,
-                [],
-                [PreSignIssue(
+            return MainExecutableAuditResult(
+                isEncrypted: false,
+                architectures: [],
+                issues: [PreSignIssue(
                     severity: .error,
                     code: .malformedMachO,
                     message: "The main executable could not be parsed as a Mach-O binary."
@@ -127,7 +127,11 @@ extension PreSignValidator {
                 code: .malformedMachO,
                 message: "The main executable encryption commands could not be parsed."
             ))
-            return (false, inspection.architectures, issues)
+            return MainExecutableAuditResult(
+                isEncrypted: false,
+                architectures: inspection.architectures,
+                issues: issues
+            )
         }
         if encrypted {
             issues.append(PreSignIssue(
@@ -137,7 +141,11 @@ extension PreSignValidator {
                     + "decrypted before signing."
             ))
         }
-        return (encrypted, inspection.architectures, issues)
+        return MainExecutableAuditResult(
+            isEncrypted: encrypted,
+            architectures: inspection.architectures,
+            issues: issues
+        )
     }
 
     private func missingExecutableIssue(_ message: String) -> PreSignIssue {

@@ -1,11 +1,12 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CryptoKit
 import Foundation
+import KagiFoundation
 
 extension OCSPRevocationChecker {
     /// Verifies the cryptographic signature on `BasicOCSPResponse` and parses the matching `SingleResponse`.
-    // swiftlint:disable:next function_body_length cyclomatic_complexity
-    public static func verifyAndParseOCSPResponse(
+    public static func verifyAndParseOCSPResponse( // swiftlint:disable:this function_body_length cyclomatic_complexity
         _ data: Data,
         leaf: X509CertificateSummary,
         issuerDER: Data,

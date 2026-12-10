@@ -132,7 +132,7 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
 
     /// Signs an `.ipa` archive with certificate credentials and provisioning profiles.
     /// Tweaks, slimming, and bundle customizations are applied before signing.
-    public func signIPA(
+    public func signIPA( // swiftlint:disable:this function_body_length
         archiveURL: URL,
         p12Data: Data,
         p12Password: String,

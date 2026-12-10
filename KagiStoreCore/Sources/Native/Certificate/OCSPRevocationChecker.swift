@@ -135,15 +135,7 @@ public struct OCSPRevocationChecker: Sendable {
             )
             let (responseData, httpResponse) = try await transport.send(request: request)
             guard (200..<300).contains(httpResponse.statusCode), !responseData.isEmpty else {
-                await DiagnosticLogger.shared.record(
-                    domain: .network,
-                    operation: "ocsp-request",
-                    stage: "http-failed",
-                    severity: .warning,
-                    errorCode: String(httpResponse.statusCode),
-                    humanSummary: "Certificate status responder returned an invalid response.",
-                    state: ["httpStatus": String(httpResponse.statusCode)]
-                )
+                await recordInvalidResponse(statusCode: httpResponse.statusCode)
                 return .checkFailed
             }
             let verdict = Self.verifyAndParseOCSPResponse(
@@ -174,6 +166,18 @@ public struct OCSPRevocationChecker: Sendable {
             )
             return .checkFailed
         }
+    }
+
+    private func recordInvalidResponse(statusCode: Int) async {
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "ocsp-request",
+            stage: "http-failed",
+            severity: .warning,
+            errorCode: String(statusCode),
+            humanSummary: "Certificate status responder returned an invalid response.",
+            state: ["httpStatus": String(statusCode)]
+        )
     }
 
     /// Extracts leaf and chain DER certificates from PKCS#12 data using Security's `SecPKCS12Import`.

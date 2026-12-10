@@ -24,6 +24,12 @@ public struct PreSignValidator: Sendable {
         let issues: [PreSignIssue]
     }
 
+    struct MainExecutableAuditResult {
+        let isEncrypted: Bool
+        let architectures: [String]
+        let issues: [PreSignIssue]
+    }
+
     struct MainProvisioningAuditResult {
         let match: UDIDMatchResult?
         let issues: [PreSignIssue]
@@ -37,7 +43,6 @@ public struct PreSignValidator: Sendable {
 
     /// Validates an unpacked `.app` bundle against the host OS version, FairPlay DRM state,
     /// provisioning UDID list, and certificate status.
-    // swiftlint:disable:next function_parameter_count
     public func validate(
         appBundleURL: URL,
         hostOSVersion: String,

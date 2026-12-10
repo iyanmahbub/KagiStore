@@ -47,8 +47,13 @@ extension CertificateSigningService {
     }
 
     func makeWorkspace(for archiveURL: URL) async throws -> SigningWorkspace {
+        try await auditSourceArchive(archiveURL)
+        return try await extractSourceArchive(archiveURL)
+    }
+
+    private func auditSourceArchive(_ archiveURL: URL) async throws {
         let clock = ContinuousClock()
-        let auditStart = clock.now
+        let start = clock.now
         await recordSigningStage(
             "archive-validation",
             stage: "started",
@@ -64,22 +69,25 @@ extension CertificateSigningService {
             summary: "Archive structure audit completed.",
             state: [
                 "byteCount": String(archiveSize),
-                "durationMilliseconds": Self.elapsedMilliseconds(since: auditStart, clock: clock)
+                "durationMilliseconds": Self.elapsedMilliseconds(since: start, clock: clock)
             ]
         )
         guard audit.isStructurallyValid else {
             throw KagiError.invalidInput(audit.findings.first(where: { $0.severity == .error })?.message
                 ?? "The source IPA failed structural audit.")
         }
+    }
+
+    private func extractSourceArchive(_ archiveURL: URL) async throws -> SigningWorkspace {
         let fileManager = FileManager.default
         let workDirectory = fileManager.temporaryDirectory.appendingPathComponent(
             "KagiSign-\(UUID().uuidString)",
             isDirectory: true
         )
         try fileManager.createDirectory(at: workDirectory, withIntermediateDirectories: true)
-
         let extractedDirectory = workDirectory.appendingPathComponent("extracted", isDirectory: true)
-        let extractionStart = clock.now
+        let clock = ContinuousClock()
+        let start = clock.now
         await recordSigningStage(
             "ipa-unzip",
             stage: "started",
@@ -105,7 +113,7 @@ extension CertificateSigningService {
             stage: "completed",
             severity: .info,
             summary: "Archive extraction completed.",
-            state: ["durationMilliseconds": Self.elapsedMilliseconds(since: extractionStart, clock: clock)]
+            state: ["durationMilliseconds": Self.elapsedMilliseconds(since: start, clock: clock)]
         )
         guard let appBundleURL = extractedDirectory.firstPayloadAppBundle(fileManager: fileManager) else {
             throw KagiError.invalidInput("The IPA archive does not contain a Payload/*.app bundle.")
@@ -135,8 +143,32 @@ extension CertificateSigningService {
             options: request.configuration.slimmingOptions,
             fileManager: workspace.fileManager
         )
+        let validation = try await validateAndRecord(
+            request,
+            workspace: workspace,
+            certificateSummary: certificateSummary,
+            p12Certificates: p12Certificates,
+            slimmingReport: slimReport
+        )
+        let injectedTweaks = try await patchAndRecord(request, in: workspace)
+        return SigningPreparation(
+            p12Certificates: p12Certificates,
+            certificateSummary: certificateSummary,
+            slimReport: slimReport,
+            validation: validation,
+            injectedTweaks: injectedTweaks
+        )
+    }
+
+    private func validateAndRecord(
+        _ request: SigningRequest,
+        workspace: SigningWorkspace,
+        certificateSummary: X509CertificateSummary?,
+        p12Certificates: (leaf: Data, chain: [Data])?,
+        slimmingReport: IPASlimmingReport
+    ) async throws -> PreSignValidationReport {
         let clock = ContinuousClock()
-        let validationStart = clock.now
+        let start = clock.now
         await recordSigningStage(
             "pre-flight-validation",
             stage: "started",
@@ -148,7 +180,7 @@ extension CertificateSigningService {
             in: workspace,
             certificateSummary: certificateSummary,
             p12Certificates: p12Certificates,
-            slimmingReport: slimReport
+            slimmingReport: slimmingReport
         )
         await recordSigningStage(
             "pre-flight-validation",
@@ -157,11 +189,18 @@ extension CertificateSigningService {
             summary: "Signing pre-flight validation completed.",
             state: [
                 "issueCount": String(validation.issues.count),
-                "durationMilliseconds": Self.elapsedMilliseconds(since: validationStart, clock: clock)
+                "durationMilliseconds": Self.elapsedMilliseconds(since: start, clock: clock)
             ]
         )
+        return validation
+    }
 
-        let patchStart = clock.now
+    private func patchAndRecord(
+        _ request: SigningRequest,
+        in workspace: SigningWorkspace
+    ) async throws -> [String] {
+        let clock = ContinuousClock()
+        let start = clock.now
         await recordSigningStage(
             "bundle-patch-and-injection",
             stage: "started",
@@ -184,16 +223,10 @@ extension CertificateSigningService {
             summary: "Bundle changes and tweak injection completed.",
             state: [
                 "tweakCount": String(injectedTweaks.count),
-                "durationMilliseconds": Self.elapsedMilliseconds(since: patchStart, clock: clock)
+                "durationMilliseconds": Self.elapsedMilliseconds(since: start, clock: clock)
             ]
         )
-        return SigningPreparation(
-            p12Certificates: p12Certificates,
-            certificateSummary: certificateSummary,
-            slimReport: slimReport,
-            validation: validation,
-            injectedTweaks: injectedTweaks
-        )
+        return injectedTweaks
     }
 
     func validateSigningRequest(

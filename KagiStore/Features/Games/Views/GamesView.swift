@@ -31,7 +31,7 @@ public enum GamesFeature {
 }
 
 /// Device-tunnel, JIT, and app-container console.
-struct GamesView: View {
+struct GamesView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
     @Environment(\.openURL) var openURL
