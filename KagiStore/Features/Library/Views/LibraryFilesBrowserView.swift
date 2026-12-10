@@ -94,6 +94,10 @@ struct LibraryFilesBrowserView: View {
         return Int64(size)
     }
 
+    private var formattedTemporaryFileSize: String {
+        ByteCountFormatter.string(fromByteCount: temporaryMetrics.byteCount, countStyle: .file)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             transferHubBanner
@@ -103,13 +107,7 @@ struct LibraryFilesBrowserView: View {
                     temporaryMetrics = WorkspaceCleaner().temporaryWorkspaceMetrics()
                     statusMessage = report.summary
                 } label: {
-                    Label(
-                        "Clean \(ByteCountFormatter.string(
-                            fromByteCount: temporaryMetrics.byteCount,
-                            countStyle: .file
-                        )) Temp Files",
-                        systemImage: "sparkles"
-                    )
+                    Label("Clean \(formattedTemporaryFileSize) Temp Files", systemImage: "sparkles")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
