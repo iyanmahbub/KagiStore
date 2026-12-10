@@ -35,6 +35,12 @@ private struct SourceFeedEndpointResponse {
     let latencyMilliseconds: Int
 }
 
+private struct SourceFeedValidationContext {
+    let entry: SourceTransferEntry
+    let decryptionKey: Data?
+    let parser: SourceFeedParser
+}
+
 /// Concurrently checks feed reachability, HTTP status, and supported JSON structure.
 public struct SourceFeedValidator: Sendable {
     private let parser: SourceFeedParser
@@ -81,6 +87,7 @@ public struct SourceFeedValidator: Sendable {
         session: URLSession
     ) async -> SourceFeedValidationResult {
         let plan = SourceFeedFetchPlan(primaryURL: entry.url, mirrorURL: entry.mirrorURL)
+        let context = SourceFeedValidationContext(entry: entry, decryptionKey: decryptionKey, parser: parser)
         var lastMessage = "The feed could not be reached."
         var lastLatency: Int?
 
@@ -99,32 +106,16 @@ public struct SourceFeedValidator: Sendable {
                 guard (200..<300).contains(statusCode) else {
                     throw URLError(.badServerResponse)
                 }
-                let requestURL = response.requestURL
-                let data = response.data
-                guard data.count <= 24 * 1_024 * 1_024 else {
+                guard let result = try await parseEndpointResponse(
+                    response,
+                    sourceURL: sourceURL,
+                    endpointIndex: index,
+                    context: context
+                ) else {
                     lastMessage = "The feed exceeds the 24 MiB validation limit."
-                    await recordPayloadLimit(byteCount: data.count)
                     continue
                 }
-                let parsed = try parser.parse(
-                    data,
-                    sourceURL: sourceURL,
-                    sourceName: entry.name,
-                    decryptionKey: decryptionKey
-                )
-                await recordDecodedFeed(
-                    host: requestURL.host ?? "unknown",
-                    appCount: parsed.apps.count,
-                    endpointIndex: index,
-                    latencyMilliseconds: lastLatency
-                )
-                return SourceFeedValidationResult(
-                    entry: entry,
-                    isValid: true,
-                    usedMirror: index > 0,
-                    latencyMilliseconds: lastLatency,
-                    message: nil
-                )
+                return result
             } catch {
                 lastMessage = error.localizedDescription
                 await recordEndpointFailure(
@@ -142,6 +133,37 @@ public struct SourceFeedValidator: Sendable {
             isValid: false,
             latencyMilliseconds: lastLatency,
             message: lastMessage
+        )
+    }
+
+    private static func parseEndpointResponse(
+        _ response: SourceFeedEndpointResponse,
+        sourceURL: URL,
+        endpointIndex: Int,
+        context: SourceFeedValidationContext
+    ) async throws -> SourceFeedValidationResult? {
+        guard response.data.count <= 24 * 1_024 * 1_024 else {
+            await recordPayloadLimit(byteCount: response.data.count)
+            return nil
+        }
+        let parsed = try context.parser.parse(
+            response.data,
+            sourceURL: sourceURL,
+            sourceName: context.entry.name,
+            decryptionKey: context.decryptionKey
+        )
+        await recordDecodedFeed(
+            host: response.requestURL.host ?? "unknown",
+            appCount: parsed.apps.count,
+            endpointIndex: endpointIndex,
+            latencyMilliseconds: response.latencyMilliseconds
+        )
+        return SourceFeedValidationResult(
+            entry: context.entry,
+            isValid: true,
+            usedMirror: endpointIndex > 0,
+            latencyMilliseconds: response.latencyMilliseconds,
+            message: nil
         )
     }
 
