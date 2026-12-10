@@ -10,12 +10,6 @@ extension CertificateSigningService {
         in appBundleURL: URL,
         context: ExtensionSigningContext
     ) throws {
-        let matcher = UDIDMatcher()
-        let mainProfileMatch = try? matcher.evaluate(
-            mobileProvisionData: context.mainProvisionData,
-            deviceUDID: nil
-        )
-        let usesWildcardProfile = mainProfileMatch?.applicationIdentifierPattern?.hasSuffix(".*") == true
         guard let mainTeamIdentifier = Self.teamIdentifier(in: context.mainProvisionData) else {
             throw KagiError.invalidInput("The main provisioning profile does not include a developer team identifier.")
         }
@@ -24,7 +18,6 @@ extension CertificateSigningService {
             try signOrFilterExtension(
                 at: extensionURL,
                 mainTeamIdentifier: mainTeamIdentifier,
-                usesWildcardProfile: usesWildcardProfile,
                 context: context
             )
         }
@@ -50,15 +43,24 @@ extension CertificateSigningService {
     private func signOrFilterExtension(
         at extensionURL: URL,
         mainTeamIdentifier: String,
-        usesWildcardProfile: Bool,
         context: ExtensionSigningContext
     ) throws {
         let bundleIdentifier = Self.extensionBundleIdentifier(at: extensionURL)
         let fileName = extensionURL.lastPathComponent
+        let sourceIdentifier = originalIdentifier(for: bundleIdentifier, context: context)
+        if isExplicitlyStripped(
+            bundleIdentifier: bundleIdentifier,
+            sourceIdentifier: sourceIdentifier,
+            fileName: fileName,
+            context: context
+        ) {
+            try context.fileManager.removeItem(at: extensionURL)
+            return
+        }
         let assignment = context.extensionProfiles.first { profile in
             profile.extensionIdentifier == bundleIdentifier
+                || profile.extensionIdentifier == sourceIdentifier
                 || profile.extensionIdentifier == fileName
-                || bundleIdentifier.hasSuffix(".\(profile.extensionIdentifier)")
         }
 
         if let assignment {
@@ -80,7 +82,7 @@ extension CertificateSigningService {
                 context: context,
                 failureMessage: "Failed to sign extension \(fileName) with its profile."
             )
-        } else if usesWildcardProfile {
+        } else if mainProfileCoversExtension(bundleIdentifier: bundleIdentifier, context: context) {
             try signExtension(
                 at: extensionURL,
                 bundleIdentifier: bundleIdentifier,
@@ -92,8 +94,48 @@ extension CertificateSigningService {
             try context.fileManager.removeItem(at: extensionURL)
         } else {
             throw KagiError.invalidInput(
-                "Extension \(fileName) has no profile. Assign one or remove uncovered extensions."
+                "Extension \(fileName) has no matching profile. Assign one or strip the extension."
             )
+        }
+    }
+
+    private func mainProfileCoversExtension(
+        bundleIdentifier: String,
+        context: ExtensionSigningContext
+    ) -> Bool {
+        do {
+            try SigningEntitlements.validateProfile(
+                context.mainProvisionData,
+                bundleIdentifier: bundleIdentifier,
+                deviceUDID: context.deviceUDID
+            )
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func originalIdentifier(
+        for identifier: String,
+        context: ExtensionSigningContext
+    ) -> String? {
+        let effectiveBundleIdentifier = context.effectiveBundleIdentifier
+        guard identifier == effectiveBundleIdentifier
+                || identifier.hasPrefix(effectiveBundleIdentifier + ".") else {
+            return nil
+        }
+        let suffix = String(identifier.dropFirst(effectiveBundleIdentifier.count))
+        return context.originalBundleIdentifier + suffix
+    }
+
+    private func isExplicitlyStripped(
+        bundleIdentifier: String,
+        sourceIdentifier: String?,
+        fileName: String,
+        context: ExtensionSigningContext
+    ) -> Bool {
+        context.strippedExtensionIdentifiers.contains { identifier in
+            identifier == bundleIdentifier || identifier == sourceIdentifier || identifier == fileName
         }
     }
 

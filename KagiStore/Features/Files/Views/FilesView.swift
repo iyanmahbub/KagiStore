@@ -40,6 +40,7 @@ struct FilesView: View {
     @State var isServerRunning = false
     @State var serverURL: URL?
     @AppStorage("transferBasicAuthEnabled") var requiresPassword = false
+    @AppStorage("transferUploadDestination") var transferUploadDestinationRawValue = "library"
     @State var transferUsername = ""
     @State var transferPassword = ""
     @State var tlsIdentityData: Data?
@@ -67,6 +68,10 @@ struct FilesView: View {
 
     var hasActiveInstallationSession: Bool {
         localHTTPSInstaller != nil || localInstallationSession != nil
+    }
+
+    var transferUploadDestination: TransferUploadDestination {
+        TransferUploadDestination(rawValue: transferUploadDestinationRawValue) ?? .library
     }
 
     /// iOS 18+ requires Apple-provisioned local-install entitlements that this target does not include.
@@ -133,6 +138,7 @@ struct FilesView: View {
         .task {
             refreshStorageMetrics()
             if let address = await container.transferHubServer.currentAddress(), let url = address.url {
+                transferUploadDestinationRawValue = (await container.transferHubServer.currentDestination()).rawValue
                 serverURL = url
                 isServerRunning = true
                 requiresPassword = await container.transferHubServer.requiresAuthentication()
@@ -172,6 +178,15 @@ struct FilesView: View {
 
     private var transferSection: some View {
         Section("Wi-Fi Transfer") {
+            Picker("Save uploads to", selection: $transferUploadDestinationRawValue) {
+                ForEach(TransferUploadDestination.allCases) { destination in
+                    Text(destination.title).tag(destination.rawValue)
+                }
+            }
+            .disabled(isServerRunning || isWorking)
+            Text(transferUploadDestination.detail)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             LabeledContent("Status", value: isServerRunning ? "Active" : "Stopped")
             if let serverURL {
                 HStack {
@@ -191,6 +206,7 @@ struct FilesView: View {
                 ShareLink(item: serverURL) {
                     Label("Share upload address", systemImage: "square.and.arrow.up")
                 }
+                TransferQRCodeView(url: serverURL)
             }
             Toggle("Require a password", isOn: $requiresPassword)
                 .disabled(isServerRunning)

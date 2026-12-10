@@ -77,6 +77,13 @@ public struct PreSignIssue: Codable, Identifiable, Equatable, Hashable, Sendable
         case missingExecutable
         case applicationIdentifierMismatch
         case unauthorizedEntitlement
+        case invalidBundleIdentifier
+        case malformedMachO
+        case unsupportedArchitecture
+        case extensionBundleInvalid
+        case extensionProfileMissing
+        case extensionProfileInvalid
+        case certificateNotAuthorized
     }
 
     public var id: String { "\(severity.rawValue):\(code.rawValue):\(message)" }
@@ -100,6 +107,8 @@ public struct PreSignValidationReport: Codable, Equatable, Hashable, Sendable {
     public var isFairPlayEncrypted: Bool
     public var issues: [PreSignIssue]
     public var udidMatch: UDIDMatchResult?
+    public var architectures: [String]
+    public var auditedExtensionCount: Int
 
     public var canProceed: Bool {
         !issues.contains { $0.severity == .error }
@@ -112,7 +121,9 @@ public struct PreSignValidationReport: Codable, Equatable, Hashable, Sendable {
         minimumOSVersion: String?,
         isFairPlayEncrypted: Bool,
         issues: [PreSignIssue],
-        udidMatch: UDIDMatchResult? = nil
+        udidMatch: UDIDMatchResult? = nil,
+        architectures: [String] = [],
+        auditedExtensionCount: Int = 0
     ) {
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
@@ -121,6 +132,8 @@ public struct PreSignValidationReport: Codable, Equatable, Hashable, Sendable {
         self.isFairPlayEncrypted = isFairPlayEncrypted
         self.issues = issues
         self.udidMatch = udidMatch
+        self.architectures = architectures
+        self.auditedExtensionCount = auditedExtensionCount
     }
 }
 
@@ -198,6 +211,7 @@ public struct SigningConfiguration: Codable, Equatable, Hashable, Sendable {
     public var minimumOSVersionOverride: String?
     public var slimmingOptions: IPASlimmingOptions
     public var extensionProfiles: [ExtensionProvisioningAssignment]
+    public var strippedExtensionIdentifiers: [String]
     public var removeUncoveredExtensions: Bool
     public var tweaks: [TweakItem]
 
@@ -214,6 +228,7 @@ public struct SigningConfiguration: Codable, Equatable, Hashable, Sendable {
         minimumOSVersionOverride: String? = nil,
         slimmingOptions: IPASlimmingOptions = IPASlimmingOptions(),
         extensionProfiles: [ExtensionProvisioningAssignment] = [],
+        strippedExtensionIdentifiers: [String] = [],
         removeUncoveredExtensions: Bool = false,
         tweaks: [TweakItem] = []
     ) {
@@ -229,6 +244,7 @@ public struct SigningConfiguration: Codable, Equatable, Hashable, Sendable {
         self.minimumOSVersionOverride = minimumOSVersionOverride
         self.slimmingOptions = slimmingOptions
         self.extensionProfiles = extensionProfiles
+        self.strippedExtensionIdentifiers = strippedExtensionIdentifiers
         self.removeUncoveredExtensions = removeUncoveredExtensions
         self.tweaks = tweaks
     }

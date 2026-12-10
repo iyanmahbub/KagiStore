@@ -76,7 +76,10 @@ struct VaultBackupSection: View {
         .id("backup.vault")
         .fileImporter(
             isPresented: $showingImporter,
-            allowedContentTypes: [UTType(filenameExtension: "kagibackup") ?? .data],
+            allowedContentTypes: [
+                UTType(filenameExtension: "kagibackup") ?? .data,
+                UTType(filenameExtension: "kgbackup") ?? .data
+            ],
             allowsMultipleSelection: false
         ) { result in
             importBackup(result)

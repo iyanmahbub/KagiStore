@@ -98,7 +98,10 @@ struct ExtensionSigningContext {
     let p12Password: String
     let mainProvisionData: Data
     let extensionProfiles: [ExtensionProvisioningAssignment]
+    let strippedExtensionIdentifiers: [String]
     let removeUncoveredExtensions: Bool
+    let originalBundleIdentifier: String
+    let effectiveBundleIdentifier: String
     let deviceUDID: String?
     let p12Certificates: (leaf: Data, chain: [Data])?
     let workDirectory: URL
@@ -210,7 +213,8 @@ private extension CertificateSigningService {
             request,
             in: workspace,
             certificateSummary: certificateSummary,
-            p12Certificates: p12Certificates
+            p12Certificates: p12Certificates,
+            slimmingReport: slimReport
         )
 
         try Self.applyBundleCustomizations(
@@ -235,8 +239,15 @@ private extension CertificateSigningService {
         _ request: SigningRequest,
         in workspace: SigningWorkspace,
         certificateSummary: X509CertificateSummary?,
-        p12Certificates: (leaf: Data, chain: [Data])?
+        p12Certificates: (leaf: Data, chain: [Data])?,
+        slimmingReport: IPASlimmingReport
     ) throws -> PreSignValidationReport {
+        var extensionProfileData: [String: Data] = [:]
+        for assignment in request.configuration.extensionProfiles {
+            extensionProfileData[assignment.extensionIdentifier] = try Data(
+                contentsOf: assignment.mobileProvisionURL
+            )
+        }
         let validation = try preSignValidator.validate(
             appBundleURL: workspace.appBundleURL,
             hostOSVersion: request.hostOSVersion,
@@ -246,7 +257,13 @@ private extension CertificateSigningService {
             revocationStatus: request.revocationStatus,
             customEntitlementsXML: request.configuration.customEntitlementsXML,
             selectedAppGroups: request.configuration.selectedAppGroups,
-            minimumOSVersionOverride: request.configuration.minimumOSVersionOverride
+            minimumOSVersionOverride: request.configuration.minimumOSVersionOverride,
+            extensionProfileData: extensionProfileData,
+            strippedExtensionIdentifiers: request.configuration.strippedExtensionIdentifiers,
+            removeUncoveredExtensions: request.configuration.removeUncoveredExtensions,
+            originalBundleIdentifier: slimmingReport.originalBundleIdentifier,
+            effectiveBundleIdentifier: slimmingReport.effectiveBundleIdentifier,
+            signingCertificateDER: p12Certificates?.leaf
         )
         if let blockingError = validation.issues.first(where: { $0.severity == .error }) {
             throw KagiError.invalidInput(blockingError.message)
@@ -305,7 +322,10 @@ private extension CertificateSigningService {
             p12Password: request.p12Password,
             mainProvisionData: request.mobileProvisionData,
             extensionProfiles: request.configuration.extensionProfiles,
+            strippedExtensionIdentifiers: request.configuration.strippedExtensionIdentifiers,
             removeUncoveredExtensions: request.configuration.removeUncoveredExtensions,
+            originalBundleIdentifier: preparation.slimReport.originalBundleIdentifier,
+            effectiveBundleIdentifier: preparation.slimReport.effectiveBundleIdentifier,
             deviceUDID: request.deviceUDID,
             p12Certificates: preparation.p12Certificates,
             workDirectory: credentials.directory,

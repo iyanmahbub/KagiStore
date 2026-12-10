@@ -5,13 +5,14 @@ import KagiFoundation
 import Storage
 import SwiftUI
 
-/// Per-extension provisioning profile assignments for certificate signing.
+/// Per-extension provisioning assignments and explicit keep-or-strip choices.
 struct ExtensionProfilesSigningSection: View {
     let identifiers: [String]
     let candidates: [StoredCertificate]
     let isLoading: Bool
     let loadError: String?
     @Binding var selectedProfileIDs: [String: UUID]
+    @Binding var strippedExtensionIdentifiers: Set<String>
     @Binding var removeUncoveredExtensions: Bool
 
     var body: some View {
@@ -24,20 +25,12 @@ struct ExtensionProfilesSigningSection: View {
                     .foregroundStyle(loadError == nil ? Color.secondary : Color.red)
             } else {
                 ForEach(identifiers, id: \.self) { identifier in
-                    Picker(identifier, selection: Binding(
-                        get: { selectedProfileIDs[identifier] },
-                        set: { selectedProfileIDs[identifier] = $0 }
-                    )) {
-                        Text("Use main profile if it allows this extension")
-                            .tag(Optional<UUID>.none)
-                        ForEach(candidates) { certificate in
-                            Text("\(certificate.name) · \(certificate.teamIdentifier ?? "Unknown team")")
-                                .tag(Optional(certificate.id))
-                        }
-                    }
-                    .pickerStyle(.menu)
+                    extensionRow(identifier)
                 }
-                Toggle("Remove extensions without a matching profile", isOn: $removeUncoveredExtensions)
+                Toggle(
+                    "Automatically remove kept extensions without a matching profile",
+                    isOn: $removeUncoveredExtensions
+                )
                 if let loadError {
                     Text(loadError)
                         .font(.footnote)
@@ -48,9 +41,55 @@ struct ExtensionProfilesSigningSection: View {
             Text("App Extension Profiles")
         } footer: {
             Text(
-                "Choose a profile per extension when the main profile does not authorize its bundle ID. "
-                    + "The selected certificate and team must also be trusted by every assigned profile."
+                "Choose which extensions to keep. Assign a profile when the main profile does not authorize "
+                    + "its bundle ID; the certificate and team must be trusted by every assigned profile."
             )
         }
+    }
+
+    private func extensionRow(_ identifier: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Toggle(isOn: keepBinding(for: identifier)) {
+                Text(identifier)
+                    .font(.caption.monospaced())
+                    .lineLimit(2)
+            }
+            if strippedExtensionIdentifiers.contains(identifier) {
+                Label("Will be removed before signing", systemImage: "trash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker("Provisioning profile", selection: profileBinding(for: identifier)) {
+                    Text("Use main profile if authorized")
+                        .tag(Optional<UUID>.none)
+                    ForEach(candidates) { certificate in
+                        Text("\(certificate.name) · \(certificate.teamIdentifier ?? "Unknown team")")
+                            .tag(Optional(certificate.id))
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func keepBinding(for identifier: String) -> Binding<Bool> {
+        Binding(
+            get: { !strippedExtensionIdentifiers.contains(identifier) },
+            set: { shouldKeep in
+                if shouldKeep {
+                    strippedExtensionIdentifiers.remove(identifier)
+                } else {
+                    strippedExtensionIdentifiers.insert(identifier)
+                }
+            }
+        )
+    }
+
+    private func profileBinding(for identifier: String) -> Binding<UUID?> {
+        Binding(
+            get: { selectedProfileIDs[identifier] },
+            set: { selectedProfileIDs[identifier] = $0 }
+        )
     }
 }

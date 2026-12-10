@@ -26,7 +26,7 @@ button:disabled{opacity:.5;cursor:not-allowed}.notice{border-left:3px solid #ff9
 .drop{border:1px dashed #86868b;border-radius:16px;padding:36px 18px;text-align:center;
   background:rgba(128,128,128,.06);transition:border-color .15s,background .15s}
 .drop.active{border-color:#007aff;background:rgba(0,122,255,.08)}#files,#profile{max-width:100%}
-#files{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#files,#frameworkFiles{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 ul{padding:0;list-style:none}li{padding:9px 0;border-bottom:1px solid var(--line)}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.small{font-size:12px}
   </style>
@@ -73,32 +73,42 @@ ul{padding:0;list-style:none}li{padding:9px 0;border-bottom:1px solid var(--line
 <h2>Upload files</h2>
 <p>Supported formats: {{SUPPORTED_TYPES}}.</p>
 <div class="drop" id="drop"><p>Choose files or drop them here.</p>
-  <button id="choose" type="button">Choose files</button>
-  <input id="files" type="file" multiple accept="{{ACCEPT_LIST}}"></div>
+  <div class="actions">
+    <button id="choose" type="button">Choose files</button>
+    <button id="chooseFramework" class="secondary" type="button">Choose framework folder</button>
+  </div>
+  <input id="files" type="file" multiple accept="{{ACCEPT_LIST}}">
+  <input id="frameworkFiles" type="file" webkitdirectory multiple aria-label="Choose a framework folder">
+</div>
+<p class="small">Framework folder paths are preserved. Choose the Tweak Vault destination in KagiStore to have the upload indexed in Studio.</p>
 <ul id="uploadStatus" aria-live="polite"></ul>
   </section>
 
   <script>
 const drop=document.getElementById('drop');
 const fileInput=document.getElementById('files');
+const frameworkInput=document.getElementById('frameworkFiles');
 const uploadStatus=document.getElementById('uploadStatus');
 const ipaFile=document.getElementById('ipaFile');
 let builtFeed='';
 
 document.getElementById('choose').addEventListener('click',()=>fileInput.click());
+document.getElementById('chooseFramework').addEventListener('click',()=>frameworkInput.click());
 for(const event of ['dragenter','dragover'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.add('active')});
 for(const event of ['dragleave','drop'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.remove('active')});
 drop.addEventListener('drop',e=>upload(e.dataTransfer.files));
 fileInput.addEventListener('change',()=>upload(fileInput.files));
+frameworkInput.addEventListener('change',()=>upload(frameworkInput.files));
 
 function upload(files){
   for(const file of files){
+const relativeName=file.webkitRelativePath||file.name;
 const row=document.createElement('li');
-row.textContent='Uploading '+file.name;
+row.textContent='Uploading '+relativeName;
 uploadStatus.prepend(row);
-fetch('/upload?filename='+encodeURIComponent(file.name),{method:'PUT',body:file})
-  .then(response=>{row.textContent=response.ok?'Imported '+file.name:'Could not upload '+file.name+' ('+response.status+')';if(response.ok)refreshIPAs();})
-  .catch(()=>{row.textContent='Could not upload '+file.name});
+fetch('/upload?filename='+encodeURIComponent(relativeName),{method:'PUT',body:file})
+  .then(response=>{row.textContent=response.ok?'Imported '+relativeName:'Could not upload '+relativeName+' ('+response.status+')';if(response.ok&&file.name.toLowerCase().endsWith('.ipa'))refreshIPAs();})
+  .catch(()=>{row.textContent='Could not upload '+relativeName});
   }
 }
 

@@ -7,8 +7,8 @@ import SwiftUI
 
 /// Lists packages received over Wi-Fi transfer and imported into the app.
 ///
-/// The portal and WebDAV server write into `ImportedIPAs`; this view reports what landed,
-/// when, and lets the user hand a received file to signing or delete it.
+/// The active transfer portal writes to the selected inbox or tweak-vault directory; this view
+/// reports what landed and when, and lets the user delete a received file or bundle.
 struct TransferHistoryView: View {
     let container: AppContainer
 
@@ -17,8 +17,10 @@ struct TransferHistoryView: View {
     @State private var statusMessage: String?
 
     struct Entry: Identifiable, Equatable {
-        let id: UUID
+        let id: String
         let url: URL
+        let destination: String
+        let isDirectory: Bool
         let sizeBytes: Int64
         let modifiedAt: Date
 
@@ -60,13 +62,17 @@ struct TransferHistoryView: View {
                                     .font(.subheadline.weight(.medium))
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
-                                Text(entry.sizeDescription)
+                                Text(entry.isDirectory ? "Folder" : entry.sizeDescription)
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
-                            Text(entry.modifiedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                            HStack {
+                                Text(entry.destination)
+                                Spacer()
+                                Text(entry.modifiedAt.formatted(date: .abbreviated, time: .shortened))
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
@@ -118,33 +124,51 @@ struct TransferHistoryView: View {
         switch kind {
         case "ipa": "shippingbox.fill"
         case "deb": "cube.box.fill"
-        case "dylib": "puzzlepiece.extension.fill"
+        case "dylib", "framework", "bundle", "appex": "puzzlepiece.extension.fill"
+        case "kgbackup", "kagibackup": "lock.doc.fill"
         case "p12", "mobileprovision": "checkmark.seal.fill"
         default: "doc.fill"
         }
     }
 
     private func reload() {
-        let directory = container.importedArchivesDirectory
-        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-        guard let contents = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles]
-        ) else {
-            entries = []
-            return
-        }
-        entries = contents.compactMap { url in
-            let values = try? url.resourceValues(forKeys: Set(keys))
-            guard let size = values?.fileSize else { return nil }
-            return Entry(
-                id: UUID(),
-                url: url,
-                sizeBytes: Int64(size),
-                modifiedAt: values?.contentModificationDate ?? .distantPast
-            )
+        let fileManager = FileManager.default
+        let roots = [
+            ("Library Inbox", container.importedArchivesDirectory),
+            ("Tweak Vault", container.tweakVaultDirectory)
+        ]
+        let keys: [URLResourceKey] = [
+            .fileSizeKey,
+            .contentModificationDateKey,
+            .isDirectoryKey,
+            .isRegularFileKey,
+            .isSymbolicLinkKey
+        ]
+        entries = roots.flatMap { destination, directory in
+            guard let contents = try? fileManager.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles]
+            ) else {
+                return []
+            }
+            return contents.compactMap { url in
+                guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                      values.isSymbolicLink != true,
+                      values.isDirectory == true || values.isRegularFile == true else {
+                    return nil
+                }
+                return Entry(
+                    id: url.standardizedFileURL.path,
+                    url: url,
+                    destination: destination,
+                    isDirectory: values.isDirectory == true,
+                    sizeBytes: Int64(values.fileSize ?? 0),
+                    modifiedAt: values.contentModificationDate ?? .distantPast
+                )
+            }
         }
         .sorted { $0.modifiedAt > $1.modifiedAt }
     }
+
 }

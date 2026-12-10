@@ -7,9 +7,15 @@ import Storage
 
 /// Thread-safe Wi-Fi upload portal and RFC 4918 WebDAV server.
 public actor TransferHubServer: TransferServerProviding {
-    public static let allowedExtensions: Set<String> = ["ipa", "deb", "dylib", "p12", "mobileprovision"]
+    public static let allowedExtensions: Set<String> = [
+        "ipa", "deb", "dylib", "framework", "bundle", "appex",
+        "kgbackup", "kagibackup", "p12", "mobileprovision"
+    ]
 
-    let rootDirectory: URL
+    let libraryDirectory: URL
+    let tweakVaultDirectory: URL?
+    var rootDirectory: URL
+    var selectedDestination: TransferUploadDestination = .library
     let fileManager: FileManager
     let queue = DispatchQueue(label: "com.kagistore.transfer-hub")
     let maximumHeaderBytes: Int
@@ -21,12 +27,16 @@ public actor TransferHubServer: TransferServerProviding {
 
     public init(
         rootDirectory: URL,
+        tweakVaultDirectory: URL? = nil,
         credentials: TransferCredentials? = nil,
         fileManager: FileManager = .default,
         maximumHeaderBytes: Int = 32_768,
         maximumUploadBytes: Int64 = 8_589_934_592
     ) {
-        self.rootDirectory = rootDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let libraryRoot = rootDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        self.libraryDirectory = libraryRoot
+        self.tweakVaultDirectory = tweakVaultDirectory?.standardizedFileURL.resolvingSymlinksInPath()
+        self.rootDirectory = libraryRoot
         self.credentials = credentials
         self.fileManager = fileManager
         self.maximumHeaderBytes = max(1_024, maximumHeaderBytes)
@@ -86,6 +96,31 @@ public actor TransferHubServer: TransferServerProviding {
 
     public func setCredentials(_ newCredentials: TransferCredentials?) {
         credentials = newCredentials
+    }
+
+    /// Selects the isolated upload root; changing destinations while listening is rejected.
+    public func setDestination(_ destination: TransferUploadDestination) throws {
+        guard listener == nil else {
+            throw KagiError.unavailable("Stop the transfer server before changing its upload destination.")
+        }
+        switch destination {
+        case .library:
+            rootDirectory = libraryDirectory
+        case .tweakVault:
+            guard let tweakVaultDirectory else {
+                throw KagiError.unavailable("The Tweak Vault upload destination is not configured.")
+            }
+            rootDirectory = tweakVaultDirectory
+        }
+        selectedDestination = destination
+    }
+
+    public func currentDestination() -> TransferUploadDestination {
+        selectedDestination
+    }
+
+    public func supportedUploadExtensions() -> [String] {
+        selectedDestination.allowedExtensions.sorted()
     }
 
     public func currentAddress() -> TransferServerAddress? {

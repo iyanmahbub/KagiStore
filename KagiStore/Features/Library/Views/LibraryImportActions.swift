@@ -29,6 +29,41 @@ extension LibraryView {
     }
 
     @MainActor
+    func ingestTransferredIPAs() {
+        let fileManager = FileManager.default
+        let indexedPaths = Set(apps.flatMap { app in
+            [app.archiveURL, app.originalArchiveURL]
+                .compactMap { $0?.standardizedFileURL.path }
+        })
+        let urls = (try? fileManager.contentsOfDirectory(
+            at: container.importedArchivesDirectory,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        var didInsert = false
+
+        for url in urls where url.pathExtension.lowercased() == "ipa" {
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                  values.isRegularFile == true,
+                  values.isSymbolicLink != true,
+                  !indexedPaths.contains(url.standardizedFileURL.path) else {
+                continue
+            }
+            do {
+                let imported = try inspectAndCreateLibraryRecord(from: url, originKind: "imported")
+                modelContext.insert(imported)
+                didInsert = true
+            } catch {
+                continue
+            }
+        }
+
+        guard didInsert else { return }
+        try? modelContext.save()
+        Task { await container.indexLibraryForSpotlight() }
+    }
+
+    @MainActor
     func importSelectedFile(from url: URL) {
         guard url.pathExtension.lowercased() == "ipa" else {
             let scoped = url.startAccessingSecurityScopedResource()

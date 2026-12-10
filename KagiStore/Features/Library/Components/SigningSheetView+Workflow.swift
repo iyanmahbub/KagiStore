@@ -7,8 +7,6 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
-import UIKit
-import UniformTypeIdentifiers
 
 extension SigningSheetView {
     var hasSelectedIdentity: Bool {
@@ -103,6 +101,7 @@ extension SigningSheetView {
                 isLoading: isLoadingExtensionIdentifiers,
                 loadError: extensionProfileLoadError,
                 selectedProfileIDs: $selectedExtensionProfileIDs,
+                strippedExtensionIdentifiers: $strippedExtensionIdentifiers,
                 removeUncoveredExtensions: $removeUncoveredExtensions
             )
         }
@@ -127,9 +126,12 @@ extension SigningSheetView {
             return
         }
         isSigning = true
+        isPreflighting = true
         errorMessage = nil
+        preflightErrorMessage = nil
         container.beginSigningActivity()
         defer {
+            isPreflighting = false
             isSigning = false
             container.endSigningActivity()
         }
@@ -138,7 +140,16 @@ extension SigningSheetView {
             defer { removeStagedExtensionProfiles(staged) }
             var configuration = makeConfiguration()
             configuration.extensionProfiles = staged.assignments
-            configuration.removeUncoveredExtensions = method == .certificate && removeUncoveredExtensions
+            configuration.strippedExtensionIdentifiers = strippedExtensionIdentifiers.sorted()
+            configuration.removeUncoveredExtensions = method == .appleID || removeUncoveredExtensions
+            let report = try await inspectSigningPlan(
+                configuration: configuration,
+                stagedAssignments: staged
+            )
+            preflightReport = report
+            if let blockingIssue = report.issues.first(where: { $0.severity == .error }) {
+                throw KagiError.invalidInput(blockingIssue.message)
+            }
             let outcome = try await performSignature(
                 sourceArchive: sourceArchive,
                 configuration: configuration
@@ -153,25 +164,9 @@ extension SigningSheetView {
             )
             dismiss()
         } catch {
+            preflightErrorMessage = error.localizedDescription
             errorMessage = error.localizedDescription
         }
-    }
-
-    private func stageExtensionProfiles() async throws -> StagedExtensionProfileAssignments {
-        guard method == .certificate else {
-            return StagedExtensionProfileAssignments(assignments: [], directory: nil)
-        }
-        return try await ExtensionProfileAssignmentStager.stage(
-            selectedProfileIDs: selectedExtensionProfileIDs,
-            extensionIdentifiers: embeddedExtensionIdentifiers,
-            eligibleProfileIDs: Set(extensionProfileCandidates.map(\.id)),
-            vault: container.vault
-        )
-    }
-
-    private func removeStagedExtensionProfiles(_ staged: StagedExtensionProfileAssignments) {
-        guard let directory = staged.directory else { return }
-        try? FileManager.default.removeItem(at: directory)
     }
 
     private func refreshAppleIDUsageIfNeeded() async {
@@ -241,6 +236,7 @@ extension SigningSheetView {
             enableLiquidGlassCompatibility: enableLiquidGlassCompat,
             minimumOSVersionOverride: minimumOS,
             slimmingOptions: slimOptions,
+            strippedExtensionIdentifiers: strippedExtensionIdentifiers.sorted(),
             tweaks: chosenTweaks
         )
     }

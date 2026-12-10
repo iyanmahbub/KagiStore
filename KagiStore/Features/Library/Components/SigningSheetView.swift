@@ -53,7 +53,11 @@ struct SigningSheetView: View {
     @State var selectedAppGroups: Set<String> = []
     @State var embeddedExtensionIdentifiers: [String] = []
     @State var selectedExtensionProfileIDs: [String: UUID] = [:]
+    @State var strippedExtensionIdentifiers: Set<String> = []
     @State var removeUncoveredExtensions = false
+    @State var preflightReport: PreSignValidationReport?
+    @State var preflightErrorMessage: String?
+    @State var isPreflighting = false
     @State var isLoadingExtensionIdentifiers = false
     @State var extensionProfileLoadError: String?
     @State var customEntitlementsXML = ""
@@ -129,6 +133,12 @@ struct SigningSheetView: View {
                 appGroupsSection
                 extensionProfilesSection
                 entitlementsSection
+                SigningPreflightSection(
+                    report: preflightReport,
+                    issueMessage: preflightErrorMessage,
+                    isRunning: isPreflighting || isSigning,
+                    onRun: { Task { await runPreflight() } }
+                )
 
                 if let errorMessage {
                     Section {
@@ -138,11 +148,13 @@ struct SigningSheetView: View {
                     }
                 }
             }
+            .disabled(isSigning || isPreflighting)
             .navigationTitle("Sign \(app.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isSigning || isPreflighting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
@@ -150,7 +162,7 @@ struct SigningSheetView: View {
                     } label: {
                         if isSigning { ProgressView() } else { Text("Sign Now") }
                     }
-                    .disabled(isSigning || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
+                    .disabled(isSigning || isPreflighting || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
                 }
             }
             .onChange(of: preferredSigningEngine) { _, _ in

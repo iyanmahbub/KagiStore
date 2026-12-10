@@ -41,10 +41,9 @@ extension WebDAVTransferServer {
         guard length <= configuration.maximumUploadBytes else {
             throw HTTPFailure(status: 413, message: "Upload exceeds the configured size limit")
         }
-        let fileName = try visibleFileName(target)
-        let fileExtension = URL(fileURLWithPath: fileName).pathExtension.lowercased()
-        guard TransferHubServer.allowedExtensions.contains(fileExtension) else {
-            throw HTTPFailure(status: 415, message: "Unsupported file type")
+        _ = try visibleFileName(target)
+        guard configuration.uploadDestination.allowsUpload(relativePath: target.relativePath) else {
+            throw HTTPFailure(status: 415, message: "Unsupported file type or upload destination")
         }
         let destination = target.url
         try fileManager.createDirectory(
@@ -74,7 +73,8 @@ extension WebDAVTransferServer {
 
     private func visibleFileName(_ target: TransferPathGuard.ResolvedTarget) throws -> String {
         let fileName = target.components.last.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
-        guard !fileName.isEmpty, !fileName.hasPrefix(".") else {
+        guard !fileName.isEmpty,
+              target.components.allSatisfy({ !$0.hasPrefix(".") }) else {
             throw HTTPFailure(status: 400, message: "A visible file name is required")
         }
         return fileName

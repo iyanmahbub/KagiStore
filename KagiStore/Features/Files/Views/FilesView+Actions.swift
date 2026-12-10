@@ -22,6 +22,7 @@ extension FilesView {
                 statusMessage = "Enter a username and password before starting the transfer server."
                 return
             }
+            try await container.transferHubServer.setDestination(transferUploadDestination)
             await updateCredentials(isEnabled: requiresPassword)
             serverURL = try await container.transferHubServer.start()
             isServerRunning = true

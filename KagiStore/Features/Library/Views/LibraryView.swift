@@ -245,8 +245,14 @@ struct LibraryView: View {
                     }
             }
         }
-        .task { ingestCompletedDownloads() }
+        .task {
+            ingestCompletedDownloads()
+            ingestTransferredIPAs()
+        }
         .onAppear(perform: consumeLibraryImportRequest)
+        .onChange(of: showingFilesConsole) { wasShowing, isShowing in
+            if wasShowing && !isShowing { ingestTransferredIPAs() }
+        }
         .onChange(of: container.tabs.libraryImportRequested) { _, isRequested in
             if isRequested { consumeLibraryImportRequest() }
         }

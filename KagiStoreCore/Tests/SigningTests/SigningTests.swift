@@ -182,6 +182,128 @@ final class SigningEngineTests: XCTestCase {
         XCTAssertTrue(codes.contains(.revokedCertificate))
     }
 
+    func testPreSignValidatorRejectsInvalidBundleIdentifierAndMalformedMainBinary() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("KagiInvalidPreflight-\(UUID().uuidString)", isDirectory: true)
+        let appURL = root.appendingPathComponent("Invalid.app", isDirectory: true)
+        try fileManager.createDirectory(at: appURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let info: [String: Any] = [
+            "CFBundleIdentifier": "not-a-bundle-id",
+            "CFBundleExecutable": "Invalid"
+        ]
+        let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try plist.write(to: appURL.appendingPathComponent("Info.plist"))
+        try Data("not a Mach-O executable".utf8).write(to: appURL.appendingPathComponent("Invalid"))
+
+        let report = try PreSignValidator().validate(appBundleURL: appURL, hostOSVersion: "18.0")
+        let codes = Set(report.issues.map(\.code))
+
+        XCTAssertFalse(report.canProceed)
+        XCTAssertTrue(codes.contains(.invalidBundleIdentifier))
+        XCTAssertTrue(codes.contains(.malformedMachO))
+    }
+
+    func testPreSignValidatorAuditsExtensionProfilesAndExplicitStripping() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("KagiExtensionPreflight-\(UUID().uuidString)", isDirectory: true)
+        let appURL = root.appendingPathComponent("Audit.app", isDirectory: true)
+        let extensionURL = appURL.appendingPathComponent("PlugIns/Share.appex", isDirectory: true)
+        try fileManager.createDirectory(at: extensionURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let appIdentifier = "com.example.extensionaudit"
+        let extensionIdentifier = "\(appIdentifier).Share"
+        let appInfo: [String: Any] = [
+            "CFBundleIdentifier": appIdentifier,
+            "CFBundleExecutable": "Audit",
+            "MinimumOSVersion": "17.0"
+        ]
+        let extensionInfo: [String: Any] = [
+            "CFBundleIdentifier": extensionIdentifier,
+            "CFBundleExecutable": "Share"
+        ]
+        try PropertyListSerialization.data(fromPropertyList: appInfo, format: .xml, options: 0)
+            .write(to: appURL.appendingPathComponent("Info.plist"))
+        try PropertyListSerialization.data(fromPropertyList: extensionInfo, format: .xml, options: 0)
+            .write(to: extensionURL.appendingPathComponent("Info.plist"))
+        try Self.makeThin64MachO(cryptID: 0).write(to: appURL.appendingPathComponent("Audit"))
+
+        let extensionExecutableURL = extensionURL.appendingPathComponent("Share")
+        try Self.makeThin64MachO(cryptID: 0).write(to: extensionExecutableURL)
+
+        let profile: [String: Any] = [
+            "TeamIdentifier": ["TEAM123456"],
+            "ExpirationDate": Date().addingTimeInterval(86_400),
+            "Entitlements": ["application-identifier": "TEAM123456.\(appIdentifier)"]
+        ]
+        let profileXML = try PropertyListSerialization.data(fromPropertyList: profile, format: .xml, options: 0)
+        let profileData = Data([0x30, 0x80]) + profileXML
+        let validator = PreSignValidator()
+        let extensionProfile: [String: Any] = [
+            "TeamIdentifier": ["TEAM123456"],
+            "ExpirationDate": Date().addingTimeInterval(86_400),
+            "Entitlements": ["application-identifier": "TEAM123456.\(extensionIdentifier)"]
+        ]
+        let extensionProfileXML = try PropertyListSerialization.data(
+            fromPropertyList: extensionProfile,
+            format: .xml,
+            options: 0
+        )
+        let extensionProfileData = Data([0x30, 0x80]) + extensionProfileXML
+        let assigned = try validator.validate(
+            appBundleURL: appURL,
+            hostOSVersion: "18.0",
+            mobileProvisionData: profileData,
+            extensionProfileData: [extensionIdentifier: extensionProfileData]
+        )
+        XCTAssertTrue(assigned.canProceed)
+        XCTAssertFalse(assigned.issues.contains { $0.code == .extensionProfileMissing })
+
+        var x86Bytes = Array(Self.makeThin64MachO(cryptID: 0))
+        Self.writeU32(&x86Bytes, 4, 0x01000007)
+        try Data(x86Bytes).write(to: extensionExecutableURL)
+        let unstripped = try validator.validate(
+            appBundleURL: appURL,
+            hostOSVersion: "18.0",
+            mobileProvisionData: profileData
+        )
+
+        XCTAssertFalse(unstripped.canProceed)
+        XCTAssertEqual(unstripped.auditedExtensionCount, 1)
+        XCTAssertTrue(unstripped.issues.contains { $0.code == .unsupportedArchitecture })
+        XCTAssertTrue(unstripped.issues.contains { $0.code == .extensionProfileMissing })
+
+        let automaticallyRemoved = try validator.validate(
+            appBundleURL: appURL,
+            hostOSVersion: "18.0",
+            mobileProvisionData: profileData,
+            removeUncoveredExtensions: true
+        )
+        XCTAssertTrue(automaticallyRemoved.canProceed)
+        XCTAssertTrue(automaticallyRemoved.issues.contains {
+            $0.code == .unsupportedArchitecture && $0.severity == .warning
+        })
+        XCTAssertTrue(automaticallyRemoved.issues.contains {
+            $0.code == .extensionProfileMissing && $0.severity == .warning
+        })
+
+        let stripped = try validator.validate(
+            appBundleURL: appURL,
+            hostOSVersion: "18.0",
+            mobileProvisionData: profileData,
+            strippedExtensionIdentifiers: [extensionIdentifier]
+        )
+
+        XCTAssertTrue(stripped.canProceed)
+        XCTAssertTrue(stripped.issues.contains {
+            $0.code == .unsupportedArchitecture && $0.severity == .warning
+        })
+    }
+
     func testPreSignValidatorHonoursMinimumOSOverride() throws {
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appendingPathComponent("KagiMinOS-\(UUID().uuidString)", isDirectory: true)

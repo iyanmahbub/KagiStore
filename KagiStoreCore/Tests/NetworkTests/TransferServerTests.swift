@@ -78,7 +78,11 @@ final class WebDAVTransferTests: XCTestCase {
     func testTransferPortalIncludesCertificateInspectorRepoBuilderAndLocalUDIDTools() {
         let portal = TransferHubServer.uploadPortal(accept: TransferHubServer.allowedExtensions.sorted())
 
-        XCTAssertTrue(portal.contains("accept=\".deb,.dylib,.ipa,.mobileprovision,.p12\""))
+        XCTAssertTrue(portal.contains(
+            "accept=\".appex,.bundle,.deb,.dylib,.framework,.ipa,.kagibackup,.kgbackup,.mobileprovision,.p12\""
+        ))
+        XCTAssertTrue(portal.contains("webkitdirectory"))
+        XCTAssertTrue(portal.contains("file.webkitRelativePath"))
         XCTAssertTrue(portal.contains("/api/certificate"))
         XCTAssertTrue(portal.contains("/api/files"))
         XCTAssertTrue(portal.contains("Build source JSON"))
@@ -90,6 +94,36 @@ final class WebDAVTransferTests: XCTestCase {
         XCTAssertTrue(portal.contains("Basic Authentication does not encrypt traffic"))
         XCTAssertFalse(portal.contains("{{ACCEPT_LIST}}"))
         XCTAssertFalse(portal.contains("{{SUPPORTED_TYPES}}"))
+    }
+
+    func testTransferDestinationsRouteSupportedFilesAndFrameworkContents() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiTransfer-Destination-\(UUID().uuidString)", isDirectory: true)
+        let tweakRoot = root.appendingPathComponent("TweakVault", isDirectory: true)
+        let server = TransferHubServer(rootDirectory: root, tweakVaultDirectory: tweakRoot)
+
+        XCTAssertTrue(TransferUploadDestination.library.allowsUpload(relativePath: "Received.kgbackup"))
+        XCTAssertTrue(TransferUploadDestination.library.allowsUpload(relativePath: "Sample.ipa"))
+        XCTAssertFalse(TransferUploadDestination.library.allowsUpload(relativePath: "Notes.txt"))
+        XCTAssertTrue(
+            TransferUploadDestination.tweakVault.allowsUpload(
+                relativePath: "Sample.framework/Versions/A/Info.plist"
+            )
+        )
+        XCTAssertTrue(TransferUploadDestination.tweakVault.allowsUpload(relativePath: "Share.bundle/Info.plist"))
+        XCTAssertTrue(TransferUploadDestination.tweakVault.allowsUpload(relativePath: "Extension.appex/Info.plist"))
+        XCTAssertFalse(TransferUploadDestination.library.allowsUpload(relativePath: "Extension.appex/Info.plist"))
+        XCTAssertTrue(TransferUploadDestination.tweakVault.allowsUpload(relativePath: "Tweak.deb"))
+        XCTAssertFalse(TransferUploadDestination.tweakVault.allowsUpload(relativePath: "Received.kgbackup"))
+
+        try await server.setDestination(.tweakVault)
+        let destination = await server.currentDestination()
+        let selectedRoot = await server.rootDirectory
+        let extensions = await server.supportedUploadExtensions()
+
+        XCTAssertEqual(destination, .tweakVault)
+        XCTAssertEqual(selectedRoot.standardizedFileURL, tweakRoot.standardizedFileURL)
+        XCTAssertEqual(extensions, ["appex", "bundle", "deb", "dylib", "framework"])
     }
 
     func testTransferPortalEscapesConfiguredAcceptValues() {

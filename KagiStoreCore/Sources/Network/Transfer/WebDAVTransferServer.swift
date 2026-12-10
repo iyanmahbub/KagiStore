@@ -12,17 +12,20 @@ public actor WebDAVTransferServer {
         public var credentials: TransferCredentials?
         public var allowBrowserPortal: Bool
         public var maximumUploadBytes: Int64
+        public var uploadDestination: TransferUploadDestination
 
         public init(
             port: UInt16? = nil,
             credentials: TransferCredentials? = nil,
             allowBrowserPortal: Bool = true,
-            maximumUploadBytes: Int64 = 8_589_934_592
+            maximumUploadBytes: Int64 = 8_589_934_592,
+            uploadDestination: TransferUploadDestination = .library
         ) {
             self.port = port
             self.credentials = credentials
             self.allowBrowserPortal = allowBrowserPortal
             self.maximumUploadBytes = maximumUploadBytes
+            self.uploadDestination = uploadDestination
         }
     }
 
@@ -139,7 +142,8 @@ public actor WebDAVTransferServer {
 
     static func mimeType(for fileExtension: String) -> String {
         switch fileExtension.lowercased() {
-        case "ipa", "dylib", "mobileprovision": "application/octet-stream"
+        case "ipa", "dylib", "framework", "bundle", "appex", "kgbackup", "kagibackup", "mobileprovision":
+            "application/octet-stream"
         case "deb": "application/vnd.debian.binary-package"
         case "p12": "application/x-pkcs12"
         case "plist": "application/xml"

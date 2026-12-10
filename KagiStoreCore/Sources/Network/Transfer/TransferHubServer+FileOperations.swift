@@ -36,13 +36,16 @@ extension TransferHubServer {
         initialBody: Data,
         over connection: NWConnection
     ) async throws {
-        let fileName = try resolvedUploadFileName(request, target: target)
-        try validateUploadFileName(fileName)
+        let uploadTarget = try resolvedUploadTarget(request, target: target)
+        guard let fileName = uploadTarget.components.last else {
+            throw HTTPFailure(status: 400, message: "A file name is required")
+        }
+        try validateUploadTarget(uploadTarget)
         let contentLength = try uploadContentLength(request)
         guard contentLength <= maximumUploadBytes else {
             throw HTTPFailure(status: 413, message: "Upload exceeds the configured size limit")
         }
-        let (destination, temporaryURL) = try prepareUpload(named: fileName, target: target)
+        let (destination, temporaryURL) = try prepareUpload(at: uploadTarget)
         try await writeUpload(
             initialBody,
             contentLength: contentLength,
@@ -53,20 +56,43 @@ extension TransferHubServer {
         try await sendResponse(status: 201, body: Data("Imported \(fileName)".utf8), over: connection)
     }
 
-    private func resolvedUploadFileName(
+    private func resolvedUploadTarget(
         _ request: HTTPRequestHead,
         target: TransferPathGuard.ResolvedTarget
-    ) throws -> String {
-        if let queryName = uploadFileName(from: request.target) {
-            return URL(fileURLWithPath: queryName).lastPathComponent
+    ) throws -> TransferPathGuard.ResolvedTarget {
+        guard let queryName = uploadFileName(from: request.target) else {
+            guard target.components.last != nil else {
+                throw HTTPFailure(status: 400, message: "A file name is required")
+            }
+            return target
         }
-        if let last = target.components.last { return last }
-        throw HTTPFailure(status: 400, message: "A file name is required")
+        guard !queryName.isEmpty,
+              !queryName.hasPrefix("/"),
+              !queryName.hasPrefix("\\"),
+              !queryName.contains("\\"),
+              !queryName.contains("\0") else {
+            throw HTTPFailure(status: 400, message: "Invalid upload path")
+        }
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = "localhost"
+        components.path = "/" + queryName
+        guard let encodedTarget = components.url?.absoluteString else {
+            throw HTTPFailure(status: 400, message: "Invalid upload path")
+        }
+        let resolved = try TransferPathGuard(root: rootDirectory).resolve(encodedTarget)
+        guard resolved.components.last != nil else {
+            throw HTTPFailure(status: 400, message: "A file name is required")
+        }
+        return resolved
     }
 
-    private func validateUploadFileName(_ fileName: String) throws {
-        guard Self.allowedExtensions.contains(URL(fileURLWithPath: fileName).pathExtension.lowercased()) else {
-            throw HTTPFailure(status: 415, message: "Unsupported file type")
+    private func validateUploadTarget(_ target: TransferPathGuard.ResolvedTarget) throws {
+        guard let fileName = target.components.last,
+              !fileName.hasPrefix("."),
+              target.components.allSatisfy({ !$0.hasPrefix(".") }),
+              selectedDestination.allowsUpload(relativePath: target.relativePath) else {
+            throw HTTPFailure(status: 415, message: "Unsupported file type or upload destination")
         }
     }
 
@@ -80,12 +106,11 @@ extension TransferHubServer {
     }
 
     private func prepareUpload(
-        named fileName: String,
-        target: TransferPathGuard.ResolvedTarget
+        at target: TransferPathGuard.ResolvedTarget
     ) throws -> (destination: URL, temporaryURL: URL) {
-        let directory = target.relativePath.isEmpty ? rootDirectory : target.url.deletingLastPathComponent()
+        let directory = target.url.deletingLastPathComponent()
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let destination = directory.appendingPathComponent(fileName)
+        let destination = target.url
         guard !fileManager.fileExists(atPath: destination.path) else {
             throw HTTPFailure(status: 409, message: "A file with that name already exists")
         }
@@ -149,7 +174,7 @@ extension TransferHubServer {
         over connection: NWConnection
     ) async throws {
         if target.relativePath.isEmpty {
-            let body = Data(Self.uploadPortal(accept: Self.allowedExtensions.sorted()).utf8)
+            let body = Data(Self.uploadPortal(accept: selectedDestination.allowedExtensions.sorted()).utf8)
             try await sendResponse(
                 status: 200,
                 headers: ["Content-Type": "text/html; charset=utf-8"],
@@ -221,9 +246,9 @@ extension TransferHubServer {
 
     private static func mimeType(for fileExtension: String) -> String {
         switch fileExtension.lowercased() {
-        case "ipa": "application/octet-stream"
+        case "ipa", "dylib", "framework", "bundle", "appex", "kgbackup", "kagibackup":
+            "application/octet-stream"
         case "deb": "application/vnd.debian.binary-package"
-        case "dylib": "application/octet-stream"
         case "p12": "application/x-pkcs12"
         case "mobileprovision": "application/octet-stream"
         default: "application/octet-stream"

@@ -90,12 +90,17 @@ final class AppContainer {
         let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? documents
         let importsDirectory = documents.appendingPathComponent("ImportedIPAs", isDirectory: true)
+        let tweaksDirectory = documents.appendingPathComponent("TweakVault", isDirectory: true)
         let pairingDirectory = support
             .appendingPathComponent("KagiStore", isDirectory: true)
             .appendingPathComponent("PairingFiles", isDirectory: true)
         try? fileManager.createDirectory(at: importsDirectory, withIntermediateDirectories: true)
+        try? fileManager.createDirectory(at: tweaksDirectory, withIntermediateDirectories: true)
         try? fileManager.createDirectory(at: pairingDirectory, withIntermediateDirectories: true)
-        self.transferHubServer = TransferHubServer(rootDirectory: importsDirectory)
+        self.transferHubServer = TransferHubServer(
+            rootDirectory: importsDirectory,
+            tweakVaultDirectory: tweaksDirectory
+        )
         self.pairingFileStore = PairingFileStore(directory: pairingDirectory)
         self.jitEnabler = JITEnablerService(transport: LockdownJITTransport())
         self.urlSchemeRouter = URLSchemeRouter(applicationScheme: configuration.urlScheme)

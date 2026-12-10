@@ -20,6 +20,7 @@ struct StudioView: View {
     @State private var showingImportPicker = false
     @State private var showingExtractorSheet = false
     @State private var alertMessage: String?
+    @State private var isIndexingTransferredTweaks = false
 
     private var filteredTweaks: [StoredTweak] {
         guard !searchText.isEmpty else { return tweaks }
@@ -98,6 +99,7 @@ struct StudioView: View {
                 .accessibilityLabel("Add or extract tweaks")
             }
         }
+        .onAppear(perform: indexTransferredTweaks)
         .fileImporter(
             isPresented: $showingImportPicker,
             allowedContentTypes: [.item, .data],
@@ -241,6 +243,73 @@ struct StudioView: View {
         }
         if importedCount > 0 {
             try? modelContext.save()
+        }
+    }
+
+    @MainActor
+    private func indexTransferredTweaks() {
+        guard !isIndexingTransferredTweaks else { return }
+        isIndexingTransferredTweaks = true
+        Task {
+            defer { isIndexingTransferredTweaks = false }
+            let fileManager = FileManager.default
+            let knownPaths = Set(tweaks.map { $0.fileURL.standardizedFileURL.path })
+            let supportedKinds: Set<String> = ["deb", "dylib", "framework", "bundle", "appex"]
+            let urls = (try? fileManager.contentsOfDirectory(
+                at: container.tweakVaultDirectory,
+                includingPropertiesForKeys: [
+                    .isDirectoryKey,
+                    .isRegularFileKey,
+                    .isSymbolicLinkKey,
+                    .fileSizeKey
+                ],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            let service = container.tweakService
+            var insertedCount = 0
+
+            for url in urls {
+                let fileURL = url.standardizedFileURL
+                let fileExtension = url.pathExtension.lowercased()
+                guard supportedKinds.contains(fileExtension),
+                      !knownPaths.contains(fileURL.path),
+                      let values = try? url.resourceValues(forKeys: [
+                          .isDirectoryKey,
+                          .isRegularFileKey,
+                          .isSymbolicLinkKey,
+                          .fileSizeKey
+                      ]),
+                      values.isSymbolicLink != true else {
+                    continue
+                }
+                let isBundle = ["framework", "bundle", "appex"].contains(fileExtension)
+                guard isBundle ? values.isDirectory == true : values.isRegularFile == true else { continue }
+
+                let item = TweakItem(
+                    name: url.deletingPathExtension().lastPathComponent,
+                    fileURL: fileURL,
+                    isEnabled: true
+                )
+                let report = try? await Task.detached(priority: .utility) {
+                    try service.inspectDependencies(for: item)
+                }.value
+                let stored = StoredTweak(
+                    id: item.id,
+                    name: item.name,
+                    fileURL: fileURL,
+                    isEnabled: true,
+                    kindRaw: fileExtension,
+                    sizeBytes: Int64(values.fileSize ?? 0),
+                    architectures: report?.architectures ?? [],
+                    dependencies: report?.linkedLibraries ?? [],
+                    requiresSubstrateLoader: report?.requiresSubstrateLoader ?? false
+                )
+                modelContext.insert(stored)
+                insertedCount += 1
+            }
+            if insertedCount > 0 {
+                try? modelContext.save()
+            }
         }
     }
 
