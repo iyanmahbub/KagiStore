@@ -123,6 +123,18 @@ extension SearchView {
             intentError = "Only HTTP(S) package links can be queued."
             return
         }
+        if UserDefaults.standard.bool(forKey: "wifiOnlyDownloads"), !connectivity.isUsingWiFi {
+            let name = url.deletingPathExtension().lastPathComponent
+            let safeName = name.replacingOccurrences(of: ".", with: "-")
+            pendingPackage = AppPackage(
+                name: name.isEmpty ? "Direct package" : name,
+                bundleIdentifier: "direct.\(url.host ?? "download").\(safeName.isEmpty ? fileExtension : safeName)",
+                version: "Direct link",
+                downloadURL: url
+            )
+            deferPackageUntilWiFi()
+            return
+        }
         _ = container.downloads.enqueue(
             name: url.deletingPathExtension().lastPathComponent,
             from: url,
@@ -138,6 +150,11 @@ extension SearchView {
               url.host != nil else { return }
         if result.isInLibrary {
             openLibrary(for: result)
+            return
+        }
+        if UserDefaults.standard.bool(forKey: "wifiOnlyDownloads"), !connectivity.isUsingWiFi {
+            pendingPackage = package
+            deferPackageUntilWiFi()
             return
         }
         if (connectivity.isUsingCellular || !connectivity.isConnected),

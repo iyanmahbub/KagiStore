@@ -10,6 +10,9 @@ struct AppearanceSettingsSection: View {
     @AppStorage("appearanceStyle") private var appearance = "system"
     @AppStorage("useCustomAccent") private var useCustomAccent = false
     @AppStorage("customAccentHex") private var customAccentHex = ""
+    @AppStorage("glassSurfaceIntensity") private var glassSurfaceIntensity = 55.0
+    @AppStorage("appLanguage") private var languageRawValue = SettingsLanguage.system.rawValue
+    @AppStorage("reduceMotionInApp") private var reduceMotionInApp = false
 
     private var selectedPreset: AppTheme.Preset {
         AppTheme.Preset(rawValue: presetRawValue) ?? .storeBlue
@@ -55,12 +58,31 @@ struct AppearanceSettingsSection: View {
                 Text("Light").tag("light")
                 Text("Dark").tag("dark")
             }
+
+            Picker("App language", selection: $languageRawValue) {
+                ForEach(SettingsLanguage.allCases) { language in
+                    Text(language.title).tag(language.rawValue)
+                }
+            }
+            Toggle("Reduce motion in KagiStore", isOn: $reduceMotionInApp)
+                .accessibilityHint("Adds motion reduction without overriding the system accessibility setting.")
+
+            if #available(iOS 26.0, *) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Slider(value: $glassSurfaceIntensity, in: 0...100, step: 5)
+                    LabeledContent(
+                        "Liquid Glass surface intensity",
+                        value: "\(Int(glassSurfaceIntensity))%"
+                    )
+                }
+                .accessibilityElement(children: .contain)
+            }
         } header: {
             Text("Appearance")
         } footer: {
             Text(
-                "Choose an accent and system color scheme independently. When icon matching is on, "
-                    + "the Home Screen icon follows the selected preset."
+                "Choose an accent and system color scheme independently. Language sets locale formatting "
+                    + "and layout direction; static labels remain in English. Reduce Motion is respected."
             )
         }
         .onAppear {

@@ -142,6 +142,7 @@ extension SigningSheetView {
            case .revoked = certificate.revocationStatus {
             switch selectedRevocationGuardrail {
             case .blockSigning:
+                AppHaptics.error()
                 errorMessage = "Signing is blocked because this certificate has been revoked."
                 return
             case .warnBeforeSigning where !confirmedRevokedSigning:
@@ -155,6 +156,7 @@ extension SigningSheetView {
             errorMessage = "Source .ipa file could not be found in local storage."
             return
         }
+        AppHaptics.buttonTap()
         isSigning = true
         isPreflighting = true
         errorMessage = nil
@@ -193,8 +195,10 @@ extension SigningSheetView {
                 sourceArchive: sourceArchive,
                 configuration: configuration
             )
+            AppHaptics.completion()
             dismiss()
         } catch {
+            AppHaptics.error()
             preflightErrorMessage = error.localizedDescription
             errorMessage = error.localizedDescription
         }

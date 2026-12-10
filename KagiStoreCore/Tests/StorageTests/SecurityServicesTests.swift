@@ -7,7 +7,10 @@ import XCTest
 final class SecurityServicesTests: XCTestCase {
     func testWorkspaceCleanerRemovesAgedScratchDirectoriesOnly() throws {
         let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent("KagiStore-Cleaner-\(UUID().uuidString)", isDirectory: true)
+        let root = fm.temporaryDirectory.appendingPathComponent(
+            "KagiStore-Cleaner-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
 
@@ -29,7 +32,10 @@ final class SecurityServicesTests: XCTestCase {
 
     func testWorkspaceCleanerSkipsFreshDirectories() throws {
         let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent("KagiStore-Cleaner-\\(UUID().uuidString)", isDirectory: true)
+        let root = fm.temporaryDirectory.appendingPathComponent(
+            "KagiStore-Cleaner-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         let fresh = root.appendingPathComponent("KagiVaultScan-fresh", isDirectory: true)
@@ -63,7 +69,10 @@ final class SecurityServicesTests: XCTestCase {
         XCTAssertEqual(settings["DNSProtocol"] as? String, "HTTPS")
         XCTAssertEqual(settings["ServerURL"] as? String, "https://resolver.example.test/dns-query")
         XCTAssertEqual(settings["ServerAddresses"] as? [String], ["192.0.2.1", "2001:db8::1"])
-        XCTAssertEqual(settings["SupplementalMatchDomains"] as? [String], DNSConfigManager.defaultPinnedHosts.map(\.host))
+        XCTAssertEqual(
+            settings["SupplementalMatchDomains"] as? [String],
+            DNSConfigManager.defaultPinnedHosts.map(\.host)
+        )
         XCTAssertNil(settings["Hosts"], "DNS settings profiles do not carry arbitrary host-file blocks")
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("KagiStore &amp; Co"))
     }
@@ -77,7 +86,10 @@ final class SecurityServicesTests: XCTestCase {
     }
 
     func testDNSProfileExportWritesFileAndRecordsState() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("KagiStore-DNS-\(UUID().uuidString)", isDirectory: true)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "KagiStore-DNS-\(UUID().uuidString)",
+            isDirectory: true
+        )
         defer { try? FileManager.default.removeItem(at: directory) }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "dns.test.\(UUID().uuidString)"))
         let manager = DNSConfigManager(routesAppleOCSPDomains: true, defaults: defaults)
@@ -109,6 +121,27 @@ final class SecurityServicesTests: XCTestCase {
             .restore(backup, passphrase: "correct-horse")
         XCTAssertEqual(restored, 2)
         XCTAssertEqual(restoredVault.entries["certificate.p12.one"], Data("p12".utf8))
+    }
+
+    func testVaultBackupDecodesOptionalMetadataBeforeRestoringSecrets() async throws {
+        let vault = InMemorySecretVault(entries: ["certificate.p12.one": Data("p12".utf8)])
+        let backup = try await VaultBackupService(vault: vault, knownKeys: { vault.keys }).export(
+            passphrase: "correct-horse",
+            appVersion: "1.0.0",
+            additionalEntries: ["settings.snapshot.v1": Data("settings".utf8)]
+        )
+        let destinationVault = InMemorySecretVault()
+        let service = VaultBackupService(vault: destinationVault, knownKeys: { [] })
+        let decoded = try await service.decodeArchive(backup, passphrase: "correct-horse")
+
+        XCTAssertEqual(decoded.secrets["certificate.p12.one"], Data("p12".utf8))
+        XCTAssertEqual(decoded.additionalEntries["settings.snapshot.v1"], Data("settings".utf8))
+        XCTAssertTrue(destinationVault.entries.isEmpty)
+
+        let restored = try await service.restoreArchive(backup, passphrase: "correct-horse")
+        XCTAssertEqual(restored.restoredSecretCount, 1)
+        XCTAssertEqual(restored.additionalEntries, decoded.additionalEntries)
+        XCTAssertEqual(destinationVault.entries["certificate.p12.one"], Data("p12".utf8))
     }
 
     func testVaultBackupRejectsWrongPassphrase() async throws {

@@ -82,8 +82,29 @@ extension DiscoverView {
                 !existingBundleIDs.contains($0.bundleIdentifier.lowercased())
             }
             await SearchKeywordAlertNotifier.notifyForNewApps(newlyDiscovered)
+            await queueAutomaticAppUpdates(from: refreshedApps)
             await scheduleUpdateNotifications()
         }
+    }
+
+    @MainActor
+    private func queueAutomaticAppUpdates(from catalog: [StoredDiscoverApp]) async {
+        guard UserDefaults.standard.bool(forKey: "automaticAppUpdatesEnabled") else { return }
+        let installed = (try? modelContext.fetch(FetchDescriptor<StoredLibraryApp>())) ?? []
+        let tracker = AppUpdateTracker()
+        let summary = tracker.summary(installed: installed, catalog: catalog, sources: sources)
+        let packages = tracker.updatesToEnqueue(from: summary)
+        guard !packages.isEmpty else { return }
+
+        if UserDefaults.standard.bool(forKey: "wifiOnlyDownloads"), !cellularMonitor.isUsingWiFi {
+            var queuedIDs = Set(wifiDeferredPackages.map { $0.bundleIdentifier.lowercased() })
+            wifiDeferredPackages.append(contentsOf: packages.filter {
+                queuedIDs.insert($0.bundleIdentifier.lowercased()).inserted
+            })
+            refreshMessage = "App updates were saved for the next Wi-Fi connection."
+            return
+        }
+        requestDownloads(packages)
     }
 
     func addSource(name: String, url: URL) {
@@ -112,7 +133,7 @@ extension DiscoverView {
         activeModal = nil
         let resolver = SearchIntentResolver()
         switch resolver.resolve(value) {
-        case .package(let url, let fileExtension):
+        case .package(let url, _):
             let name = url.deletingPathExtension().lastPathComponent
             let slug = name.replacingOccurrences(of: "[^A-Za-z0-9]+", with: ".", options: .regularExpression)
             let package = AppPackage(
@@ -121,15 +142,7 @@ extension DiscoverView {
                 version: "Direct link",
                 downloadURL: url
             )
-            if fileExtension == "ipa" {
-                requestDownloads([package])
-            } else {
-                _ = container.downloads.enqueue(
-                    name: package.name,
-                    from: url,
-                    fileName: url.lastPathComponent
-                )
-            }
+            requestDownloads([package])
         case .repositoryFeed(let url):
             addSource(name: url.host ?? "Repository", url: url)
         case .appStore(let url, let storeID, _):
@@ -197,6 +210,15 @@ extension DiscoverView {
             return
         }
         if let followUpURL { pendingDownloadFollowUp = followUpURL }
+        if UserDefaults.standard.bool(forKey: "wifiOnlyDownloads"), !cellularMonitor.isUsingWiFi {
+            var knownIdentifiers = Set(wifiDeferredPackages.map { $0.bundleIdentifier.lowercased() })
+            wifiDeferredPackages.append(contentsOf: packagesToEnqueue.filter {
+                knownIdentifiers.insert($0.bundleIdentifier.lowercased()).inserted
+            })
+            refreshMessage = "Downloads were saved for the next Wi-Fi connection."
+            pendingDownloadFollowUp = nil
+            return
+        }
 
         let hasLargePackage = packagesToEnqueue.contains { package in
             (package.fileSizeBytes ?? 0) > 200 * 1_024 * 1_024

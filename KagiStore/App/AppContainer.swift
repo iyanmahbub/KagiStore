@@ -75,9 +75,14 @@ final class AppContainer {
         downloadManager.activityHandler = { event in
             Task {
                 switch event {
-                case .started: await activityLogger.record(.downloadStarted)
-                case .completed: await activityLogger.record(.downloadCompleted)
-                case .failed: await activityLogger.record(.downloadFailed)
+                case .started:
+                    await activityLogger.record(.downloadStarted)
+                case .completed:
+                    AppHaptics.completion()
+                    await activityLogger.record(.downloadCompleted)
+                case .failed:
+                    AppHaptics.error()
+                    await activityLogger.record(.downloadFailed)
                 }
             }
         }

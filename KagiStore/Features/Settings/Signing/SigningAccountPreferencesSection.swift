@@ -1,10 +1,18 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Signing
+import Storage
+import SwiftData
 import SwiftUI
 
 /// Saved signing defaults reflected when a Library signing sheet opens.
 struct SigningAccountPreferencesSection: View {
+    @Query(sort: \StoredCertificate.importedAt, order: .reverse)
+    private var certificates: [StoredCertificate]
+    @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse)
+    private var appleIDAccounts: [StoredAppleIDAccount]
+    @AppStorage("defaultCertificateID") private var defaultCertificateID = ""
+    @AppStorage("defaultAppleIDAccountID") private var defaultAppleIDAccountID = ""
     @AppStorage("multiAppleIDEnabled") private var multiAppleIDEnabled = true
     @AppStorage("defaultP12Label") private var defaultP12Label = ""
     @AppStorage("defaultSigningTeamID") private var defaultTeamID = ""
@@ -15,10 +23,28 @@ struct SigningAccountPreferencesSection: View {
     @AppStorage("extensionSigningPolicy") private var extensionPolicy = "keepMatch"
     @AppStorage("certificateRevocationGuardrail")
     private var revocationGuardrail = RevocationGuardrail.blockSigning.rawValue
+    @AppStorage("defaultBundleIDPrefix") private var bundleIDPrefix = ""
+    @AppStorage("defaultBundleIDSuffix") private var bundleIDSuffix = ""
+    @AppStorage("defaultEnableFilesAccess") private var enableFilesAccess = false
+    @AppStorage("defaultLiquidGlassCompatibility") private var liquidGlassCompatibility = false
+    @AppStorage("defaultStripWatchApps") private var stripWatchApps = true
+    @AppStorage("defaultStripUnusedLocalizations") private var stripUnusedLocalizations = false
 
     var body: some View {
         Section("Accounts & Identity") {
             Toggle("Allow switching between saved Apple IDs", isOn: $multiAppleIDEnabled)
+            Picker("Default certificate", selection: $defaultCertificateID) {
+                Text("Choose automatically").tag("")
+                ForEach(certificates) { certificate in
+                    Text(certificate.name).tag(certificate.id.uuidString)
+                }
+            }
+            Picker("Default Apple ID", selection: $defaultAppleIDAccountID) {
+                Text("Choose automatically").tag("")
+                ForEach(appleIDAccounts) { account in
+                    Text(account.appleIDEmail).tag(account.id.uuidString)
+                }
+            }
             TextField("Default certificate label", text: $defaultP12Label)
             TextField("Preferred team identifier", text: $defaultTeamID)
                 .textInputAutocapitalization(.characters)
@@ -29,6 +55,23 @@ struct SigningAccountPreferencesSection: View {
             LabeledContent("Apple weekly App ID cap", value: "10 per team")
         }
         .id("core.signing-identity")
+
+        Section("Default Signing Modifiers") {
+            TextField("Bundle ID prefix", text: $bundleIDPrefix)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            TextField("Bundle ID suffix", text: $bundleIDSuffix)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Toggle("Enable Files app sharing", isOn: $enableFilesAccess)
+            Toggle("Liquid Glass compatibility patch", isOn: $liquidGlassCompatibility)
+            Toggle("Strip Watch companion apps", isOn: $stripWatchApps)
+            Toggle("Strip unused localizations", isOn: $stripUnusedLocalizations)
+            Text("Defaults are copied into each new signing sheet and can be changed before signing.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .id("core.signing-default-modifiers")
 
         Section("Signing Policies") {
             Toggle("Enable PPQ protection by default", isOn: $ppqProtection)

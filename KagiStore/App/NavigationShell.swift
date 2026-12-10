@@ -17,7 +17,9 @@ struct NavigationShell: View {
     @AppStorage("appLockEnabled") var appLockEnabled = false
     @AppStorage("appLockTimeoutSeconds") var appLockTimeoutSeconds = 0
     @AppStorage("privacyBlurWhenInactive") var privacyBlurWhenInactive = false
-    @AppStorage("hapticsEnabled") var hapticsEnabled = true
+    @AppStorage("useIPadSidebarLayout") private var useIPadSidebarLayout = true
+    @AppStorage("appLanguage") private var appLanguageRawValue = SettingsLanguage.system.rawValue
+    @AppStorage("reduceMotionInApp") private var reduceMotionInApp = false
 
     var accentColor: Color {
         if useCustomAccent, let custom = AppTheme.color(hex: customAccentHex) {
@@ -28,6 +30,7 @@ struct NavigationShell: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.layoutDirection) private var systemLayoutDirection
     @Namespace var tabSelection
     @State private var showingDebug = false
     @State private var showLaunchTransition = true
@@ -38,6 +41,22 @@ struct NavigationShell: View {
     @State var isAppLockAuthenticating = false
     @State private var lastBackgroundedAt: Date?
     @State var appLockMessage: String?
+
+    private var selectedLanguage: SettingsLanguage {
+        SettingsLanguage(rawValue: appLanguageRawValue) ?? .system
+    }
+
+    private var effectiveLayoutDirection: LayoutDirection {
+        selectedLanguage == .system ? systemLayoutDirection : selectedLanguage.layoutDirection
+    }
+
+    private var effectiveReduceMotion: Bool {
+        reduceMotion || reduceMotionInApp
+    }
+
+    private var usesIPadSidebar: Bool {
+        useIPadSidebarLayout && UIDevice.current.userInterfaceIdiom == .pad
+    }
 
     var floatingAction: FloatingActionDestination {
         FloatingActionDestination(rawValue: floatingActionRawValue) ?? .search
@@ -56,6 +75,9 @@ struct NavigationShell: View {
         rootTabView
             .tint(accentColor)
             .preferredColorScheme(preferredColorScheme)
+            .environment(\.locale, Locale(identifier: selectedLanguage.localeIdentifier))
+            .environment(\.layoutDirection, effectiveLayoutDirection)
+            .environment(\.accessibilityReduceMotion, effectiveReduceMotion)
             .environment(\.tabBarScrollState, tabBarScrollState)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if #available(iOS 18.0, *) {
@@ -69,9 +91,7 @@ struct NavigationShell: View {
             }
             .onChange(of: router.selection) { _, selectedTab in
                 tabBarScrollState.select(selectedTab)
-                if hapticsEnabled {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                }
+                AppHaptics.navigationSelection()
             }
             .sheet(
                 isPresented: $router.commandPalettePresented,
@@ -129,13 +149,17 @@ struct NavigationShell: View {
                 }
                 container.refreshCertificateHealthWidget()
                 container.autoRefreshScheduler.checkForegroundSchedule()
+                await container.scheduleExpiryReminders()
                 await container.indexLibraryForSpotlight()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
                     container.consumeControlCenterNavigationRequest()
                     container.autoRefreshScheduler.checkForegroundSchedule()
-                    Task { await container.indexLibraryForSpotlight() }
+                    Task {
+                        await container.scheduleExpiryReminders()
+                        await container.indexLibraryForSpotlight()
+                    }
                     if appLockEnabled {
                         let canReuseUnlock = appLockTimeoutSeconds > 0
                             && lastBackgroundedAt.map {
@@ -169,13 +193,16 @@ struct NavigationShell: View {
             }
             .onAppear {
                 tabBarScrollState.select(router.selection)
-                if reduceMotion { showLaunchTransition = false }
+                if effectiveReduceMotion { showLaunchTransition = false }
             }
             .onChange(of: reduceMotion) { _, enabled in
                 if enabled { showLaunchTransition = false }
             }
+            .onChange(of: reduceMotionInApp) { _, enabled in
+                if enabled { showLaunchTransition = false }
+            }
             .overlay {
-                if showLaunchTransition && !reduceMotion {
+                if showLaunchTransition && !effectiveReduceMotion {
                     LaunchTransitionView {
                         withAnimation(.easeOut(duration: 0.1)) {
                             showLaunchTransition = false
@@ -236,17 +263,28 @@ struct NavigationShell: View {
     private var modernTabView: some View {
         @Bindable var router = container.tabs
         return Group {
-            if #available(iOS 26.0, *) {
+            if usesIPadSidebar {
+                if #available(iOS 26.0, *) {
+                    TabView(selection: $router.selection) {
+                        modernTabContent
+                    }
+                    .tabViewStyle(.sidebarAdaptable)
+                    .tabBarMinimizeBehavior(.onScrollDown)
+                } else {
+                    TabView(selection: $router.selection) {
+                        modernTabContent
+                    }
+                    .tabViewStyle(.sidebarAdaptable)
+                }
+            } else if #available(iOS 26.0, *) {
                 TabView(selection: $router.selection) {
                     modernTabContent
                 }
-                .tabViewStyle(.sidebarAdaptable)
                 .tabBarMinimizeBehavior(.onScrollDown)
             } else {
                 TabView(selection: $router.selection) {
                     modernTabContent
                 }
-                .tabViewStyle(.sidebarAdaptable)
             }
         }
     }
@@ -284,10 +322,10 @@ struct NavigationShell: View {
             DownloadProgressOverlay(manager: container.downloads) {
                 router.downloadsPresented = true
             }
-            .animation(reduceMotion ? nil : .snappy, value: container.downloads.activeCount)
+            .animation(effectiveReduceMotion ? nil : .snappy, value: container.downloads.activeCount)
             if tabBarScrollState.isVisible {
                 floatingTabBar
-                    .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                    .transition(effectiveReduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .padding(.bottom, tabBarScrollState.isVisible ? 32 : (container.downloads.activeCount > 0 ? 8 : 0))
@@ -295,7 +333,7 @@ struct NavigationShell: View {
             VariableBlurOverlay(edge: .top, intensity: 0.55, style: .systemUltraThinMaterial)
                 .allowsHitTesting(false)
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: tabBarScrollState.isVisible)
+        .animation(effectiveReduceMotion ? nil : .snappy(duration: 0.24), value: tabBarScrollState.isVisible)
     }
 
     @ViewBuilder

@@ -58,12 +58,18 @@ final class AutoRefreshScheduler {
     }
 
     var isEnabled: Bool {
-        defaults.object(forKey: Self.enabledPreferenceKey) as? Bool ?? true
+        let refreshEnabled = defaults.object(forKey: Self.enabledPreferenceKey) as? Bool ?? true
+        let keepSigned = defaults.object(forKey: "keepAppsSigned") as? Bool ?? true
+        return refreshEnabled && keepSigned
     }
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.enabledPreferenceKey)
-        if enabled {
+        updateSchedulingState()
+    }
+
+    func updateSchedulingState() {
+        if isEnabled {
             schedule()
         } else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)

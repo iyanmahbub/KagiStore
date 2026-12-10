@@ -6,6 +6,11 @@ import SwiftUI
 struct CrystalSurface: ViewModifier {
     var cornerRadius: CGFloat = 18
     var tint: Color = AppTheme.accent
+    @AppStorage("glassSurfaceIntensity") private var surfaceIntensity = 55.0
+
+    private var tintOpacity: Double {
+        min(max(surfaceIntensity, 0), 100) / 100 * 0.2
+    }
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -20,7 +25,7 @@ struct CrystalSurface: ViewModifier {
             .overlay {
                 shape.fill(
                     LinearGradient(
-                        colors: [tint.opacity(0.11), .clear, tint.opacity(0.04)],
+                        colors: [tint.opacity(tintOpacity), .clear, tint.opacity(tintOpacity * 0.36)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )

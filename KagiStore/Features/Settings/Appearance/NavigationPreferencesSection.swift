@@ -9,6 +9,7 @@ struct NavigationPreferencesSection: View {
     @AppStorage("defaultLaunchTab") private var launchTab = AppTab.home.rawValue
     @AppStorage("floatingActionDestination")
     private var floatingActionRawValue = FloatingActionDestination.search.rawValue
+    @AppStorage("useIPadSidebarLayout") private var useIPadSidebarLayout = true
     @State private var editMode: EditMode = .inactive
     @State private var showingResetConfirmation = false
 
@@ -27,6 +28,7 @@ struct NavigationPreferencesSection: View {
                             .tag(destination.rawValue)
                     }
                 }
+                Toggle("Use iPad sidebar layout", isOn: $useIPadSidebarLayout)
                 Text(
                     "Search remains available as a sheet if hidden. The bottom-right action is shown "
                         + "on the iOS 17 navigation bar."

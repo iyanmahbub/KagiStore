@@ -41,11 +41,21 @@ private enum CoreSettingsSearchCatalog {
         SettingsSearchEntry(
             id: "core.signing-identity",
             title: "Signing identity defaults",
-            detail: "Set the preferred team, certificate label, and entitlement policy.",
+            detail: "Choose default certificate and Apple ID, team, device name, and entitlement policy.",
             group: .coreConnectivity,
             anchor: "core.signing-identity",
             symbol: "person.badge.key",
             keywords: "p12 team App ID account Apple ID identity profiles"
+        ),
+        SettingsSearchEntry(
+            id: "core.signing-default-modifiers",
+            title: "Default signing modifiers",
+            detail: "Set Bundle ID rules, Files sharing, Liquid Glass compatibility, Watch stripping, "
+                + "and localization trimming.",
+            group: .coreConnectivity,
+            anchor: "core.signing-default-modifiers",
+            symbol: "slider.horizontal.3",
+            keywords: "bundle identifier prefix suffix UIFileSharingEnabled Glass Watch companion lproj tweak flags"
         ),
         SettingsSearchEntry(
             id: "core.signing-policies",
@@ -122,7 +132,17 @@ private enum GeneralSettingsSearchCatalog {
             group: .generalAppearance,
             anchor: "general.appearance",
             symbol: "paintpalette.fill",
-            keywords: "appearance theme tint color dark light icon"
+            keywords: "appearance theme tint color dark light icon glass material accent preset alternate"
+        ),
+        SettingsSearchEntry(
+            id: "general.language",
+            title: "Language, locale, and accessibility",
+            detail: "Choose a locale, Arabic right-to-left direction, Liquid Glass intensity, and reduced motion.",
+            group: .generalAppearance,
+            anchor: "general.appearance",
+            symbol: "character.bubble",
+            keywords: "language locale Arabic RTL right-to-left Spanish French German Japanese Korean Hindi "
+                + "Portuguese Turkish Russian Chinese motion reduce accessibility glass intensity"
         ),
         SettingsSearchEntry(
             id: "general.tabs",
@@ -205,7 +225,7 @@ private enum AutomationSettingsSearchCatalog {
         SettingsSearchEntry(
             id: "notifications.feedback",
             title: "Live Activities and haptics",
-            detail: "Control download Live Activities and navigation selection feedback.",
+            detail: "Control download Live Activities and separate navigation, button, completion, and error haptics.",
             group: .notificationsAutomation,
             anchor: "notifications.feedback",
             symbol: "bell.badge",

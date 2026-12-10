@@ -5,16 +5,16 @@ import SwiftUI
 
 /// OCSP cadence and retry policy consumed by certificate health and signing workflows.
 struct SigningSettingsSection: View {
-    @AppStorage("ocspCheckFrequencyDays") private var ocspFrequencyDays = 1
+    @AppStorage("ocspCheckFrequencyHours") private var ocspFrequencyHours = 24
     @AppStorage("signingRetryCount") private var retryCount = 1
 
     var body: some View {
         Section("Signing & Revocation Checks") {
-            Picker("OCSP check frequency", selection: $ocspFrequencyDays) {
-                Text("Daily").tag(1)
-                Text("Every 3 days").tag(3)
-                Text("Weekly").tag(7)
-                Text("Every 2 weeks").tag(14)
+            Picker("OCSP check frequency", selection: $ocspFrequencyHours) {
+                Text("Every Refresh").tag(0)
+                Text("Hourly").tag(1)
+                Text("Every 6 hours").tag(6)
+                Text("Daily").tag(24)
             }
             Stepper("Apple ID network retries: \(retryCount)", value: $retryCount, in: 0...5)
             Text(

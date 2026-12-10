@@ -69,8 +69,12 @@ public actor VaultBackupService {
         self.knownKeys = knownKeys
     }
 
-    /// Exports all readable vault entries into a `.kgbackup` blob derived from `passphrase`.
-    public func export(passphrase: String, appVersion: String) async throws -> Data {
+    /// Exports readable vault entries and optional app metadata into one encrypted `.kgbackup` blob.
+    public func export(
+        passphrase: String,
+        appVersion: String,
+        additionalEntries: [String: Data] = [:]
+    ) async throws -> Data {
         guard !passphrase.isEmpty else { throw BackupError.invalidPassphrase }
         let keys = knownKeys().filter { !$0.isEmpty }
         var payload: [String: Data] = [:]
@@ -79,6 +83,12 @@ public actor VaultBackupService {
             guard let data = try await vault.data(for: key) else { continue }
             payload[key] = data
             manifestEntries.append(VaultBackupManifest.Entry(key: key, purposes: ["application"]))
+        }
+        for (name, data) in additionalEntries where !name.isEmpty {
+            let key = "metadata:\(name)"
+            guard payload[key] == nil else { throw BackupError.unsupportedFormat }
+            payload[key] = data
+            manifestEntries.append(VaultBackupManifest.Entry(key: key, purposes: ["app-metadata"]))
         }
         guard !manifestEntries.isEmpty else { throw BackupError.emptyBackup }
         let salt = try VaultBackupCrypto.randomBytes(count: 16)
@@ -95,17 +105,27 @@ public actor VaultBackupService {
         return output
     }
 
-    /// Restores entries from `backupData`; entries already in the vault are overwritten.
-    public func restore(_ backupData: Data, passphrase: String) async throws -> Int {
+    /// Decrypts a backup without changing the vault, allowing the UI to present restore choices.
+    public func decodeArchive(_ backupData: Data, passphrase: String) throws -> VaultBackupDecodedContents {
         guard !passphrase.isEmpty else { throw BackupError.invalidPassphrase }
         guard let parsed = try VaultBackupCrypto.parse(backupData, expectedMagic: Self.magic) else {
             throw BackupError.unsupportedFormat
         }
         let manifest = try JSONDecoder().decode(VaultBackupManifest.self, from: parsed.manifest)
-        guard manifest.algorithm == "AES-256-GCM" else { throw BackupError.unsupportedFormat }
-        let key = try VaultBackupCrypto.deriveKey(passphrase: passphrase,
-                                                  salt: manifest.salt,
-                                                  iterations: manifest.iterations)
+        let entryKeys = manifest.entries.map(\.key)
+        guard manifest.algorithm == "AES-256-GCM",
+              (16...64).contains(manifest.salt.count),
+              (100_000...1_000_000).contains(manifest.iterations),
+              !manifest.entries.isEmpty,
+              manifest.entries.count <= 4_096,
+              Set(entryKeys).count == entryKeys.count else {
+            throw BackupError.unsupportedFormat
+        }
+        let key = try VaultBackupCrypto.deriveKey(
+            passphrase: passphrase,
+            salt: manifest.salt,
+            iterations: manifest.iterations
+        )
         let payloadData: Data
         do {
             payloadData = try VaultBackupCrypto.open(parsed.ciphertext, key: key, associatedData: parsed.manifest)
@@ -113,17 +133,39 @@ public actor VaultBackupService {
             throw BackupError.invalidPassphrase
         }
         let payload = try JSONDecoder().decode([String: Data].self, from: payloadData)
-        var restored = 0
+        var secrets: [String: Data] = [:]
+        var additionalEntries: [String: Data] = [:]
         for entry in manifest.entries {
             guard let value = payload[entry.key] else { continue }
-            do {
-                try await vault.save(value, for: entry.key)
-                restored += 1
-            } catch {
-                throw BackupError.keychainFailure(entry.key)
+            if entry.purposes.contains("app-metadata"), entry.key.hasPrefix("metadata:") {
+                let name = String(entry.key.dropFirst("metadata:".count))
+                additionalEntries[name] = value
+            } else {
+                secrets[entry.key] = value
             }
         }
-        return restored
+        return VaultBackupDecodedContents(secrets: secrets, additionalEntries: additionalEntries)
+    }
+
+    /// Restores all Keychain entries; included app metadata is returned for selective application.
+    public func restoreArchive(_ backupData: Data, passphrase: String) async throws -> VaultBackupRestoreResult {
+        let contents = try decodeArchive(backupData, passphrase: passphrase)
+        for (key, value) in contents.secrets {
+            do {
+                try await vault.save(value, for: key)
+            } catch {
+                throw BackupError.keychainFailure(key)
+            }
+        }
+        return VaultBackupRestoreResult(
+            restoredSecretCount: contents.secrets.count,
+            additionalEntries: contents.additionalEntries
+        )
+    }
+
+    /// Restores only Keychain entries for callers using the original vault-only API.
+    public func restore(_ backupData: Data, passphrase: String) async throws -> Int {
+        try await restoreArchive(backupData, passphrase: passphrase).restoredSecretCount
     }
 
     /// Lists entry keys without decrypting, so UI can preview a backup before restore.

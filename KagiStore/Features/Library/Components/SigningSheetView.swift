@@ -28,6 +28,14 @@ struct SigningSheetView: View {
     @AppStorage("signingRetryCount") var signingRetryCount = 1
     @AppStorage("ppqProtectionEnabled") var ppqProtectionByDefault = false
     @AppStorage("defaultSigningTeamID") var defaultSigningTeamID = ""
+    @AppStorage("defaultCertificateID") var defaultCertificateID = ""
+    @AppStorage("defaultAppleIDAccountID") var defaultAppleIDAccountID = ""
+    @AppStorage("defaultBundleIDPrefix") var defaultBundleIDPrefix = ""
+    @AppStorage("defaultBundleIDSuffix") var defaultBundleIDSuffix = ""
+    @AppStorage("defaultEnableFilesAccess") var defaultEnableFilesAccess = false
+    @AppStorage("defaultLiquidGlassCompatibility") var defaultLiquidGlassCompatibility = false
+    @AppStorage("defaultStripWatchApps") var defaultStripWatchApps = true
+    @AppStorage("defaultStripUnusedLocalizations") var defaultStripUnusedLocalizations = false
     @AppStorage("defaultEntitlementPreset") var defaultEntitlementPreset = "profileDefaults"
     @AppStorage("multiAppleIDEnabled") var multiAppleIDEnabled = true
     @AppStorage("extensionSigningPolicy") var extensionSigningPolicy = "keepMatch"
@@ -177,19 +185,32 @@ struct SigningSheetView: View {
             .onAppear {
                 enableAppCloner = startsWithAppCloner
                 customDisplayName = app.name
-                customBundleID = app.bundleIdentifier
+                let prefix = defaultBundleIDPrefix.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+                let suffix = defaultBundleIDSuffix.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+                customBundleID = ([prefix, app.bundleIdentifier, suffix].filter { !$0.isEmpty })
+                    .joined(separator: ".")
                 customVersion = app.version
                 customEntitlementsXML = app.customEntitlementsXML ?? ""
                 selectedEntitlementPreset = customEntitlementsXML.isEmpty
                     ? SigningEntitlementPreset(rawValue: defaultEntitlementPreset) ?? .profileDefaults : .custom
                 enablePPQProtection = ppqProtectionByDefault
+                enableFilesAccess = defaultEnableFilesAccess
+                enableLiquidGlassCompat = defaultLiquidGlassCompatibility
+                stripWatchApps = defaultStripWatchApps
+                stripUnusedLocalizations = defaultStripUnusedLocalizations
                 removeUncoveredExtensions = extensionSigningPolicy == "removeUncovered"
                 let preferredTeam = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
-                selectedCertificateID = certificates.first(where: {
+                let configuredCertificate = UUID(uuidString: defaultCertificateID).flatMap { id in
+                    certificates.first(where: { $0.id == id && $0.revocationStatus.isUsableForSigning })
+                }
+                selectedCertificateID = configuredCertificate?.id ?? certificates.first(where: {
                     $0.teamIdentifier == preferredTeam && $0.revocationStatus.isUsableForSigning
                 })?.id ?? certificates.first(where: { $0.revocationStatus.isUsableForSigning })?.id
                     ?? certificates.first?.id
-                selectedAppleIDAccountID = appleIDAccounts.first(where: {
+                let configuredAccount = UUID(uuidString: defaultAppleIDAccountID).flatMap { id in
+                    appleIDAccounts.first(where: { $0.id == id })
+                }
+                selectedAppleIDAccountID = configuredAccount?.id ?? appleIDAccounts.first(where: {
                     $0.teamIdentifier == preferredTeam
                 })?.id ?? appleIDAccounts.first?.id
                 selectedTweakIDs = Set(tweaks.filter(\.isEnabled).map(\.id))

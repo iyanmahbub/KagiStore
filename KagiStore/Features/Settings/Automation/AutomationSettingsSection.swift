@@ -7,6 +7,10 @@ struct AutomationSettingsSection: View {
     let container: AppContainer
 
     @AppStorage("autoRefreshEnabled") private var autoRefreshEnabled = true
+    @AppStorage("keepAppsSigned") private var keepAppsSigned = true
+    @AppStorage("selfHealRevokedApps") private var selfHealRevokedApps = true
+    @AppStorage("automaticAppUpdatesEnabled") private var automaticAppUpdatesEnabled = false
+    @AppStorage("wifiOnlyDownloads") private var wifiOnlyDownloads = false
     @AppStorage("autoRefreshWindowDays") private var windowDays = AutoRefreshScheduler.defaultRenewalWindowDays
     @AppStorage("autoRefreshIntervalHours") private var intervalHours = AutoRefreshScheduler.defaultIntervalHours
     @AppStorage(AutoRefreshScheduler.lastRefreshPreferenceKey) private var lastRefreshTimestamp = 0.0
@@ -23,6 +27,13 @@ struct AutomationSettingsSection: View {
                 .onChange(of: autoRefreshEnabled) { _, enabled in
                     container.autoRefreshScheduler.setEnabled(enabled)
                 }
+            Toggle("Keep signed apps renewed", isOn: $keepAppsSigned)
+                .onChange(of: keepAppsSigned) { _, _ in
+                    container.autoRefreshScheduler.updateSchedulingState()
+                }
+            Toggle("Re-sign apps affected by revoked certificates", isOn: $selfHealRevokedApps)
+            Toggle("Queue app updates after source refresh", isOn: $automaticAppUpdatesEnabled)
+            Toggle("Wi-Fi only automatic downloads", isOn: $wifiOnlyDownloads)
             Stepper("Re-sign apps expiring within \(windowDays) days", value: $windowDays, in: 1...30)
             Stepper("Request refresh after \(intervalHours) hours", value: $intervalHours, in: 6...48, step: 6)
                 .onChange(of: intervalHours) { _, _ in

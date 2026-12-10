@@ -2,6 +2,7 @@
 
 import Foundation
 import Storage
+import SwiftData
 import SwiftUI
 
 private struct SettingsStorageSnapshot: Sendable {
@@ -32,13 +33,18 @@ private enum SettingsStorageFileSizer {
 struct StorageSettingsSection: View {
     let container: AppContainer
 
+    @Environment(\.modelContext) private var modelContext
+    @Query private var catalogEntries: [StoredDiscoverApp]
+    @Query private var newsEntries: [StoredRepoNews]
+    @State private var responseCacheBytes = Int64(URLCache.shared.currentDiskUsage)
     @State private var cacheMetrics = StorageMetrics(cachedFileCount: 0, cacheBytes: 0)
     @State private var directoryBytes: [String: Int64] = [:]
     @State private var statusMessage: String?
     @State private var isWorking = false
+    @State private var showingFeedCacheConfirmation = false
 
     private var measuredTotal: Int64 {
-        cacheMetrics.cacheBytes + directoryBytes.values.reduce(0, +)
+        cacheMetrics.cacheBytes + responseCacheBytes + directoryBytes.values.reduce(0, +)
     }
 
     var body: some View {
@@ -85,6 +91,39 @@ struct StorageSettingsSection: View {
                 .foregroundStyle(.secondary)
         }
         .id("storage.cleanup")
+
+        Section("HTTP Response Cache") {
+            LabeledContent("Cached response data", value: Self.formatted(responseCacheBytes))
+            Button(role: .destructive) {
+                URLCache.shared.removeAllCachedResponses()
+                responseCacheBytes = Int64(URLCache.shared.currentDiskUsage)
+                statusMessage = "The shared HTTP response cache was cleared."
+            } label: {
+                Label("Clear HTTP response cache", systemImage: "trash")
+            }
+        }
+        .id("storage.image-cache")
+
+        Section("Repository Feed Cache") {
+            LabeledContent("Cached app records", value: "\(catalogEntries.count)")
+            LabeledContent("Cached news records", value: "\(newsEntries.count)")
+            Button(role: .destructive) { showingFeedCacheConfirmation = true } label: {
+                Label("Clear repository feed cache", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            Text("Configured sources remain saved; refresh them to rebuild their app and news cache.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .id("storage.feed-cache")
+        .confirmationDialog(
+            "Clear cached repository apps and news?",
+            isPresented: $showingFeedCacheConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Clear Feed Cache", role: .destructive, action: clearRepositoryFeedCache)
+            Button("Cancel", role: .cancel) {}
+        }
+
         .alert("Storage", isPresented: Binding(
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
@@ -96,9 +135,22 @@ struct StorageSettingsSection: View {
     }
 
     @MainActor
+    private func clearRepositoryFeedCache() {
+        for app in catalogEntries { modelContext.delete(app) }
+        for story in newsEntries { modelContext.delete(story) }
+        do {
+            try modelContext.save()
+            statusMessage = "Cached repository apps and news were removed. Configured sources remain."
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
     private func refreshStorage() async {
         guard !isWorking else { return }
         isWorking = true
+        responseCacheBytes = Int64(URLCache.shared.currentDiskUsage)
         defer { isWorking = false }
         let directories = storageDirectories
         let snapshot = await Task.detached(priority: .utility) {

@@ -29,6 +29,9 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/KagiStore.entitlements"
+    resources:
+      - path: KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md
+      - path: KagiStoreCore/Legal/StandardSigner-MIT.txt
     configFiles:
       Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig

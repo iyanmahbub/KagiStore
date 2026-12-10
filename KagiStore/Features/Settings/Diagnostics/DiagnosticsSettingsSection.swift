@@ -3,6 +3,7 @@
 import Foundation
 import Storage
 import SwiftUI
+import UIKit
 
 /// Diagnostic log viewing and privacy-safe export of fixed activity events.
 struct DiagnosticsSettingsSection: View {

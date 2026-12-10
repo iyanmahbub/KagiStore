@@ -7,6 +7,7 @@ import Signing
 import Storage
 import SwiftData
 import UIKit
+import UserNotifications
 
 private struct AutomaticRefreshContext {
     let certificates: [StoredCertificate]
@@ -27,6 +28,44 @@ private struct ReplacementSigningRequest {
 }
 
 extension AppContainer {
+    func scheduleExpiryReminders() async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        let oldIdentifiers = pending.map(\.identifier).filter { $0.hasPrefix("kagistore-expiry-") }
+        center.removePendingNotificationRequests(withIdentifiers: oldIdentifiers)
+        guard UserDefaults.standard.bool(forKey: "expiryRemindersEnabled") else { return }
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            return
+        }
+        let storedHours = UserDefaults.standard.integer(forKey: "expiryReminderHours")
+        let reminderHours = [12, 24, 48].contains(storedHours) ? storedHours : 24
+        let leadTime = TimeInterval(reminderHours) * 3_600
+        let context = persistence.container.mainContext
+        let certificates = (try? context.fetch(FetchDescriptor<StoredCertificate>())) ?? []
+        let accounts = (try? context.fetch(FetchDescriptor<StoredAppleIDAccount>())) ?? []
+        let certificateExpirations: [(String, String, Date)] = certificates.compactMap { certificate in
+            certificate.expirationDate.map {
+                ("kagistore-expiry-certificate-\(certificate.id.uuidString)", certificate.name, $0)
+            }
+        }
+        let accountExpirations: [(String, String, Date)] = accounts.map {
+            ("kagistore-expiry-account-\($0.id.uuidString)", $0.appleIDEmail, $0.expirationDate)
+        }
+        for (identifier, title, expiration) in certificateExpirations + accountExpirations {
+            let interval = expiration.timeIntervalSinceNow
+            guard interval > 0 else { continue }
+            let delay = max(60, interval - leadTime)
+            let content = UNMutableNotificationContent()
+            content.title = "Signing identity expires soon"
+            content.body = "\(title) expires within the next \(reminderHours) hours."
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+            try? await center.add(request)
+        }
+    }
+
     func performAutomaticRefresh() async throws {
         await logger.record(.automaticRenewalStarted)
         do {
@@ -86,8 +125,10 @@ extension AppContainer {
     /// Re-checks OCSP for every certificate whose cached status is older than the user's
     /// configured interval. Certificates without stored key material are skipped silently.
     private func refreshRevocationStatus(for certificates: [StoredCertificate], now: Date) async throws {
-        let frequencyDays = max(1, UserDefaults.standard.integer(forKey: "ocspCheckFrequencyDays"))
-        let checkInterval = TimeInterval(frequencyDays) * 86_400
+        let defaults = UserDefaults.standard
+        let frequencyHours = defaults.object(forKey: "ocspCheckFrequencyHours") as? Int
+            ?? max(1, defaults.integer(forKey: "ocspCheckFrequencyDays")) * 24
+        let checkInterval = TimeInterval(max(0, frequencyHours)) * 3_600
         for certificate in certificates {
             try Task.checkCancellation()
             if let lastCheck = certificate.lastOCSPCheckAt,
@@ -135,7 +176,11 @@ extension AppContainer {
         } else {
             certificateRevoked = false
         }
-        guard profileExpiresSoon || certificateRevoked,
+        let keepAppsSigned = UserDefaults.standard.object(forKey: "keepAppsSigned") as? Bool ?? true
+        let selfHealRevokedApps = UserDefaults.standard.object(forKey: "selfHealRevokedApps") as? Bool ?? true
+        let shouldRenew = keepAppsSigned
+            && (profileExpiresSoon || (selfHealRevokedApps && certificateRevoked))
+        guard shouldRenew,
               let sourceArchive = app.originalArchiveURL ?? app.archiveURL,
               FileManager.default.fileExists(atPath: sourceArchive.path) else { return nil }
 
