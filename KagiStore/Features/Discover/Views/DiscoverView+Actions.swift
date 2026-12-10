@@ -255,7 +255,12 @@ extension DiscoverView {
         var enqueuedURLs = Set<URL>()
         for package in packages {
             guard let url = package.downloadURL, !url.isFileURL else { continue }
-            let downloadID = container.downloads.enqueue(name: package.name, from: url)
+            let downloadID = container.downloads.enqueue(
+                name: package.name,
+                from: url,
+                iconURL: package.iconURL,
+                expectedBytes: package.fileSizeBytes
+            )
             enqueuedURLs.insert(url)
             if url == pendingSandboxDownloadURL { pendingSandboxDownloadID = downloadID }
         }

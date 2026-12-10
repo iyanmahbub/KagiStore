@@ -12,12 +12,13 @@ public final class DownloadManager {
     public var activityHandler: (@MainActor @Sendable (DownloadActivityEvent) -> Void)?
     let fileManager: FileManager
     let defaults: UserDefaults
-    let maximumConcurrentDownloads: Int
+    public private(set) var maximumConcurrentDownloads: Int
     let destinationDirectory: URL?
     @ObservationIgnored var tasks: [UUID: Task<Void, Never>] = [:]
     /// Transfers occupying a concurrency slot. Background transfers are counted here even
     /// though no `Task` outlives `start`, because their slot is released by the terminal event.
     @ObservationIgnored var inFlight: Set<UUID> = []
+    @ObservationIgnored var progressSamples: [UUID: (date: Date, bytes: Int64)] = [:]
     let persistenceKey = "managed-downloads-v1"
     /// Background transport so transfers survive app suspension; `nil` falls back to in-process streaming.
     @ObservationIgnored let backgroundTransport: BackgroundDownloadTransport?
@@ -31,7 +32,7 @@ public final class DownloadManager {
     ) {
         self.fileManager = fileManager
         self.defaults = defaults
-        self.maximumConcurrentDownloads = max(1, maximumConcurrentDownloads)
+        self.maximumConcurrentDownloads = min(3, max(1, maximumConcurrentDownloads))
         self.destinationDirectory = destinationDirectory
         let stagingRoot = destinationDirectory
             ?? fileManager.temporaryDirectory.appendingPathComponent("KagiDownloads", isDirectory: true)
@@ -78,21 +79,80 @@ public final class DownloadManager {
         return min(1, Double(received) / Double(expected))
     }
 
+    /// Changes the queue's concurrent transfer limit, clamped to the supported one-to-three range.
+    public func setMaximumConcurrentDownloads(_ count: Int) {
+        maximumConcurrentDownloads = min(3, max(1, count))
+        scheduleQueuedDownloads()
+    }
+
     @discardableResult
-    public func enqueue(name: String, from url: URL, fileName: String? = nil) -> UUID {
-        var entry = ManagedDownload(name: name, remoteURL: url, fileName: fileName)
+    public func enqueue(
+        name: String,
+        from url: URL,
+        fileName: String? = nil,
+        iconURL: URL? = nil,
+        fallbackURLs: [URL] = [],
+        expectedBytes: Int64? = nil,
+        deferredForWiFi: Bool = false
+    ) -> UUID {
+        var entry = ManagedDownload(
+            name: name,
+            remoteURL: url,
+            fileName: fileName,
+            status: deferredForWiFi ? .wifiDeferred : .queued,
+            iconURL: iconURL,
+            fallbackURLs: fallbackURLs,
+            expectedBytes: expectedBytes
+        )
         if URL(fileURLWithPath: entry.fileName).pathExtension.isEmpty {
             entry = ManagedDownload(
                 id: entry.id,
                 name: entry.name,
                 remoteURL: entry.remoteURL,
-                fileName: "\(entry.fileName).ipa"
+                fileName: "\(entry.fileName).ipa",
+                status: entry.status,
+                iconURL: entry.iconURL,
+                fallbackURLs: entry.fallbackURLs ?? [],
+                expectedBytes: entry.totalBytes
             )
         }
         downloads.append(entry)
         persist()
         scheduleQueuedDownloads()
         return entry.id
+    }
+
+    /// Releases a Wi-Fi-deferred item for immediate transfer after user confirmation.
+    public func downloadAnyway(_ id: UUID) {
+        guard let index = index(for: id), downloads[index].status == .wifiDeferred else { return }
+        downloads[index].status = .queued
+        downloads[index].updatedAt = .now
+        persist()
+        scheduleQueuedDownloads()
+    }
+
+    /// Moves a queued item back to its persisted Wi-Fi-only state.
+    public func deferForWiFi(_ id: UUID) {
+        guard let index = index(for: id), downloads[index].status == .queued else { return }
+        downloads[index].status = .wifiDeferred
+        downloads[index].updatedAt = .now
+        persist()
+    }
+
+    /// Retries a failed transfer from its original URL or next configured fallback.
+    public func retry(_ id: UUID) {
+        guard let index = index(for: id), downloads[index].status == .failed else { return }
+        if downloads[index].advanceToFallback() == false {
+            downloads[index].status = .queued
+            downloads[index].errorMessage = nil
+            downloads[index].bytesReceived = 0
+            downloads[index].totalBytes = nil
+            downloads[index].bytesPerSecond = 0
+            downloads[index].estimatedSecondsRemaining = nil
+            downloads[index].updatedAt = .now
+        }
+        persist()
+        scheduleQueuedDownloads()
     }
 
     public func pause(_ id: UUID) {

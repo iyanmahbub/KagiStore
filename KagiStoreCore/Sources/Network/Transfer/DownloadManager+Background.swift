@@ -37,13 +37,29 @@ extension DownloadManager {
     private func applyProgress(_ id: UUID, received: Int64, expected: Int64?) {
         guard let index = index(for: id) else { return }
         if let expected { downloads[index].totalBytes = expected }
+        let now = Date.now
+        if let previous = progressSamples[id] {
+            let elapsed = max(0.001, now.timeIntervalSince(previous.date))
+            let instantaneous = Double(max(0, received - previous.bytes)) / elapsed
+            let previousRate = downloads[index].bytesPerSecond
+            downloads[index].bytesPerSecond = previousRate == 0
+                ? instantaneous
+                : previousRate * 0.7 + instantaneous * 0.3
+        }
+        progressSamples[id] = (now, received)
         downloads[index].bytesReceived = received
-        downloads[index].updatedAt = .now
+        if let total = downloads[index].totalBytes, total > received,
+           downloads[index].bytesPerSecond > 1 {
+            downloads[index].estimatedSecondsRemaining =
+                Double(total - received) / downloads[index].bytesPerSecond
+        }
+        downloads[index].updatedAt = now
         updateActivity(for: downloads[index], status: "Downloading", progress: downloads[index].progress ?? 0.05)
     }
 
     private func completeBackgroundDownload(_ id: UUID, fileURL: URL) {
         inFlight.remove(id)
+        progressSamples[id] = nil
         guard let index = index(for: id) else {
             tasks[id] = nil
             persist()
@@ -74,7 +90,16 @@ extension DownloadManager {
 
     func fail(_ id: UUID, message: String) {
         inFlight.remove(id)
+        progressSamples[id] = nil
         guard let index = index(for: id) else { return }
+        if downloads[index].advanceToFallback() {
+            tasks[id] = nil
+            backgroundTransport?.cancel(id: id)
+            updateActivity(for: downloads[index], status: "Retrying mirror", progress: 0)
+            persist()
+            scheduleQueuedDownloads()
+            return
+        }
         downloads[index].status = .failed
         downloads[index].errorMessage = message
         tasks[id] = nil

@@ -15,6 +15,16 @@ public struct WorkspaceCleaner: @unchecked Sendable {
         "KagiStore-"
     ]
 
+    public struct TemporaryWorkspaceMetrics: Sendable, Equatable {
+        public let itemCount: Int
+        public let byteCount: Int64
+
+        public init(itemCount: Int, byteCount: Int64) {
+            self.itemCount = itemCount
+            self.byteCount = byteCount
+        }
+    }
+
     public struct Report: Sendable, Equatable {
         public var removedCount: Int
         public var reclaimedBytes: Int64
@@ -44,6 +54,27 @@ public struct WorkspaceCleaner: @unchecked Sendable {
         self.fileManager = fileManager
         self.temporaryDirectory = temporaryDirectory ?? fileManager.temporaryDirectory
         self.minimumAge = minimumAge
+    }
+
+    /// Measures KagiStore-owned scratch items without changing the temporary workspace.
+    public func temporaryWorkspaceMetrics(now: Date = .now) -> TemporaryWorkspaceMetrics {
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: temporaryDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return TemporaryWorkspaceMetrics(itemCount: 0, byteCount: 0)
+        }
+        let owned = entries.filter { entry in
+            guard Self.ownedTemporaryPrefixes.contains(where: { entry.lastPathComponent.hasPrefix($0) }) else {
+                return false
+            }
+            let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+            return now.timeIntervalSince(modified) >= minimumAge
+        }
+        let total = owned.reduce(Int64(0)) { $0 + Self.byteCount(at: $1, fileManager: fileManager) }
+        return TemporaryWorkspaceMetrics(itemCount: owned.count, byteCount: total)
     }
 
     /// Deletes aged KagiStore scratch entries from the system temporary directory.

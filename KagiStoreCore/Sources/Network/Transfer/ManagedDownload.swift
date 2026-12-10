@@ -11,15 +11,17 @@ public enum DownloadActivityEvent: Sendable {
 
 /// Lifecycle states exposed by the download queue.
 public enum ManagedDownloadStatus: String, Codable, Sendable {
-    case queued, downloading, paused, completed, failed
+    case queued, wifiDeferred, signingOnly, downloading, paused, completed, failed
 }
 
 /// Metadata for one locally managed package transfer, including live progress and ETA.
 public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
     public let id: UUID
     public let name: String
-    public let remoteURL: URL
+    public var remoteURL: URL
     public let fileName: String
+    public var iconURL: URL?
+    public var fallbackURLs: [URL]?
     public var status: ManagedDownloadStatus
     public var errorMessage: String?
     public var localURL: URL?
@@ -38,18 +40,39 @@ public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
         name: String,
         remoteURL: URL,
         fileName: String? = nil,
-        status: ManagedDownloadStatus = .queued
+        status: ManagedDownloadStatus = .queued,
+        iconURL: URL? = nil,
+        fallbackURLs: [URL] = [],
+        expectedBytes: Int64? = nil
     ) {
         self.id = id
         self.name = name
         self.remoteURL = remoteURL
         self.fileName = fileName ?? remoteURL.lastPathComponent
+        self.iconURL = iconURL
+        self.fallbackURLs = fallbackURLs.isEmpty ? nil : fallbackURLs
         self.status = status
         self.bytesReceived = 0
-        self.totalBytes = nil
+        self.totalBytes = expectedBytes
         self.bytesPerSecond = 0
         self.estimatedSecondsRemaining = nil
         self.updatedAt = .now
+    }
+
+    /// Advances to the next configured repository mirror after a failed attempt.
+    @discardableResult
+    public mutating func advanceToFallback() -> Bool {
+        guard var fallbacks = fallbackURLs, !fallbacks.isEmpty else { return false }
+        remoteURL = fallbacks.removeFirst()
+        fallbackURLs = fallbacks.isEmpty ? nil : fallbacks
+        status = .queued
+        errorMessage = nil
+        bytesReceived = 0
+        totalBytes = nil
+        bytesPerSecond = 0
+        estimatedSecondsRemaining = nil
+        updatedAt = .now
+        return true
     }
 
     /// Fractional progress in `0...1`, or nil while the total size is unknown.
@@ -87,6 +110,8 @@ public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
     public var statusLine: String {
         switch status {
         case .queued: "Waiting"
+        case .wifiDeferred: "Queued for Wi-Fi"
+        case .signingOnly: "Signing"
         case .downloading: "\(speedDescription) · \(etaDescription) left"
         case .paused: "Paused"
         case .completed: "Complete"

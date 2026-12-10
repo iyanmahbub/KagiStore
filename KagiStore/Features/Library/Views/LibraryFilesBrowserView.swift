@@ -3,15 +3,25 @@
 import Foundation
 import KagiStoreArchives
 import QuickLook
+import Storage
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// A sandbox-scoped browser for the Library's app archives and supporting files.
 struct LibraryFilesBrowserView: View {
     let container: AppContainer
-    let searchText: String
 
+    @State var searchText = ""
     @State var folder: LibraryFileFolder = .inbox
+    @State var sortOrder: LibraryFileSort = .name
+    @State var externalFolderURL: URL?
+    @AppStorage("files.externalFolderBookmark") var externalBookmark = ""
+    @State var isExternalFolderAccessActive = false
+    @State var showingExternalFolderImporter = false
+    @State var inspectionURL: URL?
+    @State var showingInspection = false
+    @State var temporaryMetrics = WorkspaceCleaner.TemporaryWorkspaceMetrics(itemCount: 0, byteCount: 0)
     @AppStorage("libraryFileLayout") private var layoutRawValue = LibraryFileLayout.list.rawValue
     @State var typeFilter: LibraryFileTypeFilter = .all
     @State var files: [URL] = []
@@ -26,6 +36,16 @@ struct LibraryFilesBrowserView: View {
     @State var transferAddress: URL?
     @State var statusMessage: String?
 
+    init(
+        container: AppContainer,
+        searchText: String = "",
+        initialFolder: LibraryFileFolder = .inbox
+    ) {
+        self.container = container
+        _searchText = State(initialValue: searchText)
+        _folder = State(initialValue: initialFolder)
+    }
+
     private var layout: LibraryFileLayout {
         LibraryFileLayout(rawValue: layoutRawValue) ?? .list
     }
@@ -39,14 +59,66 @@ struct LibraryFilesBrowserView: View {
 
     private var visibleFiles: [URL] {
         files.filter { url in
-            let matchesSearch = searchText.isEmpty || url.lastPathComponent.localizedCaseInsensitiveContains(searchText)
+            let matchesSearch = searchText.isEmpty
+                || url.lastPathComponent.localizedCaseInsensitiveContains(searchText)
             return matchesSearch && typeFilter.matches(url)
+        }.sorted(by: fileOrder)
+    }
+
+    var currentFolderURL: URL {
+        folder == .external ? externalFolderURL ?? folder.url(container: container) : folder.url(container: container)
+    }
+
+    private func fileOrder(_ left: URL, _ right: URL) -> Bool {
+        switch sortOrder {
+        case .name:
+            return left.lastPathComponent.localizedStandardCompare(right.lastPathComponent) == .orderedAscending
+        case .modified:
+            let leftDate = (try? left.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                ?? .distantPast
+            let rightDate = (try? right.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                ?? .distantPast
+            return leftDate > rightDate
+        case .size:
+            return fileByteCount(left) > fileByteCount(right)
+        case .kind:
+            let leftKind = left.pathExtension.localizedLowercase
+            let rightKind = right.pathExtension.localizedLowercase
+            if leftKind != rightKind { return leftKind < rightKind }
+            return left.lastPathComponent < right.lastPathComponent
         }
+    }
+
+    private func fileByteCount(_ url: URL) -> Int64 {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        return Int64(size)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             transferHubBanner
+            if temporaryMetrics.itemCount > 0 {
+                Button {
+                    let report = WorkspaceCleaner().cleanTemporaryWorkspace()
+                    temporaryMetrics = WorkspaceCleaner().temporaryWorkspaceMetrics()
+                    statusMessage = report.summary
+                } label: {
+                    Label(
+                        "Clean \(ByteCountFormatter.string(
+                            fromByteCount: temporaryMetrics.byteCount,
+                            countStyle: .file
+                        )) Temp Files",
+                        systemImage: "sparkles"
+                    )
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.orange.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+            }
             folderBreadcrumbs
             fileControls
             if isSelecting { batchActions }
@@ -82,8 +154,23 @@ struct LibraryFilesBrowserView: View {
         .background(AppTheme.backgroundGradient.ignoresSafeArea())
         .task {
             prepareFolders()
+            restoreExternalFolderBookmark()
             refreshFiles()
+            temporaryMetrics = WorkspaceCleaner().temporaryWorkspaceMetrics()
             await refreshTransferAddress()
+        }
+        .onDisappear {
+            if isExternalFolderAccessActive {
+                externalFolderURL?.stopAccessingSecurityScopedResource()
+                isExternalFolderAccessActive = false
+            }
+        }
+        .fileImporter(
+            isPresented: $showingExternalFolderImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            selectExternalFolder(result)
         }
         .onChange(of: folder) { _, _ in
             selectedFiles.removeAll()
@@ -93,6 +180,11 @@ struct LibraryFilesBrowserView: View {
             selectedFiles.formIntersection(visibleFiles)
         }
         .quickLookPreview($previewURL)
+        .sheet(isPresented: $showingInspection) {
+            if let inspectionURL {
+                FileInspectorSheet(fileURL: inspectionURL)
+            }
+        }
         .sheet(isPresented: $showingShareSheet) {
             LibraryActivitySheet(items: shareItems)
         }
@@ -171,6 +263,7 @@ struct LibraryFilesBrowserView: View {
                             )
                     }
                     .buttonStyle(.plain)
+                    .disabled(item == .external && externalFolderURL == nil)
                     .accessibilityAddTraits(folder == item ? .isSelected : [])
                 }
             }
@@ -197,6 +290,25 @@ struct LibraryFilesBrowserView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 88)
                 .accessibilityLabel("File layout")
+                Menu {
+                    ForEach(LibraryFileSort.allCases) { option in
+                        Button(option.title) { sortOrder = option }
+                    }
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+                .accessibilityLabel("Sort files")
+            }
+            HStack {
+                TextField("Search files", text: $searchText)
+                    .textFieldStyle(.roundedBorder)
+                Button {
+                    showingExternalFolderImporter = true
+                } label: {
+                    Label("Add folder", systemImage: "folder.badge.plus")
+                }
+                .labelStyle(.iconOnly)
+                .accessibilityLabel("Add external folder")
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -235,6 +347,12 @@ struct LibraryFilesBrowserView: View {
                 .disabled(!selectedFiles.contains(where: isSupportedArchive))
             Button("Share", systemImage: "square.and.arrow.up") { shareSelection() }
                 .disabled(selectedFiles.isEmpty)
+            Menu("Move") {
+                ForEach(LibraryFileFolder.allCases.filter { $0 != folder && $0 != .external }) { destination in
+                    Button(destination.title) { moveSelection(to: destination) }
+                }
+            }
+            .disabled(selectedFiles.isEmpty)
             Button("Delete", systemImage: "trash", role: .destructive) {
                 requestDeletion(of: selectedFiles)
             }

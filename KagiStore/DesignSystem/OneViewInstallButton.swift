@@ -21,6 +21,10 @@ struct OneViewInstallButton: View {
             switch download.status {
             case .queued:
                 self = .downloading(progress: 0, detail: "Queued", speed: nil, eta: nil)
+            case .wifiDeferred:
+                self = .downloading(progress: 0, detail: "Queued for Wi-Fi", speed: nil, eta: nil)
+            case .signingOnly:
+                self = .downloading(progress: 0, detail: "Signing", speed: nil, eta: nil)
             case .downloading:
                 self = .downloading(
                     progress: download.progress,

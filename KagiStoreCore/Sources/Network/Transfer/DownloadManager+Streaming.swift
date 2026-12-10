@@ -39,11 +39,15 @@ extension DownloadManager {
             }
         } catch {
             if let currentIndex = index(for: id) {
-                downloads[currentIndex].status = .failed
-                downloads[currentIndex].errorMessage = error.localizedDescription
-                activityHandler?(.failed)
-                updateActivity(for: downloads[currentIndex], status: "Failed", progress: 0)
-                endActivity(id, after: 2)
+                if downloads[currentIndex].advanceToFallback() {
+                    updateActivity(for: downloads[currentIndex], status: "Retrying mirror", progress: 0)
+                } else {
+                    downloads[currentIndex].status = .failed
+                    downloads[currentIndex].errorMessage = error.localizedDescription
+                    activityHandler?(.failed)
+                    updateActivity(for: downloads[currentIndex], status: "Failed", progress: 0)
+                    endActivity(id, after: 2)
+                }
             }
         }
         tasks[id] = nil
@@ -59,6 +63,9 @@ extension DownloadManager {
         to staging: URL,
         id: UUID
     ) async throws -> Int64 {
+        if fileManager.fileExists(atPath: staging.path) {
+            try fileManager.removeItem(at: staging)
+        }
         guard fileManager.createFile(atPath: staging.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown)
         }

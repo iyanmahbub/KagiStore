@@ -37,7 +37,7 @@ struct HomeActivityTimelineView: View {
                                 downloads.resume(download.id)
                             case .queued, .downloading:
                                 downloads.pause(download.id)
-                            case .completed, .failed:
+                            case .wifiDeferred, .signingOnly, .completed, .failed:
                                 break
                             }
                         } onCancel: {

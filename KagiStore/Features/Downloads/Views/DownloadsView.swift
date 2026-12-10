@@ -2,138 +2,327 @@
 
 import Foundation
 import KagiStoreNetwork
-import Storage
-import SwiftData
 import SwiftUI
 
-/// Downloads domain entry point.
+/// Queue filters for the Downloads console.
 public enum DownloadsFeature {
-    /// Filter for the transfer queue.
     public enum Filter: String, CaseIterable, Identifiable {
-        case active, completed, all
+        case active, finished
 
         public var id: String { rawValue }
         public var title: String {
             switch self {
-            case .active: "Active"
-            case .completed: "Completed"
-            case .all: "All"
+            case .active: "Active & Signing"
+            case .finished: "Completed & Failed"
             }
         }
     }
 }
 
-/// Full-screen transfer queue with pause/resume/cancel and speed + ETA reporting.
+/// Background transfer queue, signing timeline, and Wi-Fi-deferred package controls.
 struct DownloadsView: View {
     let container: AppContainer
 
+    @AppStorage("discover.deferredWiFiPackages.v1") private var deferredStorage = ""
+    @AppStorage("downloads.maxConcurrent") private var maxConcurrentDownloads = 2
     @State private var filter: DownloadsFeature.Filter = .active
-    @State private var confirmClearCompleted = false
+    @State private var cellularMonitor = CellularDownloadMonitor()
+    @State private var showingDirectURLSheet = false
+    @State private var directURLText = ""
+    @State private var statusMessage: String?
 
-    private var downloads: [ManagedDownload] {
-        switch filter {
-        case .active:
-            container.downloads.downloads.filter { $0.status != .completed }
-        case .completed:
-            container.downloads.downloads.filter { $0.status == .completed }
-        case .all:
-            container.downloads.downloads
+    private var deferredPackages: [AppPackage] {
+        guard let data = Data(base64Encoded: deferredStorage),
+              let packages = try? JSONDecoder().decode([AppPackage].self, from: data) else {
+            return []
+        }
+        return packages
+    }
+
+    private var deferredQueueItems: [ManagedDownload] {
+        container.downloads.downloads.filter { $0.status == .wifiDeferred }
+    }
+
+    private var activeDownloads: [ManagedDownload] {
+        container.downloads.downloads.filter {
+            [.queued, .downloading, .paused].contains($0.status)
+        }
+    }
+
+    private var completedDownloads: [ManagedDownload] {
+        container.downloads.downloads.filter {
+            $0.status == .completed || $0.status == .failed
         }
     }
 
     var body: some View {
         List {
-            if container.activeWorkCount > 0 {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if container.downloads.activeCount > 0 {
-                            ProgressView(value: container.downloads.aggregateProgress) {
-                                Text("Download progress")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        if container.activeSigningOperations > 0 {
-                            Label(
-                                "Signing \(container.activeSigningOperations) app"
-                                    + (container.activeSigningOperations == 1 ? "" : "s"),
-                                systemImage: "signature"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-                        Text("\(container.activeWorkCount) active task\(container.activeWorkCount == 1 ? "" : "s")")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
             Section {
-                Picker("Filter", selection: $filter) {
+                Picker("Queue", selection: $filter) {
                     ForEach(DownloadsFeature.Filter.allCases) { item in
                         Text(item.title).tag(item)
                     }
                 }
                 .pickerStyle(.segmented)
+                Stepper("Concurrent transfers: \(maxConcurrentDownloads)",
+                        value: $maxConcurrentDownloads, in: 1...3)
+                    .onChange(of: maxConcurrentDownloads) { _, value in
+                        container.downloads.setMaximumConcurrentDownloads(value)
+                    }
             }
 
-            if downloads.isEmpty {
-                Section {
-                    if filter == .active, container.activeSigningOperations > 0 {
-                        ContentUnavailableView(
-                            "Signing in progress",
-                            systemImage: "signature",
-                            description: Text("The signing sheet shows progress and any required next step.")
-                        )
-                    } else {
-                        ContentUnavailableView(
-                            filter == .completed ? "No completed downloads" : "Nothing downloading",
-                            systemImage: "arrow.down.circle",
-                            description: Text("Downloads started from Discover, Updates, or the Library appear here.")
-                        )
-                    }
-                }
+            if filter == .active {
+                activeSection
+                wifiDeferredSection
             } else {
-                ForEach(downloads) { download in
-                    Section {
-                        DownloadRow(
-                            download: download,
-                            onPause: { container.downloads.pause(download.id) },
-                            onResume: { container.downloads.resume(download.id) },
-                            onCancel: { container.downloads.cancel(download.id) }
-                        )
-                    }
-                }
-            }
-
-            if filter != .active && !downloads.isEmpty {
-                Section {
-                    Button("Clear completed and failed", role: .destructive) {
-                        confirmClearCompleted = true
-                    }
-                }
+                finishedSection
             }
         }
         .navigationTitle("Downloads")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    showingDirectURLSheet = true
+                } label: {
+                    Label("Add direct URL", systemImage: "plus")
+                }
+                .accessibilityHint("Queue one or more HTTPS archive URLs.")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
                     container.downloads.resumeInterruptedDownloads()
                 } label: {
                     Label("Resume queue", systemImage: "play.circle")
                 }
-                .disabled(container.downloads.activeCount > 0)
+                .disabled(!activeDownloads.contains(where: { $0.status == .queued }))
             }
         }
-        .confirmationDialog("Remove finished transfers from this list?", isPresented: $confirmClearCompleted) {
-            Button("Remove", role: .destructive) {
-                for download in container.downloads.downloads
-                    where download.status == .completed || download.status == .failed {
-                    container.downloads.cancel(download.id)
+        .task {
+            container.downloads.setMaximumConcurrentDownloads(maxConcurrentDownloads)
+            cellularMonitor.start()
+            if cellularMonitor.isUsingWiFi { enqueueDeferredPackages() }
+        }
+        .onChange(of: cellularMonitor.isUsingWiFi) { _, isUsingWiFi in
+            if isUsingWiFi { enqueueDeferredPackages() }
+        }
+        .sheet(isPresented: $showingDirectURLSheet) {
+            directURLSheet
+        }
+        .alert("Downloads", isPresented: Binding(
+            get: { statusMessage != nil },
+            set: { if !$0 { statusMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { statusMessage = nil }
+        } message: {
+            Text(statusMessage ?? "")
+        }
+    }
+
+    private var activeSection: some View {
+        Section("Active & Signing") {
+            if container.downloads.activeCount > 0 {
+                ProgressView(value: container.downloads.aggregateProgress) {
+                    Text("Transfer progress")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            ForEach(container.signingTasks) { activity in
+                HStack(spacing: 12) {
+                    ProgressView()
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(activity.name).font(.subheadline.weight(.medium))
+                        Text("Signing-only task · \(activity.startedAt.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            ForEach(activeDownloads) { download in
+                DownloadRow(
+                    download: download,
+                    onPause: { container.downloads.pause(download.id) },
+                    onResume: { container.downloads.resume(download.id) },
+                    onCancel: { container.downloads.cancel(download.id) },
+                    onDownloadAnyway: { container.downloads.downloadAnyway(download.id) }
+                )
+            }
+            if container.signingTasks.isEmpty && activeDownloads.isEmpty {
+                ContentUnavailableView(
+                    "Queue is clear",
+                    systemImage: "checkmark.circle",
+                    description: Text("Downloads and signing activity will appear here.")
+                )
+            }
         }
+    }
+
+    private var wifiDeferredSection: some View {
+        Section("Queued for Wi-Fi") {
+            if deferredPackages.isEmpty && deferredQueueItems.isEmpty {
+                Text("Large packages saved for Wi-Fi appear here.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(deferredPackages) { package in
+                HStack(spacing: 10) {
+                    packageIcon(package.iconURL)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(package.name).font(.subheadline.weight(.medium))
+                        Text(packageSize(package.fileSizeBytes))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Download Anyway on Cellular") {
+                        enqueue(package)
+                        removeDeferred(package.id)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                }
+            }
+            ForEach(deferredQueueItems) { download in
+                DownloadRow(
+                    download: download,
+                    onPause: { },
+                    onResume: { container.downloads.downloadAnyway(download.id) },
+                    onCancel: { container.downloads.cancel(download.id) },
+                    onDownloadAnyway: { container.downloads.downloadAnyway(download.id) }
+                )
+            }
+        }
+    }
+
+    private var finishedSection: some View {
+        Section("Completed & Failed") {
+            if completedDownloads.isEmpty {
+                ContentUnavailableView(
+                    "No finished downloads",
+                    systemImage: "tray",
+                    description: Text("Completed and failed transfers stay here until removed.")
+                )
+            }
+            ForEach(completedDownloads) { download in
+                DownloadRow(
+                    download: download,
+                    onPause: { },
+                    onResume: { container.downloads.retry(download.id) },
+                    onCancel: { container.downloads.cancel(download.id) },
+                    onDownloadAnyway: { container.downloads.retry(download.id) }
+                )
+            }
+        }
+    }
+
+    private var directURLSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Archive URLs") {
+                    TextEditor(text: $directURLText)
+                        .frame(minHeight: 140)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Text("Paste HTTPS .ipa or .deb URLs per line. Use `primary | mirror` for fallback.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section {
+                    Text("Signing requires a Library record and an explicit signing identity selection.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Signing")
+                }
+            }
+            .navigationTitle("Direct URL Downloader")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showingDirectURLSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Queue") { queueDirectURLs() }
+                        .disabled(parsedDirectURLs.isEmpty)
+                }
+            }
+        }
+    }
+
+    private var parsedDirectURLs: [(primary: URL, fallbacks: [URL])] {
+        directURLText.split(whereSeparator: \.isNewline).compactMap { rawLine in
+            let parts = rawLine.split(separator: "|", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard let first = parts.first, let primary = validatedArchiveURL(first) else { return nil }
+            let fallbacks = parts.dropFirst().compactMap(validatedArchiveURL)
+            guard fallbacks.count == parts.count - 1,
+                  fallbacks.allSatisfy({ $0.pathExtension.lowercased() == primary.pathExtension.lowercased() }) else {
+                return nil
+            }
+            return (primary, fallbacks)
+        }
+    }
+
+    private func validatedArchiveURL(_ value: String) -> URL? {
+        guard let url = URL(string: value), url.scheme?.lowercased() == "https",
+              ["ipa", "deb"].contains(url.pathExtension.lowercased()) else { return nil }
+        return url
+    }
+
+    private func queueDirectURLs() {
+        let plans = parsedDirectURLs
+        guard !plans.isEmpty else { return }
+        for plan in plans {
+            container.downloads.enqueue(
+                name: plan.primary.deletingPathExtension().lastPathComponent,
+                from: plan.primary,
+                fileName: plan.primary.lastPathComponent,
+                fallbackURLs: plan.fallbacks
+            )
+        }
+        directURLText = ""
+        showingDirectURLSheet = false
+    }
+
+    private func enqueue(_ package: AppPackage) {
+        guard let url = package.downloadURL, !url.isFileURL else { return }
+        container.downloads.enqueue(
+            name: package.name,
+            from: url,
+            iconURL: package.iconURL,
+            expectedBytes: package.fileSizeBytes
+        )
+    }
+
+    private func enqueueDeferredPackages() {
+        guard cellularMonitor.isUsingWiFi else { return }
+        let packages = deferredPackages
+        guard !packages.isEmpty else { return }
+        for package in packages { enqueue(package) }
+        deferredStorage = ""
+    }
+
+    private func removeDeferred(_ id: UUID) {
+        let remaining = deferredPackages.filter { $0.id != id }
+        guard let data = try? JSONEncoder().encode(remaining) else { return }
+        deferredStorage = data.base64EncodedString()
+    }
+
+    private func packageIcon(_ url: URL?) -> some View {
+        AsyncImage(url: url) { image in
+            image.resizable().scaledToFill()
+        } placeholder: {
+            Image(systemName: "app.dashed")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+        }
+        .frame(width: 42, height: 42)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func packageSize(_ bytes: Int64?) -> String {
+        guard let bytes, bytes > 0 else { return "Waiting for Wi-Fi" }
+        return "\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) · Waiting for Wi-Fi"
     }
 }

@@ -12,6 +12,18 @@ import SwiftData
 import UIKit
 import WidgetKit
 
+struct SigningActivity: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let name: String
+    let startedAt: Date
+
+    init(id: UUID = UUID(), name: String, startedAt: Date) {
+        self.id = id
+        self.name = name
+        self.startedAt = startedAt
+    }
+}
+
 /// Owns application-scoped dependencies and coordinates automation entry points.
 @MainActor @Observable
 final class AppContainer {
@@ -47,15 +59,21 @@ final class AppContainer {
     )
     private(set) var automationMessage: String?
     private(set) var activeSigningOperations = 0
+    private(set) var signingTasks: [SigningActivity] = []
 
     var activeWorkCount: Int { downloads.activeCount + activeSigningOperations }
 
-    func beginSigningActivity() {
+    @discardableResult
+    func beginSigningActivity(name: String) -> UUID {
+        let activity = SigningActivity(name: name, startedAt: .now)
+        signingTasks.insert(activity, at: 0)
         activeSigningOperations += 1
+        return activity.id
     }
 
-    func endSigningActivity() {
-        activeSigningOperations = max(0, activeSigningOperations - 1)
+    func endSigningActivity(_ id: UUID) {
+        signingTasks.removeAll { $0.id == id }
+        activeSigningOperations = max(0, signingTasks.count)
     }
 
     init(
@@ -70,7 +88,8 @@ final class AppContainer {
         self.configuration = configuration
         let activityLogger = KagiLogger(subsystem: Bundle.main.bundleIdentifier ?? "app.diagnostics")
         self.logger = activityLogger
-        let downloadManager = DownloadManager()
+        let maxConcurrentDownloads = UserDefaults.standard.object(forKey: "downloads.maxConcurrent") as? Int ?? 2
+        let downloadManager = DownloadManager(maximumConcurrentDownloads: maxConcurrentDownloads)
         self.downloads = downloadManager
         downloadManager.activityHandler = { event in
             Task {
@@ -134,6 +153,13 @@ final class AppContainer {
     var anisetteRequestTimeout: TimeInterval {
         let storedValue = UserDefaults.standard.object(forKey: "anisetteRequestTimeoutSeconds") as? Int ?? 30
         return TimeInterval(min(max(storedValue, 10), 60))
+    }
+
+    var pairingFilesDirectory: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? documentsDirectory
+        support.appendingPathComponent("KagiStore", isDirectory: true)
+            .appendingPathComponent("PairingFiles", isDirectory: true)
     }
 
     var tweakVaultDirectory: URL {

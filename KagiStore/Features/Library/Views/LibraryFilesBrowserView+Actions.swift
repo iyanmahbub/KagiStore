@@ -82,6 +82,10 @@ extension LibraryFilesBrowserView {
 
     @ViewBuilder
     func fileActions(for file: URL) -> some View {
+        Button("Inspect and Checksum", systemImage: "number") {
+            inspectionURL = file
+            showingInspection = true
+        }
         if canPreview(file) {
             Button("Quick Look", systemImage: "eye") { previewURL = file }
         }
@@ -149,9 +153,83 @@ extension LibraryFilesBrowserView {
         }
     }
 
+    func selectExternalFolder(_ result: Result<[URL], any Error>) {
+        guard case .success(let urls) = result, let selectedURL = urls.first else {
+            if case .failure(let error) = result { statusMessage = error.localizedDescription }
+            return
+        }
+        if isExternalFolderAccessActive {
+            externalFolderURL?.stopAccessingSecurityScopedResource()
+        }
+        let didStartAccess = selectedURL.startAccessingSecurityScopedResource()
+        do {
+            let bookmark = try selectedURL.bookmarkData(
+                options: [],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+            externalBookmark = bookmark.base64EncodedString()
+            externalFolderURL = selectedURL
+            isExternalFolderAccessActive = didStartAccess
+            folder = .external
+            refreshFiles()
+        } catch {
+            if didStartAccess { selectedURL.stopAccessingSecurityScopedResource() }
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func restoreExternalFolderBookmark() {
+        guard let data = Data(base64Encoded: externalBookmark) else { return }
+        do {
+            var isStale = false
+            let restoredURL = try URL(
+                resolvingBookmarkData: data,
+                options: [],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            )
+            externalFolderURL = restoredURL
+            isExternalFolderAccessActive = restoredURL.startAccessingSecurityScopedResource()
+            folder = .external
+            if isStale {
+                let refreshed = try restoredURL.bookmarkData(
+                    options: [],
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+                externalBookmark = refreshed.base64EncodedString()
+            }
+        } catch {
+            externalBookmark = ""
+        }
+    }
+
+    func moveSelection(to destination: LibraryFileFolder) {
+        let targetDirectory = destination.url(container: container)
+        do {
+            try FileManager.default.createDirectory(at: targetDirectory, withIntermediateDirectories: true)
+            for source in selectedFiles {
+                let target = targetDirectory.appendingPathComponent(source.lastPathComponent)
+                guard !FileManager.default.fileExists(atPath: target.path) else { continue }
+                try FileManager.default.copyItem(at: source, to: target)
+                try FileManager.default.removeItem(at: source)
+            }
+            selectedFiles.removeAll()
+            isSelecting = false
+            refreshFiles()
+            statusMessage = "Moved selected files to \(destination.title)."
+        } catch {
+            refreshFiles()
+            statusMessage = error.localizedDescription
+        }
+    }
+
     func refreshFiles() {
-        let directory = folder.url(container: container)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = currentFolderURL
+        if folder != .external {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
         files = (try? FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
@@ -160,7 +238,7 @@ extension LibraryFilesBrowserView {
     }
 
     func prepareFolders() {
-        for item in LibraryFileFolder.allCases {
+        for item in LibraryFileFolder.allCases where item != .external {
             try? FileManager.default.createDirectory(
                 at: item.url(container: container),
                 withIntermediateDirectories: true
@@ -179,7 +257,7 @@ extension LibraryFilesBrowserView {
             "KagiZip-\(UUID().uuidString)",
             isDirectory: true
         )
-        let output = folder.url(container: container)
+        let output = currentFolderURL
             .appendingPathComponent("Selection-\(Int(Date().timeIntervalSince1970)).zip")
         do {
             try manager.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -203,7 +281,7 @@ extension LibraryFilesBrowserView {
         guard !archives.isEmpty else { return }
         do {
             for archive in archives {
-                let destination = folder.url(container: container)
+                let destination = currentFolderURL
                     .appendingPathComponent(archive.deletingPathExtension().lastPathComponent, isDirectory: true)
                 try ZipArchiveService.extractArchive(at: archive, to: destination)
             }

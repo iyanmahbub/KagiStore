@@ -359,7 +359,12 @@ struct UpdatesView: View {
             }
             for package in packages {
                 guard let url = package.downloadURL else { continue }
-                container.downloads.enqueue(name: package.name, from: url)
+                container.downloads.enqueue(
+                    name: package.name,
+                    from: url,
+                    iconURL: package.iconURL,
+                    expectedBytes: package.fileSizeBytes
+                )
             }
             await loadRollbackRecords()
             let backupSummary = "\(backupCount) backup\(backupCount == 1 ? "" : "s") saved"

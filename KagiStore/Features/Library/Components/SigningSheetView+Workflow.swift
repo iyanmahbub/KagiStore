@@ -161,12 +161,12 @@ extension SigningSheetView {
         isPreflighting = true
         errorMessage = nil
         preflightErrorMessage = nil
-        container.beginSigningActivity()
+        let signingActivityID = container.beginSigningActivity(name: app.name)
         defer {
             isPreflighting = false
             isSigning = false
             confirmedRevokedSigning = false
-            container.endSigningActivity()
+            container.endSigningActivity(signingActivityID)
         }
         do {
             let staged = try await stageExtensionProfiles()

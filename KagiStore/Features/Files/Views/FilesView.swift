@@ -11,11 +11,12 @@ import UIKit
 public enum FilesFeature {
     /// Sub-tab shown by the Files console.
     public enum Mode: String, CaseIterable, Identifiable {
-        case transfer, httpsInstaller, storage
+        case workspace, transfer, httpsInstaller, storage
 
         public var id: String { rawValue }
         public var title: String {
             switch self {
+            case .workspace: "Workspace"
             case .transfer: "Wi-Fi Transfer"
             case .httpsInstaller: "HTTPS Installer"
             case .storage: "Storage"
@@ -23,6 +24,7 @@ public enum FilesFeature {
         }
         public var symbol: String {
             switch self {
+            case .workspace: "folder"
             case .transfer: "wifi.router"
             case .httpsInstaller: "lock.desktopcomputer"
             case .storage: "internaldrive"
@@ -34,6 +36,7 @@ public enum FilesFeature {
 /// Local network transfer, TLS-bound installation, and cache maintenance console.
 struct FilesView: View {
     let container: AppContainer
+    let initialWorkspaceFolder: LibraryFileFolder
 
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var libraryApps: [StoredLibraryApp]
     @State var section: FilesFeature.Mode = .transfer
@@ -61,8 +64,13 @@ struct FilesView: View {
     @State var isWorking = false
     @State var statusMessage: String?
 
-    init(container: AppContainer, initialMode: FilesFeature.Mode = .transfer) {
+    init(
+        container: AppContainer,
+        initialMode: FilesFeature.Mode = .transfer,
+        initialWorkspaceFolder: LibraryFileFolder = .inbox
+    ) {
         self.container = container
+        self.initialWorkspaceFolder = initialWorkspaceFolder
         _section = State(initialValue: initialMode)
     }
 
@@ -129,6 +137,7 @@ struct FilesView: View {
                 .pickerStyle(.segmented)
             }
             switch section {
+            case .workspace: workspaceSection
             case .transfer: transferSection
             case .httpsInstaller: httpsInstallerSection
             case .storage: storageSection
@@ -173,6 +182,23 @@ struct FilesView: View {
             Button("OK", role: .cancel) { statusMessage = nil }
         } message: {
             Text(statusMessage ?? "")
+        }
+    }
+
+    private var workspaceSection: some View {
+        Section("Workspace Browser") {
+            NavigationLink {
+                LibraryFilesBrowserView(
+                    container: container,
+                    searchText: "",
+                    initialFolder: initialWorkspaceFolder
+                )
+            } label: {
+                Label("Browse app files and folders", systemImage: "folder.badge.gearshape")
+            }
+            Text("Downloads, archives, signing assets, backups, pairing files, and selected folders.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 
