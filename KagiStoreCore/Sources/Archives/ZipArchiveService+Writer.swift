@@ -2,6 +2,7 @@
 
 import CCompression
 import Foundation
+import KagiFoundation
 
 extension ZipArchiveService {
     public enum ArchiveFormat: Sendable {
