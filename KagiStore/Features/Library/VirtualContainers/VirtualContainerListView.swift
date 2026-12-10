@@ -12,10 +12,24 @@ import UniformTypeIdentifiers
 /// Manages independent container workspaces, guest files, and profile-scoped Keychain services.
 struct VirtualContainerListView: View {
     let container: AppContainer
-    var searchText = ""
-    var initialArchiveURL: URL? = nil
-    var initialProfileID: UUID? = nil
-    var launchAfterInitialImport = false
+    let searchText: String
+    let initialArchiveURL: URL?
+    let initialProfileID: UUID?
+    let launchAfterInitialImport: Bool
+
+    init(
+        container: AppContainer,
+        searchText: String = "",
+        initialArchiveURL: URL? = nil,
+        initialProfileID: UUID? = nil,
+        launchAfterInitialImport: Bool = false
+    ) {
+        self.container = container
+        self.searchText = searchText
+        self.initialArchiveURL = initialArchiveURL
+        self.initialProfileID = initialProfileID
+        self.launchAfterInitialImport = launchAfterInitialImport
+    }
 
     @AppStorage("activeContainerProfileID") private var activeProfileStorageID = ""
     @State private var profiles: [VirtualContainerProfile] = []

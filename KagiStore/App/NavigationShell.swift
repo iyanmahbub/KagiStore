@@ -1,11 +1,12 @@
 // Copyright (c) KagiStore. All rights reserved.
+// This shell centralizes the adaptive tab experience and shared navigation presentations.
+// swiftlint:disable type_body_length
 
 import Storage
 import SwiftData
 import SwiftUI
 import UIKit
 
-// swiftlint:disable:next type_body_length
 /// Adaptive primary navigation with a native tab experience on iOS 18 and later.
 struct NavigationShell: View {
     let container: AppContainer

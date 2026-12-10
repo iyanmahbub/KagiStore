@@ -10,7 +10,7 @@ public enum SearchFeature {
     }
 
     /// Categories presented as compact search scopes.
-    public enum Scope: String, CaseIterable, Identifiable, Hashable {
+    public enum Scope: String, CaseIterable, Identifiable, Hashable, Sendable {
         case all, storeApps, library, tweaks, news, identities, settings
 
         public static let primaryCases: [Scope] = [.all, .storeApps, .library, .tweaks, .news]

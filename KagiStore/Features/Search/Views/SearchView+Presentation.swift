@@ -342,9 +342,9 @@ extension SearchView {
         }
     }
 
-    private let searchCategories = [
-        "Emulators", "Utilities", "Social", "Entertainment", "Developer Tools", "Tweaks", "Open Source"
-    ]
+    private var searchCategories: [String] {
+        ["Emulators", "Utilities", "Social", "Entertainment", "Developer Tools", "Tweaks", "Open Source"]
+    }
 
     private var keywordAlerts: [String] {
         keywordAlertsStorage.split(separator: "\n").map(String.init)

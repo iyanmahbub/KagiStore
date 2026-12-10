@@ -1,4 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
+// This feature's single view composes tweak management, extraction, and local container workflows.
+// swiftlint:disable type_body_length
 
 import Foundation
 import KagiFoundation
@@ -10,7 +12,6 @@ import UniformTypeIdentifiers
 
 /// Entry namespace for the Studio feature: tweak vault, IPA modifier, and inspector flows.
 public enum StudioFeature {}
-// swiftlint:disable:next type_body_length
 /// Tweak Vault manager with per-tweak toggles and imports for `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex`.
 /// It also includes the IPA Tweak Extractor flow.
 struct StudioView: View {

@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiStoreNetwork
+import Storage
 import SwiftUI
 
 /// Queue filters for the Downloads console.

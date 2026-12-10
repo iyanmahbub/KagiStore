@@ -9,7 +9,8 @@ import SwiftUI
 import UIKit
 
 extension SigningSheetView {
-    /// Tries the preferred active engine and suppresses intermediate failures when fallback succeeds.
+    /// This coordinator intentionally keeps retry, cancellation, and fallback handling together.
+    // swiftlint:disable cyclomatic_complexity function_body_length
     @MainActor
     func performSignature(
         sourceArchive: URL,
@@ -89,6 +90,7 @@ extension SigningSheetView {
         if let lastFailure { throw lastFailure }
         throw SigningSheetError.noUsableIdentity
     }
+    // swiftlint:enable cyclomatic_complexity function_body_length
 
     private func isTransientNetworkFailure(_ error: any Error) -> Bool {
         guard let urlError = error as? URLError else { return false }

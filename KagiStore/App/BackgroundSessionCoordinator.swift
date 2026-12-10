@@ -12,8 +12,19 @@ import UserNotifications
 /// instead of the normal launch path whenever a background transfer finishes while the app
 /// is suspended. Without this class those transfers complete into a void and the queue
 /// stays stuck on "Downloading".
+private final class ForegroundNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .badge])
+    }
+}
+
 @MainActor
-final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate {
+    private let notificationDelegate = ForegroundNotificationDelegate()
     private var completionHandlers: [String: () -> Void] = [:]
     private weak var downloadManager: DownloadManager?
     private var observer: (any NSObjectProtocol)?
@@ -22,16 +33,8 @@ final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate, UNUse
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().delegate = notificationDelegate
         return true
-    }
-
-    func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
-    ) {
-        completionHandler([.banner, .sound, .badge])
     }
 
     func register(downloadManager: DownloadManager) {
