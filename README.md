@@ -22,11 +22,11 @@
 
 ## Features
 
-- **Dual Signing Engine (Certificate + Free Apple ID):** Sign `.ipa` packages on-device using `.p12` + `.mobileprovision` identities via the locally vendored `CZsignEngine`, or manage multiple Free Apple ID teams with 2026 Anisette v3 provisioning, server health checks, URL-scoped Keychain state, GrandSlam 2FA, App ID usage refresh, and 7-day development profiles.
-- **Live Apple OCSP Revocation & UDID Checking:** Query Apple's OCSP responders (`http://ocsp.apple.com/...`) with cryptographic signature verification, inspect certificate capabilities and entitlements, verify device UDID provisioning inclusion, and Self-Heal expiring or revoked apps.
+- **Three-engine signing architecture:** Standard preserves compatibility with imported `.p12` and `.mobileprovision` identities; Native owns Free Apple ID authentication, profile provisioning, and Apple-platform signing primitives; Core is the isolated in-house signing boundary (its complete IPA backend is not active yet). Auto selects Core when available, then Native for Free Apple ID provisioning, then Standard, without surfacing intermediate errors when fallback succeeds.
+- **Live certificate health & UDID checks:** Verify certificate revocation responses, inspect profile capabilities and entitlements, confirm device provisioning inclusion, and self-heal apps signed with expiring or revoked identities.
 - **App Cloner & IPA Slimmer:** Install side-by-side clones with custom bundle suffixes, apply PPQ bundle protection, customize icons/appearance/Files access/Liquid Glass compatibility, and strip embedded `Watch/` apps and unused `.lproj` localizations.
-- **Tweak Manager & IPA Tweak Extractor:** Import and inject `.deb` (`ar` + `tar`/`gz`/`xz`/`zstd`), `.dylib`, `.framework`, `.bundle`, and `.appex` plugins with Mach-O `LC_LOAD_DYLIB` inspection, `@rpath` rewriting, `ElleKit` Substrate loader injection, and embedded tweak extraction from modded IPAs.
-- **Multi-Source Feed Parser:** Discover apps and release news from AltStore, ESign, and GitHub Releases repositories.
+- **Tweak Manager & IPA Tweak Extractor:** Import and inject `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex` payloads with Mach-O load-command inspection, `@rpath` rewriting, runtime selection, and embedded tweak extraction.
+- **Multi-Source Feed Parser:** Discover apps and release news from compatible repository feeds and release manifests.
 - **Offline Repository Cache:** Keep source catalogs, app listings, and combined news available when offline.
 - **Background Download Manager with Live Activities:** Queue, pause, resume, and cancel app or tweak downloads with lock-screen and Dynamic Island status.
 - **Local Keychain Vault:** Store signing certificates, credentials, and server tokens in protected device storage with Face ID-gated `.p12` export.
@@ -35,7 +35,7 @@
 - **Fast In-Place Profile Renewal:** Download profiles for existing Free Apple ID App IDs and install them through a trusted pairing's `misagent` service without uploading or reinstalling the IPA; device, team, signing certificate, entitlement coverage, and longer expiry are checked first.
 - **Provisioning Profile Inspector:** Inspect profile metadata using property-list parsing without a CMS decoder.
 - **Archive & Property List Utilities:** Inspect archive entries and encode or decode structured property lists.
-- **Adaptive Themes & Liquid Glass Navigation:** Choose Store Blue, Sky Mint, Berry Sunset, Obsidian Frost, Zeus, or Midnight; match supported alternate Home Screen icons to the accent; use a four-tab shell with round Search/Settings actions and iOS 26 Liquid Glass controls.
+- **Adaptive Themes & Liquid Glass Navigation:** Choose Store Blue, Sky Mint, Berry Sunset, Obsidian Frost, Zeus, or Midnight; match supported alternate Home Screen icons to the accent; use five primary tabs—Discover, Library, Home, Certificates, and Search—with iOS 26 Liquid Glass controls.
 - **Multi-Profile App Containers:** Keep guest app indexes and files in separate workspaces, assign profile-specific Keychain namespaces and choose JIT or JIT-less launch handoffs for compatible hosts.
 - **Batch Cloning & GPX Route Preview:** Create 1–20 collision-safe unsigned IPA clones in a staged batch, then inspect and play back local GPX tracks on a map without changing device location.
 
@@ -75,9 +75,9 @@ Every published channel attaches `SHA256SUMS.txt`, `RELEASE_NOTES.md`, an OTA ma
 
 ## Architecture
 
-The iOS client is built with SwiftUI and SwiftData. All reusable logic lives in one local Swift package, `KagiStoreCore`, split into layered targets — `KagiFoundation`, `CZstd`, `CCompression`, the local `CZsignEngineNative`/`CZsignEngine` signing bridge, `KagiStoreArchives` (the `Archives` product), `Storage`, `KagiStoreMachO`, `Signing`, and `KagiStoreNetwork` — so signing, installation, tweak, and transfer capabilities stay independently testable with `swift test --package-path KagiStoreCore`.
+The iOS client uses SwiftUI and SwiftData. Reusable code is organized in the `KagiStoreCore` package. Signing is divided into three engines: `Standard` for compatibility, `Native` for Apple-platform cryptography and Apple ID provisioning, and `Core` for the in-house signing boundary. The package also contains shared foundation, archive, storage, Mach-O, and network modules and is tested with `swift test --package-path KagiStoreCore`.
 
-The `CZsignEngine` C/C++ signer, OpenSSL XCFramework, and pinned ElleKit artifact are vendored under `KagiStoreCore/` with their licenses and verification metadata. SwiftPM resolves OpenSSL from the local `Dependencies/OpenSSL` package; `scripts/setup-deps.sh` verifies the ElleKit package SHA-256 before unpacking it.
+The Native C core uses Apple CommonCrypto and Security.framework APIs for SHA-256 and detached CMS operations, inspects Mach-O and ZIP64 structures, and exposes imported-symbol rebinding with prefixed C symbols. The Standard compatibility backend remains available while the Core IPA signer is inactive. Applicable component licensing is preserved in repository legal materials outside the source tree.
 
 The app target organizes screens into twelve feature domains under `KagiStore/Features/` (`Home`, `Discover`, `Games`, `Search`, `Sources`, `Library`, `Downloads`, `Updates`, `Studio`, `Files`, `Certificates`, `Settings`). A widget extension provides certificate status and download Live Activities, and a share extension hands repository links, IPAs, and pairing records back to the app.
 
@@ -90,11 +90,12 @@ KagiStore/
   Features/                Product screens grouped by domain
   Resources/Assets.xcassets App icons and image assets
 KagiStoreCore/
-  Dependencies/            Local OpenSSL XCFramework and SHA-verified ElleKit package
+  Dependencies/            Verified local build inputs
   Sources/KagiFoundation/  KagiFoundation models and shared protocols
-  Sources/Standard/        Standard signing bridge and third-party notices
-  Sources/Native/          Native Apple ID and certificate signing flows
-  Sources/Core/            Reserved in-house CoreSigner module
+  Sources/Standard/        Compatibility signing backend
+  Sources/Native/          Apple ID flows, Native C core, and Swift wrapper
+  Sources/Core/            Isolated in-house signing engine
+  Legal/                   Preserved component license materials
   Sources/                 Storage, archive, Mach-O, and network modules
   Tests/                   Core package unit and integration tests
 KagiStoreShare/           Share extension for repository links and imported files
@@ -116,7 +117,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the dependency table and 
 ## Building
 
 ```bash
-make setup        # Homebrew tools + SHA-256-verified ElleKit artifact
+make setup        # prepare the repository's local build inputs
 make icons        # regenerate brand artwork
 make generate     # XcodeGen project from project.yml
 make core-test    # swift test against KagiStoreCore
@@ -131,7 +132,7 @@ KagiStore performs repository caching, package downloads, and credential storage
 
 ## License
 
-KagiStore is free software under GPL-3.0; redistribution and modification are governed by the [GNU General Public License v3.0](LICENSE). Third-party components retain their own terms; see [`KagiStoreCore/Sources/Standard/THIRD-PARTY-NOTICES.md`](KagiStoreCore/Sources/Standard/THIRD-PARTY-NOTICES.md).
+KagiStore is free software under GPL-3.0; redistribution and modification are governed by the [GNU General Public License v3.0](LICENSE). Separately licensed components remain governed by their preserved license terms.
 
 ## Contributing
 

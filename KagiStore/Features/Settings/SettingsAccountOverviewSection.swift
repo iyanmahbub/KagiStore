@@ -235,7 +235,7 @@ struct SettingsAccountOverviewSection: View {
 
     private func applyFreeAppleIDPreset() {
         let defaults = UserDefaults.standard
-        defaults.set("appleID", forKey: "preferredSigningEngine")
+        defaults.set("native", forKey: "preferredSigningEngine")
         defaults.set(true, forKey: "autoFallbackEnabled")
         defaults.set("default", forKey: "anisetteServerMode")
         defaults.set(true, forKey: "multiAppleIDEnabled")
@@ -244,7 +244,7 @@ struct SettingsAccountOverviewSection: View {
 
     private func applyPaidCertificatePreset() {
         let defaults = UserDefaults.standard
-        defaults.set("certificate", forKey: "preferredSigningEngine")
+        defaults.set("standard", forKey: "preferredSigningEngine")
         defaults.set(true, forKey: "autoFallbackEnabled")
         defaults.set("profileDefaults", forKey: "defaultEntitlementPreset")
         showToast("Paid certificate setup selected")

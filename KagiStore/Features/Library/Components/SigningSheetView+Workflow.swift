@@ -139,7 +139,9 @@ extension SigningSheetView {
                 sourceArchive: sourceArchive,
                 configuration: configuration
             )
-            await refreshAppleIDUsageIfNeeded()
+            if outcome.artifact.signedViaAppleID {
+                await refreshAppleIDUsageIfNeeded()
+            }
             try await persistSignedApp(
                 outcome,
                 sourceArchive: sourceArchive,
@@ -169,8 +171,7 @@ extension SigningSheetView {
     }
 
     private func refreshAppleIDUsageIfNeeded() async {
-        guard method == .appleID,
-              let accountID = selectedAppleIDAccountID,
+        guard let accountID = selectedAppleIDAccountID,
               let account = appleIDAccounts.first(where: { $0.id == accountID }) else { return }
         _ = try? await AppleIDUsageRefresher.refresh(
             account: account,

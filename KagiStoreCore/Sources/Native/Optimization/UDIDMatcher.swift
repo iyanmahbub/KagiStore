@@ -92,15 +92,26 @@ public struct UDIDMatcher: Sendable {
         )
     }
 
-    /// Normalizes a device UDID by trimming whitespace and uppercasing its value.
+    /// Trims and uppercases a pasted UDID, canonicalizing compact modern values to `8-16` form.
     public static func normalizeUDID(_ raw: String?) -> String? {
         guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return nil
         }
-        return trimmed.uppercased()
+        let uppercased = trimmed.uppercased()
+        let compact = String(uppercased.filter { !$0.isWhitespace && $0 != "-" })
+        let isHex = compact.range(of: "^[0-9A-F]+$", options: .regularExpression) != nil
+        guard isHex else { return uppercased }
+        if compact.count == 24 {
+            let boundary = compact.index(compact.startIndex, offsetBy: 8)
+            return "\(compact[..<boundary])-\(compact[boundary...])"
+        }
+        if compact.count == 40 {
+            return compact
+        }
+        return uppercased
     }
 
-    /// Accepts legacy 40-digit and modern 24-digit hyphenated hardware UDIDs.
+    /// Accepts legacy 40-digit and modern 24-character hardware UDIDs.
     public static func isSupportedUDID(_ raw: String?) -> Bool {
         guard let normalized = normalizeUDID(raw) else { return false }
         let legacyFormat = normalized.range(of: "^[0-9A-F]{40}$", options: .regularExpression) != nil

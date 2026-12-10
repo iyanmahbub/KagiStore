@@ -15,6 +15,14 @@ on:
         description: Optional bundle identifier prefix override (for example com.example)
         required: false
         type: string
+      user:
+        description: Optional GitHub owner override
+        required: false
+        type: string
+      author:
+        description: Optional copyright holder override
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -35,6 +43,8 @@ jobs:
           REPOSITORY_NAME: ${{ github.event.repository.name }}
           INPUT_NAME: ${{ github.event.inputs.name || '' }}
           INPUT_BUNDLE_PREFIX: ${{ github.event.inputs.bundle_prefix || '' }}
+          INPUT_USER: ${{ github.event.inputs.user || '' }}
+          INPUT_AUTHOR: ${{ github.event.inputs.author || '' }}
         run: |
           set -euo pipefail
 
@@ -58,23 +68,29 @@ jobs:
           }
 
           OWNER="${OWNER:-${GITHUB_REPOSITORY%%/*}}"
-          OWNER_LOWER="${OWNER,,}"
           REPOSITORY_NAME="${REPOSITORY_NAME:-${GITHUB_REPOSITORY##*/}}"
           BRAND_NAME="$(read_xcconfig_value APP_BASE_DISPLAY_NAME)"
           BASE_BUNDLE_ID="$(read_xcconfig_value BASE_BUNDLE_ID)"
 
           NAME="${INPUT_NAME:-${BRAND_NAME:-$REPOSITORY_NAME}}"
-          USER="$OWNER"
-          AUTHOR="$OWNER"
+          USER="${INPUT_USER:-$OWNER}"
+          USER_LOWER="${USER,,}"
+          AUTHOR="${INPUT_AUTHOR:-$USER}"
           if [[ -n "$INPUT_BUNDLE_PREFIX" ]]; then
             BUNDLE_PREFIX="$INPUT_BUNDLE_PREFIX"
+          elif [[ -n "$INPUT_USER" ]]; then
+            BUNDLE_PREFIX="com.${USER_LOWER}"
           else
-            BUNDLE_PREFIX="${BASE_BUNDLE_ID:-com.${OWNER_LOWER}}"
+            BUNDLE_PREFIX="${BASE_BUNDLE_ID:-com.${USER_LOWER}}"
             BUNDLE_PREFIX="${BUNDLE_PREFIX%.app}"
           fi
 
           echo "Rebranding as $NAME for $USER with bundle prefix $BUNDLE_PREFIX."
-          NAME="$NAME" USER="$USER" AUTHOR="$AUTHOR" BUNDLE_PREFIX="$BUNDLE_PREFIX" bash scripts/rebrand.sh
+          bash scripts/rebrand.sh \
+            "NAME=$NAME" \
+            "USER=$USER" \
+            "AUTHOR=$AUTHOR" \
+            "BUNDLE_PREFIX=$BUNDLE_PREFIX"
 
       - name: Commit generated branding
         shell: bash

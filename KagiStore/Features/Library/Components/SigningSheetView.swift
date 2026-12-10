@@ -59,10 +59,16 @@ struct SigningSheetView: View {
     @State var errorMessage: String?
 
     private var signingEngineDescription: String {
-        switch preferredSigningEngine {
-        case "certificate": "Standard signs apps and tweaks with an imported .p12 certificate and matching profile."
-        case "appleID": "Native signs with an Apple ID team and dynamic provisioning."
-        default: "Auto selects a usable saved identity."
+        switch SigningEngineMode(persistedValue: preferredSigningEngine) {
+        case .standard:
+            "Standard signs with an imported .p12 certificate and matching profile."
+        case .native:
+            "Native handles Free Apple ID authentication and development-profile provisioning."
+        case .core:
+            "Core is the in-house signing boundary; until its IPA backend is active, "
+                + "fallback uses Native then Standard."
+        case .automatic:
+            "Auto prefers Core when active, then Native for Free Apple ID provisioning, then Standard."
         }
     }
 
@@ -71,9 +77,10 @@ struct SigningSheetView: View {
             Form {
                 Section("Signing Engine") {
                     Picker("Engine", selection: $preferredSigningEngine) {
-                        Text("Auto").tag("automatic")
-                        Text("Standard").tag("certificate")
-                        Text("Native").tag("appleID")
+                        Text("Auto").tag(SigningEngineMode.automatic.rawValue)
+                        Text("Core").tag(SigningEngineMode.core.rawValue)
+                        Text("Native").tag(SigningEngineMode.native.rawValue)
+                        Text("Standard").tag(SigningEngineMode.standard.rawValue)
                     }
                     Text(signingEngineDescription)
                         .font(.footnote)
@@ -170,17 +177,33 @@ struct SigningSheetView: View {
     }
 
     private func applyPreferredSigningEngine() {
+        let mode = SigningEngineMode(persistedValue: preferredSigningEngine)
+        if preferredSigningEngine != mode.rawValue {
+            preferredSigningEngine = mode.rawValue
+        }
         let hasUsableCertificate = certificates.contains {
             $0.revocationStatus.isUsableForSigning && ($0.expirationDate ?? .distantFuture) > .now
         }
         let hasAppleIDAccount = selectedAppleIDAccountID != nil
-        switch preferredSigningEngine {
-        case "certificate":
-            method = autoFallbackEnabled && !hasUsableCertificate && hasAppleIDAccount ? .appleID : .certificate
-        case "appleID":
-            method = autoFallbackEnabled && !hasAppleIDAccount && hasUsableCertificate ? .certificate : .appleID
-        default:
-            method = hasUsableCertificate || !hasAppleIDAccount ? .certificate : .appleID
+        let order = mode.signingPlan(
+            coreIsActive: SigningEngineMode.coreIsAvailable,
+            hasNativeIdentity: hasAppleIDAccount,
+            hasStandardIdentity: hasUsableCertificate,
+            fallbackEnabled: autoFallbackEnabled
+        )
+        switch order.first {
+        case .native:
+            method = .appleID
+        case .standard:
+            method = .certificate
+        case .core, .automatic, .none:
+            if mode == .native {
+                method = .appleID
+            } else if mode == .standard {
+                method = .certificate
+            } else {
+                method = hasAppleIDAccount ? .appleID : .certificate
+            }
         }
     }
 }
@@ -189,6 +212,8 @@ struct SigningSheetView: View {
 enum SigningSheetError: LocalizedError {
     case missingCertificateCredentials
     case missingAppleIDSession
+    case coreEngineUnavailable
+    case noUsableIdentity
 
     var errorDescription: String? {
         switch self {
@@ -196,6 +221,10 @@ enum SigningSheetError: LocalizedError {
             "Selected certificate credentials could not be read from Keychain."
         case .missingAppleIDSession:
             "Free Apple ID session is unavailable. Sign in again from Certificates."
+        case .coreEngineUnavailable:
+            "The in-house Core IPA signer is not active in this build. Enable fallback to use Native or Standard."
+        case .noUsableIdentity:
+            "Add a Free Apple ID account or import an active signing certificate to continue."
         }
     }
 }

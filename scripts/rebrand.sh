@@ -12,6 +12,21 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
+for assignment in "$@"; do
+  case "$assignment" in
+    *=*) key="${assignment%%=*}"; value="${assignment#*=}" ;;
+    *) echo "Invalid rebrand override: $assignment" >&2; exit 2 ;;
+  esac
+  case "$key" in
+    NAME) NAME="$value" ;;
+    USER) USER="$value" ;;
+    AUTHOR) AUTHOR="$value" ;;
+    BUNDLE_PREFIX) BUNDLE_PREFIX="$value" ;;
+    ICON) ICON="$value" ;;
+    *) echo "Unknown rebrand override: $key" >&2; exit 2 ;;
+  esac
+done
+
 NAME="${NAME:-}"
 USER="${USER:-}"
 AUTHOR="${AUTHOR:-}"

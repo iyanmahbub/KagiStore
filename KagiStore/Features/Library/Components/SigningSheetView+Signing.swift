@@ -9,15 +9,91 @@ import SwiftUI
 import UIKit
 
 extension SigningSheetView {
-    /// Dispatches to the certificate or Free Apple ID signer, throwing on missing credentials.
+    /// Tries the preferred active engine and suppresses intermediate failures when fallback succeeds.
     func performSignature(
         sourceArchive: URL,
         configuration: SigningConfiguration
     ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?) {
-        if method == .certificate {
-            return try await signWithCertificate(sourceArchive: sourceArchive, configuration: configuration)
+        let mode = SigningEngineMode(persistedValue: preferredSigningEngine)
+        if mode == .core && !SigningEngineMode.coreIsAvailable && !autoFallbackEnabled {
+            throw SigningSheetError.coreEngineUnavailable
         }
-        return try await signWithAppleID(sourceArchive: sourceArchive, configuration: configuration)
+        let candidates = preferredSigningPlan(for: mode)
+        guard !candidates.isEmpty else {
+            if mode == .core && autoFallbackEnabled {
+                throw SigningSheetError.noUsableIdentity
+            }
+            throw missingIdentityError(for: mode)
+        }
+
+        var lastFailure: (any Error)?
+        for engine in candidates {
+            do {
+                return try await sign(
+                    using: engine,
+                    sourceArchive: sourceArchive,
+                    configuration: configuration
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                lastFailure = error
+            }
+        }
+        if let lastFailure { throw lastFailure }
+        throw SigningSheetError.noUsableIdentity
+    }
+
+    private func preferredSigningPlan(for mode: SigningEngineMode) -> [SigningEngineMode] {
+        let hasNativeIdentity = selectedAppleIDAccountID != nil
+        let hasStandardIdentity = selectedCertificateID != nil
+        guard mode == .automatic else {
+            return mode.signingPlan(
+                coreIsActive: SigningEngineMode.coreIsAvailable,
+                hasNativeIdentity: hasNativeIdentity,
+                hasStandardIdentity: hasStandardIdentity,
+                fallbackEnabled: autoFallbackEnabled
+            )
+        }
+
+        var candidates = mode.preferenceOrder(
+            coreIsActive: SigningEngineMode.coreIsAvailable,
+            hasNativeIdentity: hasNativeIdentity,
+            hasStandardIdentity: hasStandardIdentity
+        )
+        let selectedEngine: SigningEngineMode = method == .appleID ? .native : .standard
+        if let index = candidates.firstIndex(of: selectedEngine), index > 0 {
+            candidates.remove(at: index)
+            candidates.insert(selectedEngine, at: 0)
+        }
+        return autoFallbackEnabled ? candidates : Array(candidates.prefix(1))
+    }
+
+    private func missingIdentityError(for mode: SigningEngineMode) -> SigningSheetError {
+        switch mode {
+        case .native: .missingAppleIDSession
+        case .standard: .missingCertificateCredentials
+        case .core: .coreEngineUnavailable
+        case .automatic: .noUsableIdentity
+        }
+    }
+
+    private func sign(
+        using engine: SigningEngineMode,
+        sourceArchive: URL,
+        configuration: SigningConfiguration
+    ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?) {
+        switch engine {
+        case .native:
+            try await signWithAppleID(sourceArchive: sourceArchive, configuration: configuration)
+        case .standard:
+            try await signWithCertificate(sourceArchive: sourceArchive, configuration: configuration)
+        case .core:
+            throw SigningSheetError.coreEngineUnavailable
+        case .automatic:
+            throw SigningSheetError.noUsableIdentity
+        }
     }
 
     private func signWithCertificate(

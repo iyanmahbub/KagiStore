@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Signing
 import SwiftUI
 
 /// Plain-language defaults for the app's supported signing and installation paths.
@@ -11,19 +12,24 @@ struct CoreEngineSettingsSection: View {
     @AppStorage("anisetteCustomServerURL") private var customAnisetteURL = ""
 
     private var signingDescription: String {
-        switch signingEngine {
-        case "certificate": "Standard signs with an imported .p12 certificate and matching profile."
-        case "appleID": "Native uses an Apple ID team and dynamic provisioning for development profiles."
-        default: "Auto selects a usable saved identity and follows your fallback preference."
+        switch SigningEngineMode(persistedValue: signingEngine) {
+        case .standard: "Standard signs with an imported .p12 certificate and matching profile."
+        case .native: "Native handles Free Apple ID authentication and development-profile provisioning."
+        case .core:
+            "Core is the in-house signing boundary. Until its IPA backend is active, "
+                + "fallback uses Native then Standard."
+        case .automatic:
+            "Auto prefers Core when active, then Native for Free Apple ID provisioning, then Standard."
         }
     }
 
     var body: some View {
         Section("Signing Engine") {
             Picker("Preferred engine", selection: $signingEngine) {
-                Text("Auto").tag("automatic")
-                Text("Standard").tag("certificate")
-                Text("Native").tag("appleID")
+                Text("Auto").tag(SigningEngineMode.automatic.rawValue)
+                Text("Core").tag(SigningEngineMode.core.rawValue)
+                Text("Native").tag(SigningEngineMode.native.rawValue)
+                Text("Standard").tag(SigningEngineMode.standard.rawValue)
             }
             .pickerStyle(.menu)
             Text(signingDescription)
@@ -33,6 +39,12 @@ struct CoreEngineSettingsSection: View {
             Text("Use another saved signing identity when the preferred option cannot be used.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        }
+        .onAppear {
+            let migratedMode = SigningEngineMode(persistedValue: signingEngine)
+            if signingEngine != migratedMode.rawValue {
+                signingEngine = migratedMode.rawValue
+            }
         }
 
         Section("Tweak Runtime") {

@@ -15,6 +15,11 @@ final class OCSPAndUDIDTests: XCTestCase {
         )
         XCTAssertTrue(UDIDMatcher.isSupportedUDID("00008130-0011223344556677"))
         XCTAssertEqual(
+            UDIDMatcher.normalizeUDID(" 000081300011223344556677 "),
+            "00008130-0011223344556677"
+        )
+        XCTAssertTrue(UDIDMatcher.isSupportedUDID("000081300011223344556677"))
+        XCTAssertEqual(
             UDIDMatcher.normalizeUDID("abcdef0123456789abcdef0123456789abcdef01"),
             "ABCDEF0123456789ABCDEF0123456789ABCDEF01"
         )

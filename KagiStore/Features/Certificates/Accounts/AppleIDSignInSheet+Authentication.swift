@@ -147,7 +147,7 @@ extension AppleIDSignInSheet {
         guard let value = values.first,
               let normalizedUDID = UDIDMatcher.normalizeUDID(value),
               UDIDMatcher.isSupportedUDID(normalizedUDID) else {
-            errorMessage = "Paste a modern hyphenated 24-digit or legacy 40-digit UDID "
+            errorMessage = "Paste a modern 24-character or legacy 40-character UDID "
                 + "copied from Finder or Apple Configurator."
             return
         }

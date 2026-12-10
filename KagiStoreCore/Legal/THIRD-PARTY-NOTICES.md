@@ -3,7 +3,7 @@
 The standard signing engine under `KagiStoreCore/Sources/Standard/Native/` is adapted
 from MIT-licensed Zsign source, branch `package`, commit
 `2f6dc7aec937bb993c1c07384c25d391dc344c80`. The original MIT license and copyright notice
-are preserved in [`LICENSE.zsign`](LICENSE.zsign).
+are preserved in [`StandardSigner-MIT.txt`](StandardSigner-MIT.txt).
 
 The local OpenSSL SwiftPM binary package is under `KagiStoreCore/Dependencies/OpenSSL/`.
 It retains the iOS, iOS Simulator, and macOS XCFramework slices from OpenSSL package

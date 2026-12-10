@@ -1,5 +1,5 @@
 // Copyright (c) KagiStore. All rights reserved.
-// Portions derive from MIT-licensed source; see THIRD-PARTY-NOTICES.md.
+// Portions derive from MIT-licensed source; see KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md.
 
 #include "fs.h"
 

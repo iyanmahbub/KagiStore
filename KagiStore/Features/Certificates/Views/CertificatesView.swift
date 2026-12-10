@@ -228,7 +228,7 @@ struct CertificatesView: View {
         guard let value = values.first,
               let normalizedUDID = UDIDMatcher.normalizeUDID(value),
               UDIDMatcher.isSupportedUDID(normalizedUDID) else {
-            alertMessage = "Paste a modern hyphenated 24-digit or legacy 40-digit UDID "
+            alertMessage = "Paste a modern 24-character or legacy 40-character UDID "
                 + "copied from Finder or Apple Configurator."
             return
         }

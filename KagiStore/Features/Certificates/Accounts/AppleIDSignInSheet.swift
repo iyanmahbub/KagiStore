@@ -120,8 +120,8 @@ struct AppleIDSignInSheet: View {
                             .tint(AppTheme.accent)
                             .accessibilityLabel("Paste UDID from clipboard")
                         Text(
-                            "iOS protects the hardware UDID. Copy its 40-character value from Finder "
-                                + "or Apple Configurator, then use this button."
+                            "Copy the hardware UDID from Finder or Apple Configurator; modern 24-character "
+                                + "and legacy 40-character values are supported."
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)

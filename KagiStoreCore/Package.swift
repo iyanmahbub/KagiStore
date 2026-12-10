@@ -95,6 +95,15 @@ let package = Package(
             swiftSettings: strictConcurrency
         ),
         .target(
+            name: "CNativeSigner",
+            path: "Sources/Native/CCore",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("Security")
+            ]
+        ),
+        .target(
             name: "Storage",
             dependencies: ["KagiFoundation"],
             path: "Sources/Storage",
@@ -128,9 +137,11 @@ let package = Package(
                 "KagiFoundation",
                 "Storage",
                 "CZsignEngine",
+                "CNativeSigner",
                 .product(name: "OpenSSL", package: "OpenSSL")
             ],
             path: "Sources/Native",
+            exclude: ["CCore"],
             swiftSettings: strictConcurrency
         ),
         // Keep Apple's `Network` framework unambiguous inside this package target.

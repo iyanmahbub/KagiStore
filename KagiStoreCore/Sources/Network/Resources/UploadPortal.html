@@ -208,7 +208,7 @@ state[6]=(state[6]+g)>>>0;state[7]=(state[7]+h)>>>0;
 
 function normalizeUDID(value){
   const normalized=value.trim().replace(/[\s-]/g,'').toUpperCase();
-  if(!/^[0-9A-F]{24,40}$/.test(normalized))throw new Error('Enter a UDID containing 24 to 40 hexadecimal characters.');
+  if(!/^(?:[0-9A-F]{24}|[0-9A-F]{40})$/.test(normalized))throw new Error('Enter a modern 24-character or legacy 40-character hexadecimal UDID.');
   return normalized;
 }
 
