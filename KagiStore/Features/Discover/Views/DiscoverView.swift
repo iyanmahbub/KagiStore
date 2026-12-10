@@ -174,7 +174,7 @@ struct DiscoverView: View {
                         listings: watchlistListings,
                         sources: sources,
                         manager: container.downloads,
-                        onRequestDownload: requestDownloads,
+                        onRequestDownload: { requestDownloads([$0]) },
                         selection: selectedAppBinding
                     )
                 }
@@ -184,7 +184,7 @@ struct DiscoverView: View {
                         listings: updateAlertListings,
                         sources: sources,
                         manager: container.downloads,
-                        onRequestDownload: requestDownloads,
+                        onRequestDownload: { requestDownloads([$0]) },
                         selection: selectedAppBinding
                     )
                 }
@@ -194,7 +194,7 @@ struct DiscoverView: View {
                         listings: recentlyViewedListings,
                         sources: sources,
                         manager: container.downloads,
-                        onRequestDownload: requestDownloads,
+                        onRequestDownload: { requestDownloads([$0]) },
                         selection: selectedAppBinding
                     )
                 }
@@ -210,7 +210,7 @@ struct DiscoverView: View {
                     listings: Array(appGroups.prefix(5)),
                     sources: sources,
                     manager: container.downloads,
-                    onRequestDownload: requestDownloads,
+                    onRequestDownload: { requestDownloads([$0]) },
                     selection: selectedAppBinding
                 )
                 DiscoverFiltersBar(
@@ -225,7 +225,7 @@ struct DiscoverView: View {
                     libraryApps: libraryApps,
                     sandboxedBundleIdentifiers: sandboxedBundleIdentifiers,
                     manager: container.downloads,
-                    onRequestDownload: requestDownloads,
+                    onRequestDownload: { requestDownloads([$0]) },
                     onSignWithTweaks: { signFromChart($0, withTweaks: true) },
                     onCloneSideBySide: { signFromChart($0, withTweaks: false, clone: true) },
                     onInstallToSandbox: installToSandbox,
@@ -241,7 +241,7 @@ struct DiscoverView: View {
                     apps: Array(appGroups.prefix(8)),
                     sources: sources,
                     manager: container.downloads,
-                    onRequestDownload: requestDownloads,
+                    onRequestDownload: { requestDownloads([$0]) },
                     selection: selectedAppBinding
                 )
                 if !recentlyAddedListings.isEmpty {
@@ -250,7 +250,7 @@ struct DiscoverView: View {
                         apps: recentlyAddedListings,
                         sources: sources,
                         manager: container.downloads,
-                        onRequestDownload: requestDownloads,
+                        onRequestDownload: { requestDownloads([$0]) },
                         selection: selectedAppBinding
                     )
                 }
