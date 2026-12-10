@@ -80,7 +80,7 @@ public struct SearchIntentResolver: Sendable {
         }
         let pieces = candidate.split(separator: "/").map(String.init)
         let isRepositoryURL = URL(string: value)?.host?.lowercased() == "github.com"
-        guard pieces.count >= 2, (pieces.count == 2 || isRepositoryURL),
+        guard pieces.count >= 2, pieces.count == 2 || isRepositoryURL,
               Self.isCoordinate(pieces[0]), Self.isCoordinate(pieces[1]),
               !["releases", "issues", "pulls", "actions", "settings"].contains(pieces[0].lowercased()),
               !["releases", "issues", "pulls", "actions", "settings"].contains(pieces[1].lowercased()) else {

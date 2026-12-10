@@ -88,14 +88,7 @@ public struct SourceFeedValidator: Sendable {
                 var request = URLRequest(url: requestURL)
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
                 request.timeoutInterval = 20
-                await DiagnosticLogger.shared.record(
-                    domain: .network,
-                    operation: "repository-feed",
-                    stage: "request-started",
-                    severity: .trace,
-                    humanSummary: "Fetching repository feed.",
-                    state: ["host": requestURL.host ?? "unknown", "endpointIndex": String(index)]
-                )
+                await recordRequestStarted(requestURL, endpointIndex: index)
                 let clock = ContinuousClock()
                 let started = clock.now
                 let (data, response) = try await session.data(for: request)
@@ -103,30 +96,13 @@ public struct SourceFeedValidator: Sendable {
                 guard let http = response as? HTTPURLResponse else {
                     throw URLError(.badServerResponse)
                 }
-                await DiagnosticLogger.shared.record(
-                    domain: .network,
-                    operation: "repository-feed",
-                    stage: "http-response",
-                    severity: (200..<300).contains(http.statusCode) ? .info : .warning,
-                    errorCode: (200..<300).contains(http.statusCode) ? nil : String(http.statusCode),
-                    humanSummary: (200..<300).contains(http.statusCode)
-                        ? "Repository feed responded."
-                        : "Repository feed returned an unsuccessful HTTP status.",
-                    state: ["host": requestURL.host ?? "unknown", "httpStatus": String(http.statusCode)]
-                )
+                await recordHTTPResponse(requestURL, statusCode: http.statusCode)
                 guard (200..<300).contains(http.statusCode) else {
                     throw URLError(.badServerResponse)
                 }
                 guard data.count <= 24 * 1_024 * 1_024 else {
                     lastMessage = "The feed exceeds the 24 MiB validation limit."
-                    await DiagnosticLogger.shared.record(
-                        domain: .network,
-                        operation: "repository-feed",
-                        stage: "payload-limit",
-                        severity: .warning,
-                        humanSummary: "Repository feed exceeded the validation size limit.",
-                        state: ["byteCount": String(data.count)]
-                    )
+                    await recordPayloadLimit(byteCount: data.count)
                     continue
                 }
                 let parsed = try parser.parse(
@@ -135,20 +111,11 @@ public struct SourceFeedValidator: Sendable {
                     sourceName: entry.name,
                     decryptionKey: decryptionKey
                 )
-                await DiagnosticLogger.shared.record(
-                    domain: .network,
-                    operation: "repository-feed",
-                    stage: "decoded",
-                    severity: index > 0 ? .warning : .info,
-                    humanSummary: index > 0
-                        ? "Repository mirror decoded successfully."
-                        : "Repository feed decoded successfully.",
-                    state: [
-                        "host": requestURL.host ?? "unknown",
-                        "appCount": String(parsed.apps.count),
-                        "durationMilliseconds": String(lastLatency ?? 0),
-                        "usedMirror": String(index > 0)
-                    ]
+                await recordDecodedFeed(
+                    host: requestURL.host ?? "unknown",
+                    appCount: parsed.apps.count,
+                    endpointIndex: index,
+                    latencyMilliseconds: lastLatency
                 )
                 return SourceFeedValidationResult(
                     entry: entry,
@@ -159,22 +126,12 @@ public struct SourceFeedValidator: Sendable {
                 )
             } catch {
                 lastMessage = error.localizedDescription
-                let nsError = error as NSError
-                let hasNextEndpoint = index + 1 < plan.endpoints.count
-                await DiagnosticLogger.shared.record(
-                    domain: .network,
-                    operation: "repository-feed",
-                    stage: hasNextEndpoint ? "mirror-failover" : "failed",
-                    severity: hasNextEndpoint ? .warning : .error,
-                    errorCode: "\(nsError.domain):\(nsError.code)",
-                    humanSummary: hasNextEndpoint
-                        ? "Repository request failed; trying the configured mirror."
-                        : "Repository request failed after all configured endpoints.",
-                    state: [
-                        "host": sourceURL.host ?? "unknown",
-                        "endpointIndex": String(index),
-                        "durationMilliseconds": String(lastLatency ?? 0)
-                    ]
+                await recordEndpointFailure(
+                    error,
+                    sourceURL: sourceURL,
+                    endpointIndex: index,
+                    hasNextEndpoint: index + 1 < plan.endpoints.count,
+                    latencyMilliseconds: lastLatency
                 )
             }
         }
@@ -184,6 +141,91 @@ public struct SourceFeedValidator: Sendable {
             isValid: false,
             latencyMilliseconds: lastLatency,
             message: lastMessage
+        )
+    }
+
+    private static func recordRequestStarted(_ url: URL, endpointIndex: Int) async {
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "repository-feed",
+            stage: "request-started",
+            severity: .trace,
+            humanSummary: "Fetching repository feed.",
+            state: ["host": url.host ?? "unknown", "endpointIndex": String(endpointIndex)]
+        )
+    }
+
+    private static func recordHTTPResponse(_ url: URL, statusCode: Int) async {
+        let isSuccessful = (200..<300).contains(statusCode)
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "repository-feed",
+            stage: "http-response",
+            severity: isSuccessful ? .info : .warning,
+            errorCode: isSuccessful ? nil : String(statusCode),
+            humanSummary: isSuccessful
+                ? "Repository feed responded."
+                : "Repository feed returned an unsuccessful HTTP status.",
+            state: ["host": url.host ?? "unknown", "httpStatus": String(statusCode)]
+        )
+    }
+
+    private static func recordPayloadLimit(byteCount: Int) async {
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "repository-feed",
+            stage: "payload-limit",
+            severity: .warning,
+            humanSummary: "Repository feed exceeded the validation size limit.",
+            state: ["byteCount": String(byteCount)]
+        )
+    }
+
+    private static func recordDecodedFeed(
+        host: String,
+        appCount: Int,
+        endpointIndex: Int,
+        latencyMilliseconds: Int?
+    ) async {
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "repository-feed",
+            stage: "decoded",
+            severity: endpointIndex > 0 ? .warning : .info,
+            humanSummary: endpointIndex > 0
+                ? "Repository mirror decoded successfully."
+                : "Repository feed decoded successfully.",
+            state: [
+                "host": host,
+                "appCount": String(appCount),
+                "durationMilliseconds": String(latencyMilliseconds ?? 0),
+                "usedMirror": String(endpointIndex > 0)
+            ]
+        )
+    }
+
+    private static func recordEndpointFailure(
+        _ error: any Error,
+        sourceURL: URL,
+        endpointIndex: Int,
+        hasNextEndpoint: Bool,
+        latencyMilliseconds: Int?
+    ) async {
+        let nsError = error as NSError
+        await DiagnosticLogger.shared.record(
+            domain: .network,
+            operation: "repository-feed",
+            stage: hasNextEndpoint ? "mirror-failover" : "failed",
+            severity: hasNextEndpoint ? .warning : .error,
+            errorCode: "\(nsError.domain):\(nsError.code)",
+            humanSummary: hasNextEndpoint
+                ? "Repository request failed; trying the configured mirror."
+                : "Repository request failed after all configured endpoints.",
+            state: [
+                "host": sourceURL.host ?? "unknown",
+                "endpointIndex": String(endpointIndex),
+                "durationMilliseconds": String(latencyMilliseconds ?? 0)
+            ]
         )
     }
 

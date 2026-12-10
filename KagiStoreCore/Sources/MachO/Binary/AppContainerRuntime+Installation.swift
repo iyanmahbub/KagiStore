@@ -3,6 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
+import Storage
 
 public extension AppContainerRuntime {
     // MARK: - Install & inspect

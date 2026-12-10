@@ -48,8 +48,8 @@ extension ZipArchiveService {
         var end: Int { offset + size }
     }
 
+    // swiftlint:disable function_body_length
     /// Scans ZIP end records and resolves ZIP64 bounds when legacy fields are saturated.
-    // swiftlint:disable:next function_body_length
     static func centralDirectory(in bytes: [UInt8]) throws -> CentralDirectory {
         guard bytes.count >= 22 else {
             throw KagiError.invalidInput("Archive is too small to be a valid ZIP/IPA file.")
@@ -105,6 +105,7 @@ extension ZipArchiveService {
         }
         return CentralDirectory(entryCount: legacyCount, offset: legacyOffset, size: legacySize)
     }
+    // swiftlint:enable function_body_length
 
     private struct CentralRecord {
         let name: String
@@ -185,14 +186,17 @@ extension ZipArchiveService {
         var compressedSize = UInt64(rawCompressedSize)
         var localHeaderOffset = UInt64(rawLocalHeaderOffset)
         if needsUncompressed || needsCompressed || needsOffset || needsDisk {
+            let requirements = ZIP64FieldRequirements(
+                uncompressed: needsUncompressed,
+                compressed: needsCompressed,
+                offset: needsOffset,
+                disk: needsDisk
+            )
             guard let zip64 = zip64ExtraValues(
                 in: bytes,
                 start: extraStart,
                 length: extraLength,
-                needsUncompressed: needsUncompressed,
-                needsCompressed: needsCompressed,
-                needsOffset: needsOffset,
-                needsDisk: needsDisk
+                requirements: requirements
             ) else {
                 throw KagiError.invalidInput("ZIP64 central directory entry is missing its extended values.")
             }
@@ -227,14 +231,18 @@ extension ZipArchiveService {
         var diskNumber: UInt32?
     }
 
+    private struct ZIP64FieldRequirements {
+        let uncompressed: Bool
+        let compressed: Bool
+        let offset: Bool
+        let disk: Bool
+    }
+
     private static func zip64ExtraValues(
         in bytes: [UInt8],
         start: Int,
         length: Int,
-        needsUncompressed: Bool,
-        needsCompressed: Bool,
-        needsOffset: Bool,
-        needsDisk: Bool
+        requirements: ZIP64FieldRequirements
     ) -> ZIP64ExtraValues? {
         let end = start + length
         var cursor = start
@@ -244,32 +252,46 @@ extension ZipArchiveService {
             let fieldStart = cursor + 4
             guard fieldStart + fieldLength <= end else { return nil }
             if fieldID == 0x0001 {
-                var valueOffset = fieldStart
-                var values = ZIP64ExtraValues()
-                if needsUncompressed {
-                    guard valueOffset + 8 <= fieldStart + fieldLength else { return nil }
-                    values.uncompressedSize = readUInt64(bytes, valueOffset)
-                    valueOffset += 8
-                }
-                if needsCompressed {
-                    guard valueOffset + 8 <= fieldStart + fieldLength else { return nil }
-                    values.compressedSize = readUInt64(bytes, valueOffset)
-                    valueOffset += 8
-                }
-                if needsOffset {
-                    guard valueOffset + 8 <= fieldStart + fieldLength else { return nil }
-                    values.localHeaderOffset = readUInt64(bytes, valueOffset)
-                    valueOffset += 8
-                }
-                if needsDisk {
-                    guard valueOffset + 4 <= fieldStart + fieldLength else { return nil }
-                    values.diskNumber = readUInt32(bytes, valueOffset)
-                }
-                return values
+                return decodeZIP64Values(
+                    in: bytes,
+                    start: fieldStart,
+                    end: fieldStart + fieldLength,
+                    requirements: requirements
+                )
             }
             cursor = fieldStart + fieldLength
         }
         return nil
+    }
+
+    private static func decodeZIP64Values(
+        in bytes: [UInt8],
+        start: Int,
+        end: Int,
+        requirements: ZIP64FieldRequirements
+    ) -> ZIP64ExtraValues? {
+        var valueOffset = start
+        var values = ZIP64ExtraValues()
+        if requirements.uncompressed {
+            guard valueOffset + 8 <= end else { return nil }
+            values.uncompressedSize = readUInt64(bytes, valueOffset)
+            valueOffset += 8
+        }
+        if requirements.compressed {
+            guard valueOffset + 8 <= end else { return nil }
+            values.compressedSize = readUInt64(bytes, valueOffset)
+            valueOffset += 8
+        }
+        if requirements.offset {
+            guard valueOffset + 8 <= end else { return nil }
+            values.localHeaderOffset = readUInt64(bytes, valueOffset)
+            valueOffset += 8
+        }
+        if requirements.disk {
+            guard valueOffset + 4 <= end else { return nil }
+            values.diskNumber = readUInt32(bytes, valueOffset)
+        }
+        return values
     }
 
     private static func safeInt(_ value: UInt64) -> Int? {

@@ -61,37 +61,38 @@ public enum ReleaseResolutionError: LocalizedError, Equatable {
     }
 }
 
+private struct ReleaseAssetPayload: Decodable, Sendable {
+    let name: String
+    let browserDownloadURL: URL
+    let size: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case browserDownloadURL = "browser_download_url"
+        case size
+    }
+}
+
+private struct ReleasePayload: Decodable, Sendable {
+    let tagName: String
+    let name: String?
+    let body: String?
+    let publishedAt: Date?
+    let htmlURL: URL?
+    let assets: [ReleaseAssetPayload]
+
+    enum CodingKeys: String, CodingKey {
+        case tagName = "tag_name"
+        case name
+        case body
+        case publishedAt = "published_at"
+        case htmlURL = "html_url"
+        case assets
+    }
+}
+
 /// Resolves public release metadata and retains recent successes for offline fallback.
 public actor RepositoryReleaseResolver {
-    private struct ReleasePayload: Decodable, Sendable {
-        struct Asset: Decodable, Sendable {
-            let name: String
-            let browserDownloadURL: URL
-            let size: Int64
-
-            enum CodingKeys: String, CodingKey {
-                case name
-                case browserDownloadURL = "browser_download_url"
-                case size
-            }
-        }
-
-        let tagName: String
-        let name: String?
-        let body: String?
-        let publishedAt: Date?
-        let htmlURL: URL?
-        let assets: [Asset]
-
-        enum CodingKeys: String, CodingKey {
-            case tagName = "tag_name"
-            case name
-            case body
-            case publishedAt = "published_at"
-            case htmlURL = "html_url"
-            case assets
-        }
-    }
 
     private let session: URLSession
     private let fallbackLifetime: TimeInterval

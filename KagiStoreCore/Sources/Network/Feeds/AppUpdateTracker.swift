@@ -5,6 +5,10 @@ import KagiFoundation
 import Signing
 import Storage
 
+private enum AppUpdatePolicyCodingKeys: String, CodingKey {
+    case skippedVersion, isHeld, isIgnored, pinnedSourceIDs, updatedAt
+}
+
 /// Compares installed library versions against cached repository feeds while honoring
 /// per-app update policy (skip a version, hold the app entirely).
 public struct AppUpdateTracker {
@@ -31,12 +35,8 @@ public struct AppUpdateTracker {
             self.updatedAt = updatedAt
         }
 
-        private enum CodingKeys: String, CodingKey {
-            case skippedVersion, isHeld, isIgnored, pinnedSourceIDs, updatedAt
-        }
-
         public init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
+            let values = try decoder.container(keyedBy: AppUpdatePolicyCodingKeys.self)
             skippedVersion = try values.decodeIfPresent(String.self, forKey: .skippedVersion)
             isHeld = try values.decodeIfPresent(Bool.self, forKey: .isHeld) ?? false
             isIgnored = try values.decodeIfPresent(Bool.self, forKey: .isIgnored) ?? false
