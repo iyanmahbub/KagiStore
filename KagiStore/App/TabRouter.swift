@@ -83,6 +83,7 @@ final class TabRouter {
     var downloadsPresented = false
     var commandPalettePresented = false
     var libraryImportRequested = false
+    var sandboxImportURL: URL?
 
     /// Pinned destinations lead the ordered visible list; all other rows retain drag order.
     var visibleTabs: [AppTab] {
@@ -151,6 +152,10 @@ final class TabRouter {
         } else {
             searchPresented = true
         }
+    }
+
+    func requestSandboxImport(_ url: URL) {
+        sandboxImportURL = url
     }
 
     func requestLibraryImport() {

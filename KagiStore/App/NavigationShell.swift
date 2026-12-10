@@ -254,12 +254,14 @@ struct NavigationShell: View {
     @available(iOS 18.0, *)
     private var modernTabContent: some TabContent<AppTab> {
         ForEach(container.tabs.visibleTabs) { tab in
-            Tab(
-                tab.title,
-                systemImage: tab.symbol,
-                value: tab
-            ) {
-                primaryTabRoot(for: tab)
+            if #available(iOS 26.0, *), tab == .search {
+                Tab(tab.title, systemImage: tab.symbol, value: tab, role: .search) {
+                    primaryTabRoot(for: tab)
+                }
+            } else {
+                Tab(tab.title, systemImage: tab.symbol, value: tab) {
+                    primaryTabRoot(for: tab)
+                }
             }
         }
     }

@@ -60,11 +60,13 @@ extension DiscoverView {
         }
     }
 
+    @MainActor
     func refreshSources() async {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
         await container.logger.record(.sourceRefreshStarted)
+        let existingBundleIDs = Set(cachedApps.map { $0.bundleIdentifier.lowercased() })
         let outcome = await SourceRefreshCoordinator().refresh(
             sources: sources,
             cachedApps: cachedApps,
@@ -74,7 +76,14 @@ extension DiscoverView {
         )
         refreshMessage = outcome.message
         await container.logger.record(outcome.failures.isEmpty ? .sourceRefreshCompleted : .sourceRefreshFailed)
-        if outcome.refreshed > 0 { await scheduleUpdateNotifications() }
+        if outcome.refreshed > 0 {
+            let refreshedApps = (try? modelContext.fetch(FetchDescriptor<StoredDiscoverApp>())) ?? []
+            let newlyDiscovered = refreshedApps.filter {
+                !existingBundleIDs.contains($0.bundleIdentifier.lowercased())
+            }
+            await SearchKeywordAlertNotifier.notifyForNewApps(newlyDiscovered)
+            await scheduleUpdateNotifications()
+        }
     }
 
     func addSource(name: String, url: URL) {
@@ -101,47 +110,53 @@ extension DiscoverView {
 
     func resolveLink(_ value: String) {
         activeModal = nil
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed),
-              let scheme = url.scheme?.lowercased(),
-              ["http", "https"].contains(scheme),
-              url.host != nil else {
-            refreshMessage = "Enter a valid HTTP(S) App Store or IPA link."
-            return
-        }
-        if url.pathExtension.lowercased() == "ipa" {
+        let resolver = SearchIntentResolver()
+        switch resolver.resolve(value) {
+        case .package(let url, let fileExtension):
             let name = url.deletingPathExtension().lastPathComponent
             let slug = name.replacingOccurrences(of: "[^A-Za-z0-9]+", with: ".", options: .regularExpression)
             let package = AppPackage(
-                name: name.isEmpty ? "IPA download" : name,
+                name: name.isEmpty ? "Direct package" : name,
                 bundleIdentifier: "direct.\(url.host ?? "archive").\(slug.isEmpty ? "package" : slug)",
                 version: "Direct link",
                 downloadURL: url
             )
-            requestDownloads([package])
-            return
-        }
-        guard isSupportedAppStoreHost(url.host) else {
-            refreshMessage = "Use an apps.apple.com App Store link or a direct .ipa URL."
-            return
-        }
-        let storeID = appStoreIdentifier(in: url)
-        let match = allAppGroups.first { listing in
-            listing.apps.contains { package in
-                if let storeID {
-                    let metadataID = package.appStoreID?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let urlID = package.appStoreURL.flatMap { appStoreIdentifier(in: $0) }
-                    if metadataID == storeID || urlID == storeID { return true }
-                }
-                return package.appStoreURL.map { canonicalLink($0) == canonicalLink(url) } ?? false
+            if fileExtension == "ipa" {
+                requestDownloads([package])
+            } else {
+                _ = container.downloads.enqueue(
+                    name: package.name,
+                    from: url,
+                    fileName: url.lastPathComponent
+                )
             }
+        case .repositoryFeed(let url):
+            addSource(name: url.host ?? "Repository", url: url)
+        case .appStore(let url, let storeID, _):
+            let match = allAppGroups.first { listing in
+                listing.apps.contains { package in
+                    if let storeID {
+                        if package.appStoreID == storeID { return true }
+                        if let metadataURL = package.appStoreURL,
+                           resolver.appStoreID(in: metadataURL) == storeID { return true }
+                    }
+                    return package.appStoreURL.map {
+                        resolver.canonicalAppStoreURL($0) == resolver.canonicalAppStoreURL(url)
+                    } ?? false
+                }
+            }
+            guard let match else {
+                refreshMessage = "No configured source matches this App Store link. "
+                    + "Refresh or add a source, then try again."
+                return
+            }
+            selectedApp = match
+        case .release(let owner, let repository):
+            container.tabs.searchQuery = "\(owner)/\(repository)"
+            container.tabs.select(.search)
+        case .text:
+            refreshMessage = "Enter a supported App Store, repository feed, or direct package link."
         }
-        guard let match else {
-            refreshMessage = "No configured source matches this App Store link. "
-                + "Refresh or add a source, then try again."
-            return
-        }
-        selectedApp = match
     }
 
     func requestDownloads(_ packages: [AppPackage]) {
@@ -393,34 +408,5 @@ extension DiscoverView {
         return DiscoverPreferenceStore.encodedIdentifiers(retained)
     }
 
-    private func isSupportedAppStoreHost(_ host: String?) -> Bool {
-        guard let host = host?.lowercased() else { return false }
-        return host == "apps.apple.com" || host == "itunes.apple.com"
-    }
 
-    private func appStoreIdentifier(in url: URL) -> String? {
-        let pattern = #"(?:^|/)id([0-9]+)(?:/|$)"#
-        let searchRange = NSRange(url.path.startIndex..<url.path.endIndex, in: url.path)
-        guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-              let match = expression.firstMatch(in: url.path, range: searchRange),
-              let identifierRange = Range(match.range(at: 1), in: url.path) else {
-            return nil
-        }
-        return String(url.path[identifierRange])
-    }
-
-    private func canonicalLink(_ url: URL) -> String {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return url.absoluteString.lowercased()
-        }
-        components.scheme = components.scheme?.lowercased()
-        components.host = components.host?.lowercased()
-        components.fragment = nil
-        let identifiers = components.queryItems?.filter { $0.name.lowercased() == "id" } ?? []
-        components.queryItems = identifiers.isEmpty ? nil : identifiers
-        while components.path.count > 1 && components.path.hasSuffix("/") {
-            components.path.removeLast()
-        }
-        return components.url?.absoluteString ?? url.absoluteString.lowercased()
-    }
 }

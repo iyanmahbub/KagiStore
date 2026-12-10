@@ -208,6 +208,10 @@ struct DiscoverView: View {
         .task {
             seedCuratedSourcesIfNeeded()
             refreshSandboxedBundleIdentifiers()
+            consumeSandboxImportRequest()
+        }
+        .onChange(of: container.tabs.sandboxImportURL) { _, _ in
+            consumeSandboxImportRequest()
         }
         .onAppear { cellularMonitor.start() }
         .onChange(of: cellularMonitor.isUsingWiFi) { _, isUsingWiFi in
@@ -250,6 +254,12 @@ struct DiscoverView: View {
         } message: {
             Text(refreshMessage ?? "")
         }
+    }
+
+    func consumeSandboxImportRequest() {
+        guard let archiveURL = container.tabs.sandboxImportURL else { return }
+        container.tabs.sandboxImportURL = nil
+        activePresentation = .virtualSandbox(archiveURL)
     }
 
     @ViewBuilder

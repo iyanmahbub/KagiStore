@@ -156,9 +156,10 @@ struct SearchIndex {
     private func matchesScope(_ result: SearchFeature.Result) -> Bool {
         switch scope {
         case .all: return true
-        case .repositories: return result.kind == .catalogApp || result.kind == .repository
+        case .storeApps: return result.kind == .catalogApp || result.kind == .repository
         case .library: return result.kind == .libraryApp
         case .tweaks: return result.kind == .tweak
+        case .news: return result.kind == .news
         case .identities: return result.kind == .certificate || result.kind == .account
         case .settings: return result.kind == .setting
         }
