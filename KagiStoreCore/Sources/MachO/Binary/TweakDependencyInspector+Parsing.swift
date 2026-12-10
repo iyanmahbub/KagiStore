@@ -12,6 +12,30 @@ extension TweakDependencyInspector {
         var linkedLibraries: [String]
         var rpaths: [String]
         var isEncrypted: Bool
+        var platform: UInt32?
+        var minimumOSVersion: String?
+        var sdkVersion: String?
+
+        var platformName: String {
+            switch platform ?? 2 {
+            case 1: "macOS"
+            case 2: "iOS"
+            case 3: "tvOS"
+            case 4: "watchOS"
+            case 5: "bridgeOS"
+            case 6: "Mac Catalyst"
+            case 7: "iOS Simulator"
+            case 8: "tvOS Simulator"
+            case 9: "watchOS Simulator"
+            case 10: "DriverKit"
+            case 11: "visionOS"
+            case 12: "visionOS Simulator"
+            case 13: "Firmware"
+            case 14: "SEPOS"
+            case 15: "Rosetta"
+            default: "Platform \(platform ?? 0)"
+            }
+        }
     }
 
     static func sliceRanges(in data: Data) throws -> [Range<Int>] {
@@ -120,7 +144,10 @@ extension TweakDependencyInspector {
             installName: nil,
             linkedLibraries: [],
             rpaths: [],
-            isEncrypted: false
+            isEncrypted: false,
+            platform: nil,
+            minimumOSVersion: nil,
+            sdkVersion: nil
         )
         var cursor = header.headerSize
         let commandsEnd = header.headerSize + header.commandBytes
@@ -187,9 +214,31 @@ extension TweakDependencyInspector {
             )
         case lcEncryptionInfo, lcEncryptionInfo64:
             updateEncryptionFlag(header: header, offset: offset, commandSize: commandSize, summary: &summary)
+        case lcVersionMinMacOSX, lcVersionMinIPhoneOS, lcVersionMinTVOS, lcVersionMinWatchOS
+            where commandSize >= 16:
+            switch command {
+            case lcVersionMinMacOSX: summary.platform = 1
+            case lcVersionMinIPhoneOS: summary.platform = 2
+            case lcVersionMinTVOS: summary.platform = 3
+            case lcVersionMinWatchOS: summary.platform = 4
+            default: break
+            }
+            summary.minimumOSVersion = readableVersion(header.read(offset + 8))
+            summary.sdkVersion = readableVersion(header.read(offset + 12))
+        case lcBuildVersion where commandSize >= 24:
+            summary.platform = header.read(offset + 8)
+            summary.minimumOSVersion = readableVersion(header.read(offset + 12))
+            summary.sdkVersion = readableVersion(header.read(offset + 16))
         default:
             break
         }
+    }
+
+    private static func readableVersion(_ packedVersion: UInt32) -> String {
+        let major = (packedVersion >> 16) & 0xFFFF
+        let minor = (packedVersion >> 8) & 0xFF
+        let patch = packedVersion & 0xFF
+        return patch == 0 ? "\(major).\(minor)" : "\(major).\(minor).\(patch)"
     }
 
     private static func appendLinkedLibrary(

@@ -123,6 +123,15 @@ struct StudioView: View {
     private var workbenchSection: some View {
         Section("Workbench") {
             NavigationLink {
+                IPAStudioView()
+            } label: {
+                workflowLabel(
+                    title: "IPA Studio",
+                    detail: "Inspect app metadata, size, profiles, and archive diffs",
+                    symbol: "doc.zipper"
+                )
+            }
+            NavigationLink {
                 BinaryInspectorView(container: container)
             } label: {
                 workflowLabel(

@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 
 /// Local GPX route preview with deterministic, simulated coordinate playback.
 struct GPXLocationSimulatorView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var route: GPXRoute?
     @State private var progress = 0.0
     @State private var playbackSeconds = 60.0
@@ -131,6 +132,13 @@ struct GPXLocationSimulatorView: View {
                     .foregroundStyle(.secondary)
             }
             ProgressView(value: progress).tint(.accentColor)
+            if reduceMotion, route != nil {
+                Slider(value: $progress, in: 0...1)
+                    .accessibilityLabel("Route position")
+                Text("Automatic playback is disabled by Reduce Motion. Scrub to inspect points.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if let currentPoint {
                 Text(String(format: "%.5f, %.5f", currentPoint.latitude, currentPoint.longitude))
                     .font(.caption.monospaced())
@@ -149,7 +157,7 @@ struct GPXLocationSimulatorView: View {
                     Label(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(route == nil)
+                .disabled(route == nil || reduceMotion)
                 Button {
                     stopPlayback()
                     progress = 0

@@ -26,6 +26,16 @@ final class FairPlayInspectorTests: XCTestCase {
         XCTAssertThrowsError(try FairPlayInspector().inspect(data: Data(repeating: 0, count: 128)))
     }
 
+    func testReadsBuildVersionMinimumOSAndSDK() throws {
+        let report = try TweakDependencyInspector().inspectBuildMetadata(
+            machOData: Self.makeBuildVersionSlice()
+        )
+        XCTAssertEqual(report.first?.architecture, "arm64")
+        XCTAssertEqual(report.first?.platform, "iOS")
+        XCTAssertEqual(report.first?.minimumOSVersion, "17.2")
+        XCTAssertEqual(report.first?.sdkVersion, "18.0")
+    }
+
     func testAssertDecryptedPropagatesEncryption() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiFairPlay-\(UUID().uuidString).app", isDirectory: true)
@@ -41,6 +51,21 @@ final class FairPlayInspectorTests: XCTestCase {
                 return XCTFail("Expected EncryptionDetected, got \(error)")
             }
         }
+    }
+
+    private static func makeBuildVersionSlice() -> Data {
+        var bytes = [UInt8](repeating: 0, count: 56)
+        writeU32(&bytes, 0, 0xFEEDFACF)
+        writeU32(&bytes, 4, 0x0100000C)
+        writeU32(&bytes, 12, 2)
+        writeU32(&bytes, 16, 1)
+        writeU32(&bytes, 20, 24)
+        writeU32(&bytes, 32, 0x00000032)
+        writeU32(&bytes, 36, 24)
+        writeU32(&bytes, 40, 2)
+        writeU32(&bytes, 44, 0x00110200)
+        writeU32(&bytes, 48, 0x00120000)
+        return Data(bytes)
     }
 
     static func makeThin64(cryptID: UInt32) -> Data {
