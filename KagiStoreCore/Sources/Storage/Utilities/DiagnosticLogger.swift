@@ -191,11 +191,12 @@ public actor DiagnosticLogger {
 
     public init(
         capacity: Int = 500,
-        defaults: UserDefaults = .standard,
+        defaultsSuiteName: String? = nil,
         storageDirectory: URL? = nil,
         fileManager: FileManager = .default,
         rotationLimit: Int = 1_048_576
     ) {
+        let defaults = defaultsSuiteName.flatMap { UserDefaults(suiteName: $0) } ?? .standard
         self.capacity = max(1, capacity)
         self.defaults = defaults
         self.fileManager = fileManager

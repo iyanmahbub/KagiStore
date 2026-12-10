@@ -122,7 +122,7 @@ private struct LoggerFixture {
             .appendingPathComponent("diagnostic-logger-\(UUID().uuidString)", isDirectory: true)
         logger = DiagnosticLogger(
             capacity: capacity,
-            defaults: defaults,
+            defaultsSuiteName: suiteName,
             storageDirectory: directory,
             rotationLimit: rotationLimit
         )
