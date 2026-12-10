@@ -2,20 +2,21 @@
 
 import SwiftUI
 
-/// Explains the app's credential boundary and links users to its real cleanup controls.
+/// Explains the app's credential boundary and the privacy-safe data model.
 struct PrivacyPreferencesSection: View {
     var body: some View {
-        Section("Privacy & Security") {
+        Section("Credential Boundaries") {
             Label("Certificates and Apple ID secrets stay in the device Keychain.", systemImage: "key.horizontal")
-            Label("Credential backups are passphrase-protected with AES-GCM.", systemImage: "lock.doc")
+            Label("Vault backups are passphrase-protected with AES-GCM.", systemImage: "lock.doc")
             Label("Library search indexing contains app metadata only.", systemImage: "magnifyingglass")
                 .font(.subheadline)
             Text(
-                "Use the controls below to export an encrypted backup, manage the removable DNS profile, "
-                    + "or purge temporary files."
+                "KagiStore does not export Keychain secrets unless you create an encrypted backup. "
+                    + "The Storage, Backups & About group contains backup and diagnostics controls."
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+        .id("security.credentials")
     }
 }

@@ -12,9 +12,10 @@ struct ConnectivitySettingsSection: View {
 
     @State private var dnsState = DNSConfigManager().state()
     @State private var profileURL: URL?
-    @State private var serverURL = DNSConfigManager.defaultServerURL
-    @State private var serverAddresses = DNSConfigManager.defaultServerAddresses.joined(separator: ", ")
-    @State private var routesAppleOCSP = false
+    @AppStorage("dnsDohServerURL") private var serverURL = DNSConfigManager.defaultServerURL
+    @AppStorage("dnsBootstrapAddresses")
+    private var serverAddresses = DNSConfigManager.defaultServerAddresses.joined(separator: ", ")
+    @AppStorage("dnsRouteAppleOCSPDomains") private var routesAppleOCSP = false
     @State private var isTestingConnection = false
     @State private var statusMessage: String?
 
@@ -89,6 +90,7 @@ struct ConnectivitySettingsSection: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+        .id("connectivity.dns")
         .alert("Connectivity", isPresented: Binding(
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }

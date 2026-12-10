@@ -319,7 +319,8 @@ private extension ProfileRenewalSheet {
             bundleIdentifier: portalAppID,
             deviceUDID: inputs.deviceUDID,
             credentials: inputs.credentials,
-            existingAnisetteRecord: anisetteRecord
+            existingAnisetteRecord: anisetteRecord,
+            requestTimeout: container.anisetteRequestTimeout
         )
         try await AnisetteRecordVault.save(
             downloaded.anisetteRecord,

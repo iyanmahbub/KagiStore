@@ -26,7 +26,8 @@ enum AppleIDUsageRefresher {
         )
         let result = try await container.appleIDSigner.refreshAccountUsage(
             credentials: credentials,
-            existingAnisetteRecord: existingRecord
+            existingAnisetteRecord: existingRecord,
+            requestTimeout: container.anisetteRequestTimeout
         )
 
         account.registeredAppIDCount = result.usage.registeredAppIDCount

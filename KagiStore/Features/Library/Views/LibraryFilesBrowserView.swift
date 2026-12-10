@@ -12,7 +12,7 @@ struct LibraryFilesBrowserView: View {
     let searchText: String
 
     @State var folder: LibraryFileFolder = .inbox
-    @State var layout: LibraryFileLayout = .list
+    @AppStorage("libraryFileLayout") private var layoutRawValue = LibraryFileLayout.list.rawValue
     @State var typeFilter: LibraryFileTypeFilter = .all
     @State var files: [URL] = []
     @State var selectedFiles = Set<URL>()
@@ -25,6 +25,17 @@ struct LibraryFilesBrowserView: View {
     @State var showingTransferConsole = false
     @State var transferAddress: URL?
     @State var statusMessage: String?
+
+    private var layout: LibraryFileLayout {
+        LibraryFileLayout(rawValue: layoutRawValue) ?? .list
+    }
+
+    private var layoutBinding: Binding<LibraryFileLayout> {
+        Binding(
+            get: { LibraryFileLayout(rawValue: layoutRawValue) ?? .list },
+            set: { layoutRawValue = $0.rawValue }
+        )
+    }
 
     private var visibleFiles: [URL] {
         files.filter { url in
@@ -179,7 +190,7 @@ struct LibraryFilesBrowserView: View {
                     if !isSelecting { selectedFiles.removeAll() }
                 }
                 .font(.subheadline.weight(.semibold))
-                Picker("Layout", selection: $layout) {
+                Picker("Layout", selection: layoutBinding) {
                     Image(systemName: "square.grid.2x2").tag(LibraryFileLayout.grid)
                     Image(systemName: "list.bullet").tag(LibraryFileLayout.list)
                 }

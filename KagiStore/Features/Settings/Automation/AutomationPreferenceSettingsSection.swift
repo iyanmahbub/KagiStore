@@ -19,5 +19,6 @@ struct AutomationPreferenceSettingsSection: View {
                 Label("Download Queue", systemImage: "arrow.down.circle")
             }
         }
+        .id("automation.queues")
     }
 }

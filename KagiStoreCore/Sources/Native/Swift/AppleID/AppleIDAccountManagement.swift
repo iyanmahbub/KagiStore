@@ -18,11 +18,13 @@ extension AppleIDSigningService {
     /// Reads current App ID usage using this account's stored Apple session.
     public func refreshAccountUsage(
         credentials: AppleIDDeveloperCredentials,
-        existingAnisetteRecord: AnisetteProvisioningRecord? = nil
+        existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
+        requestTimeout: TimeInterval = 30
     ) async throws -> (usage: AppleIDAccountUsage, anisetteRecord: AnisetteProvisioningRecord) {
         let (anisette, updatedRecord) = try await generateAnisetteHeaders(
             serverURL: credentials.summary.anisetteServerURL,
-            existingRecord: existingAnisetteRecord
+            existingRecord: existingAnisetteRecord,
+            requestTimeout: requestTimeout
         )
         let response = try await developerPortalAction(
             endpointPath: "/services/QH65B2/ios/listAppIds.action",
@@ -45,7 +47,8 @@ extension AppleIDSigningService {
         bundleIdentifier: String,
         deviceUDID: String,
         credentials: AppleIDDeveloperCredentials,
-        existingAnisetteRecord: AnisetteProvisioningRecord? = nil
+        existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
+        requestTimeout: TimeInterval = 30
     ) async throws -> (profileData: Data, anisetteRecord: AnisetteProvisioningRecord) {
         let teamID = credentials.summary.teamIdentifier
         let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID) ?? ""
@@ -54,7 +57,8 @@ extension AppleIDSigningService {
         }
         let (anisette, updatedRecord) = try await generateAnisetteHeaders(
             serverURL: credentials.summary.anisetteServerURL,
-            existingRecord: existingAnisetteRecord
+            existingRecord: existingAnisetteRecord,
+            requestTimeout: requestTimeout
         )
         try await ensureDeviceRegistered(
             teamID: teamID,

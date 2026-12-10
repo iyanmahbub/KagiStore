@@ -128,7 +128,11 @@ extension SigningSheetView {
         }
         isSigning = true
         errorMessage = nil
-        defer { isSigning = false }
+        container.beginSigningActivity()
+        defer {
+            isSigning = false
+            container.endSigningActivity()
+        }
         do {
             let staged = try await stageExtensionProfiles()
             defer { removeStagedExtensionProfiles(staged) }

@@ -10,6 +10,7 @@ import UIKit
 
 extension SigningSheetView {
     /// Tries the preferred active engine and suppresses intermediate failures when fallback succeeds.
+    @MainActor
     func performSignature(
         sourceArchive: URL,
         configuration: SigningConfiguration
@@ -27,22 +28,40 @@ extension SigningSheetView {
         }
 
         var lastFailure: (any Error)?
+        let retryLimit = max(0, signingRetryCount)
         for engine in candidates {
-            do {
-                return try await sign(
-                    using: engine,
-                    sourceArchive: sourceArchive,
-                    configuration: configuration
-                )
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                if Task.isCancelled { throw CancellationError() }
-                lastFailure = error
+            for attempt in 0...retryLimit {
+                do {
+                    return try await sign(
+                        using: engine,
+                        sourceArchive: sourceArchive,
+                        configuration: configuration
+                    )
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    if Task.isCancelled { throw CancellationError() }
+                    lastFailure = error
+                    guard attempt < retryLimit,
+                          engine == .native,
+                          isTransientNetworkFailure(error) else { break }
+                    try await Task.sleep(for: .milliseconds(Int64(250 * (attempt + 1))))
+                }
             }
         }
         if let lastFailure { throw lastFailure }
         throw SigningSheetError.noUsableIdentity
+    }
+
+    private func isTransientNetworkFailure(_ error: any Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .timedOut, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost,
+             .notConnectedToInternet, .dnsLookupFailed, .resourceUnavailable:
+            return true
+        default:
+            return false
+        }
     }
 
     private func preferredSigningPlan(for mode: SigningEngineMode) -> [SigningEngineMode] {
@@ -153,6 +172,7 @@ extension SigningSheetView {
             configuration: configuration,
             hostOSVersion: UIDevice.current.systemVersion,
             existingAnisetteRecord: anisetteRecord,
+            requestTimeout: container.anisetteRequestTimeout,
             outputDirectory: container.signedArchivesDirectory
         )
         try await AnisetteRecordVault.save(

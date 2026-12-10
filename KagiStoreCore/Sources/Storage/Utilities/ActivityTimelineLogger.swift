@@ -13,9 +13,14 @@ public actor KagiLogger {
         case storageCleanupStarted, storageCleanupFailed, storageCleanupCompleted
     }
 
+    private struct Entry: Sendable {
+        let message: String
+        let timestamp: Date
+    }
+
     private let logger: Logger
-    private let capacity: Int
-    private var entries: [String] = []
+    private var capacity: Int
+    private var entries: [Entry] = []
 
     public init(subsystem: String, capacity: Int = 200) {
         logger = Logger(subsystem: subsystem, category: "diagnostics")
@@ -25,19 +30,30 @@ public actor KagiLogger {
     public func record(_ event: Event) {
         let message = event.rawValue
         logger.info("\(message, privacy: .public)")
-        entries.append(message)
-        if entries.count > capacity {
-            entries.removeFirst(entries.count - capacity)
+        entries.append(Entry(message: message, timestamp: .now))
+        trimToCapacity()
+    }
+
+    public func snapshot() -> [String] { entries.map(\.message) }
+
+    public func clear() { entries.removeAll() }
+
+    /// Changes the in-memory activity ledger limit and immediately evicts the oldest entries.
+    public func setCapacity(_ value: Int) {
+        capacity = max(1, value)
+        trimToCapacity()
+    }
+
+    /// Timestamped export; every fixed event is metadata-free by construction.
+    public func timestampedSnapshot() -> [String] {
+        let formatter = ISO8601DateFormatter()
+        return entries.map { entry in
+            "\(formatter.string(from: entry.timestamp)) \(entry.message)"
         }
     }
 
-    public func snapshot() -> [String] { entries }
-    public func clear() { entries.removeAll() }
-
-    /// Timestamped export for the diagnostics sheet and redacted log share sheet.
-    public func timestampedSnapshot() -> [String] {
-        let formatter = ISO8601DateFormatter()
-        let stamp = formatter.string(from: .now)
-        return entries.map { "\(stamp) \($0)" }
+    private func trimToCapacity() {
+        guard entries.count > capacity else { return }
+        entries.removeFirst(entries.count - capacity)
     }
 }

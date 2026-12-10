@@ -73,6 +73,7 @@ struct VaultBackupSection: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+        .id("backup.vault")
         .fileImporter(
             isPresented: $showingImporter,
             allowedContentTypes: [UTType(filenameExtension: "kagibackup") ?? .data],

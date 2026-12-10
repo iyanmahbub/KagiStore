@@ -6,10 +6,7 @@ import SwiftUI
 /// Plain-language defaults for the app's supported signing and installation paths.
 struct CoreEngineSettingsSection: View {
     @AppStorage("preferredSigningEngine") private var signingEngine = "automatic"
-    @AppStorage("preferredTransportEngine") private var transportEngine = "automatic"
     @AppStorage("autoFallbackEnabled") private var autoFallbackEnabled = true
-    @AppStorage("anisetteServerMode") private var anisetteMode = "default"
-    @AppStorage("anisetteCustomServerURL") private var customAnisetteURL = ""
 
     private var signingDescription: String {
         switch SigningEngineMode(persistedValue: signingEngine) {
@@ -40,53 +37,22 @@ struct CoreEngineSettingsSection: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+        .id("core.signing-engine")
         .onAppear {
-            let migratedMode = SigningEngineMode(persistedValue: signingEngine)
-            if signingEngine != migratedMode.rawValue {
-                signingEngine = migratedMode.rawValue
+            let normalizedEngine = SigningEngineMode(persistedValue: signingEngine)
+            if signingEngine != normalizedEngine.rawValue {
+                signingEngine = normalizedEngine.rawValue
             }
         }
 
         Section("Tweak Runtime") {
-            LabeledContent("Automatic", value: "Detected for each tweak")
+            LabeledContent("Runtime selection", value: "Automatic")
             LabeledContent("Modern runtime", value: "ElleKit-compatible injection")
             LabeledContent("Legacy runtime", value: "CydiaSubstrate-compatible injection")
             Text("Runtime requirements are read from each tweak package and preserved during injection.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
-
-        Section("Install Method") {
-            Picker("Preferred route", selection: $transportEngine) {
-                Text("Choose Automatically").tag("automatic")
-                Text("Local HTTPS installer").tag("offlineLocal")
-                Text("External HTTPS manifest").tag("externalManifest")
-            }
-            .pickerStyle(.menu)
-            Text(
-                "Use a local server nearby or an HTTPS manifest hosted for the device. "
-                    + "Silent Tunnel and App Container stay separate workflows."
-            )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-
-        Section("Anisette v3") {
-            Picker("Server", selection: $anisetteMode) {
-                Text("Default").tag("default")
-                Text("Custom Server").tag("custom")
-                Text("Self-hosted").tag("selfHosted")
-            }
-            .pickerStyle(.segmented)
-            if anisetteMode != "default" {
-                TextField("HTTPS Anisette server URL", text: $customAnisetteURL)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
-            Text("Custom URLs are used for the next Apple ID sign-in. HTTPS and a valid host are required.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
+        .id("core.tweak-runtime")
     }
 }

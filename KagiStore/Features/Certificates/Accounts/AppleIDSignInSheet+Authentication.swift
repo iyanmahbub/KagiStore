@@ -31,8 +31,10 @@ extension AppleIDSignInSheet {
                 appleIDEmail: email,
                 password: password,
                 deviceUDID: deviceUDID,
+                deviceName: developerDeviceName,
                 anisetteServerURL: serverURL,
-                existingAnisetteRecord: existingRecord
+                existingAnisetteRecord: existingRecord,
+                requestTimeout: container.anisetteRequestTimeout
             ) { sentViaSMS in
                 await requestTwoFactorCode(sentViaSMS: sentViaSMS)
             }
@@ -130,7 +132,8 @@ extension AppleIDSignInSheet {
         do {
             let result = try await container.appleIDSigner.checkAnisetteServer(
                 serverURL: serverURL,
-                existingRecord: existingRecord
+                existingRecord: existingRecord,
+                requestTimeout: container.anisetteRequestTimeout
             )
             try await AnisetteRecordVault.save(
                 result.updatedRecord,

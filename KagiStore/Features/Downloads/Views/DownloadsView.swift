@@ -43,18 +43,26 @@ struct DownloadsView: View {
 
     var body: some View {
         List {
-            if container.downloads.activeCount > 0 {
+            if container.activeWorkCount > 0 {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: container.downloads.aggregateProgress) {
-                            Text("Overall progress")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        if container.downloads.activeCount > 0 {
+                            ProgressView(value: container.downloads.aggregateProgress) {
+                                Text("Download progress")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        Text(
-                            "\(container.downloads.activeCount) active transfer"
-                                + (container.downloads.activeCount == 1 ? "" : "s")
-                        )
+                        if container.activeSigningOperations > 0 {
+                            Label(
+                                "Signing \(container.activeSigningOperations) app"
+                                    + (container.activeSigningOperations == 1 ? "" : "s"),
+                                systemImage: "signature"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                        Text("\(container.activeWorkCount) active task\(container.activeWorkCount == 1 ? "" : "s")")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -72,11 +80,19 @@ struct DownloadsView: View {
 
             if downloads.isEmpty {
                 Section {
-                    ContentUnavailableView(
-                        filter == .completed ? "No completed downloads" : "Nothing downloading",
-                        systemImage: "arrow.down.circle",
-                        description: Text("Downloads started from Discover, Updates, or the Library appear here.")
-                    )
+                    if filter == .active, container.activeSigningOperations > 0 {
+                        ContentUnavailableView(
+                            "Signing in progress",
+                            systemImage: "signature",
+                            description: Text("The signing sheet shows progress and any required next step.")
+                        )
+                    } else {
+                        ContentUnavailableView(
+                            filter == .completed ? "No completed downloads" : "Nothing downloading",
+                            systemImage: "arrow.down.circle",
+                            description: Text("Downloads started from Discover, Updates, or the Library appear here.")
+                        )
+                    }
                 }
             } else {
                 ForEach(downloads) { download in

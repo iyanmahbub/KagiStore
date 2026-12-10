@@ -11,6 +11,26 @@ public struct AppPackage: Codable, Identifiable, Hashable, Sendable {
     public var downloadURL: URL?
     public var iconURL: URL?
     public var sourceID: UUID?
+    public var subtitle: String?
+    public var developerName: String?
+    public var developerURL: URL?
+    public var appDescription: String?
+    public var releaseNotes: String?
+    public var releaseDate: Date?
+    public var minimumOSVersion: String?
+    public var fileSizeBytes: Int64?
+    public var screenshotURLs: [URL]?
+    public var capabilities: [String]?
+    public var privacyURL: URL?
+    public var appStoreID: String?
+    public var appStoreURL: URL?
+    public var sha256: String?
+    public var isTweaked: Bool?
+    public var isFreeAccountCompatible: Bool?
+    public var rating: Double?
+    public var category: String?
+    public var urlSchemes: [String]?
+    public var embeddedExtensionIdentifiers: [String]?
 
     public init(
         id: UUID = UUID(),
@@ -19,7 +39,27 @@ public struct AppPackage: Codable, Identifiable, Hashable, Sendable {
         version: String,
         downloadURL: URL? = nil,
         iconURL: URL? = nil,
-        sourceID: UUID? = nil
+        sourceID: UUID? = nil,
+        subtitle: String? = nil,
+        developerName: String? = nil,
+        developerURL: URL? = nil,
+        appDescription: String? = nil,
+        releaseNotes: String? = nil,
+        releaseDate: Date? = nil,
+        minimumOSVersion: String? = nil,
+        fileSizeBytes: Int64? = nil,
+        screenshotURLs: [URL]? = nil,
+        capabilities: [String]? = nil,
+        privacyURL: URL? = nil,
+        appStoreID: String? = nil,
+        appStoreURL: URL? = nil,
+        sha256: String? = nil,
+        isTweaked: Bool? = nil,
+        isFreeAccountCompatible: Bool? = nil,
+        rating: Double? = nil,
+        category: String? = nil,
+        urlSchemes: [String]? = nil,
+        embeddedExtensionIdentifiers: [String]? = nil
     ) {
         self.id = id
         self.name = name
@@ -28,6 +68,26 @@ public struct AppPackage: Codable, Identifiable, Hashable, Sendable {
         self.downloadURL = downloadURL
         self.iconURL = iconURL
         self.sourceID = sourceID
+        self.subtitle = subtitle
+        self.developerName = developerName
+        self.developerURL = developerURL
+        self.appDescription = appDescription
+        self.releaseNotes = releaseNotes
+        self.releaseDate = releaseDate
+        self.minimumOSVersion = minimumOSVersion
+        self.fileSizeBytes = fileSizeBytes
+        self.screenshotURLs = screenshotURLs
+        self.capabilities = capabilities
+        self.privacyURL = privacyURL
+        self.appStoreID = appStoreID
+        self.appStoreURL = appStoreURL
+        self.sha256 = sha256
+        self.isTweaked = isTweaked
+        self.isFreeAccountCompatible = isFreeAccountCompatible
+        self.rating = rating
+        self.category = category
+        self.urlSchemes = urlSchemes
+        self.embeddedExtensionIdentifiers = embeddedExtensionIdentifiers
     }
 }
 

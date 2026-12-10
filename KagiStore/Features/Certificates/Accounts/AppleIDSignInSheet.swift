@@ -15,7 +15,9 @@ struct AppleIDSignInSheet: View {
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) var appleIDAccounts: [StoredAppleIDAccount]
     @AppStorage("deviceUDID") var deviceUDID = ""
     @AppStorage("anisetteServerMode") private var anisetteServerMode = "default"
+    @AppStorage("anisetteServerPresetIndex") private var anisetteServerPresetIndex = 0
     @AppStorage("anisetteCustomServerURL") private var customAnisetteServerURL = ""
+    @AppStorage("developerDeviceName") var developerDeviceName = "iPhone"
 
     @State var email = ""
     @State var password = ""
@@ -171,6 +173,10 @@ struct AppleIDSignInSheet: View {
                 switch anisetteServerMode {
                 case "custom", "selfHosted":
                     anisetteURLString = customAnisetteServerURL
+                case "preset":
+                    let presets = AnisetteServerCatalog.serverURLStrings
+                    let index = presets.indices.contains(anisetteServerPresetIndex) ? anisetteServerPresetIndex : 0
+                    anisetteURLString = presets[index]
                 default:
                     anisetteURLString = container.configuration.anisetteServerURL?.absoluteString
                         ?? AppleIDSigningService.defaultAnisetteURL.absoluteString

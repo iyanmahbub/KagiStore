@@ -2,6 +2,7 @@
 
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// Adaptive primary navigation with a native tab experience on iOS 18 and later.
 struct NavigationShell: View {
@@ -14,6 +15,9 @@ struct NavigationShell: View {
     @AppStorage("floatingActionDestination")
     var floatingActionRawValue = FloatingActionDestination.search.rawValue
     @AppStorage("appLockEnabled") var appLockEnabled = false
+    @AppStorage("appLockTimeoutSeconds") var appLockTimeoutSeconds = 0
+    @AppStorage("privacyBlurWhenInactive") var privacyBlurWhenInactive = false
+    @AppStorage("hapticsEnabled") var hapticsEnabled = true
 
     var accentColor: Color {
         if useCustomAccent, let custom = AppTheme.color(hex: customAccentHex) {
@@ -32,6 +36,7 @@ struct NavigationShell: View {
     @State var searchBounce = 0
     @State var isAppUnlocked = false
     @State var isAppLockAuthenticating = false
+    @State private var lastBackgroundedAt: Date?
     @State var appLockMessage: String?
 
     var floatingAction: FloatingActionDestination {
@@ -64,8 +69,10 @@ struct NavigationShell: View {
             }
             .onChange(of: router.selection) { _, selectedTab in
                 tabBarScrollState.select(selectedTab)
+                if hapticsEnabled {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
             }
-            .sensoryFeedback(.selection, trigger: router.selection)
             .sheet(
                 isPresented: $router.commandPalettePresented,
                 onDismiss: performPendingCommandPaletteAction
@@ -130,14 +137,28 @@ struct NavigationShell: View {
                     container.autoRefreshScheduler.checkForegroundSchedule()
                     Task { await container.indexLibraryForSpotlight() }
                     if appLockEnabled {
-                        isAppUnlocked = false
-                        Task { await authenticateForUnlock() }
+                        let canReuseUnlock = appLockTimeoutSeconds > 0
+                            && lastBackgroundedAt.map {
+                                Date.now.timeIntervalSince($0) < TimeInterval(appLockTimeoutSeconds)
+                            } == true
+                        if canReuseUnlock {
+                            isAppUnlocked = true
+                            appLockMessage = nil
+                        } else {
+                            isAppUnlocked = false
+                            Task { await authenticateForUnlock() }
+                        }
                     }
+                    lastBackgroundedAt = nil
                 } else if newPhase == .background && appLockEnabled {
-                    isAppUnlocked = false
+                    lastBackgroundedAt = .now
+                    if appLockTimeoutSeconds == 0 {
+                        isAppUnlocked = false
+                    }
                 }
             }
             .onChange(of: appLockEnabled) { _, enabled in
+                lastBackgroundedAt = nil
                 if enabled {
                     isAppUnlocked = false
                     Task { await authenticateForUnlock() }
@@ -172,6 +193,20 @@ struct NavigationShell: View {
                         onUnlock: { Task { await authenticateForUnlock() } }
                     )
                     .zIndex(2)
+                }
+            }
+            .overlay {
+                if (privacyBlurWhenInactive || appLockEnabled) && scenePhase != .active {
+                    ZStack {
+                        Rectangle()
+                            .fill(.ultraThinMaterial)
+                            .ignoresSafeArea()
+                        Label("KagiStore is hidden while inactive", systemImage: "lock.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .transition(.opacity)
+                    .zIndex(3)
                 }
             }
             .alert("Automation", isPresented: Binding(
@@ -222,8 +257,7 @@ struct NavigationShell: View {
             Tab(
                 tab.title,
                 systemImage: tab.symbol,
-                value: tab,
-                role: tab == .search ? .search : nil
+                value: tab
             ) {
                 primaryTabRoot(for: tab)
             }

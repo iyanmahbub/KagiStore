@@ -83,8 +83,28 @@ public struct SourceFeedParser: Sendable {
         Dictionary(grouping: apps) {
             $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
-            .map { GroupedAppListing(bundleIdentifier: $0.key, apps: $0.value) }
+            .map { entry in
+                GroupedAppListing(
+                    bundleIdentifier: entry.key,
+                    apps: entry.value.sorted(by: packageVersionPrecedes)
+                )
+            }
             .sorted { $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending }
+    }
+
+    private func packageVersionPrecedes(_ lhs: AppPackage, _ rhs: AppPackage) -> Bool {
+        let leftVersion = SemanticVersion(lhs.version)
+        let rightVersion = SemanticVersion(rhs.version)
+        if let leftVersion, let rightVersion, leftVersion != rightVersion {
+            return leftVersion > rightVersion
+        }
+        if (leftVersion != nil) != (rightVersion != nil) {
+            return leftVersion != nil
+        }
+        let leftSource = lhs.sourceID?.uuidString ?? ""
+        let rightSource = rhs.sourceID?.uuidString ?? ""
+        if leftSource != rightSource { return leftSource < rightSource }
+        return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
     }
 
     /// Accepts HTTP(S) URLs, bare hosts, and GitHub owner/repository identifiers.
@@ -160,7 +180,9 @@ public struct SourceFeedParser: Sendable {
         }
         return url
     }
+}
 
+extension SourceFeedParser {
     private func isGitHub(_ url: URL) -> Bool {
         url.host?.lowercased() == "api.github.com" || url.host?.lowercased() == "github.com"
     }
@@ -188,13 +210,45 @@ public struct SourceFeedParser: Sendable {
         let iconURL = string(entry, keys: ["iconURL", "iconUrl", "icon_url", "icon"])
             .flatMap(URL.init(string:))
             .flatMap(Self.webURL)
+        let developerURL = string(entry, keys: ["developerURL", "developerUrl", "website"])
+            .flatMap(URL.init(string:))
+            .flatMap(Self.webURL)
+        let privacyURL = string(entry, keys: ["privacyURL", "privacyUrl", "privacyPolicyURL", "privacyPolicy"])
+            .flatMap(URL.init(string:))
+            .flatMap(Self.webURL)
+        let appStoreURL = string(entry, keys: ["appStoreURL", "appStoreUrl", "storeURL"])
+            .flatMap(URL.init(string:))
+            .flatMap(Self.webURL)
+        let capabilities = stringArray(entry["capabilities"] ?? entry["permissions"])
         return AppPackage(
             name: name,
             bundleIdentifier: bundle,
             version: version,
             downloadURL: downloadURL,
             iconURL: iconURL,
-            sourceID: sourceID
+            sourceID: sourceID,
+            subtitle: string(entry, keys: ["subtitle", "tagline"]),
+            developerName: string(entry, keys: ["developerName", "developer", "author"]),
+            developerURL: developerURL,
+            appDescription: string(entry, keys: ["description", "summary"]),
+            releaseNotes: string(entry, keys: ["releaseNotes", "release_notes", "changelog"]),
+            releaseDate: string(entry, keys: ["releaseDate", "publishedAt", "published_at"]).flatMap(parseDate),
+            minimumOSVersion: string(entry, keys: ["minimumOSVersion", "minOSVersion", "minOS"]),
+            fileSizeBytes: integer(entry["sizeBytes"] ?? entry["fileSizeBytes"] ?? entry["size"]),
+            screenshotURLs: urlArray(entry["screenshots"] ?? entry["screenshotURLs"]),
+            capabilities: capabilities,
+            privacyURL: privacyURL,
+            appStoreID: string(entry, keys: ["appStoreID", "appStoreId", "appleID"]),
+            appStoreURL: appStoreURL,
+            sha256: string(entry, keys: ["sha256", "SHA256", "checksum"]),
+            isTweaked: entry["isTweaked"] as? Bool,
+            isFreeAccountCompatible: entry["freeAccountCompatible"] as? Bool,
+            rating: decimal(entry["rating"] ?? entry["userRating"] ?? entry["score"]),
+            category: string(entry, keys: ["category", "genre"]),
+            urlSchemes: stringArray(entry["urlSchemes"] ?? entry["URLSchemes"]),
+            embeddedExtensionIdentifiers: stringArray(
+                entry["embeddedExtensionIdentifiers"] ?? entry["extensions"]
+            )
         )
     }
 
@@ -222,20 +276,27 @@ public struct SourceFeedParser: Sendable {
             version: version,
             downloadURL: downloadURL,
             iconURL: iconURL,
-            sourceID: sourceID
+            sourceID: sourceID,
+            appDescription: string(release, keys: ["body"]),
+            releaseNotes: string(release, keys: ["body"]),
+            releaseDate: string(release, keys: ["published_at", "created_at"]).flatMap(parseDate),
+            fileSizeBytes: integer(asset["size"])
         )
     }
 
     private func newsFromRelease(_ release: [String: Any], sourceID: UUID, sourceName: String) -> RepoNewsItem {
         let title = string(release, keys: ["name", "tag_name"]) ?? "Release"
         let id = string(release, keys: ["id"]) ?? title
+        let appBundleIdentifier = string(release, keys: ["bundleIdentifier", "bundle_id"])
+            ?? "github.\(title.lowercased().replacingOccurrences(of: " ", with: "-"))"
         let dateText = string(release, keys: ["published_at", "created_at"])
-        let url = string(release, keys: ["html_url"]).flatMap(URL.init(string:))
+        let url = string(release, keys: ["html_url"]).flatMap(URL.init(string:)).flatMap(Self.webURL)
         let body = string(release, keys: ["body"])
         return RepoNewsItem(
             id: id,
             title: title,
             date: dateText.flatMap(parseDate),
+            appBundleIdentifier: appBundleIdentifier,
             sourceID: sourceID,
             sourceName: sourceName,
             url: url,
@@ -253,13 +314,15 @@ public struct SourceFeedParser: Sendable {
         let id = string(entry, keys: ["id", "identifier"]) ?? "\(sourceID.uuidString)-\(index)"
         let dateText = string(entry, keys: ["date", "publishedAt", "published_at"])
         let bundle = string(entry, keys: ["appID", "bundleIdentifier", "bundleID"])
-        let url = string(entry, keys: ["url", "link"]).flatMap(URL.init(string:))
+        let bundles = stringArray(entry["appBundleIdentifiers"] ?? entry["appIDs"])
+        let url = string(entry, keys: ["url", "link"]).flatMap(URL.init(string:)).flatMap(Self.webURL)
         let detail = string(entry, keys: ["caption", "description", "body"])
         return RepoNewsItem(
             id: id,
             title: title,
             date: dateText.flatMap(parseDate),
             appBundleIdentifier: bundle,
+            appBundleIdentifiers: bundles,
             sourceID: sourceID,
             sourceName: sourceName,
             url: url,
@@ -282,6 +345,40 @@ public struct SourceFeedParser: Sendable {
             if let number = object[key] as? NSNumber { return number.stringValue }
         }
         return nil
+    }
+
+    private func integer(_ value: Any?) -> Int64? {
+        if let number = value as? NSNumber { return number.int64Value }
+        if let value = value as? String { return Int64(value.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return nil
+    }
+
+    private func decimal(_ value: Any?) -> Double? {
+        if let number = value as? NSNumber { return number.doubleValue }
+        if let value = value as? String { return Double(value.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return nil
+    }
+
+    private func stringArray(_ value: Any?) -> [String]? {
+        if let values = value as? [String] { return values.filter { !$0.isEmpty } }
+        if let values = value as? [[String: Any]] {
+            return values.compactMap { string($0, keys: ["name", "title", "value", "url"]) }
+        }
+        if let values = value as? [String: Any] { return values.keys.sorted() }
+        return nil
+    }
+
+    private func urlArray(_ value: Any?) -> [URL]? {
+        let values: [String]
+        if let strings = value as? [String] {
+            values = strings
+        } else if let dictionaries = value as? [[String: Any]] {
+            values = dictionaries.compactMap { string($0, keys: ["url", "imageURL", "screenshotURL"]) }
+        } else {
+            return nil
+        }
+        let urls = values.compactMap(URL.init(string:)).compactMap(Self.webURL)
+        return urls.isEmpty ? nil : urls
     }
 
     private func parseDate(_ value: String) -> Date? {

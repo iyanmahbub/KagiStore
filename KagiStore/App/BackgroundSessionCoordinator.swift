@@ -3,6 +3,7 @@
 import Foundation
 import KagiStoreNetwork
 import UIKit
+import UserNotifications
 
 /// Re-attaches the background download session after iOS relaunches the app to deliver
 /// transfer events, and forwards those events to the live ``DownloadManager``.
@@ -12,10 +13,26 @@ import UIKit
 /// is suspended. Without this class those transfers complete into a void and the queue
 /// stays stuck on "Downloading".
 @MainActor
-final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate {
+final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     private var completionHandlers: [String: () -> Void] = [:]
     private weak var downloadManager: DownloadManager?
     private var observer: (any NSObjectProtocol)?
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .badge])
+    }
 
     func register(downloadManager: DownloadManager) {
         self.downloadManager = downloadManager

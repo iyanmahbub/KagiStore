@@ -254,6 +254,7 @@ extension AppContainer {
             configuration: request.configuration,
             hostOSVersion: UIDevice.current.systemVersion,
             existingAnisetteRecord: existingRecord,
+            requestTimeout: anisetteRequestTimeout,
             outputDirectory: signedArchivesDirectory
         )
         try await AnisetteRecordVault.save(result.anisetteRecord, serverURL: anisetteServerURL, vault: vault)

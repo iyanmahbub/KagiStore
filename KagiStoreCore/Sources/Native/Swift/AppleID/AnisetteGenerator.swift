@@ -45,8 +45,14 @@ public struct AnisetteGenerator: Sendable {
 
     private let transport: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let provisioningSocket: any AnisetteProvisioningSocket
+    private let requestTimeout: TimeInterval
 
-    public init(transport: (@Sendable (URLRequest) async throws -> (Data, HTTPURLResponse))? = nil) {
+    public init(
+        requestTimeout: TimeInterval = 30,
+        transport: (@Sendable (URLRequest) async throws -> (Data, HTTPURLResponse))? = nil
+    ) {
+        let boundedTimeout = max(1, requestTimeout)
+        self.requestTimeout = boundedTimeout
         self.transport = transport ?? { request in
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse else {
@@ -58,9 +64,11 @@ public struct AnisetteGenerator: Sendable {
     }
 
     init(
+        requestTimeout: TimeInterval = 30,
         transport: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse),
         provisioningSocket: any AnisetteProvisioningSocket
     ) {
+        self.requestTimeout = max(1, requestTimeout)
         self.transport = transport
         self.provisioningSocket = provisioningSocket
     }
@@ -271,7 +279,8 @@ public struct AnisetteGenerator: Sendable {
         let adiPB = try await provisioningSocket.provision(
             at: socketURL,
             identifierBase64: identifier.base64EncodedString(),
-            startProvisioningData: spim
+            startProvisioningData: spim,
+            requestTimeout: requestTimeout
         ) { cpim in
             let finishBody = try PropertyListSerialization.data(
                 fromPropertyList: ["Header": [String: Any](), "Request": ["cpim": cpim]],
@@ -308,7 +317,11 @@ public struct AnisetteGenerator: Sendable {
         headers: [String: String] = [:],
         body: Data? = nil
     ) async throws -> (data: Data, response: HTTPURLResponse) {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        var request = URLRequest(
+            url: url,
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: requestTimeout
+        )
         request.httpMethod = method
         request.httpShouldHandleCookies = false
         for (name, value) in headers {

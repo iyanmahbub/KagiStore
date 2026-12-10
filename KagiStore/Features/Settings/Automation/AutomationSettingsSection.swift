@@ -37,7 +37,7 @@ struct AutomationSettingsSection: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
-
+        .id("automation.background")
     }
 }
 

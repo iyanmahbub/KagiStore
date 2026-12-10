@@ -88,6 +88,14 @@ extension FilesView {
     }
 
     func startLocalHTTPSInstaller() async {
+        if preferredTransportEngine == "pairingTunnel" {
+            statusMessage = "Open Games & JIT to select a pairing record and install over the device tunnel."
+            return
+        }
+        if preferredTransportEngine == "virtualContainer" {
+            statusMessage = "Open App Containers to import and launch the app inside an isolated profile."
+            return
+        }
         if isUsingExternalManifest {
             startExternalManifestSession()
             return

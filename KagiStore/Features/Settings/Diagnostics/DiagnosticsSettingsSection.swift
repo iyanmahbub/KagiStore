@@ -4,23 +4,25 @@ import Foundation
 import Storage
 import SwiftUI
 
-/// Diagnostic log viewing and redacted export.
+/// Diagnostic log viewing and privacy-safe export of fixed activity events.
 struct DiagnosticsSettingsSection: View {
     let container: AppContainer
 
     @Binding var logEntries: [String]
     @Binding var logExportURL: URL?
     @Binding var showingLogs: Bool
+    @AppStorage("diagnostics.markdownSummary") private var markdownSummary = true
 
     var body: some View {
-        Section("Diagnostics") {
+        Section("Diagnostics Export") {
             Button("View Diagnostic Log") {
                 Task {
                     logEntries = await container.logger.snapshot()
                     showingLogs = true
                 }
             }
-            Button("Export Redacted Log") {
+            Toggle("Export a Markdown summary", isOn: $markdownSummary)
+            Button("Export Privacy-Safe Report") {
                 Task { await exportLog() }
             }
             Button("Clear Diagnostic Buffer", role: .destructive) {
@@ -35,17 +37,41 @@ struct DiagnosticsSettingsSection: View {
                     Label("Share Diagnostic Export", systemImage: "square.and.arrow.up")
                 }
             }
+            Text(
+                "The report contains fixed event labels and timestamps only; it omits credentials, file paths, "
+                    + "and free-form errors."
+            )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
+        .id("diagnostics.export")
     }
 
     private func exportLog() async {
         removeLogExport()
         let entries = await container.logger.timestampedSnapshot()
-        let text = entries.isEmpty ? "No diagnostic events are available.\n" : entries.joined(separator: "\n") + "\n"
+        let text: String
+        let fileExtension: String
+        if markdownSummary {
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
+            let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown"
+            let events = entries.isEmpty
+                ? "No diagnostic events are available."
+                : entries.map { "- `\($0)`" }.joined(separator: "\n")
+            text = "# KagiStore Diagnostic Summary\n\n"
+                + "- Version: \(version)\n- Build: \(build)\n- Generated: \(Date.now.formatted())\n\n"
+                + "## Activity\n\n\(events)\n"
+            fileExtension = "md"
+        } else {
+            text = entries.isEmpty
+                ? "No diagnostic events are available.\n"
+                : entries.joined(separator: "\n") + "\n"
+            fileExtension = "txt"
+        }
         let destination = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KagiStore-Diagnostics-\(UUID().uuidString.prefix(8)).txt")
+            .appendingPathComponent("KagiStore-Diagnostics-\(UUID().uuidString.prefix(8)).\(fileExtension)")
         do {
-            try Data(text.utf8).write(to: destination, options: .atomic)
+            try Data(text.utf8).write(to: destination, options: [.atomic, .completeFileProtection])
             logExportURL = destination
         } catch {
             logExportURL = nil

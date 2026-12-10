@@ -102,18 +102,26 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     /// Generates Anisette v3 headers through the shared ``AnisetteGenerator`` (with v1 JSON fallback).
     public func generateAnisetteHeaders(
         serverURL: URL = Self.defaultAnisetteURL,
-        existingRecord: AnisetteProvisioningRecord? = nil
+        existingRecord: AnisetteProvisioningRecord? = nil,
+        requestTimeout: TimeInterval = 30
     ) async throws -> (bundle: AnisetteHeaderBundle, updatedRecord: AnisetteProvisioningRecord) {
-        let output = try await AnisetteGenerator().headers(serverURL: serverURL, existingRecord: existingRecord)
+        let output = try await AnisetteGenerator(requestTimeout: requestTimeout).headers(
+            serverURL: serverURL,
+            existingRecord: existingRecord
+        )
         return (output.bundle, output.record)
     }
 
     /// Performs a live request through the configured server and verifies usable machine headers.
     public func checkAnisetteServer(
         serverURL: URL = Self.defaultAnisetteURL,
-        existingRecord: AnisetteProvisioningRecord? = nil
+        existingRecord: AnisetteProvisioningRecord? = nil,
+        requestTimeout: TimeInterval = 30
     ) async throws -> (health: AnisetteServerHealth, updatedRecord: AnisetteProvisioningRecord) {
-        let output = try await AnisetteGenerator().headers(serverURL: serverURL, existingRecord: existingRecord)
+        let output = try await AnisetteGenerator(requestTimeout: requestTimeout).headers(
+            serverURL: serverURL,
+            existingRecord: existingRecord
+        )
         let hasHeaders = output.bundle.headers["X-Apple-I-MD"] != nil
             && output.bundle.headers["X-Apple-I-MD-M"] != nil
         guard hasHeaders else { throw AnisetteGenerator.GenerationError.machineHeadersMissing }
@@ -140,6 +148,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         deviceName: String = "iPhone",
         anisetteServerURL: URL = Self.defaultAnisetteURL,
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
+        requestTimeout: TimeInterval = 30,
         verificationCodeProvider: AppleIDVerificationCodeProvider
     ) async throws -> (credentials: AppleIDDeveloperCredentials, anisetteRecord: AnisetteProvisioningRecord) {
         let context = try await authenticateAppleID(
@@ -147,6 +156,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             password: password,
             anisetteServerURL: anisetteServerURL,
             existingRecord: existingAnisetteRecord,
+            requestTimeout: requestTimeout,
             verificationCodeProvider: verificationCodeProvider
         )
         let team = try await primaryDeveloperTeam(using: context)
@@ -176,6 +186,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         configuration: SigningConfiguration = SigningConfiguration(),
         hostOSVersion: String = "18.0",
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
+        requestTimeout: TimeInterval = 30,
         outputDirectory: URL? = nil
     ) async throws -> SignedArchiveArtifact {
         try await signIPAWithAppleIDAndRecord(
@@ -186,6 +197,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             configuration: configuration,
             hostOSVersion: hostOSVersion,
             existingAnisetteRecord: existingAnisetteRecord,
+            requestTimeout: requestTimeout,
             outputDirectory: outputDirectory
         ).artifact
     }
@@ -199,6 +211,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         configuration: SigningConfiguration = SigningConfiguration(),
         hostOSVersion: String = "18.0",
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
+        requestTimeout: TimeInterval = 30,
         outputDirectory: URL? = nil
     ) async throws -> AppleIDSigningResult {
         let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID) ?? ""
@@ -210,7 +223,8 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         }
         let (anisetteBundle, updatedAnisetteRecord) = try await generateAnisetteHeaders(
             serverURL: credentials.summary.anisetteServerURL,
-            existingRecord: existingAnisetteRecord
+            existingRecord: existingAnisetteRecord,
+            requestTimeout: requestTimeout
         )
         let teamID = credentials.summary.teamIdentifier
         try await ensureDeviceRegistered(
@@ -268,6 +282,7 @@ private extension AppleIDSigningService {
         password: String,
         anisetteServerURL: URL,
         existingRecord: AnisetteProvisioningRecord?,
+        requestTimeout: TimeInterval,
         verificationCodeProvider: AppleIDVerificationCodeProvider
     ) async throws -> AppleIDAuthenticationContext {
         let normalizedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -276,7 +291,8 @@ private extension AppleIDSigningService {
         }
         let (anisetteBundle, updatedRecord) = try await generateAnisetteHeaders(
             serverURL: anisetteServerURL,
-            existingRecord: existingRecord
+            existingRecord: existingRecord,
+            requestTimeout: requestTimeout
         )
         let urlBag = try await fetchGrandSlamURLBag(anisette: anisetteBundle)
         guard let serviceURLString = urlBag["gsService"],

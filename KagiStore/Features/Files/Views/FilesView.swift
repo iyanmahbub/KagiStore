@@ -53,12 +53,17 @@ struct FilesView: View {
     @State var localInstallationState: LocalInstallationState = .idle
     @State var localStateTask: Task<Void, Never>?
     @State var selectedInstallAppID: UUID?
-    @AppStorage("preferredTransportEngine") private var preferredTransportEngine = "automatic"
-    @State var externalManifestURLText = ""
+    @AppStorage("preferredTransportEngine") var preferredTransportEngine = "automatic"
+    @AppStorage("externalManifestURL") var externalManifestURLText = ""
     @State var showingTLSImporter = false
     @State var cacheMetrics = StorageMetrics(cachedFileCount: 0, cacheBytes: 0)
     @State var isWorking = false
     @State var statusMessage: String?
+
+    init(container: AppContainer, initialMode: FilesFeature.Mode = .transfer) {
+        self.container = container
+        _section = State(initialValue: initialMode)
+    }
 
     var hasActiveInstallationSession: Bool {
         localHTTPSInstaller != nil || localInstallationSession != nil
@@ -70,15 +75,42 @@ struct FilesView: View {
         return Bundle.main.object(forInfoDictionaryKey: "KagiStoreLocalInstallEntitlementsAvailable") as? Bool ?? false
     }
 
+    private var hasSignedInstallerArchive: Bool {
+        libraryApps.contains { app in
+            app.originKind == "signed"
+                && app.archiveURL.map { FileManager.default.fileExists(atPath: $0.path) } == true
+        }
+    }
+
     var isUsingExternalManifest: Bool {
-        preferredTransportEngine == "externalManifest"
+        switch preferredTransportEngine {
+        case "externalManifest": true
+        case "automatic":
+            !(hasSignedInstallerArchive && localInstallEntitlementsAvailable)
+                && Self.isValidHTTPSManifest(externalManifestURLText)
+        default: false
+        }
     }
 
     var externalManifestEnabledBinding: Binding<Bool> {
         Binding(
-            get: { preferredTransportEngine == "externalManifest" },
-            set: { isEnabled in preferredTransportEngine = isEnabled ? "externalManifest" : "automatic" }
+            get: { isUsingExternalManifest },
+            set: { isEnabled in
+                preferredTransportEngine = isEnabled ? "externalManifest" : "localServer"
+            }
         )
+    }
+
+    private static func isValidHTTPSManifest(_ value: String) -> Bool {
+        guard let components = URLComponents(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
+              components.scheme?.lowercased() == "https",
+              components.host?.isEmpty == false,
+              components.user == nil,
+              components.password == nil,
+              components.fragment == nil else {
+            return false
+        }
+        return true
     }
 
     var body: some View {

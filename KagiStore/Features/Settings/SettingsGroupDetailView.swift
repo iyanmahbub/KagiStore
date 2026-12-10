@@ -3,87 +3,85 @@
 import Foundation
 import SwiftUI
 
-/// Focused controls for one of the Settings groups.
+/// Focused controls for one of the five Settings groups.
 struct SettingsGroupDetailView: View {
     let group: SettingsGroup
     let container: AppContainer
     @Binding var logEntries: [String]
     @Binding var logExportURL: URL?
     @Binding var showingLogs: Bool
+    private let focusAnchor: String?
 
+    @State private var searchText = ""
     @State private var developerTapCount = 0
     @State private var showingDeveloperConsole = false
     @State private var showingOnboarding = false
 
+    init(
+        group: SettingsGroup,
+        container: AppContainer,
+        logEntries: Binding<[String]>,
+        logExportURL: Binding<URL?>,
+        showingLogs: Binding<Bool>,
+        focusAnchor: String? = nil
+    ) {
+        self.group = group
+        self.container = container
+        _logEntries = logEntries
+        _logExportURL = logExportURL
+        _showingLogs = showingLogs
+        self.focusAnchor = focusAnchor
+    }
+
+    private var hasSearchQuery: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var matchingEntries: [SettingsSearchEntry] {
+        SettingsSearchIndex.search(searchText, group: group)
+    }
+
     var body: some View {
-        List {
-            switch group {
-            case .engines:
-                CoreEngineSettingsSection()
-            case .signing:
-                SigningAccountPreferencesSection()
-                SigningSettingsSection()
-                Section {
-                    NavigationLink {
-                        CertificatesView(container: container)
-                    } label: {
-                        Label("Manage Certificates & Apple IDs", systemImage: "person.badge.key")
-                    }
-                }
-            case .network:
-                ConnectivitySettingsSection(container: container)
-            case .installation:
-                InstallationSettingsSection(container: container)
-            case .automation:
-                AutomationSettingsSection(container: container)
-                AutomationPreferenceSettingsSection(container: container)
-                SelfUpdateSection()
-            case .appearance:
-                AppearanceSettingsSection()
-                NavigationPreferencesSection(router: container.tabs)
-            case .privacy:
-                PrivacyPreferencesSection()
-                SecuritySettingsSection(container: container)
-                VaultBackupSection(container: container)
-            case .diagnostics:
-                DiagnosticsPreferencesSection(container: container)
-                DiagnosticsSettingsSection(
-                    container: container,
-                    logEntries: $logEntries,
-                    logExportURL: $logExportURL,
-                    showingLogs: $showingLogs
-                )
-                Section("Shortcuts & About") {
-                    NavigationLink {
-                        ShortcutsCatalogView()
-                    } label: {
-                        Label("Siri & Shortcuts Guide", systemImage: "sparkles")
-                    }
-                    LabeledContent("Keyboard Shortcuts", value: "⌘1–5 · ⌘F · ⌘R · ⌘I · ⌘,")
-                    Button("Replay onboarding walkthrough") { showingOnboarding = true }
-                    #if DEBUG || STAGING
-                    Button {
-                        developerTapCount += 1
-                        if developerTapCount >= 7 {
-                            developerTapCount = 0
-                            showingDeveloperConsole = true
+        ScrollViewReader { proxy in
+            List {
+                if hasSearchQuery {
+                    if matchingEntries.isEmpty {
+                        Section("Search") {
+                            ContentUnavailableView.search(text: searchText)
                         }
-                    } label: {
-                        Label("Developer Mode · tap 7 times", systemImage: "terminal")
+                    } else {
+                        Section("Matching Settings") {
+                            ForEach(matchingEntries) { entry in
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                        proxy.scrollTo(entry.anchor, anchor: .top)
+                                    }
+                                } label: {
+                                    SettingsSearchResultRow(entry: entry)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
-                    .accessibilityHint("Tap seven times to open the developer console.")
-                    #endif
-                    Text("KagiStore is free software licensed under GPL-3.0.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
-                MoreToolsSettingsSection(container: container)
-                AboutSettingsSection(container: container)
+                groupSections
+            }
+            .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(group.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .tint(AppTheme.accent)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                SettingsSearchDock(text: $searchText, prompt: "Search \(group.title)")
+            }
+            .task(id: focusAnchor) {
+                guard let focusAnchor else { return }
+                await Task.yield()
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(focusAnchor, anchor: .top)
+                }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle(group.title)
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingOnboarding) {
             HomeOnboardingSheet(container: container)
         }
@@ -92,5 +90,79 @@ struct SettingsGroupDetailView: View {
             DebugMenuView(logger: container.logger)
         }
         #endif
+    }
+
+    @ViewBuilder
+    private var groupSections: some View {
+        switch group {
+        case .coreConnectivity:
+            CoreEngineSettingsSection()
+            AnisetteServerSettingsSection(container: container)
+            SigningAccountPreferencesSection()
+            SigningSettingsSection()
+            Section("Signing Identities") {
+                NavigationLink {
+                    CertificatesView(container: container)
+                } label: {
+                    Label("Manage Certificates & Apple IDs", systemImage: "person.badge.key")
+                }
+            }
+            ConnectivitySettingsSection(container: container)
+            InstallationSettingsSection(container: container)
+
+        case .generalAppearance:
+            AppearanceSettingsSection()
+            NavigationPreferencesSection(router: container.tabs)
+            GeneralPreferencesSection(container: container)
+            MoreToolsSettingsSection(container: container)
+            Section("Shortcuts & Walkthrough") {
+                NavigationLink {
+                    ShortcutsCatalogView()
+                } label: {
+                    Label("Siri & Shortcuts Guide", systemImage: "sparkles")
+                }
+                LabeledContent(
+                    "Keyboard Shortcuts",
+                    value: "⌘1–\(container.tabs.visibleTabs.count) · ⌘F · ⌘R · ⌘I · ⌘,"
+                )
+                Button("Replay onboarding walkthrough") { showingOnboarding = true }
+                #if DEBUG || STAGING
+                Button {
+                    developerTapCount += 1
+                    if developerTapCount >= 7 {
+                        developerTapCount = 0
+                        showingDeveloperConsole = true
+                    }
+                } label: {
+                    Label("Developer Console · tap 7 times", systemImage: "terminal")
+                }
+                .accessibilityHint("Tap seven times to open the developer console.")
+                #endif
+            }
+            .id("general.shortcuts")
+
+        case .notificationsAutomation:
+            AutomationSettingsSection(container: container)
+            AutomationPreferenceSettingsSection(container: container)
+            NotificationPreferencesSection(container: container)
+
+        case .privacySecurity:
+            PrivacyPreferencesSection()
+            SecuritySettingsSection(container: container)
+
+        case .storageBackupsAbout:
+            StorageSettingsSection(container: container)
+            VaultBackupSection(container: container)
+            DiagnosticsPreferencesSection(container: container)
+            DiagnosticsSettingsSection(
+                container: container,
+                logEntries: $logEntries,
+                logExportURL: $logExportURL,
+                showingLogs: $showingLogs
+            )
+            SelfUpdateSection()
+                .id("about.updates")
+            AboutSettingsSection(container: container)
+        }
     }
 }

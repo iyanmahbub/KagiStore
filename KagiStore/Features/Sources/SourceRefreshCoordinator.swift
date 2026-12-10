@@ -43,7 +43,8 @@ struct SourceRefreshCoordinator {
         sources: [StoredRepoSource],
         cachedApps: [StoredDiscoverApp],
         cachedNews: [StoredRepoNews],
-        context: ModelContext
+        context: ModelContext,
+        feedKeys: [UUID: Data] = [:]
     ) async -> Outcome {
         var refreshed = 0
         var failures: [Failure] = []
@@ -51,6 +52,7 @@ struct SourceRefreshCoordinator {
         for storedSource in sources {
             let sourceID = storedSource.id
             do {
+                let requestStartedAt = Date.now
                 let requestURL = try resolvedRequestURL(for: storedSource.url)
                 var request = URLRequest(url: requestURL)
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -59,7 +61,12 @@ struct SourceRefreshCoordinator {
                 if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                     throw URLError(.badServerResponse)
                 }
-                let feed = try parser.parse(data, sourceURL: storedSource.url, sourceName: storedSource.name)
+                let feed = try parser.parse(
+                    data,
+                    sourceURL: storedSource.url,
+                    sourceName: storedSource.name,
+                    decryptionKey: feedKeys[sourceID]
+                )
                 for cached in cachedApps where cached.sourceID == sourceID { context.delete(cached) }
                 for cached in cachedNews where cached.sourceID == sourceID { context.delete(cached) }
                 for app in feed.apps {
@@ -70,7 +77,27 @@ struct SourceRefreshCoordinator {
                         version: app.version,
                         downloadURL: app.downloadURL,
                         iconURL: app.iconURL,
-                        sourceID: sourceID
+                        sourceID: sourceID,
+                        subtitle: app.subtitle,
+                        developerName: app.developerName,
+                        developerURL: app.developerURL,
+                        appDescription: app.appDescription,
+                        releaseNotes: app.releaseNotes,
+                        releaseDate: app.releaseDate,
+                        minimumOSVersion: app.minimumOSVersion,
+                        fileSizeBytes: app.fileSizeBytes,
+                        screenshotURLs: app.screenshotURLs?.map(\.absoluteString),
+                        capabilities: app.capabilities,
+                        privacyURL: app.privacyURL,
+                        appStoreID: app.appStoreID,
+                        appStoreURL: app.appStoreURL,
+                        sha256: app.sha256,
+                        isTweaked: app.isTweaked,
+                        isFreeAccountCompatible: app.isFreeAccountCompatible,
+                        rating: app.rating,
+                        category: app.category,
+                        urlSchemes: app.urlSchemes,
+                        embeddedExtensionIdentifiers: app.embeddedExtensionIdentifiers
                     ))
                 }
                 for news in feed.news {
@@ -80,10 +107,14 @@ struct SourceRefreshCoordinator {
                         date: news.date,
                         sourceID: sourceID,
                         sourceName: storedSource.name,
-                        detail: news.detail
+                        detail: news.detail,
+                        url: news.url,
+                        appBundleIdentifier: news.appBundleIdentifier,
+                        appBundleIdentifiers: news.appBundleIdentifiers
                     ))
                 }
                 storedSource.lastRefreshedAt = .now
+                storedSource.lastRefreshDuration = max(0, Date.now.timeIntervalSince(requestStartedAt))
                 try context.save()
                 refreshed += 1
             } catch {

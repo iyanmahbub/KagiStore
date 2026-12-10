@@ -19,16 +19,26 @@ struct SettingsAccountOverviewSection: View {
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse)
     private var libraryApps: [StoredLibraryApp]
     @AppStorage("deviceUDID") private var deviceUDID = ""
+    @AppStorage("defaultSigningTeamID") private var defaultSigningTeamID = ""
     @State private var transferHost: String?
     @State private var toastMessage: String?
 
-    private var activeAccount: StoredAppleIDAccount? { appleIDAccounts.first }
+    private var activeAccount: StoredAppleIDAccount? {
+        let teamID = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
+        return appleIDAccounts.first(where: {
+            !teamID.isEmpty && $0.teamIdentifier.caseInsensitiveCompare(teamID) == .orderedSame
+        }) ?? appleIDAccounts.first
+    }
 
     private var activeCertificate: StoredCertificate? {
-        certificates.first { certificate in
+        let teamID = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let usableCertificates = certificates.filter { certificate in
             certificate.revocationStatus.isUsableForSigning
                 && (certificate.expirationDate ?? .distantFuture) > .now
         }
+        return usableCertificates.first(where: {
+            !teamID.isEmpty && $0.teamIdentifier.caseInsensitiveCompare(teamID) == .orderedSame
+        }) ?? usableCertificates.first
     }
 
     private var daysRemaining: Int? {

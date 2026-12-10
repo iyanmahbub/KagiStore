@@ -30,11 +30,30 @@ struct SourcesRootView: View {
     @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
     @Query(sort: \StoredRepoNews.date, order: .reverse) private var cachedNews: [StoredRepoNews]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var cachedApps: [StoredDiscoverApp]
+    @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
+    @AppStorage(DiscoverPreferenceStore.alertsKey) private var alertsStorage = ""
 
     @State private var panel: SourcesFeature.Panel = .repositories
     @State private var showingAddSource = false
     @State private var isRefreshing = false
     @State private var statusMessage: String?
+    @State private var sourceFilter: SourceFilter = .all
+    @State private var sourceToUnlock: StoredRepoSource?
+
+    private var visibleSources: [StoredRepoSource] {
+        switch sourceFilter {
+        case .all:
+            sources
+        case .pinned:
+            sources.filter(\.isFavorite)
+        case .needsReview:
+            sources.filter { SourceHealthState(source: $0) != .current }
+        }
+    }
+
+    private var uniqueNews: [StoredRepoNews] {
+        RepoNewsDeduplicator.unique(cachedNews)
+    }
 
     var body: some View {
         List {
@@ -89,6 +108,11 @@ struct SourcesRootView: View {
                 }
             }
         }
+        .sheet(item: $sourceToUnlock) { source in
+            SourceEncryptionKeySheet(source: source, vault: container.vault) {
+                Task { await refreshAll() }
+            }
+        }
         .alert("Sources", isPresented: Binding(
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
@@ -105,6 +129,12 @@ struct SourcesRootView: View {
         return Section("Repository Health") {
             LabeledContent("Recently verified", value: "\(healthyCount) of \(sources.count)")
             LabeledContent("Needs review", value: "\(sources.count - healthyCount)")
+            Picker("Filter sources", selection: $sourceFilter) {
+                ForEach(SourceFilter.allCases) { filter in
+                    Text(filter.title).tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
             Button {
                 Task { await refreshAll() }
             } label: {
@@ -130,6 +160,7 @@ struct SourcesRootView: View {
         let refreshedLabel = source.lastRefreshedAt == .distantPast
             ? "Never refreshed"
             : source.lastRefreshedAt.formatted(date: .abbreviated, time: .omitted)
+        let latencyLabel = source.lastRefreshDuration.map { String(format: "%.2f s", $0) } ?? "No latency"
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(source.name).font(.subheadline.weight(.medium))
@@ -147,7 +178,7 @@ struct SourcesRootView: View {
                 Label(health.title, systemImage: health.symbol)
                     .foregroundStyle(health.tint)
                 Spacer(minLength: 4)
-                Text("\(cachedCount) cached · \(refreshedLabel)")
+                Text("\(cachedCount) cached · \(latencyLabel) · \(refreshedLabel)")
                     .foregroundStyle(.secondary)
             }
             .font(.caption2)
@@ -165,13 +196,30 @@ struct SourcesRootView: View {
                     description: Text("Add an AltStore-compatible repository URL to populate the catalog.")
                 )
             }
+        } else if visibleSources.isEmpty {
+            Section {
+                ContentUnavailableView(
+                    "No matching sources",
+                    systemImage: "line.3.horizontal.decrease.circle",
+                    description: Text("Change the filter or pin a repository to see it here.")
+                )
+            }
         } else {
             Section("Repositories") {
-                ForEach(sources) { source in
+                ForEach(visibleSources) { source in
                     NavigationLink {
                         SourceDetailView(source: source)
                     } label: {
                         sourceRow(source)
+                    }
+                    .contextMenu {
+                        Button("Unlock AES-GCM feed", systemImage: "lock.open") {
+                            sourceToUnlock = source
+                        }
+                        Button(source.isFavorite ? "Unpin source" : "Pin source", systemImage: "pin") {
+                            source.isFavorite.toggle()
+                            try? modelContext.save()
+                        }
                     }
                     .swipeActions(edge: .leading) {
                         Button {
@@ -198,7 +246,7 @@ struct SourcesRootView: View {
 
     @ViewBuilder
     private var newsRows: some View {
-        if cachedNews.isEmpty {
+        if uniqueNews.isEmpty {
             Section {
                 ContentUnavailableView(
                     "No news yet",
@@ -207,8 +255,8 @@ struct SourcesRootView: View {
                 )
             }
         } else {
-            Section("Across \(Set(cachedNews.compactMap(\.sourceID)).count) source(s)") {
-                ForEach(cachedNews) { item in
+            Section("Across \(Set(uniqueNews.map(\.sourceID)).count) source(s)") {
+                ForEach(uniqueNews) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title).font(.subheadline.weight(.semibold))
                         if let detail = item.detail, !detail.isEmpty {
@@ -235,8 +283,8 @@ struct SourcesRootView: View {
     }
 
     private func deleteSources(at offsets: IndexSet) {
-        for index in offsets where sources.indices.contains(index) {
-            modelContext.delete(sources[index])
+        for index in offsets where visibleSources.indices.contains(index) {
+            modelContext.delete(visibleSources[index])
         }
     }
 
@@ -248,8 +296,43 @@ struct SourcesRootView: View {
             sources: sources,
             cachedApps: cachedApps,
             cachedNews: cachedNews,
-            context: modelContext
+            context: modelContext,
+            feedKeys: await savedFeedKeys()
         )
         statusMessage = outcome.message ?? "Refreshed \(outcome.refreshed) source\(outcome.refreshed == 1 ? "" : "s")."
+        if outcome.refreshed > 0 {
+            let freshApps = (try? modelContext.fetch(FetchDescriptor<StoredDiscoverApp>())) ?? cachedApps
+            await DiscoverUpdateNotifications.checkForUpdates(
+                libraryApps: libraryApps,
+                cachedApps: freshApps,
+                storedIdentifiers: alertsStorage
+            )
+        }
+    }
+
+    @MainActor
+    private func savedFeedKeys() async -> [UUID: Data] {
+        var keys: [UUID: Data] = [:]
+        for source in sources {
+            if let key = try? await container.vault.data(for: SourceFeedKeychainKey.key(for: source.id)) {
+                keys[source.id] = key
+            }
+        }
+        return keys
+    }
+}
+
+private enum SourceFilter: String, CaseIterable, Identifiable {
+    case all
+    case pinned
+    case needsReview
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .pinned: "Pinned"
+        case .needsReview: "Review"
+        }
     }
 }

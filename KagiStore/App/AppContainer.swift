@@ -46,6 +46,17 @@ final class AppContainer {
         }
     )
     private(set) var automationMessage: String?
+    private(set) var activeSigningOperations = 0
+
+    var activeWorkCount: Int { downloads.activeCount + activeSigningOperations }
+
+    func beginSigningActivity() {
+        activeSigningOperations += 1
+    }
+
+    func endSigningActivity() {
+        activeSigningOperations = max(0, activeSigningOperations - 1)
+    }
 
     init(
         persistence: PersistenceController,
@@ -97,6 +108,11 @@ final class AppContainer {
                 return try await self.performAutomation(action)
             }
         }
+    }
+
+    var anisetteRequestTimeout: TimeInterval {
+        let storedValue = UserDefaults.standard.object(forKey: "anisetteRequestTimeoutSeconds") as? Int ?? 30
+        return TimeInterval(min(max(storedValue, 10), 60))
     }
 
     var tweakVaultDirectory: URL {

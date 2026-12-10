@@ -12,6 +12,16 @@ final class NavigationConfigurationTests: XCTestCase {
         XCTAssertEqual(router.selection, .home)
     }
 
+    func testLegacyNavigationPreferencesKeepNewOptionalTabsHidden() throws {
+        let defaults = try makeDefaults()
+        defaults.set("", forKey: "hiddenPrimaryTabs")
+
+        let router = TabRouter(defaults: defaults)
+
+        XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
+        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 1)
+    }
+
     func testConfiguredLaunchTabAndSearchDestinationAreRestored() throws {
         let defaults = try makeDefaults()
         defaults.set(AppTab.search.rawValue, forKey: "defaultLaunchTab")
@@ -19,7 +29,7 @@ final class NavigationConfigurationTests: XCTestCase {
         let router = TabRouter(defaults: defaults)
 
         XCTAssertEqual(router.selection, .search)
-        XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.primaryTabs))
+        XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
     }
 
     func testPinnedTabsLeadAndHiddenSelectionMovesToVisibleDestination() throws {
@@ -68,9 +78,57 @@ final class NavigationConfigurationTests: XCTestCase {
 
         XCTAssertEqual(router.selection, .home)
         XCTAssertEqual(router.tabOrder, TabRouter.primaryTabs)
-        XCTAssertEqual(router.visibleTabs, TabRouter.primaryTabs)
-        XCTAssertTrue(router.hiddenTabs.isEmpty)
+        XCTAssertEqual(router.visibleTabs, TabRouter.defaultVisible)
+        XCTAssertEqual(router.hiddenTabs, Set(TabRouter.primaryTabs).subtracting(TabRouter.defaultVisible))
         XCTAssertTrue(router.pinnedTabs.isEmpty)
+    }
+
+    func testOptionalTabsCanBeShownAndSearchCanBeDragReordered() throws {
+        let defaults = try makeDefaults()
+        let router = TabRouter(defaults: defaults)
+
+        XCTAssertFalse(router.visibleTabs.contains(.studio))
+        XCTAssertFalse(router.visibleTabs.contains(.updates))
+        router.setVisible(true, for: .studio)
+        router.setVisible(true, for: .updates)
+        router.move(fromOffsets: IndexSet(integer: 4), toOffset: 1)
+
+        XCTAssertEqual(router.tabOrder[1], .search)
+        XCTAssertTrue(router.visibleTabs.contains(.studio))
+        XCTAssertTrue(router.visibleTabs.contains(.updates))
+
+        let restored = TabRouter(defaults: defaults)
+        XCTAssertEqual(restored.tabOrder, router.tabOrder)
+        XCTAssertTrue(restored.visibleTabs.contains(.studio))
+        XCTAssertTrue(restored.visibleTabs.contains(.updates))
+    }
+
+    func testSettingsSearchIndexCoversEveryGroupAndNestedControls() throws {
+        XCTAssertEqual(SettingsGroup.allCases.count, 5)
+        XCTAssertTrue(
+            SettingsSearchIndex.search("anisette verify save", group: .coreConnectivity)
+                .contains(where: { $0.id == "core.anisette" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("drag reorder studio", group: .generalAppearance)
+                .contains(where: { $0.id == "general.tabs" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("encrypted backup restore", group: .storageBackupsAbout)
+                .contains(where: { $0.id == "backup.vault" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("OCSP frequency", group: .coreConnectivity)
+                .contains(where: { $0.id == "core.signing-policies" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("privacy-safe markdown export", group: .storageBackupsAbout)
+                .contains(where: { $0.id == "diagnostics.export" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("reset preferences", group: .storageBackupsAbout)
+                .contains(where: { $0.id == "about.reset" })
+        )
     }
 
     func testInvalidPersistedConfigurationKeepsHomeReachable() throws {

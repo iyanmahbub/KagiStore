@@ -10,6 +10,7 @@ struct DiscoverHeroCarousel: View {
     let listings: [GroupedAppListing]
     let sources: [StoredRepoSource]
     let manager: DownloadManager
+    let onRequestDownload: (AppPackage) -> Void
     @Binding var selection: GroupedAppListing?
 
     var body: some View {
@@ -51,7 +52,9 @@ struct DiscoverHeroCarousel: View {
         .foregroundStyle(.white)
         .padding(20)
         .frame(width: 325, height: 220, alignment: .leading)
-        .background { featuredBackground(iconURL: package?.iconURL) }
+        .background {
+            DiscoverAdaptiveGradient(seed: listing.bundleIdentifier, iconURL: package?.iconURL)
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .strokeBorder(.white.opacity(0.16))
@@ -118,25 +121,6 @@ struct DiscoverHeroCarousel: View {
         }
     }
 
-    private func featuredBackground(iconURL: URL?) -> some View {
-        ZStack(alignment: .topTrailing) {
-            heroGradient
-            if let iconURL {
-                AsyncImage(url: iconURL) { image in
-                    image.resizable().scaledToFill().blur(radius: 24)
-                } placeholder: {
-                    Color.clear
-                }
-                .frame(width: 180, height: 180)
-                .opacity(0.22)
-                .offset(x: 48, y: -38)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
-
-    private var heroGradient: some View { AppTheme.crystalGradient }
-
     private func installStage(for listing: GroupedAppListing) -> OneViewInstallButton.Stage {
         guard let downloadURL = listing.apps.first?.downloadURL else {
             return .unavailable("This source does not provide a downloadable archive.")
@@ -145,8 +129,8 @@ struct DiscoverHeroCarousel: View {
     }
 
     private func enqueue(_ listing: GroupedAppListing) {
-        guard let package = listing.apps.first, let url = package.downloadURL else { return }
-        manager.enqueue(name: package.name, from: url)
+        guard let package = listing.apps.first, package.downloadURL != nil else { return }
+        onRequestDownload(package)
     }
 
     private func cancelDownload(for listing: GroupedAppListing) {
@@ -158,52 +142,13 @@ struct DiscoverHeroCarousel: View {
     }
 }
 
-/// Compact horizontal cards for release notes and source announcements.
-struct DiscoverNewsStrip: View {
-    let items: [StoredRepoNews]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("News & Announcements")
-                .font(.title2.bold())
-                .padding(.horizontal)
-            if items.isEmpty {
-                Text("Updates from your sources will appear here.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(items.prefix(8)) { item in
-                            VStack(alignment: .leading, spacing: 7) {
-                                Text(item.sourceName.uppercased())
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.tint)
-                                Text(item.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(2)
-                                Text(item.date?.formatted(date: .abbreviated, time: .omitted) ?? "Announcement")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(width: 210, height: 105, alignment: .leading)
-                            .padding(12)
-                            .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-            }
-        }
-    }
-}
-
 /// Deduplicated app rows with source-count badges and direct download actions.
 struct DiscoverAppListingSection: View {
     let title: String
     let apps: [GroupedAppListing]
+    let sources: [StoredRepoSource]
     let manager: DownloadManager
+    let onRequestDownload: (AppPackage) -> Void
     @Binding var selection: GroupedAppListing?
 
     var body: some View {
@@ -232,12 +177,47 @@ struct DiscoverAppListingSection: View {
     }
 
     private func appRow(_ listing: GroupedAppListing) -> some View {
-        let package = listing.apps.first
-        let stage = installStage(for: listing)
-        return HStack(spacing: 12) {
-            Button { selection = listing } label: {
+        DiscoverAppListingRow(
+            listing: listing,
+            sources: sources,
+            manager: manager,
+            onSelect: { selection = listing },
+            onRequestDownload: onRequestDownload,
+            onCancel: { cancelDownload(for: listing) }
+        )
+    }
+
+    private func cancelDownload(for listing: GroupedAppListing) {
+        guard let url = listing.apps.first?.downloadURL,
+              let download = manager.downloads.first(where: { $0.remoteURL == url }) else {
+            return
+        }
+        manager.cancel(download.id)
+    }
+}
+
+private struct DiscoverAppListingRow: View {
+    let listing: GroupedAppListing
+    let sources: [StoredRepoSource]
+    let manager: DownloadManager
+    let onSelect: () -> Void
+    let onRequestDownload: (AppPackage) -> Void
+    let onCancel: () -> Void
+
+    private var package: AppPackage? { listing.apps.first }
+
+    private var stage: OneViewInstallButton.Stage {
+        guard let url = package?.downloadURL else {
+            return .unavailable("This source does not provide a downloadable archive.")
+        }
+        return OneViewInstallButton.Stage(download: manager.downloads.first { $0.remoteURL == url })
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: onSelect) {
                 HStack(spacing: 12) {
-                    appArtwork(package?.iconURL)
+                    artwork
                         .frame(width: 52, height: 52)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(package?.name ?? listing.bundleIdentifier)
@@ -250,17 +230,38 @@ struct DiscoverAppListingSection: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                        trustedSourceBadge
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            acquisitionButton
+        }
+        .padding(.vertical, 9)
+        .padding(.horizontal, 8)
+        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
+    }
+
+    @ViewBuilder
+    private var acquisitionButton: some View {
+        if stage.isDownloading {
+            Button(action: onCancel) {
+                Label("Cancel", systemImage: "xmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Color.red.opacity(0.14), in: Capsule())
+            }
+            .buttonStyle(.plain)
+        } else {
             Button {
                 if stage.isCompleted {
-                    selection = listing
-                } else {
-                    enqueue(listing)
+                    onSelect()
+                } else if let package {
+                    onRequestDownload(package)
                 }
             } label: {
                 Text(stage.title)
@@ -273,14 +274,11 @@ struct DiscoverAppListingSection: View {
             .buttonStyle(.plain)
             .disabled(!stage.isActionable)
         }
-        .padding(.vertical, 9)
-        .padding(.horizontal, 8)
-        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
     }
 
     @ViewBuilder
-    private func appArtwork(_ url: URL?) -> some View {
-        if let url {
+    private var artwork: some View {
+        if let url = package?.iconURL {
             AsyncImage(url: url) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
@@ -296,15 +294,53 @@ struct DiscoverAppListingSection: View {
         }
     }
 
-    private func installStage(for listing: GroupedAppListing) -> OneViewInstallButton.Stage {
-        guard let url = listing.apps.first?.downloadURL else {
-            return .unavailable("This source does not provide a downloadable archive.")
+    @ViewBuilder
+    private var trustedSourceBadge: some View {
+        if let sourceID = package?.sourceID,
+           let source = sources.first(where: { $0.id == sourceID }) {
+            let health = SourceHealthState(source: source)
+            Label("\(health.title) · \(source.name)", systemImage: health.symbol)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(health.tint)
+                .lineLimit(1)
         }
-        return OneViewInstallButton.Stage(download: manager.downloads.first { $0.remoteURL == url })
+    }
+}
+
+struct DiscoverAdaptiveGradient: View {
+    let seed: String
+    let iconURL: URL?
+
+    private var hue: Double {
+        let total = seed.utf8.reduce(0) { ($0 + Int($1)) % 255 }
+        return Double(total) / 255
     }
 
-    private func enqueue(_ listing: GroupedAppListing) {
-        guard let package = listing.apps.first, let url = package.downloadURL else { return }
-        manager.enqueue(name: package.name, from: url)
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            LinearGradient(
+                colors: [
+                    Color(hue: hue, saturation: 0.72, brightness: 0.56),
+                    Color(
+                        hue: (hue + 0.15).truncatingRemainder(dividingBy: 1),
+                        saturation: 0.78,
+                        brightness: 0.34
+                    )
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            if let iconURL {
+                AsyncImage(url: iconURL) { image in
+                    image.resizable().scaledToFill().blur(radius: 25)
+                } placeholder: {
+                    Color.clear
+                }
+                .frame(width: 190, height: 190)
+                .opacity(0.2)
+                .offset(x: 56, y: -46)
+            }
+        }
+        .clipped()
     }
 }

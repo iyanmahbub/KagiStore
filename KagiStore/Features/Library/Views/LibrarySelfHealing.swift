@@ -181,6 +181,7 @@ extension LibraryView {
             configuration: configuration,
             hostOSVersion: hostOSVersion,
             existingAnisetteRecord: existingRecord,
+            requestTimeout: container.anisetteRequestTimeout,
             outputDirectory: container.signedArchivesDirectory
         )
         try await AnisetteRecordVault.save(

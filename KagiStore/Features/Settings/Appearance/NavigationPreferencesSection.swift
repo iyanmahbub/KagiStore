@@ -2,13 +2,14 @@
 
 import SwiftUI
 
-/// Controls the launch destination and organization of the primary navigation.
+/// Controls launch destination, tab visibility, pinning, and persistent drag order.
 struct NavigationPreferencesSection: View {
     let router: TabRouter
 
     @AppStorage("defaultLaunchTab") private var launchTab = AppTab.home.rawValue
     @AppStorage("floatingActionDestination")
     private var floatingActionRawValue = FloatingActionDestination.search.rawValue
+    @State private var editMode: EditMode = .inactive
     @State private var showingResetConfirmation = false
 
     var body: some View {
@@ -27,59 +28,79 @@ struct NavigationPreferencesSection: View {
                     }
                 }
                 Text(
-                    "Search has its own tab. The bottom-right action is only shown on the "
-                        + "iOS 17 navigation fallback."
+                    "Search remains available as a sheet if hidden. The bottom-right action is shown "
+                        + "on the iOS 17 navigation bar."
                 )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             }
+            .id("general.navigation")
 
             Section {
-                ForEach(Array(router.tabOrder.enumerated()), id: \.element) { index, tab in
-                    navigationRow(tab, index: index, router: router)
+                ForEach(router.tabOrder) { tab in
+                    navigationRow(tab, router: router)
+                }
+                .onMove { source, destination in
+                    withAnimation(.snappy) {
+                        router.move(fromOffsets: source, toOffset: destination)
+                    }
                 }
             } header: {
                 HStack {
-                    Text("Primary Tabs")
+                    Text("Primary Destinations")
                     Spacer()
                     Button("Reset") { showingResetConfirmation = true }
                         .font(.caption.weight(.semibold))
                 }
             } footer: {
                 Text(
-                    "Choose which destinations appear, pin favorites to the start of navigation, "
-                        + "and change their order. Search stays in the system Search position."
+                    "Show or hide Discover, Library, Home, Certificates, Search, Studio, and Updates. "
+                        + "Tap Reorder, then drag the handles to change their order. Search can be reordered too."
                 )
             }
-            .alert("Reset Navigation?", isPresented: $showingResetConfirmation) {
-                Button("Reset", role: .destructive) { router.resetNavigation() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Restore the five default tabs, show every destination, and launch on Home.")
+            .id("general.tabs")
+        }
+        .environment(\.editMode, $editMode)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(editMode.isEditing ? "Done" : "Reorder") {
+                    withAnimation(.snappy) {
+                        editMode = editMode.isEditing ? .inactive : .active
+                    }
+                }
+                .accessibilityLabel(editMode.isEditing ? "Finish tab reordering" : "Reorder tabs")
             }
+        }
+        .confirmationDialog("Reset navigation?", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
+            Button("Reset Navigation", role: .destructive) { router.resetNavigation() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Restore the five default destinations, show the default tabs, and launch on Home.")
         }
     }
 
-    private func navigationRow(_ tab: AppTab, index: Int, router: TabRouter) -> some View {
-        HStack(spacing: 12) {
+    private func navigationRow(_ tab: AppTab, router: TabRouter) -> some View {
+        HStack(spacing: 10) {
             Label(tab.title, systemImage: tab.symbol)
                 .labelStyle(.titleAndIcon)
+            Spacer(minLength: 4)
             if router.pinnedTabs.contains(tab) {
                 Image(systemName: "pin.fill")
                     .font(.caption2)
                     .foregroundStyle(.tint)
                     .accessibilityLabel("Pinned")
             }
-            Spacer(minLength: 4)
-            Menu {
-                Toggle(
-                    "Show in tabs",
-                    isOn: Binding(
-                        get: { !router.hiddenTabs.contains(tab) },
-                        set: { router.setVisible($0, for: tab) }
-                    )
+            Toggle(
+                "Show \(tab.title) in tabs",
+                isOn: Binding(
+                    get: { !router.hiddenTabs.contains(tab) },
+                    set: { router.setVisible($0, for: tab) }
                 )
-                if tab != .search {
+            )
+            .labelsHidden()
+            .accessibilityLabel("Show \(tab.title) in tabs")
+            if tab != .search {
+                Menu {
                     Toggle(
                         "Pin to navigation top",
                         isOn: Binding(
@@ -87,20 +108,15 @@ struct NavigationPreferencesSection: View {
                             set: { router.setPinned($0, for: tab) }
                         )
                     )
-                    Divider()
-                    Button("Move Earlier", systemImage: "arrow.up") { router.move(tab, by: -1) }
-                        .disabled(index == 0)
-                    Button("Move Later", systemImage: "arrow.down") { router.move(tab, by: 1) }
-                        .disabled(index >= TabRouter.primaryTabs.count - 2)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 36)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
+                .accessibilityLabel("Configure \(tab.title) tab")
             }
-            .accessibilityLabel("Configure \(tab.title) tab")
         }
         .contentShape(Rectangle())
     }

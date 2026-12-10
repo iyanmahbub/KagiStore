@@ -83,6 +83,8 @@
     <true/>
     <key>NSFaceIDUsageDescription</key>
     <string>Protect KagiStore with App Lock and authenticate before exporting a signing certificate.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Scan a repository QR code to add its feed to Discover.</string>
     <key>UIBackgroundModes</key>
     <array>
         <string>fetch</string>

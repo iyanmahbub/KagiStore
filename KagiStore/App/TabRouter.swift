@@ -2,6 +2,7 @@
 
 import Foundation
 import Observation
+import SwiftUI
 
 /// Destinations available in the app's primary navigation and utility sheets.
 enum AppTab: String, CaseIterable, Identifiable, Hashable {
@@ -55,8 +56,11 @@ enum FloatingActionDestination: String, CaseIterable, Identifiable {
 /// Owns primary-tab order, visibility, pinning, and app-wide presentations.
 @MainActor @Observable
 final class TabRouter {
-    static let primaryTabs: [AppTab] = [.discover, .library, .home, .certificates, .search]
-    static let defaultVisible = primaryTabs
+    /// Configurable destinations, including optional Studio and Updates tabs.
+    static let primaryTabs: [AppTab] = [.discover, .library, .home, .certificates, .search, .studio, .updates]
+    /// First-run and reset layout keeps the original five destinations visible.
+    static let defaultVisible: [AppTab] = [.discover, .library, .home, .certificates, .search]
+    private static let defaultHiddenTabs = Set(primaryTabs.filter { !defaultVisible.contains($0) })
 
     private(set) var tabOrder: [AppTab]
     private(set) var hiddenTabs: Set<AppTab>
@@ -80,13 +84,12 @@ final class TabRouter {
     var commandPalettePresented = false
     var libraryImportRequested = false
 
-    /// Pinned destinations lead the tab and sidebar lists; Search retains its native role position.
+    /// Pinned destinations lead the ordered visible list; all other rows retain drag order.
     var visibleTabs: [AppTab] {
         let visible = tabOrder.filter { !hiddenTabs.contains($0) }
-        let pinned = visible.filter { pinnedTabs.contains($0) && $0 != .search }
-        let unpinned = visible.filter { !pinnedTabs.contains($0) && $0 != .search }
-        let search = visible.filter { $0 == .search }
-        return pinned + unpinned + search
+        let pinned = visible.filter { pinnedTabs.contains($0) }
+        let unpinned = visible.filter { !pinnedTabs.contains($0) }
+        return pinned + unpinned
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -94,6 +97,7 @@ final class TabRouter {
     private let orderStorageKey = "primaryTabOrder"
     private let hiddenStorageKey = "hiddenPrimaryTabs"
     private let pinnedStorageKey = "pinnedPrimaryTabs"
+    private let schemaVersionKey = "primaryNavigationSchemaVersion"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -102,11 +106,18 @@ final class TabRouter {
             defaults.string(forKey: "primaryTabOrder"),
             fallback: Self.primaryTabs
         )
-        var decodedHiddenTabs = Self.decodeTabSet(defaults.string(forKey: "hiddenPrimaryTabs"))
+        let storedSchemaVersion = defaults.integer(forKey: schemaVersionKey)
+        var decodedHiddenTabs = Self.defaultHiddenTabs
+        if defaults.string(forKey: hiddenStorageKey) != nil {
+            decodedHiddenTabs = Self.decodeTabSet(defaults.string(forKey: hiddenStorageKey))
+        }
+        if storedSchemaVersion == 0 {
+            decodedHiddenTabs.formUnion(Self.defaultHiddenTabs)
+        }
         if decodedHiddenTabs.count == Self.primaryTabs.count {
             decodedHiddenTabs.remove(.home)
         }
-        let decodedPinnedTabs = Self.decodeTabSet(defaults.string(forKey: "pinnedPrimaryTabs"))
+        let decodedPinnedTabs = Self.decodeTabSet(defaults.string(forKey: pinnedStorageKey))
         let visibleTabs = Self.primaryTabs.filter { !decodedHiddenTabs.contains($0) }
         let configuredDefault = defaults.string(forKey: "defaultLaunchTab").flatMap(AppTab.init(rawValue:))
         let storedSelection = defaults.string(forKey: "selectedPrimaryTab").flatMap(AppTab.init(rawValue:))
@@ -123,6 +134,10 @@ final class TabRouter {
         hiddenTabs = decodedHiddenTabs
         pinnedTabs = decodedPinnedTabs
         selection = initialSelection
+        if storedSchemaVersion == 0 {
+            defaults.set(1, forKey: schemaVersionKey)
+            persistTabSet(hiddenTabs, key: hiddenStorageKey)
+        }
     }
 
     func select(_ tab: AppTab) {
@@ -180,24 +195,37 @@ final class TabRouter {
     }
 
     func move(_ tab: AppTab, by offset: Int) {
-        guard tab != .search,
-              let index = tabOrder.firstIndex(of: tab) else { return }
-        let destination = min(max(index + offset, 0), tabOrder.count - 2)
+        guard let index = tabOrder.firstIndex(of: tab) else { return }
+        let destination = min(max(index + offset, 0), tabOrder.count - 1)
         guard destination != index else { return }
-        tabOrder.remove(at: index)
-        tabOrder.insert(tab, at: destination)
-        defaults.set(tabOrder.map(\.rawValue).joined(separator: ","), forKey: orderStorageKey)
+        var updated = tabOrder
+        updated.remove(at: index)
+        updated.insert(tab, at: destination)
+        persistOrder(updated)
+    }
+
+    /// Applies SwiftUI List's drag-reorder offsets, including the Search destination.
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var updated = tabOrder
+        updated.move(fromOffsets: source, toOffset: destination)
+        guard updated != tabOrder else { return }
+        persistOrder(updated)
     }
 
     func resetNavigation() {
         tabOrder = Self.primaryTabs
-        hiddenTabs = []
+        hiddenTabs = Self.defaultHiddenTabs
         pinnedTabs = []
         selection = .home
         defaults.set(tabOrder.map(\.rawValue).joined(separator: ","), forKey: orderStorageKey)
-        defaults.set("", forKey: hiddenStorageKey)
+        persistTabSet(hiddenTabs, key: hiddenStorageKey)
         defaults.set("", forKey: pinnedStorageKey)
         defaults.set(AppTab.home.rawValue, forKey: "defaultLaunchTab")
+    }
+
+    private func persistOrder(_ tabs: [AppTab]) {
+        tabOrder = tabs
+        defaults.set(tabOrder.map(\.rawValue).joined(separator: ","), forKey: orderStorageKey)
     }
 
     private func persistTabSet(_ tabs: Set<AppTab>, key: String) {

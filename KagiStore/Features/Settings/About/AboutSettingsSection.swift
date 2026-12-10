@@ -4,11 +4,12 @@ import Foundation
 import Storage
 import SwiftUI
 
-/// Build metadata, acknowledgements, and the debug-menu entry point.
+/// Build metadata, acknowledgements, support links, and a safe preference reset.
 struct AboutSettingsSection: View {
     let container: AppContainer
 
     @State private var showingAcknowledgements = false
+    @State private var showingSettingsResetConfirmation = false
 
     var body: some View {
         Section("About") {
@@ -16,17 +17,108 @@ struct AboutSettingsSection: View {
             LabeledContent("Build", value: container.configuration.buildNumber)
             LabeledContent("Environment", value: container.configuration.environmentName)
             Button("Acknowledgements") { showingAcknowledgements = true }
+            Link("Source repository", destination: SettingsFeature.supportURL)
+            Link("Feedback & issue reports", destination: SettingsFeature.feedbackURL)
             #if DEBUG || STAGING
             NavigationLink("Developer Menu") {
                 DebugMenuView(logger: container.logger)
             }
             #endif
-            Link("Source repository", destination: SettingsFeature.supportURL)
         }
+        .id("about.details")
         .sheet(isPresented: $showingAcknowledgements) {
             AcknowledgementsSheet(usesZsign: true)
         }
+
+        Section("Reset") {
+            Button("Reset app preferences", role: .destructive) {
+                showingSettingsResetConfirmation = true
+            }
+            Text(
+                "This does not remove Apple IDs, certificates, signing secrets, the Library, or backup files. "
+                    + "Local transfer authentication is retained."
+            )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .id("about.reset")
+        .confirmationDialog(
+            "Reset app preferences?",
+            isPresented: $showingSettingsResetConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Reset Preferences", role: .destructive, action: resetPreferences)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "Appearance, navigation, automation, and privacy preferences return to defaults. "
+                    + "Local transfer authentication and installed DNS profiles are retained."
+            )
+        }
     }
+
+    @MainActor
+    private func resetPreferences() {
+        for key in Self.resettablePreferenceKeys {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        container.tabs.resetNavigation()
+        AppTheme.synchronizeAlternateIcon(for: .storeBlue)
+        container.clipboardWatcher.setEnabled(true)
+        container.downloads.setLiveActivitiesEnabled(true)
+        container.autoRefreshScheduler.setEnabled(true)
+        Task {
+            await container.indexLibraryForSpotlight()
+            await container.logger.setCapacity(200)
+        }
+    }
+
+    private static let resettablePreferenceKeys = [
+        "preferredSigningEngine",
+        "autoFallbackEnabled",
+        "defaultP12Label",
+        "defaultSigningTeamID",
+        "developerDeviceName",
+        "defaultEntitlementPreset",
+        "extensionSigningPolicy",
+        "multiAppleIDEnabled",
+        "ppqProtectionEnabled",
+        "ocspCheckFrequencyDays",
+        "signingRetryCount",
+        "batchSigningConcurrency",
+        "preferredTransportEngine",
+        "externalManifestURL",
+        "installationHandoffDelaySeconds",
+        "activeContainerProfileID",
+        "sources.sortOrder",
+        "kagistore.update.channel",
+        "anisetteServerMode",
+        "anisetteServerPresetIndex",
+        "anisetteCustomServerURL",
+        "anisetteRequestTimeoutSeconds",
+        "dnsDohServerURL",
+        "dnsBootstrapAddresses",
+        "dnsRouteAppleOCSPDomains",
+        AppTheme.presetStorageKey,
+        AppTheme.syncIconStorageKey,
+        "appearanceStyle",
+        "useCustomAccent",
+        "customAccentHex",
+        "floatingActionDestination",
+        "clipboardWatcherEnabled",
+        "libraryFileLayout",
+        "autoRefreshEnabled",
+        "autoRefreshWindowDays",
+        "autoRefreshIntervalHours",
+        "liveActivitiesEnabled",
+        "hapticsEnabled",
+        "appLockEnabled",
+        "appLockTimeoutSeconds",
+        "privacyBlurWhenInactive",
+        "spotlightIndexingEnabled",
+        "diagnosticsLogRetention",
+        "diagnostics.markdownSummary"
+    ]
 }
 
 /// Third-party license summary.

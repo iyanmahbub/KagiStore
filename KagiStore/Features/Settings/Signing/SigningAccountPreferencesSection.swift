@@ -8,6 +8,7 @@ struct SigningAccountPreferencesSection: View {
     @AppStorage("multiAppleIDEnabled") private var multiAppleIDEnabled = true
     @AppStorage("defaultP12Label") private var defaultP12Label = ""
     @AppStorage("defaultSigningTeamID") private var defaultTeamID = ""
+    @AppStorage("developerDeviceName") private var developerDeviceName = "iPhone"
     @AppStorage("ppqProtectionEnabled") private var ppqProtection = false
     @AppStorage("defaultEntitlementPreset")
     private var entitlementPreset = SigningEntitlementPreset.profileDefaults.rawValue
@@ -20,8 +21,12 @@ struct SigningAccountPreferencesSection: View {
             TextField("Preferred team identifier", text: $defaultTeamID)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
+            TextField("Developer device name", text: $developerDeviceName)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
             LabeledContent("Apple weekly App ID cap", value: "10 per team")
         }
+        .id("core.signing-identity")
 
         Section("Signing Policies") {
             Toggle("Enable PPQ protection by default", isOn: $ppqProtection)

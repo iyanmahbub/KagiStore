@@ -15,6 +15,8 @@ import UniformTypeIdentifiers
 struct SigningSheetView: View {
     let app: StoredLibraryApp
     let container: AppContainer
+    var startsWithAppCloner = false
+    var startsWithTweaks = false
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) var certificates: [StoredCertificate]
@@ -23,6 +25,7 @@ struct SigningSheetView: View {
     @AppStorage("deviceUDID") var deviceUDID = ""
     @AppStorage("preferredSigningEngine") var preferredSigningEngine = "automatic"
     @AppStorage("autoFallbackEnabled") var autoFallbackEnabled = true
+    @AppStorage("signingRetryCount") var signingRetryCount = 1
     @AppStorage("ppqProtectionEnabled") var ppqProtectionByDefault = false
     @AppStorage("defaultSigningTeamID") var defaultSigningTeamID = ""
     @AppStorage("defaultEntitlementPreset") var defaultEntitlementPreset = "profileDefaults"
@@ -96,6 +99,15 @@ struct SigningSheetView: View {
                     deviceUDID: $deviceUDID,
                     allowMultipleAppleIDs: multiAppleIDEnabled
                 )
+                if startsWithTweaks {
+                    Section("Discover · Tweak Signing") {
+                        Text(
+                            "Review enabled tweaks before signing. No new tweak is added without your selection."
+                        )
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 SigningOptionsSection(
                     displayName: $customDisplayName,
                     bundleIdentifier: $customBundleID,
@@ -148,6 +160,7 @@ struct SigningSheetView: View {
                 applyPreferredSigningEngine()
             }
             .onAppear {
+                enableAppCloner = startsWithAppCloner
                 customDisplayName = app.name
                 customBundleID = app.bundleIdentifier
                 customVersion = app.version

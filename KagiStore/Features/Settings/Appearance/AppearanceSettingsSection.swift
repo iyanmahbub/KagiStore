@@ -77,6 +77,7 @@ struct AppearanceSettingsSection: View {
             guard enabled else { return }
             AppTheme.synchronizeAlternateIcon(for: selectedPreset)
         }
+        .id("general.appearance")
     }
 
     private func migrateLegacyAccentIfNeeded() {

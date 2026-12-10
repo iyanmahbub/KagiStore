@@ -71,8 +71,12 @@ final class AnisetteProtocolTests: XCTestCase {
             "/grandslam/GsService2/midFinishProvisioning",
             "/v3/get_headers"
         ])
-        let startRequest = try XCTUnwrap(requests.first { $0.url?.path == "/grandslam/GsService2/midStartProvisioning" })
-        let finishRequestHTTP = try XCTUnwrap(requests.first { $0.url?.path == "/grandslam/GsService2/midFinishProvisioning" })
+        let startRequest = try XCTUnwrap(
+            requests.first { $0.url?.path == "/grandslam/GsService2/midStartProvisioning" }
+        )
+        let finishRequestHTTP = try XCTUnwrap(
+            requests.first { $0.url?.path == "/grandslam/GsService2/midFinishProvisioning" }
+        )
         XCTAssertEqual(startRequest.httpMethod, "POST")
         XCTAssertEqual(finishRequestHTTP.httpMethod, "POST")
         let finishBody = try XCTUnwrap(finishRequestHTTP.httpBody)
@@ -81,8 +85,30 @@ final class AnisetteProtocolTests: XCTestCase {
         XCTAssertEqual(socketCall?.url.absoluteString, "wss://anisette.example.test/v3/provisioning_session")
         XCTAssertEqual(socketCall?.identifierBase64, identifier.base64EncodedString())
         XCTAssertEqual(socketCall?.startProvisioningData, "start-provisioning-data")
+        XCTAssertEqual(socketCall?.requestTimeout, 30)
         XCTAssertEqual(socketCall?.finishPTM, "finish-provisioning-ptm")
         XCTAssertEqual(socketCall?.finishTK, "finish-provisioning-token")
+    }
+
+    func testConfiguredTimeoutReachesProvisioningHTTPAndSocketRequests() async throws {
+        let transport = AnisetteProvisioningHTTPFixture()
+        let socket = ProvisioningSocketFixture(adiPB: Data("configured-machine-state".utf8))
+        let generator = AnisetteGenerator(
+            requestTimeout: 12,
+            transport: { request in try await transport.response(for: request) },
+            provisioningSocket: socket
+        )
+        let record = AnisetteProvisioningRecord(
+            identifierBase64: Data(repeating: 0x53, count: 16).base64EncodedString()
+        )
+        let serverURL = try XCTUnwrap(URL(string: "https://anisette.example.test"))
+
+        _ = try await generator.headers(serverURL: serverURL, existingRecord: record)
+
+        let requests = await transport.requests
+        let socketCall = await socket.lastCall
+        XCTAssertEqual(requests.map(\.timeoutInterval), Array(repeating: 12, count: requests.count))
+        XCTAssertEqual(socketCall?.requestTimeout, 12)
     }
 
     func testInvalidStoredIdentifierDoesNotReuseItsADIPB() async throws {
@@ -107,6 +133,23 @@ final class AnisetteProtocolTests: XCTestCase {
         XCTAssertNotEqual(output.record.identifierBase64, staleRecord.identifierBase64)
         XCTAssertEqual(socketCall?.identifierBase64, output.record.identifierBase64)
         XCTAssertTrue(requests.contains { $0.url?.path == "/grandslam/GsService2/midStartProvisioning" })
+    }
+
+    func testConfiguredTimeoutIsAppliedToAnisetteRequests() async throws {
+        let transport = AnisetteHTTPFixture(mode: .v3)
+        let generator = AnisetteGenerator(requestTimeout: 12, transport: { request in
+            try await transport.response(for: request)
+        })
+        let record = AnisetteProvisioningRecord(
+            identifierBase64: Data(repeating: 0x44, count: 16).base64EncodedString(),
+            adiPBBase64: Data("provisioned-machine".utf8).base64EncodedString()
+        )
+        let serverURL = try XCTUnwrap(URL(string: "https://anisette.example.test"))
+
+        _ = try await generator.headers(serverURL: serverURL, existingRecord: record)
+
+        let requests = await transport.requests
+        XCTAssertEqual(requests.map(\.timeoutInterval), [12, 12])
     }
 
     func testV1FallbackKeepsItsMatchingClientInfoAndUserAgent() async throws {
@@ -160,6 +203,7 @@ private struct ProvisioningSocketCall: Sendable {
     let url: URL
     let identifierBase64: String
     let startProvisioningData: String
+    let requestTimeout: TimeInterval
     let finishPTM: String
     let finishTK: String
 }
@@ -176,6 +220,7 @@ private actor ProvisioningSocketFixture: AnisetteProvisioningSocket {
         at socketURL: URL,
         identifierBase64: String,
         startProvisioningData: String,
+        requestTimeout: TimeInterval,
         finishProvisioning: @escaping @Sendable (String) async throws -> (ptm: String, tk: String)
     ) async throws -> Data {
         let finish = try await finishProvisioning("client-provisioning-data")
@@ -183,6 +228,7 @@ private actor ProvisioningSocketFixture: AnisetteProvisioningSocket {
             url: socketURL,
             identifierBase64: identifierBase64,
             startProvisioningData: startProvisioningData,
+            requestTimeout: requestTimeout,
             finishPTM: finish.ptm,
             finishTK: finish.tk
         )

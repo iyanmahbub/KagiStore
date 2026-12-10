@@ -13,6 +13,7 @@ import UniformTypeIdentifiers
 struct VirtualContainerListView: View {
     let container: AppContainer
     var searchText = ""
+    var initialArchiveURL: URL? = nil
 
     @AppStorage("activeContainerProfileID") private var activeProfileStorageID = ""
     @State private var profiles: [VirtualContainerProfile] = []
@@ -29,6 +30,7 @@ struct VirtualContainerListView: View {
     @State private var pendingProfileRemoval: VirtualContainerProfile?
     @State private var statusMessage: String?
     @State private var isWorking = false
+    @State private var didAttemptInitialArchiveImport = false
 
     private var selectedProfile: VirtualContainerProfile? {
         profiles.first(where: { $0.id == selectedProfileID })
@@ -68,7 +70,12 @@ struct VirtualContainerListView: View {
                 .accessibilityLabel("Manage container profiles")
             }
         }
-        .task { loadProfiles() }
+        .task {
+            loadProfiles()
+            guard !didAttemptInitialArchiveImport, let initialArchiveURL else { return }
+            didAttemptInitialArchiveImport = true
+            await importGuest(.success([initialArchiveURL]))
+        }
         .onChange(of: selectedProfileID) { _, _ in
             guard let selectedProfile else { return }
             activeProfileStorageID = selectedProfile.id.uuidString

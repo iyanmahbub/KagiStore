@@ -58,6 +58,7 @@ protocol AnisetteProvisioningSocket: Sendable {
         at socketURL: URL,
         identifierBase64: String,
         startProvisioningData: String,
+        requestTimeout: TimeInterval,
         finishProvisioning: @escaping @Sendable (String) async throws -> (ptm: String, tk: String)
     ) async throws -> Data
 }
@@ -67,9 +68,12 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
         at socketURL: URL,
         identifierBase64: String,
         startProvisioningData: String,
+        requestTimeout: TimeInterval,
         finishProvisioning: @escaping @Sendable (String) async throws -> (ptm: String, tk: String)
     ) async throws -> Data {
-        let session = URLSession(configuration: .ephemeral)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = requestTimeout
+        let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
         let socketTask = session.webSocketTask(with: socketURL)
         socketTask.resume()

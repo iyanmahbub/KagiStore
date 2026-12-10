@@ -13,19 +13,26 @@ public final class StoredRepoSource {
     public var isFavorite: Bool
     /// When a refresh last completed for this source; `.distantPast` until the first success.
     public var lastRefreshedAt: Date
+    /// Duration of the most recent successful feed request, in seconds.
+    public var lastRefreshDuration: Double?
+    public var isVerifiedOfficial: Bool?
 
     public init(
         id: UUID = UUID(),
         name: String,
         url: URL,
         isFavorite: Bool = false,
-        lastRefreshedAt: Date = .distantPast
+        lastRefreshedAt: Date = .distantPast,
+        lastRefreshDuration: Double? = nil,
+        isVerifiedOfficial: Bool? = nil
     ) {
         self.id = id
         self.name = name
         self.url = url
         self.isFavorite = isFavorite
         self.lastRefreshedAt = lastRefreshedAt
+        self.lastRefreshDuration = lastRefreshDuration
+        self.isVerifiedOfficial = isVerifiedOfficial
     }
 }
 
@@ -39,6 +46,26 @@ public final class StoredDiscoverApp {
     public var downloadURL: URL?
     public var iconURL: URL?
     public var sourceID: UUID
+    public var subtitle: String?
+    public var developerName: String?
+    public var developerURL: URL?
+    public var appDescription: String?
+    public var releaseNotes: String?
+    public var releaseDate: Date?
+    public var minimumOSVersion: String?
+    public var fileSizeBytes: Int64?
+    public var screenshotURLs: [String]?
+    public var capabilities: [String]?
+    public var privacyURL: URL?
+    public var appStoreID: String?
+    public var appStoreURL: URL?
+    public var sha256: String?
+    public var isTweaked: Bool?
+    public var isFreeAccountCompatible: Bool?
+    public var rating: Double?
+    public var category: String?
+    public var urlSchemes: [String]?
+    public var embeddedExtensionIdentifiers: [String]?
     public var updatedAt: Date
 
     public init(
@@ -49,6 +76,26 @@ public final class StoredDiscoverApp {
         downloadURL: URL?,
         iconURL: URL? = nil,
         sourceID: UUID,
+        subtitle: String? = nil,
+        developerName: String? = nil,
+        developerURL: URL? = nil,
+        appDescription: String? = nil,
+        releaseNotes: String? = nil,
+        releaseDate: Date? = nil,
+        minimumOSVersion: String? = nil,
+        fileSizeBytes: Int64? = nil,
+        screenshotURLs: [String]? = nil,
+        capabilities: [String]? = nil,
+        privacyURL: URL? = nil,
+        appStoreID: String? = nil,
+        appStoreURL: URL? = nil,
+        sha256: String? = nil,
+        isTweaked: Bool? = nil,
+        isFreeAccountCompatible: Bool? = nil,
+        rating: Double? = nil,
+        category: String? = nil,
+        urlSchemes: [String]? = nil,
+        embeddedExtensionIdentifiers: [String]? = nil,
         updatedAt: Date = .now
     ) {
         self.id = id
@@ -58,6 +105,26 @@ public final class StoredDiscoverApp {
         self.downloadURL = downloadURL
         self.iconURL = iconURL
         self.sourceID = sourceID
+        self.subtitle = subtitle
+        self.developerName = developerName
+        self.developerURL = developerURL
+        self.appDescription = appDescription
+        self.releaseNotes = releaseNotes
+        self.releaseDate = releaseDate
+        self.minimumOSVersion = minimumOSVersion
+        self.fileSizeBytes = fileSizeBytes
+        self.screenshotURLs = screenshotURLs
+        self.capabilities = capabilities
+        self.privacyURL = privacyURL
+        self.appStoreID = appStoreID
+        self.appStoreURL = appStoreURL
+        self.sha256 = sha256
+        self.isTweaked = isTweaked
+        self.isFreeAccountCompatible = isFreeAccountCompatible
+        self.rating = rating
+        self.category = category
+        self.urlSchemes = urlSchemes
+        self.embeddedExtensionIdentifiers = embeddedExtensionIdentifiers
         self.updatedAt = updatedAt
     }
 }
@@ -71,14 +138,30 @@ public final class StoredRepoNews {
     public var sourceID: UUID
     public var sourceName: String
     public var detail: String?
+    public var url: URL?
+    public var appBundleIdentifier: String?
+    public var appBundleIdentifiers: [String]?
 
-    public init(id: String, title: String, date: Date?, sourceID: UUID, sourceName: String, detail: String?) {
+    public init(
+        id: String,
+        title: String,
+        date: Date?,
+        sourceID: UUID,
+        sourceName: String,
+        detail: String?,
+        url: URL? = nil,
+        appBundleIdentifier: String? = nil,
+        appBundleIdentifiers: [String]? = nil
+    ) {
         self.id = id
         self.title = title
         self.date = date
         self.sourceID = sourceID
         self.sourceName = sourceName
         self.detail = detail
+        self.url = url
+        self.appBundleIdentifier = appBundleIdentifier
+        self.appBundleIdentifiers = appBundleIdentifiers
     }
 }
 
@@ -279,61 +362,6 @@ public final class StoredAppleIDAccount {
     }
 }
 
-/// Vault entry for one imported tweak artifact.
-@Model
-public final class StoredTweak {
-    @Attribute(.unique) public var id: UUID
-    public var name: String
-    public var fileURL: URL
-    public var isEnabled: Bool
-    public var kindRaw: String
-    public var sizeBytes: Int64
-    public var architectures: [String]
-    public var dependencies: [String]
-    public var requiresSubstrateLoader: Bool
-    public var importedAt: Date
-
-    public init(
-        id: UUID = UUID(),
-        name: String,
-        fileURL: URL,
-        isEnabled: Bool = true,
-        kindRaw: String? = nil,
-        sizeBytes: Int64 = 0,
-        architectures: [String] = [],
-        dependencies: [String] = [],
-        requiresSubstrateLoader: Bool = false,
-        importedAt: Date = .now
-    ) {
-        self.id = id
-        self.name = name
-        self.fileURL = fileURL
-        self.isEnabled = isEnabled
-        self.kindRaw = kindRaw ?? fileURL.pathExtension.lowercased()
-        self.sizeBytes = sizeBytes
-        self.architectures = architectures
-        self.dependencies = dependencies
-        self.requiresSubstrateLoader = requiresSubstrateLoader
-        self.importedAt = importedAt
-    }
-}
-
-/// Reusable signing preset without secret material.
-@Model
-public final class StoredSigningPreset {
-    @Attribute(.unique) public var id: UUID
-    public var name: String
-    public var certificateID: UUID?
-    public var randomizeBundleIdentifier: Bool
-
-    public init(id: UUID = UUID(), name: String, certificateID: UUID? = nil, randomizeBundleIdentifier: Bool = false) {
-        self.id = id
-        self.name = name
-        self.certificateID = certificateID
-        self.randomizeBundleIdentifier = randomizeBundleIdentifier
-    }
-}
-
 /// Creates the application's offline metadata store.
 @MainActor
 public final class PersistenceController {
@@ -380,49 +408,5 @@ public final class PersistenceController {
     /// Fetches every model row of `type` from the main context.
     public func fetch<Model: PersistentModel>(_ type: Model.Type) throws -> [Model] {
         try container.mainContext.fetch(FetchDescriptor<Model>())
-    }
-}
-
-/// Byte and file counts reported by the storage cleaner.
-public struct StorageMetrics: Sendable, Equatable {
-    public let cachedFileCount: Int
-    public let cacheBytes: Int64
-
-    public init(cachedFileCount: Int, cacheBytes: Int64) {
-        self.cachedFileCount = cachedFileCount
-        self.cacheBytes = cacheBytes
-    }
-}
-
-/// Measures and removes disposable files from the application cache directory only.
-public enum StorageCleaner {
-    public static func metrics(fileManager: FileManager = .default) throws -> StorageMetrics {
-        guard let cache = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first,
-              fileManager.fileExists(atPath: cache.path) else {
-            return StorageMetrics(cachedFileCount: 0, cacheBytes: 0)
-        }
-        guard let enumerator = fileManager.enumerator(
-            at: cache,
-            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return StorageMetrics(cachedFileCount: 0, cacheBytes: 0)
-        }
-        var fileCount = 0
-        var totalBytes: Int64 = 0
-        while let item = enumerator.nextObject() as? URL {
-            let values = try item.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            guard values.isRegularFile == true else { continue }
-            fileCount += 1
-            totalBytes += Int64(values.fileSize ?? 0)
-        }
-        return StorageMetrics(cachedFileCount: fileCount, cacheBytes: totalBytes)
-    }
-
-    public static func clearCache(fileManager: FileManager = .default) throws {
-        guard let cache = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        for item in try fileManager.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil) {
-            try fileManager.removeItem(at: item)
-        }
     }
 }

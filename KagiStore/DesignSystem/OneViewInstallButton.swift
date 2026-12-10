@@ -69,6 +69,11 @@ struct OneViewInstallButton: View {
             return false
         }
 
+        var isDownloading: Bool {
+            if case .downloading = self { return true }
+            return false
+        }
+
         var tint: Color {
             switch self {
             case .available: .accentColor

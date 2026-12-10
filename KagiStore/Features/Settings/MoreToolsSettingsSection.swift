@@ -11,7 +11,7 @@ struct MoreToolsSettingsSection: View {
             NavigationLink {
                 GamesView(container: container)
             } label: {
-                Label("Device & Runtime", systemImage: "gamecontroller")
+                Label("Games, Pairing & JIT", systemImage: "gamecontroller")
             }
             NavigationLink {
                 StudioView(container: container)
@@ -39,5 +39,6 @@ struct MoreToolsSettingsSection: View {
                 Label("Sources & News", systemImage: "antenna.radiowaves.left.and.right")
             }
         }
+        .id("general.tools")
     }
 }

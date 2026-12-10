@@ -3,7 +3,8 @@
     {
       "name": "AltStore Official",
       "url": "https://apps.altstore.io",
-      "pinned": true
+      "pinned": true,
+      "verifiedOfficial": true
     }
   ]
 }

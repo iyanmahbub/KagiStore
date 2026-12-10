@@ -33,9 +33,9 @@ enum DiscoverCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    func matches(name: String, bundleIdentifier: String) -> Bool {
+    func matches(name: String, bundleIdentifier: String, declaredCategory: String? = nil) -> Bool {
         guard self != .all, self != .apps, self != .updates else { return true }
-        let searchableText = "\(name) \(bundleIdentifier)".localizedLowercase
+        let searchableText = "\(declaredCategory ?? "") \(name) \(bundleIdentifier)".localizedLowercase
         return keywords.contains { searchableText.contains($0) }
     }
 }

@@ -27,6 +27,11 @@ struct HTTPSInstallerSectionView: View {
     let onStart: () -> Void
     let onStop: () -> Void
 
+    @Environment(\.openURL) private var openURL
+    @AppStorage("installationHandoffDelaySeconds") private var handoffDelaySeconds = 0
+    @State private var isOpeningHandoff = false
+    @State private var handoffTask: Task<Void, Never>?
+
     private var isUsingExternalManifest: Bool { externalManifestEnabled }
 
     var body: some View {
@@ -105,9 +110,23 @@ struct HTTPSInstallerSectionView: View {
                     .disabled(hasActiveSession)
             }
             if let installationSession {
-                Link(destination: installationSession.installationURL) {
-                    Label("Open iOS installation handoff", systemImage: "arrow.down.app")
+                Button {
+                    if isOpeningHandoff {
+                        handoffTask?.cancel()
+                    } else {
+                        scheduleHandoff(to: installationSession.installationURL)
+                    }
+                } label: {
+                    Label(
+                        isOpeningHandoff ? "Cancel handoff" : "Open iOS installation handoff",
+                        systemImage: isOpeningHandoff ? "xmark.circle" : "arrow.down.app"
+                    )
                 }
+                .accessibilityHint(
+                    isOpeningHandoff
+                        ? "Cancels the delayed installation handoff."
+                        : "Opens the iOS installation handoff after the configured delay."
+                )
                 Text(installationSession.installationURL.absoluteString)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
@@ -132,6 +151,37 @@ struct HTTPSInstallerSectionView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
+        .onChange(of: installationSession) { _, _ in
+            cancelPendingHandoff()
+        }
+        .onDisappear(perform: cancelPendingHandoff)
+    }
+
+    @MainActor
+    private func scheduleHandoff(to url: URL) {
+        isOpeningHandoff = true
+        handoffTask = Task { @MainActor in
+            defer {
+                handoffTask = nil
+                isOpeningHandoff = false
+            }
+            if handoffDelaySeconds > 0 {
+                do {
+                    try await Task.sleep(for: .seconds(Int64(handoffDelaySeconds)))
+                } catch {
+                    return
+                }
+            }
+            guard !Task.isCancelled else { return }
+            openURL(url)
+        }
+    }
+
+    @MainActor
+    private func cancelPendingHandoff() {
+        handoffTask?.cancel()
+        handoffTask = nil
+        isOpeningHandoff = false
     }
 
     private var stateDescription: String {

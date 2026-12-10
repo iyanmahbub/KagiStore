@@ -15,7 +15,7 @@ struct KeyboardShortcutHandler: Commands {
         }
 
         CommandMenu("Go") {
-            ForEach(Array(TabRouter.primaryTabs.enumerated()), id: \.element.id) { index, tab in
+            ForEach(Array(container.tabs.visibleTabs.enumerated()), id: \.element.id) { index, tab in
                 Button(tab.title) { container.tabs.select(tab) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command])
                     .disabled(container.tabs.selection == tab)
