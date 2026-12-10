@@ -45,8 +45,7 @@ final class HomeDashboardSupportTests: XCTestCase {
 
     func testActivityTimelineKeepsRecentTimestampedEvents() async throws {
         let suiteName = "home.timeline.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        let logger = KagiLogger(subsystem: suiteName, capacity: 2, defaults: defaults)
+        let logger = KagiLogger(subsystem: suiteName, capacity: 2, defaultsSuiteName: suiteName)
         await logger.record(.sourceRefreshCompleted)
         await logger.record(.automaticRenewalFailed)
         await logger.record(.installationCompleted)
@@ -57,7 +56,7 @@ final class HomeDashboardSupportTests: XCTestCase {
         XCTAssertEqual(entries.map(\.event), [.installationCompleted, .automaticRenewalFailed])
         XCTAssertEqual(entries.first?.status, .success)
         XCTAssertFalse(log.contains("sourceRefreshCompleted"))
-        let restoredLogger = KagiLogger(subsystem: suiteName, capacity: 2, defaults: defaults)
+        let restoredLogger = KagiLogger(subsystem: suiteName, capacity: 2, defaultsSuiteName: suiteName)
         let restoredEvents = await restoredLogger.snapshot()
         XCTAssertEqual(restoredEvents, ["automaticRenewalFailed", "installationCompleted"])
     }

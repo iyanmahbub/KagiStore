@@ -98,8 +98,9 @@ public actor KagiLogger {
     public init(
         subsystem: String,
         capacity: Int = 200,
-        defaults: UserDefaults = .standard
+        defaultsSuiteName: String? = nil
     ) {
+        let defaults = defaultsSuiteName.flatMap { UserDefaults(suiteName: $0) } ?? .standard
         logger = Logger(subsystem: subsystem, category: "diagnostics")
         self.defaults = defaults
         storageKey = "activity-timeline.\(subsystem)"
