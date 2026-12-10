@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 // HomeView integrates the dashboard's data-backed modules and user-configurable layout.
-// swiftlint:disable file_length type_body_length
+// swiftlint:disable file_length
 
 import Foundation
 import KagiFoundation
@@ -11,7 +11,7 @@ import SwiftUI
 import UIKit
 
 /// Home dashboard assembled from reorderable and locally persisted modules.
-struct HomeView: View {
+struct HomeView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
     @Environment(\.modelContext) private var modelContext
@@ -464,7 +464,7 @@ struct HomeView: View {
         isCleaningStorage = true
         await container.logger.record(.storageCleanupStarted)
         defer { isCleaningStorage = false }
-        let protectedFiles = Set(container.downloads.downloads.compactMap { download in
+        let protectedFiles = Set(container.downloads.downloads.compactMap { download -> URL? in
             guard download.status == .queued || download.status == .downloading else { return nil }
             return download.localURL
         })

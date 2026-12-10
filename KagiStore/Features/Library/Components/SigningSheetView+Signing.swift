@@ -9,7 +9,7 @@ import SwiftUI
 import UIKit
 
 extension SigningSheetView {
-    /// This coordinator intentionally keeps retry, cancellation, and fallback handling together.
+    // This coordinator intentionally keeps retry, cancellation, and fallback handling together.
     // swiftlint:disable cyclomatic_complexity function_body_length
     @MainActor
     func performSignature(

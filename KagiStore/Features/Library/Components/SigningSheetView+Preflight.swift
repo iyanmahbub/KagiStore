@@ -8,6 +8,14 @@ import Signing
 import Storage
 import UIKit
 
+private struct SigningPreflightCredentials {
+    let mobileProvisionData: Data?
+    let p12Data: Data?
+    let p12Password: String
+    let certificateExpirationDate: Date?
+    let revocationStatus: RevocationStatus?
+}
+
 extension SigningSheetView {
     @MainActor
     func runPreflight() async {
@@ -81,26 +89,9 @@ extension SigningSheetView {
             if let stagedForCleanup { removeStagedExtensionProfiles(stagedForCleanup) }
         }
 
-        let credentials = try await preflightSigningCredentials()
-
-        var extensionProfileData: [String: Data] = [:]
-        for assignment in configuration.extensionProfiles {
-            extensionProfileData[assignment.extensionIdentifier] = try Data(
-                contentsOf: assignment.mobileProvisionURL
-            )
-        }
-
-        let inputs = SigningPreflightInputs(
+        let inputs = try await makePreflightInputs(
             sourceArchive: sourceArchive,
-            configuration: configuration,
-            mobileProvisionData: credentials.mobileProvisionData,
-            p12Data: credentials.p12Data,
-            p12Password: credentials.p12Password,
-            certificateExpirationDate: credentials.certificateExpirationDate,
-            revocationStatus: credentials.revocationStatus,
-            extensionProfileData: extensionProfileData,
-            hostOSVersion: UIDevice.current.systemVersion,
-            deviceUDID: deviceUDID
+            configuration: configuration
         )
         let validator = container.preSignValidator
         let slimmer = container.ipaSlimmer
@@ -116,14 +107,42 @@ extension SigningSheetView {
     }
 
     @MainActor
-    private func preflightSigningCredentials() async throws -> (
-        mobileProvisionData: Data?,
-        p12Data: Data?,
-        p12Password: String,
-        certificateExpirationDate: Date?,
-        revocationStatus: RevocationStatus?
-    ) {
-        guard method == .certificate else { return (nil, nil, "", nil, nil) }
+    private func makePreflightInputs(
+        sourceArchive: URL,
+        configuration: SigningConfiguration
+    ) async throws -> SigningPreflightInputs {
+        let credentials = try await preflightSigningCredentials()
+        var extensionProfileData: [String: Data] = [:]
+        for assignment in configuration.extensionProfiles {
+            extensionProfileData[assignment.extensionIdentifier] = try Data(
+                contentsOf: assignment.mobileProvisionURL
+            )
+        }
+        return SigningPreflightInputs(
+            sourceArchive: sourceArchive,
+            configuration: configuration,
+            mobileProvisionData: credentials.mobileProvisionData,
+            p12Data: credentials.p12Data,
+            p12Password: credentials.p12Password,
+            certificateExpirationDate: credentials.certificateExpirationDate,
+            revocationStatus: credentials.revocationStatus,
+            extensionProfileData: extensionProfileData,
+            hostOSVersion: UIDevice.current.systemVersion,
+            deviceUDID: deviceUDID
+        )
+    }
+
+    @MainActor
+    private func preflightSigningCredentials() async throws -> SigningPreflightCredentials {
+        guard method == .certificate else {
+            return SigningPreflightCredentials(
+                mobileProvisionData: nil,
+                p12Data: nil,
+                p12Password: "",
+                certificateExpirationDate: nil,
+                revocationStatus: nil
+            )
+        }
         guard let certificateID = selectedCertificateID,
               let certificate = certificates.first(where: { $0.id == certificateID }),
               let profileData = try await container.vault.data(
@@ -138,12 +157,12 @@ extension SigningSheetView {
               let password = String(data: passwordData, encoding: .utf8) else {
             throw SigningSheetError.missingCertificateCredentials
         }
-        return (
-            profileData,
-            identityData,
-            password,
-            certificate.expirationDate,
-            revocationStatusForSigning(certificate.revocationStatus)
+        return SigningPreflightCredentials(
+            mobileProvisionData: profileData,
+            p12Data: identityData,
+            p12Password: password,
+            certificateExpirationDate: certificate.expirationDate,
+            revocationStatus: revocationStatusForSigning(certificate.revocationStatus)
         )
     }
 
@@ -212,6 +231,27 @@ private func auditPreflightArchive(
         options: inputs.configuration.slimmingOptions,
         fileManager: fileManager
     )
+    let report = try validatePreflightBundle(
+        appBundleURL,
+        inputs: inputs,
+        slimmingReport: slimmingReport,
+        validator: validator
+    )
+    try CertificateSigningService.applyBundleCustomizations(
+        to: appBundleURL,
+        configuration: inputs.configuration,
+        fileManager: fileManager
+    )
+    _ = try tweakService.injectIntoAppBundle(inputs.configuration.tweaks, at: appBundleURL)
+    return report
+}
+
+private func validatePreflightBundle(
+    _ appBundleURL: URL,
+    inputs: SigningPreflightInputs,
+    slimmingReport: IPASlimmingReport,
+    validator: PreSignValidator
+) throws -> PreSignValidationReport {
     var report = try validator.validate(
         appBundleURL: appBundleURL,
         hostOSVersion: inputs.hostOSVersion,
@@ -233,21 +273,14 @@ private func auditPreflightArchive(
             )?.leaf
         }
     )
-    if let plannedMinimumOS = inputs.configuration.minimumOSVersionOverride {
-        report.issues = report.issues.map { issue in
-            guard issue.code == .minimumOSIncompatible else { return issue }
-            return PreSignIssue(
-                severity: .warning,
-                code: issue.code,
-                message: "The planned iOS \(plannedMinimumOS) compatibility patch addresses: " + issue.message
-            )
-        }
+    guard let plannedMinimumOS = inputs.configuration.minimumOSVersionOverride else { return report }
+    report.issues = report.issues.map { issue in
+        guard issue.code == .minimumOSIncompatible else { return issue }
+        return PreSignIssue(
+            severity: .warning,
+            code: issue.code,
+            message: "The planned iOS \(plannedMinimumOS) compatibility patch addresses: " + issue.message
+        )
     }
-    try CertificateSigningService.applyBundleCustomizations(
-        to: appBundleURL,
-        configuration: inputs.configuration,
-        fileManager: fileManager
-    )
-    _ = try tweakService.injectIntoAppBundle(inputs.configuration.tweaks, at: appBundleURL)
     return report
 }

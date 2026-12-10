@@ -9,7 +9,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// A sandbox-scoped browser for the Library's app archives and supporting files.
-struct LibraryFilesBrowserView: View {
+struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
     @State var searchText = ""

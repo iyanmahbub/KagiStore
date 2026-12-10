@@ -1,6 +1,5 @@
 // Copyright (c) KagiStore. All rights reserved.
 // This feature's single view composes tweak management, extraction, and local container workflows.
-// swiftlint:disable type_body_length
 
 import Foundation
 import KagiFoundation
@@ -14,7 +13,7 @@ import UniformTypeIdentifiers
 public enum StudioFeature {}
 /// Tweak Vault manager with per-tweak toggles and imports for `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex`.
 /// It also includes the IPA Tweak Extractor flow.
-struct StudioView: View {
+struct StudioView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \StoredTweak.importedAt, order: .reverse) private var tweaks: [StoredTweak]

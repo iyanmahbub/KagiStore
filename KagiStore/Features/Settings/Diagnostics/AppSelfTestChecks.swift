@@ -180,10 +180,9 @@ enum AppSelfTestChecks {
                 return "Keychain read/write, in-memory SwiftData container, and protected app sandbox passed."
             },
             AppSelfTestCheck(name: "Offline feed parsing") {
-                let fixture = Data(
-                    "{\"name\":\"Self-Test\",\"apps\":[{\"name\":\"Fixture App\","
-                        + "\"bundleIdentifier\":\"com.kagistore.fixture\",\"version\":\"1.0\"}]}".utf8
-                )
+                let fixtureText = "{\"name\":\"Self-Test\",\"apps\":[{\"name\":\"Fixture App\","
+                    + "\"bundleIdentifier\":\"com.kagistore.fixture\",\"version\":\"1.0\"}]}"
+                let fixture = Data(fixtureText.utf8)
                 guard let fixtureURL = URL(string: "https://self-test.invalid/repo.json") else {
                     throw SelfTestError.failed("Could not construct the local fixture URL.")
                 }

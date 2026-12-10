@@ -136,22 +136,7 @@ extension SigningSheetView {
 
     @MainActor
     func runSigning() async {
-        if method == .certificate,
-           let selectedCertificateID,
-           let certificate = certificates.first(where: { $0.id == selectedCertificateID }),
-           case .revoked = certificate.revocationStatus {
-            switch selectedRevocationGuardrail {
-            case .blockSigning:
-                AppHaptics.error()
-                errorMessage = "Signing is blocked because this certificate has been revoked."
-                return
-            case .warnBeforeSigning where !confirmedRevokedSigning:
-                showingRevocationConfirmation = true
-                return
-            case .warnBeforeSigning, .allow:
-                break
-            }
-        }
+        guard shouldProceedWithRevocationPolicy() else { return }
         guard let sourceArchive = app.originalArchiveURL ?? app.archiveURL else {
             errorMessage = "Source .ipa file could not be found in local storage."
             return
@@ -178,58 +163,90 @@ extension SigningSheetView {
             container.endSigningActivity(signingActivityID)
         }
         do {
-            let staged = try await stageExtensionProfiles()
-            defer { removeStagedExtensionProfiles(staged) }
-            var configuration = makeConfiguration()
-            configuration.extensionProfiles = staged.assignments
-            configuration.strippedExtensionIdentifiers = strippedExtensionIdentifiers.sorted()
-            configuration.removeUncoveredExtensions = method == .appleID || removeUncoveredExtensions
-            let report = try await inspectSigningPlan(
-                configuration: configuration,
-                stagedAssignments: staged
-            )
-            preflightReport = report
-            if let blockingIssue = report.issues.first(where: { $0.severity == .error }) {
-                throw KagiError.invalidInput(blockingIssue.message)
-            }
-            let outcome = try await performSignature(
-                sourceArchive: sourceArchive,
-                configuration: configuration
-            )
-            if outcome.artifact.signedViaAppleID {
-                await refreshAppleIDUsageIfNeeded()
-            }
-            try await persistSignedApp(
-                outcome,
-                sourceArchive: sourceArchive,
-                configuration: configuration
-            )
+            let artifact = try await signAndPersist(sourceArchive: sourceArchive)
             await container.diagnostics.record(
                 domain: .library,
                 operation: "signing-workflow",
                 stage: "completed",
                 severity: .info,
-                engineUsed: outcome.artifact.signedViaAppleID ? "Native" : "Standard",
+                engineUsed: artifact.signedViaAppleID ? "Native" : "Standard",
                 humanSummary: "Signing completed and the artifact was saved."
             )
             AppHaptics.completion()
             dismiss()
         } catch {
-            let nsError = error as NSError
-            diagnosticEventID = await container.diagnostics.record(
-                domain: .library,
-                operation: "signing-workflow",
-                stage: "failed",
-                severity: .error,
-                engineUsed: SigningEngineMode(persistedValue: preferredSigningEngine).rawValue,
-                errorCode: "\(nsError.domain):\(nsError.code)",
-                humanSummary: "Signing workflow failed.",
-                technicalDetail: error.localizedDescription
-            )
-            AppHaptics.error()
-            preflightErrorMessage = error.localizedDescription
-            errorMessage = error.localizedDescription
+            await reportSigningFailure(error)
         }
+    }
+
+    @MainActor
+    private func shouldProceedWithRevocationPolicy() -> Bool {
+        guard method == .certificate,
+              let selectedCertificateID,
+              let certificate = certificates.first(where: { $0.id == selectedCertificateID }),
+              case .revoked = certificate.revocationStatus else {
+            return true
+        }
+        switch selectedRevocationGuardrail {
+        case .blockSigning:
+            AppHaptics.error()
+            errorMessage = "Signing is blocked because this certificate has been revoked."
+            return false
+        case .warnBeforeSigning where !confirmedRevokedSigning:
+            showingRevocationConfirmation = true
+            return false
+        case .warnBeforeSigning, .allow:
+            return true
+        }
+    }
+
+    @MainActor
+    private func signAndPersist(sourceArchive: URL) async throws -> SignedArchiveArtifact {
+        let staged = try await stageExtensionProfiles()
+        defer { removeStagedExtensionProfiles(staged) }
+        var configuration = makeConfiguration()
+        configuration.extensionProfiles = staged.assignments
+        configuration.strippedExtensionIdentifiers = strippedExtensionIdentifiers.sorted()
+        configuration.removeUncoveredExtensions = method == .appleID || removeUncoveredExtensions
+        let report = try await inspectSigningPlan(
+            configuration: configuration,
+            stagedAssignments: staged
+        )
+        preflightReport = report
+        if let blockingIssue = report.issues.first(where: { $0.severity == .error }) {
+            throw KagiError.invalidInput(blockingIssue.message)
+        }
+        let outcome = try await performSignature(
+            sourceArchive: sourceArchive,
+            configuration: configuration
+        )
+        if outcome.artifact.signedViaAppleID {
+            await refreshAppleIDUsageIfNeeded()
+        }
+        try await persistSignedApp(
+            outcome,
+            sourceArchive: sourceArchive,
+            configuration: configuration
+        )
+        return outcome.artifact
+    }
+
+    @MainActor
+    private func reportSigningFailure(_ error: any Error) async {
+        let nsError = error as NSError
+        diagnosticEventID = await container.diagnostics.record(
+            domain: .library,
+            operation: "signing-workflow",
+            stage: "failed",
+            severity: .error,
+            engineUsed: SigningEngineMode(persistedValue: preferredSigningEngine).rawValue,
+            errorCode: "\(nsError.domain):\(nsError.code)",
+            humanSummary: "Signing workflow failed.",
+            technicalDetail: error.localizedDescription
+        )
+        AppHaptics.error()
+        preflightErrorMessage = error.localizedDescription
+        errorMessage = error.localizedDescription
     }
 
     private func refreshAppleIDUsageIfNeeded() async {

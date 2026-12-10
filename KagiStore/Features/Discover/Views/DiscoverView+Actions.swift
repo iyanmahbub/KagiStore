@@ -458,5 +458,4 @@ extension DiscoverView {
         return DiscoverPreferenceStore.encodedIdentifiers(retained)
     }
 
-
 }
