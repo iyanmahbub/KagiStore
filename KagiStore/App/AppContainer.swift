@@ -162,7 +162,7 @@ final class AppContainer {
     var pairingFilesDirectory: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? documentsDirectory
-        support.appendingPathComponent("KagiStore", isDirectory: true)
+        return support.appendingPathComponent("KagiStore", isDirectory: true)
             .appendingPathComponent("PairingFiles", isDirectory: true)
     }
 
