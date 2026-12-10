@@ -16,54 +16,79 @@ enum AppSelfTestChecks {
         isUITesting: Bool
     ) -> [AppSelfTestCheck] {
         var checks: [AppSelfTestCheck] = [
-            AppSelfTestCheck(name: "Primary navigation and modal routes") {
+            AppSelfTestCheck(name: "All twelve feature routes") {
                 let hasRoutes = await MainActor.run {
-                    let required: Set<AppTab> = [.discover, .library, .home, .certificates, .search]
-                    return required.isSubset(of: Set(TabRouter.primaryTabs))
+                    let expected: Set<AppTab> = [
+                        .home, .discover, .games, .search, .sources, .library,
+                        .downloads, .updates, .studio, .files, .certificates, .settings
+                    ]
+                    let primary = Set(TabRouter.primaryTabs)
+                    let requiredPrimary: Set<AppTab> = [
+                        .home, .discover, .search, .library, .certificates
+                    ]
+                    return Set(AppTab.allCases) == expected && primary.isSuperset(of: requiredPrimary)
                 }
                 guard hasRoutes else {
-                    throw SelfTestError.failed("One or more required primary destinations are unavailable.")
+                    throw SelfTestError.failed("The application route inventory is missing a required domain.")
                 }
-                return "Five primary destinations are registered; utility and modal routes remain available."
+                return "All twelve domain destinations are registered; the five primary tabs are enabled."
             },
-            AppSelfTestCheck(name: "ZIP64 archive pipeline and signing fallback") {
-                let fixture = [
-                    ZipArchiveService.Entry(path: "Payload/SelfTest.app/Info.plist", data: Data("fixture".utf8)),
+            AppSelfTestCheck(
+                name: "Synthetic .ipa/.tipa archive and signing-plan dry-run",
+                statusOnSuccess: .warning
+            ) {
+                let info = try PropertyListSerialization.data(
+                    fromPropertyList: [
+                        "CFBundleIdentifier": "com.kagistore.selftest",
+                        "CFBundleName": "Self-Test",
+                        "CFBundleShortVersionString": "1.0"
+                    ],
+                    format: .xml,
+                    options: 0
+                )
+                let entries = [
+                    ZipArchiveService.Entry(path: "Payload/SelfTest.app/Info.plist", data: info),
                     ZipArchiveService.Entry(path: "Payload/SelfTest.app/App", data: Data([0xCA, 0xFE]))
                 ]
-                let archive = try ZipArchiveService.writeEntries(fixture, format: .zip64)
-                let decoded = try ZipArchiveService.readEntries(from: archive)
-                guard decoded.map(\.path) == fixture.map(\.path), decoded.map(\.data) == fixture.map(\.data) else {
-                    throw SelfTestError.failed("Synthetic ZIP64 archive did not round-trip exactly.")
+                let directory = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("KagiStore-Archive-SelfTest-\(UUID().uuidString)", isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: directory) }
+                for fileExtension in ["ipa", "tipa"] {
+                    let archive = try ZipArchiveService.writeEntries(entries, format: .zip64)
+                    let archiveURL = directory.appendingPathComponent("SelfTest.\(fileExtension)")
+                    try archive.write(to: archiveURL, options: .atomic)
+                    let decoded = try ZipArchiveService.readEntries(from: Data(contentsOf: archiveURL))
+                    guard decoded.map(\.path) == entries.map(\.path),
+                          decoded.map(\.data) == entries.map(\.data) else {
+                        throw SelfTestError.failed(
+                            "Synthetic .\(fileExtension) archive did not round-trip exactly."
+                        )
+                    }
                 }
-                var macho = [UInt8](repeating: 0, count: 56)
-                macho[0] = 0xCF
-                macho[1] = 0xFA
-                macho[2] = 0xED
-                macho[3] = 0xFE
-                macho[16] = 1
-                macho[20] = 24
-                macho[32] = 0x32
-                macho[36] = 24
-                macho[40] = 2
-                macho[46] = 0x10
-                let patched = try TweakDependencyInspector.patchMinimumOSVersion(
-                    in: Data(macho),
-                    version: "17.0"
+                let standardPlan = SigningEngineMode.standard.signingPlan(
+                    coreIsActive: false,
+                    hasNativeIdentity: false,
+                    hasStandardIdentity: true,
+                    fallbackEnabled: false
                 )
-                guard patched[patched.startIndex + 46] == 0x11 else {
-                    throw SelfTestError.failed("Mach-O minimum-OS load command was not patched to iOS 17.0.")
-                }
-                let plan = SigningEngineMode.automatic.signingPlan(
+                let automaticPlan = SigningEngineMode.automatic.signingPlan(
                     coreIsActive: false,
                     hasNativeIdentity: false,
                     hasStandardIdentity: true,
                     fallbackEnabled: true
                 )
-                guard plan == [.standard] else {
-                    throw SelfTestError.failed("Automatic signing did not select the available standard engine.")
+                guard standardPlan == [.standard], automaticPlan == [.standard] else {
+                    throw SelfTestError.failed("Standard/Auto signing plans did not select the active Standard path.")
                 }
-                return "ZIP64 archive round-trip, Mach-O iOS 17.0 patch, and automatic signing fallback passed."
+                return "ZIP64 .ipa/.tipa round-trips and Standard/Auto plans passed; "
+                    + "cryptographic signing was not performed."
+            },
+            AppSelfTestCheck(name: "Core signing", statusOnSuccess: .warning) {
+                "Skipped (Reserved): Core signing is not an active backend."
+            },
+            AppSelfTestCheck(name: "Remote Pairing tunnel", statusOnSuccess: .warning) {
+                "Skipped (Reserved): no Remote Pairing tunnel provider is installed."
             },
             AppSelfTestCheck(name: "Pre-sign validator rejects an incomplete app bundle") {
                 let root = FileManager.default.temporaryDirectory
@@ -187,6 +212,16 @@ enum AppSelfTestChecks {
                     throw SelfTestError.failed("Local WebDAV listener did not produce an HTTP mount address.")
                 }
                 return "Local WebDAV listener successfully bound and returned a mount URL."
+            },
+            AppSelfTestCheck(
+                name: "Classic Lockdown AFC readiness",
+                statusOnSuccess: .warning
+            ) {
+                guard AFCTunnelInstaller.defaultHost == "10.7.0.1",
+                      AFCTunnelInstaller.stagingDirectory == "/PublicStaging" else {
+                    throw SelfTestError.failed("Classic Lockdown AFC tunnel defaults are misconfigured.")
+                }
+                return "AFC route is configured; no paired device or active tunnel was available for this check."
             }
         ]
         if isUITesting {

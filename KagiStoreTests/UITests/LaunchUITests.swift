@@ -76,9 +76,18 @@ final class LaunchUITests: XCTestCase {
         scrollTo(runButton, in: app)
         XCTAssertTrue(runButton.waitForExistence(timeout: 5))
         runButton.tap()
-        let archiveResult = app.staticTexts["ZIP64 archive pipeline and signing fallback"]
+        let routeResult = app.staticTexts["All twelve feature routes"]
+        scrollTo(routeResult, in: app)
+        XCTAssertTrue(routeResult.waitForExistence(timeout: 10))
+        let archiveResult = app.staticTexts["Synthetic .ipa/.tipa archive and signing-plan dry-run"]
         scrollTo(archiveResult, in: app)
         XCTAssertTrue(archiveResult.waitForExistence(timeout: 10))
+        let coreSkipped = app.staticTexts["Core signing"]
+        scrollTo(coreSkipped, in: app)
+        XCTAssertTrue(coreSkipped.waitForExistence(timeout: 10))
+        let remotePairingSkipped = app.staticTexts["Remote Pairing tunnel"]
+        scrollTo(remotePairingSkipped, in: app)
+        XCTAssertTrue(remotePairingSkipped.waitForExistence(timeout: 10))
         let copyButton = app.buttons["selfTest.copyReport"]
         scrollTo(copyButton, in: app)
         XCTAssertTrue(copyButton.waitForExistence(timeout: 10))

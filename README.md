@@ -22,7 +22,7 @@
 
 ## Features
 
-- **Three-engine signing architecture:** Standard preserves compatibility with imported `.p12` and `.mobileprovision` identities; Native owns Free Apple ID authentication, profile provisioning, and Apple-platform signing primitives; Core is the isolated in-house signing boundary (its complete IPA backend is not active yet). Auto selects Core when available, then Native for Free Apple ID provisioning, then Standard, without surfacing intermediate errors when fallback succeeds.
+- **Four signing modes (implementation status):** Settings exposes Auto, Core, Native, and Standard. Standard handles imported `.p12` and `.mobileprovision` identities; Native handles Free Apple ID authentication and profile provisioning and uses the certificate signing service for the resulting app signature. Auto selects an available engine and retains the final error if attempts fail. Core is not an active signing backend: `CoreCodeSigner.signIPA` currently returns an explicit unavailable error, and Auto excludes it. Core signing is not complete or supported.
 - **Live certificate health & UDID checks:** Verify certificate revocation responses, inspect profile capabilities and entitlements, confirm device provisioning inclusion, and self-heal apps signed with expiring or revoked identities.
 - **App Cloner & IPA Slimmer:** Install side-by-side clones with custom bundle suffixes, apply PPQ bundle protection, customize icons/appearance/Files access/Liquid Glass compatibility, and strip embedded `Watch/` apps and unused `.lproj` localizations.
 - **Tweak Manager & IPA Tweak Extractor:** Import and inject `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex` payloads with Mach-O load-command inspection, `@rpath` rewriting, runtime selection, and embedded tweak extraction.
@@ -46,7 +46,7 @@
 KagiStore exposes two handoff paths for signed IPAs:
 
 - **Installation handoff:** on iOS 18 and later, locally hosted HTTPS installation requires Apple's local-install entitlements and a trusted TLS identity covering the advertised DNS host. This project target does not include those entitlements, so the current app uses an HTTPS-hosted manifest fallback whose IPA URL is reachable by the installing device. On iOS 17, the local listener remains available with a valid, trusted TLS identity.
-- **Pairing/AFC tunnel:** import, export, and share pairing records from Toolbox and use the AFC installer transport for devices paired to the local tunnel. Pairing validation and injectable AFC/Remote Pairing transport contracts are present; a concrete iOS device-service provider is still required for end-to-end AFC and iOS 17.4+ Remote Pairing installation.
+- **Pairing/AFC tunnel:** classic Lockdown pairing records connect to the concrete AFC transport for staging and `installation_proxy` operations through the local tunnel. The transport is covered by protocol-level tests, but those tests do not establish successful operation on every real device or tunnel configuration. Remote Pairing records can be validated and shared; this build has no RPPairing/TLS-PSK/CDTunnel provider, so Remote Pairing installation is unsupported.
 
 Toolbox also contains app-container handoffs, JIT link generation, pairing sharing, and cache cleanup. Background refresh is scheduled through BGTaskScheduler and publishes certificate health to the app group for the widget. Library signing supports account selection, profile-authorized App Groups, and extension-specific profiles. Fast renewal reads the signed IPA's embedded profiles, requests replacements only for existing App IDs, validates signing identity continuity, then installs them through `misagent` over a trusted Lockdown pairing tunnel; it does not upload or reinstall the IPA. This path requires a compatible classic Lockdown pairing record and an available local tunnel. Remote Pairing records remain importable/shareable but need a dedicated Remote Pairing device-service provider for profile renewal.
 
@@ -80,6 +80,10 @@ The iOS client uses SwiftUI and SwiftData. Reusable code is organized in the `Ka
 The Native C core uses Apple CommonCrypto and Security.framework APIs for SHA-256 and detached CMS operations, inspects Mach-O and ZIP64 structures, and exposes imported-symbol rebinding with prefixed C symbols. The Standard compatibility backend remains available while the Core IPA signer is inactive. Applicable component licensing is preserved in repository legal materials outside the source tree.
 
 The app target organizes screens into twelve feature domains under `KagiStore/Features/` (`Home`, `Discover`, `Games`, `Search`, `Sources`, `Library`, `Downloads`, `Updates`, `Studio`, `Files`, `Certificates`, `Settings`). A widget extension provides certificate status and download Live Activities, and a share extension hands repository links, IPAs, and pairing records back to the app.
+
+### Verification coverage and known limits
+
+The Settings self-test runner streams sequential results for the twelve-domain route inventory, synthetic ZIP64 `.ipa`/`.tipa` round-trips, Standard/Auto signing-plan selection, pre-sign validation, profile/entitlement generation, Keychain/SwiftData/sandbox storage, offline feed parsing, and local WebDAV listener binding. Cryptographic signing is not performed by these synthetic checks; Core signing and Remote Pairing are explicitly reported as `Skipped (Reserved)`. A classic Lockdown AFC readiness result reports configuration only and does not claim a live device tunnel. UI-test launches avoid external Anisette requests. The route check verifies registration, not interactive navigation through every screen. CI runs the Swift package tests and configured simulator unit/UI targets, but does not certify real-device behavior.
 
 ### Repository layout
 

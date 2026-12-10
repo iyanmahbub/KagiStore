@@ -59,7 +59,11 @@ struct SigningPreflightSection: View {
                             Text(issue.message)
                                 .font(.footnote)
                         } icon: {
-                            Image(systemName: issue.severity == .error ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
+                            Image(
+                                systemName: issue.severity == .error
+                                    ? "xmark.circle.fill"
+                                    : "exclamationmark.triangle.fill"
+                            )
                                 .foregroundStyle(issue.severity == .error ? Color.red : Color.orange)
                         }
                     }

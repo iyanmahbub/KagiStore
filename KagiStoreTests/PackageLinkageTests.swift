@@ -37,7 +37,9 @@ final class PackageLinkageTests: XCTestCase {
             "com.example.app.clone.2"
         )
         XCTAssertEqual(
-            TweakLibraryService.rewriteJailbreakDylibPath("/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate"),
+            TweakLibraryService.rewriteJailbreakDylibPath(
+                "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate"
+            ),
             "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
         )
     }
