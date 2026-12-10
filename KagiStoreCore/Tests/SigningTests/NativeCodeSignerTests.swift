@@ -131,8 +131,8 @@ final class NativeCodeSignerTests: XCTestCase {
     func testZIP64InspectionReadsTheExtendedEndRecord() throws {
         var archive = [UInt8](arrayLiteral: 0x50, 0x4b, 0x06, 0x06)
         archive.append(contentsOf: Self.littleEndian64(44))
-        archive.append(contentsOf: Self.littleEndian(45))
-        archive.append(contentsOf: Self.littleEndian(45))
+        archive.append(contentsOf: Self.littleEndian16(45))
+        archive.append(contentsOf: Self.littleEndian16(45))
         archive.append(contentsOf: Self.littleEndian(0))
         archive.append(contentsOf: Self.littleEndian(0))
         archive.append(contentsOf: Self.littleEndian64(0))
@@ -201,6 +201,10 @@ final class NativeCodeSignerTests: XCTestCase {
             0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00
         ]
+    }
+
+    private static func littleEndian16(_ value: UInt16) -> [UInt8] {
+        [UInt8(value & 0xff), UInt8((value >> 8) & 0xff)]
     }
 
     private static func littleEndian(_ value: UInt32) -> [UInt8] {
