@@ -157,7 +157,7 @@ extension SearchView {
             deferPackageUntilWiFi()
             return
         }
-        if (connectivity.isUsingCellular || !connectivity.isConnected),
+        if connectivity.isUsingCellular || !connectivity.isConnected,
            (package.fileSizeBytes ?? 0) > 200 * 1_024 * 1_024 {
             pendingPackage = package
             showingCellularConfirmation = true
@@ -267,57 +267,9 @@ extension SearchView {
     func resultActions(for result: SearchFeature.Result) -> some View {
         switch result.kind {
         case .catalogApp:
-            if let bundleIdentifier = result.bundleIdentifier {
-                Button("Download Raw IPA", systemImage: "arrow.down.circle") {
-                    queuePackage(for: result)
-                }
-                Button("Notify on Update", systemImage: "bell.badge") {
-                    toggleUpdateAlert(bundleIdentifier)
-                }
-                Button("Copy Bundle ID", systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = bundleIdentifier
-                }
-                if let app = libraryApp(for: bundleIdentifier) {
-                    Button("Sign with Tweaks", systemImage: "slider.horizontal.3") {
-                        openSigning(app, withTweaks: true, asClone: false)
-                    }
-                    Button("Get as Clone", systemImage: "square.on.square") {
-                        openSigning(app, withTweaks: false, asClone: true)
-                    }
-                    Button("Install to Virtual Sandbox", systemImage: "shippingbox") {
-                        requestSandboxInstall(for: app)
-                    }
-                }
-            }
+            catalogResultActions(for: result)
         case .libraryApp:
-            if let app = libraryApps.first(where: { result.id == "library-\($0.id.uuidString)" }) {
-                Button("Sign or Re-sign", systemImage: "signature") {
-                    openSigning(app, withTweaks: false, asClone: false)
-                }
-                .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
-                Button("Sign with Tweaks", systemImage: "slider.horizontal.3") {
-                    openSigning(app, withTweaks: true, asClone: false)
-                }
-                .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
-                Button("Get as Clone", systemImage: "square.on.square") {
-                    openSigning(app, withTweaks: false, asClone: true)
-                }
-                .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
-                Button("Install to Virtual Sandbox", systemImage: "shippingbox") {
-                    requestSandboxInstall(for: app)
-                }
-                if let archiveURL = app.archiveURL ?? app.originalArchiveURL {
-                    Button("Download Raw IPA", systemImage: "arrow.down.to.line") {
-                        _ = container.downloads.enqueue(name: app.name, from: archiveURL)
-                    }
-                }
-                Button("Copy Bundle ID", systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = app.bundleIdentifier
-                }
-                Button("Notify on Update", systemImage: "bell.badge") {
-                    toggleUpdateAlert(app.bundleIdentifier)
-                }
-            }
+            libraryResultActions(for: result)
         case .tweak:
             Button("Open Studio", systemImage: "slider.horizontal.3") {
                 container.tabs.studioPresented = true
@@ -336,6 +288,64 @@ extension SearchView {
             }
         case .setting:
             Button("Open Settings", systemImage: "gearshape") { container.tabs.settingsPresented = true }
+        }
+    }
+
+    @ViewBuilder
+    private func catalogResultActions(for result: SearchFeature.Result) -> some View {
+        if let bundleIdentifier = result.bundleIdentifier {
+            Button("Download Raw IPA", systemImage: "arrow.down.circle") {
+                queuePackage(for: result)
+            }
+            Button("Notify on Update", systemImage: "bell.badge") {
+                toggleUpdateAlert(bundleIdentifier)
+            }
+            Button("Copy Bundle ID", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = bundleIdentifier
+            }
+            if let app = libraryApp(for: bundleIdentifier) {
+                Button("Sign with Tweaks", systemImage: "slider.horizontal.3") {
+                    openSigning(app, withTweaks: true, asClone: false)
+                }
+                Button("Get as Clone", systemImage: "square.on.square") {
+                    openSigning(app, withTweaks: false, asClone: true)
+                }
+                Button("Install to Virtual Sandbox", systemImage: "shippingbox") {
+                    requestSandboxInstall(for: app)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func libraryResultActions(for result: SearchFeature.Result) -> some View {
+        if let app = libraryApps.first(where: { result.id == "library-\($0.id.uuidString)" }) {
+            Button("Sign or Re-sign", systemImage: "signature") {
+                openSigning(app, withTweaks: false, asClone: false)
+            }
+            .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
+            Button("Sign with Tweaks", systemImage: "slider.horizontal.3") {
+                openSigning(app, withTweaks: true, asClone: false)
+            }
+            .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
+            Button("Get as Clone", systemImage: "square.on.square") {
+                openSigning(app, withTweaks: false, asClone: true)
+            }
+            .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
+            Button("Install to Virtual Sandbox", systemImage: "shippingbox") {
+                requestSandboxInstall(for: app)
+            }
+            if let archiveURL = app.archiveURL ?? app.originalArchiveURL {
+                Button("Download Raw IPA", systemImage: "arrow.down.to.line") {
+                    _ = container.downloads.enqueue(name: app.name, from: archiveURL)
+                }
+            }
+            Button("Copy Bundle ID", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = app.bundleIdentifier
+            }
+            Button("Notify on Update", systemImage: "bell.badge") {
+                toggleUpdateAlert(app.bundleIdentifier)
+            }
         }
     }
 

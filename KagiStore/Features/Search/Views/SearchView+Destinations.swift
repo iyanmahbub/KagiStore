@@ -5,7 +5,6 @@ import KagiStoreNetwork
 import Storage
 import SwiftUI
 
-
 extension SearchView {
     @ViewBuilder
     func destination(for result: SearchFeature.Result) -> some View {

@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Signing
+import Storage
 import SwiftData
 import SwiftUI
 

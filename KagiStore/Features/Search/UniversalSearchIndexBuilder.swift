@@ -15,8 +15,18 @@ enum UniversalSearchIndexBuilder {
         sources: [StoredRepoSource]
     ) -> [UniversalSearchDocument] {
         let sourceLookup = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0) })
-        let catalog = apps.map { app in
-            let source = sourceLookup[app.sourceID]
+        return catalogDocuments(apps, sources: sourceLookup)
+            + libraryDocuments(library)
+            + tweakDocuments(tweaks)
+            + newsDocuments(news)
+    }
+
+    private static func catalogDocuments(
+        _ apps: [StoredDiscoverApp],
+        sources: [UUID: StoredRepoSource]
+    ) -> [UniversalSearchDocument] {
+        apps.map { app in
+            let source = sources[app.sourceID]
             return UniversalSearchDocument(
                 id: "catalog-\(app.id.uuidString)",
                 domain: .catalog,
@@ -42,7 +52,10 @@ enum UniversalSearchIndexBuilder {
                 category: app.category
             )
         }
-        let libraryDocuments = library.map { app in
+    }
+
+    private static func libraryDocuments(_ apps: [StoredLibraryApp]) -> [UniversalSearchDocument] {
+        apps.map { app in
             UniversalSearchDocument(
                 id: "library-\(app.id.uuidString)",
                 domain: .library,
@@ -55,7 +68,10 @@ enum UniversalSearchIndexBuilder {
                 isTweaked: !app.injectedTweakNames.isEmpty
             )
         }
-        let tweakDocuments = tweaks.map { tweak in
+    }
+
+    private static func tweakDocuments(_ tweaks: [StoredTweak]) -> [UniversalSearchDocument] {
+        tweaks.map { tweak in
             UniversalSearchDocument(
                 id: "tweak-\(tweak.id.uuidString)",
                 domain: .tweak,
@@ -68,7 +84,10 @@ enum UniversalSearchIndexBuilder {
                 category: "Tweaks"
             )
         }
-        let newsDocuments = news.map { story in
+    }
+
+    private static func newsDocuments(_ news: [StoredRepoNews]) -> [UniversalSearchDocument] {
+        news.map { story in
             UniversalSearchDocument(
                 id: "news-\(story.id)",
                 domain: .news,
@@ -81,6 +100,5 @@ enum UniversalSearchIndexBuilder {
                 downloadURL: story.url
             )
         }
-        return catalog + libraryDocuments + tweakDocuments + newsDocuments
     }
 }

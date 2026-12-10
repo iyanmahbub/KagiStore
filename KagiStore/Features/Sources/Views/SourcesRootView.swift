@@ -85,7 +85,7 @@ struct SourcesRootView: View {
         }
     }
 
-    private var uniqueNews: [StoredRepoNews] {
+    var uniqueNews: [StoredRepoNews] {
         RepoNewsDeduplicator.unique(cachedNews)
     }
 
@@ -354,39 +354,6 @@ struct SourcesRootView: View {
         }
     }
 
-    @ViewBuilder
-    private var newsRows: some View {
-        if uniqueNews.isEmpty {
-            Section {
-                ContentUnavailableView(
-                    "No news yet",
-                    systemImage: "newspaper",
-                    description: Text("Refresh a source to pull its release notes.")
-                )
-            }
-        } else {
-            Section("Across \(Set(uniqueNews.map(\.sourceID)).count) source(s)") {
-                ForEach(uniqueNews) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title).font(.subheadline.weight(.semibold))
-                        if let detail = item.detail, !detail.isEmpty {
-                            Text(detail).font(.caption).foregroundStyle(.secondary)
-                        }
-                        HStack(spacing: 6) {
-                            Text(item.sourceName)
-                            if let date = item.date {
-                                Text("·")
-                                Text(date, format: .dateTime.month(.abbreviated).day())
-                            }
-                        }
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    }
-                }
-            }
-        }
-    }
-
     private func requestDownloads(_ packages: [AppPackage]) {
         for package in packages {
             guard let url = package.downloadURL,
@@ -396,11 +363,6 @@ struct SourcesRootView: View {
             }
             _ = container.downloads.enqueue(name: package.name, from: url)
         }
-    }
-
-    private func trustLabel(for source: StoredRepoSource) -> String {
-        if source.isVerifiedOfficial == true { return "Verified Official" }
-        return source.url.host?.lowercased() == "github.com" ? "GitHub Release" : "Community"
     }
 
     private func latencyColor(for source: StoredRepoSource) -> Color {
@@ -481,41 +443,5 @@ struct SourcesRootView: View {
             }
         }
         return keys
-    }
-}
-
-private enum SourceSort: String, CaseIterable, Identifiable {
-    case pinnedFirst
-    case name
-    case appCount
-    case recentlyUpdated
-    case offlineOrErrors
-    case manualOrder
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .pinnedFirst: "Pinned First"
-        case .name: "Name"
-        case .appCount: "App Count"
-        case .recentlyUpdated: "Recently Updated"
-        case .offlineOrErrors: "Offline / Errors"
-        case .manualOrder: "Custom Order"
-        }
-    }
-}
-
-private enum SourceFilter: String, CaseIterable, Identifiable {
-    case all
-    case pinned
-    case needsReview
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .all: "All"
-        case .pinned: "Pinned"
-        case .needsReview: "Review"
-        }
     }
 }

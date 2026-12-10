@@ -89,28 +89,7 @@ extension FilesView {
     }
 
     func startLocalHTTPSInstaller() async {
-        if preferredTransportEngine == "pairingTunnel" {
-            await container.diagnostics.record(
-                domain: .files,
-                operation: "install-handoff",
-                stage: "pairing-tunnel-selected",
-                severity: .info,
-                humanSummary: "Installation was routed to the device tunnel flow."
-            )
-            statusMessage = "Open Games & JIT to select a pairing record and install over the device tunnel."
-            return
-        }
-        if preferredTransportEngine == "virtualContainer" {
-            await container.diagnostics.record(
-                domain: .files,
-                operation: "install-handoff",
-                stage: "virtual-container-selected",
-                severity: .info,
-                humanSummary: "Installation was routed to an isolated app container."
-            )
-            statusMessage = "Open App Containers to import and launch the app inside an isolated profile."
-            return
-        }
+        if await routePreferredInstaller() { return }
         if isUsingExternalManifest {
             await startExternalManifestSession()
             return
@@ -142,6 +121,33 @@ extension FilesView {
             )
         } catch {
             await failInstallerStartup(error)
+        }
+    }
+
+    private func routePreferredInstaller() async -> Bool {
+        switch preferredTransportEngine {
+        case "pairingTunnel":
+            await container.diagnostics.record(
+                domain: .files,
+                operation: "install-handoff",
+                stage: "pairing-tunnel-selected",
+                severity: .info,
+                humanSummary: "Installation was routed to the device tunnel flow."
+            )
+            statusMessage = "Open Games & JIT to select a pairing record and install over the device tunnel."
+            return true
+        case "virtualContainer":
+            await container.diagnostics.record(
+                domain: .files,
+                operation: "install-handoff",
+                stage: "virtual-container-selected",
+                severity: .info,
+                humanSummary: "Installation was routed to an isolated app container."
+            )
+            statusMessage = "Open App Containers to import and launch the app inside an isolated profile."
+            return true
+        default:
+            return false
         }
     }
 

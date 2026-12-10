@@ -11,6 +11,14 @@ import SwiftData
 /// linger. Failures are reported per source and never delete previously cached rows,
 /// keeping the storefront usable offline.
 struct SourceRefreshCoordinator: Sendable {
+    private struct FetchRequest: Sendable {
+        let sourceID: UUID
+        let sourceName: String
+        let primaryURL: URL
+        let mirrorURL: URL?
+        let decryptionKey: Data?
+    }
+
     private struct FetchOutcome: Sendable {
         let sourceID: UUID
         let feed: ParsedSourceFeed?
@@ -54,150 +62,198 @@ struct SourceRefreshCoordinator: Sendable {
         context: ModelContext,
         feedKeys: [UUID: Data] = [:]
     ) async -> Outcome {
+        let outcomes = await fetchOutcomes(sources: sources, feedKeys: feedKeys)
         var refreshed = 0
         var failures: [Failure] = []
+        for source in sources {
+            guard let outcome = outcomes[source.id], let feed = outcome.feed else {
+                source.lastRefreshFailed = true
+                try? context.save()
+                failures.append(Failure(
+                    id: source.id,
+                    sourceName: source.name,
+                    reason: outcomes[source.id]?.message ?? "No validation result was returned."
+                ))
+                continue
+            }
+            do {
+                try persist(
+                    feed,
+                    outcome: outcome,
+                    for: source,
+                    cachedApps: cachedApps,
+                    cachedNews: cachedNews,
+                    context: context
+                )
+                refreshed += 1
+            } catch {
+                failures.append(Failure(
+                    id: source.id,
+                    sourceName: source.name,
+                    reason: error.localizedDescription
+                ))
+            }
+        }
+        return Outcome(refreshed: refreshed, failures: failures)
+    }
+
+    @MainActor
+    private func fetchOutcomes(
+        sources: [StoredRepoSource],
+        feedKeys: [UUID: Data]
+    ) async -> [UUID: FetchOutcome] {
         let parser = self.parser
         let session = self.session
-        let fetchOutcomes = await withTaskGroup(of: FetchOutcome.self) { group in
+        return await withTaskGroup(of: FetchOutcome.self) { group in
             for source in sources {
-                let sourceID = source.id
-                let sourceName = source.name
-                let fetchPlan = SourceFeedFetchPlan(primaryURL: source.url, mirrorURL: source.mirrorURL)
-                let primaryURL = fetchPlan.endpoints.first ?? source.url
-                let mirrorURL = fetchPlan.endpoints.dropFirst().first
-                let key = feedKeys[sourceID]
+                let plan = SourceFeedFetchPlan(primaryURL: source.url, mirrorURL: source.mirrorURL)
+                let request = FetchRequest(
+                    sourceID: source.id,
+                    sourceName: source.name,
+                    primaryURL: plan.endpoints.first ?? source.url,
+                    mirrorURL: plan.endpoints.dropFirst().first,
+                    decryptionKey: feedKeys[source.id]
+                )
                 group.addTask {
-                    let startedAt = Date.now
-                    do {
-                        let feed = try await Self.fetchFeed(
-                            from: primaryURL,
-                            sourceName: sourceName,
-                            decryptionKey: key,
-                            parser: parser,
-                            session: session
-                        )
-                        return FetchOutcome(
-                            sourceID: sourceID,
-                            feed: feed,
-                            usedMirror: false,
-                            duration: Date.now.timeIntervalSince(startedAt),
-                            message: nil
-                        )
-                    } catch {
-                        guard let mirrorURL else {
-                            return FetchOutcome(
-                                sourceID: sourceID,
-                                feed: nil,
-                                usedMirror: false,
-                                duration: Date.now.timeIntervalSince(startedAt),
-                                message: error.localizedDescription
-                            )
-                        }
-                        do {
-                            let feed = try await Self.fetchFeed(
-                                from: mirrorURL,
-                                sourceName: sourceName,
-                                decryptionKey: key,
-                                parser: parser,
-                                session: session
-                            )
-                            return FetchOutcome(
-                                sourceID: sourceID,
-                                feed: feed,
-                                usedMirror: true,
-                                duration: Date.now.timeIntervalSince(startedAt),
-                                message: nil
-                            )
-                        } catch {
-                            return FetchOutcome(
-                                sourceID: sourceID,
-                                feed: nil,
-                                usedMirror: false,
-                                duration: Date.now.timeIntervalSince(startedAt),
-                                message: error.localizedDescription
-                            )
-                        }
-                    }
+                    await Self.fetchOutcome(request, parser: parser, session: session)
                 }
             }
             var outcomes: [UUID: FetchOutcome] = [:]
             for await outcome in group { outcomes[outcome.sourceID] = outcome }
             return outcomes
         }
+    }
 
-        for storedSource in sources {
-            let sourceID = storedSource.id
-            guard let outcome = fetchOutcomes[sourceID], let feed = outcome.feed else {
-                storedSource.lastRefreshFailed = true
-                try? context.save()
-                failures.append(Failure(
-                    id: sourceID,
-                    sourceName: storedSource.name,
-                    reason: fetchOutcomes[sourceID]?.message ?? "No validation result was returned."
-                ))
-                continue
+    private static func fetchOutcome(
+        _ request: FetchRequest,
+        parser: SourceFeedParser,
+        session: URLSession
+    ) async -> FetchOutcome {
+        let startedAt = Date.now
+        do {
+            let feed = try await fetchFeed(
+                from: request.primaryURL,
+                sourceName: request.sourceName,
+                decryptionKey: request.decryptionKey,
+                parser: parser,
+                session: session
+            )
+            return FetchOutcome(
+                sourceID: request.sourceID,
+                feed: feed,
+                usedMirror: false,
+                duration: Date.now.timeIntervalSince(startedAt),
+                message: nil
+            )
+        } catch {
+            guard let mirrorURL = request.mirrorURL else {
+                return failedOutcome(request, error: error, startedAt: startedAt)
             }
             do {
-                storedSource.isUsingMirror = outcome.usedMirror
-                storedSource.lastRefreshFailed = false
-                for cached in cachedApps where cached.sourceID == sourceID { context.delete(cached) }
-                for cached in cachedNews where cached.sourceID == sourceID { context.delete(cached) }
-                for app in feed.apps {
-                    context.insert(StoredDiscoverApp(
-                        id: app.id,
-                        name: app.name,
-                        bundleIdentifier: app.bundleIdentifier,
-                        version: app.version,
-                        downloadURL: app.downloadURL,
-                        iconURL: app.iconURL,
-                        sourceID: sourceID,
-                        subtitle: app.subtitle,
-                        developerName: app.developerName,
-                        developerURL: app.developerURL,
-                        appDescription: app.appDescription,
-                        releaseNotes: app.releaseNotes,
-                        releaseDate: app.releaseDate,
-                        minimumOSVersion: app.minimumOSVersion,
-                        fileSizeBytes: app.fileSizeBytes,
-                        screenshotURLs: app.screenshotURLs?.map(\.absoluteString),
-                        capabilities: app.capabilities,
-                        privacyURL: app.privacyURL,
-                        appStoreID: app.appStoreID,
-                        appStoreURL: app.appStoreURL,
-                        sha256: app.sha256,
-                        isTweaked: app.isTweaked,
-                        isFreeAccountCompatible: app.isFreeAccountCompatible,
-                        rating: app.rating,
-                        category: app.category,
-                        urlSchemes: app.urlSchemes,
-                        embeddedExtensionIdentifiers: app.embeddedExtensionIdentifiers
-                    ))
-                }
-                for news in feed.news {
-                    context.insert(StoredRepoNews(
-                        id: "\(sourceID.uuidString)-\(news.id)",
-                        title: news.title,
-                        date: news.date,
-                        sourceID: sourceID,
-                        sourceName: storedSource.name,
-                        detail: news.detail,
-                        url: news.url,
-                        appBundleIdentifier: news.appBundleIdentifier,
-                        appBundleIdentifiers: news.appBundleIdentifiers
-                    ))
-                }
-                storedSource.lastRefreshedAt = .now
-                storedSource.lastRefreshDuration = max(0, outcome.duration)
-                try context.save()
-                refreshed += 1
-            } catch {
-                failures.append(
-                    Failure(id: sourceID, sourceName: storedSource.name, reason: error.localizedDescription)
+                let feed = try await fetchFeed(
+                    from: mirrorURL,
+                    sourceName: request.sourceName,
+                    decryptionKey: request.decryptionKey,
+                    parser: parser,
+                    session: session
                 )
+                return FetchOutcome(
+                    sourceID: request.sourceID,
+                    feed: feed,
+                    usedMirror: true,
+                    duration: Date.now.timeIntervalSince(startedAt),
+                    message: nil
+                )
+            } catch {
+                return failedOutcome(request, error: error, startedAt: startedAt)
             }
         }
+    }
 
-        return Outcome(refreshed: refreshed, failures: failures)
+    private static func failedOutcome(
+        _ request: FetchRequest,
+        error: any Error,
+        startedAt: Date
+    ) -> FetchOutcome {
+        FetchOutcome(
+            sourceID: request.sourceID,
+            feed: nil,
+            usedMirror: false,
+            duration: Date.now.timeIntervalSince(startedAt),
+            message: error.localizedDescription
+        )
+    }
+
+    @MainActor
+    private func persist(
+        _ feed: ParsedSourceFeed,
+        outcome: FetchOutcome,
+        for source: StoredRepoSource,
+        cachedApps: [StoredDiscoverApp],
+        cachedNews: [StoredRepoNews],
+        context: ModelContext
+    ) throws {
+        source.isUsingMirror = outcome.usedMirror
+        source.lastRefreshFailed = false
+        for cached in cachedApps where cached.sourceID == source.id { context.delete(cached) }
+        for cached in cachedNews where cached.sourceID == source.id { context.delete(cached) }
+        insertApps(feed.apps, sourceID: source.id, context: context)
+        insertNews(feed.news, source: source, context: context)
+        source.lastRefreshedAt = .now
+        source.lastRefreshDuration = max(0, outcome.duration)
+        try context.save()
+    }
+
+    @MainActor
+    private func insertApps(_ apps: [AppPackage], sourceID: UUID, context: ModelContext) {
+        for app in apps {
+            context.insert(StoredDiscoverApp(
+                id: app.id,
+                name: app.name,
+                bundleIdentifier: app.bundleIdentifier,
+                version: app.version,
+                downloadURL: app.downloadURL,
+                iconURL: app.iconURL,
+                sourceID: sourceID,
+                subtitle: app.subtitle,
+                developerName: app.developerName,
+                developerURL: app.developerURL,
+                appDescription: app.appDescription,
+                releaseNotes: app.releaseNotes,
+                releaseDate: app.releaseDate,
+                minimumOSVersion: app.minimumOSVersion,
+                fileSizeBytes: app.fileSizeBytes,
+                screenshotURLs: app.screenshotURLs?.map(\.absoluteString),
+                capabilities: app.capabilities,
+                privacyURL: app.privacyURL,
+                appStoreID: app.appStoreID,
+                appStoreURL: app.appStoreURL,
+                sha256: app.sha256,
+                isTweaked: app.isTweaked,
+                isFreeAccountCompatible: app.isFreeAccountCompatible,
+                rating: app.rating,
+                category: app.category,
+                urlSchemes: app.urlSchemes,
+                embeddedExtensionIdentifiers: app.embeddedExtensionIdentifiers
+            ))
+        }
+    }
+
+    @MainActor
+    private func insertNews(_ newsItems: [RepoNewsItem], source: StoredRepoSource, context: ModelContext) {
+        for news in newsItems {
+            context.insert(StoredRepoNews(
+                id: "\(source.id.uuidString)-\(news.id)",
+                title: news.title,
+                date: news.date,
+                sourceID: source.id,
+                sourceName: source.name,
+                detail: news.detail,
+                url: news.url,
+                appBundleIdentifier: news.appBundleIdentifier,
+                appBundleIdentifiers: news.appBundleIdentifiers
+            ))
+        }
     }
 
     private static func fetchFeed(

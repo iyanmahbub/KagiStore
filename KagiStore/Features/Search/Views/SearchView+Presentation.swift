@@ -374,5 +374,4 @@ extension SearchView {
         }
     }
 
-
 }
