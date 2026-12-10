@@ -77,6 +77,8 @@ final class TabRouter {
     var settingsPresented = false
     var studioPresented = false
     var downloadsPresented = false
+    var commandPalettePresented = false
+    var libraryImportRequested = false
 
     /// Pinned destinations lead the tab and sidebar lists; Search retains its native role position.
     var visibleTabs: [AppTab] {
@@ -134,6 +136,20 @@ final class TabRouter {
         } else {
             searchPresented = true
         }
+    }
+
+    func requestLibraryImport() {
+        if !visibleTabs.contains(.library) {
+            setVisible(true, for: .library)
+        }
+        libraryImportRequested = true
+        select(.library)
+    }
+
+    func consumeLibraryImportRequest() -> Bool {
+        guard libraryImportRequested else { return false }
+        libraryImportRequested = false
+        return true
     }
 
     func setVisible(_ isVisible: Bool, for tab: AppTab) {

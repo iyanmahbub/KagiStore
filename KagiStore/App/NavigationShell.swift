@@ -28,6 +28,7 @@ struct NavigationShell: View {
     @State private var showingDebug = false
     @State private var showLaunchTransition = true
     @State private var tabBarScrollState = TabBarScrollState()
+    @State private var pendingCommandPaletteAction: CommandPaletteAction?
     @State var searchBounce = 0
     @State var isAppUnlocked = false
     @State var isAppLockAuthenticating = false
@@ -63,6 +64,17 @@ struct NavigationShell: View {
             }
             .onChange(of: router.selection) { _, selectedTab in
                 tabBarScrollState.select(selectedTab)
+            }
+            .sensoryFeedback(.selection, trigger: router.selection)
+            .sheet(
+                isPresented: $router.commandPalettePresented,
+                onDismiss: performPendingCommandPaletteAction
+            ) {
+                CommandPaletteView { action in
+                    pendingCommandPaletteAction = action
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $router.searchPresented) {
                 NavigationStack {
@@ -263,6 +275,32 @@ struct NavigationShell: View {
                         }
                     }
                 }
+        }
+    }
+
+    private func performPendingCommandPaletteAction() {
+        guard let action = pendingCommandPaletteAction else { return }
+        pendingCommandPaletteAction = nil
+
+        switch action {
+        case .discover:
+            container.tabs.select(.discover)
+        case .library:
+            container.tabs.select(.library)
+        case .home:
+            container.tabs.select(.home)
+        case .certificates:
+            container.tabs.select(.certificates)
+        case .search:
+            container.tabs.openSearch()
+        case .settings:
+            container.tabs.settingsPresented = true
+        case .studio:
+            container.tabs.studioPresented = true
+        case .downloads:
+            container.tabs.downloadsPresented = true
+        case .importIPA:
+            container.tabs.requestLibraryImport()
         }
     }
 }

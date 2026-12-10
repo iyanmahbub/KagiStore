@@ -246,6 +246,10 @@ struct LibraryView: View {
             }
         }
         .task { ingestCompletedDownloads() }
+        .onAppear(perform: consumeLibraryImportRequest)
+        .onChange(of: container.tabs.libraryImportRequested) { _, isRequested in
+            if isRequested { consumeLibraryImportRequest() }
+        }
         .onChange(of: container.downloads.downloads) { _, _ in ingestCompletedDownloads() }
         .alert("Library", isPresented: Binding(
             get: { statusMessage != nil },
@@ -255,5 +259,11 @@ struct LibraryView: View {
         } message: {
             Text(statusMessage ?? "")
         }
+    }
+
+    private func consumeLibraryImportRequest() {
+        guard container.tabs.consumeLibraryImportRequest() else { return }
+        selectedMode = .apps
+        showingIPAPicker = true
     }
 }

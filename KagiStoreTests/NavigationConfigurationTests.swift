@@ -44,6 +44,18 @@ final class NavigationConfigurationTests: XCTestCase {
         XCTAssertNotEqual(router.selection, .search)
     }
 
+    func testImportRequestSelectsLibraryAndIsConsumedOnce() throws {
+        let router = TabRouter(defaults: try makeDefaults())
+        router.setVisible(false, for: .library)
+
+        router.requestLibraryImport()
+
+        XCTAssertEqual(router.selection, .library)
+        XCTAssertTrue(router.visibleTabs.contains(.library))
+        XCTAssertTrue(router.consumeLibraryImportRequest())
+        XCTAssertFalse(router.consumeLibraryImportRequest())
+    }
+
     func testTabsCanBeReorderedAndResetToHomeDefaults() throws {
         let router = TabRouter(defaults: try makeDefaults())
         router.move(.discover, by: 1)

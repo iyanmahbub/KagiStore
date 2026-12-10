@@ -9,9 +9,9 @@ struct KeyboardShortcutHandler: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("Import IPA…") {
-                container.tabs.select(.library)
+                container.tabs.requestLibraryImport()
             }
-            .keyboardShortcut("o", modifiers: [.command])
+            .keyboardShortcut("n", modifiers: [.command])
         }
 
         CommandMenu("Go") {
@@ -25,6 +25,8 @@ struct KeyboardShortcutHandler: Commands {
 
             Button("Search") { container.tabs.openSearch() }
                 .keyboardShortcut("f", modifiers: [.command])
+            Button("Command Palette") { container.tabs.commandPalettePresented = true }
+                .keyboardShortcut("k", modifiers: [.command])
             Button("Settings") { container.tabs.settingsPresented = true }
                 .keyboardShortcut(",", modifiers: [.command])
         }
