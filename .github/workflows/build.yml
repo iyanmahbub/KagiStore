@@ -44,8 +44,7 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             KagiStoreCore/.build
             .build
-          key: ${{ runner.os }}-swiftpm-${{ hashFiles('**/Package.resolved', '**/Package.swift') }}
-          restore-keys: ${{ runner.os }}-swiftpm-
+          key: ${{ runner.os }}-swiftpm-${{ hashFiles('**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
       - name: Install SwiftLint
         run: |
           brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
@@ -87,8 +86,7 @@ jobs:
             ~/Library/Developer/Xcode/DerivedData
             KagiStoreCore/.build
             .build
-          key: ${{ runner.os }}-simulator-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
-          restore-keys: ${{ runner.os }}-simulator-xcode26-
+          key: ${{ runner.os }}-simulator-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
       - name: Install XcodeGen
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
@@ -159,8 +157,7 @@ jobs:
             ~/Library/Developer/Xcode/DerivedData
             KagiStoreCore/.build
             .build
-          key: ${{ runner.os }}-archive-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml') }}
-          restore-keys: ${{ runner.os }}-archive-xcode26-
+          key: ${{ runner.os }}-archive-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
       - name: Install XcodeGen
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
