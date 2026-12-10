@@ -278,7 +278,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             )) {
                 Button("OK", role: .cancel) { container.clearAutomationMessage() }
             } message: {
-                Text(container.automationMessage ?? "")
+                Text(verbatim: container.automationMessage ?? "")
             }
             #if DEBUG || STAGING
             .background(ShakeDetector { showingDebug = true })
