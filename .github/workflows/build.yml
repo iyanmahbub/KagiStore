@@ -61,9 +61,9 @@ jobs:
           else
             status=$?
             tail -n 160 "$log"
-            diagnostics="$(grep -iE 'error:|fatal error:|failed|failure|XCTAssert' "$log" | tail -n 40 | cut -c 1-300 || true)"
+            diagnostics="$(grep -iE 'error:|fatal error:|failed|XCTAssert|[1-9][0-9]* failures?' "$log" | tail -n 30 | cut -c 1-300 || true)"
             if [[ -z "$diagnostics" ]]; then
-              diagnostics="$(tail -n 20 "$log" | cut -c 1-300 || true)"
+              diagnostics="$(tail -n 30 "$log" | cut -c 1-300 || true)"
             fi
             {
               echo "### Core package test diagnostics"
