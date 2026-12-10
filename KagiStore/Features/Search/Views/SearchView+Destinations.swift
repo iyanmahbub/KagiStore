@@ -53,7 +53,20 @@ extension SearchView {
     func sourceDestination(for result: SearchFeature.Result) -> some View {
         if let sourceID = result.context.flatMap(UUID.init(uuidString:)),
            let source = sources.first(where: { $0.id == sourceID }) {
-            SourceDetailView(source: source)
+            SourceDetailView(
+                source: source,
+                container: container,
+                onRequestDownloads: { packages in
+                    for package in packages {
+                        guard let url = package.downloadURL,
+                              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                              url.host != nil else {
+                            continue
+                        }
+                        _ = container.downloads.enqueue(name: package.name, from: url)
+                    }
+                }
+            )
         } else {
             ContentUnavailableView("Source no longer available", systemImage: "antenna.radiowaves.left.and.right")
         }

@@ -9,7 +9,9 @@ import SwiftUI
 struct SourceListView: View {
     @Environment(\.modelContext) private var modelContext
     let sources: [StoredRepoSource]
-    var onRefresh: () async -> Void
+    let container: AppContainer
+    let onRefresh: () async -> Void
+    let onRequestDownloads: ([AppPackage]) -> Void
     @AppStorage("sources.sortOrder") private var sortOrderRaw = SourceSortOrder.alphabetical.rawValue
     @AppStorage("sources.healthFilter") private var healthFilterRaw = SourceHealthFilter.all.rawValue
     @State private var showingHealthAudit = false
@@ -95,7 +97,13 @@ struct SourceListView: View {
                 .padding(.horizontal)
             } else {
                 ForEach(visibleSources) { source in
-                    NavigationLink { SourceDetailView(source: source) } label: {
+                    NavigationLink {
+                        SourceDetailView(
+                            source: source,
+                            container: container,
+                            onRequestDownloads: onRequestDownloads
+                        )
+                    } label: {
                         sourceRow(source)
                     }
                     .buttonStyle(.plain)
@@ -290,7 +298,7 @@ private struct SourceHealthAuditView: View {
                 HStack {
                     Text("Last success: \(source.lastRefreshedAt.formatted(date: .abbreviated, time: .shortened))")
                     if let duration = source.lastRefreshDuration {
-                        Text("· \(duration, specifier: "%.1f") s")
+                        Text("· \(Int((duration * 1_000).rounded())) ms")
                     }
                 }
                 .font(.caption2)

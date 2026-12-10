@@ -104,14 +104,23 @@ extension DiscoverView {
         .accessibilityLabel("Add repository or open saved lists")
     }
 
+    var discoverSources: [StoredRepoSource] {
+        sources.filter { $0.isHiddenFromDiscover != true }
+    }
+
     var allAppGroups: [GroupedAppListing] {
-        SourceFeedParser().groupAppsByBundleID(cachedApps.map(\.storefrontPackage))
+        let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
+        let visibleApps = cachedApps.filter { !hiddenSourceIDs.contains($0.sourceID) }
+        return SourceFeedParser().groupAppsByBundleID(visibleApps.map(\.storefrontPackage))
     }
 
     var appGroups: [GroupedAppListing] {
         let updates = updateBundleIdentifiers
+        let selectedSource = selectedSourceID.flatMap { selectedID in
+            discoverSources.contains(where: { $0.id == selectedID }) ? selectedID : nil
+        }
         return allAppGroups.compactMap { group in
-            let packages = selectedSourceID.map { sourceID in
+            let packages = selectedSource.map { sourceID in
                 group.apps.filter { $0.sourceID == sourceID }
             } ?? group.apps
             guard let titlePackage = packages.first else { return nil }
@@ -135,8 +144,13 @@ extension DiscoverView {
     }
 
     var updateBundleIdentifiers: Set<String> {
+        let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
+        let selectedSource = selectedSourceID.flatMap { selectedID in
+            discoverSources.contains(where: { $0.id == selectedID }) ? selectedID : nil
+        }
         let candidates = cachedApps.filter { app in
-            selectedSourceID.map { app.sourceID == $0 } ?? true
+            !hiddenSourceIDs.contains(app.sourceID)
+                && (selectedSource.map { app.sourceID == $0 } ?? true)
         }
         return Set(libraryApps.compactMap { libraryApp in
             let baseID = baseBundleIdentifier(libraryApp.bundleIdentifier)
@@ -149,7 +163,8 @@ extension DiscoverView {
     }
 
     var uniqueNews: [StoredRepoNews] {
-        RepoNewsDeduplicator.unique(cachedNews)
+        let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
+        return RepoNewsDeduplicator.unique(cachedNews.filter { !hiddenSourceIDs.contains($0.sourceID) })
     }
 
     var watchlistListings: [GroupedAppListing] {

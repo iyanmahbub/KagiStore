@@ -38,7 +38,11 @@ public struct SourceFeedParser: Sendable {
             throw ParseError.invalidJSON
         }
         let sourceID = UUID()
-        let feedName = (json as? [String: Any])?["name"] as? String
+        let feedObject = json as? [String: Any]
+        let userInfo = feedObject?["userInfo"] as? [String: Any]
+        let feedName = feedObject?["name"] as? String
+            ?? userInfo?["name"] as? String
+            ?? userInfo?["title"] as? String
         let name = [sourceName, feedName]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? inferredName(from: normalizedURL)
@@ -70,7 +74,7 @@ public struct SourceFeedParser: Sendable {
             }
             throw ParseError.unsupportedFeed
         }
-        let apps = rawApps.compactMap { appFromRepositoryEntry($0, sourceID: sourceID) }
+        let apps = rawApps.flatMap { appVariantsFromRepositoryEntry($0, sourceID: sourceID) }
         let news = rawNews.enumerated().map { index, entry in
             newsFromRepositoryEntry(entry, index: index, sourceID: sourceID, sourceName: name)
         }
@@ -201,6 +205,22 @@ extension SourceFeedParser {
         return component?.replacingOccurrences(of: ".git", with: "") ?? url.host ?? "Repository"
     }
 
+    private func appVariantsFromRepositoryEntry(
+        _ entry: [String: Any],
+        sourceID: UUID
+    ) -> [AppPackage] {
+        guard let versions = entry["versions"] as? [[String: Any]], !versions.isEmpty else {
+            return appFromRepositoryEntry(entry, sourceID: sourceID).map { [$0] } ?? []
+        }
+        var base = entry
+        base.removeValue(forKey: "versions")
+        return versions.compactMap { version in
+            var combined = base
+            for (key, value) in version { combined[key] = value }
+            return appFromRepositoryEntry(combined, sourceID: sourceID)
+        }
+    }
+
     private func appFromRepositoryEntry(_ entry: [String: Any], sourceID: UUID) -> AppPackage? {
         guard let name = string(entry, keys: ["name", "title"]),
               let bundle = string(entry, keys: ["bundleIdentifier", "bundleID", "identifier"]) else { return nil }
@@ -256,7 +276,7 @@ extension SourceFeedParser {
         let assets = release["assets"] as? [[String: Any]] ?? []
         guard let asset = assets.first(where: {
             (string($0, keys: ["name"]) ?? "").lowercased().hasSuffix(".ipa")
-        }) ?? assets.first,
+        }),
               let download = string(asset, keys: ["browser_download_url", "url"]),
               let downloadURL = URL(string: download).flatMap(Self.webURL) else { return nil }
         let title = string(release, keys: ["name", "tag_name"]) ?? inferredName(from: downloadURL)

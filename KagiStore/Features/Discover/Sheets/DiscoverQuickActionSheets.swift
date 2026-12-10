@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreNetwork
 import Storage
 import SwiftUI
 
@@ -111,6 +112,16 @@ struct SourceEncryptionKeySheet: View {
 
     private func saveKey() async {
         guard let keyData else { return }
+        let candidate = SourceTransferEntry(
+            name: source.name,
+            url: source.url,
+            mirrorURL: source.mirrorURL
+        )
+        let validation = await SourceFeedValidator().validate([candidate], decryptionKey: keyData).first
+        guard validation?.isValid == true else {
+            errorMessage = validation?.message ?? "The feed could not be validated with this key."
+            return
+        }
         do {
             try await vault.save(keyData, for: SourceFeedKeychainKey.key(for: source.id))
             onSave()

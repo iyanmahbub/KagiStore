@@ -35,19 +35,53 @@ struct SourcesRootView: View {
 
     @State private var panel: SourcesFeature.Panel = .repositories
     @State private var showingAddSource = false
+    @State private var showingSourceTransfer = false
+    @State private var showingScanner = false
+    @State private var showingCuratedDirectory = false
     @State private var isRefreshing = false
     @State private var statusMessage: String?
     @State private var sourceFilter: SourceFilter = .all
+    @State private var sourceSort: SourceSort = .pinnedFirst
+    @State private var searchText = ""
     @State private var sourceToUnlock: StoredRepoSource?
 
     private var visibleSources: [StoredRepoSource] {
-        switch sourceFilter {
-        case .all:
-            sources
-        case .pinned:
-            sources.filter(\.isFavorite)
-        case .needsReview:
-            sources.filter { SourceHealthState(source: $0) != .current }
+        let filtered = sources.filter { source in
+            let matchesFilter: Bool
+            switch sourceFilter {
+            case .all: matchesFilter = true
+            case .pinned: matchesFilter = source.isFavorite
+            case .needsReview: matchesFilter = SourceHealthState(source: source) != .current
+            }
+            return matchesFilter && (searchText.isEmpty
+                || source.name.localizedCaseInsensitiveContains(searchText)
+                || source.url.absoluteString.localizedCaseInsensitiveContains(searchText))
+        }
+        return filtered.sorted { lhs, rhs in
+            switch sourceSort {
+            case .pinnedFirst:
+                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            case .name:
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            case .appCount:
+                let lhsCount = cachedApps.filter { $0.sourceID == lhs.id }.count
+                let rhsCount = cachedApps.filter { $0.sourceID == rhs.id }.count
+                if lhsCount != rhsCount { return lhsCount > rhsCount }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            case .recentlyUpdated:
+                return lhs.lastRefreshedAt > rhs.lastRefreshedAt
+            case .offlineOrErrors:
+                let lhsNeedsReview = SourceHealthState(source: lhs) != .current
+                let rhsNeedsReview = SourceHealthState(source: rhs) != .current
+                if lhsNeedsReview != rhsNeedsReview { return lhsNeedsReview }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            case .manualOrder:
+                let leftIndex = lhs.sortIndex ?? Int.max
+                let rightIndex = rhs.sortIndex ?? Int.max
+                if leftIndex != rightIndex { return leftIndex < rightIndex }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
         }
     }
 
@@ -57,6 +91,15 @@ struct SourcesRootView: View {
 
     var body: some View {
         List {
+            if panel == .repositories {
+                Section {
+                    let cacheState = cachedApps.isEmpty ? "OFFLINE CACHE EMPTY" : "OFFLINE CACHE READY"
+                    Text("\(cacheState) · \(sources.count) REPOSITORIES")
+                        .font(.caption.weight(.semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section {
                 Picker("Sources panel", selection: $panel) {
                     ForEach(SourcesFeature.Panel.allCases) { item in
@@ -78,10 +121,40 @@ struct SourcesRootView: View {
             }
         }
         .navigationTitle("Sources")
+        .searchable(text: $searchText, prompt: "Filter repositories")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    Picker("Sort sources", selection: $sourceSort) {
+                        ForEach(SourceSort.allCases) { sort in
+                            Text(sort.title).tag(sort)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .accessibilityLabel("Sort repositories")
+            }
+            if panel == .repositories {
+                ToolbarItem(placement: .topBarTrailing) {
+                    EditButton()
+                        .accessibilityLabel("Reorder repositories")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showingAddSource = true
+                Menu {
+                    Button("Paste or enter URLs", systemImage: "link") {
+                        showingAddSource = true
+                    }
+                    Button("Scan QR Code", systemImage: "qrcode.viewfinder") {
+                        showingScanner = true
+                    }
+                    Button("Import / Export Source List", systemImage: "square.and.arrow.up.on.square") {
+                        showingSourceTransfer = true
+                    }
+                    Button("Curated Directory", systemImage: "books.vertical") {
+                        showingCuratedDirectory = true
+                    }
                 } label: {
                     Label("Add source", systemImage: "plus")
                 }
@@ -103,10 +176,27 @@ struct SourcesRootView: View {
         }
         .sheet(isPresented: $showingAddSource) {
             NavigationStack {
-                AddSourceSheet { name, url in
-                    addSource(name: name, url: url)
+                AddSourceSheet { entries in
+                    addSources(entries)
                 }
             }
+        }
+        .sheet(isPresented: $showingSourceTransfer) {
+            SourceTransferSheet(onImport: addSources)
+        }
+        .sheet(isPresented: $showingScanner) {
+            SourceQRScannerSheet { scannedValue in
+                do {
+                    let imported = try SourceListTransfer().parseLines(scannedValue)
+                    addSources(imported.entries)
+                } catch {
+                    statusMessage = error.localizedDescription
+                }
+                showingScanner = false
+            }
+        }
+        .sheet(isPresented: $showingCuratedDirectory) {
+            CuratedDirectorySheet(onAdd: addSources)
         }
         .sheet(item: $sourceToUnlock) { source in
             SourceEncryptionKeySheet(source: source, vault: container.vault) {
@@ -160,14 +250,24 @@ struct SourcesRootView: View {
         let refreshedLabel = source.lastRefreshedAt == .distantPast
             ? "Never refreshed"
             : source.lastRefreshedAt.formatted(date: .abbreviated, time: .omitted)
-        let latencyLabel = source.lastRefreshDuration.map { String(format: "%.2f s", $0) } ?? "No latency"
+        let latencyLabel = source.lastRefreshDuration.map {
+            "\(Int(($0 * 1_000).rounded())) ms"
+        } ?? "No latency"
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(source.name).font(.subheadline.weight(.medium))
+                Text(trustLabel(for: source))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(source.isVerifiedOfficial == true ? .green : .secondary)
                 if source.isFavorite {
                     Image(systemName: "star.fill")
                         .font(.caption2)
                         .foregroundStyle(.yellow)
+                }
+                if source.isUsingMirror == true {
+                    Text("Using Mirror")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.orange)
                 }
             }
             Text(source.url.absoluteString)
@@ -175,8 +275,13 @@ struct SourcesRootView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             HStack(spacing: 5) {
-                Label(health.title, systemImage: health.symbol)
-                    .foregroundStyle(health.tint)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(latencyColor(for: source))
+                        .frame(width: 7, height: 7)
+                    Label(health.title, systemImage: health.symbol)
+                        .foregroundStyle(health.tint)
+                }
                 Spacer(minLength: 4)
                 Text("\(cachedCount) cached · \(latencyLabel) · \(refreshedLabel)")
                     .foregroundStyle(.secondary)
@@ -208,7 +313,11 @@ struct SourcesRootView: View {
             Section("Repositories") {
                 ForEach(visibleSources) { source in
                     NavigationLink {
-                        SourceDetailView(source: source)
+                        SourceDetailView(
+                            source: source,
+                            container: container,
+                            onRequestDownloads: requestDownloads
+                        )
                     } label: {
                         sourceRow(source)
                     }
@@ -240,6 +349,7 @@ struct SourcesRootView: View {
                     }
                 }
                 .onDelete(perform: deleteSources)
+                .onMove(perform: moveSources)
             }
         }
     }
@@ -277,9 +387,59 @@ struct SourcesRootView: View {
         }
     }
 
-    private func addSource(name: String, url: URL) {
-        modelContext.insert(StoredRepoSource(name: name, url: url))
-        statusMessage = "Source added. Pull to refresh the storefront once the feed is reachable."
+    private func requestDownloads(_ packages: [AppPackage]) {
+        for package in packages {
+            guard let url = package.downloadURL,
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.host != nil else {
+                continue
+            }
+            _ = container.downloads.enqueue(name: package.name, from: url)
+        }
+    }
+
+    private func trustLabel(for source: StoredRepoSource) -> String {
+        if source.isVerifiedOfficial == true { return "Verified Official" }
+        return source.url.host?.lowercased() == "github.com" ? "GitHub Release" : "Community"
+    }
+
+    private func latencyColor(for source: StoredRepoSource) -> Color {
+        guard source.lastRefreshFailed != true,
+              let duration = source.lastRefreshDuration else {
+            return .red
+        }
+        if duration < 0.3 { return .green }
+        if duration < 1 { return .yellow }
+        return .red
+    }
+
+    private func addSources(_ entries: [SourceTransferEntry]) {
+        let existingURLs = Set(sources.map { $0.url.absoluteString })
+        let additions = entries.filter { !existingURLs.contains($0.url.absoluteString) }
+        for entry in additions {
+            modelContext.insert(StoredRepoSource(name: entry.name, url: entry.url, mirrorURL: entry.mirrorURL))
+        }
+        guard !additions.isEmpty else {
+            statusMessage = "Every valid source in that batch is already configured."
+            return
+        }
+        do {
+            try modelContext.save()
+            statusMessage = "Added \(additions.count) source(s). Refreshing their cached catalogs."
+            Task { await refreshAll() }
+        } catch {
+            statusMessage = "The sources could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    private func moveSources(from offsets: IndexSet, to destination: Int) {
+        var reordered = visibleSources
+        reordered.move(fromOffsets: offsets, toOffset: destination)
+        for (index, source) in reordered.enumerated() {
+            source.sortIndex = index
+        }
+        sourceSort = .manualOrder
+        try? modelContext.save()
     }
 
     private func deleteSources(at offsets: IndexSet) {
@@ -321,6 +481,27 @@ struct SourcesRootView: View {
             }
         }
         return keys
+    }
+}
+
+private enum SourceSort: String, CaseIterable, Identifiable {
+    case pinnedFirst
+    case name
+    case appCount
+    case recentlyUpdated
+    case offlineOrErrors
+    case manualOrder
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .pinnedFirst: "Pinned First"
+        case .name: "Name"
+        case .appCount: "App Count"
+        case .recentlyUpdated: "Recently Updated"
+        case .offlineOrErrors: "Offline / Errors"
+        case .manualOrder: "Custom Order"
+        }
     }
 }
 

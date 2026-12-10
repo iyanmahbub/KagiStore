@@ -11,6 +11,10 @@ struct SettingsBackupSnapshot: Codable, Sendable {
         let url: URL
         let isFavorite: Bool
         let isVerifiedOfficial: Bool?
+        let mirrorURL: URL?
+        let isHiddenFromDiscover: Bool?
+        let autoUpdateEnabled: Bool?
+        let sortIndex: Int?
     }
 
     struct SigningPreset: Codable, Sendable {
@@ -54,7 +58,11 @@ struct SettingsBackupSnapshot: Codable, Sendable {
                 name: $0.name,
                 url: $0.url,
                 isFavorite: $0.isFavorite,
-                isVerifiedOfficial: $0.isVerifiedOfficial
+                isVerifiedOfficial: $0.isVerifiedOfficial,
+                mirrorURL: $0.mirrorURL,
+                isHiddenFromDiscover: $0.isHiddenFromDiscover,
+                autoUpdateEnabled: $0.autoUpdateEnabled,
+                sortIndex: $0.sortIndex
             )
         } : []
         let presetRecords = includePresets ? presets.map {
@@ -136,7 +144,11 @@ struct SettingsBackupSnapshot: Codable, Sendable {
                 name: record.name,
                 url: record.url,
                 isFavorite: record.isFavorite,
-                isVerifiedOfficial: nil
+                isVerifiedOfficial: nil,
+                mirrorURL: record.mirrorURL,
+                isHiddenFromDiscover: record.isHiddenFromDiscover,
+                autoUpdateEnabled: record.autoUpdateEnabled,
+                sortIndex: record.sortIndex
             ))
             importedCount += 1
         }

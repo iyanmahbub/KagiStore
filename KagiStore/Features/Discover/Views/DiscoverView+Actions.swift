@@ -21,7 +21,7 @@ extension DiscoverView {
                     }
             }
         case .addSource:
-            AddSourceSheet(onAdd: addSource)
+            AddSourceSheet(onAdd: addSources)
         case .scanner:
             SourceQRScannerSheet(onScan: addScannedSource)
         case .resolveLink:
@@ -93,7 +93,11 @@ extension DiscoverView {
         let installed = (try? modelContext.fetch(FetchDescriptor<StoredLibraryApp>())) ?? []
         let tracker = AppUpdateTracker()
         let summary = tracker.summary(installed: installed, catalog: catalog, sources: sources)
-        let packages = tracker.updatesToEnqueue(from: summary)
+        let enabledSourceIDs = Set(sources.filter { $0.autoUpdateEnabled != false }.map(\.id))
+        let packages = tracker.updatesToEnqueue(from: summary).filter { package in
+            guard let sourceID = package.sourceID else { return false }
+            return enabledSourceIDs.contains(sourceID)
+        }
         guard !packages.isEmpty else { return }
 
         if UserDefaults.standard.bool(forKey: "wifiOnlyDownloads"), !cellularMonitor.isUsingWiFi {
@@ -107,16 +111,32 @@ extension DiscoverView {
         requestDownloads(packages)
     }
 
-    func addSource(name: String, url: URL) {
-        guard !sources.contains(where: { $0.url == url }) else {
+    func addSources(_ entries: [SourceTransferEntry]) {
+        let existingURLs = Set(sources.map { $0.url.absoluteString })
+        let additions = entries.filter { !existingURLs.contains($0.url.absoluteString) }
+        guard !additions.isEmpty else {
             activeModal = nil
-            refreshMessage = "That source is already configured."
+            refreshMessage = "Every valid source in that batch is already configured."
             return
         }
-        modelContext.insert(StoredRepoSource(name: name, url: url))
-        try? modelContext.save()
-        activeModal = nil
-        Task { await refreshSources() }
+        for entry in additions {
+            modelContext.insert(StoredRepoSource(
+                name: entry.name,
+                url: entry.url,
+                mirrorURL: entry.mirrorURL
+            ))
+        }
+        do {
+            try modelContext.save()
+            activeModal = nil
+            Task { await refreshSources() }
+        } catch {
+            refreshMessage = "The source list could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    func addSource(name: String, url: URL) {
+        addSources([SourceTransferEntry(name: name, url: url)])
     }
 
     func addScannedSource(_ value: String) {

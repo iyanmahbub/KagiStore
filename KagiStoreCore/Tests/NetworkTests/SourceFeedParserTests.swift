@@ -15,12 +15,21 @@ final class SourceFeedParserTests: XCTestCase {
         let json = """
         {
           "name": "Catalog",
-          "apps": [{"name": "Reader", "bundleIdentifier": "org.example.reader", "version": "2.1", "downloadURL": "https://example.test/reader.ipa"}],
+          "apps": [{
+            "name": "Reader",
+            "bundleIdentifier": "org.example.reader",
+            "version": "2.1",
+            "downloadURL": "https://example.test/reader.ipa"
+          }],
           "news": [{"title": "Reader updated", "appID": "org.example.reader", "date": "2026-12-01T10:00:00Z"}],
           "permissions": [{"name": "Camera", "description": "Camera access"}]
         }
         """
-        let feed = try parser.parse(Data(json.utf8), sourceURL: try url("https://example.test/source.json"), sourceName: "Catalog")
+        let feed = try parser.parse(
+            Data(json.utf8),
+            sourceURL: try url("https://example.test/source.json"),
+            sourceName: "Catalog"
+        )
         XCTAssertEqual(feed.apps.count, 1)
         XCTAssertEqual(feed.apps.first?.bundleIdentifier, "org.example.reader")
         XCTAssertEqual(feed.apps.first?.version, "2.1")
@@ -28,9 +37,61 @@ final class SourceFeedParserTests: XCTestCase {
         XCTAssertEqual(feed.permissions, ["Camera"])
     }
 
+    func testExpandsVersionArraysAndReadsFeedUserInfo() throws {
+        let json = """
+        {
+          "userInfo": {"name": "Community Catalog"},
+          "apps": [{
+            "name": "Reader",
+            "bundleIdentifier": "org.example.reader",
+            "category": "Books",
+            "versions": [
+              {"version": "2.0", "downloadURL": "https://feed.example/reader-2.ipa"},
+              {"version": "1.0", "downloadURL": "https://feed.example/reader-1.ipa"}
+            ]
+          }]
+        }
+        """
+        let feed = try parser.parse(
+            Data(json.utf8),
+            sourceURL: try url("https://feed.example/catalog.json")
+        )
+
+        XCTAssertEqual(feed.source.name, "Community Catalog")
+        XCTAssertEqual(feed.apps.map(\.version), ["2.0", "1.0"])
+        XCTAssertEqual(
+            feed.apps.map { $0.downloadURL?.lastPathComponent },
+            ["reader-2.ipa", "reader-1.ipa"]
+        )
+        XCTAssertTrue(feed.apps.allSatisfy { $0.category == "Books" })
+    }
+
+    func testGitHubReleaseWithoutIPAAssetIsNotAnAppListing() throws {
+        let json = """
+        [{"id":8,"name":"Source archive","tag_name":"v1.0","assets":[
+          {"name":"Source.zip","browser_download_url":"https://feed.example/source.zip"}
+        ]}]
+        """
+        let feed = try parser.parse(
+            Data(json.utf8),
+            sourceURL: try url("https://github.com/example/project")
+        )
+
+        XCTAssertTrue(feed.apps.isEmpty)
+        XCTAssertEqual(feed.news.count, 1)
+    }
+
     func testParsesESignRepositoryShape() throws {
         let json = """
-        {"apps":[{"name":"Signer","bundleID":"com.example.signer","versionString":"1.4","downloadUrl":"https://example.test/signer.ipa"}],"news":[]}
+        {
+          "apps": [{
+            "name": "Signer",
+            "bundleID": "com.example.signer",
+            "versionString": "1.4",
+            "downloadUrl": "https://example.test/signer.ipa"
+          }],
+          "news": []
+        }
         """
         let feed = try parser.parse(Data(json.utf8), sourceURL: try url("https://example.test/esign.json"))
         XCTAssertEqual(feed.apps.first?.name, "Signer")
@@ -40,15 +101,27 @@ final class SourceFeedParserTests: XCTestCase {
 
     func testParsesGitHubReleasesAndBuildsDownloadListing() throws {
         let json = """
-        [{"id":42,"name":"Sample App","tag_name":"v3.0","published_at":"2026-11-30T12:00:00Z","html_url":"https://github.com/acme/sample/releases/tag/v3.0","assets":[{"name":"Sample.ipa","browser_download_url":"https://github.com/acme/sample/releases/download/v3.0/Sample.ipa"}]}]
+        [{
+          "id": 42,
+          "name": "Sample App",
+          "tag_name": "v3.0",
+          "published_at": "2026-11-30T12:00:00Z",
+          "html_url": "https://github.com/acme/sample/releases/tag/v3.0",
+          "assets": [{
+            "name": "Sample.ipa",
+            "browser_download_url": "https://github.com/acme/sample/releases/download/v3.0/Sample.ipa"
+          }]
+        }]
         """
         let feed = try parser.parse(Data(json.utf8), sourceURL: try url("https://github.com/acme/sample"))
         XCTAssertEqual(feed.apps.first?.version, "v3.0")
         XCTAssertEqual(feed.apps.first?.downloadURL?.lastPathComponent, "Sample.ipa")
         XCTAssertEqual(feed.news.first?.title, "Sample App")
         XCTAssertEqual(feed.news.first?.appBundleIdentifier, "github.sample-app")
-        XCTAssertEqual(try parser.githubReleasesURL(for: url("https://github.com/acme/sample")).absoluteString, "https://api.github.com/repos/acme/sample/releases")
-        XCTAssertEqual(try parser.githubReleasesURL(forRepository: "acme/sample").absoluteString, "https://api.github.com/repos/acme/sample/releases")
+        let releasesURL = try parser.githubReleasesURL(for: url("https://github.com/acme/sample"))
+        let conciseURL = try parser.githubReleasesURL(forRepository: "acme/sample")
+        XCTAssertEqual(releasesURL.absoluteString, "https://api.github.com/repos/acme/sample/releases")
+        XCTAssertEqual(conciseURL.absoluteString, "https://api.github.com/repos/acme/sample/releases")
     }
 
     func testGroupsBundleIdentifiersCaseInsensitivelyAcrossSources() {

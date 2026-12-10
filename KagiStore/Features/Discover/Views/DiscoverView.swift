@@ -135,7 +135,7 @@ struct DiscoverView: View {
                     selection: selectedAppBinding
                 )
                 DiscoverFiltersBar(
-                    sources: sources,
+                    sources: discoverSources,
                     updateCount: updateBundleIdentifiers.count,
                     category: $selectedCategory,
                     sourceID: $selectedSourceID
@@ -175,7 +175,12 @@ struct DiscoverView: View {
                         selection: selectedAppBinding
                     )
                 }
-                SourceListView(sources: sources, onRefresh: refreshSources)
+                SourceListView(
+                    sources: sources,
+                    container: container,
+                    onRefresh: refreshSources,
+                    onRequestDownloads: { requestDownloads($0) }
+                )
             }
             .padding(.vertical, 16)
         }

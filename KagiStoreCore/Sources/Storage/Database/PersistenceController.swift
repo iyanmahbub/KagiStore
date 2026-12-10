@@ -16,6 +16,12 @@ public final class StoredRepoSource {
     /// Duration of the most recent successful feed request, in seconds.
     public var lastRefreshDuration: Double?
     public var isVerifiedOfficial: Bool?
+    public var mirrorURL: URL?
+    public var isUsingMirror: Bool?
+    public var isHiddenFromDiscover: Bool?
+    public var autoUpdateEnabled: Bool?
+    public var sortIndex: Int?
+    public var lastRefreshFailed: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -24,7 +30,13 @@ public final class StoredRepoSource {
         isFavorite: Bool = false,
         lastRefreshedAt: Date = .distantPast,
         lastRefreshDuration: Double? = nil,
-        isVerifiedOfficial: Bool? = nil
+        isVerifiedOfficial: Bool? = nil,
+        mirrorURL: URL? = nil,
+        isUsingMirror: Bool? = nil,
+        isHiddenFromDiscover: Bool? = nil,
+        autoUpdateEnabled: Bool? = nil,
+        sortIndex: Int? = nil,
+        lastRefreshFailed: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -33,6 +45,12 @@ public final class StoredRepoSource {
         self.lastRefreshedAt = lastRefreshedAt
         self.lastRefreshDuration = lastRefreshDuration
         self.isVerifiedOfficial = isVerifiedOfficial
+        self.mirrorURL = mirrorURL
+        self.isUsingMirror = isUsingMirror
+        self.isHiddenFromDiscover = isHiddenFromDiscover
+        self.autoUpdateEnabled = autoUpdateEnabled
+        self.sortIndex = sortIndex
+        self.lastRefreshFailed = lastRefreshFailed
     }
 }
 

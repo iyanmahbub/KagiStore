@@ -9,11 +9,16 @@ enum SourceHealthState: Equatable {
     case current
     case stale
     case unverified
+    case offline
     case insecure
 
     init(source: StoredRepoSource, now: Date = .now) {
         guard source.url.scheme?.lowercased() == "https", source.url.host != nil else {
             self = .insecure
+            return
+        }
+        if source.lastRefreshFailed == true {
+            self = .offline
             return
         }
         guard source.lastRefreshedAt != .distantPast else {
@@ -28,6 +33,7 @@ enum SourceHealthState: Equatable {
         case .current: "Healthy"
         case .stale: "Stale"
         case .unverified: "Not checked"
+        case .offline: "Offline / Error"
         case .insecure: "Review URL"
         }
     }
@@ -37,6 +43,7 @@ enum SourceHealthState: Equatable {
         case .current: "Recent successful refresh"
         case .stale: "Last successful refresh was over seven days ago"
         case .unverified: "No successful refresh recorded yet"
+        case .offline: "The most recent refresh failed"
         case .insecure: "Use an HTTPS source URL when possible"
         }
     }
@@ -46,6 +53,7 @@ enum SourceHealthState: Equatable {
         case .current: "checkmark.shield.fill"
         case .stale: "clock.badge.exclamationmark"
         case .unverified: "questionmark.circle"
+        case .offline: "wifi.slash"
         case .insecure: "exclamationmark.triangle.fill"
         }
     }
@@ -54,7 +62,7 @@ enum SourceHealthState: Equatable {
         switch self {
         case .current: .green
         case .stale, .unverified: .orange
-        case .insecure: .red
+        case .offline, .insecure: .red
         }
     }
 }
