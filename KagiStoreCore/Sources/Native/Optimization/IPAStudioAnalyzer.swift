@@ -246,7 +246,7 @@ public struct IPAStudioAnalyzer: Sendable {
         try validateEntryPaths(entries)
 
         let root = Self.normalize(audit.appBundlePath)
-        let infoPath = "\(root)/Info.plist"
+        let infoPath = Self.normalize("\(root)/Info.plist")
         guard let infoEntry = entries.first(where: { Self.normalize($0.path) == infoPath }) else {
             throw AnalysisError.missingInfoPlist
         }

@@ -248,7 +248,7 @@ final class ExtensionProfileSigningTests: XCTestCase {
             ["CFBundleIdentifier": "com.example.reader", "CFBundleExecutable": "Reader"],
             to: payload.appendingPathComponent("Info.plist")
         )
-        try Data([0x00]).write(to: payload.appendingPathComponent("Reader"))
+        try Self.makeSigningMachO().write(to: payload.appendingPathComponent("Reader"))
         try writePlist(["CFBundleIdentifier": "com.example.reader.Share"], to: extensionBundle.appendingPathComponent("Info.plist"))
 
         let mainProfile = try makeProfile(
@@ -307,6 +307,32 @@ final class ExtensionProfileSigningTests: XCTestCase {
         let mainEntitlements = try plist(mainCall.entitlementsData)
         XCTAssertEqual(mainCall.profileData, mainProfile)
         XCTAssertEqual(mainEntitlements["com.apple.security.application-groups"] as? [String], ["group.example.main"])
+    }
+
+    private static func makeSigningMachO() -> Data {
+        var bytes = [UInt8](repeating: 0, count: 80)
+        writeUInt32(&bytes, offset: 0, value: 0xFEEDFACF)
+        writeUInt32(&bytes, offset: 4, value: 0x0100000C)
+        writeUInt32(&bytes, offset: 12, value: 2)
+        writeUInt32(&bytes, offset: 16, value: 2)
+        writeUInt32(&bytes, offset: 20, value: 48)
+        writeUInt32(&bytes, offset: 32, value: 0x0000002C)
+        writeUInt32(&bytes, offset: 36, value: 24)
+        writeUInt32(&bytes, offset: 40, value: 256)
+        writeUInt32(&bytes, offset: 44, value: 128)
+        writeUInt32(&bytes, offset: 48, value: 0)
+        writeUInt32(&bytes, offset: 56, value: 0x00000032)
+        writeUInt32(&bytes, offset: 60, value: 24)
+        writeUInt32(&bytes, offset: 64, value: 2)
+        writeUInt32(&bytes, offset: 68, value: 0x00110200)
+        writeUInt32(&bytes, offset: 72, value: 0x00120000)
+        return Data(bytes)
+    }
+
+    private static func writeUInt32(_ bytes: inout [UInt8], offset: Int, value: UInt32) {
+        for byte in 0..<4 {
+            bytes[offset + byte] = UInt8((value >> (byte * 8)) & 0xFF)
+        }
     }
 
     private func makeProfile(applicationIdentifier: String, appGroups: [String]) throws -> Data {

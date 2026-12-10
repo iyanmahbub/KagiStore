@@ -33,9 +33,9 @@ public actor TransferHubServer: TransferServerProviding {
         maximumHeaderBytes: Int = 32_768,
         maximumUploadBytes: Int64 = 8_589_934_592
     ) {
-        let libraryRoot = rootDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let libraryRoot = rootDirectory.standardizedFileURL
         self.libraryDirectory = libraryRoot
-        self.tweakVaultDirectory = tweakVaultDirectory?.standardizedFileURL.resolvingSymlinksInPath()
+        self.tweakVaultDirectory = tweakVaultDirectory?.standardizedFileURL
         self.rootDirectory = libraryRoot
         self.credentials = credentials
         self.fileManager = fileManager
