@@ -8,7 +8,15 @@ extension AnisetteGenerator {
 // MARK: - Deterministic helpers
 
     static func normalizedBaseURL(_ url: URL) -> URL? {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+        let selectedString = url.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let concreteURL: URL
+        if ["", "auto", "default"].contains(selectedString.lowercased()) {
+            guard let resolved = AnisetteServerCatalog.resolvedURL(forSelection: selectedString) else { return nil }
+            concreteURL = resolved
+        } else {
+            concreteURL = url
+        }
+        guard var components = URLComponents(url: concreteURL, resolvingAgainstBaseURL: false),
               let scheme = components.scheme?.lowercased(),
               scheme == "https",
               let host = components.host, !host.isEmpty,

@@ -5,6 +5,14 @@ import XCTest
 @testable import Signing
 
 final class AnisetteProtocolTests: XCTestCase {
+    func testMultiFileCredentialPairingIgnoresExtensionCase() throws {
+        let identity = URL(fileURLWithPath: "/tmp/dev.P12")
+        let profile = URL(fileURLWithPath: "/tmp/dev.MOBILEPROVISION")
+        let pair = try CredentialFilePairing.pair(from: [profile, identity])
+        XCTAssertEqual(pair.identity, identity)
+        XCTAssertEqual(pair.profile, profile)
+    }
+
     func test2026ServerDefaultsAreStableAndUseTheRecommendedEndpoint() {
         XCTAssertEqual(AnisetteServerCatalog.defaultURLString, "https://ani.iloader.app")
         XCTAssertEqual(
@@ -18,6 +26,12 @@ final class AnisetteProtocolTests: XCTestCase {
         XCTAssertEqual(AnisetteServerCatalog.defaultURL.absoluteString, AnisetteServerCatalog.defaultURLString)
         XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: nil)?.absoluteString, "https://ani.iloader.app")
         XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "auto")?.absoluteString, "https://ani.iloader.app")
+        for selection in [nil, "", " AUTO ", "aUtO"] {
+            XCTAssertEqual(
+                AnisetteServerCatalog.candidateURLs(forSelection: selection).map(\.absoluteString),
+                AnisetteServerCatalog.serverURLStrings
+            )
+        }
         XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "")?.absoluteString, "https://ani.iloader.app")
         XCTAssertEqual(
             AnisetteServerCatalog.resolvedURL(forSelection: "jkcoxson")?.absoluteString,

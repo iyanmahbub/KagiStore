@@ -71,9 +71,8 @@ struct SelfTestRunnerView: View {
         isRunning = true
         defer { isRunning = false }
         let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
-        let serverURL = container.configuration.anisetteServerURL ?? AppleIDSigningService.defaultAnisetteURL
         let runner = AppSelfTestRunner(checks: AppSelfTestChecks.make(
-            anisetteServerURL: serverURL,
+            anisetteServerURL: container.configuration.anisetteServerURL,
             signer: container.appleIDSigner,
             isUITesting: isUITesting
         ))

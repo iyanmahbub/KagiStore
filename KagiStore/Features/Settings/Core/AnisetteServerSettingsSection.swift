@@ -38,7 +38,9 @@ struct AnisetteServerSettingsSection: View {
         case "custom":
             candidate = Self.validatedHTTPSURL(customURLDraft)
         default:
-            candidate = container.configuration.anisetteServerURL ?? AppleIDSigningService.defaultAnisetteURL
+            let configured = container.configuration.anisetteServerURL?.absoluteString
+            candidate = AnisetteServerCatalog.candidateURLs(forSelection: configured).first
+                ?? AppleIDSigningService.defaultAnisetteURL
         }
         guard let candidate else { return nil }
         return Self.validatedHTTPSURL(candidate.absoluteString)
@@ -152,30 +154,48 @@ struct AnisetteServerSettingsSection: View {
 
     @MainActor
     private func verifyAndSave() async {
-        guard !isVerifying, let serverURL = selectedServerURL else { return }
+        guard !isVerifying, let selectedURL = selectedServerURL else { return }
+        let configuredSelection = container.configuration.anisetteServerURL?.absoluteString
+        let serverCandidates = selectedMode == "default"
+            ? AnisetteServerCatalog.candidateURLs(forSelection: configuredSelection)
+            : [selectedURL]
         isVerifying = true
         serverHealth = nil
         statusMessage = nil
         errorMessage = nil
         defer { isVerifying = false }
 
-        let existingRecord = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
         do {
-            let result = try await probe(
-                serverURL: serverURL,
-                existingRecord: existingRecord,
-                timeout: timeoutSeconds
-            )
-            try await AnisetteRecordVault.save(result.record, serverURL: serverURL, vault: container.vault)
+            var result: SettingsAnisetteProbeResult?
+            var verifiedURL: URL?
+            var lastError: (any Error)?
+            for serverURL in serverCandidates {
+                let existingRecord = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
+                do {
+                    result = try await probe(
+                        serverURL: serverURL,
+                        existingRecord: existingRecord,
+                        timeout: timeoutSeconds
+                    )
+                    verifiedURL = serverURL
+                    break
+                } catch {
+                    lastError = error
+                }
+            }
+            guard let result, let verifiedURL else {
+                throw lastError ?? URLError(.cannotConnectToHost)
+            }
+            try await AnisetteRecordVault.save(result.record, serverURL: verifiedURL, vault: container.vault)
             savedMode = selectedMode
             if selectedMode == "preset" {
                 savedPresetIndex = selectedPresetIndex
-                savedCustomURL = serverURL.absoluteString
+                savedCustomURL = verifiedURL.absoluteString
             } else if selectedMode == "custom" {
-                savedCustomURL = serverURL.absoluteString
+                savedCustomURL = verifiedURL.absoluteString
             }
             serverHealth = result.health
-            statusMessage = "The endpoint responded and its machine headers are reusable for sign-in."
+            statusMessage = "Connected to \\(verifiedURL.host ?? "Anisette server"); reusable machine headers are available."
         } catch {
             errorMessage = error.localizedDescription
         }

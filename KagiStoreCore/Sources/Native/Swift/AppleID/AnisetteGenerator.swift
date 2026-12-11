@@ -92,6 +92,22 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         existingRecord: AnisetteProvisioningRecord? = nil,
         deviceName: String? = nil
     ) async throws -> Output {
+        let selection = serverURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
+        if ["", "auto", "default"].contains(selection.lowercased()) {
+            var lastError: (any Error)?
+            for candidate in AnisetteServerCatalog.candidateURLs(forSelection: selection) {
+                do {
+                    return try await headers(
+                        serverURL: candidate,
+                        existingRecord: existingRecord,
+                        deviceName: deviceName
+                    )
+                } catch {
+                    lastError = error
+                }
+            }
+            throw lastError ?? GenerationError.invalidServerURL
+        }
         guard let baseURL = Self.normalizedBaseURL(serverURL) else {
             throw GenerationError.invalidServerURL
         }

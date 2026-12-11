@@ -34,6 +34,32 @@ final class ZipArchiveServiceTests: XCTestCase {
         XCTAssertTrue(entries.contains { $0.isDirectory && $0.path.hasPrefix("Payload/") })
     }
 
+    func testTipaMetadataExtractionRoundTrip() throws {
+        let manifest: [String: Any] = [
+            "CFBundleIdentifier": "com.example.tipa",
+            "CFBundleName": "Tipa Fixture",
+            "CFBundleShortVersionString": "2.1"
+        ]
+        let manifestData = try PropertyListSerialization.data(
+            fromPropertyList: manifest,
+            format: .xml,
+            options: 0
+        )
+        let tipa = try ZipArchiveService.writeEntries([
+            ZipArchiveService.Entry(path: "Payload/Fixture.app/Info.plist", data: manifestData)
+        ])
+        let archiveURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fixture-\(UUID().uuidString).tipa")
+        defer { try? FileManager.default.removeItem(at: archiveURL) }
+        try tipa.write(to: archiveURL)
+        let entries = try ZipArchiveService.readEntries(from: Data(contentsOf: archiveURL))
+        let metadata = try XCTUnwrap(entries.first { $0.path == "Payload/Fixture.app/Info.plist" })
+        let decoded = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: metadata.data, format: nil) as? [String: String]
+        )
+        XCTAssertEqual(decoded["CFBundleIdentifier"], "com.example.tipa")
+    }
+
     func testZIP64ArchiveRoundTripAndExtraction() throws {
         let entries = [
             ZipArchiveService.Entry(path: "Payload/SelfTest.app/Info.plist", data: Data("fixture".utf8)),

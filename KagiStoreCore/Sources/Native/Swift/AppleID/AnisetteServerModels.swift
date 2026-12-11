@@ -21,13 +21,22 @@ public enum AnisetteServerCatalog {
         sideStoreURLString
     ]
 
-    public static func resolvedURL(forSelection selection: String?) -> URL? {
-        switch selection?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case nil, "", "auto", "default", "iloader": URL(string: defaultURLString)
-        case "jkcoxson": URL(string: jkcoxsonURLString)
-        case "sidestore": URL(string: sideStoreURLString)
-        default: nil
+    /// Ordered concrete endpoints for Auto. A configured custom URL remains a single candidate.
+    public static func candidateURLs(forSelection selection: String?) -> [URL] {
+        let value = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        switch value.lowercased() {
+        case "", "auto", "default":
+            serverURLStrings.compactMap(validatedServerURL)
+        case "iloader": [URL(string: defaultURLString)].compactMap { $0 }
+        case "jkcoxson": [URL(string: jkcoxsonURLString)].compactMap { $0 }
+        case "sidestore": [URL(string: sideStoreURLString)].compactMap { $0 }
+        default:
+            validatedServerURL(value).map { [$0] } ?? []
         }
+    }
+
+    public static func resolvedURL(forSelection selection: String?) -> URL? {
+        candidateURLs(forSelection: selection).first
     }
 
     public static func validatedServerURL(_ value: String) -> URL? {

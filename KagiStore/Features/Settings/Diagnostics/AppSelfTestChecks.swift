@@ -12,7 +12,7 @@ enum AppSelfTestChecks {
     // One aggregate builder keeps the app's self-test inventory in a single auditable place.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     static func make(
-        anisetteServerURL: URL,
+        anisetteServerURL: URL?,
         signer: AppleIDSigningService,
         isUITesting: Bool
     ) -> [AppSelfTestCheck] {
@@ -235,16 +235,30 @@ enum AppSelfTestChecks {
             })
         } else {
             checks.append(AppSelfTestCheck(name: "Anisette v3 server reachability") {
-                let result = try await signer.checkAnisetteServer(
-                    serverURL: anisetteServerURL,
-                    requestTimeout: 5
-                )
+                let selection = anisetteServerURL?.absoluteString
+                let candidates = AnisetteServerCatalog.candidateURLs(forSelection: selection)
+                guard !candidates.isEmpty else {
+                    throw SelfTestError.failed("No valid Anisette server endpoint is configured.")
+                }
+                var result: (health: AnisetteServerHealth, updatedRecord: AnisetteProvisioningRecord)?
+                var lastError: (any Error)?
+                for candidate in candidates {
+                    do {
+                        result = try await signer.checkAnisetteServer(serverURL: candidate, requestTimeout: 5)
+                        break
+                    } catch {
+                        lastError = error
+                    }
+                }
+                guard let result else {
+                    throw SelfTestError.failed("No Auto Anisette endpoint was reachable: \(lastError?.localizedDescription ?? "unknown error")")
+                }
                 guard result.health.protocolVersion == "v3" else {
                     throw SelfTestError.failed(
                         "Configured endpoint responded with protocol \(result.health.protocolVersion), not Anisette v3."
                     )
                 }
-                return "Configured Anisette v3 endpoint responded with reusable machine headers."
+                return "Anisette v3 endpoint \(result.health.serverURL.host ?? "server") responded with reusable machine headers."
             })
         }
         return checks

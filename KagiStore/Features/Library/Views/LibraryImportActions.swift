@@ -86,16 +86,17 @@ extension LibraryView {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
+        let dest = container.importedArchivesDirectory
+            .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(url.lastPathComponent)")
         do {
-            let dest = container.importedArchivesDirectory
-                .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(url.lastPathComponent)")
             try FileManager.default.copyItem(at: url, to: dest)
             let record = try inspectAndCreateLibraryRecord(from: dest, originKind: "imported")
             upsertImportedApp(record)
             try modelContext.save()
             Task { await container.indexLibraryForSpotlight() }
         } catch {
-            statusMessage = error.localizedDescription
+            try? FileManager.default.removeItem(at: dest)
+            statusMessage = "Could not import this .ipa/.tipa archive. Verify that it is a valid ZIP app archive containing Payload/*.app and try again. Details: \(error.localizedDescription)"
         }
     }
 
