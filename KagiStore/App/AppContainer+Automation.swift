@@ -102,6 +102,36 @@ extension AppContainer {
         }
     }
 
+    @MainActor
+    func populateDeviceUDIDFromPairingRecordIfMissing() async -> String? {
+        if let current = UserDefaults.standard.string(forKey: "deviceUDID"),
+           let normalized = UDIDMatcher.normalizeUDID(current), UDIDMatcher.isSupportedUDID(normalized) {
+            return normalized
+        }
+        guard let urls = try? await pairingFileStore.records() else { return nil }
+        let newestFirst = urls.sorted {
+            let lhs = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            let rhs = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            return lhs > rhs
+        }
+        for url in newestFirst {
+            guard let record = try? await pairingFileStore.readRecord(from: url),
+                  let candidate = record.deviceIdentifier,
+                  let normalized = UDIDMatcher.normalizeUDID(candidate),
+                  UDIDMatcher.isSupportedUDID(normalized) else { continue }
+            do {
+                try await vault.save(Data(normalized.utf8), for: CertificateVaultKeys.deviceUDID)
+                UserDefaults.standard.set(normalized, forKey: "deviceUDID")
+                return normalized
+            } catch {
+                return nil
+            }
+        }
+        return nil
+    }
+
     /// Copies an IPA handed over by the Share extension into the library's import folder.
     func importLocalIPA(at url: URL) async throws -> String {
         guard ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else {

@@ -13,6 +13,8 @@ extension AppleIDSignInSheet {
         let credentials: AppleIDDeveloperCredentials
         let updatedRecord: AnisetteProvisioningRecord
         let serverURL: URL
+        let resolvedUDID: String?
+        let deviceListChecked: Bool
     }
 
     private struct PersistableAccount {
@@ -41,6 +43,16 @@ extension AppleIDSignInSheet {
             let result = try await authenticateWithServerFailover(preferredURL: serverURL)
             signInStage = "Preparing your developer certificate…"
             anisetteURLString = result.serverURL.absoluteString
+            if let udid = result.resolvedUDID,
+               UDIDMatcher.isSupportedUDID(udid) {
+                deviceUDID = udid
+                try await container.vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
+                needsUDIDEnrollment = false
+                deviceLookupUnavailable = false
+            } else {
+                needsUDIDEnrollment = result.deviceListChecked
+                deviceLookupUnavailable = !result.deviceListChecked
+            }
             let account = try await persistCredentialSession(
                 result.credentials,
                 updatedRecord: result.updatedRecord,
@@ -55,6 +67,64 @@ extension AppleIDSignInSheet {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             errorMessage = error.localizedDescription
         }
+    }
+
+    @MainActor
+    func startUDIDEnrollment() async {
+        guard !isStartingUDIDEnrollment, udidEnrollmentServer == nil else { return }
+        isStartingUDIDEnrollment = true
+        enrollmentMessage = nil
+        let vault = container.vault
+        let holder = UDIDEnrollmentBackgroundTask()
+        let server = UDIDEnrollmentServer { udid in
+            try await vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
+            UserDefaults.standard.set(udid, forKey: "deviceUDID")
+        }
+        udidEnrollmentServer = server
+        udidEnrollmentBackgroundTask = holder
+        let backgroundID = UIApplication.shared.beginBackgroundTask(withName: "KagiStore UDID enrollment") {
+            Task {
+                await server.stop()
+                let identifier = holder.take()
+                guard identifier != .invalid else { return }
+                await MainActor.run { UIApplication.shared.endBackgroundTask(identifier) }
+            }
+        }
+        guard backgroundID != .invalid else {
+            await server.stop()
+            udidEnrollmentServer = nil
+            udidEnrollmentBackgroundTask = nil
+            isStartingUDIDEnrollment = false
+            enrollmentMessage = "iOS could not reserve background time for UDID enrollment. "
+                + "Keep KagiStore open and retry."
+            return
+        }
+        holder.set(backgroundID)
+        defer { isStartingUDIDEnrollment = false }
+
+        do {
+            let profileURL = try await server.start()
+            let opened = await UIApplication.shared.open(profileURL, options: [:])
+            guard opened else {
+                await stopUDIDEnrollment()
+                throw KagiError.unavailable("iOS could not open the temporary localhost enrollment profile.")
+            }
+            enrollmentMessage = "In Settings, install the downloaded KagiStore profile. "
+                + "iOS will return here automatically."
+        } catch {
+            await stopUDIDEnrollment()
+            enrollmentMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    func stopUDIDEnrollment() async {
+        let server = udidEnrollmentServer
+        udidEnrollmentServer = nil
+        if let server { await server.stop() }
+        let identifier = udidEnrollmentBackgroundTask?.take() ?? .invalid
+        udidEnrollmentBackgroundTask = nil
+        if identifier != .invalid { UIApplication.shared.endBackgroundTask(identifier) }
     }
 
     @MainActor
@@ -98,7 +168,8 @@ extension AppleIDSignInSheet {
         for (index, candidate) in candidates.enumerated() {
             let record = await AnisetteRecordVault.load(serverURL: candidate, vault: container.vault)
             do {
-                let (credentials, updatedRecord) = try await container.appleIDSigner.authenticateAndPrepareIdentity(
+                let (credentials, updatedRecord, resolvedUDID, deviceListChecked) = try await container.appleIDSigner
+                    .authenticateAndPrepareIdentity(
                     appleIDEmail: email,
                     password: password,
                     deviceUDID: deviceUDID,
@@ -112,7 +183,9 @@ extension AppleIDSignInSheet {
                 return ServerAuthenticationResult(
                     credentials: credentials,
                     updatedRecord: updatedRecord,
-                    serverURL: candidate
+                    serverURL: candidate,
+                    resolvedUDID: resolvedUDID,
+                    deviceListChecked: deviceListChecked
                 )
             } catch {
                 lastError = error

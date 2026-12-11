@@ -111,9 +111,10 @@ extension AppleIDSigningService {
             refreshAnisette: refreshAnisette,
             verificationCodeProvider: request.verificationCodeProvider
         )
+        let portalAnisette = try await refreshAnisette()
         return AppleIDAuthenticationContext(
             normalizedEmail: normalizedEmail,
-            anisetteBundle: anisetteBundle,
+            anisetteBundle: portalAnisette,
             updatedRecord: updatedRecord,
             tokens: tokens
         )

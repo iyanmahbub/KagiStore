@@ -101,6 +101,23 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(record.data, data)
     }
 
+    func testClassicPairingRecordExtractsUniqueDeviceIDAndUDIDAliases() throws {
+        for (key, expected) in [
+            ("UniqueDeviceID", "12345678-0123456789ABCDEF"),
+            ("UDID", "12345678-0123456789ABCDEF")
+        ] {
+            let pairing: [String: Any] = [
+                "HostID": "host-id",
+                "SystemBUID": "system-id",
+                "HostCertificate": Data([1]),
+                "HostPrivateKey": Data([2]),
+                key: expected
+            ]
+            let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+            XCTAssertEqual(try PairingFileValidator.validate(data).deviceIdentifier, expected)
+        }
+    }
+
     func testValidatesAndExtractsRemotePairingIdentity() throws {
         let key = Curve25519.Signing.PrivateKey()
         let pairing: [String: Any] = [
@@ -225,6 +242,26 @@ final class PairingAndInstallationTests: XCTestCase {
 
         XCTAssertEqual(record.format, .lockdown)
         XCTAssertEqual(record.data, data)
+    }
+
+    func testProfileServicePostExtractsUDIDFromNestedApplePayload() throws {
+        let plist: [String: Any] = [
+            "REQUEST_TYPE": "GetProfile",
+            "DEVICE_ATTRIBUTES": ["UDID": "00000000-1111111122222222"]
+        ]
+        let body = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        XCTAssertEqual(UDIDEnrollmentPayloadParser.udid(from: body), "00000000-1111111122222222")
+    }
+
+    func testProfileServicePostRejectsMissingOrMalformedUDID() throws {
+        let missing = try PropertyListSerialization.data(
+            fromPropertyList: ["DEVICE_ATTRIBUTES": ["PRODUCT": "iPhone"]], format: .xml, options: 0
+        )
+        let malformed = try PropertyListSerialization.data(
+            fromPropertyList: ["UDID": "not-a-device-id"], format: .xml, options: 0
+        )
+        XCTAssertNil(UDIDEnrollmentPayloadParser.udid(from: missing))
+        XCTAssertNil(UDIDEnrollmentPayloadParser.udid(from: malformed))
     }
 
     func testRoutesValidatedUDIDCallbackAndRejectsMalformedValues() throws {

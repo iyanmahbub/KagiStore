@@ -39,6 +39,12 @@ struct AppleIDSignInSheet: View {
 
     @State var anisetteURLString = ""
     @State var isSigningIn = false
+    @State var needsUDIDEnrollment = false
+    @State var deviceLookupUnavailable = false
+    @State var isStartingUDIDEnrollment = false
+    @State var enrollmentMessage: String?
+    @State var udidEnrollmentServer: UDIDEnrollmentServer?
+    @State var udidEnrollmentBackgroundTask: UDIDEnrollmentBackgroundTask?
     @State var isCheckingServer = false
     @State var showingAnisetteServerSheet = false
     @State var serverHealth: AnisetteServerHealth?
@@ -85,8 +91,32 @@ struct AppleIDSignInSheet: View {
                         Button { Task { await preparePKCS12Export() } } label: {
                             Label("Export signing certificate (.p12)", systemImage: "square.and.arrow.up")
                         }
-                        Text("A 7-day profile is generated per app when signing and saved in Keychain.")
+                        Text("A 7-day profile is generated for each app when you sign it.")
                             .font(.footnote).foregroundStyle(.secondary)
+                        if needsUDIDEnrollment {
+                            Button {
+                                Task { await startUDIDEnrollment() }
+                            } label: {
+                                HStack {
+                                    Label("Detect UDID automatically", systemImage: "iphone.radiowaves.left.and.right")
+                                    Spacer()
+                                    if isStartingUDIDEnrollment { ProgressView().controlSize(.small) }
+                                }
+                            }
+                            .disabled(isStartingUDIDEnrollment)
+                            Text("Apple has no registered iPhone or iPad for this team. "
+                                + "Install the temporary profile in Settings to return this device UDID.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        if deviceLookupUnavailable {
+                            Text("Apple sign-in succeeded, but the device list could not be checked. "
+                                + "Enter or paste a UDID below, then retry detection after refreshing the account.")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                        if let enrollmentMessage {
+                            Text(enrollmentMessage)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 } else {
                     Section {
@@ -211,8 +241,8 @@ struct AppleIDSignInSheet: View {
                         Text("""
     The live check requests usable machine headers, reports paired client information,
     and securely saves provisioning state in Keychain.
-    Sign-in creates a local RSA keypair and CSR, registers this device UDID,
-    and issues 7-day development profiles.
+    Sign-in creates a local RSA keypair and CSR. A registered or paired device UDID is
+    detected automatically; otherwise you can install a temporary localhost profile.
     """)
                     }
                 }
@@ -238,15 +268,15 @@ struct AppleIDSignInSheet: View {
                             dismiss()
                         }
                         .tint(AppTheme.accent)
-                    } else {
-                        Button {
-                            Task { await signIn() }
-                        } label: {
-                            if isSigningIn { ProgressView() } else { Text("Continue") }
+                        } else {
+                            Button {
+                                Task { await signIn() }
+                            } label: {
+                                if isSigningIn { ProgressView() } else { Text("Sign In") }
+                            }
+                            .disabled(email.isEmpty || password.isEmpty || isSigningIn)
+                            .tint(AppTheme.accent)
                         }
-                        .disabled(email.isEmpty || password.isEmpty || isSigningIn)
-                        .tint(AppTheme.accent)
-                    }
                 }
             }
             .fileExporter(
@@ -290,6 +320,9 @@ struct AppleIDSignInSheet: View {
                    UDIDMatcher.isSupportedUDID(value) {
                     deviceUDID = value
                     showUDIDDetails = false
+                } else if let recoveredUDID = await container.populateDeviceUDIDFromPairingRecordIfMissing() {
+                    deviceUDID = recoveredUDID
+                    showUDIDDetails = false
                 }
             }
             .onChange(of: email) { _, value in
@@ -302,11 +335,16 @@ struct AppleIDSignInSheet: View {
                 guard let normalized = UDIDMatcher.normalizeUDID(value),
                       UDIDMatcher.isSupportedUDID(normalized) else { return }
                 deviceUDID = normalized
-                Task { try? await container.vault.save(Data(normalized.utf8), for: CertificateVaultKeys.deviceUDID) }
+                needsUDIDEnrollment = false
+                Task {
+                    try? await container.vault.save(Data(normalized.utf8), for: CertificateVaultKeys.deviceUDID)
+                    if udidEnrollmentServer != nil { await stopUDIDEnrollment() }
+                }
             }
             .onChange(of: anisetteURLString) { _, value in
                 if anisetteServerMode == "custom" { customAnisetteServerURL = value }
             }
+            .onDisappear { Task { await stopUDIDEnrollment() } }
             .alert(
                 twoFactorSentViaSMS ? "SMS Verification Code" : "Two-Factor Authentication",
                 isPresented: $awaiting2FA

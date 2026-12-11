@@ -80,7 +80,7 @@ public enum PairingFileValidator {
             return PairingFileRecord(
                 format: .lockdown,
                 data: data,
-                deviceIdentifier: stringValue(for: "DeviceID", in: lockdown)
+                deviceIdentifier: stringValue(for: ["UniqueDeviceID", "UDID", "DeviceID"], in: lockdown)
             )
         }
 
@@ -167,7 +167,7 @@ public enum PairingFileValidator {
             publicKey: publicKey,
             privateKey: privateKey,
             altIRK: altIRK,
-            peerUDID: stringValue(for: "peer_udid", in: dictionary)
+            peerUDID: stringValue(for: ["peer_udid", "UniqueDeviceID", "UDID"], in: dictionary)
         )
     }
 
@@ -187,9 +187,18 @@ public enum PairingFileValidator {
     }
 
     private static func stringValue(for key: String, in dictionary: [String: Any]) -> String? {
-        guard let value = dictionary[key] as? String,
-              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return value
+        stringValue(for: [key], in: dictionary)
+    }
+
+    private static func stringValue(for keys: [String], in dictionary: [String: Any]) -> String? {
+        for key in keys {
+            if let value = dictionary.first(where: { $0.key.caseInsensitiveCompare(key) == .orderedSame })?.value
+                as? String,
+               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return value
+            }
+        }
+        return nil
     }
 }
 

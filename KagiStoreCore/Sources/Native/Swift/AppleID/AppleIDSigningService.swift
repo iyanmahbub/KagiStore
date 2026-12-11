@@ -176,7 +176,12 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30,
         verificationCodeProvider: @escaping AppleIDVerificationCodeProvider
-    ) async throws -> (credentials: AppleIDDeveloperCredentials, anisetteRecord: AnisetteProvisioningRecord) {
+    ) async throws -> (
+        credentials: AppleIDDeveloperCredentials,
+        anisetteRecord: AnisetteProvisioningRecord,
+        deviceUDID: String?,
+        deviceListChecked: Bool
+    ) {
         await recordAppleID(
             operation: "apple-id-provisioning",
             stage: "authentication-started",
@@ -205,8 +210,26 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Developer team lookup completed."
             )
+            let registeredDeviceUDID: String?
+            let deviceListChecked: Bool
+            do {
+                registeredDeviceUDID = try await self.registeredDeviceUDID(
+                    teamID: team.identifier,
+                    preferredName: deviceName,
+                    adsid: context.tokens.adsid,
+                    xcodeToken: context.tokens.xcodeToken,
+                    anisette: context.anisetteBundle
+                )
+                deviceListChecked = true
+            } catch {
+                registeredDeviceUDID = nil
+                deviceListChecked = false
+            }
+            let requestedUDID = UDIDMatcher.normalizeUDID(deviceUDID)
+                .flatMap { UDIDMatcher.isSupportedUDID($0) ? $0 : nil }
+            let resolvedUDID = requestedUDID ?? registeredDeviceUDID
             try await registerDeviceIfNeeded(
-                deviceUDID,
+                resolvedUDID,
                 team: team,
                 context: context,
                 deviceName: deviceName
@@ -228,7 +251,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Development signing credentials were provisioned."
             )
-            return (credentials, context.updatedRecord)
+            return (credentials, context.updatedRecord, resolvedUDID, deviceListChecked)
         } catch {
             await recordAppleIDFailure("apple-id-provisioning", stage: "failed", error: error)
             throw error

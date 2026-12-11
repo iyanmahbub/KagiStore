@@ -115,6 +115,9 @@ struct PairingRecordSection: View {
 
     @MainActor
     private func reload() async {
+        if let recoveredUDID = await container.populateDeviceUDIDFromPairingRecordIfMissing() {
+            deviceUDID = recoveredUDID
+        }
         do {
             let urls = try await container.pairingFileStore.records()
             var loaded: [PairingRecordItem] = []
