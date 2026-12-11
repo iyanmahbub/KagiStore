@@ -80,6 +80,14 @@ struct SigningIdentitySection: View {
             }
         }
     }
+    private var selectedCertificateStatusLabel: some View {
+        let status = selectedCertificateStatus
+        let color: Color = status.localizedCaseInsensitiveContains("revok") ? .red : .secondary
+        return Label(status, systemImage: certificateStatusSymbol(status))
+            .font(.caption2)
+            .foregroundStyle(color)
+    }
+
     private var selectedCertificateStatus: String {
         guard let selectedCertificateID else { return "No certificate" }
         return certificates.first(where: { $0.id == selectedCertificateID })?.revocationStatus.displayTitle
@@ -97,14 +105,7 @@ struct SigningIdentitySection: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 if identity == .certificate {
-                    Label(
-                        selectedCertificateStatus,
-                        systemImage: certificateStatusSymbol(selectedCertificateStatus)
-                    )
-                    .font(.caption2)
-                    .foregroundStyle(
-                        selectedCertificateStatus.localizedCaseInsensitiveContains("revok") ? .red : .secondary
-                    )
+                    selectedCertificateStatusLabel
                 } else {
                     Label(appleIDAccounts.isEmpty ? "Not connected" : "Ready", systemImage: "checkmark.circle")
                         .font(.caption2)
