@@ -7,40 +7,6 @@ import OpenSSL
 import Security
 import Storage
 
-struct GrandSlamAppTokenExchange {
-    static let appIdentifier = "com.apple.gs.xcode.auth"
-
-    static func requestPayload(
-        adsid: String,
-        idmsToken: String,
-        sessionKey: Data,
-        sessionCookie: Data,
-        clientParameters: [String: Any]
-    ) -> [String: Any] {
-        let checksumInput = Data(("apptokens" + adsid + appIdentifier).utf8)
-        let checksum = Data(HMAC<SHA256>.authenticationCode(
-            for: checksumInput,
-            using: SymmetricKey(data: sessionKey)
-        ))
-        return [
-            "app": [appIdentifier],
-            "c": sessionCookie,
-            "checksum": checksum,
-            "cpd": clientParameters,
-            "o": "apptokens",
-            "t": idmsToken,
-            "u": adsid
-        ]
-    }
-
-    static func tokenDecryptionKey(sessionKey: Data) -> Data {
-        Data(HMAC<SHA256>.authenticationCode(
-            for: Data("apptokens".utf8),
-            using: SymmetricKey(data: sessionKey)
-        ))
-    }
-}
-
 extension AppleIDSigningService {
     // MARK: - GrandSlam SRP-6a
 
@@ -333,7 +299,7 @@ extension AppleIDSigningService {
             verifiedSessionHeaders = verifiedHeaders
         }
 
-        let continuationHeaders = verifiedSessionHeaders ?? initialSessionHeaders
+        let continuationHeaders = verifiedSessionHeaders ?? sessionHeaders
         let postVerificationContinuation = AppleGrandSlamResponse.isPostVerificationContinuation(
             completeResp,
             sessionHeaders: continuationHeaders

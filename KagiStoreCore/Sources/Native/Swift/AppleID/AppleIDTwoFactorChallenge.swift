@@ -133,15 +133,10 @@ extension AppleIDSigningService {
         headers: [String: String],
         sessionHeaders: [String: String]
     ) async throws -> TwoFactorSubmission {
-        guard let authURL = Self.urlFromBag(["auth"], bag: urlBag, fallback: "https://gsa.apple.com/auth"),
-              let phoneURL = Self.urlFromBag(
-                  ["phoneNumberVerification", "verifyPhoneNumber"],
-                  bag: urlBag,
-                  fallback: "https://gsa.apple.com/auth/verify/phone"
-              ), let codeURL = Self.urlFromBag(
-                  ["phoneNumberSecurityCode", "verifyPhoneNumberSecurityCode"],
-                  bag: urlBag,
-                  fallback: "https://gsa.apple.com/auth/verify/phone/securitycode"
+        guard let authURL = Self.urlFromBag(["auth"], bag: urlBag),
+              let phoneURL = Self.urlFromBag(["phoneNumberVerification", "verifyPhoneNumber"], bag: urlBag),
+              let codeURL = Self.urlFromBag(
+                  ["phoneNumberSecurityCode", "verifyPhoneNumberSecurityCode"], bag: urlBag
               ) else {
             throw KagiError.unavailable("Apple's URL bag did not provide a valid SMS verification endpoint.")
         }
@@ -179,12 +174,10 @@ extension AppleIDSigningService {
     ) async throws -> TwoFactorSubmission {
         guard let triggerURL = Self.urlFromBag(
             ["trustedDeviceSecondaryAuth"],
-            bag: urlBag,
-            fallback: "https://gsa.apple.com/auth/verify/trusteddevice"
+            bag: urlBag
         ), let validateURL = Self.urlFromBag(
             ["validateCode"],
-            bag: urlBag,
-            fallback: "https://gsa.apple.com/grandslam/GsService2/validate"
+            bag: urlBag
         ) else {
             throw KagiError.unavailable(
                 "Apple's URL bag did not provide a valid trusted-device verification endpoint."
@@ -339,7 +332,7 @@ extension AppleIDSigningService {
 }
 
 extension AppleIDSigningService {
-    private static func urlFromBag(_ keys: [String], bag: [String: String], fallback: String) -> URL? {
+    private static func urlFromBag(_ keys: [String], bag: [String: String]) -> URL? {
         for key in keys {
             guard let rawURL = bag[key],
                   let url = secureHTTPSURL(rawURL) else {
@@ -347,7 +340,7 @@ extension AppleIDSigningService {
             }
             return url
         }
-        return secureHTTPSURL(fallback)
+        return nil
     }
 
     static func secureHTTPSURL(_ rawURL: String) -> URL? {
@@ -371,14 +364,7 @@ extension AppleIDSigningService {
         sessionHeaders: [String: String] = [:]
     ) async throws -> AppleGrandSlamResponse {
         let body = try PropertyListSerialization.data(fromPropertyList: payload, format: .xml, options: 0)
-        var headers = anisette.headers
-        headers["Content-Type"] = "text/x-xml-plist"
-        headers["Accept"] = "text/x-xml-plist"
-        headers["User-Agent"] = anisette.userAgent
-        headers["X-MMe-Client-Info"] = anisette.clientInfo
-        headers["X-Xcode-Version"] = Self.xcodeClientInfoVersion
-        headers["X-Apple-App-Info"] = "com.apple.gs.xcode.auth"
-        for (name, value) in sessionHeaders { headers[name] = value }
+        let headers = GrandSlamAppTokenExchange.requestHeaders(anisette: anisette, sessionHeaders: sessionHeaders)
         let (data, response) = try await Self.httpRequest(url: url, method: "POST", headers: headers, body: body)
 
         // Check transport status before normal GrandSlam response mapping. Error bodies are parsed

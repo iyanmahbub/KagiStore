@@ -78,6 +78,10 @@ struct AppleIDAuthenticationProgressView: View {
         }
     }
 
+    private var currentEvents: [DiagnosticEvent] {
+        events.filter { $0.timestamp >= startedAt && $0.domain == .certificates }
+    }
+
     private var rows: [AuthenticationProgressRow] {
         let mappings = [
             AuthenticationProgressStep(
@@ -116,48 +120,29 @@ struct AppleIDAuthenticationProgressView: View {
         }
     }
 
-    private var activeOperation: String? {
-        events.reduce(nil as String?) { active, event in
-            return switch event.stage {
-            case "started", "request-started": event.operation
-            case "completed", "verified", "created-or-reused", "request-failed":
-                active == event.operation ? nil : active
-            default:
-                event.severity == .error ? event.operation : active
-            }
-        }
-    }
-
     private func makeRow(title: String, operation: String, detail: String) -> AuthenticationProgressRow {
-        let provisioningFailed = events.contains {
-            $0.operation == "apple-id-provisioning" && $0.stage == "failed"
-        }
-        if provisioningFailed, activeOperation == operation {
-            return AuthenticationProgressRow(id: operation, title: title, status: .failed, detail: "Failed")
-        }
-        let matching = events.filter { $0.operation == operation }
-        if let latest = matching.last {
-            if latest.severity == .error || latest.stage.hasSuffix("failed") {
-                return AuthenticationProgressRow(id: operation, title: title, status: .failed, detail: "Failed")
-            }
-            if latest.stage == "completed" || latest.stage == "verified" || latest.stage == "created-or-reused" {
-                return AuthenticationProgressRow(id: operation, title: title, status: .completed, detail: detail)
-            }
-            return AuthenticationProgressRow(id: operation, title: title, status: .current, detail: detail)
-        }
-        if operation == "apple-id-two-factor", events.contains(where: { $0.operation == "xcode-token-exchange" }) {
-            return AuthenticationProgressRow(
-                id: operation,
-                title: title,
-                status: .notRequired,
-                detail: "Not required for this sign-in"
+        let progressEvents = currentEvents.map {
+            AppleIDAuthenticationProgressState.Event(
+                operation: $0.operation,
+                stage: $0.stage,
+                severity: $0.severity
             )
         }
-        let hasLaterStarted = events.contains { event in
-            event.operation == "xcode-token-exchange" || event.operation == "device-registration"
-                || event.operation == "credential-provisioning"
+        let state = AppleIDAuthenticationProgressState.status(for: operation, events: progressEvents)
+        let status: AuthenticationProgressStatus
+        switch state {
+        case .pending: status = .pending
+        case .current: status = .current
+        case .completed: status = .completed
+        case .failed: status = .failed
+        case .notRequired: status = .notRequired
         }
-        let status: AuthenticationProgressStatus = hasLaterStarted ? .completed : .pending
-        return AuthenticationProgressRow(id: operation, title: title, status: status, detail: detail)
+        let rowDetail: String
+        switch state {
+        case .failed: rowDetail = "Failed"
+        case .notRequired: rowDetail = "Not required for this sign-in"
+        default: rowDetail = detail
+        }
+        return AuthenticationProgressRow(id: operation, title: title, status: status, detail: rowDetail)
     }
 }
