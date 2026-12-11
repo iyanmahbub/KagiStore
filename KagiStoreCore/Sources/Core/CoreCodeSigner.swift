@@ -62,7 +62,6 @@ public actor CoreCodeSigner {
         return artifact.signedIPAURL
     }
 
-    // swiftlint:disable:next function_parameter_count
     public func signIPA(
         at ipaURL: URL,
         p12Data: Data,
