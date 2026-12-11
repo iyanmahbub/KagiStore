@@ -32,11 +32,10 @@ extension GamesView {
                 }
             }
             PairingTunnelNotice()
-            Text(
-                "The current AFC/JIT transports accept classic Lockdown pairing only. "
-                    + "Remote Pairing records can be validated and shared, but an RPPairing/"
-                    + "TLS-PSK/CDTunnel provider is not bundled."
-            )
+            Text("Classic Lockdown pairing (.plist/.mobiledevicepairing) over 10.7.0.1: Supported.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text("iOS 17.4+ Remote Pairing (RPPairing/CDTunnel): Not Yet Supported (Planned).")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

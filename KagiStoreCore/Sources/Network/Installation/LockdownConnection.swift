@@ -21,10 +21,15 @@ private final class LockdownContinuationGate: @unchecked Sendable {
 
 /// Framing codec for classic Lockdown property-list messages.
 ///
-/// Messages use a 4-byte big-endian length prefix followed by a binary property list. The current
-/// connection uses raw TCP and classic Lockdown pairing fields; it does not implement RPPairing,
-/// TLS-PSK, or CDTunnel.
+/// Control messages use a 4-byte big-endian length prefix and a binary property list. Classic
+/// Lockdown services may separately upgrade their service socket to TLS; RPPairing/CDTunnel is not supported.
 public enum LockdownCodec {
+    /// Reads Lockdown's optional service TLS-upgrade flag without relying on plist scalar bridging.
+    public static func serviceRequiresSSL(_ value: Any?) -> Bool {
+        if let number = value as? NSNumber { return number.boolValue }
+        return value as? Bool ?? false
+    }
+
     /// Encodes a property list message with the 4-byte big-endian length prefix the device expects.
     public static func frame(_ message: [String: Any]) throws -> Data {
         let body = try PropertyListSerialization.data(fromPropertyList: message, format: .binary, options: 0)
@@ -79,8 +84,7 @@ public enum LockdownCodec {
             case .malformedMessage: "The device sent a malformed Lockdown message."
             case .notPaired: "The pairing record is not trusted by this device. Re-pair and import a fresh file."
             case .unsupportedPairingFormat:
-                "This Lockdown transport cannot use a Remote Pairing record. "
-                    + "An RPPairing/TLS-PSK/CDTunnel provider is required."
+                "Classic Lockdown pairing is supported; iOS 17.4+ RPPairing/CDTunnel is not yet supported (planned)."
             case .serviceUnavailable(let name): "The device did not expose the \(name) service."
             case .deviceError(let reason): reason
             case .connectionClosed: "The device closed the tunnel."
@@ -107,14 +111,29 @@ public struct LockdownMessage: @unchecked Sendable {
 /// A classic Lockdown plist conversation over one raw TCP connection; this is not RPPairing or TLS-PSK.
 public actor LockdownConnection {
     private let connection: NWConnection
+    private let tlsIdentity: LockdownTLSIdentity?
     private var reader = LockdownCodec.MessageReader()
+    private var rawBuffer = Data()
 
     public init(host: String, port: UInt16 = 62_078) {
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
         connection = NWConnection(
             host: NWEndpoint.Host(host),
             port: NWEndpoint.Port(rawValue: port) ?? 62_078,
-            using: NWParameters(tls: nil, tcp: NWProtocolTCP.Options())
+            using: NWParameters(tls: nil, tcp: tcp)
         )
+        tlsIdentity = nil
+    }
+
+    public init(host: String, port: UInt16, tlsCredentials: LockdownTLSCredentials) throws {
+        let identity = try LockdownTLSIdentity(credentials: tlsCredentials)
+        connection = NWConnection(
+            host: NWEndpoint.Host(host),
+            port: NWEndpoint.Port(rawValue: port) ?? 62_078,
+            using: identity.parameters()
+        )
+        tlsIdentity = identity
     }
 
     public func start(timeout: TimeInterval = 10) async throws {
@@ -160,6 +179,22 @@ public actor LockdownConnection {
         }
     }
 
+    /// Receives an exact byte count from a service that uses a non-plist protocol such as AFC.
+    public func receiveRaw(count: Int) async throws -> Data {
+        guard count >= 0, count <= AFCPacketCodec.maximumPacketLength else {
+            throw LockdownCodec.LockdownError.malformedMessage
+        }
+        while rawBuffer.count < count {
+            guard let chunk = try await receiveChunk() else {
+                throw LockdownCodec.LockdownError.connectionClosed
+            }
+            rawBuffer.append(chunk)
+        }
+        let result = Data(rawBuffer.prefix(count))
+        rawBuffer.removeSubrange(0..<count)
+        return result
+    }
+
     /// Returns the next complete length-prefixed message, awaiting more bytes as needed.
     public func receiveMessage() async throws -> LockdownMessage {
         while true {
@@ -190,6 +225,6 @@ public actor LockdownConnection {
     }
 
     public func close() {
-        connection.cancel()
+        withExtendedLifetime(tlsIdentity) { connection.cancel() }
     }
 }

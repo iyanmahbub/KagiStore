@@ -1,6 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "repository": "iyanmahbub/KagiStore",
   "updatedAt": null,
+  "channels": {
+    "stable": null,
+    "beta": null,
+    "nightly": null
+  },
   "releases": []
 }

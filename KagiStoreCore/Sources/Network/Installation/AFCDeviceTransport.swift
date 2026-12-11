@@ -31,6 +31,8 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     private var installation: LockdownConnection?
     private var misagent: LockdownConnection?
     private var sessionID: String = ""
+    private var tlsCredentials: LockdownTLSCredentials?
+    private var afcPacketNumber: UInt64 = 0
 
     public init() {}
 
@@ -45,7 +47,7 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
             humanSummary: "Opening the authorized device tunnel.",
             state: ["host": host, "port": "62078"]
         )
-        let record = try Self.lockdownFields(from: pairingRecord)
+        let record = try LockdownTLSCredentials.validated(from: pairingRecord)
         let connection = LockdownConnection(host: host)
         try await connection.start()
         await DiagnosticLogger.shared.record(
@@ -59,6 +61,7 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
 
         try await validateLockdownService(connection, hostID: record.hostID)
         sessionID = try await startSession(on: connection, record: record)
+        tlsCredentials = record
 
         afc = try await startService(named: "com.apple.afc", over: connection)
         installation = try await startService(named: "com.apple.mobile.installation_proxy", over: connection)
@@ -79,9 +82,13 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
 
     public func uploadIPA(from localURL: URL, to remotePath: String) async throws {
         guard let afc else { throw LockdownCodec.LockdownError.serviceUnavailable("AFC") }
-        guard let payload = try? Data(contentsOf: localURL, options: .mappedIfSafe) else {
+        guard localURL.isFileURL,
+              let fileSize = (try? localURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+              fileSize >= 0,
+              let input = try? FileHandle(forReadingFrom: localURL) else {
             throw KagiError.invalidInput("The IPA could not be read from disk.")
         }
+        defer { try? input.close() }
         let handle = try await openRemoteFile(at: remotePath, over: afc)
         await DiagnosticLogger.shared.record(
             domain: .games,
@@ -89,9 +96,9 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
             stage: "started",
             severity: .info,
             humanSummary: "Transferring the archive through the authorized device tunnel.",
-            state: ["byteCount": String(payload.count)]
+            state: ["byteCount": String(fileSize)]
         )
-        try await write(payload, to: handle, over: afc)
+        try await write(input, fileSize: fileSize, to: handle, over: afc)
         try await closeRemoteFile(handle, over: afc)
         await DiagnosticLogger.shared.record(
             domain: .games,
@@ -99,8 +106,31 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
             stage: "completed",
             severity: .info,
             humanSummary: "Device tunnel archive transfer completed.",
-            state: ["bytesTransferred": String(payload.count)]
+            state: ["bytesTransferred": String(fileSize)]
         )
+    }
+
+    public func makeDirectory(at path: String) async throws {
+        guard let afc else { throw LockdownCodec.LockdownError.serviceUnavailable("AFC") }
+        let response = try await sendAFC(
+            .makeDirectory,
+            payload: AFCPacketCodec.nullTerminatedString(path),
+            over: afc
+        )
+        try validateAFCStatus(response, operation: "MakeDir")
+    }
+
+    public func readDirectory(at path: String) async throws -> [String] {
+        guard let afc else { throw LockdownCodec.LockdownError.serviceUnavailable("AFC") }
+        let response = try await sendAFC(
+            .readDirectory,
+            payload: AFCPacketCodec.nullTerminatedString(path),
+            over: afc
+        )
+        guard response.operation == AFCPacketOperation.data.rawValue else {
+            throw LockdownCodec.LockdownError.malformedMessage
+        }
+        return response.payload.split(separator: 0).compactMap { String(data: Data($0), encoding: .utf8) }
     }
 
     public func install(remotePath: String, bundleIdentifier: String) async throws {
@@ -138,8 +168,12 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
 
     public func removeItem(at remotePath: String) async throws {
         guard let afc else { return }
-        try await afc.send(["Command": "FileRemovePath", "Path": remotePath])
-        _ = try await afc.receiveMessage()
+        let response = try await sendAFC(
+            .removePath,
+            payload: AFCPacketCodec.nullTerminatedString(remotePath),
+            over: afc
+        )
+        try validateAFCStatus(response, operation: "RemovePath")
     }
 
     public func renewProvisioningProfile(bundleIdentifier: String, profileData: Data) async throws {
@@ -190,13 +224,17 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         misagent = nil
         connection = nil
         sessionID = ""
+        tlsCredentials = nil
+        afcPacketNumber = 0
     }
 
     // MARK: - Private
 
-    /// Asks Lockdown for a service socket, then performs a plain `StartService` handshake on it.
-    private func startService(named name: String,
-                              over connection: LockdownConnection) async throws -> LockdownConnection {
+    /// Starts a Lockdown service and upgrades its socket when `EnableServiceSSL` is set.
+    private func startService(
+        named name: String,
+        over connection: LockdownConnection
+    ) async throws -> LockdownConnection {
         try await connection.send([
             Key.label: "KagiStore",
             Key.request: "StartService",
@@ -210,7 +248,18 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
             throw LockdownCodec.LockdownError.serviceUnavailable(name)
         }
         let deviceHost = (response["ServiceAddress"] as? String) ?? "10.7.0.1"
-        let serviceConnection = LockdownConnection(host: deviceHost, port: port)
+        let requiresSSL = LockdownCodec.serviceRequiresSSL(response["EnableServiceSSL"])
+        let serviceConnection: LockdownConnection
+        if requiresSSL {
+            guard let tlsCredentials else { throw LockdownCodec.LockdownError.notPaired }
+            serviceConnection = try LockdownConnection(
+                host: deviceHost,
+                port: port,
+                tlsCredentials: tlsCredentials
+            )
+        } else {
+            serviceConnection = LockdownConnection(host: deviceHost, port: port)
+        }
         try await serviceConnection.start()
         return serviceConnection
     }
@@ -235,11 +284,6 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         }
     }
 
-    private struct LockdownFields {
-        let hostID: String
-        let systemBUID: String
-    }
-
     private func validateLockdownService(_ connection: LockdownConnection, hostID: String) async throws {
         try await connection.send([
             Key.label: "KagiStore",
@@ -252,7 +296,10 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         }
     }
 
-    private func startSession(on connection: LockdownConnection, record: LockdownFields) async throws -> String {
+    private func startSession(
+        on connection: LockdownConnection,
+        record: LockdownTLSCredentials
+    ) async throws -> String {
         try await connection.send([
             Key.label: "KagiStore",
             Key.request: "StartSession",
@@ -270,69 +317,83 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     }
 
     private func openRemoteFile(at path: String, over afc: LockdownConnection) async throws -> UInt64 {
-        // AFC `FileOpen` flags: O_RDWR(2) | O_CREAT(0x200) | O_TRUNC(0x400) = 0x602.
-        try await afc.send(["Command": "FileOpen", "Path": path, "Flags": 0x0602])
-        let response = try await afc.receiveMessage()
-        if let error = response["Error"] as? String {
-            throw LockdownCodec.LockdownError.deviceError("AFC FileOpen failed: \(error)")
+        var payload = AFCPacketCodec.littleEndian(4) // AFC_FOPEN_WR: read/write, create, and truncate
+        payload.append(AFCPacketCodec.nullTerminatedString(path))
+        let response = try await sendAFC(.fileOpen, payload: payload, over: afc)
+        guard response.operation == AFCPacketOperation.fileOpenResponse.rawValue,
+              response.payload.count >= MemoryLayout<UInt64>.size else {
+            throw LockdownCodec.LockdownError.malformedMessage
         }
-        guard let handle = response["Handle"] as? UInt64 ?? (response["Handle"] as? NSNumber)?.uint64Value else {
-            throw LockdownCodec.LockdownError.deviceError("AFC did not return a file handle.")
-        }
-        return handle
+        return response.payload.prefix(8).withUnsafeBytes { $0.loadUnaligned(as: UInt64.self).littleEndian }
     }
 
-    private func write(_ payload: Data, to handle: UInt64, over afc: LockdownConnection) async throws {
+    private func write(
+        _ input: FileHandle,
+        fileSize: Int,
+        to handle: UInt64,
+        over afc: LockdownConnection
+    ) async throws {
         let chunkSize = 1 * 1_024 * 1_024
-        var offset = 0
-        while offset < payload.count {
-            let end = min(offset + chunkSize, payload.count)
-            try await afc.send([
-                "Command": "FileWrite",
-                "Handle": handle,
-                "Data": payload.subdata(in: offset..<end),
-                "DataSize": UInt64(end - offset)
-            ])
-            let response = try await afc.receiveMessage()
-            if let error = response["Error"] as? String {
-                throw LockdownCodec.LockdownError.deviceError("AFC FileWrite failed: \(error)")
+        var transferred = 0
+        while transferred < fileSize {
+            guard let chunk = try input.read(upToCount: min(chunkSize, fileSize - transferred)), !chunk.isEmpty else {
+                throw LockdownCodec.LockdownError.connectionClosed
             }
-            offset = end
+            var payload = AFCPacketCodec.littleEndian(handle)
+            payload.append(chunk)
+            let response = try await sendAFC(.fileWrite, payload: payload, over: afc)
+            try validateAFCStatus(response, operation: "FileWrite")
+            transferred += chunk.count
             await DiagnosticLogger.shared.record(
                 domain: .games,
                 operation: "device-tunnel-upload",
                 stage: "progress",
                 severity: .trace,
                 humanSummary: "Device tunnel archive transfer is progressing.",
-                state: ["bytesTransferred": String(offset), "byteCount": String(payload.count)]
+                state: ["bytesTransferred": String(transferred), "byteCount": String(fileSize)]
             )
         }
     }
 
     private func closeRemoteFile(_ handle: UInt64, over afc: LockdownConnection) async throws {
-        try await afc.send(["Command": "FileClose", "Handle": handle])
-        let response = try await afc.receiveMessage()
-        if let error = response["Error"] as? String {
-            throw LockdownCodec.LockdownError.deviceError("AFC FileClose failed: \(error)")
+        let response = try await sendAFC(
+            .fileClose,
+            payload: AFCPacketCodec.littleEndian(handle),
+            over: afc
+        )
+        try validateAFCStatus(response, operation: "FileClose")
+    }
+
+    private func sendAFC(
+        _ operation: AFCPacketOperation,
+        payload: Data,
+        over connection: LockdownConnection
+    ) async throws -> AFCPacket {
+        let packetNumber = afcPacketNumber
+        afcPacketNumber &+= 1
+        let packet = AFCPacket(packetNumber: packetNumber, operation: operation.rawValue, payload: payload)
+        try await connection.sendRaw(AFCPacketCodec.encode(packet))
+        let header = try await connection.receiveRaw(count: AFCPacketCodec.headerLength)
+        let packetLength = try AFCPacketCodec.packetLength(inHeader: header)
+        let body = try await connection.receiveRaw(count: packetLength - AFCPacketCodec.headerLength)
+        var response = header
+        response.append(body)
+        let decoded = try AFCPacketCodec.decode(response)
+        guard decoded.packetNumber == packetNumber else {
+            throw LockdownCodec.LockdownError.malformedMessage
+        }
+        return decoded
+    }
+
+    private func validateAFCStatus(_ response: AFCPacket, operation: String) throws {
+        guard response.operation == AFCPacketOperation.status.rawValue,
+              response.payload.count >= MemoryLayout<UInt64>.size else {
+            throw LockdownCodec.LockdownError.malformedMessage
+        }
+        let status = response.payload.prefix(8).withUnsafeBytes { $0.loadUnaligned(as: UInt64.self).littleEndian }
+        guard status == 0 else {
+            throw LockdownCodec.LockdownError.deviceError("AFC \(operation) failed with status \(status).")
         }
     }
 
-    private static func lockdownFields(from record: PairingFileRecord) throws -> LockdownFields {
-        guard record.format == .lockdown else {
-            throw LockdownCodec.LockdownError.unsupportedPairingFormat
-        }
-        guard let root = try? PropertyListSerialization.propertyList(from: record.data, options: [], format: nil),
-              let dictionary = root as? [String: Any] else {
-            throw LockdownCodec.LockdownError.notPaired
-        }
-        // Some exports nest the record under a `Lockdown`/`Pairing` key.
-        let fields = (dictionary["Lockdown"] as? [String: Any])
-            ?? (dictionary["Pairing"] as? [String: Any])
-            ?? dictionary
-        guard let hostID = fields["HostID"] as? String,
-              let systemBUID = fields["SystemBUID"] as? String else {
-            throw LockdownCodec.LockdownError.notPaired
-        }
-        return LockdownFields(hostID: hostID, systemBUID: systemBUID)
-    }
 }

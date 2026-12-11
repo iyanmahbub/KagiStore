@@ -67,10 +67,7 @@ struct ProfileRenewalSheet: View {
 
                 Section("Trusted Device") {
                     if pairingFiles.isEmpty {
-                        Text(
-                            "Import a classic Lockdown pairing record in the Games tab. "
-                                + "Remote Pairing records are not supported by this profile-renewal transport."
-                        )
+                        Text("Import a classic Lockdown pairing record in the Games tab to renew profiles.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
@@ -80,6 +77,12 @@ struct ProfileRenewalSheet: View {
                             }
                         }
                     }
+                    Text(
+                        "Classic Lockdown (.plist/.mobiledevicepairing) over 10.7.0.1: Supported. "
+                            + "iOS 17.4+ Remote Pairing (RPPairing/CDTunnel): Not Yet Supported (Planned)."
+                    )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     TextField("Device UDID (must match pairing)", text: $deviceUDID)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()

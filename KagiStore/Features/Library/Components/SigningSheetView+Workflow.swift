@@ -186,7 +186,9 @@ extension SigningSheetView {
     private func installSignedArtifact(_ artifact: SignedArchiveArtifact) async throws {
         guard let pairingRecord = try await container.pairingFileStore.latestRecord() else {
             throw KagiError.unavailable(
-                "The signed IPA was saved. Import a trusted pairing record before using Express Sign & Install."
+                "The signed IPA was saved. Classic Lockdown pairing (.plist/.mobiledevicepairing) over 10.7.0.1 "
+                    + "is Supported; iOS 17.4+ Remote Pairing (RPPairing/CDTunnel) is Not Yet Supported (Planned). "
+                    + "Import a classic pairing record before using Express Sign & Install."
             )
         }
         let installer = AFCTunnelInstaller(transport: AFCDeviceTransport())

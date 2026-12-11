@@ -121,6 +121,7 @@ manifest_url = (
     f"https://github.com/{repository}/releases/download/"
     f"{quote(tag, safe='')}/{quote(manifest_name, safe='')}"
 )
+install_url = f"kagistore://install?url={quote(asset_url, safe='')}"
 release_notes_url = (
     f"https://github.com/{repository}/releases/download/"
     f"{quote(tag, safe='')}/{quote(notes_asset_name, safe='')}"
@@ -136,6 +137,7 @@ release_record = {
     "buildNumber": build_number,
     "name": asset_name,
     "downloadURL": asset_url,
+    "installURL": install_url,
     "manifestURL": manifest_url,
     "releaseNotesURL": release_notes_url,
     "websiteReleaseNotesURL": website_notes_url,
@@ -180,10 +182,22 @@ records = sorted(
     key=lambda item: str(item.get("updatedAt", "")),
     reverse=True,
 )[:30]
+channels = {name: None for name in ("stable", "beta", "nightly")}
+for item in records:
+    name = str(item.get("channel", "")).lower()
+    if name in channels and channels[name] is None:
+        channels[name] = {
+            key: item.get(key)
+            for key in (
+                "tag", "version", "name", "downloadURL", "installURL", "manifestURL",
+                "sha256", "size", "updatedAt"
+            )
+        }
 checksums = {
     "schemaVersion": 2,
     "repository": repository,
     "updatedAt": now,
+    "channels": channels,
     "releases": records,
 }
 

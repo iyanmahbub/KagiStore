@@ -24,6 +24,74 @@ final class PairingTunnelTransportTests: XCTestCase {
         XCTAssertEqual(decoded?["Label"] as? String, "KagiStore")
     }
 
+    func testAFCPacketEncodesCFA6LPAAHeaderAndRoundTripsPayload() throws {
+        let payload = Data("/PublicStaging/Test.ipa\0".utf8)
+        let packet = AFCPacket(
+            packetNumber: 7,
+            operation: AFCPacketOperation.fileOpen.rawValue,
+            payload: payload
+        )
+
+        let encoded = try AFCPacketCodec.encode(packet)
+        let bytes = [UInt8](encoded)
+        XCTAssertEqual(Data(bytes.prefix(8)), Data("CFA6LPAA".utf8))
+        XCTAssertEqual(encoded.count, AFCPacketCodec.headerLength + payload.count)
+        XCTAssertEqual(try AFCPacketCodec.packetLength(inHeader: Data(bytes.prefix(40))), encoded.count)
+        let encodedLength = Data(bytes[8..<16]).withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }
+        XCTAssertEqual(UInt64(littleEndian: encodedLength), UInt64(encoded.count))
+
+        let decoded = try AFCPacketCodec.decode(encoded)
+        XCTAssertEqual(decoded, packet)
+
+        let response = AFCPacket(
+            packetNumber: 8,
+            operation: AFCPacketOperation.status.rawValue,
+            payload: Data(repeating: 0, count: 8)
+        )
+        let parsedResponse = try AFCPacketCodec.decode(AFCPacketCodec.encode(response))
+        XCTAssertEqual(parsedResponse.packetNumber, 8)
+        XCTAssertEqual(parsedResponse.operation, AFCPacketOperation.status.rawValue)
+        XCTAssertEqual(parsedResponse.payload.count, 8)
+    }
+
+    func testAFCPacketRejectsInvalidMagicAndInconsistentLengths() throws {
+        var packet = try AFCPacketCodec.encode(AFCPacket(packetNumber: 1, operation: 3, payload: Data()))
+        packet[0] = 0
+        XCTAssertThrowsError(try AFCPacketCodec.decode(packet))
+
+        packet[0] = 0x43
+        packet[8] = 0
+        XCTAssertThrowsError(try AFCPacketCodec.decode(packet))
+    }
+
+    func testStartServiceSSLFlagAndClassicPairingCredentialParsing() throws {
+        XCTAssertTrue(LockdownCodec.serviceRequiresSSL(true))
+        XCTAssertTrue(LockdownCodec.serviceRequiresSSL(NSNumber(value: 1)))
+        XCTAssertFalse(LockdownCodec.serviceRequiresSSL(false))
+        XCTAssertFalse(LockdownCodec.serviceRequiresSSL(nil))
+
+        let propertyList: [String: Any] = [
+            "HostID": "host-id",
+            "SystemBUID": "system-buid",
+            "HostCertificate": Data([1, 2, 3]),
+            "HostPrivateKey": Data([4, 5, 6]),
+            "RootCertificate": Data([7, 8, 9])
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: propertyList, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+        let credentials = try LockdownTLSCredentials.validated(from: record)
+        XCTAssertEqual(credentials.hostID, "host-id")
+        XCTAssertEqual(credentials.systemBUID, "system-buid")
+        XCTAssertEqual(credentials.hostCertificate, Data([1, 2, 3]))
+        XCTAssertEqual(credentials.hostPrivateKey, Data([4, 5, 6]))
+        XCTAssertEqual(credentials.rootCertificate, Data([7, 8, 9]))
+        XCTAssertThrowsError(try LockdownTLSCredentials.validated(from: PairingFileRecord(
+            format: .remotePairing,
+            data: data,
+            deviceIdentifier: nil
+        )))
+    }
+
     func testReaderReassemblesMessagesAcrossByteChunks() throws {
         let first = try LockdownCodec.frame(["Request": "StartSession", "SessionID": "abc"])
         let second = try LockdownCodec.frame(["Status": "Complete"])
