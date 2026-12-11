@@ -1,9 +1,7 @@
-name: Multi-Device E2E QA
+name: E2E QA — Multi-Device
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
 

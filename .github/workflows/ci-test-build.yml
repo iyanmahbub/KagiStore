@@ -1,0 +1,422 @@
+name: CI — Fast Test Build & Verify
+
+on:
+  push:
+    branches: ['arena/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+
+jobs:
+  change-detection:
+    name: Classify changed files
+    runs-on: ubuntu-latest
+    outputs:
+      build_required: ${{ steps.filter.outputs.build_required }}
+      swift_changed: ${{ steps.filter.outputs.swift_changed }}
+      base_sha: ${{ steps.filter.outputs.base_sha }}
+      head_sha: ${{ steps.filter.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          event = os.environ["EVENT_NAME"]
+          head = os.environ["HEAD_SHA"]
+          base = os.environ.get("PR_BASE_SHA", "") if event == "pull_request" else os.environ.get("BEFORE_SHA", "")
+          if not base or set(base) == {"0"}:
+              try:
+                  base = subprocess.check_output(["git", "rev-parse", f"{head}^"], text=True).strip()
+              except subprocess.CalledProcessError:
+                  base = ""
+          if base:
+              changed = subprocess.check_output(
+                  ["git", "diff", "--name-only", base, head], text=True
+              ).splitlines()
+          else:
+              changed = subprocess.check_output(
+                  ["git", "ls-tree", "-r", "--name-only", head], text=True
+              ).splitlines()
+
+          source_suffixes = {
+              ".swift", ".c", ".h", ".m", ".mm", ".cc", ".cpp", ".cxx", ".hpp", ".hxx",
+              ".xcconfig", ".plist", ".entitlements", ".storyboard", ".xib", ".strings", ".xcstrings",
+          }
+          build_inputs = [
+              path for path in changed
+              if Path(path).suffix.lower() not in {".md", ".markdown"}
+          ]
+          build_required = any(
+              path in {"Makefile", "project.yml", "docs/assets/app-icon.png"}
+              or path.endswith(("Package.swift", "Package.resolved"))
+              or path.startswith((
+                  "config/", "scripts/", "Vendor/", "KagiStore/Resources/", "KagiStoreShare/", "KagiStoreWidgets/"
+              ))
+              or Path(path).suffix.lower() in source_suffixes
+              for path in build_inputs
+          )
+          swift_changed = any(Path(path).suffix.lower() == ".swift" for path in changed)
+          print(f"build_required={'true' if build_required else 'false'}")
+          print(f"swift_changed={'true' if swift_changed else 'false'}")
+          print(f"base_sha={base}")
+          print(f"head_sha={head}")
+          print(f"Classified {len(changed)} changed file(s); build_required={build_required}.", file=sys.stderr)
+          PY
+
+  fast-checks:
+    name: Fast syntax, whitespace, and credential checks
+    needs: [change-detection]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check patch formatting
+        env:
+          BASE_SHA: ${{ needs.change-detection.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.change-detection.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$BASE_SHA" ]]; then
+            git diff --check "$BASE_SHA" "$HEAD_SHA"
+          else
+            git diff-tree --check --root -r "$HEAD_SHA"
+          fi
+      - name: Validate YAML and Python syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --target "$RUNNER_TEMP/ci-python" PyYAML
+          PYTHONPATH="$RUNNER_TEMP/ci-python" python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          import yaml
+
+          root = Path.cwd()
+          yaml_files = sorted(
+              path for path in root.rglob("*")
+              if path.is_file() and path.suffix in {".yml", ".yaml"} and ".git" not in path.parts
+          )
+          for path in yaml_files:
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+          python_files = sorted(path for path in root.rglob("*.py") if ".git" not in path.parts)
+          for path in python_files:
+              ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+          print(f"Validated {len(yaml_files)} YAML and {len(python_files)} Python file(s).")
+          PY
+      - name: Scan tracked source for credential material
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          paths = subprocess.check_output(
+              ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"]
+          ).decode("utf-8", "surrogateescape").split("\0")
+          paths = [path for path in paths if path and not path.startswith(("Vendor/", "./Vendor/"))]
+          text_extensions = {
+              ".swift", ".py", ".js", ".ts", ".sh", ".yml", ".yaml", ".xcconfig",
+              ".plist", ".json", ".xml", ".h", ".c", ".m", ".mm", ".cpp", ".md", ".txt",
+              ".pem", ".env", ".conf", ".ini", ".cfg", ".toml", ".properties",
+          }
+          credential_suffixes = {".p12", ".pfx", ".key", ".mobileprovision", ".provisionprofile"}
+          checks = [
+              ("private-key PEM block", re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+              ("OpenAI-style raw key", re.compile(rb"\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{24,}\b")),
+              ("Google API key", re.compile(rb"\bAIza[0-9A-Za-z_-]{30,}\b")),
+              ("GitHub token", re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
+              ("Slack token", re.compile(rb"\bxox[baprs]-[A-Za-z0-9-]{20,}\b")),
+              ("Telegram bot token", re.compile(rb"\b[0-9]{8,}:[A-Za-z0-9_-]{30,}\b")),
+              ("AWS access key", re.compile(rb"\bAKIA[0-9A-Z]{16}\b")),
+          ]
+
+          def is_test_fixture(relative):
+              parts = Path(relative).parts
+              return relative.startswith(("KagiStoreCore/Tests/", "KagiStoreTests/")) or "Fixtures" in parts
+
+          findings = []
+          excluded = 0
+          for relative in paths:
+              if is_test_fixture(relative):
+                  excluded += 1
+                  continue
+              path = Path(relative)
+              if path.suffix.lower() in credential_suffixes:
+                  if subprocess.run(["git", "check-ignore", "-q", "--", relative], check=False).returncode != 0:
+                      findings.append(f"Unignored credential/binary identity file: {relative}")
+                  continue
+              if (path.suffix.lower() not in text_extensions and not path.name.startswith(".env")) or not path.is_file():
+                  continue
+              content = path.read_bytes()
+              if b"\0" in content[:4096]:
+                  continue
+              for label, pattern in checks:
+                  if pattern.search(content):
+                      findings.append(f"Possible {label} in {relative}")
+          if findings:
+              print("::error title=Credential leak guard::Potential private key, raw API token, or unignored identity file found.")
+              print("\n".join(findings), file=sys.stderr)
+              raise SystemExit(1)
+          print(f"Credential scan passed; {excluded} test/fixture files excluded.")
+          PY
+
+  test-build-delivery:
+    name: Build Test IPA and verify package
+    needs: [change-detection, fast-checks]
+    if: needs.change-detection.outputs.build_required == 'true'
+    runs-on: macos-26
+    timeout-minutes: 65
+    env:
+      BASE_SHA: ${{ needs.change-detection.outputs.base_sha }}
+      HEAD_SHA: ${{ needs.change-detection.outputs.head_sha }}
+      SWIFT_CHANGED: ${{ needs.change-detection.outputs.swift_changed }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
+            /opt/homebrew/Cellar/swiftlint
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/bin/swiftlint
+            /opt/homebrew/bin/xcodegen
+            ~/Library/Developer/Xcode/DerivedData
+            KagiStoreCore/.build
+            .build
+            Vendor/ElleKit/
+          key: ${{ runner.os }}-ci-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}
+          restore-keys: |
+            ${{ runner.os }}-ci-xcode26-
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer_dir=""
+          for xcode_app in /Applications/Xcode_26*.app; do
+            if [[ -d "$xcode_app/Contents/Developer" ]]; then
+              developer_dir="$xcode_app/Contents/Developer"
+              break
+            fi
+          done
+          if [[ -z "$developer_dir" ]]; then
+            current="$(xcode-select -p)"
+            version="$(xcodebuild -version | sed -n '1p')"
+            if [[ "$version" != *"Xcode 26"* ]]; then
+              echo "::error title=Xcode 26 unavailable::No Xcode 26 installation was found on this runner."
+              exit 1
+            fi
+            developer_dir="$current"
+          fi
+          sudo xcode-select --switch "$developer_dir"
+          xcodebuild -version
+      - name: Install XcodeGen and SwiftLint
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
+      - name: Generate the Xcode project
+        run: xcodegen generate --spec project.yml
+      - name: Lint changed Swift sources
+        if: env.SWIFT_CHANGED == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$BASE_SHA" "$HEAD_SHA" <<'PY' > "$RUNNER_TEMP/changed-swift-files"
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          base, head = sys.argv[1:]
+          paths = subprocess.check_output(
+              ["git", "diff", "--name-only", "-z", base, head, "--", "*.swift"]
+          ).decode("utf-8", "surrogateescape").split("\0")
+          for path in paths:
+              if path and Path(path).is_file():
+                  print(path)
+          PY
+          swift_files=()
+          while IFS= read -r path; do
+            [[ -n "$path" ]] && swift_files+=("$path")
+          done < "$RUNNER_TEMP/changed-swift-files"
+          if (( ${#swift_files[@]} )); then
+            lint_log="$RUNNER_TEMP/swiftlint.log"
+            if swiftlint lint --strict --reporter github-actions-logging "${swift_files[@]}" > "$lint_log" 2>&1; then
+              cat "$lint_log"
+            else
+              cat "$lint_log"
+              python3 scripts/ci-autofix.py "$lint_log" || true
+              swiftlint --fix --quiet || true
+              swiftlint lint --strict --reporter github-actions-logging "${swift_files[@]}"
+            fi
+          else
+            echo 'No changed Swift paths require linting.'
+          fi
+      - id: build
+        name: Run core tests and create Test IPA with one bounded repair
+        shell: bash
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -uo pipefail
+          mkdir -p build
+          build_number="$(git rev-list --count HEAD)"
+          version="$(sed -nE 's/^MARKETING_VERSION[[:space:]]*=[[:space:]]*//p' config/Brand.xcconfig | head -n 1 | tr -d '"')"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || {
+            echo "::error title=Invalid version::Brand.xcconfig does not contain a numeric marketing version."
+            exit 2
+          }
+          archive_path="$GITHUB_WORKSPACE/build/KagiStore-Test.xcarchive"
+          ipa_path="$GITHUB_WORKSPACE/build/KagiStore-Test.ipa"
+          core_log="$RUNNER_TEMP/core-tests.log"
+          archive_log="$RUNNER_TEMP/test-archive.log"
+          repair_log="$RUNNER_TEMP/ci-repair-input.log"
+
+          run_verification() {
+            local attempt="$1"
+            local core_status=0
+            local archive_status=0
+            rm -rf "$archive_path" "$ipa_path"
+            echo "Starting core package tests in parallel with Test IPA archive (attempt $attempt)."
+            make core-test > "$core_log" 2>&1 &
+            local core_pid=$!
+            xcodebuild archive \
+              -project KagiStore.xcodeproj \
+              -scheme KagiStore \
+              -configuration Test \
+              -destination 'generic/platform=iOS' \
+              -archivePath "$archive_path" \
+              MARKETING_VERSION="$version" \
+              CURRENT_PROJECT_VERSION="$build_number" \
+              CODE_SIGNING_ALLOWED=NO \
+              ARCHS=arm64 \
+              ONLY_ACTIVE_ARCH=YES \
+              SWIFT_COMPILATION_MODE=incremental > "$archive_log" 2>&1 || archive_status=$?
+            wait "$core_pid" || core_status=$?
+            if [[ "$core_status" -eq 0 && "$archive_status" -eq 0 ]]; then
+              cat "$core_log"
+              cat "$archive_log"
+              if CI=true KAGISTORE_CHANNEL=test scripts/package-ipa.sh "$archive_path" "$ipa_path" test; then
+                return 0
+              else
+                local package_status=$?
+                printf 'IPA packaging failed with status %s.\n' "$package_status" > "$repair_log"
+                return 1
+              fi
+            fi
+            {
+              echo "Core test status: $core_status"
+              cat "$core_log"
+              echo "Archive status: $archive_status"
+              cat "$archive_log"
+            } > "$repair_log"
+            tail -n 120 "$core_log" || true
+            tail -n 160 "$archive_log" || true
+            return 1
+          }
+
+          if ! run_verification 1; then
+            echo "The initial verification failed; applying bounded source repair before one retry."
+            python3 scripts/ci-autofix.py "$repair_log" || true
+            swiftlint --fix --quiet || true
+            xcodegen generate --spec project.yml
+            if ! run_verification 2; then
+              echo "::error title=CI verification failed::Core tests or Test IPA archive failed after the repair retry."
+              exit 1
+            fi
+          fi
+
+          python3 - "$ipa_path" "$GITHUB_OUTPUT" <<'PY'
+          import hashlib
+          import plistlib
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          ipa, output = Path(sys.argv[1]), Path(sys.argv[2])
+          if not ipa.is_file() or ipa.stat().st_size == 0:
+              raise SystemExit(f"Test IPA is missing or empty: {ipa}")
+          with zipfile.ZipFile(ipa) as archive:
+              info_paths = [name for name in archive.namelist() if name.startswith("Payload/") and name.endswith(".app/Info.plist")]
+              if not info_paths:
+                  raise SystemExit("Test IPA is missing Payload/*.app/Info.plist")
+              for path in info_paths:
+                  plist = plistlib.loads(archive.read(path))
+                  if str(plist.get("CFBundleVersion", "")) != str(build_number):
+                      raise SystemExit(f"Test IPA build number is not {build_number} in {path}")
+          digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
+          size_mb = ipa.stat().st_size / (1024 * 1024)
+          with output.open("a", encoding="utf-8") as stream:
+              stream.write(f"path={ipa}\nsize_mb={size_mb:.2f}\nsha256={digest}\nbuild_number={build_number}\n")
+          print(f"Verified {ipa.name}: {size_mb:.2f} MiB; build {build_number}; SHA-256 {digest}.")
+          PY
+      - name: Upload Test IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: KagiStore-Test-${{ github.run_number }}
+          path: build/KagiStore-Test.ipa
+          if-no-files-found: error
+          retention-days: 14
+      - name: Commit verified source repairs
+        if: success() && github.event_name == 'push'
+        shell: bash
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$(git status --porcelain --untracked-files=no)" ]]; then
+            echo "No verified source repairs to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git commit -m "chore(ci): apply verified source repairs [skip ci]" -m "Commits bounded CI repairs only after core tests and the Test IPA build pass."
+          git push origin "HEAD:refs/heads/$BRANCH"
+      - name: Summarize Test delivery
+        if: always()
+        env:
+          BUILD_RESULT: ${{ steps.build.outcome || 'not run' }}
+          IPA_SIZE: ${{ steps.build.outputs.size_mb || 'unavailable' }}
+          IPA_SHA: ${{ steps.build.outputs.sha256 || 'unavailable' }}
+          BUILD_NUMBER: ${{ steps.build.outputs.build_number || 'unavailable' }}
+        run: |
+          {
+            echo '# Test build and verification'
+            echo
+            echo '| Check | Result |'
+            echo '|---|---|'
+            echo "| Core tests and IPA | $BUILD_RESULT |"
+            echo "| Test build number | $BUILD_NUMBER |"
+            echo "| IPA size | $IPA_SIZE MiB |"
+            echo "| SHA-256 | $IPA_SHA |"
+          } >> "$GITHUB_STEP_SUMMARY"
