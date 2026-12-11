@@ -15,6 +15,33 @@ public struct AppleIDAccountUsage: Sendable, Equatable {
 }
 
 extension AppleIDSigningService {
+    /// Revokes one development certificate for an already authenticated team.
+    /// The caller must obtain explicit user confirmation before invoking this destructive operation.
+    public func revokeDevelopmentCertificate(
+        serialNumber: String,
+        credentials: AppleIDDeveloperCredentials,
+        existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
+        requestTimeout: TimeInterval = 30
+    ) async throws -> AnisetteProvisioningRecord {
+        let normalizedSerial = serialNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedSerial.isEmpty else {
+            throw KagiError.invalidInput("Apple did not provide a certificate serial number to revoke.")
+        }
+        let (anisette, updatedRecord) = try await generateAnisetteHeaders(
+            serverURL: credentials.summary.anisetteServerURL,
+            existingRecord: existingAnisetteRecord,
+            requestTimeout: requestTimeout
+        )
+        _ = try await developerPortalAction(
+            endpointPath: "/services/QH65B2/ios/revokeDevelopmentCert.action",
+            body: ["serialNumber": normalizedSerial, "teamId": credentials.summary.teamIdentifier],
+            adsid: credentials.adsid,
+            xcodeToken: credentials.xcodeToken,
+            anisette: anisette
+        )
+        return updatedRecord
+    }
+
     /// Reads current App ID usage using this account's stored Apple session.
     public func refreshAccountUsage(
         credentials: AppleIDDeveloperCredentials,
