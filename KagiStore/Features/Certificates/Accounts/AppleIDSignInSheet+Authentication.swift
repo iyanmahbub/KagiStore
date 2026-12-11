@@ -29,7 +29,6 @@ extension AppleIDSignInSheet {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         focusedField = nil
         isSigningIn = true
-        signInStartedAt = .now
         signInStage = "Preparing secure device credentials…"
         withAnimation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.42, dampingFraction: 0.78)) {
             signInProgress.reset()

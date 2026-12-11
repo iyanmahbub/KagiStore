@@ -11,12 +11,6 @@ extension AppleIDSignInSheet {
                 statusText: signInStage,
                 onRetry: { Task { await signIn() } }
             )
-            if currentStep == 2 && !signInProgress.hasFailure {
-                AppleIDAuthenticationProgressView(
-                    logger: container.diagnostics,
-                    startedAt: signInStartedAt
-                )
-            }
         }
     }
 

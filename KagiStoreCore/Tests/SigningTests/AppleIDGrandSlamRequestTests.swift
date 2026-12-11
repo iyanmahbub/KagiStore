@@ -1,7 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Storage
 import XCTest
 @testable import Signing
 
@@ -48,49 +47,5 @@ final class AppleIDGrandSlamRequestTests: XCTestCase {
         XCTAssertEqual(headers["X-Apple-ID-Session-Id"], "session-id")
         XCTAssertEqual(headers["scnt"], "csrf")
         XCTAssertEqual(headers["X-Apple-App-Info"], "com.apple.gs.xcode.auth")
-    }
-
-    func testProgressStartsPendingAndDoesNotInferCompletionFromLaterSteps() {
-        let operations = [
-            "anisette-headers", "grand-slam-srp", "apple-id-two-factor",
-            "xcode-token-exchange", "device-registration", "credential-provisioning"
-        ]
-        let laterEvents = [
-            progressEvent("xcode-token-exchange", stage: "started"),
-            progressEvent("device-registration", stage: "started"),
-            progressEvent("credential-provisioning", stage: "failed", severity: .error)
-        ]
-        for operation in operations {
-            XCTAssertEqual(
-                AppleIDAuthenticationProgressState.status(for: operation, events: []),
-                .pending,
-                "\(operation) should reset to pending for a new sign-in"
-            )
-        }
-        XCTAssertEqual(
-            AppleIDAuthenticationProgressState.status(for: "grand-slam-srp", events: laterEvents),
-            .pending
-        )
-        XCTAssertEqual(
-            AppleIDAuthenticationProgressState.status(for: "credential-provisioning", events: laterEvents),
-            .failed
-        )
-        let failedSRP = [progressEvent("grand-slam-srp", stage: "failed", severity: .error)]
-        XCTAssertEqual(
-            AppleIDAuthenticationProgressState.status(for: "xcode-token-exchange", events: failedSRP),
-            .pending
-        )
-        XCTAssertEqual(
-            AppleIDAuthenticationProgressState.status(for: "device-registration", events: failedSRP),
-            .pending
-        )
-    }
-
-    private func progressEvent(
-        _ operation: String,
-        stage: String,
-        severity: DiagnosticSeverity = .info
-    ) -> AppleIDAuthenticationProgressState.Event {
-        AppleIDAuthenticationProgressState.Event(operation: operation, stage: stage, severity: severity)
     }
 }

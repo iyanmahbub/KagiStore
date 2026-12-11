@@ -32,7 +32,6 @@ struct AppleIDSignInSheet: View {
     @State var signInStage = "Preparing secure sign-in…"
     @State var signInProgress = AppleIDSignInProgress()
     @AppStorage("appleIDAutomaticCertificateReplacement") var replaceExistingCertificateAutomatically = true
-    @State var signInStartedAt = Date()
     @FocusState var focusedField: SignInField?
 
     enum SignInField: Hashable { case email, password }
