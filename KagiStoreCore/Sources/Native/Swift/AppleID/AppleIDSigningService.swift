@@ -65,10 +65,19 @@ public struct AppleIDDeveloperCredentials: Codable, Equatable, Sendable {
 public struct AppleIDSigningResult: Sendable, Equatable {
     public let artifact: SignedArchiveArtifact
     public let anisetteRecord: AnisetteProvisioningRecord
+    public let provisioningProfileData: Data
+    public let profileBundleIdentifier: String
 
-    public init(artifact: SignedArchiveArtifact, anisetteRecord: AnisetteProvisioningRecord) {
+    public init(
+        artifact: SignedArchiveArtifact,
+        anisetteRecord: AnisetteProvisioningRecord,
+        provisioningProfileData: Data,
+        profileBundleIdentifier: String
+    ) {
         self.artifact = artifact
         self.anisetteRecord = anisetteRecord
+        self.provisioningProfileData = provisioningProfileData
+        self.profileBundleIdentifier = profileBundleIdentifier
     }
 }
 
@@ -416,6 +425,11 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             severity: .info,
             summary: "Apple ID signing workflow completed."
         )
-        return AppleIDSigningResult(artifact: signed, anisetteRecord: updatedAnisetteRecord)
+        return AppleIDSigningResult(
+            artifact: signed,
+            anisetteRecord: updatedAnisetteRecord,
+            provisioningProfileData: profile.data,
+            profileBundleIdentifier: profile.configuration.customBundleIdentifier ?? signed.bundleIdentifier
+        )
     }
 }

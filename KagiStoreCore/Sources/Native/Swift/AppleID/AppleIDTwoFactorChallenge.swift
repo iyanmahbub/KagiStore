@@ -103,6 +103,16 @@ private struct TwoFactorSubmission {
     let sessionHeaders: [String: String]
 }
 
+private struct TwoFactorCodeSubmission {
+    let code: String
+    let sentViaSMS: Bool
+    let adsid: String
+    let identityToken: String
+    let submitURL: URL
+    let sessionHeaders: [String: String]
+    let refreshAnisette: AppleIDAnisetteRefreshProvider
+}
+
 extension AppleIDSigningService {
     // The trusted-device/SMS state machine is intentionally grouped by Apple protocol flow.
     private func prepareTwoFactorSubmission(
@@ -209,27 +219,21 @@ extension AppleIDSigningService {
         return code
     }
 
-    private func submitVerificationCode(
-        _ code: String,
-        sentViaSMS: Bool,
-        adsid: String,
-        identityToken: String,
-        submitURL: URL,
-        sessionHeaders: [String: String],
-        refreshAnisette: AppleIDAnisetteRefreshProvider
-    ) async throws -> [String: String] {
+    private func submitVerificationCode(_ submission: TwoFactorCodeSubmission) async throws -> [String: String] {
+        let code = submission.code
+        let sessionHeaders = submission.sessionHeaders
         var headers = try await refreshedHeaders(
-            identityToken: identityToken,
+            identityToken: submission.identityToken,
             sessionHeaders: sessionHeaders,
-            refreshAnisette: refreshAnisette
+            refreshAnisette: submission.refreshAnisette
         )
-        if sentViaSMS {
+        if submission.sentViaSMS {
             headers["Content-Type"] = "application/json"
             let body = try JSONSerialization.data(
                 withJSONObject: ["securityCode": ["code": code], "mode": "sms"]
             )
             let (_, response) = try await Self.httpRequest(
-                url: submitURL,
+                url: submission.submitURL,
                 method: "POST",
                 headers: headers,
                 body: body
@@ -242,9 +246,9 @@ extension AppleIDSigningService {
                 with: AppleGrandSlamResponse.sessionHeaders(from: response)
             )
         }
-        headers["X-Apple-HB-Token"] = Data("\(adsid):\(code)".utf8).base64EncodedString()
+        headers["X-Apple-HB-Token"] = Data("\(submission.adsid):\(code)".utf8).base64EncodedString()
         headers["Security-Code"] = code
-        let (_, response) = try await Self.httpRequest(url: submitURL, method: "GET", headers: headers)
+        let (_, response) = try await Self.httpRequest(url: submission.submitURL, method: "GET", headers: headers)
         guard (200..<300).contains(response.statusCode) else {
             throw KagiError.invalidInput("Incorrect two-factor verification code.")
         }
@@ -315,8 +319,8 @@ extension AppleIDSigningService {
 
         let rawCode = try await verificationCode(from: codeProvider, sentViaSMS: sentViaSMS)
 
-        currentSessionHeaders = try await submitVerificationCode(
-            rawCode,
+        let codeSubmission = TwoFactorCodeSubmission(
+            code: rawCode,
             sentViaSMS: sentViaSMS,
             adsid: adsid,
             identityToken: identityToken,
@@ -324,6 +328,7 @@ extension AppleIDSigningService {
             sessionHeaders: currentSessionHeaders,
             refreshAnisette: refreshAnisette
         )
+        currentSessionHeaders = try await submitVerificationCode(codeSubmission)
         await recordChallengeStatus("verified", sentViaSMS: sentViaSMS)
         return currentSessionHeaders
     }

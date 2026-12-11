@@ -11,7 +11,7 @@ import Storage
 /// The generator owns the machine `identifier`, the provisioned `adi_pb` state, and the
 /// per-request one-time password derived from those values, so `AppleIDSigningService`
 /// only has to attach the resulting headers to Apple requests.
-public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_length
+public struct AnisetteGenerator: Sendable {
     /// Header set plus the persisted provisioning record after generation.
     public struct Output: Sendable, Equatable {
         public var bundle: AnisetteHeaderBundle
@@ -111,7 +111,7 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         let localUserID = Self.localUserID(from: identifier)
         let clientTime = Self.iso8601UTC(from: .now)
         if let clientInfo = await clientInfo(for: baseURL) {
-            return try await makeV3Output(
+            let context = AnisetteV3Context(
                 baseURL: baseURL,
                 clientInfo: clientInfo,
                 identifier: identifier,
@@ -120,6 +120,7 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
                 clientTime: clientTime,
                 existingRecord: existingRecord
             )
+            return try await makeV3Output(context)
         }
         return try await makeLegacyOutput(
             baseURL: baseURL,

@@ -3,6 +3,16 @@
 import Foundation
 import KagiFoundation
 
+struct AnisetteV3Context {
+    let baseURL: URL
+    let clientInfo: AnisetteGenerator.ClientInfo
+    let identifier: Data
+    let deviceID: String
+    let localUserID: String
+    let clientTime: String
+    let existingRecord: AnisetteProvisioningRecord?
+}
+
 extension AnisetteGenerator {
     func headersFromCandidates(
         selection: String,
@@ -38,70 +48,48 @@ extension AnisetteGenerator {
         return ClientInfo(clientInfo: clientInfo, userAgent: userAgent)
     }
 
-    func makeV3Output(
-        baseURL: URL,
-        clientInfo: ClientInfo,
-        identifier: Data,
-        deviceID: String,
-        localUserID: String,
-        clientTime: String,
-        existingRecord: AnisetteProvisioningRecord?
-    ) async throws -> Output {
-        let adiPB = try await provisionedState(
-            baseURL: baseURL,
-            clientInfo: clientInfo,
-            identifier: identifier,
-            deviceID: deviceID,
-            localUserID: localUserID,
-            existingRecord: existingRecord
-        )
+    func makeV3Output(_ context: AnisetteV3Context) async throws -> Output {
+        let adiPB = try await provisionedState(context)
         let responseHeaders = try await requestV3Headers(
-            baseURL: baseURL,
-            identifier: identifier,
+            baseURL: context.baseURL,
+            identifier: context.identifier,
             adiPB: adiPB
         )
         let values = Self.v3HeaderValues(
             responseHeaders,
-            deviceID: deviceID,
-            localUserID: localUserID,
-            clientTime: clientTime
+            deviceID: context.deviceID,
+            localUserID: context.localUserID,
+            clientTime: context.clientTime
         )
         return Output(
             bundle: AnisetteHeaderBundle(
-                clientInfo: clientInfo.clientInfo,
-                userAgent: clientInfo.userAgent,
+                clientInfo: context.clientInfo.clientInfo,
+                userAgent: context.clientInfo.userAgent,
                 headers: values
             ),
             record: AnisetteProvisioningRecord(
-                identifierBase64: identifier.base64EncodedString(),
+                identifierBase64: context.identifier.base64EncodedString(),
                 adiPBBase64: adiPB.base64EncodedString()
             )
         )
     }
 
-    func provisionedState(
-        baseURL: URL,
-        clientInfo: ClientInfo,
-        identifier: Data,
-        deviceID: String,
-        localUserID: String,
-        existingRecord: AnisetteProvisioningRecord?
-    ) async throws -> Data {
-        if let existingRecord,
+    func provisionedState(_ context: AnisetteV3Context) async throws -> Data {
+        if let existingRecord = context.existingRecord,
            let recordedIdentifier = Data(base64Encoded: existingRecord.identifierBase64),
-           recordedIdentifier == identifier,
+           recordedIdentifier == context.identifier,
            let encodedADIPB = existingRecord.adiPBBase64,
            let decodedADIPB = Data(base64Encoded: encodedADIPB),
            !decodedADIPB.isEmpty {
             return decodedADIPB
         }
         return try await provisionMachine(
-            baseURLString: baseURL.absoluteString,
-            identifier: identifier,
-            deviceID: deviceID,
-            localUserID: localUserID,
-            clientInfo: clientInfo.clientInfo,
-            userAgent: clientInfo.userAgent
+            baseURLString: context.baseURL.absoluteString,
+            identifier: context.identifier,
+            deviceID: context.deviceID,
+            localUserID: context.localUserID,
+            clientInfo: context.clientInfo.clientInfo,
+            userAgent: context.clientInfo.userAgent
         )
     }
 
