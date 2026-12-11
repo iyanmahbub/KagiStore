@@ -140,6 +140,14 @@ extension SigningSheetView {
                     .disabled(isSigning || isPreflighting || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
                 }
             }
+            .onChange(of: selectedCertificateID) { _, id in
+                guard let id else { return }
+                activeVaultIdentityID = "certificate:\(id.uuidString)"
+            }
+            .onChange(of: selectedAppleIDAccountID) { _, id in
+                guard let id else { return }
+                activeVaultIdentityID = "apple-id:\(id.uuidString)"
+            }
             .onChange(of: preferredSigningEngine) { _, _ in
                 applyPreferredSigningEngine()
             }
@@ -164,6 +172,14 @@ extension SigningSheetView {
                 stripUnusedLocalizations = defaultStripUnusedLocalizations
                 removeUncoveredExtensions = extensionSigningPolicy == "removeUncovered"
                 let preferredTeam = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
+                let activeVaultValue = String(activeVaultIdentityID.split(separator: ":", maxSplits: 1).last ?? "")
+                let activeVaultUUID = UUID(uuidString: activeVaultValue)
+                let activeVaultCertificateID = activeVaultIdentityID.hasPrefix("certificate:")
+                    ? activeVaultUUID.flatMap { id in certificates.first(where: { $0.id == id })?.id }
+                    : nil
+                let activeVaultAccountID = activeVaultIdentityID.hasPrefix("apple-id:")
+                    ? activeVaultUUID.flatMap { id in appleIDAccounts.first(where: { $0.id == id })?.id }
+                    : nil
                 let configuredCertificateID = UUID(uuidString: defaultCertificateID)
                     .flatMap { id in certificates.first(where: { $0.id == id })?.id }
                 let configuredAccountID = UUID(uuidString: defaultAppleIDAccountID)
@@ -172,12 +188,14 @@ extension SigningSheetView {
                     $0.teamIdentifier == preferredTeam && $0.revocationStatus.isUsableForSigning
                 }?.id
                 let preferredTeamAccountID = appleIDAccounts.first { $0.teamIdentifier == preferredTeam }?.id
-                selectedCertificateID = configuredCertificateID ?? preferredTeamCertificateID
-                selectedAppleIDAccountID = configuredAccountID ?? preferredTeamAccountID
-                let preferredID = configuredCertificateID
+                let preferredID = activeVaultCertificateID
+                    ?? activeVaultAccountID
+                    ?? configuredCertificateID
                     ?? configuredAccountID
                     ?? preferredTeamCertificateID
                     ?? preferredTeamAccountID
+                selectedCertificateID = preferredID.flatMap { id in certificates.first(where: { $0.id == id })?.id }
+                selectedAppleIDAccountID = preferredID.flatMap { id in appleIDAccounts.first(where: { $0.id == id })?.id }
                 selectSigningIdentityAutomatically(preferredID: preferredID)
                 selectedTweakIDs = Set(tweaks.filter(\.isEnabled).map(\.id))
                 applyPreferredSigningEngine()

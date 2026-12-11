@@ -33,6 +33,7 @@ struct SigningSheetView: View {
     @AppStorage("defaultSigningTeamID") var defaultSigningTeamID = ""
     @AppStorage("defaultCertificateID") var defaultCertificateID = ""
     @AppStorage("defaultAppleIDAccountID") var defaultAppleIDAccountID = ""
+    @AppStorage("activeVaultIdentityID") var activeVaultIdentityID = ""
     @AppStorage("defaultBundleIDPrefix") var defaultBundleIDPrefix = ""
     @AppStorage("defaultBundleIDSuffix") var defaultBundleIDSuffix = ""
     @AppStorage("defaultEnableFilesAccess") var defaultEnableFilesAccess = false

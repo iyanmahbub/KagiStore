@@ -122,7 +122,8 @@ extension AppleIDSignInSheet {
             guard await breaker.canAttempt(candidate) else { continue }
             attemptedCandidate = true
             applySignInProgress(.reset)
-            let record = await AnisetteRecordVault.load(serverURL: candidate, vault: container.vault)
+            let vault = container.vault
+            let record = await AnisetteRecordVault.load(serverURL: candidate, vault: vault)
             do {
                 let preparation = try await container.appleIDSigner.authenticateAndPrepareIdentity(
                     appleIDEmail: email,
@@ -135,7 +136,10 @@ extension AppleIDSignInSheet {
                     requestTimeout: container.anisetteRequestTimeout,
                     automaticallyReplaceDevelopmentCertificate: replaceExistingCertificateAutomatically,
                     locallyHeldCertificateSerialNumbers: locallyHeldCertificateSerialNumbers,
-                    progressHandler: { event in applySignInProgress(event) }
+                    progressHandler: { event in applySignInProgress(event) },
+                    anisetteRecordHandler: { updatedRecord in
+                        try await AnisetteRecordVault.save(updatedRecord, serverURL: candidate, vault: vault)
+                    }
                 ) { sentViaSMS in
                     await requestTwoFactorCode(sentViaSMS: sentViaSMS)
                 }

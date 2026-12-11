@@ -36,6 +36,7 @@ struct NotificationPreferencesSection: View {
                     }
                 }
             Picker("Remind before expiry", selection: $expiryReminderHours) {
+                Text("6 hours").tag(6)
                 Text("12 hours").tag(12)
                 Text("24 hours").tag(24)
                 Text("48 hours").tag(48)

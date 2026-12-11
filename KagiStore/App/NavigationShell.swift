@@ -411,7 +411,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         NavigationStack {
             destination(for: tab)
                 .toolbar {
-                    if tab != .discover && tab != .library && tab != .search && floatingAction != .settings {
+                    if tab != .discover && tab != .library && tab != .search && tab != .certificates && floatingAction != .settings {
                         ToolbarItem(placement: .topBarTrailing) {
                             ProfileAvatarButton {
                                 container.tabs.settingsPresented = true

@@ -45,7 +45,7 @@ extension AppContainer {
             return
         }
         let storedHours = UserDefaults.standard.integer(forKey: "expiryReminderHours")
-        let reminderHours = [12, 24, 48].contains(storedHours) ? storedHours : 24
+        let reminderHours = [6, 12, 24, 48].contains(storedHours) ? storedHours : 24
         let leadTime = TimeInterval(reminderHours) * 3_600
         let context = persistence.container.mainContext
         let certificates = (try? context.fetch(FetchDescriptor<StoredCertificate>())) ?? []

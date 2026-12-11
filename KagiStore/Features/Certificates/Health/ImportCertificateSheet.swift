@@ -2,37 +2,40 @@
 
 import Foundation
 import KagiFoundation
-import KagiStoreArchives
-import LocalAuthentication
 import Signing
 import Storage
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 /// Import sheet for `.p12` certificate + password + `.mobileprovision` profile.
 struct ImportCertificateSheet: View {
     let container: AppContainer
     var startsWithZIPImport = false
     var initialArchiveURL: URL?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @AppStorage("deviceUDID") private var deviceUDID = ""
-    @AppStorage("defaultP12Label") private var defaultP12Label = ""
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.modelContext) var modelContext
+    @AppStorage("deviceUDID") var deviceUDID = ""
+    @AppStorage("defaultP12Label") var defaultP12Label = ""
 
-    @State private var nickname = ""
-    @State private var password = ""
-    @State private var p12URL: URL?
-    @State private var provisionURL: URL?
-    @State private var pendingTempCopyURL: URL?
-    @State private var archiveExtractionDirectory: URL?
-    @State private var showingBundleImporter = false
+    @State var nickname = ""
+    @State var password = ""
+    @State var p12URL: URL?
+    @State var provisionURL: URL?
+    @State var pendingTempCopyURL: URL?
+    @State var archiveExtractionDirectory: URL?
+    @State var showingBundleImporter = false
     @State private var didPresentInitialBundlePicker = false
-    @State private var pickingTarget: PickerTarget?
-    @State private var isImporting = false
-    @State private var errorMessage: String?
+    @State var pickingTarget: PickerTarget?
+    @State var isImporting = false
+    @State var errorMessage: String?
+    @State private var revealsPassword = false
+    @State var passwordValid: Bool?
+    @State private var profileMatched: Bool?
+    @State private var deviceIncluded: Bool?
 
-    private enum PickerTarget: Identifiable {
+    enum PickerTarget: Identifiable, Equatable {
         case p12
         case provision
         var id: String { self == .p12 ? "p12" : "provision" }
@@ -40,409 +43,212 @@ struct ImportCertificateSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Identity Files") {
-                    Button {
-                        pickingTarget = .p12
-                    } label: {
-                        HStack {
-                            Label("Certificate (.p12)", systemImage: "key.fill")
-                            Spacer()
-                            Text(p12URL?.lastPathComponent ?? "Choose File")
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "key.horizontal.fill")
+                            .font(.system(size: 23, weight: .semibold))
+                            .foregroundStyle(.cyan)
+                            .frame(width: 52, height: 52)
+                            .background(.cyan.opacity(0.14), in: RoundedRectangle(cornerRadius: 17))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Add Certificate").font(.title2.bold())
+                            Text("Import a signing identity into your vault").font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .padding(.top, 14)
 
-                    SecureField("PKCS#12 Password", text: $password)
-                        .textContentType(.password)
-
-                    Button {
-                        pickingTarget = .provision
-                    } label: {
-                        HStack {
-                            Label("Provisioning Profile", systemImage: "doc.badge.gearshape.fill")
-                            Spacer()
-                            Text(provisionURL?.lastPathComponent ?? "Choose File")
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("IDENTITY FILES").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(.secondary)
+                        filePickerRow(title: "Certificate (.p12)", file: p12URL, symbol: "key.fill") { pickingTarget = .p12 }
+                        Divider().overlay(.white.opacity(0.08))
+                        filePickerRow(
+                            title: "Profile (.mobileprovision)",
+                            file: provisionURL,
+                            symbol: "doc.badge.gearshape.fill"
+                        ) { pickingTarget = .provision }
+                        Button { pickingTarget = nil; showingBundleImporter = true } label: {
+                            Label("Choose .zip bundle · auto-extract", systemImage: "archivebox.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.cyan)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 3)
                         }
+                        Text("A ZIP may include a password sidecar; matching .p12 and profile files are detected automatically.")
+                            .font(.caption2).foregroundStyle(.tertiary)
                     }
-                }
+                    .padding(16)
+                    .vaultGlassSurface(cornerRadius: 22)
 
-                Section("Import Bundle") {
-                    Button {
-                        showingBundleImporter = true
-                    } label: {
-                        Label("Choose Certificate .zip Bundle", systemImage: "archivebox")
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("IDENTITY DETAILS").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            Group {
+                                if revealsPassword { TextField("PKCS#12 password", text: $password) }
+                                else { SecureField("PKCS#12 password", text: $password) }
+                            }
+                            .textContentType(.password)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            Button("Paste") { if let value = UIPasteboard.general.string { password = value } }
+                                .font(.caption.weight(.semibold)).foregroundStyle(.cyan)
+                            Button { revealsPassword.toggle() } label: {
+                                Image(systemName: revealsPassword ? "eye.slash" : "eye")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .accessibilityLabel(revealsPassword ? "Hide password" : "Show password")
+                        }
+                        .padding(12)
+                        .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+                        TextField("Optional nickname", text: $nickname)
+                            .padding(12)
+                            .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
                     }
-                    Text("A bundle may contain one .p12 and one matching .mobileprovision file.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                    .padding(16)
+                    .vaultGlassSurface(cornerRadius: 22)
 
-                Section("Display") {
-                    TextField("Optional Nickname", text: $nickname)
-                }
-
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage)
-                            .foregroundStyle(.red)
-                            .font(.footnote)
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("LIVE PRE-IMPORT CHECKS").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(.secondary)
+                        validationBadge("Password Valid", state: passwordValid)
+                        validationBadge("Profile Matched", state: profileMatched)
+                        validationBadge("Device UDID Included", state: deviceIncluded)
                     }
+                    .padding(16)
+                    .vaultGlassSurface(cornerRadius: 22)
+
+                    if let errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(.red).padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                    }
+
+                    Button { Task { await performImport() } } label: {
+                        HStack {
+                            if isImporting { ProgressView().tint(.black) }
+                            else { Image(systemName: "checkmark.shield.fill") }
+                            Text(isImporting ? "Validating & Importing…" : "Import to Vault")
+                        }
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(
+                            LinearGradient(
+                                colors: [.cyan, Color(red: 0.22, green: 0.79, blue: 0.74)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            in: Capsule()
+                        )
+                        .shadow(color: .cyan.opacity(0.23), radius: 16, y: 7)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(p12URL == nil || provisionURL == nil || isImporting)
+                    .opacity(p12URL == nil || provisionURL == nil ? 0.45 : 1)
                 }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 32)
             }
-            .navigationTitle("Import Certificate")
+            .background(Color(red: 0.035, green: 0.04, blue: 0.05).ignoresSafeArea())
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await performImport() }
-                    } label: {
-                        if isImporting { ProgressView() } else { Text("Import") }
-                    }
-                    .disabled(p12URL == nil || provisionURL == nil || isImporting)
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
             .fileImporter(
                 isPresented: $showingBundleImporter,
-                allowedContentTypes: [.data, .zip],
+                allowedContentTypes: allowedTypes(for: pickingTarget),
                 allowsMultipleSelection: true
             ) { result in
-                if pickingTarget != nil {
-                    handlePickedFile(result)
-                } else {
-                    importZIPBundle(result)
-                }
+                if pickingTarget != nil { handlePickedFile(result) }
+                else { importZIPBundle(result) }
             }
             .task {
                 guard !didPresentInitialBundlePicker else { return }
                 didPresentInitialBundlePicker = true
-                if let initialArchiveURL {
-                    importZIPBundle(.success([initialArchiveURL]))
-                    return
-                }
+                if let initialArchiveURL { importZIPBundle(.success([initialArchiveURL])); return }
                 guard startsWithZIPImport else { return }
                 await Task.yield()
                 showingBundleImporter = true
             }
             .onAppear {
                 if nickname.isEmpty { nickname = defaultP12Label }
+                Task { await validateImportFiles() }
             }
-            .onDisappear {
-                cleanupTemporaryFiles()
+            .onChange(of: p12URL) { _, _ in Task { await validateImportFiles() } }
+            .onChange(of: provisionURL) { _, _ in Task { await validateImportFiles() } }
+            .onChange(of: password) { _, _ in Task { await validateImportFiles() } }
+            .onChange(of: deviceUDID) { _, _ in Task { await validateImportFiles() } }
+            .onDisappear { cleanupTemporaryFiles() }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func filePickerRow(title: String, file: URL?, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).foregroundStyle(.cyan).frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Text(file?.lastPathComponent ?? "Tap to choose a file")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: file == nil ? "plus.circle" : "checkmark.circle.fill")
+                    .foregroundStyle(file == nil ? .secondary : .green)
             }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func validationBadge(_ title: String, state: Bool?) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: state == true ? "checkmark.circle.fill" : state == false ? "xmark.circle.fill" : "circle.dashed")
+                .foregroundStyle(state == true ? .green : state == false ? .orange : .secondary)
+            Text(title).font(.caption.weight(.medium))
+            Spacer()
+            Text(state == nil ? "Waiting for files" : state == true ? "Verified" : "Review")
+                .font(.caption2).foregroundStyle(.secondary)
         }
     }
 
     @MainActor
-    private func performImport() async {
-        guard let p12URL, let provisionURL else { return }
-        isImporting = true
-        defer { isImporting = false }
-        do {
-            let files = try await readCredentialFiles(p12URL: p12URL, provisionURL: provisionURL)
-            guard let certificate = try await makeCertificate(
-                p12Data: files.p12Data,
-                provisionData: files.provisionData
-            ) else {
-                errorMessage = "Could not unlock .p12 file. Check the password and try again."
-                return
-            }
-            try await persistImportedCertificate(
-                certificate,
-                p12Data: files.p12Data,
-                provisionData: files.provisionData
-            )
-            dismiss()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func readCredentialFiles(
-        p12URL: URL,
-        provisionURL: URL
-    ) async throws -> (p12Data: Data, provisionData: Data) {
-        let maximumFileSize = AppContainer.maximumIncomingCredentialFileSize
-        return try await Task.detached(priority: .userInitiated) {
-            (
-                p12Data: try BoundedFileReader.read(from: p12URL, maximumSize: maximumFileSize),
-                provisionData: try BoundedFileReader.read(from: provisionURL, maximumSize: maximumFileSize)
-            )
-        }.value
-    }
-
-    @MainActor
-    private func makeCertificate(
-        p12Data: Data,
-        provisionData: Data
-    ) async throws -> StoredCertificate? {
-        guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(
-            data: p12Data,
-            password: password
-        ) else { return nil }
-        let certSummary = try OCSPRevocationChecker.parseCertificate(der: extracted.leaf)
-        let profile = try MobileProvisionParser.propertyList(from: provisionData)
-        guard MobileProvisionParser.authorizesDeveloperCertificate(extracted.leaf, in: profile) else {
-            throw KagiError.invalidInput(
-                "The .p12 certificate is not authorized by this provisioning profile."
-            )
-        }
-        let profileTeamID = (profile["TeamIdentifier"] as? [String])?.first
-        if let certificateTeamID = certSummary.organizationalUnit,
-           let profileTeamID,
-           certificateTeamID != profileTeamID {
-            throw KagiError.invalidInput("The certificate Team ID does not match the profile Team ID.")
-        }
-        let deviceMatch = container.udidMatcher.evaluate(propertyList: profile, deviceUDID: deviceUDID)
-        let entitlements = (profile["Entitlements"] as? [String: Any]) ?? [:]
-        let xmlData = try? PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
-        let entitlementsXML = xmlData.flatMap { String(data: $0, encoding: .utf8) }
-        let status = await container.ocspChecker.checkPKCS12(
-            data: p12Data,
-            password: password,
-            mobileProvisionData: provisionData
-        )
-        let expiration = effectiveExpiration(certificate: certSummary.notAfter, profile: deviceMatch.expirationDate)
-        let resolvedName = nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? certSummary.commonName
-            : nickname.trimmingCharacters(in: .whitespacesAndNewlines)
-        let certificate = StoredCertificate(
-            name: resolvedName,
-            expirationDate: expiration,
-            teamName: deviceMatch.teamName ?? certSummary.organization,
-            teamIdentifier: deviceMatch.teamIdentifier ?? certSummary.organizationalUnit,
-            serialNumberHex: certSummary.serialNumberHex,
-            distributionKindRaw: deviceMatch.distributionKind.rawValue,
-            provisionsAllDevices: deviceMatch.provisionsAllDevices,
-            provisionedDevices: deviceMatch.provisionedDevices,
-            appGroups: deviceMatch.appGroups,
-            entitlementKeys: deviceMatch.entitlementKeys,
-            entitlementsXML: entitlementsXML
-        )
-        certificate.applyRevocationStatus(status)
-        return certificate
-    }
-
-    private func effectiveExpiration(certificate: Date?, profile: Date?) -> Date? {
-        if let certificate, let profile { return min(certificate, profile) }
-        return certificate ?? profile
-    }
-
-    @MainActor
-    private func persistImportedCertificate(
-        _ certificate: StoredCertificate,
-        p12Data: Data,
-        provisionData: Data
-    ) async throws {
-        try await container.vault.save(p12Data, for: CertificateVaultKeys.p12(certificate.id))
-        try await container.vault.save(Data(password.utf8), for: CertificateVaultKeys.password(certificate.id))
-        try await container.vault.save(provisionData, for: CertificateVaultKeys.provision(certificate.id))
-        _ = await container.populateDeviceUDID(fromProvisioningProfile: provisionData)
-        modelContext.insert(certificate)
-        try modelContext.save()
-        container.refreshCertificateHealthWidget()
-    }
-}
-
-extension ImportCertificateSheet {
-    private func allowedTypes(for target: PickerTarget?) -> [UTType] {
-        switch target {
-        case .p12:
-            return [UTType.pkcs12, UTType.data]
-        case .provision:
-            let mobileProv = UTType(filenameExtension: "mobileprovision") ?? .data
-            return [mobileProv, .data]
-        case nil:
-            return [.data]
-        }
-    }
-
-    private func handlePickedFile(_ result: Result<[URL], any Error>) {
-        let requestedTarget = pickingTarget
-        pickingTarget = nil
-        guard let requestedTarget, case .success(let urls) = result else { return }
-        do {
-            let pair = try CredentialFilePairing.pair(from: urls)
-            stageCredentialPair(pair)
-        } catch let pairingError as CredentialFilePairing.PairingError {
-            if urls.count == 1, let selected = urls.first, let target = detectedTarget(for: selected) {
-                copyPickedFile(selected, for: target)
-            } else {
-                switch pairingError {
-                case .missingIdentity, .missingProfile:
-                    errorMessage = "Select one .p12 and one .mobileprovision file together, or choose the missing file."
-                case .ambiguousSelection:
-                    errorMessage = "Choose exactly one .p12 and one .mobileprovision file."
-                }
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func stageCredentialPair(_ pair: CredentialFilePairing.Pair) {
-        let operationToken = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-        pendingTempCopyURL = operationToken
-        Task {
-            do {
-                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
-                let copies = try await Task.detached(priority: .userInitiated) {
-                    let directory = try SecurityScopedFileCopier.applicationSupportDirectory()
-                    let identityStaged = try SecurityScopedFileCopier.copy(
-                        from: pair.identity,
-                        to: directory,
-                        maximumSize: maximumSize
-                    )
-                    do {
-                        let profileStaged = try SecurityScopedFileCopier.copy(
-                            from: pair.profile,
-                            to: directory,
-                            maximumSize: maximumSize
-                        )
-                        return (identityStaged, profileStaged)
-                    } catch {
-                        try? FileManager.default.removeItem(at: identityStaged)
-                        throw error
-                    }
-                }.value
-                guard pendingTempCopyURL == operationToken else {
-                    try? FileManager.default.removeItem(at: copies.0)
-                    try? FileManager.default.removeItem(at: copies.1)
-                    return
-                }
-                if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
-                if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
-                p12URL = copies.0
-                provisionURL = copies.1
-                pendingTempCopyURL = nil
-                errorMessage = nil
-            } catch {
-                if pendingTempCopyURL == operationToken { pendingTempCopyURL = nil }
-                errorMessage = fileCopyErrorMessage(for: error)
-            }
-        }
-    }
-
-    private func detectedTarget(for url: URL) -> PickerTarget? {
-        switch url.pathExtension.lowercased() {
-        case "p12", "pfx": .p12
-        case "mobileprovision", "provisionprofile": .provision
-        default: nil
-        }
-    }
-
-    private func copyPickedFile(_ selected: URL, for target: PickerTarget) {
-        let operationToken = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-        pendingTempCopyURL = operationToken
-        Task {
-            do {
-                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
-                let staged = try await Task.detached(priority: .userInitiated) {
-                    try SecurityScopedFileCopier.copy(
-                        from: selected,
-                        to: try SecurityScopedFileCopier.applicationSupportDirectory(),
-                        maximumSize: maximumSize
-                    )
-                }.value
-                guard pendingTempCopyURL == operationToken else {
-                    try? FileManager.default.removeItem(at: staged)
-                    return
-                }
-                pendingTempCopyURL = nil
-                let previousURL = target == .p12 ? p12URL : provisionURL
-                if target == .p12 {
-                    p12URL = staged
-                } else {
-                    provisionURL = staged
-                }
-                if let previousURL { try? FileManager.default.removeItem(at: previousURL) }
-                errorMessage = nil
-            } catch {
-                if pendingTempCopyURL == operationToken { pendingTempCopyURL = nil }
-                errorMessage = fileCopyErrorMessage(for: error)
-            }
-        }
-    }
-
-    private func fileCopyErrorMessage(for error: any Error) -> String {
-        guard let readError = error as? BoundedFileReader.ReadError else { return error.localizedDescription }
-        switch readError {
-        case .emptyFile:
-            return "The selected certificate or profile file is empty."
-        case .exceedsMaximumSize:
-            return "Certificate and profile files must be no larger than 32 MiB."
-        default:
-            return error.localizedDescription
-        }
-    }
-
-    private func cleanupTemporaryFiles() {
-        if let initialArchiveURL { try? FileManager.default.removeItem(at: initialArchiveURL) }
-        if let pendingTempCopyURL { try? FileManager.default.removeItem(at: pendingTempCopyURL) }
-        if let archiveExtractionDirectory {
-            try? FileManager.default.removeItem(at: archiveExtractionDirectory)
-        }
-        if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
-        if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
-        pendingTempCopyURL = nil
-        p12URL = nil
-        provisionURL = nil
-    }
-
-}
-
-extension ImportCertificateSheet {
-    @MainActor
-    func importZIPBundle(_ result: Result<[URL], any Error>) {
-        guard case .success(let urls) = result, let archiveURL = urls.first else {
-            if case .failure(let error) = result { errorMessage = error.localizedDescription }
+    private func validateImportFiles() async {
+        guard let p12URL, let provisionURL, !password.isEmpty else {
+            passwordValid = nil
+            profileMatched = nil
+            deviceIncluded = nil
             return
         }
-        let extractionRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KagiCertificateBundle-\(UUID().uuidString)", isDirectory: true)
-        Task {
-            do {
-                let files = try await extractCertificateFiles(
-                    from: archiveURL,
-                    into: extractionRoot
-                )
-                if let initialArchiveURL,
-                   initialArchiveURL.standardizedFileURL == archiveURL.standardizedFileURL {
-                    try? FileManager.default.removeItem(at: initialArchiveURL)
+        do {
+            let maximum = AppContainer.maximumIncomingCredentialFileSize
+            let values = try await Task.detached(priority: .userInitiated) {
+                let p12 = try BoundedFileReader.read(from: p12URL, maximumSize: maximum)
+                let profileData = try BoundedFileReader.read(from: provisionURL, maximumSize: maximum)
+                guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(data: p12, password: password),
+                      let profile = try? MobileProvisionParser.propertyList(from: profileData) else {
+                    return (false, false, false)
                 }
-                guard files.p12.count == 1, files.profiles.count == 1,
-                      let p12URL = files.p12.first, let provisionURL = files.profiles.first else {
-                    try? FileManager.default.removeItem(at: extractionRoot)
-                    throw KagiError.invalidInput(
-                        "The ZIP bundle must contain exactly one .p12 and one .mobileprovision file."
-                    )
+                let matched = MobileProvisionParser.authorizesDeveloperCertificate(extracted.leaf, in: profile)
+                let included: Bool
+                if let deviceUDID = UDIDMatcher.normalizeUDID(deviceUDID) {
+                    let devices = profile["ProvisionedDevices"] as? [String] ?? []
+                    let allDevices = profile["ProvisionsAllDevices"] as? Bool == true
+                    included = allDevices || devices.contains { UDIDMatcher.normalizeUDID($0) == deviceUDID }
+                } else {
+                    included = false
                 }
-                if let archiveExtractionDirectory {
-                    try? FileManager.default.removeItem(at: archiveExtractionDirectory)
-                }
-                let oldP12URL = self.p12URL
-                let oldProvisionURL = self.provisionURL
-                if let oldP12URL { try? FileManager.default.removeItem(at: oldP12URL) }
-                if let oldProvisionURL { try? FileManager.default.removeItem(at: oldProvisionURL) }
-                self.archiveExtractionDirectory = extractionRoot
-                self.p12URL = p12URL
-                self.provisionURL = provisionURL
-                if password.isEmpty, let discoveredPassword = files.discoveredPassword {
-                    password = discoveredPassword
-                }
-                errorMessage = nil
-            } catch {
-                try? FileManager.default.removeItem(at: extractionRoot)
-                errorMessage = error.localizedDescription
-            }
+                return (true, matched, included)
+            }.value
+            passwordValid = values.0
+            profileMatched = values.1
+            deviceIncluded = values.2
+        } catch {
+            passwordValid = false
+            profileMatched = false
+            deviceIncluded = false
         }
     }
 }
