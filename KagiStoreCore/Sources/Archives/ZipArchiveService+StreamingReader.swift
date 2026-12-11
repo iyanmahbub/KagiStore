@@ -59,7 +59,7 @@ extension ZipArchiveService {
     }
 
     private static func extractStreamingEntries(using context: StreamingExtractionContext) throws {
-        var cursor = context.directory.offset
+        var cursor = 0
         var totalUncompressedBytes: Int64 = 0
         for _ in 0..<context.directory.entryCount {
             let record = try readCentralRecord(
@@ -75,7 +75,7 @@ extension ZipArchiveService {
             totalUncompressedBytes += declaredSize
             try extractStreamingEntry(record, using: context)
         }
-        guard cursor <= context.directory.end else {
+        guard cursor <= context.directory.size else {
             throw KagiError.invalidInput("ZIP central directory bounds are invalid.")
         }
     }
@@ -378,11 +378,7 @@ extension ZipArchiveService {
         while data.count < count {
             let remaining = count - data.count
             guard let chunk = try file.read(upToCount: remaining), !chunk.isEmpty else {
-                let endOffset = try file.seekToEnd()
-                throw KagiError.invalidInput(
-                    "Unexpected end of ZIP archive at byte \(offset + UInt64(data.count)); "
-                        + "requested \(count) bytes, file size is \(endOffset)."
-                )
+                throw KagiError.invalidInput("Unexpected end of ZIP archive.")
             }
             data.append(chunk)
         }
