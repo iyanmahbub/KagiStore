@@ -38,8 +38,9 @@ extension AppleIDSignInSheet {
         errorMessage = nil
         defer { isSigningIn = false }
         guard let serverURL = anisetteServerURLFromInput() else {
-            currentStep = 1
-            errorMessage = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
+            let message = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
+            errorMessage = message
+            failSignInProgress(message)
             return
         }
         do {
@@ -56,12 +57,10 @@ extension AppleIDSignInSheet {
             }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {
-            failSignInProgress()
-            withAnimation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.42, dampingFraction: 0.78)) {
-                currentStep = 1
-            }
+            let message = error.localizedDescription
+            failSignInProgress(message)
             UINotificationFeedbackGenerator().notificationOccurred(.error)
-            errorMessage = error.localizedDescription
+            errorMessage = message
         }
     }
 

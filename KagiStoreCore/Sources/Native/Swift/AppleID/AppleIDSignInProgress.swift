@@ -57,6 +57,8 @@ public typealias AppleIDSignInProgressHandler = @MainActor @Sendable (AppleIDSig
 public struct AppleIDSignInProgress: Equatable, Sendable {
     public private(set) var statuses: [AppleIDSignInStageStatus] =
         Array(repeating: .pending, count: AppleIDSignInStage.allCases.count)
+    public private(set) var failureMessages: [String?] =
+        Array(repeating: nil, count: AppleIDSignInStage.allCases.count)
 
     public init() {}
 
@@ -73,9 +75,14 @@ public struct AppleIDSignInProgress: Equatable, Sendable {
     }
 
     public var isComplete: Bool { completedCount == AppleIDSignInStage.allCases.count }
+    public var hasFailure: Bool { statuses.contains(.failed) }
 
     public func status(for stage: AppleIDSignInStage) -> AppleIDSignInStageStatus {
         statuses[stage.rawValue]
+    }
+
+    public func failureMessage(for stage: AppleIDSignInStage) -> String? {
+        failureMessages[stage.rawValue]
     }
 
     @discardableResult
@@ -99,13 +106,18 @@ public struct AppleIDSignInProgress: Equatable, Sendable {
     }
 
     @discardableResult
-    public mutating func failActiveStage() -> AppleIDSignInStage? {
-        guard let stage = activeStage else { return nil }
+    public mutating func failActiveStage(
+        message: String,
+        fallback: AppleIDSignInStage = .deviceIdentityVerification
+    ) -> AppleIDSignInStage {
+        let stage = activeStage ?? fallback
         statuses[stage.rawValue] = .failed
+        failureMessages[stage.rawValue] = message
         return stage
     }
 
     public mutating func reset() {
         statuses = Array(repeating: .pending, count: AppleIDSignInStage.allCases.count)
+        failureMessages = Array(repeating: nil, count: AppleIDSignInStage.allCases.count)
     }
 }

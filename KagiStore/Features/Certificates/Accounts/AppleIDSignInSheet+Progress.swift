@@ -6,8 +6,12 @@ import SwiftUI
 extension AppleIDSignInSheet {
     var signInProgressSection: some View {
         Section {
-            AppleIDSignInProgressView(progress: signInProgress, statusText: signInStage)
-            if currentStep == 2 {
+            AppleIDSignInProgressView(
+                progress: signInProgress,
+                statusText: signInStage,
+                onRetry: { Task { await signIn() } }
+            )
+            if currentStep == 2 && !signInProgress.hasFailure {
                 AppleIDAuthenticationProgressView(
                     logger: container.diagnostics,
                     startedAt: signInStartedAt
@@ -42,9 +46,9 @@ extension AppleIDSignInSheet {
     }
 
     @MainActor
-    func failSignInProgress() {
+    func failSignInProgress(_ message: String) {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.42, dampingFraction: 0.78)) {
-            _ = signInProgress.failActiveStage()
+            _ = signInProgress.failActiveStage(message: message)
         }
     }
 }
@@ -52,6 +56,7 @@ extension AppleIDSignInSheet {
 private struct AppleIDSignInProgressView: View {
     let progress: AppleIDSignInProgress
     let statusText: String
+    let onRetry: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -77,6 +82,16 @@ private struct AppleIDSignInProgressView: View {
                     stageRow(stage)
                 }
             }
+            if progress.hasFailure {
+                Button(action: onRetry) {
+                    Label("Retry", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(AppTheme.accent)
+                .padding(.top, 8)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
         }
         .animation(animation, value: progress.statuses)
         .accessibilityElement(children: .contain)
@@ -90,11 +105,23 @@ private struct AppleIDSignInProgressView: View {
                     .frame(width: 24, height: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stage.title)
-                        .font(.caption.weight(status == .active ? .semibold : .medium))
+                        .font(.caption.weight(status == .active || status == .failed ? .semibold : .medium))
                     Text(stage.subtitle)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let message = progress.failureMessage(for: stage) {
+                        Text(message)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                            .transition(.opacity)
+                            .accessibilityLabel("Sign-in error: \(message)")
+                    }
                 }
                 Spacer(minLength: 0)
             }

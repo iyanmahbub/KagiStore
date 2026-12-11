@@ -6,6 +6,7 @@ import XCTest
 final class AppleIDSignInProgressTests: XCTestCase {
     func testSixStagesAdvanceStrictlyInOrder() {
         var progress = AppleIDSignInProgress()
+        XCTAssertFalse(progress.start(.appleIDAuthentication))
         for stage in AppleIDSignInStage.allCases {
             XCTAssertTrue(progress.start(stage))
             XCTAssertEqual(progress.activeStage, stage)
@@ -22,14 +23,24 @@ final class AppleIDSignInProgressTests: XCTestCase {
         XCTAssertTrue(progress.start(.deviceIdentityVerification))
         XCTAssertTrue(progress.complete(.deviceIdentityVerification))
         XCTAssertTrue(progress.start(.appleIDAuthentication))
-        XCTAssertEqual(progress.failActiveStage(), .appleIDAuthentication)
+        XCTAssertEqual(progress.failActiveStage(message: "Apple rejected the credentials."), .appleIDAuthentication)
         XCTAssertEqual(progress.status(for: .appleIDAuthentication), .failed)
+        XCTAssertEqual(progress.failureMessage(for: .appleIDAuthentication), "Apple rejected the credentials.")
         XCTAssertFalse(progress.start(.twoFactorSecurityCheck))
 
         progress.reset()
         XCTAssertTrue(AppleIDSignInStage.allCases.allSatisfy { progress.status(for: $0) == .pending })
+        XCTAssertTrue(AppleIDSignInStage.allCases.allSatisfy { progress.failureMessage(for: $0) == nil })
+        XCTAssertFalse(progress.hasFailure)
         XCTAssertTrue(progress.start(.deviceIdentityVerification))
         XCTAssertEqual(progress.percentage, 0)
+    }
+
+    func testFailureBeforeFirstStageIsBoundToDeviceIdentityStage() {
+        var progress = AppleIDSignInProgress()
+        XCTAssertEqual(progress.failActiveStage(message: "Invalid server URL."), .deviceIdentityVerification)
+        XCTAssertEqual(progress.failureMessage(for: .deviceIdentityVerification), "Invalid server URL.")
+        XCTAssertNil(progress.failureMessage(for: .appleIDAuthentication))
     }
 
     func testOptionalTwoFactorStageCanCompleteWithoutChallenge() {

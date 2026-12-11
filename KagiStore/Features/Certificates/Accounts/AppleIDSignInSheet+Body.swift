@@ -158,7 +158,7 @@ extension AppleIDSignInSheet {
                     }
                 }
 
-                if let errorMessage {
+                if let errorMessage, !signInProgress.hasFailure {
                     Section {
                         Text(errorMessage)
                             .foregroundStyle(.red)
@@ -179,7 +179,7 @@ extension AppleIDSignInSheet {
                             dismiss()
                         }
                         .tint(AppTheme.accent)
-                    } else {
+                    } else if !signInProgress.hasFailure {
                         Button {
                             Task { await signIn() }
                         } label: {
