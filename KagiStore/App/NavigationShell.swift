@@ -35,7 +35,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     @Environment(\.layoutDirection) private var systemLayoutDirection
     @Namespace var tabSelection
     @State private var showingDebug = false
-    @State private var showLaunchTransition = true
+    @State private var showLaunchTransition = !ProcessInfo.processInfo.arguments.contains("--uitesting")
     @State private var tabBarScrollState = TabBarScrollState()
     @State private var pendingCommandPaletteAction: CommandPaletteAction?
     @State private var latestDiagnosticEvent: DiagnosticEvent?
@@ -174,6 +174,9 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         @Bindable var router = container.tabs
         sheetShell
             .task {
+                if ProcessInfo.processInfo.arguments.contains("--uitesting-settings") {
+                    router.settingsPresented = true
+                }
                 container.consumeControlCenterNavigationRequest()
                 if appLockEnabled {
                     await authenticateForUnlock()

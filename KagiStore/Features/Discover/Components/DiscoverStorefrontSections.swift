@@ -250,6 +250,8 @@ private struct DiscoverAppListingRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(package?.name ?? listing.bundleIdentifier)
+            .accessibilityIdentifier("discover.app.\(listing.bundleIdentifier)")
             acquisitionButton
         }
         .padding(.vertical, 9)

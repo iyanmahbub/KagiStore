@@ -33,6 +33,7 @@ extension DiscoverView {
                     .autocorrectionDisabled()
                     .submitLabel(.search)
                     .accessibilityLabel("Search apps")
+                    .accessibilityIdentifier("discover.searchField")
                 if !searchQuery.isEmpty {
                     Button("Clear search", systemImage: "xmark.circle.fill") {
                         searchQuery = ""

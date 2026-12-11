@@ -18,9 +18,9 @@ final class LaunchUITests: XCTestCase {
     func testDiscoverStorefrontOpensProductPageOffline() {
         let app = launchApp()
         primaryTab("Discover", in: app).tap()
-        XCTAssertTrue(app.textFields["Search apps"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.textFields["discover.searchField"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.navigationBars["Discover"].exists)
-        let fixture = app.staticTexts["Fixture App"].firstMatch
+        let fixture = app.buttons["discover.app.com.kagistore.fixture"].firstMatch
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
         XCTAssertTrue(fixture.isHittable)
