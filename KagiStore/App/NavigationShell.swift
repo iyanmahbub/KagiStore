@@ -174,9 +174,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         @Bindable var router = container.tabs
         sheetShell
             .task {
-                if ProcessInfo.processInfo.arguments.contains("--uitesting-settings") {
-                    router.settingsPresented = true
-                }
+                presentUITestSettingsIfRequested()
                 container.consumeControlCenterNavigationRequest()
                 if appLockEnabled {
                     await authenticateForUnlock()
@@ -209,10 +207,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                     appLockMessage = nil
                 }
             }
-            .onAppear {
-                tabBarScrollState.select(router.selection)
-                if effectiveReduceMotion { showLaunchTransition = false }
-            }
+            .onAppear { configureInitialAppearance(for: router.selection) }
             .onChange(of: reduceMotion) { _, enabled in
                 if enabled { showLaunchTransition = false }
             }

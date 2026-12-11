@@ -151,6 +151,16 @@ extension NavigationShell {
         .accessibilityLabel(label)
     }
 
+    func presentUITestSettingsIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("--uitesting-settings") else { return }
+        container.tabs.settingsPresented = true
+    }
+
+    func configureInitialAppearance(for selection: AppTab) {
+        tabBarScrollState.select(selection)
+        if effectiveReduceMotion { showLaunchTransition = false }
+    }
+
     // This exhaustive enum-to-view mapping is the tab router's navigation table.
     // swiftlint:disable cyclomatic_complexity
     @ViewBuilder
