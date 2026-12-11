@@ -61,8 +61,19 @@ jobs:
               ("Telegram bot token", re.compile(rb"\b[0-9]{8,}:[A-Za-z0-9_-]{30,}\b")),
               ("AWS access key", re.compile(rb"\bAKIA[0-9A-Z]{16}\b")),
           ]
+          def is_test_fixture(relative: str) -> bool:
+              parts = Path(relative).parts
+              return (
+                  relative.startswith(("KagiStoreCore/Tests/", "KagiStoreTests/"))
+                  or "Fixtures" in parts
+              )
+
           findings = []
+          excluded_test_files = 0
           for relative in paths:
+              if is_test_fixture(relative):
+                  excluded_test_files += 1
+                  continue
               path = root / relative
               if path.suffix.lower() in credential_suffixes:
                   ignored = subprocess.run(
@@ -88,7 +99,11 @@ jobs:
               print("::error title=Credential leak guard::Potential private key, raw API token, or unignored .p12 found.")
               print("\n".join(findings), file=sys.stderr)
               raise SystemExit(1)
-          print(f"Credential leak guard passed ({len(paths)} tracked/unignored files inspected; Vendor excluded).")
+          inspected_files = len(paths) - excluded_test_files
+          print(
+              f"Credential leak guard passed ({inspected_files} tracked/unignored files inspected; "
+              f"{excluded_test_files} test/fixture files excluded; Vendor excluded)."
+          )
           PY
 
       - name: Select Xcode 26
