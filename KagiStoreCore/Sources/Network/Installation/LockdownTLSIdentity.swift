@@ -66,7 +66,7 @@ public struct LockdownTLSCredentials: Sendable, Equatable {
 
 /// Temporarily imports a pairing identity so Network.framework can present it for service TLS.
 final class LockdownTLSIdentity: @unchecked Sendable {
-    let identity: SecIdentity
+    private let tlsIdentity: sec_identity_t
     private let rootCertificate: SecCertificate
     private let keyTag: Data
     private let certificateLabel: String
@@ -78,7 +78,7 @@ final class LockdownTLSIdentity: @unchecked Sendable {
               let privateKey = Self.privateKey(from: credentials.hostPrivateKey),
               let certificatePublicKey = SecCertificateCopyKey(hostCertificate),
               let privatePublicKey = SecKeyCopyPublicKey(privateKey),
-              SecKeyIsEqual(certificatePublicKey, privatePublicKey) else {
+              Self.publicKeysMatch(certificatePublicKey, privatePublicKey) else {
             throw LockdownCodec.LockdownError.notPaired
         }
         let tag = Data("com.kagistore.lockdown.\(UUID().uuidString)".utf8)
@@ -86,12 +86,11 @@ final class LockdownTLSIdentity: @unchecked Sendable {
         try Self.addKey(privateKey, tag: tag)
         do {
             try Self.addCertificate(hostCertificate, label: label)
-            var resolvedIdentity: SecIdentity?
-            let status = SecIdentityCreateWithCertificate(nil, hostCertificate, &resolvedIdentity)
-            guard status == errSecSuccess, let resolvedIdentity else {
+            let resolvedIdentity = try Self.keychainIdentity(matching: hostCertificate)
+            guard let tlsIdentity = sec_identity_create(resolvedIdentity) else {
                 throw LockdownCodec.LockdownError.notPaired
             }
-            identity = resolvedIdentity
+            self.tlsIdentity = tlsIdentity
         } catch {
             Self.removeKey(tag: tag)
             throw error
@@ -105,7 +104,7 @@ final class LockdownTLSIdentity: @unchecked Sendable {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         let tls = NWProtocolTLS.Options()
-        sec_protocol_options_set_local_identity(tls.securityProtocolOptions, identity)
+        sec_protocol_options_set_local_identity(tls.securityProtocolOptions, tlsIdentity)
         let root = rootCertificate
         sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, trust, complete in
             let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
@@ -138,6 +137,37 @@ final class LockdownTLSIdentity: @unchecked Sendable {
         ]
         var error: Unmanaged<CFError>?
         return SecKeyCreateWithData(der as CFData, attributes as CFDictionary, &error)
+    }
+
+    private static func publicKeysMatch(_ lhs: SecKey, _ rhs: SecKey) -> Bool {
+        var lhsError: Unmanaged<CFError>?
+        var rhsError: Unmanaged<CFError>?
+        guard let lhsData = SecKeyCopyExternalRepresentation(lhs, &lhsError) as Data?,
+              let rhsData = SecKeyCopyExternalRepresentation(rhs, &rhsError) as Data? else {
+            return false
+        }
+        return lhsData == rhsData
+    }
+
+    private static func keychainIdentity(matching certificate: SecCertificate) throws -> SecIdentity {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassIdentity,
+            kSecReturnRef as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let identities = result as? [SecIdentity] else {
+            throw LockdownCodec.LockdownError.notPaired
+        }
+        let expected = SecCertificateCopyData(certificate) as Data
+        for identity in identities {
+            var candidate: SecCertificate?
+            guard SecIdentityCopyCertificate(identity, &candidate) == errSecSuccess,
+                  let candidate else { continue }
+            if (SecCertificateCopyData(candidate) as Data) == expected { return identity }
+        }
+        throw LockdownCodec.LockdownError.notPaired
     }
 
     private static func derData(from data: Data) -> Data? {
