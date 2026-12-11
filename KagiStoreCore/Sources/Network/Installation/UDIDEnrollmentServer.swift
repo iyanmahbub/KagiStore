@@ -42,11 +42,12 @@ public final class UDIDEnrollmentServer: @unchecked Sendable {
                 }
                 self.startupContinuation = continuation
                 do {
-                    let listener = try NWListener(using: .tcp)
-                    listener.requiredLocalEndpoint = .hostPort(
+                    let parameters = NWParameters.tcp
+                    parameters.requiredLocalEndpoint = NWEndpoint.hostPort(
                         host: NWEndpoint.Host("127.0.0.1"),
-                        port: .any
+                        port: NWEndpoint.Port.any
                     )
+                    let listener = try NWListener(using: parameters)
                     listener.newConnectionHandler = { [weak self] connection in
                         guard let self else {
                             connection.cancel()
