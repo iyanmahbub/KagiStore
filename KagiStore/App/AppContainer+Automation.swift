@@ -95,14 +95,18 @@ extension AppContainer {
         case .enableJIT(let bundleIdentifier):
             return try await performAutomation(.enableJIT(bundleIdentifier))
         case .captureUDID(let udid):
-            guard UDIDMatcher.isSupportedUDID(udid),
-                  let normalizedUDID = UDIDMatcher.normalizeUDID(udid) else {
-                throw KagiError.invalidInput("The UDID callback did not contain a supported device identifier.")
-            }
-            try await vault.save(Data(normalizedUDID.utf8), for: CertificateVaultKeys.deviceUDID)
-            UserDefaults.standard.set(normalizedUDID, forKey: "deviceUDID")
-            return "Device UDID received and saved securely."
+            return try await saveDetectedUDID(udid)
         }
+    }
+
+    private func saveDetectedUDID(_ udid: String) async throws -> String {
+        guard UDIDMatcher.isSupportedUDID(udid),
+              let normalizedUDID = UDIDMatcher.normalizeUDID(udid) else {
+            throw KagiError.invalidInput("The UDID callback did not contain a supported device identifier.")
+        }
+        try await vault.save(Data(normalizedUDID.utf8), for: CertificateVaultKeys.deviceUDID)
+        UserDefaults.standard.set(normalizedUDID, forKey: "deviceUDID")
+        return "Device UDID received and saved securely."
     }
 
     /// Copies an IPA handed over by the Share extension into the library's import folder.
