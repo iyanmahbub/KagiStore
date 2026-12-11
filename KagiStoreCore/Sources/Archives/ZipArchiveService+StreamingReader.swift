@@ -369,10 +369,18 @@ extension ZipArchiveService {
     }
 
     private static func readFileRange(_ file: FileHandle, offset: UInt64, count: Int) throws -> Data {
+        guard count >= 0 else {
+            throw KagiError.invalidInput("ZIP archive read length cannot be negative.")
+        }
         try file.seek(toOffset: offset)
-        let data = try file.read(upToCount: count) ?? Data()
-        guard data.count == count else {
-            throw KagiError.invalidInput("Unexpected end of ZIP archive.")
+        var data = Data()
+        data.reserveCapacity(count)
+        while data.count < count {
+            let remaining = count - data.count
+            guard let chunk = try file.read(upToCount: remaining), !chunk.isEmpty else {
+                throw KagiError.invalidInput("Unexpected end of ZIP archive.")
+            }
+            data.append(chunk)
         }
         return data
     }
