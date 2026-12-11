@@ -48,11 +48,23 @@ Dependencies flow in one direction only:
 
 ## Signing engines
 
-The app presents three signing engines. `Standard` preserves the imported-certificate compatibility path and existing tweak injection. `Native` owns Free Apple ID authentication, device registration, development-profile provisioning, and Apple-platform cryptographic primitives. Its C core uses CommonCrypto and Security for SHA-256 and detached CMS operations, inspects Mach-O and ZIP/ZIP64 data, and offers imported-symbol rebinding for the current process. `Core` is the in-house signing boundary under `Sources/Core`; its complete IPA backend is not active yet.
+Settings exposes Auto, Core, Native, and Standard. `Native` supports Free Apple ID authentication, device registration, and development-profile provisioning. Its Anisette v3 generator requests machine headers and provisioning state from a configured Anisette service, and its Apple authentication flow uses GrandSlam SRP-6a. The resulting application signature is produced by the shared Zsign-backed certificate signer. `Standard` uses that Zsign backend with an imported `.p12` identity and `.mobileprovision` profile.
 
-Automatic selection uses Core when an active implementation is available, then Native for a usable Free Apple ID identity, then Standard for a usable imported certificate. A fallback attempt is kept out of the user-facing error when a later engine succeeds. The existing Standard workflow remains intact while Core is inactive.
+`CoreCodeSigner` is currently a reserved interface, not a production signing engine: `signIPA` returns an unavailable error and `SigningEngineMode.coreIsAvailable` is `false`. Auto omits Core and selects an eligible Native or Standard engine; an explicit Core choice is not silently represented as successful signing. The app must not advertise Core as an active all-in-one signer until the full IPA signing path and its integration tests are implemented.
+
+The Native C core uses Apple CommonCrypto and Security APIs for SHA-256 and detached CMS operations, inspects Mach-O and ZIP/ZIP64 data, and provides `CNativeHookRuntime` imported-symbol rebinding for the current process and images loaded later by dyld. A SayoHook implementation is not vendored. Separately, selected tweak injection can add an app-local ElleKit-compatible loader; this is not system-wide hooking.
 
 Separately licensed component materials are retained under `KagiStoreCore/Legal/`, outside the Swift source tree. They remain part of the repository for license compliance.
+
+## Certificate revocation checks
+
+`OCSPRevocationChecker` prefers the responder URL embedded in a certificate and uses issuer-specific Apple Worldwide Developer Relations responders as a fallback. It verifies the signed BasicOCSPResponse and matches the response CertID to the leaf serial and issuer before returning `valid`, `revoked`, or `unknown`; malformed, unavailable, or unverified responses remain `checkFailed` rather than being treated as valid.
+
+## Device pairing and AFC
+
+Classic Lockdown pairing (`.plist` / `.mobiledevicepairing`) over the local `10.7.0.1` tunnel is supported. `StartService` responses are checked for `EnableServiceSSL`; service connections requiring SSL present the pairing record's host identity and validate against its root certificate. AFC is a binary protocol, not a Lockdown plist stream: `AFCPacketCodec` writes the `CFA6LPAA` magic and the four UInt64 little-endian header fields (`entire_length`, `this_length`, `packet_num`, and `operation`) in the 40-byte header. File staging uses bounded chunks, and installation/profile renewal use `installation_proxy` and TLS-aware `com.apple.misagent` services respectively.
+
+iOS 17.4+ Remote Pairing (`RPPairing` / `CDTunnel`) remains **Not Yet Supported (Planned)**. Its pairing records can be inspected/shared, but no Remote Pairing service or tunnel provider is implemented; they are not accepted as classic Lockdown credentials. Protocol tests do not certify connectivity on every device or VPN configuration.
 
 ## Feature domains
 
@@ -91,7 +103,7 @@ All package targets compile with Swift 6 language mode and strict concurrency ch
 
 Repository automation uses `commit-hygiene.yml` to normalize pushed commit messages and `clean-merge.yml` to validate and squash-merge approved pull requests. The build workflow runs Test by default for pull requests, supports manual Test/Dev/Beta/RC/Stable dispatch, and selects Dev on `develop` and Beta on `staging`. Documentation-only changes are ignored by build and prerelease triggers. Build jobs cache SwiftPM, DerivedData, `.build`, and local build inputs, serialize release work by ref, and cap XcodeGen, SwiftLint, and feed-repair attempts.
 
-The five build identities are Test (`.test`), Dev (`.dev`), Beta/Nightly (`.beta` or `.dev`), RC (`.rc`), and Stable (the production bundle identifier). `stable-release.yml` accepts versioned `vMAJOR.MINOR.PATCH` tags or manual dispatch against a tag. `nightly-beta.yml` publishes Beta, RC, Nightly, or Dev prereleases from matching tags, scheduled runs, branch pushes, or manual channel selection. Test and non-release Dev artifacts are retained as workflow artifacts; Stable is the only release marked latest.
+The five build identities are Test (`.test`), Dev (`.dev`), Beta/Nightly (`.beta` or `.dev`), RC (`.rc`), and Stable (the production bundle identifier). `stable-release.yml` accepts versioned `vMAJOR.MINOR.PATCH` tags only when the tagged commit is reachable from `main`; merging the release candidate into `main` before tagging is therefore required. The stable workflow packages and tests the IPA, publishes feed/checksum/OTA assets, and overlays those generated records on the website from `main`. `nightly-beta.yml` publishes Beta, RC, Nightly, or Dev prereleases from matching tags, scheduled runs, branch pushes, or manual channel selection. Test and non-release Dev artifacts are retained as workflow artifacts; Stable is the only release marked latest.
 
 `scripts/generate-changelog.sh` creates artwork-led release notes with changes, package metadata, and the IPA SHA-256. `scripts/update-repo.sh` streams the IPA through SHA-256, emits `SHA256SUMS.txt` and an OTA plist, mirrors the notes under the website release directory, and refreshes `app-repo.json` and the rolling `checksums.json` channel history. History merges the checked-in seed with up to 30 recent release manifests, de-duplicates by tag and IPA name, and retains the newest 30 entries. Releases attach the IPA, checksums, release notes, OTA plist, feed, and checksum manifest. When Pages is enabled, release jobs overlay the generated feed, notes, and manifests onto the current website; release publication succeeds independently when Pages is disabled.
 

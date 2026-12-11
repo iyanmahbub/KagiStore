@@ -45,10 +45,10 @@ jobs:
             echo "artifact=KagiStore-Stable-${REF_NAME}.ipa"
             echo "manifest=KagiStore-${REF_NAME}.plist"
           } >> "$GITHUB_OUTPUT"
-      - name: Ensure tag is on develop
+      - name: Ensure tag is on main
         run: |
-          git fetch origin develop
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/develop
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: actions/cache@v4
         with:
           path: |
@@ -297,9 +297,9 @@ jobs:
       - name: Prepare Pages site with stable metadata
         if: steps.configure_pages.outcome == 'success'
         run: |
-          git fetch origin develop
+          git fetch origin main
           mkdir -p build/website
-          git archive origin/develop docs/website | tar -x -C build/website --strip-components=2
+          git archive origin/main docs/website | tar -x -C build/website --strip-components=2
           cp docs/website/app-repo.json build/website/app-repo.json
           cp docs/website/checksums.json build/website/checksums.json
           mkdir -p build/website/releases build/website/manifests
