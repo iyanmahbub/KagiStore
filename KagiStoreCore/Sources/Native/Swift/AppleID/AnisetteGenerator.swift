@@ -93,8 +93,8 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
 
     // This protocol flow intentionally keeps provisioning and legacy fallback together.
     // swiftlint:disable function_body_length
+    // swiftlint:disable cyclomatic_complexity
     /// Requests Anisette v3 headers, provisioning a machine identity on first use.
-    // swiftlint:disable:next cyclomatic_complexity
     public func headers(
         serverURL: URL,
         existingRecord: AnisetteProvisioningRecord? = nil,
@@ -242,6 +242,7 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         )
     }
     // swiftlint:enable function_body_length
+    // swiftlint:enable cyclomatic_complexity
 
     /// Convenience wrapper over ``headers(serverURL:existingRecord:deviceName:)``.
     public func makeHeaders(
