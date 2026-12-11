@@ -49,37 +49,33 @@ extension AppContainer {
 
     func perform(_ route: StoreURLRoute) async throws -> String {
         switch route {
+        case .installIPA, .addSource, .importPairingFile, .importPairingFileFromURL, .enableJIT:
+            return try await performDeviceRoute(route)
+        case .importCertificate, .importCertificateFromURL, .importProvision, .importProvisionFromURL, .captureUDID:
+            return try await performCredentialRoute(route)
+        }
+    }
+
+    private func performDeviceRoute(_ route: StoreURLRoute) async throws -> String {
+        switch route {
         case .installIPA(let url):
-            if url.isFileURL {
-                return try await importLocalIPA(at: url)
-            }
-            guard url.scheme?.lowercased() == "https" else {
-                throw KagiError.invalidInput("IPA downloads must use HTTPS.")
-            }
-            _ = downloads.enqueue(
-                name: url.deletingPathExtension().lastPathComponent,
-                from: url,
-                fileName: url.lastPathComponent
-            )
-            return "The IPA download was added to the import queue."
+            return try await performInstallRoute(url)
         case .addSource(let url):
-            guard url.scheme?.lowercased() == "https" else {
-                throw KagiError.invalidInput("Repository URLs must use HTTPS.")
-            }
-            let source = StoredRepoSource(name: url.host ?? url.lastPathComponent, url: url)
-            persistence.container.mainContext.insert(source)
-            try persistence.container.mainContext.save()
-            return "Repository added."
+            return try await addSourceRoute(url)
         case .importPairingFile(let data):
             _ = try await pairingFileStore.importFile(data)
             return "Pairing file imported."
         case .importPairingFileFromURL(let url):
-            let data = try await readIncomingData(
-                from: url,
-                maximumSize: Int64(PairingFileValidator.maximumFileSize)
-            )
-            _ = try await pairingFileStore.importFile(data)
-            return "Pairing file imported."
+            return try await importPairingFileRoute(url)
+        case .enableJIT(let bundleIdentifier):
+            return try await performAutomation(.enableJIT(bundleIdentifier))
+        default:
+            throw KagiError.invalidInput("The route is not a device operation.")
+        }
+    }
+
+    private func performCredentialRoute(_ route: StoreURLRoute) async throws -> String {
+        switch route {
         case .importCertificate(let data):
             return try await saveIncomingCertificate(data)
         case .importCertificateFromURL(let url):
@@ -90,16 +86,52 @@ extension AppContainer {
         case .importProvisionFromURL(let url):
             let data = try await readIncomingData(from: url, maximumSize: Self.maximumIncomingCredentialFileSize)
             return try await saveIncomingProvision(data)
-        case .enableJIT(let bundleIdentifier):
-            return try await performAutomation(.enableJIT(bundleIdentifier))
         case .captureUDID(let udid):
-            guard UDIDMatcher.isSupportedUDID(udid) else {
-                throw KagiError.invalidInput("The UDID callback did not contain a valid device identifier.")
-            }
-            try await vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
-            UserDefaults.standard.set(udid, forKey: "deviceUDID")
-            return "Device UDID verified and saved securely."
+            return try await captureDeviceUDID(udid)
+        default:
+            throw KagiError.invalidInput("The route is not a credential operation.")
         }
+    }
+
+    private func performInstallRoute(_ url: URL) async throws -> String {
+        if url.isFileURL { return try await importLocalIPA(at: url) }
+        guard url.scheme?.lowercased() == "https" else {
+            throw KagiError.invalidInput("IPA downloads must use HTTPS.")
+        }
+        _ = downloads.enqueue(
+            name: url.deletingPathExtension().lastPathComponent,
+            from: url,
+            fileName: url.lastPathComponent
+        )
+        return "The IPA download was added to the import queue."
+    }
+
+    private func addSourceRoute(_ url: URL) async throws -> String {
+        guard url.scheme?.lowercased() == "https" else {
+            throw KagiError.invalidInput("Repository URLs must use HTTPS.")
+        }
+        let source = StoredRepoSource(name: url.host ?? url.lastPathComponent, url: url)
+        persistence.container.mainContext.insert(source)
+        try persistence.container.mainContext.save()
+        return "Repository added."
+    }
+
+    private func importPairingFileRoute(_ url: URL) async throws -> String {
+        let data = try await readIncomingData(
+            from: url,
+            maximumSize: Int64(PairingFileValidator.maximumFileSize)
+        )
+        _ = try await pairingFileStore.importFile(data)
+        return "Pairing file imported."
+    }
+
+    private func captureDeviceUDID(_ udid: String) async throws -> String {
+        guard UDIDMatcher.isSupportedUDID(udid) else {
+            throw KagiError.invalidInput("The UDID callback did not contain a valid device identifier.")
+        }
+        try await vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
+        UserDefaults.standard.set(udid, forKey: "deviceUDID")
+        return "Device UDID verified and saved securely."
     }
 
     @MainActor

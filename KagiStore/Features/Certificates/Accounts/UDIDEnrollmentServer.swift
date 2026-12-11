@@ -2,8 +2,8 @@
 
 import Foundation
 import KagiFoundation
-@preconcurrency import Network
 import KagiStoreNetwork
+@preconcurrency import Network
 
 /// In-app Profile Service that binds only to loopback and returns Apple Settings to KagiStore.
 actor UDIDEnrollmentServer {
@@ -158,8 +158,7 @@ actor UDIDEnrollmentServer {
         response.append(body)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             connection.send(content: response, completion: .contentProcessed { error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume(returning: ()) }
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: ()) }
             })
         }
     }

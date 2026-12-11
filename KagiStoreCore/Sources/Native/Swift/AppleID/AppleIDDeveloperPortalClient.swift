@@ -23,7 +23,8 @@ extension AppleIDSigningService {
             xcodeToken: xcodeToken,
             anisette: anisette
         )
-        let devices = (response["devices"] as? [[String: Any]] ?? []).compactMap { entry in
+        let devices: [AppleRegisteredDevice] = (response["devices"] as? [[String: Any]] ?? []).compactMap {
+            (entry: [String: Any]) -> AppleRegisteredDevice? in
             guard let udid = entry["deviceNumber"] as? String else { return nil }
             return AppleRegisteredDevice(
                 udid: udid,
