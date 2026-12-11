@@ -10,9 +10,35 @@ import UIKit
 struct SelfTestRunnerView: View {
     let container: AppContainer
 
+    @AppStorage("anisetteServerMode") private var anisetteServerMode = "default"
+    @AppStorage("anisetteServerPresetIndex") private var anisetteServerPresetIndex = 0
+    @AppStorage("anisetteCustomServerURL") private var anisetteCustomServerURL = ""
+    @AppStorage("anisetteServerSelection") private var anisetteServerSelection = "auto"
     @State private var results: [AppSelfTestResult] = []
     @State private var isRunning = false
     @State private var reportCopied = false
+
+    private var anisetteServerURLs: [URL] {
+        if anisetteServerSelection != "auto" {
+            if anisetteServerSelection == "custom" {
+                return AnisetteServerCatalog.validatedServerURL(anisetteCustomServerURL).map { [$0] } ?? []
+            }
+            return AnisetteServerCatalog.serverURLs(forSelection: anisetteServerSelection)
+        }
+        switch anisetteServerMode {
+        case "preset":
+            let presets = AnisetteServerCatalog.serverURLStrings
+            guard presets.indices.contains(anisetteServerPresetIndex) else { return [] }
+            return [presets[anisetteServerPresetIndex]].compactMap(AnisetteServerCatalog.validatedServerURL)
+        case "custom", "selfHosted":
+            return AnisetteServerCatalog.validatedServerURL(anisetteCustomServerURL).map { [$0] } ?? []
+        default:
+            let configured = AnisetteServerCatalog.serverURLs(
+                forSelection: container.configuration.anisetteServerURL?.absoluteString
+            )
+            return configured.isEmpty ? AnisetteServerCatalog.serverURLs(forSelection: nil) : configured
+        }
+    }
 
     private var report: String {
         results.map {
@@ -71,9 +97,8 @@ struct SelfTestRunnerView: View {
         isRunning = true
         defer { isRunning = false }
         let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
-        let serverURL = container.configuration.anisetteServerURL ?? AppleIDSigningService.defaultAnisetteURL
         let runner = AppSelfTestRunner(checks: AppSelfTestChecks.make(
-            anisetteServerURL: serverURL,
+            anisetteServerURLs: anisetteServerURLs,
             signer: container.appleIDSigner,
             isUITesting: isUITesting
         ))

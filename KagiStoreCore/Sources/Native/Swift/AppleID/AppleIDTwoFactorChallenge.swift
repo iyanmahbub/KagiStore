@@ -29,6 +29,49 @@ struct AppleGrandSlamResponse {
         }
         return headers
     }
+
+    static func mergingSessionHeaders(
+        _ existing: [String: String],
+        with updates: [String: String]
+    ) -> [String: String] {
+        var merged = existing
+        for (name, value) in updates {
+            if name.caseInsensitiveCompare("Cookie") == .orderedSame {
+                let existingCookie = merged.first { $0.key.caseInsensitiveCompare("Cookie") == .orderedSame }?.value
+                merged["Cookie"] = mergedCookies(existingCookie, value)
+                continue
+            }
+            merged = merged.filter { $0.key.caseInsensitiveCompare(name) != .orderedSame }
+            let canonicalName = switch name.lowercased() {
+            case "x-apple-id-session-id": "X-Apple-ID-Session-Id"
+            case "scnt": "scnt"
+            default: name
+            }
+            merged[canonicalName] = value
+        }
+        return merged
+    }
+
+    static func sessionHeadersOnly(from headers: [String: String]) -> [String: String] {
+        let allowed = Set(["x-apple-id-session-id", "scnt", "cookie"])
+        return headers.filter { allowed.contains($0.key.lowercased()) }
+    }
+
+    private static func mergedCookies(_ existing: String?, _ updates: String) -> String {
+        var cookies: [String: String] = [:]
+        for field in [existing, Optional(updates)].compactMap({ $0 }) {
+            for item in field.split(separator: ";") {
+                let pair = item.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let separator = pair.firstIndex(of: "=") else { continue }
+                let name = String(pair[..<separator]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let value = String(pair[pair.index(after: separator)...])
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { continue }
+                cookies[name] = value
+            }
+        }
+        return cookies.keys.sorted().map { "\($0)=\(cookies[$0] ?? "")" }.joined(separator: "; ")
+    }
 }
 
 extension AppleIDSigningService {
@@ -45,7 +88,7 @@ extension AppleIDSigningService {
         sessionHeaders: [String: String],
         refreshAnisette: AppleIDAnisetteRefreshProvider,
         codeProvider: AppleIDVerificationCodeProvider
-    ) async throws {
+    ) async throws -> [String: String] {
         await DiagnosticLogger.shared.record(
             domain: .certificates,
             operation: "apple-id-two-factor",
@@ -175,7 +218,7 @@ extension AppleIDSigningService {
                     humanSummary: "Two-factor verification succeeded.",
                     state: ["deliveryMethod": useSMS ? "sms" : "trusted-device"]
                 )
-                return
+                return AppleGrandSlamResponse.sessionHeadersOnly(from: headers)
             }
         }
     }
@@ -264,9 +307,10 @@ extension AppleIDSigningService {
     }
 
     private func mergeTwoFactorSessionHeaders(from response: HTTPURLResponse, into headers: inout [String: String]) {
-        for (name, value) in AppleGrandSlamResponse.sessionHeaders(from: response) {
-            headers[name] = value
-        }
+        headers = AppleGrandSlamResponse.mergingSessionHeaders(
+            headers,
+            with: AppleGrandSlamResponse.sessionHeaders(from: response)
+        )
     }
     // swiftlint:enable function_body_length cyclomatic_complexity
 

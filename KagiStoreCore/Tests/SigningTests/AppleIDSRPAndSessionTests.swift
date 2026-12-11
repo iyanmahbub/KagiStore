@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CryptoKit
 import Foundation
 import XCTest
 @testable import Signing
@@ -15,6 +16,78 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
             exponent.map { String(format: "%02x", $0) }.joined(),
             "405b72f6758a2ef38c6fb27e18f7b68098e0cea3f5b9faf14edcf845e38deeac"
         )
+    }
+
+    func testPostTwoFactorAppTokenExchangeUsesVerifiedSessionAndSessionKey() throws {
+        let previous = [
+            "X-Apple-ID-Session-Id": "pre-2fa-session",
+            "scnt": "pre-2fa-csrf",
+            "Cookie": "session=old; adsid=old"
+        ]
+        let verified = [
+            "x-apple-id-session-id": "verified-session",
+            "scnt": "verified-csrf",
+            "Cookie": "adsid=verified; session=new"
+        ]
+        let session = AppleGrandSlamResponse.mergingSessionHeaders(previous, with: verified)
+        XCTAssertEqual(session["X-Apple-ID-Session-Id"], "verified-session")
+        XCTAssertEqual(session["scnt"], "verified-csrf")
+        XCTAssertEqual(session["Cookie"], "adsid=verified; session=new")
+        XCTAssertEqual(
+            AppleGrandSlamResponse.sessionHeadersOnly(from: session).keys.sorted(),
+            ["Cookie", "X-Apple-ID-Session-Id", "scnt"].sorted()
+        )
+
+        let key = Data(repeating: 0x42, count: 32)
+        let accountID = "12345678"
+        let idmsToken = "verified-idms-token"
+        let sessionCookie = Data("session-cookie".utf8)
+        let payload = GrandSlamAppTokenExchange.requestPayload(
+            adsid: accountID,
+            idmsToken: idmsToken,
+            sessionKey: key,
+            sessionCookie: sessionCookie,
+            clientParameters: ["machine": "anisette"]
+        )
+        XCTAssertEqual(payload["app"] as? [String], ["com.apple.gs.xcode.auth"])
+        XCTAssertEqual(payload["o"] as? String, "apptokens")
+        XCTAssertEqual(payload["u"] as? String, accountID)
+        XCTAssertEqual(payload["t"] as? String, idmsToken)
+        XCTAssertEqual(payload["c"] as? Data, sessionCookie)
+        XCTAssertNotNil(payload["checksum"] as? Data)
+        XCTAssertEqual(payload["cpd"] as? [String: String], ["machine": "anisette"])
+        let tokenKey = GrandSlamAppTokenExchange.tokenDecryptionKey(sessionKey: key)
+        XCTAssertEqual(
+            tokenKey,
+            Data(HMAC<SHA256>.authenticationCode(for: Data("apptokens".utf8), using: SymmetricKey(data: key)))
+        )
+    }
+
+    func testXcodeAppTokenResponseDecryptsWithDerivedSessionKey() throws {
+        let key = Data(repeating: 0x42, count: 32)
+        let tokenKey = GrandSlamAppTokenExchange.tokenDecryptionKey(sessionKey: key)
+        let tokenPropertyList: [String: Any] = [
+            "t": ["com.apple.gs.xcode.auth": ["token": "verified-xcode-token"]]
+        ]
+        let plaintext = try PropertyListSerialization.data(
+            fromPropertyList: tokenPropertyList,
+            format: .xml,
+            options: 0
+        )
+        let aad = Data([0, 0, 1])
+        let nonceBytes = Data(repeating: 0x25, count: 16)
+        let nonce = try AES.GCM.Nonce(data: nonceBytes)
+        let sealed = try AES.GCM.seal(
+            plaintext,
+            using: SymmetricKey(data: tokenKey),
+            nonce: nonce,
+            authenticating: aad
+        )
+        let encryptedResponse = aad + nonceBytes + sealed.ciphertext + sealed.tag
+        let decrypted = try AppleIDSigningService.aesGCMTokenDecrypt(blob: encryptedResponse, key: tokenKey)
+        let decoded = try XCTUnwrap(AppleIDSigningService.parseApplePlistOrJSON(decrypted)["t"] as? [String: Any])
+        let appToken = try XCTUnwrap(decoded["com.apple.gs.xcode.auth"] as? [String: Any])
+        XCTAssertEqual(appToken["token"] as? String, "verified-xcode-token")
     }
 
     func testGrandSlamChallengeCapturesSessionHeadersCaseInsensitively() throws {

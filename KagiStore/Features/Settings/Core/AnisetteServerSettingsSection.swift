@@ -27,22 +27,22 @@ struct AnisetteServerSettingsSection: View {
     @State private var statusMessage: String?
     @State private var errorMessage: String?
 
-    private var selectedServerURL: URL? {
-        let candidate: URL?
+    private var selectedServerURLs: [URL] {
         switch selectedMode {
         case "preset":
             let presets = AnisetteServerCatalog.serverURLStrings
-            candidate = presets.indices.contains(selectedPresetIndex)
-                ? URL(string: presets[selectedPresetIndex])
-                : nil
+            guard presets.indices.contains(selectedPresetIndex) else { return [] }
+            return [presets[selectedPresetIndex]].compactMap(AnisetteServerCatalog.validatedServerURL)
         case "custom":
-            candidate = Self.validatedHTTPSURL(customURLDraft)
+            return Self.validatedHTTPSURL(customURLDraft).map { [$0] } ?? []
         default:
-            candidate = container.configuration.anisetteServerURL ?? AppleIDSigningService.defaultAnisetteURL
+            let configured = container.configuration.anisetteServerURL?.absoluteString
+            let candidates = AnisetteServerCatalog.serverURLs(forSelection: configured)
+            return candidates.isEmpty ? [AppleIDSigningService.defaultAnisetteURL] : candidates
         }
-        guard let candidate else { return nil }
-        return Self.validatedHTTPSURL(candidate.absoluteString)
     }
+
+    private var selectedServerURL: URL? { selectedServerURLs.first }
 
     var body: some View {
         Section {
@@ -152,33 +152,39 @@ struct AnisetteServerSettingsSection: View {
 
     @MainActor
     private func verifyAndSave() async {
-        guard !isVerifying, let serverURL = selectedServerURL else { return }
+        let candidates = selectedServerURLs
+        guard !isVerifying, !candidates.isEmpty else { return }
         isVerifying = true
         serverHealth = nil
         statusMessage = nil
         errorMessage = nil
         defer { isVerifying = false }
 
-        let existingRecord = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
-        do {
-            let result = try await probe(
-                serverURL: serverURL,
-                existingRecord: existingRecord,
-                timeout: timeoutSeconds
-            )
-            try await AnisetteRecordVault.save(result.record, serverURL: serverURL, vault: container.vault)
-            savedMode = selectedMode
-            if selectedMode == "preset" {
-                savedPresetIndex = selectedPresetIndex
-                savedCustomURL = serverURL.absoluteString
-            } else if selectedMode == "custom" {
-                savedCustomURL = serverURL.absoluteString
+        var lastError: (any Error)?
+        for serverURL in candidates {
+            let existingRecord = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
+            do {
+                let result = try await probe(
+                    serverURL: serverURL,
+                    existingRecord: existingRecord,
+                    timeout: timeoutSeconds
+                )
+                try await AnisetteRecordVault.save(result.record, serverURL: serverURL, vault: container.vault)
+                savedMode = selectedMode
+                if selectedMode == "preset" {
+                    savedPresetIndex = selectedPresetIndex
+                    savedCustomURL = serverURL.absoluteString
+                } else if selectedMode == "custom" {
+                    savedCustomURL = serverURL.absoluteString
+                }
+                serverHealth = result.health
+                statusMessage = "The endpoint responded and its machine headers are reusable for sign-in."
+                return
+            } catch {
+                lastError = error
             }
-            serverHealth = result.health
-            statusMessage = "The endpoint responded and its machine headers are reusable for sign-in."
-        } catch {
-            errorMessage = error.localizedDescription
         }
+        errorMessage = lastError?.localizedDescription
     }
 
     @MainActor

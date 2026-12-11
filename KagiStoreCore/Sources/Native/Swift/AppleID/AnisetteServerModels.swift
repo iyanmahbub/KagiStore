@@ -28,7 +28,40 @@ public enum AnisetteServerCatalog {
     ]
 
     public static var defaultURL: URL {
-        URLComponents(string: defaultURLString)?.url ?? URL(fileURLWithPath: "/")
+        serverURLs(forSelection: nil).first ?? URL(fileURLWithPath: "/")
+    }
+
+    /// Resolves Auto/empty settings to concrete Mac Anisette URLs in failover order.
+    public static func serverURLs(forSelection selection: String?) -> [URL] {
+        let value = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        switch value.lowercased() {
+        case "", "auto", "default":
+            return serverURLStrings.compactMap(validatedServerURL)
+        case "iloader":
+            return [defaultURLString].compactMap(validatedServerURL)
+        case "jkcoxson":
+            return [jkcoxsonURLString].compactMap(validatedServerURL)
+        case "sidestore":
+            return [sideStoreURLString].compactMap(validatedServerURL)
+        default:
+            return [value].compactMap(validatedServerURL)
+        }
+    }
+
+    public static func resolvedURL(forSelection selection: String?) -> URL? {
+        serverURLs(forSelection: selection).first
+    }
+
+    public static func validatedServerURL(_ value: String) -> URL? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let components = URLComponents(string: trimmed),
+              components.scheme?.lowercased() == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil,
+              components.password == nil,
+              components.query == nil,
+              components.fragment == nil else { return nil }
+        return components.url
     }
 }
 

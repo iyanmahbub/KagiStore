@@ -7,6 +7,44 @@ import OpenSSL
 import Security
 import Storage
 
+struct GrandSlamAppTokenExchange {
+    static let appIdentifier = "com.apple.gs.xcode.auth"
+
+    static func requestPayload(
+        adsid: String,
+        idmsToken: String,
+        sessionKey: Data,
+        sessionCookie: Data,
+        clientParameters: [String: Any]
+    ) -> [String: Any] {
+        var checksumInput = Data()
+        checksumInput.append(sessionKey)
+        checksumInput.append(Data("apptokens".utf8))
+        checksumInput.append(Data(adsid.utf8))
+        checksumInput.append(Data(appIdentifier.utf8))
+        let checksum = Data(HMAC<SHA256>.authenticationCode(
+            for: checksumInput,
+            using: SymmetricKey(data: sessionKey)
+        ))
+        return [
+            "app": [appIdentifier],
+            "c": sessionCookie,
+            "checksum": checksum,
+            "cpd": clientParameters,
+            "o": "apptokens",
+            "t": idmsToken,
+            "u": adsid
+        ]
+    }
+
+    static func tokenDecryptionKey(sessionKey: Data) -> Data {
+        Data(HMAC<SHA256>.authenticationCode(
+            for: Data("apptokens".utf8),
+            using: SymmetricKey(data: sessionKey)
+        ))
+    }
+}
+
 extension AppleIDSigningService {
     // MARK: - GrandSlam SRP-6a
 
@@ -212,9 +250,10 @@ extension AppleIDSigningService {
             sessionHeaders: initResponse.sessionHeaders
         )
         let completeResp = completeResponse.payload
-        let sessionHeaders = initResponse.sessionHeaders.merging(completeResponse.sessionHeaders) { _, latest in
-            latest
-        }
+        var sessionHeaders = AppleGrandSlamResponse.mergingSessionHeaders(
+            initResponse.sessionHeaders,
+            with: completeResponse.sessionHeaders
+        )
         let responseStatus = completeResp["Status"] as? [String: Any]
         let responseCode = responseStatus?["ec"] ?? completeResp["ec"]
         let responseAuthStatus = (responseStatus?["au"] as? String) ?? (completeResp["au"] as? String)
@@ -262,7 +301,7 @@ extension AppleIDSigningService {
             || (rawAuthCode as? NSNumber)?.stringValue == "-20101"
         if isTwoFactorRequired || ["aklab", "trustedDeviceSecondaryAuth", "secondaryAuth"].contains(authStatus ?? "") {
             let sentSMS = (authStatus == "secondaryAuth")
-            try await completeTwoFactorChallenge(
+            sessionHeaders = try await completeTwoFactorChallenge(
                 adsid: adsid,
                 idmsToken: idmsToken,
                 sentViaSMS: sentSMS,
@@ -278,26 +317,17 @@ extension AppleIDSigningService {
         var appTokenCPD = cpd
         for (header, value) in appTokenAnisette.headers { appTokenCPD[header] = value }
 
-        // Fetch com.apple.gs.xcode.auth token
-        let appKeyName = "com.apple.gs.xcode.auth"
-        var checksumInput = Data()
-        checksumInput.append(sk)
-        checksumInput.append(Data("apptokens".utf8))
-        checksumInput.append(Data(adsid.utf8))
-        checksumInput.append(Data(appKeyName.utf8))
-        let checksum = Data(HMAC<SHA256>.authenticationCode(for: checksumInput, using: SymmetricKey(data: sk)))
-
+        // Exchange the verified GrandSlam session for the Developer Services app token.
+        let appKeyName = GrandSlamAppTokenExchange.appIdentifier
         let appTokensReq: [String: Any] = [
             "Header": ["Version": "1.0.1"],
-            "Request": [
-                "app": [appKeyName],
-                "c": cVal,
-                "checksum": checksum,
-                "cpd": appTokenCPD,
-                "o": "apptokens",
-                "t": idmsToken,
-                "u": adsid
-            ]
+            "Request": GrandSlamAppTokenExchange.requestPayload(
+                adsid: adsid,
+                idmsToken: idmsToken,
+                sessionKey: sk,
+                sessionCookie: cVal,
+                clientParameters: appTokenCPD
+            )
         ]
         let tokensResponse = try await sendGrandSlamRequest(
             url: gsServiceURL,
@@ -309,7 +339,7 @@ extension AppleIDSigningService {
         guard let encryptedTokens = tokensResp["et"] as? Data else {
             throw KagiError.unavailable("Apple GrandSlam did not issue an Xcode developer token.")
         }
-        let tokenKey = Data(HMAC<SHA256>.authenticationCode(for: Data("apptokens".utf8), using: SymmetricKey(data: sk)))
+        let tokenKey = GrandSlamAppTokenExchange.tokenDecryptionKey(sessionKey: sk)
         let decryptedTokens = try Self.aesGCMTokenDecrypt(blob: encryptedTokens, key: tokenKey)
         let tokensDict = try Self.parseApplePlistOrJSON(decryptedTokens)
         guard let tokenGroup = (tokensDict["t"] as? [String: Any])?[appKeyName] as? [String: Any],

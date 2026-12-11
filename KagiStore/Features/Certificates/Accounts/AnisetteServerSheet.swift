@@ -103,21 +103,24 @@ struct AnisetteServerSheet: View {
     }
 
     private var validServerURL: URL? {
-        let input = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let components = URLComponents(string: input),
-              components.scheme?.lowercased() == "https",
-              let host = components.host, !host.isEmpty,
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil else { return nil }
-        return components.url
+        if selectedPreset != "custom" {
+            return AnisetteServerCatalog.resolvedURL(forSelection: selectedPreset)
+        }
+        return AnisetteServerCatalog.validatedServerURL(serverURLString)
     }
 
     private func selectPresetForCurrentURL() {
-        switch serverURLString {
-        case AnisetteServerCatalog.defaultURLString: selectedPreset = "auto"
-        case AnisetteServerCatalog.jkcoxsonURLString: selectedPreset = "jkcoxson"
-        case AnisetteServerCatalog.sideStoreURLString: selectedPreset = "sidestore"
-        default: selectedPreset = "custom"
+        let value = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch value.lowercased() {
+        case "", "auto", "default", AnisetteServerCatalog.defaultURLString:
+            selectedPreset = "auto"
+            serverURLString = AnisetteServerCatalog.defaultURLString
+        case AnisetteServerCatalog.jkcoxsonURLString:
+            selectedPreset = "jkcoxson"
+        case AnisetteServerCatalog.sideStoreURLString:
+            selectedPreset = "sidestore"
+        default:
+            selectedPreset = "custom"
         }
     }
 
@@ -144,30 +147,39 @@ struct AnisetteServerSheet: View {
 
     @MainActor
     private func checkServer() async {
-        guard !isChecking, let serverURL = validServerURL else { return }
+        let serverURLs = selectedPreset == "auto"
+            ? AnisetteServerCatalog.serverURLs(forSelection: nil)
+            : validServerURL.map { [$0] } ?? []
+        guard !isChecking, !serverURLs.isEmpty else { return }
         isChecking = true
         errorMessage = nil
         health = nil
         defer { isChecking = false }
-        let record = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
         let started = Date.now
-        do {
-            let result = try await container.appleIDSigner.checkAnisetteServer(
-                serverURL: serverURL,
-                existingRecord: record,
-                requestTimeout: container.anisetteRequestTimeout
-            )
-            latencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
-            try await AnisetteRecordVault.save(
-                result.updatedRecord,
-                serverURL: serverURL,
-                vault: container.vault
-            )
-            health = result.health
-            deviceIdentifier = result.updatedRecord.identifierBase64
-        } catch {
-            errorMessage = error.localizedDescription
+        var lastError: (any Error)?
+        for serverURL in serverURLs {
+            let record = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
+            do {
+                let result = try await container.appleIDSigner.checkAnisetteServer(
+                    serverURL: serverURL,
+                    existingRecord: record,
+                    requestTimeout: container.anisetteRequestTimeout
+                )
+                try await AnisetteRecordVault.save(
+                    result.updatedRecord,
+                    serverURL: serverURL,
+                    vault: container.vault
+                )
+                latencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
+                health = result.health
+                deviceIdentifier = result.updatedRecord.identifierBase64
+                serverURLString = serverURL.absoluteString
+                return
+            } catch {
+                lastError = error
+            }
         }
+        errorMessage = lastError?.localizedDescription
     }
 
     @MainActor

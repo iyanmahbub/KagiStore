@@ -19,6 +19,36 @@ final class AnisetteProtocolTests: XCTestCase {
         XCTAssertEqual(AnisetteServerCatalog.defaultURL.absoluteString, AnisetteServerCatalog.defaultURLString)
     }
 
+    func testAutoAndEmptySelectionsResolveToOrderedHTTPSMacServers() throws {
+        let expected = [
+            "https://ani.iloader.app",
+            "https://mac-ani.jkcoxson.com",
+            "https://new.ani.sidestore.io"
+        ]
+        XCTAssertEqual(AnisetteServerCatalog.serverURLs(forSelection: "auto").map(\.absoluteString), expected)
+        XCTAssertEqual(AnisetteServerCatalog.serverURLs(forSelection: "").map(\.absoluteString), expected)
+        XCTAssertEqual(AnisetteServerCatalog.serverURLs(forSelection: nil).map(\.absoluteString), expected)
+        XCTAssertTrue(AnisetteServerCatalog.serverURLs(forSelection: "http://ani.example.test").isEmpty)
+    }
+
+    func testAutoURLIsResolvedBeforeAnisetteGeneratorConstructsRequests() async throws {
+        let transport = AnisetteHTTPFixture(mode: .v3)
+        let generator = AnisetteGenerator(transport: { request in
+            try await transport.response(for: request)
+        })
+        let record = AnisetteProvisioningRecord(
+            identifierBase64: Data(repeating: 0x31, count: 16).base64EncodedString(),
+            adiPBBase64: Data("provisioned-machine".utf8).base64EncodedString()
+        )
+        let autoURL = try XCTUnwrap(URL(string: "auto"))
+
+        _ = try await generator.headers(serverURL: autoURL, existingRecord: record)
+
+        let requests = await transport.requests
+        XCTAssertEqual(requests.first?.url?.absoluteString, "https://ani.iloader.app/v3/client_info")
+        XCTAssertEqual(requests.last?.url?.absoluteString, "https://ani.iloader.app/v3/get_headers")
+    }
+
     func testV3UsesServerMatchedClientMetadataAndGetHeadersEndpoint() async throws {
         let transport = AnisetteHTTPFixture(mode: .v3)
         let generator = AnisetteGenerator(transport: { request in

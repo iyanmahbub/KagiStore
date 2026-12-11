@@ -97,13 +97,9 @@ public typealias AppleIDAnisetteRefreshProvider = @Sendable () async throws -> A
 /// device registration, App ID creation, and 7-day development profile signing.
 public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     public static let defaultAnisetteURL: URL = {
-        if let configured = (Bundle.main.object(forInfoDictionaryKey: "AnisetteServerURL") as? String)
-            .flatMap({ URL(string: $0) }),
-           configured.scheme?.lowercased() == "https",
-           configured.host != nil {
-            return configured
-        }
-        return AnisetteServerCatalog.defaultURL
+        let configured = Bundle.main.object(forInfoDictionaryKey: "AnisetteServerURL") as? String
+        return AnisetteServerCatalog.resolvedURL(forSelection: configured)
+            ?? AnisetteServerCatalog.defaultURL
     }()
 
     public static let maximumWeeklyAppIDs = 10

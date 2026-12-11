@@ -35,8 +35,8 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     @Environment(\.layoutDirection) private var systemLayoutDirection
     @Namespace var tabSelection
     @State private var showingDebug = false
-    @State private var showLaunchTransition = !ProcessInfo.processInfo.arguments.contains("--uitesting")
-    @State private var tabBarScrollState = TabBarScrollState()
+    @State var showLaunchTransition = !ProcessInfo.processInfo.arguments.contains("--uitesting")
+    @State var tabBarScrollState = TabBarScrollState()
     @State private var pendingCommandPaletteAction: CommandPaletteAction?
     @State private var latestDiagnosticEvent: DiagnosticEvent?
     @State private var dismissedDiagnosticEventID: UUID?
@@ -55,7 +55,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         selectedLanguage == .system ? systemLayoutDirection : selectedLanguage.layoutDirection
     }
 
-    private var effectiveReduceMotion: Bool {
+    var effectiveReduceMotion: Bool {
         reduceMotion || reduceMotionInApp
     }
 
