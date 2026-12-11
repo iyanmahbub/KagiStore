@@ -1,0 +1,195 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import XCTest
+
+/// UI-level coverage built around the app's deterministic `--uitesting` launch fixtures.
+///
+/// The fixture Library record intentionally has no archive or private signing identity. These
+/// tests verify the real navigation/preflight boundaries and never mint credentials, install
+/// profiles, or write production Keychain material on a developer device.
+@MainActor
+final class KagiStoreFullE2EUITests: XCTestCase {
+    func testTwelveDomainNavigationCrawlInLightAndDarkWithScreenshots() {
+        for appearance in ["light", "dark"] {
+            let app = launchApp(appearance: appearance)
+            XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 10))
+            attachScreenshot(of: app, named: "\(appearance)-home")
+
+            for tab in ["Discover", "Library", "Certificates", "Search"] {
+                let tabButton = app.buttons[tab]
+                XCTAssertTrue(tabButton.waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
+                tabButton.tap()
+                attachScreenshot(of: app, named: "\(appearance)-\(slug(tab))")
+            }
+
+            // Downloads is a real sheet reached from the Library action menu.
+            app.buttons["Library"].tap()
+            app.buttons["More Library actions"].tap()
+            let downloadsAction = app.buttons["Downloads"]
+            XCTAssertTrue(downloadsAction.waitForExistence(timeout: 5))
+            downloadsAction.tap()
+            XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 8))
+            attachScreenshot(of: app, named: "\(appearance)-downloads")
+            app.buttons["Done"].tap()
+
+            // Settings is reached from the actual profile/settings toolbar control on Home.
+            app.buttons["Home"].tap()
+            let settingsButton = app.buttons.matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Settings")
+            ).firstMatch
+            XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Home must expose Settings")
+            settingsButton.tap()
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
+            attachScreenshot(of: app, named: "\(appearance)-settings")
+
+            let appearanceGroup = app.buttons["General & Appearance"]
+            scrollTo(appearanceGroup, in: app)
+            XCTAssertTrue(appearanceGroup.waitForExistence(timeout: 5))
+            appearanceGroup.tap()
+            XCTAssertTrue(app.navigationBars["General & Appearance"].waitForExistence(timeout: 8))
+
+            // The real More Tools settings section links to the secondary app domains.
+            for (linkTitle, navigationTitle) in [
+                ("Games, Pairing & JIT", "Games & JIT"),
+                ("App Studio", "App Studio"),
+                ("Files & Transfer", "Files"),
+                ("Updates", "Updates"),
+                ("Sources & News", "Sources")
+            ] {
+                let link = app.buttons.matching(
+                    NSPredicate(format: "label CONTAINS[c] %@", linkTitle)
+                ).firstMatch
+                scrollTo(link, in: app)
+                XCTAssertTrue(link.waitForExistence(timeout: 6), "Missing Settings route: \(linkTitle)")
+                link.tap()
+                XCTAssertTrue(app.navigationBars[navigationTitle].waitForExistence(timeout: 8))
+                attachScreenshot(of: app, named: "\(appearance)-\(slug(navigationTitle))")
+                goBack(in: app)
+                XCTAssertTrue(app.navigationBars["General & Appearance"].waitForExistence(timeout: 6))
+            }
+
+            goBack(in: app)
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 6))
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 6))
+            app.terminate()
+        }
+    }
+
+    func testLibrarySigningAndClonePreflightStayRecoverableWithoutARealIdentity() {
+        let app = launchApp()
+        app.buttons["Library"].tap()
+        XCTAssertTrue(app.staticTexts["Library Fixture"].waitForExistence(timeout: 8))
+
+        let signButton = app.buttons["Sign"].firstMatch
+        XCTAssertTrue(signButton.waitForExistence(timeout: 5))
+        signButton.tap()
+        XCTAssertTrue(app.navigationBars["Sign Library Fixture"].waitForExistence(timeout: 8))
+        attachScreenshot(of: app, named: "signing-preflight-without-credential-fixture")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+
+        let rowActions = app.buttons["More app actions"].firstMatch
+        XCTAssertTrue(rowActions.waitForExistence(timeout: 5))
+        rowActions.tap()
+        let cloneAction = app.buttons["Create batch clones…"]
+        XCTAssertTrue(cloneAction.waitForExistence(timeout: 5))
+        XCTAssertFalse(cloneAction.isEnabled, "Cloning must remain unavailable without a source IPA")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    func testOfflineFixtureSurvivesBackgroundForegroundAndFixtureReseed() {
+        let app = launchApp()
+        app.buttons["Discover"].tap()
+        XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.buttons["Discover"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
+
+        app.terminate()
+        app.launch()
+        app.buttons["Discover"].tap()
+        XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
+    }
+
+    func testPrimaryNavigationAccessibilityAudit() throws {
+        let app = launchApp()
+        for tab in ["Home", "Discover", "Library", "Certificates", "Search"] {
+            let button = app.buttons[tab]
+            XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary destination: \(tab)")
+            button.tap()
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    func testLaunchAndPrimaryNavigationPerformance() {
+        measure(metrics: [XCTClockMetric(), XCTMemoryMetric(), XCTCPUMetric()]) {
+            let app = launchApp()
+            XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 10))
+            app.buttons["Discover"].tap()
+            XCTAssertTrue(app.textFields["Search apps"].waitForExistence(timeout: 8))
+            app.terminate()
+        }
+    }
+
+    func testFortyFiveSecondDeterministicChaosMonkeyDoesNotCrash() {
+        let app = launchApp()
+        let destinations = ["Home", "Discover", "Library", "Certificates", "Search"]
+        let deadline = Date().addingTimeInterval(45)
+        var state: UInt64 = 0x4B414749
+
+        while Date() < deadline && app.state == .runningForeground {
+            // Fixed-seed xorshift gives reproducible randomized navigation sequences.
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            let destination = destinations[Int(state % UInt64(destinations.count))]
+            let button = app.buttons[destination]
+            if button.exists && button.isHittable {
+                button.tap()
+            } else {
+                app.swipeDown()
+            }
+        }
+
+        XCTAssertEqual(app.state, .runningForeground, "Randomized navigation must not terminate KagiStore")
+        XCTAssertTrue(app.navigationBars.firstMatch.exists)
+    }
+
+    private func launchApp(appearance: String? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting"]
+        if let appearance {
+            // UserDefaults' argument domain sets NavigationShell's actual appearanceStyle key.
+            app.launchArguments += ["-appearanceStyle", appearance]
+        }
+        app.launch()
+        return app
+    }
+
+    private func attachScreenshot(of app: XCUIApplication, named name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<12 where !element.isHittable {
+            app.swipeUp()
+        }
+    }
+
+    private func goBack(in app: XCUIApplication) {
+        let backButton = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(backButton.waitForExistence(timeout: 5), "Expected a visible navigation back control")
+        backButton.tap()
+    }
+
+    private func slug(_ value: String) -> String {
+        value.lowercased().replacingOccurrences(of: " ", with: "-")
+    }
+}
