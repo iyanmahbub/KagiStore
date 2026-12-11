@@ -80,6 +80,15 @@ struct SigningIdentitySection: View {
             }
         }
     }
+    private var appleIDStatusLabel: some View {
+        let isReady = !appleIDAccounts.isEmpty
+        let title = isReady ? "Ready" : "Not connected"
+        let color: Color = isReady ? .green : .secondary
+        return Label(title, systemImage: "checkmark.circle")
+            .font(.caption2)
+            .foregroundStyle(color)
+    }
+
     private var selectedCertificateStatusLabel: some View {
         let status = selectedCertificateStatus
         let color: Color = status.localizedCaseInsensitiveContains("revok") ? .red : .secondary
@@ -107,9 +116,7 @@ struct SigningIdentitySection: View {
                 if identity == .certificate {
                     selectedCertificateStatusLabel
                 } else {
-                    Label(appleIDAccounts.isEmpty ? "Not connected" : "Ready", systemImage: "checkmark.circle")
-                        .font(.caption2)
-                        .foregroundStyle(appleIDAccounts.isEmpty ? .secondary : .green)
+                    appleIDStatusLabel
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
