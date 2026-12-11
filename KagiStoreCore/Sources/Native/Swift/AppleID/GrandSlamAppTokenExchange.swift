@@ -49,10 +49,22 @@ struct GrandSlamAppTokenExchange {
         ]
     }
 
-    static func tokenDecryptionKey(sessionKey: Data) -> Data {
-        Data(HMAC<SHA256>.authenticationCode(
-            for: Data("apptokens".utf8),
-            using: SymmetricKey(data: sessionKey)
+    /// Derives the CBC material for the SRP-complete `spd` payload from SRP's K value.
+    static func sessionPayloadDecryptionMaterial(srpKey: Data) -> (key: Data, iv: Data) {
+        let symmetricKey = SymmetricKey(data: srpKey)
+        let key = Data(HMAC<SHA256>.authenticationCode(
+            for: Data("extra data key:".utf8),
+            using: symmetricKey
         ))
+        let iv = Data(HMAC<SHA256>.authenticationCode(
+            for: Data("extra data iv:".utf8),
+            using: symmetricKey
+        ).prefix(16))
+        return (key, iv)
+    }
+
+    /// GrandSlam `et` blobs use the SPD-provided `sk` directly rather than another HMAC key.
+    static func tokenDecryptionKey(sessionKey: Data) -> Data {
+        sessionKey
     }
 }

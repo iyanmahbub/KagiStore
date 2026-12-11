@@ -276,13 +276,12 @@ extension AppleIDSigningService {
             guard let spdEncrypted = completeResp["spd"] as? Data else {
                 throw KagiError.unavailable("Apple's verification challenge did not include session data.")
             }
-            let extraKey = Data(HMAC<SHA256>.authenticationCode(
-                for: Data("extra data key:".utf8), using: SymmetricKey(data: sessionKeyK)
-            ))
-            let extraIV = Data(HMAC<SHA256>.authenticationCode(
-                for: Data("extra data iv:".utf8), using: SymmetricKey(data: sessionKeyK)
-            ).prefix(16))
-            let decryptedSPD = try Self.aesCBCDecrypt(ciphertext: spdEncrypted, key: extraKey, iv: extraIV)
+            let spdMaterial = GrandSlamAppTokenExchange.sessionPayloadDecryptionMaterial(srpKey: sessionKeyK)
+            let decryptedSPD = try Self.aesCBCDecrypt(
+                ciphertext: spdEncrypted,
+                key: spdMaterial.key,
+                iv: spdMaterial.iv
+            )
             let challengeSession = try Self.grandSlamSessionMaterial(from: Self.parseApplePlistOrJSON(decryptedSPD))
             let verifiedHeaders = try await completeTwoFactorChallenge(
                 adsid: challengeSession.adsid,
@@ -321,13 +320,12 @@ extension AppleIDSigningService {
             guard let spdEncrypted = completeResp["spd"] as? Data else {
                 throw KagiError.unavailable("Apple GrandSlam sign-in did not return session payload data.")
             }
-            let extraKey = Data(HMAC<SHA256>.authenticationCode(
-                for: Data("extra data key:".utf8), using: SymmetricKey(data: sessionKeyK)
-            ))
-            let extraIV = Data(HMAC<SHA256>.authenticationCode(
-                for: Data("extra data iv:".utf8), using: SymmetricKey(data: sessionKeyK)
-            ).prefix(16))
-            let decryptedSPD = try Self.aesCBCDecrypt(ciphertext: spdEncrypted, key: extraKey, iv: extraIV)
+            let spdMaterial = GrandSlamAppTokenExchange.sessionPayloadDecryptionMaterial(srpKey: sessionKeyK)
+            let decryptedSPD = try Self.aesCBCDecrypt(
+                ciphertext: spdEncrypted,
+                key: spdMaterial.key,
+                iv: spdMaterial.iv
+            )
             let spdDict = try Self.parseApplePlistOrJSON(decryptedSPD)
             sessionMaterial = try Self.grandSlamSessionMaterial(from: spdDict)
         }

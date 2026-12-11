@@ -180,9 +180,8 @@ public enum SecurityScopedFileCopier {
     }
 
     private static func logFailure(_ stage: String, error: any Error) {
-        Logger(subsystem: "com.kagistore", category: "Import").error(
-            "[IMPORT] file staging failed at \(stage, privacy: .public): "
-                + "\(error.localizedDescription, privacy: .private)"
-        )
+        let logger = Logger(subsystem: "com.kagistore", category: "Import")
+        logger.error("[IMPORT] file staging failed at \(stage, privacy: .public)")
+        logger.error("[IMPORT] staging error: \(error.localizedDescription, privacy: .private)")
     }
 }

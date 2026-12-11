@@ -57,10 +57,7 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
         XCTAssertNotNil(payload["checksum"] as? Data)
         XCTAssertEqual(payload["cpd"] as? [String: String], ["machine": "anisette"])
         let tokenKey = GrandSlamAppTokenExchange.tokenDecryptionKey(sessionKey: key)
-        XCTAssertEqual(
-            tokenKey,
-            Data(HMAC<SHA256>.authenticationCode(for: Data("apptokens".utf8), using: SymmetricKey(data: key)))
-        )
+        XCTAssertEqual(tokenKey, key)
     }
 
     func testDecryptedGrandSlamSessionRequiresAndExtractsPostVerificationMaterial() throws {
@@ -80,9 +77,24 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
         XCTAssertThrowsError(try AppleIDSigningService.grandSlamSessionMaterial(from: ["gsid": "missing-key"]))
     }
 
-    func testXcodeAppTokenResponseDecryptsWithDerivedSessionKey() throws {
+    func testSPDPayloadUsesAppleExtraDataHMACLabels() {
+        let srpKey = Data(repeating: 0x33, count: 32)
+        let material = GrandSlamAppTokenExchange.sessionPayloadDecryptionMaterial(srpKey: srpKey)
+        let key = SymmetricKey(data: srpKey)
+        XCTAssertEqual(
+            material.key,
+            Data(HMAC<SHA256>.authenticationCode(for: Data("extra data key:".utf8), using: key))
+        )
+        XCTAssertEqual(
+            material.iv,
+            Data(HMAC<SHA256>.authenticationCode(for: Data("extra data iv:".utf8), using: key).prefix(16))
+        )
+    }
+
+    func testXcodeAppTokenResponseDecryptsWithSPDSessionKeyAndHeaderAAD() throws {
         let key = Data(repeating: 0x42, count: 32)
         let tokenKey = GrandSlamAppTokenExchange.tokenDecryptionKey(sessionKey: key)
+        XCTAssertEqual(tokenKey, key)
         let tokenPropertyList: [String: Any] = [
             "t": ["com.apple.gs.xcode.auth": ["token": "verified-xcode-token"]]
         ]
