@@ -378,7 +378,11 @@ extension ZipArchiveService {
         while data.count < count {
             let remaining = count - data.count
             guard let chunk = try file.read(upToCount: remaining), !chunk.isEmpty else {
-                throw KagiError.invalidInput("Unexpected end of ZIP archive.")
+                let endOffset = try file.seekToEnd()
+                throw KagiError.invalidInput(
+                    "Unexpected end of ZIP archive at byte \(offset + UInt64(data.count)); "
+                        + "requested \(count) bytes, file size is \(endOffset)."
+                )
             }
             data.append(chunk)
         }
