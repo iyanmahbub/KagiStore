@@ -53,24 +53,15 @@ struct AppMetadataStrip: View {
     let package: AppPackage
     let sourceCount: Int
 
+    private let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 2), count: 5)
+
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                metric("VERSION", value: package.version)
-                Divider().frame(height: 36)
-                metric("RATING", value: package.rating.map { String(format: "%.1f ★", $0) } ?? "—")
-                Divider().frame(height: 36)
-                metric("SOURCES", value: "\(sourceCount)")
-                Divider().frame(height: 36)
-                metric("SIZE", value: package.fileSizeBytes.map(fileSize) ?? "—")
-                Divider().frame(height: 36)
-                metric("MINIMUM iOS", value: package.minimumOSVersion ?? "—")
-                Divider().frame(height: 36)
-                metric("DEVELOPER", value: package.developerName ?? "—")
-                Divider().frame(height: 36)
-                metric("PUBLISHED", value: package.releaseDate.map(shortDate) ?? "—")
-            }
-            .frame(minWidth: 700)
+        LazyVGrid(columns: columns, spacing: 8) {
+            metric("VERSION", value: package.version)
+            metric("RATING", value: package.rating.map { String(format: "%.1f ★", $0) } ?? "—")
+            metric("SOURCES", value: "\(sourceCount)")
+            metric("SIZE", value: package.fileSizeBytes.map(fileSize) ?? "—")
+            metric("MIN iOS", value: package.minimumOSVersion ?? "—")
         }
         .padding(.vertical, 12)
         .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
@@ -93,10 +84,6 @@ struct AppMetadataStrip: View {
 
     private func fileSize(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
-
-    private func shortDate(_ date: Date) -> String {
-        date.formatted(.dateTime.month(.abbreviated).day())
     }
 }
 
@@ -121,28 +108,35 @@ struct ProductTextSection: View {
 
 struct AppScreenshotStrip: View {
     let urls: [URL]
+    let onSelect: (URL) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Screenshots")
                 .font(.title3.bold())
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(Array(urls.prefix(3).enumerated()), id: \.offset) { entry in
-                        AsyncImage(url: entry.element) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: {
-                            SkeletonShimmerView(cornerRadius: 14)
+                LazyHStack(spacing: 12) {
+                    ForEach(Array(urls.enumerated()), id: \.offset) { entry in
+                        Button { onSelect(entry.element) } label: {
+                            AsyncImage(url: entry.element) { image in
+                                image.resizable().scaledToFill()
+                            } placeholder: {
+                                SkeletonShimmerView(cornerRadius: 14)
+                            }
+                            .frame(width: 224, height: 380)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(0.08))
+                            }
                         }
-                        .frame(width: 104, height: 172)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.08))
-                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Preview screenshot \(entry.offset + 1)")
                     }
                 }
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.viewAligned)
         }
     }
 }

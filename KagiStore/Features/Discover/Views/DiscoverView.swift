@@ -14,6 +14,7 @@ public enum DiscoverFeature {}
 struct DiscoverView: View {
     let container: AppContainer
     @Environment(\.modelContext) var modelContext
+    @Environment(\.appReduceMotionEnabled) private var reduceMotionEnabled
     @Query(sort: \StoredRepoSource.name) var sources: [StoredRepoSource]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) var cachedApps: [StoredDiscoverApp]
     @Query(sort: \StoredRepoNews.date, order: .reverse) var cachedNews: [StoredRepoNews]
@@ -21,10 +22,10 @@ struct DiscoverView: View {
 
     @State var selectedCategory: DiscoverCategory = .all
     @State var selectedSourceID: UUID?
+    @State var searchQuery = ""
     @State var isRefreshing = false
     @State var refreshMessage: String?
     @State var activePresentation: DiscoverPresentation?
-    @State var isHeaderCollapsed = false
     @State var showingLargeDownloadConfirmation = false
     @State var pendingLargePackages: [AppPackage] = []
     @State var pendingDownloadFollowUp: URL?
@@ -85,28 +86,12 @@ struct DiscoverView: View {
 
     var body: some View {
         storefrontContent
-        .coordinateSpace(name: DiscoverCollapseCoordinateSpace.name)
-        .onPreferenceChange(DiscoverCollapseOffsetKey.self) { offset in
-            isHeaderCollapsed = offset > 48
-        }
         .tracksTabBarScroll(for: .discover)
         .background(AppTheme.backgroundGradient.ignoresSafeArea())
-        .navigationTitle(isHeaderCollapsed ? "Discover" : "")
         .navigationBarTitleDisplayMode(.inline)
-        .animation(.snappy(duration: 0.24), value: isHeaderCollapsed)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                activeQueuePill
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 8) {
-                    addMenu
-                    DiscoverIdentityMenu(onOpenCertificates: openIdentitySettings)
-                }
-            }
-        }
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarBackground(.bar, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
+        .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: searchQuery)
+        .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: selectedCategory)
         .sheet(item: $activePresentation, onDismiss: refreshSandboxedBundleIdentifiers) { presentation in
             sheetContent(for: presentation)
         }
@@ -165,9 +150,11 @@ struct DiscoverView: View {
     private var storefrontContent: some View {
         ScrollView {
             TabBarScrollMarker()
-            DiscoverCollapseMarker()
             VStack(alignment: .leading, spacing: 26) {
                 storefrontHeader
+                if appGroups.isEmpty {
+                    storefrontEmptyState
+                }
                 if !watchlistListings.isEmpty {
                     DiscoverAppShelf(
                         title: "Watchlist",
@@ -287,6 +274,7 @@ struct DiscoverView: View {
                     requestDownload: { package in requestDownloads([package]) }
                 )
             }
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         case .signing(let app, let startsWithAppCloner, let startsWithTweaks):
             SigningSheetView(
@@ -336,30 +324,5 @@ enum DiscoverPresentation: Identifiable {
             "sign-\(app.id.uuidString)-\(startsWithAppCloner)-\(startsWithTweaks)"
         case .virtualSandbox(let archiveURL): "sandbox-\(archiveURL?.absoluteString ?? "browse")"
         }
-    }
-}
-
-enum DiscoverCollapseCoordinateSpace {
-    static let name = "discover.storefront.scroll"
-}
-
-private struct DiscoverCollapseOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-private struct DiscoverCollapseMarker: View {
-    var body: some View {
-        GeometryReader { proxy in
-            Color.clear.preference(
-                key: DiscoverCollapseOffsetKey.self,
-                value: max(0, -proxy.frame(in: .named(DiscoverCollapseCoordinateSpace.name)).minY)
-            )
-        }
-        .frame(height: 0)
-        .accessibilityHidden(true)
     }
 }

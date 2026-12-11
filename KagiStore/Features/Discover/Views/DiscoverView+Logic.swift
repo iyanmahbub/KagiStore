@@ -8,31 +8,91 @@ import SwiftUI
 
 extension DiscoverView {
     var storefrontHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()).uppercased())
-                    .font(.caption.weight(.bold))
-                    .tracking(1.6)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()).uppercased())
+                        .font(.caption.weight(.bold))
+                        .tracking(1.4)
+                        .foregroundStyle(.secondary)
+                    Text("Discover")
+                        .font(.system(size: 38, weight: .bold, design: .rounded))
+                        .tracking(-1.2)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Spacer(minLength: 10)
+                activeQueuePill
+                addMenu
+                DiscoverIdentityMenu(onOpenCertificates: openIdentitySettings)
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                Spacer()
-                if !updateBundleIdentifiers.isEmpty {
-                    Button {
-                        activeModal = .updateAlerts
-                    } label: {
-                        Label("\(updateBundleIdentifiers.count) Updates", systemImage: "arrow.down.circle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tint)
+                TextField("Games, utilities, apps…", text: $searchQuery)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .accessibilityLabel("Search apps")
+                if !searchQuery.isEmpty {
+                    Button("Clear search", systemImage: "xmark.circle.fill") {
+                        searchQuery = ""
                     }
-                    .buttonStyle(.plain)
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
                 }
             }
-            Text("Discover")
-                .font(.system(size: 38, weight: .bold, design: .rounded))
-                .tracking(-1.2)
-                .accessibilityAddTraits(.isHeader)
+            .font(.body)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08))
+            }
         }
         .padding(.horizontal)
-        .padding(.top, 6)
+        .padding(.top, 14)
+    }
+
+    var storefrontEmptyState: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ContentUnavailableView(
+                searchQuery.isEmpty ? "Your next favorite app" : "No matching apps",
+                systemImage: searchQuery.isEmpty ? "sparkles" : "magnifyingglass",
+                description: Text(searchQuery.isEmpty
+                    ? "Add a repository to fill your personalized storefront."
+                    : "Try another name, category, or bundle identifier.")
+            )
+            if searchQuery.isEmpty {
+                HStack(spacing: 12) {
+                    ForEach(0..<3, id: \.self) { index in
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(.quaternary)
+                            .frame(height: 108)
+                            .overlay {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    SkeletonShimmerView(cornerRadius: 11)
+                                        .frame(width: 44, height: 44)
+                                    SkeletonShimmerView(cornerRadius: 4)
+                                        .frame(width: 70, height: 8)
+                                    SkeletonShimmerView(cornerRadius: 4)
+                                        .frame(width: 44, height: 6)
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                .padding(12)
+                            }
+                            .opacity(1 - Double(index) * 0.13)
+                            .offset(y: index == 1 ? 8 : 0)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            Button("Add a repository", systemImage: "plus") { activeModal = .addSource }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal)
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
     var activeQueuePill: some View {
@@ -133,6 +193,13 @@ extension DiscoverView {
                     declaredCategory: titlePackage.category
                 )
             guard matchesCategory else { return nil }
+            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !query.isEmpty {
+                let matchesQuery = title.localizedCaseInsensitiveContains(query)
+                    || group.bundleIdentifier.localizedCaseInsensitiveContains(query)
+                    || (titlePackage.developerName?.localizedCaseInsensitiveContains(query) ?? false)
+                guard matchesQuery else { return nil }
+            }
             return GroupedAppListing(bundleIdentifier: group.bundleIdentifier, apps: packages)
         }
         .sorted {

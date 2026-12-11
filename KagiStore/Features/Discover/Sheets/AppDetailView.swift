@@ -26,6 +26,9 @@ struct AppDetailView: View {
     @State var pendingCellularPackage: AppPackage?
     @State var wifiDeferredPackage: AppPackage?
     @State var cellularMonitor = CellularDownloadMonitor()
+    @State var isDescriptionExpanded = false
+    @State var isShowingVersionHistory = false
+    @State var previewScreenshot: ScreenshotPreview?
     @AppStorage(DiscoverPreferenceStore.watchlistKey) var watchlistStorage = ""
     @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
     @AppStorage(DiscoverPreferenceStore.recentlyViewedKey) var recentlyViewedStorage = ""
@@ -78,6 +81,7 @@ struct AppDetailView: View {
             VStack(alignment: .leading, spacing: 24) {
                 hero
                 acquisitionActions
+                signingAndQuickActions
                 sourceAndVariantSelection
                 AppMetadataStrip(package: current, sourceCount: listing.sourceCount)
                 trustAndCompatibilityBadges
@@ -85,7 +89,6 @@ struct AppDetailView: View {
                 screenshotSection
                 releaseNotesSection
                 capabilitiesSection
-                bundleInspectionSection
                 privacySection
                 informationSection
                 developerShelf
@@ -100,6 +103,30 @@ struct AppDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Done") { dismiss() }
             }
+        }
+        .toolbar(.visible, for: .navigationBar)
+        .sheet(isPresented: $isShowingVersionHistory) {
+            versionHistorySheet
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(item: $previewScreenshot) { preview in
+            NavigationStack {
+                AsyncImage(url: preview.url) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .background(.black)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { previewScreenshot = nil }
+                            .tint(.white)
+                    }
+                }
+            }
+            .preferredColorScheme(.dark)
         }
         .alert("Clone this app", isPresented: $showingCloneGuidance) {
             Button("Open Library") {
@@ -139,7 +166,12 @@ struct AppDetailView: View {
     }
 }
 
-enum AppPackageVariant: String, CaseIterable, Identifiable {
+struct ScreenshotPreview: Identifiable, Sendable {
+    let id = UUID()
+    let url: URL
+}
+
+enum AppPackageVariant: String, CaseIterable, Identifiable, Sendable {
     case all, stock, tweaked
 
     var id: String { rawValue }

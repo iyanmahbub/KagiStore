@@ -15,13 +15,22 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
     }
 
-    func testDiscoverFixtureOpensAppDetailsOffline() {
+    func testDiscoverStorefrontOpensProductPageOffline() {
         let app = launchApp()
         app.buttons["Discover"].tap()
+        XCTAssertTrue(app.textFields["Search apps"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.navigationBars["Discover"].exists)
         let fixture = app.staticTexts["Fixture App"]
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
         fixture.tap()
-        XCTAssertTrue(app.staticTexts["com.kagistore.fixture"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Information"].waitForExistence(timeout: 5))
+        let informationHeadings = app.staticTexts.matching(
+            NSPredicate(format: "label == %@", "Information")
+        )
+        XCTAssertEqual(informationHeadings.count, 1)
+        XCTAssertTrue(app.staticTexts["com.kagistore.fixture"].exists)
+        XCTAssertTrue(app.buttons["Share app"].exists)
+        XCTAssertFalse(app.staticTexts["Bundle inspection"].exists)
     }
 
     func testSearchQueryAndFilterControlsRespond() {

@@ -17,8 +17,9 @@ extension AppDetailView {
     }
 
     var shareText: String {
-        "\(current.name) · \(current.version)\n\(current.bundleIdentifier)"
-            + (current.appStoreURL?.absoluteString ?? current.downloadURL?.absoluteString ?? "")
+        let link = current.appStoreURL?.absoluteString ?? current.downloadURL?.absoluteString
+        let details = "\(current.name) · \(current.version)\n\(current.bundleIdentifier)"
+        return link.map { "\(details)\n\($0)" } ?? details
     }
 
     func queueCurrentArchive() {

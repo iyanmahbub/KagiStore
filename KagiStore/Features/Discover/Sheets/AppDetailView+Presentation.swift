@@ -9,27 +9,21 @@ extension AppDetailView {
     var hero: some View {
         HStack(alignment: .center, spacing: 18) {
             ProductAppIcon(url: current.iconURL, seed: current.bundleIdentifier)
-                .frame(width: 94, height: 94)
+                .frame(width: 108, height: 108)
+                .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
             VStack(alignment: .leading, spacing: 8) {
                 Text(current.name)
                     .font(.largeTitle.bold())
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
-                if let developerName = current.developerName {
-                    NavigationLink {
-                        developerDirectory(developerName)
-                    } label: {
-                        Text(developerName)
-                            .font(.subheadline)
-                            .foregroundStyle(.tint)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text(listing.bundleIdentifier)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                NavigationLink {
+                    developerDirectory(developerDisplayName)
+                } label: {
+                    Text(developerDisplayName)
+                        .font(.subheadline)
+                        .foregroundStyle(.tint)
                 }
+                .buttonStyle(.plain)
                 Text(current.subtitle ?? current.bundleIdentifier)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -69,6 +63,14 @@ extension AppDetailView {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(hasUpdateAlert ? "Turn off update alerts" : "Notify on updates")
+                ShareLink(item: shareText) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                        .labelStyle(.iconOnly)
+                        .frame(width: 42, height: 42)
+                        .background(.thinMaterial, in: Circle())
+                }
+                .accessibilityLabel("Share app")
                 moreActions
             }
             if usesCellular, let size = current.fileSizeBytes, size > 200 * 1_024 * 1_024 {
@@ -81,6 +83,31 @@ extension AppDetailView {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var signingAndQuickActions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if let identity = accounts.first {
+                    ProductBadge(
+                        title: "Signing · \(identity.teamName)",
+                        symbol: "signature",
+                        tint: .purple
+                    )
+                } else {
+                    ProductBadge(title: "Signing identity not set", symbol: "signature", tint: .secondary)
+                }
+                if isWatchlisted {
+                    ProductBadge(title: "In Watchlist", symbol: "bookmark.fill", tint: .orange)
+                }
+                if hasUpdateAlert {
+                    ProductBadge(title: "Update Alerts On", symbol: "bell.badge.fill", tint: .blue)
+                }
+                if current.isTweaked == true {
+                    ProductBadge(title: "Tweaked build", symbol: "slider.horizontal.3", tint: .purple)
+                }
+            }
+        }
     }
 
     var moreActions: some View {

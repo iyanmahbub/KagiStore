@@ -12,6 +12,7 @@ struct DiscoverHeroCarousel: View {
     let manager: DownloadManager
     let onRequestDownload: (AppPackage) -> Void
     @Binding var selection: GroupedAppListing?
+    @State private var selectedPage = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -26,26 +27,38 @@ struct DiscoverHeroCarousel: View {
                 )
                 .padding(.horizontal)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(listings) { listing in
-                            featuredCard(listing)
-                        }
+                TabView(selection: $selectedPage) {
+                    ForEach(Array(listings.enumerated()), id: \.element.id) { entry in
+                        featuredCard(entry.element, rank: entry.offset + 1)
+                            .padding(.horizontal)
+                            .tag(entry.offset)
                     }
-                    .padding(.horizontal)
+                }
+                .tabViewStyle(.page(indexDisplayMode: .always))
+                .frame(height: 250)
+                .onChange(of: listings.count) { _, count in
+                    selectedPage = min(selectedPage, max(0, count - 1))
                 }
             }
         }
     }
 
-    private func featuredCard(_ listing: GroupedAppListing) -> some View {
+    private func featuredCard(_ listing: GroupedAppListing, rank: Int) -> some View {
         let package = listing.apps.first
         let sourceName = package.flatMap { item in sources.first { $0.id == item.sourceID }?.name } ?? "Your Sources"
         return VStack(alignment: .leading, spacing: 12) {
-            Text("FEATURED BY \(sourceName.uppercased())")
-                .font(.caption2.weight(.bold))
-                .tracking(1.1)
-                .lineLimit(1)
+            HStack(spacing: 8) {
+                Text("FEATURED BY \(sourceName.uppercased())")
+                    .font(.caption2.weight(.bold))
+                    .tracking(1.1)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Label("#\(rank)", systemImage: "chart.bar.fill")
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.18), in: Capsule())
+            }
             featuredSummary(for: listing, package: package)
             featuredFooter(for: listing)
         }
