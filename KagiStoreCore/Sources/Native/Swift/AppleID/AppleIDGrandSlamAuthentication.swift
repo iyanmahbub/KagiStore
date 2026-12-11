@@ -117,7 +117,7 @@ extension AppleIDSigningService {
         gsServiceURL: URL,
         urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
-        refreshAnisette: AppleIDAnisetteRefreshProvider,
+        refreshAnisette: @escaping AppleIDAnisetteRefreshProvider,
         verificationCodeProvider: AppleIDVerificationCodeProvider,
         initialSessionHeaders: [String: String] = [:],
         isPostVerificationRetry: Bool = false
