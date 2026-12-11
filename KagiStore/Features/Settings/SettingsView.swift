@@ -44,6 +44,7 @@ struct SettingsFeatureView: View {
                         } label: {
                             SettingsGroupRow(group: group, breadcrumb: nil)
                         }
+                        .accessibilityIdentifier("settings.group.\(group.id)")
                     }
                 }
             } else if searchResults.isEmpty {
