@@ -68,6 +68,7 @@ final class ShareViewController: UIViewController {
 
     // MARK: - Item handling
 
+    // swiftlint:disable:next function_body_length
     private func handleSharedItems() async {
         guard let items = extensionContext?.inputItems as? [NSExtensionItem] else {
             finish(with: "Nothing to share.", isError: true)
@@ -150,6 +151,8 @@ final class ShareViewController: UIViewController {
         return .unsupported
     }
 
+    // Classification deliberately handles URL schemes and the supported document extensions centrally.
+    // swiftlint:disable:next cyclomatic_complexity
     private func classify(_ url: URL) -> SharedPayload? {
         let extensionName = url.pathExtension.lowercased()
         if url.isFileURL {

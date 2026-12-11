@@ -46,6 +46,8 @@ extension AppContainer {
         }
     }
 
+    // Route dispatch intentionally maps several URL payloads into distinct import workflows.
+    // swiftlint:disable:next cyclomatic_complexity
     func perform(_ route: StoreURLRoute) async throws -> String {
         switch route {
         case .installIPA(let url):
