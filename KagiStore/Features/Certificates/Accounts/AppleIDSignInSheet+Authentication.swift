@@ -195,7 +195,7 @@ extension AppleIDSignInSheet {
     @MainActor
     func detectUDIDFromPairingRecord() async {
         do {
-            guard let record = try container.pairingFileStore.latestRecord(),
+            guard let record = try await container.pairingFileStore.latestRecord(),
                   let candidate = record.deviceIdentifier,
                   let normalized = UDIDMatcher.normalizeUDID(candidate),
                   UDIDMatcher.isSupportedUDID(normalized) else {

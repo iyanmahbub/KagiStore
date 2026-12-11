@@ -184,7 +184,7 @@ extension SigningSheetView {
     }
 
     private func installSignedArtifact(_ artifact: SignedArchiveArtifact) async throws {
-        guard let pairingRecord = try container.pairingFileStore.latestRecord() else {
+        guard let pairingRecord = try await container.pairingFileStore.latestRecord() else {
             throw KagiError.unavailable(
                 "The signed IPA was saved. Import a trusted pairing record before using Express Sign & Install."
             )
