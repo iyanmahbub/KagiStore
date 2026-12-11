@@ -13,8 +13,7 @@ struct CoreEngineSettingsSection: View {
         case .standard: "Standard signs with an imported .p12 certificate and matching profile."
         case .native: "Native handles Free Apple ID authentication and development-profile provisioning."
         case .core:
-            "Core is the in-house signing boundary. Until its IPA backend is active, "
-                + "fallback uses Native then Standard."
+            "Core orchestrates certificate-based IPA signing through its internal Standard fallback."
         case .automatic:
             "Auto prefers Core when active, then Native for Free Apple ID provisioning, then Standard."
         }

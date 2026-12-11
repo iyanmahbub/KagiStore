@@ -340,16 +340,8 @@ extension AppleIDSignInSheet {
 
     private func anisetteServerURLFromInput() -> URL? {
         let value = anisetteURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: value),
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.scheme?.lowercased() == "https",
-              let host = components.host, !host.isEmpty,
-              components.user == nil,
-              components.password == nil,
-              components.query == nil,
-              components.fragment == nil else {
-            return nil
-        }
+        guard let url = AnisetteServerCatalog.canonicalServerURL(value) else { return nil }
+        anisetteURLString = url.absoluteString
         return url
     }
 

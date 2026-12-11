@@ -59,6 +59,8 @@ targets:
       - package: KagiStoreCore
         product: Signing
       - package: KagiStoreCore
+        product: CoreSigner
+      - package: KagiStoreCore
         product: KagiStoreNetwork
       - package: KagiStoreCore
         product: Storage

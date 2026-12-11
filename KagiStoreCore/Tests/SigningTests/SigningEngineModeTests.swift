@@ -14,7 +14,7 @@ final class SigningEngineModeTests: XCTestCase {
         XCTAssertEqual(order, [.native, .standard])
     }
 
-    func testAutomaticOrderPrefersCoreThenNativeThenStandardWhenAvailable() {
+    func testAutomaticOrderPrefersCoreForCertificateThenNativeThenStandard() {
         let order = SigningEngineMode.automatic.preferenceOrder(
             coreIsActive: true,
             hasNativeIdentity: true,
@@ -98,24 +98,24 @@ final class SigningEngineModeTests: XCTestCase {
         )
     }
 
-    func testUnavailableCoreOnlyFallsThroughWhenFallbackIsEnabled() {
+    func testCoreRequiresCertificateIdentityAndFallsBackThroughStandard() {
         XCTAssertEqual(
             SigningEngineMode.core.signingPlan(
-                coreIsActive: false,
+                coreIsActive: true,
                 hasNativeIdentity: true,
-                hasStandardIdentity: true,
-                fallbackEnabled: false
+                hasStandardIdentity: false,
+                fallbackEnabled: true
             ),
-            [.core]
+            [.native]
         )
         XCTAssertEqual(
             SigningEngineMode.core.signingPlan(
-                coreIsActive: false,
+                coreIsActive: true,
                 hasNativeIdentity: true,
                 hasStandardIdentity: true,
                 fallbackEnabled: true
             ),
-            [.native, .standard]
+            [.core, .native, .standard]
         )
     }
 

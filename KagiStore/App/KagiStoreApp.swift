@@ -61,6 +61,7 @@ struct KagiStoreApp: App {
                         container.handleSpotlightActivity(activity)
                     }
                     .task {
+                        container.migratePersistedAnisetteEndpoints()
                         container.clipboardWatcher.start()
                         appDelegate.register(downloadManager: container.downloads)
                         await container.diagnostics.record(

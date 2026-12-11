@@ -205,6 +205,10 @@ final class ZipArchiveServiceTests: XCTestCase {
         XCTAssertNil(ZipArchiveService.sanitizeRelativePath("/etc/passwd"))
         XCTAssertNil(ZipArchiveService.sanitizeRelativePath("../../escape"))
         XCTAssertNil(ZipArchiveService.sanitizeRelativePath("a/../../escape"))
+        XCTAssertNil(ZipArchiveService.sanitizeRelativePath("..\\escape"))
+        XCTAssertNil(ZipArchiveService.sanitizeRelativePath("Payload\\App.app\\Info.plist"))
+        XCTAssertNil(ZipArchiveService.sanitizeRelativePath("C:/Windows/system.ini"))
+        XCTAssertNil(ZipArchiveService.sanitizeRelativePath("Payload/\u{0}Info.plist"))
         XCTAssertEqual(
             ZipArchiveService.sanitizeRelativePath("Payload/App.app/Info.plist"),
             "Payload/App.app/Info.plist"

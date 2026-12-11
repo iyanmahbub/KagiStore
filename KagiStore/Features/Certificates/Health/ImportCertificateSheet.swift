@@ -379,6 +379,7 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
         try await container.vault.save(p12Data, for: CertificateVaultKeys.p12(certificate.id))
         try await container.vault.save(Data(password.utf8), for: CertificateVaultKeys.password(certificate.id))
         try await container.vault.save(provisionData, for: CertificateVaultKeys.provision(certificate.id))
+        _ = await container.populateDeviceUDID(fromProvisioningProfile: provisionData)
         modelContext.insert(certificate)
         try modelContext.save()
         container.refreshCertificateHealthWidget()

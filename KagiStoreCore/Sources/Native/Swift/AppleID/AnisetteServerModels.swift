@@ -10,9 +10,27 @@ import KagiFoundation
 /// only has to attach the resulting headers to Apple requests.
 public enum AnisetteServerCatalog {
     /// The server selected when a user has not configured a custom endpoint.
-    public static let defaultURLString = "https://iloader.app"
-    public static let jkcoxsonURLString = "https://jkcoxson.com"
-    public static let sideStoreURLString = "https://sidestore.io"
+    public static let defaultURLString = "https://ani.iloader.app"
+    public static let jkcoxsonURLString = "https://mac-ani.jkcoxson.com"
+    public static let sideStoreURLString = "https://new.ani.sidestore.io"
+
+    /// Rewrites legacy built-in endpoint hosts while preserving any endpoint path or port.
+    public static func migratedEndpoint(_ value: String) -> String {
+        guard let url = validatedServerURL(value),
+              let host = url.host?.lowercased(),
+              let replacement = legacyHostMigrations[host],
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return value
+        }
+        components.host = replacement
+        return components.url?.absoluteString ?? value
+    }
+
+    private static let legacyHostMigrations = [
+        "iloader.app": "ani.iloader.app",
+        "jkcoxson.com": "mac-ani.jkcoxson.com",
+        "sidestore.io": "new.ani.sidestore.io"
+    ]
 
     /// Known endpoints offered in the account sign-in flow.
     public static let serverURLStrings = [
@@ -34,12 +52,16 @@ public enum AnisetteServerCatalog {
         case "sidestore":
             return [URL(string: sideStoreURLString)].compactMap { $0 }
         default:
-            return validatedServerURL(value).map { [$0] } ?? []
+            return validatedServerURL(migratedEndpoint(value)).map { [$0] } ?? []
         }
     }
 
     public static func resolvedURL(forSelection selection: String?) -> URL? {
         candidateURLs(forSelection: selection).first
+    }
+
+    public static func canonicalServerURL(_ value: String) -> URL? {
+        validatedServerURL(migratedEndpoint(value))
     }
 
     public static func validatedServerURL(_ value: String) -> URL? {

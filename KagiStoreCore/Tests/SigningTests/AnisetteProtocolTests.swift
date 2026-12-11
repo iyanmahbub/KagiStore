@@ -13,33 +13,49 @@ final class AnisetteProtocolTests: XCTestCase {
         XCTAssertEqual(pair.profile, profile)
     }
 
-    func test2026ServerDefaultsAreStableAndUseTheRecommendedEndpoint() {
-        XCTAssertEqual(AnisetteServerCatalog.defaultURLString, "https://iloader.app")
-        XCTAssertEqual(
-            AnisetteServerCatalog.serverURLStrings,
-            [
-                "https://iloader.app",
-                "https://jkcoxson.com",
-                "https://sidestore.io"
-            ]
-        )
-        XCTAssertEqual(AnisetteServerCatalog.defaultURL.absoluteString, AnisetteServerCatalog.defaultURLString)
-        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: nil)?.absoluteString, "https://iloader.app")
-        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "auto")?.absoluteString, "https://iloader.app")
+    func test2026ServerDefaultsAndLegacyEndpointMigrations() {
+        let expected = [
+            "https://ani.iloader.app",
+            "https://mac-ani.jkcoxson.com",
+            "https://new.ani.sidestore.io"
+        ]
+        XCTAssertEqual(AnisetteServerCatalog.defaultURLString, expected[0])
+        XCTAssertEqual(AnisetteServerCatalog.serverURLStrings, expected)
+        XCTAssertEqual(AnisetteServerCatalog.defaultURL.absoluteString, expected[0])
+        XCTAssertEqual(AnisetteGenerator.defaultServerURL.absoluteString, expected[0])
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: nil)?.absoluteString, expected[0])
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "auto")?.absoluteString, expected[0])
         for selection in [nil, "", " AUTO ", "aUtO"] {
             XCTAssertEqual(
                 AnisetteServerCatalog.candidateURLs(forSelection: selection).map(\.absoluteString),
                 AnisetteServerCatalog.serverURLStrings
             )
         }
-        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "")?.absoluteString, "https://iloader.app")
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "")?.absoluteString, expected[0])
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "jkcoxson")?.absoluteString, expected[1])
         XCTAssertEqual(
-            AnisetteServerCatalog.resolvedURL(forSelection: "jkcoxson")?.absoluteString,
-            "https://jkcoxson.com"
+            AnisetteServerCatalog.canonicalServerURL("https://iloader.app")?.absoluteString,
+            expected[0]
         )
         XCTAssertEqual(
-            AnisetteServerCatalog.validatedServerURL("  https://iloader.app  ")?.absoluteString,
-            "https://iloader.app"
+            AnisetteServerCatalog.canonicalServerURL("https://jkcoxson.com")?.absoluteString,
+            expected[1]
+        )
+        XCTAssertEqual(
+            AnisetteServerCatalog.canonicalServerURL("https://sidestore.io")?.absoluteString,
+            expected[2]
+        )
+        XCTAssertEqual(
+            AnisetteServerCatalog.canonicalServerURL("  https://iloader.app  ")?.absoluteString,
+            expected[0]
+        )
+        XCTAssertEqual(
+            AnisetteServerCatalog.candidateURLs(forSelection: "https://jkcoxson.com"),
+            [URL(string: expected[1])].compactMap { $0 }
+        )
+        XCTAssertEqual(
+            AnisetteServerCatalog.canonicalServerURL("https://iloader.app/v3")?.absoluteString,
+            "https://ani.iloader.app/v3"
         )
         XCTAssertNil(AnisetteServerCatalog.validatedServerURL("http://iloader.app"))
         XCTAssertNil(AnisetteServerCatalog.validatedServerURL("https:///missing-host"))
@@ -71,7 +87,7 @@ final class AnisetteProtocolTests: XCTestCase {
         XCTAssertFalse(AnisetteServerCircuitBreaker.isCircuitBreakingFailure(
             AppleIDAuthenticationError(httpStatusCode: 500, grandSlamCode: nil, reason: nil)
         ))
-        XCTAssertTrue(AnisetteServerCatalog.serverURLStrings.allSatisfy { !$0.contains("ani.sidestore") })
+        XCTAssertTrue(AnisetteServerCatalog.serverURLStrings.contains("https://new.ani.sidestore.io"))
     }
 
     func testV3UsesServerMatchedClientMetadataAndGetHeadersEndpoint() async throws {

@@ -273,35 +273,6 @@ extension AppContainer {
         return expectedContentLength
     }
 
-    func saveIncomingProvision(_ data: Data) async throws -> String {
-        guard !data.isEmpty else { throw KagiError.invalidInput("The provisioning profile is empty.") }
-        guard Int64(data.count) <= Self.maximumIncomingCredentialFileSize else {
-            throw KagiError.invalidInput("The provisioning profile exceeds the 32 MiB limit.")
-        }
-        let directory = documentsDirectory.appendingPathComponent("IncomingCertificates", isDirectory: true)
-        let destination = directory.appendingPathComponent("Profile-\(UUID().uuidString).mobileprovision")
-        try await Task.detached(priority: .utility) {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: destination, options: [.atomic, .completeFileProtection])
-        }.value
-        return "Provisioning profile saved for pairing in \(destination.lastPathComponent)."
-    }
-
-    func saveIncomingCertificate(_ data: Data) async throws -> String {
-        guard !data.isEmpty else { throw KagiError.invalidInput("The certificate file is empty.") }
-        guard Int64(data.count) <= Self.maximumIncomingCredentialFileSize else {
-            throw KagiError.invalidInput("The certificate file exceeds the 32 MiB limit.")
-        }
-        let directory = documentsDirectory.appendingPathComponent("IncomingCertificates", isDirectory: true)
-        let destination = directory.appendingPathComponent("Certificate-\(UUID().uuidString).p12")
-        try await Task.detached(priority: .utility) {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: destination, options: [.atomic, .completeFileProtection])
-        }.value
-        return "Certificate file saved for review in \(destination.lastPathComponent). "
-            + "Add a matching profile in Certificates."
-    }
-
     func publishCertificateHealth(from certificates: [StoredCertificate]) {
         let now = Date()
         let activeCertificate = certificates

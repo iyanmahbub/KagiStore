@@ -42,7 +42,7 @@ Dependencies flow in one direction only:
 | `CNativeSigner` | Apple CommonCrypto, Security, Mach, and dyld system APIs |
 | `Signing` | `KagiStoreArchives`, `KagiStoreMachO`, `KagiFoundation`, `Storage`, Standard and Native signing components |
 | `KagiStoreNetwork` | `KagiStoreArchives`, `KagiStoreMachO`, `Signing`, `KagiFoundation`, `Storage` |
-| `CoreSigner` | `KagiFoundation` |
+| `CoreSigner` | `KagiFoundation`, `Signing` |
 
 `KagiStoreArchives` lets both `KagiStoreMachO` and `Signing` build archives without a dependency cycle: signing embeds tweak payloads, while archive extraction also needs to inspect Mach-O files. Everything above `Storage` is UI-free and testable with `swift test --package-path KagiStoreCore`.
 
@@ -50,7 +50,7 @@ Dependencies flow in one direction only:
 
 Settings exposes Auto, Core, Native, and Standard. `Native` supports Free Apple ID authentication, device registration, and development-profile provisioning. Its Anisette v3 generator requests machine headers and provisioning state from a configured Anisette service, and its Apple authentication flow uses GrandSlam SRP-6a. The resulting application signature is produced by the shared Zsign-backed certificate signer. `Standard` uses that Zsign backend with an imported `.p12` identity and `.mobileprovision` profile.
 
-`CoreCodeSigner` is currently a reserved interface, not a production signing engine: `signIPA` returns an unavailable error and `SigningEngineMode.coreIsAvailable` is `false`. Auto omits Core and selects an eligible Native or Standard engine; an explicit Core choice is not silently represented as successful signing. The app must not advertise Core as an active all-in-one signer until the full IPA signing path and its integration tests are implemented.
+`CoreCodeSigner` is active as an IPA orchestration boundary. It accepts the signing request and delegates the full validation, customization, extension, bundle-signing, and repacking pipeline to `CertificateSigningService` as its internal Standard fallback. It is not an independent cryptographic signer; the C CMS and inspection primitives remain separate lower-level capabilities. Auto includes Core when an imported certificate identity is available, followed by Native and Standard according to available identities and fallback settings. Core-to-Standard routing is covered by package integration tests and a Settings activation self-test; actual certificate cryptography remains the responsibility of the Zsign-backed Standard implementation.
 
 The Native C core uses Apple CommonCrypto and Security APIs for SHA-256 and detached CMS operations, inspects Mach-O and ZIP/ZIP64 data, and provides `CNativeHookRuntime` imported-symbol rebinding for the current process and images loaded later by dyld. A SayoHook implementation is not vendored. Separately, selected tweak injection can add an app-local ElleKit-compatible loader; this is not system-wide hooking.
 

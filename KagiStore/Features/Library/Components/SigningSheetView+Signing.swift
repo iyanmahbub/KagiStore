@@ -152,7 +152,7 @@ extension SigningSheetView {
         case .standard:
             try await signWithCertificate(sourceArchive: sourceArchive, configuration: configuration)
         case .core:
-            throw SigningSheetError.coreEngineUnavailable
+            try await signWithCore(sourceArchive: sourceArchive, configuration: configuration)
         case .automatic:
             throw SigningSheetError.noUsableIdentity
         }
@@ -172,6 +172,32 @@ extension SigningSheetView {
         let password = String(data: passwordData, encoding: .utf8) ?? ""
         let artifact = try await container.certificateSigner.signIPA(
             archiveURL: sourceArchive,
+            p12Data: p12,
+            p12Password: password,
+            mobileProvisionData: provision,
+            configuration: configuration,
+            hostOSVersion: UIDevice.current.systemVersion,
+            deviceUDID: deviceUDID,
+            revocationStatus: revocationStatusForSigning(certificate.revocationStatus),
+            outputDirectory: container.signedArchivesDirectory
+        )
+        return (artifact, certID)
+    }
+
+    private func signWithCore(
+        sourceArchive: URL,
+        configuration: SigningConfiguration
+    ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?) {
+        guard let certID = selectedCertificateID,
+              let certificate = certificates.first(where: { $0.id == certID }),
+              let p12 = try await container.vault.data(for: CertificateVaultKeys.p12(certID)),
+              let passwordData = try await container.vault.data(for: CertificateVaultKeys.password(certID)),
+              let provision = try await container.vault.data(for: CertificateVaultKeys.provision(certID)) else {
+            throw SigningSheetError.missingCertificateCredentials
+        }
+        let password = String(data: passwordData, encoding: .utf8) ?? ""
+        let artifact = try await container.coreCodeSigner.signIPA(
+            at: sourceArchive,
             p12Data: p12,
             p12Password: password,
             mobileProvisionData: provision,

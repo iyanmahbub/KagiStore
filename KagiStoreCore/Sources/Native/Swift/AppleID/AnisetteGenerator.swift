@@ -38,6 +38,7 @@ public struct AnisetteGenerator: Sendable {
         }
     }
 
+    public static let defaultServerURL = AnisetteServerCatalog.defaultURL
     public static let defaultRoutingInfo = "17106176"
     public static let fallbackClientInfo =
         "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> "
@@ -96,6 +97,7 @@ public struct AnisetteGenerator: Sendable {
         deviceName: String? = nil
     ) async throws -> Output {
         let selection = serverURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endpoint = AnisetteServerCatalog.canonicalServerURL(selection) ?? serverURL
         if ["", "auto", "default"].contains(selection.lowercased()) {
             return try await headersFromCandidates(
                 selection: selection,
@@ -103,7 +105,7 @@ public struct AnisetteGenerator: Sendable {
                 deviceName: deviceName
             )
         }
-        guard let baseURL = Self.normalizedBaseURL(serverURL) else {
+        guard let baseURL = Self.normalizedBaseURL(endpoint) else {
             throw GenerationError.invalidServerURL
         }
         let identifier = machineIdentifier(from: existingRecord)

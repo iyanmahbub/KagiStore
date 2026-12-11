@@ -93,10 +93,19 @@ enum AppSelfTestChecks {
                 }
                 return "Streaming .ipa/.tipa extraction, metadata parsing, and an ad-hoc Standard engine "
                     + "CodeResources/LC_CODE_SIGNATURE pass succeeded. Native-account signing was not attempted "
-                    + "without a developer identity; Core remains reserved."
+                    + "without a developer identity."
             },
-            AppSelfTestCheck(name: "Core signing", statusOnSuccess: .warning) {
-                "Skipped (Reserved): Core signing is not an active backend."
+            AppSelfTestCheck(name: "Core signing engine activation") {
+                let plan = SigningEngineMode.core.signingPlan(
+                    coreIsActive: SigningEngineMode.coreIsAvailable,
+                    hasNativeIdentity: false,
+                    hasStandardIdentity: true,
+                    fallbackEnabled: true
+                )
+                guard plan == [.core, .standard] else {
+                    throw SelfTestError.failed("Core did not resolve to its Standard signing fallback.")
+                }
+                return "Core IPA orchestration is active and delegates certificate signing to Standard."
             },
             AppSelfTestCheck(name: "Remote Pairing tunnel", statusOnSuccess: .warning) {
                 "Skipped (Reserved): no Remote Pairing tunnel provider is installed."
@@ -276,7 +285,11 @@ enum AppSelfTestChecks {
             })
         } else {
             checks.append(AppSelfTestCheck(name: "Anisette v3 server reachability") {
-                let selection = anisetteServerURL?.absoluteString ?? "auto"
+                let suppliedSelection = anisetteServerURL?.absoluteString
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let selection = suppliedSelection.flatMap { $0.isEmpty ? nil : $0 }
+                    .map(AnisetteServerCatalog.migratedEndpoint)
+                    ?? AnisetteGenerator.defaultServerURL.absoluteString
                 let candidates = AnisetteServerCatalog.candidateURLs(forSelection: selection)
                 guard !candidates.isEmpty else {
                     throw SelfTestError.failed("No valid Anisette server endpoint is configured.")

@@ -374,15 +374,21 @@ extension ZipArchiveService {
     }
 
     public static func sanitizeRelativePath(_ rawPath: String) -> String? {
-        let unified = rawPath.replacingOccurrences(of: "\\", with: "/")
-        guard !unified.hasPrefix("/") else { return nil }
+        guard !rawPath.isEmpty,
+              !rawPath.contains("\\"),
+              !rawPath.unicodeScalars.contains(where: { $0.value == 0 }),
+              !rawPath.hasPrefix("/") else { return nil }
+        let segments = rawPath.split(separator: "/", omittingEmptySubsequences: true)
+        guard let first = segments.first,
+              !(first.count >= 2 && first[first.index(after: first.startIndex)] == ":") else { return nil }
         var parts: [String] = []
-        for segment in unified.split(separator: "/", omittingEmptySubsequences: true) {
+        for segment in segments {
             if segment == "." { continue }
             if segment == ".." { return nil }
             parts.append(String(segment))
         }
-        return parts.joined(separator: "/")
+        let sanitized = parts.joined(separator: "/")
+        return sanitized.isEmpty ? nil : sanitized
     }
 
     private static func rawDeflateDecompress(

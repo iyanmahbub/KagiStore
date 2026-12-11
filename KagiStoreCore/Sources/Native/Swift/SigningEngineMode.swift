@@ -9,8 +9,8 @@ public enum SigningEngineMode: String, Codable, CaseIterable, Sendable {
     case native
     case core
 
-    /// Flips to true only when the in-house engine implements complete IPA signing.
-    public static let coreIsAvailable = false
+    /// Core is active: it routes certificate signing through its Standard fallback boundary.
+    public static let coreIsAvailable = true
 
     public init(persistedValue: String) {
         switch persistedValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
@@ -42,7 +42,7 @@ public enum SigningEngineMode: String, Codable, CaseIterable, Sendable {
         }
         return proposed.filter { engine in
             switch engine {
-            case .core: coreIsActive
+            case .core: coreIsActive && hasStandardIdentity
             case .native: hasNativeIdentity
             case .standard: hasStandardIdentity
             case .automatic: false

@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CoreSigner
 import CoreSpotlight
 import Foundation
 import KagiFoundation
@@ -42,6 +43,7 @@ final class AppContainer {
     let preSignValidator: PreSignValidator
     let ipaSlimmer: IPASlimmer
     let certificateSigner: CertificateSigningService
+    let coreCodeSigner: CoreCodeSigner
     let appleIDSigner: AppleIDSigningService
     let tweakService: TweakLibraryService
     let tweakInspector: TweakDependencyInspector
@@ -121,6 +123,7 @@ final class AppContainer {
             ipaSlimmer: self.ipaSlimmer,
             tweakService: self.tweakService
         )
+        self.coreCodeSigner = CoreCodeSigner(standardFallback: self.certificateSigner)
         self.appleIDSigner = AppleIDSigningService(certificateSigner: self.certificateSigner)
 
         let fileManager = FileManager.default

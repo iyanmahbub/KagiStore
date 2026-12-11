@@ -252,7 +252,10 @@ extension AppleIDSignInSheet {
                 if email.isEmpty { email = rememberedEmail }
                 rememberEmail = !rememberedEmail.isEmpty
                 showUDIDDetails = !isValidDeviceUDID
-                guard anisetteURLString.isEmpty else { return }
+                if !anisetteURLString.isEmpty {
+                    anisetteURLString = AnisetteServerCatalog.migratedEndpoint(anisetteURLString)
+                    return
+                }
                 switch anisetteServerMode {
                 case "custom", "selfHosted":
                     anisetteURLString = customAnisetteServerURL

@@ -34,7 +34,7 @@ let package = Package(
         ),
         .target(
             name: "CoreSigner",
-            dependencies: ["KagiFoundation"],
+            dependencies: ["KagiFoundation", "Signing"],
             path: "Sources/Core",
             swiftSettings: strictConcurrency
         ),
@@ -192,7 +192,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CoreSignerTests",
-            dependencies: ["CoreSigner", "KagiFoundation"],
+            dependencies: ["CoreSigner", "Signing", "KagiStoreArchives", "KagiFoundation"],
             path: "Tests/CoreSignerTests",
             swiftSettings: strictConcurrency
         ),

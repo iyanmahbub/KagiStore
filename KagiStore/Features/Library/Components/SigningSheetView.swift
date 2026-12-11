@@ -88,8 +88,7 @@ struct SigningSheetView: View {
         case .native:
             "Native handles Free Apple ID authentication and development-profile provisioning."
         case .core:
-            "Core is the in-house signing boundary; until its IPA backend is active, "
-                + "fallback uses Native then Standard."
+            "Core orchestrates certificate-based IPA signing through its internal Standard fallback."
         case .automatic:
             "Auto prefers Core when active, then Native for Free Apple ID provisioning, then Standard."
         }
@@ -156,7 +155,9 @@ struct SigningSheetView: View {
             method = .appleID
         case .standard:
             method = .certificate
-        case .core, .automatic, .none:
+        case .core:
+            method = .certificate
+        case .automatic, .none:
             if mode == .native {
                 method = .appleID
             } else if mode == .standard {
@@ -182,7 +183,7 @@ enum SigningSheetError: LocalizedError {
         case .missingAppleIDSession:
             "Free Apple ID session is unavailable. Sign in again from Certificates."
         case .coreEngineUnavailable:
-            "The in-house Core IPA signer is not active in this build. Enable fallback to use Native or Standard."
+            "Core requires imported certificate credentials. Enable fallback to use another available signing identity."
         case .noUsableIdentity:
             "Add a Free Apple ID account or import an active signing certificate to continue."
         }
