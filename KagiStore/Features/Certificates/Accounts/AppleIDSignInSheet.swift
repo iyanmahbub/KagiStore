@@ -14,6 +14,7 @@ struct AppleIDSignInSheet: View {
     let container: AppContainer
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) var appleIDAccounts: [StoredAppleIDAccount]
     @AppStorage("deviceUDID") var deviceUDID = ""
     @AppStorage("anisetteServerMode") var anisetteServerMode = "default"
@@ -29,6 +30,8 @@ struct AppleIDSignInSheet: View {
     @State var rememberEmail = false
     @State var exportedP12Document: ExportedPKCS12Document?
     @State var signInStage = "Preparing secure sign-in…"
+    @State var signInProgress = AppleIDSignInProgress()
+    @AppStorage("appleIDAutomaticCertificateReplacement") var replaceExistingCertificateAutomatically = true
     @State var signInStartedAt = Date()
     @FocusState var focusedField: SignInField?
 

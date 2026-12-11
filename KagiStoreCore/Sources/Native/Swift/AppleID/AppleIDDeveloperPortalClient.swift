@@ -141,59 +141,6 @@ extension AppleIDSigningService {
         return encodedProfile
     }
 
-    func submitDevelopmentCSR(
-        teamID: String,
-        csrPEM: String,
-        adsid: String,
-        xcodeToken: String,
-        anisette: AnisetteHeaderBundle
-    ) async throws -> Data {
-        let clientLabel = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? "iOS Signer"
-        let submitResp = try await developerPortalAction(
-            endpointPath: "/services/QH65B2/ios/submitDevelopmentCSR.action",
-            body: [
-                "teamId": teamID,
-                "csrContent": csrPEM,
-                "machineId": UUID().uuidString.uppercased(),
-                "machineName": clientLabel
-            ],
-            adsid: adsid,
-            xcodeToken: xcodeToken,
-            anisette: anisette
-        )
-
-        if let certReq = submitResp["certRequest"] as? [String: Any],
-           let certData = certReq["certContent"] as? Data,
-           !certData.isEmpty {
-            return certData
-        }
-
-        let certReq = (submitResp["certRequest"] as? [String: Any]) ?? [:]
-        let requestID = (certReq["certRequestId"] as? String) ?? (certReq["certificateId"] as? String)
-
-        for _ in 0..<4 {
-            try await Task.sleep(for: .milliseconds(1200))
-            let listResp = try await developerPortalAction(
-                endpointPath: "/services/QH65B2/ios/listAllDevelopmentCerts.action",
-                body: ["teamId": teamID],
-                adsid: adsid,
-                xcodeToken: xcodeToken,
-                anisette: anisette
-            )
-            let certs = (listResp["certificates"] as? [[String: Any]]) ?? []
-            if let matched = certs.first(where: { entry in
-                if let requestID, (entry["certificateId"] as? String) == requestID { return true }
-                return (entry["machineName"] as? String) == clientLabel
-            }), let content = matched["certContent"] as? Data, !content.isEmpty {
-                return content
-            }
-        }
-
-        throw KagiError.unavailable(
-            "Apple Developer Portal accepted the CSR but did not return the signed X.509 certificate."
-        )
-    }
-
     func developerPortalAction( // swiftlint:disable:this function_body_length
         endpointPath: String,
         body: [String: Any],
@@ -280,7 +227,9 @@ extension AppleIDSigningService {
             )
         }
         let dict = try Self.parseApplePlistOrJSON(data)
-        if let resultCode = (dict["resultCode"] as? NSNumber)?.intValue, resultCode != 0 {
+        let resultCode = (dict["resultCode"] as? NSNumber)?.intValue
+            ?? (dict["resultCode"] as? String).flatMap(Int.init)
+        if let resultCode, resultCode != 0 {
             await DiagnosticLogger.shared.record(
                 domain: .certificates,
                 operation: "developer-portal-request",
@@ -291,11 +240,8 @@ extension AppleIDSigningService {
                 humanSummary: "Developer service rejected the operation.",
                 state: ["operation": url.lastPathComponent]
             )
-            if resultCode == 7460 {
-                throw KagiError.unavailable(
-                    "This Free Apple ID has reached Apple's 10-new-App-ID-per-7-days limit. "
-                        + "Reuse an existing App ID or wait for Apple's weekly window to reset."
-                )
+            if let portalError = AppleIDDeveloperPortalError.from(resultCode: resultCode) {
+                throw portalError
             }
             let message = (dict["userString"] as? String)
                 ?? (dict["resultString"] as? String)

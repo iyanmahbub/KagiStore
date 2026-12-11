@@ -97,6 +97,7 @@ extension AppleIDSigningService {
         anisette: AnisetteHeaderBundle,
         refreshAnisette: @escaping AppleIDAnisetteRefreshProvider,
         verificationCodeProvider: AppleIDVerificationCodeProvider,
+        progressHandler: AppleIDSignInProgressHandler? = nil,
         initialSessionHeaders: [String: String] = [:]
     ) async throws -> GrandSlamTokens {
         await recordAppleID(
@@ -273,6 +274,8 @@ extension AppleIDSigningService {
         var verifiedSessionMaterial: GrandSlamSessionMaterial?
         var verifiedSessionHeaders: [String: String]?
         if AppleGrandSlamResponse.isTwoFactorChallenge(completeResp) {
+            await progressHandler?(.completed(.appleIDAuthentication))
+            await progressHandler?(.started(.twoFactorSecurityCheck))
             guard let spdEncrypted = completeResp["spd"] as? Data else {
                 throw KagiError.unavailable("Apple's verification challenge did not include session data.")
             }
@@ -296,6 +299,7 @@ extension AppleIDSigningService {
             // The verified challenge's SPD is the app-token session; continue directly with it.
             verifiedSessionMaterial = challengeSession
             verifiedSessionHeaders = verifiedHeaders
+            await progressHandler?(.completed(.twoFactorSecurityCheck))
         }
 
         let continuationHeaders = verifiedSessionHeaders ?? sessionHeaders
@@ -335,6 +339,11 @@ extension AppleIDSigningService {
         let cVal = sessionMaterial.sessionCookie
 
         let didCompleteTwoFactor = verifiedSessionMaterial != nil
+        if !didCompleteTwoFactor {
+            await progressHandler?(.completed(.appleIDAuthentication))
+            await progressHandler?(.completed(.twoFactorSecurityCheck))
+        }
+        await progressHandler?(.started(.developerSessionAuthorization))
         await recordAppleID(
             operation: "xcode-token-exchange",
             stage: "started",
@@ -374,6 +383,7 @@ extension AppleIDSigningService {
                   let xcodeToken = tokenGroup["token"] as? String else {
                 throw KagiError.unavailable("Missing com.apple.gs.xcode.auth token in decrypted GrandSlam response.")
             }
+            await progressHandler?(.completed(.developerSessionAuthorization))
 
             await recordAppleID(
                 operation: "xcode-token-exchange",

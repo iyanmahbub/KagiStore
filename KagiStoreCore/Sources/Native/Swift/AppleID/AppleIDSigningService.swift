@@ -204,6 +204,8 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
 
     /// Authenticates a Free Apple ID via GrandSlam SRP-6a + Anisette v3, ensures a development
     /// certificate, and registers the current device UDID.
+    // The portal session and replacement controls stay explicit at this authentication boundary.
+    // swiftlint:disable:next function_parameter_count
     public func authenticateAndPrepareIdentity(
         appleIDEmail: String,
         password: String,
@@ -212,6 +214,9 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         anisetteServerURL: URL = Self.defaultAnisetteURL,
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30,
+        automaticallyReplaceDevelopmentCertificate: Bool = true,
+        locallyHeldCertificateSerialNumbers: Set<String> = [],
+        progressHandler: AppleIDSignInProgressHandler? = nil,
         verificationCodeProvider: @escaping AppleIDVerificationCodeProvider
     ) async throws -> AppleIDIdentityPreparation {
         await recordAppleID(
@@ -227,7 +232,8 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 anisetteServerURL: anisetteServerURL,
                 existingRecord: existingAnisetteRecord,
                 requestTimeout: requestTimeout,
-                verificationCodeProvider: verificationCodeProvider
+                verificationCodeProvider: verificationCodeProvider,
+                progressHandler: progressHandler
             ))
             await recordAppleID(
                 operation: "apple-id-authentication",
@@ -240,7 +246,10 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                     context,
                     requestedDeviceUDID: deviceUDID,
                     deviceName: deviceName,
-                    anisetteServerURL: anisetteServerURL
+                    anisetteServerURL: anisetteServerURL,
+                    automaticallyReplaceCertificate: automaticallyReplaceDevelopmentCertificate,
+                    locallyHeldCertificateSerialNumbers: locallyHeldCertificateSerialNumbers,
+                    progressHandler: progressHandler
                 )
             } catch {
                 guard context.tokens.completedTwoFactor else { throw error }

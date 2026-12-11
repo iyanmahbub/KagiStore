@@ -13,64 +13,20 @@ extension AppleIDSignInSheet {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    AppleIDSignInStepper(currentStep: currentStep)
-                }
-                if currentStep == 2 {
-                    Section {
-                        Text(signInStage).font(.subheadline.weight(.medium))
-                        AppleIDAuthenticationProgressView(
-                            logger: container.diagnostics,
-                            startedAt: signInStartedAt
-                        )
-                    }
+                if isSigningIn || hasSignInProgress {
+                    signInProgressSection
                 }
                 if currentStep == 3 {
-                    Section("Team") {
-                        LabeledContent("Team name", value: signedInTeamName ?? "Developer Team")
-                        HStack {
-                            Label("Free Developer", systemImage: "person.crop.circle.badge.checkmark")
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(.blue.opacity(0.12), in: Capsule())
-                            Spacer()
-                            Text(signedInTeamIdentifier ?? "—")
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                        }
-                        Label("Apple ID connected and saved securely.", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                            .font(.footnote)
-                        Button { Task { await preparePKCS12Export() } } label: {
-                            Label("Export signing certificate (.p12)", systemImage: "square.and.arrow.up")
-                        }
-                        Text("A 7-day profile is generated for each app when you sign it.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                        if needsUDIDEnrollment {
-                            Button {
-                                Task { await startUDIDEnrollment() }
-                            } label: {
-                                HStack {
-                                    Label("Detect UDID automatically", systemImage: "iphone.radiowaves.left.and.right")
-                                    Spacer()
-                                    if isStartingUDIDEnrollment { ProgressView().controlSize(.small) }
-                                }
-                            }
-                            .disabled(isStartingUDIDEnrollment)
-                            Text("Apple has no registered iPhone or iPad for this team. "
-                                + "Install the temporary profile in Settings to return this device UDID.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        if deviceLookupUnavailable {
-                            Text("Apple sign-in succeeded, but the device list could not be checked. "
-                                + "Enter or paste a UDID below, then retry detection after refreshing the account.")
-                                .font(.caption).foregroundStyle(.orange)
-                        }
-                        if let enrollmentMessage {
-                            Text(enrollmentMessage)
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                    AppleIDSignedInTeamSection(
+                        teamName: signedInTeamName ?? "Developer Team",
+                        teamIdentifier: signedInTeamIdentifier ?? "—",
+                        needsUDIDEnrollment: needsUDIDEnrollment,
+                        deviceLookupUnavailable: deviceLookupUnavailable,
+                        isStartingUDIDEnrollment: isStartingUDIDEnrollment,
+                        enrollmentMessage: enrollmentMessage,
+                        onExportCertificate: { Task { await preparePKCS12Export() } },
+                        onStartUDIDEnrollment: { Task { await startUDIDEnrollment() } }
+                    )
                 } else {
                     Section {
                         VStack(alignment: .leading, spacing: 12) {
@@ -109,6 +65,7 @@ extension AppleIDSignInSheet {
                     } header: { Text("Apple Developer Account") } footer: {
                         Text("Your password is used only to authenticate with Apple and is never saved.")
                     }
+                    certificateReplacementSection
 
                     Section {
                         Menu {
@@ -245,7 +202,10 @@ extension AppleIDSignInSheet {
                 if case .failure(let error) = result { errorMessage = error.localizedDescription }
                 exportedP12Document = nil
             }
-            .animation(.snappy(duration: 0.28), value: currentStep)
+            .animation(
+                reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.42, dampingFraction: 0.78),
+                value: currentStep
+            )
             .sheet(isPresented: $showingAnisetteServerSheet) {
                 AnisetteServerSheet(container: container, serverURLString: $anisetteURLString)
             }

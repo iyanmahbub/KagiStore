@@ -33,6 +33,7 @@ struct AppleIDAuthenticationRequest {
     let existingRecord: AnisetteProvisioningRecord?
     let requestTimeout: TimeInterval
     let verificationCodeProvider: AppleIDVerificationCodeProvider
+    let progressHandler: AppleIDSignInProgressHandler?
 }
 
 extension AppleIDSigningService {
@@ -81,11 +82,14 @@ extension AppleIDSigningService {
         guard !normalizedEmail.isEmpty, !request.password.isEmpty else {
             throw KagiError.invalidInput("Enter both your Apple ID email and password.")
         }
+        await request.progressHandler?(.started(.deviceIdentityVerification))
         let (anisetteBundle, updatedRecord) = try await generateAnisetteHeaders(
             serverURL: request.anisetteServerURL,
             existingRecord: request.existingRecord,
             requestTimeout: request.requestTimeout
         )
+        await request.progressHandler?(.completed(.deviceIdentityVerification))
+        await request.progressHandler?(.started(.appleIDAuthentication))
         let urlBag = try await fetchGrandSlamURLBag(anisette: anisetteBundle)
         guard let serviceURLString = urlBag["gsService"],
               let serviceURL = URL(string: serviceURLString) else {
@@ -109,7 +113,8 @@ extension AppleIDSigningService {
             urlBag: urlBag,
             anisette: anisetteBundle,
             refreshAnisette: refreshAnisette,
-            verificationCodeProvider: request.verificationCodeProvider
+            verificationCodeProvider: request.verificationCodeProvider,
+            progressHandler: request.progressHandler
         )
         let portalAnisette = try await refreshAnisette()
         return AppleIDAuthenticationContext(
@@ -164,7 +169,10 @@ extension AppleIDSigningService {
     func createDeveloperCredentials(
         _ context: AppleIDAuthenticationContext,
         team: AppleIDDeveloperTeam,
-        anisetteServerURL: URL
+        anisetteServerURL: URL,
+        automaticallyReplaceCertificate: Bool,
+        locallyHeldCertificateSerialNumbers: Set<String>,
+        progressHandler: AppleIDSignInProgressHandler?
     ) async throws -> AppleIDDeveloperCredentials {
         let keyMaterial = try generateLocalKeypairAndCSR(
             commonName: "iOS Development",
@@ -176,7 +184,10 @@ extension AppleIDSigningService {
             csrPEM: keyMaterial.csrPEM,
             adsid: context.tokens.adsid,
             xcodeToken: context.tokens.xcodeToken,
-            anisette: context.anisetteBundle
+            anisette: context.anisetteBundle,
+            automaticallyReplace: automaticallyReplaceCertificate,
+            locallyHeldCertificateSerialNumbers: locallyHeldCertificateSerialNumbers,
+            progressHandler: progressHandler
         )
         let p12Password = UUID().uuidString
         let p12Data = try createPKCS12Archive(
@@ -259,36 +270,24 @@ extension AppleIDSigningService {
         )
     }
 
+    // Team lookup and UDID registration form one visible stage before CSR submission.
+    // swiftlint:disable:next function_parameter_count
     func prepareDeveloperIdentity(
         _ context: AppleIDAuthenticationContext,
         requestedDeviceUDID: String?,
         deviceName: String,
-        anisetteServerURL: URL
+        anisetteServerURL: URL,
+        automaticallyReplaceCertificate: Bool,
+        locallyHeldCertificateSerialNumbers: Set<String>,
+        progressHandler: AppleIDSignInProgressHandler?
     ) async throws -> AppleIDIdentityPreparation {
-        await recordDeviceRegistrationStarted()
-        let team = try await primaryDeveloperTeam(using: context)
-        await recordAppleID(
-            operation: "developer-team-lookup",
-            stage: "completed",
-            severity: .info,
-            summary: "Developer team lookup completed."
+        let (team, registeredDevice, resolvedUDID) = try await registerPreparationDevice(
+            context,
+            requestedDeviceUDID: requestedDeviceUDID,
+            deviceName: deviceName,
+            progressHandler: progressHandler
         )
-        let registeredDevice = await registeredDeviceLookup(for: context, team: team, preferredName: deviceName)
-        let requestedUDID = UDIDMatcher.normalizeUDID(requestedDeviceUDID)
-            .flatMap { UDIDMatcher.isSupportedUDID($0) ? $0 : nil }
-        let resolvedUDID = requestedUDID ?? registeredDevice.udid
-        try await registerDeviceIfNeeded(
-            resolvedUDID,
-            team: team,
-            context: context,
-            deviceName: deviceName
-        )
-        await recordAppleID(
-            operation: "device-registration",
-            stage: "completed",
-            severity: .info,
-            summary: "Device registration step completed."
-        )
+        await progressHandler?(.started(.signingCertificateSetup))
         await recordAppleID(
             operation: "credential-provisioning",
             stage: "started",
@@ -298,7 +297,10 @@ extension AppleIDSigningService {
         let credentials = try await createDeveloperCredentials(
             context,
             team: team,
-            anisetteServerURL: anisetteServerURL
+            anisetteServerURL: anisetteServerURL,
+            automaticallyReplaceCertificate: automaticallyReplaceCertificate,
+            locallyHeldCertificateSerialNumbers: locallyHeldCertificateSerialNumbers,
+            progressHandler: progressHandler
         )
         await recordAppleID(
             operation: "credential-provisioning",
@@ -312,5 +314,36 @@ extension AppleIDSigningService {
             deviceUDID: resolvedUDID,
             deviceListChecked: registeredDevice.wasChecked
         )
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private func registerPreparationDevice(
+        _ context: AppleIDAuthenticationContext,
+        requestedDeviceUDID: String?,
+        deviceName: String,
+        progressHandler: AppleIDSignInProgressHandler?
+    ) async throws -> (AppleIDDeveloperTeam, RegisteredDeviceLookup, String?) {
+        await progressHandler?(.started(.deviceUDIDRegistration))
+        await recordDeviceRegistrationStarted()
+        let team = try await primaryDeveloperTeam(using: context)
+        await recordAppleID(
+            operation: "developer-team-lookup",
+            stage: "completed",
+            severity: .info,
+            summary: "Developer team lookup completed."
+        )
+        let lookup = await registeredDeviceLookup(for: context, team: team, preferredName: deviceName)
+        let requestedUDID = UDIDMatcher.normalizeUDID(requestedDeviceUDID)
+            .flatMap { UDIDMatcher.isSupportedUDID($0) ? $0 : nil }
+        let resolvedUDID = requestedUDID ?? lookup.udid
+        try await registerDeviceIfNeeded(resolvedUDID, team: team, context: context, deviceName: deviceName)
+        await recordAppleID(
+            operation: "device-registration",
+            stage: "completed",
+            severity: .info,
+            summary: "Device registration step completed."
+        )
+        await progressHandler?(.completed(.deviceUDIDRegistration))
+        return (team, lookup, resolvedUDID)
     }
 }
