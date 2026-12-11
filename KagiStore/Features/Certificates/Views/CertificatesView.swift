@@ -219,6 +219,4 @@ struct CertificatesView: View {
             value: certificates.count
         )
     }
-
-
 }

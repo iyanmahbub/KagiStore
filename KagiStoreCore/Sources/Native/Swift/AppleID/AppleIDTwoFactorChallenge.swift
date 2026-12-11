@@ -98,9 +98,192 @@ struct AppleGrandSlamResponse {
     }
 }
 
+private struct TwoFactorSubmission {
+    let url: URL
+    let sessionHeaders: [String: String]
+}
+
 extension AppleIDSigningService {
     // The trusted-device/SMS state machine is intentionally grouped by Apple protocol flow.
-    // swiftlint:disable function_body_length
+    private func prepareTwoFactorSubmission(
+        sentViaSMS: Bool,
+        urlBag: [String: String],
+        headers: [String: String],
+        sessionHeaders: [String: String]
+    ) async throws -> TwoFactorSubmission {
+        if sentViaSMS {
+            return try await prepareSMSSession(urlBag: urlBag, headers: headers, sessionHeaders: sessionHeaders)
+        }
+        return try await prepareTrustedDeviceSession(urlBag: urlBag, headers: headers, sessionHeaders: sessionHeaders)
+    }
+
+    private func prepareSMSSession(
+        urlBag: [String: String],
+        headers: [String: String],
+        sessionHeaders: [String: String]
+    ) async throws -> TwoFactorSubmission {
+        guard let authURL = Self.urlFromBag(["auth"], bag: urlBag, fallback: "https://gsa.apple.com/auth"),
+              let phoneURL = Self.urlFromBag(
+                  ["phoneNumberVerification", "verifyPhoneNumber"],
+                  bag: urlBag,
+                  fallback: "https://gsa.apple.com/auth/verify/phone"
+              ), let codeURL = Self.urlFromBag(
+                  ["phoneNumberSecurityCode", "verifyPhoneNumberSecurityCode"],
+                  bag: urlBag,
+                  fallback: "https://gsa.apple.com/auth/verify/phone/securitycode"
+              ) else {
+            throw KagiError.unavailable("Apple's URL bag did not provide a valid SMS verification endpoint.")
+        }
+        let (_, authResponse) = try await Self.httpRequest(url: authURL, method: "GET", headers: headers)
+        guard (200..<300).contains(authResponse.statusCode) else {
+            throw KagiError.unavailable("Apple authentication rejected the SMS verification request.")
+        }
+        var updatedHeaders = AppleGrandSlamResponse.merging(
+            sessionHeaders,
+            with: AppleGrandSlamResponse.sessionHeaders(from: authResponse)
+        )
+        var requestHeaders = headers
+        for (name, value) in updatedHeaders { requestHeaders[name] = value }
+        let body = try JSONSerialization.data(withJSONObject: ["phoneNumber": ["id": 1], "mode": "sms"])
+        let (_, phoneResponse) = try await Self.httpRequest(
+            url: phoneURL,
+            method: "PUT",
+            headers: requestHeaders,
+            body: body
+        )
+        guard (200..<300).contains(phoneResponse.statusCode) else {
+            throw KagiError.unavailable("Apple could not send the SMS verification code.")
+        }
+        updatedHeaders = AppleGrandSlamResponse.merging(
+            updatedHeaders,
+            with: AppleGrandSlamResponse.sessionHeaders(from: phoneResponse)
+        )
+        return TwoFactorSubmission(url: codeURL, sessionHeaders: updatedHeaders)
+    }
+
+    private func prepareTrustedDeviceSession(
+        urlBag: [String: String],
+        headers: [String: String],
+        sessionHeaders: [String: String]
+    ) async throws -> TwoFactorSubmission {
+        guard let triggerURL = Self.urlFromBag(
+            ["trustedDeviceSecondaryAuth"],
+            bag: urlBag,
+            fallback: "https://gsa.apple.com/auth/verify/trusteddevice"
+        ), let validateURL = Self.urlFromBag(
+            ["validateCode"],
+            bag: urlBag,
+            fallback: "https://gsa.apple.com/grandslam/GsService2/validate"
+        ) else {
+            throw KagiError.unavailable(
+                "Apple's URL bag did not provide a valid trusted-device verification endpoint."
+            )
+        }
+        let (_, response) = try await Self.httpRequest(url: triggerURL, method: "GET", headers: headers)
+        guard (200..<300).contains(response.statusCode) else {
+            throw KagiError.unavailable("Apple could not send a code to the trusted device.")
+        }
+        let updatedHeaders = AppleGrandSlamResponse.merging(
+            sessionHeaders,
+            with: AppleGrandSlamResponse.sessionHeaders(from: response)
+        )
+        return TwoFactorSubmission(url: validateURL, sessionHeaders: updatedHeaders)
+    }
+
+    private func verificationCode(
+        from provider: AppleIDVerificationCodeProvider,
+        sentViaSMS: Bool
+    ) async throws -> String {
+        guard let code = await provider(sentViaSMS)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !code.isEmpty else {
+            await DiagnosticLogger.shared.record(
+                domain: .certificates,
+                operation: "apple-id-two-factor",
+                stage: "cancelled",
+                severity: .warning,
+                engineUsed: "Native",
+                humanSummary: "Two-factor verification was cancelled."
+            )
+            throw KagiError.invalidInput("Two-factor verification was cancelled.")
+        }
+        return code
+    }
+
+    private func submitVerificationCode(
+        _ code: String,
+        sentViaSMS: Bool,
+        adsid: String,
+        identityToken: String,
+        submitURL: URL,
+        sessionHeaders: [String: String],
+        refreshAnisette: AppleIDAnisetteRefreshProvider
+    ) async throws -> [String: String] {
+        var headers = try await refreshedHeaders(
+            identityToken: identityToken,
+            sessionHeaders: sessionHeaders,
+            refreshAnisette: refreshAnisette
+        )
+        if sentViaSMS {
+            headers["Content-Type"] = "application/json"
+            let body = try JSONSerialization.data(
+                withJSONObject: ["securityCode": ["code": code], "mode": "sms"]
+            )
+            let (_, response) = try await Self.httpRequest(
+                url: submitURL,
+                method: "POST",
+                headers: headers,
+                body: body
+            )
+            guard (200..<300).contains(response.statusCode) else {
+                throw KagiError.invalidInput("Incorrect SMS verification code.")
+            }
+            return AppleGrandSlamResponse.merging(
+                sessionHeaders,
+                with: AppleGrandSlamResponse.sessionHeaders(from: response)
+            )
+        }
+        headers["X-Apple-HB-Token"] = Data("\(adsid):\(code)".utf8).base64EncodedString()
+        headers["Security-Code"] = code
+        let (_, response) = try await Self.httpRequest(url: submitURL, method: "GET", headers: headers)
+        guard (200..<300).contains(response.statusCode) else {
+            throw KagiError.invalidInput("Incorrect two-factor verification code.")
+        }
+        return AppleGrandSlamResponse.merging(
+            sessionHeaders,
+            with: AppleGrandSlamResponse.sessionHeaders(from: response)
+        )
+    }
+
+    private func refreshedHeaders(
+        identityToken: String,
+        sessionHeaders: [String: String],
+        refreshAnisette: AppleIDAnisetteRefreshProvider
+    ) async throws -> [String: String] {
+        let anisette = try await refreshAnisette()
+        var headers = anisette.headers
+        headers["User-Agent"] = anisette.userAgent
+        headers["X-MMe-Client-Info"] = anisette.clientInfo
+        headers["X-Apple-Identity-Token"] = identityToken
+        headers["Accept"] = "application/json"
+        for (name, value) in sessionHeaders { headers[name] = value }
+        return headers
+    }
+
+    private func recordChallengeStatus(_ stage: String, sentViaSMS: Bool) async {
+        let summary = stage == "verified"
+            ? "Two-factor verification succeeded."
+            : "Two-factor verification was requested."
+        await DiagnosticLogger.shared.record(
+            domain: .certificates,
+            operation: "apple-id-two-factor",
+            stage: stage,
+            severity: .info,
+            engineUsed: "Native",
+            humanSummary: summary,
+            state: ["deliveryMethod": sentViaSMS ? "sms" : "trusted-device"]
+        )
+    }
+
     // Apple challenge completion needs the session, endpoint bag, delivery mode, and callback.
     // swiftlint:disable:next function_parameter_count
     func completeTwoFactorChallenge(
@@ -113,159 +296,37 @@ extension AppleIDSigningService {
         sessionHeaders: [String: String] = [:],
         codeProvider: AppleIDVerificationCodeProvider
     ) async throws -> [String: String] {
-        await DiagnosticLogger.shared.record(
-            domain: .certificates,
-            operation: "apple-id-two-factor",
-            stage: "prompt-requested",
-            severity: .info,
-            engineUsed: "Native",
-            humanSummary: "Two-factor verification was requested.",
-            state: ["deliveryMethod": sentViaSMS ? "sms" : "trusted-device"]
-        )
+        await recordChallengeStatus("prompt-requested", sentViaSMS: sentViaSMS)
         let identityToken = Data("\(adsid):\(idmsToken)".utf8).base64EncodedString()
-        var currentSessionHeaders = sessionHeaders
         var headers = anisette.headers
-        for (name, value) in currentSessionHeaders { headers[name] = value }
+        for (name, value) in sessionHeaders { headers[name] = value }
         headers["User-Agent"] = anisette.userAgent
         headers["X-MMe-Client-Info"] = anisette.clientInfo
         headers["X-Apple-Identity-Token"] = identityToken
         headers["Accept"] = "application/json"
-
-        let submitURL: URL
-        if sentViaSMS {
-            guard let authURL = Self.urlFromBag(
-                ["auth"],
-                bag: urlBag,
-                fallback: "https://gsa.apple.com/auth"
-            ), let phoneURL = Self.urlFromBag(
-                ["phoneNumberVerification", "verifyPhoneNumber"],
-                bag: urlBag,
-                fallback: "https://gsa.apple.com/auth/verify/phone"
-            ), let codeURL = Self.urlFromBag(
-                ["phoneNumberSecurityCode", "verifyPhoneNumberSecurityCode"],
-                bag: urlBag,
-                fallback: "https://gsa.apple.com/auth/verify/phone/securitycode"
-            ) else {
-                throw KagiError.unavailable("Apple's URL bag did not provide a valid SMS verification endpoint.")
-            }
-            let (_, authResponse) = try await Self.httpRequest(url: authURL, method: "GET", headers: headers)
-            guard (200..<300).contains(authResponse.statusCode) else {
-                throw KagiError.unavailable("Apple authentication rejected the SMS verification request.")
-            }
-            currentSessionHeaders = AppleGrandSlamResponse.merging(
-                currentSessionHeaders,
-                with: AppleGrandSlamResponse.sessionHeaders(from: authResponse)
-            )
-            for (name, value) in currentSessionHeaders { headers[name] = value }
-            let phoneBody = try JSONSerialization.data(
-                withJSONObject: ["phoneNumber": ["id": 1], "mode": "sms"]
-            )
-            let (_, phoneResponse) = try await Self.httpRequest(
-                url: phoneURL,
-                method: "PUT",
-                headers: headers,
-                body: phoneBody
-            )
-            guard (200..<300).contains(phoneResponse.statusCode) else {
-                throw KagiError.unavailable("Apple could not send the SMS verification code.")
-            }
-            currentSessionHeaders = AppleGrandSlamResponse.merging(
-                currentSessionHeaders,
-                with: AppleGrandSlamResponse.sessionHeaders(from: phoneResponse)
-            )
-            submitURL = codeURL
-        } else {
-            guard let triggerURL = Self.urlFromBag(
-                ["trustedDeviceSecondaryAuth"],
-                bag: urlBag,
-                fallback: "https://gsa.apple.com/auth/verify/trusteddevice"
-            ), let validateURL = Self.urlFromBag(
-                ["validateCode"],
-                bag: urlBag,
-                fallback: "https://gsa.apple.com/grandslam/GsService2/validate"
-            ) else {
-                throw KagiError.unavailable(
-                    "Apple's URL bag did not provide a valid trusted-device verification endpoint."
-                )
-            }
-            let (_, triggerResponse) = try await Self.httpRequest(
-                url: triggerURL,
-                method: "GET",
-                headers: headers
-            )
-            guard (200..<300).contains(triggerResponse.statusCode) else {
-                throw KagiError.unavailable("Apple could not send a code to the trusted device.")
-            }
-            currentSessionHeaders = AppleGrandSlamResponse.merging(
-                currentSessionHeaders,
-                with: AppleGrandSlamResponse.sessionHeaders(from: triggerResponse)
-            )
-            submitURL = validateURL
-        }
-
-        guard let rawCode = await codeProvider(sentViaSMS)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !rawCode.isEmpty else {
-            await DiagnosticLogger.shared.record(
-                domain: .certificates,
-                operation: "apple-id-two-factor",
-                stage: "cancelled",
-                severity: .warning,
-                engineUsed: "Native",
-                humanSummary: "Two-factor verification was cancelled."
-            )
-            throw KagiError.invalidInput("Two-factor verification was cancelled.")
-        }
-
-        let currentAnisette = try await refreshAnisette()
-        headers = currentAnisette.headers
-        headers["User-Agent"] = currentAnisette.userAgent
-        headers["X-MMe-Client-Info"] = currentAnisette.clientInfo
-        headers["X-Apple-Identity-Token"] = identityToken
-        headers["Accept"] = "application/json"
-        for (name, value) in currentSessionHeaders { headers[name] = value }
-
-        if sentViaSMS {
-            headers["Content-Type"] = "application/json"
-            let body = try JSONSerialization.data(
-                withJSONObject: ["securityCode": ["code": rawCode], "mode": "sms"]
-            )
-            let (_, response) = try await Self.httpRequest(
-                url: submitURL,
-                method: "POST",
-                headers: headers,
-                body: body
-            )
-            guard (200..<300).contains(response.statusCode) else {
-                throw KagiError.invalidInput("Incorrect SMS verification code.")
-            }
-            currentSessionHeaders = AppleGrandSlamResponse.merging(
-                currentSessionHeaders,
-                with: AppleGrandSlamResponse.sessionHeaders(from: response)
-            )
-        } else {
-            headers["X-Apple-HB-Token"] = Data("\(adsid):\(rawCode)".utf8).base64EncodedString()
-            headers["Security-Code"] = rawCode
-            let (_, response) = try await Self.httpRequest(url: submitURL, method: "GET", headers: headers)
-            guard (200..<300).contains(response.statusCode) else {
-                throw KagiError.invalidInput("Incorrect two-factor verification code.")
-            }
-            currentSessionHeaders = AppleGrandSlamResponse.merging(
-                currentSessionHeaders,
-                with: AppleGrandSlamResponse.sessionHeaders(from: response)
-            )
-        }
-        await DiagnosticLogger.shared.record(
-            domain: .certificates,
-            operation: "apple-id-two-factor",
-            stage: "verified",
-            severity: .info,
-            engineUsed: "Native",
-            humanSummary: "Two-factor verification succeeded.",
-            state: ["deliveryMethod": sentViaSMS ? "sms" : "trusted-device"]
+        let submission = try await prepareTwoFactorSubmission(
+            sentViaSMS: sentViaSMS,
+            urlBag: urlBag,
+            headers: headers,
+            sessionHeaders: sessionHeaders
         )
+        var currentSessionHeaders = submission.sessionHeaders
+        let submitURL = submission.url
+
+        let rawCode = try await verificationCode(from: codeProvider, sentViaSMS: sentViaSMS)
+
+        currentSessionHeaders = try await submitVerificationCode(
+            rawCode,
+            sentViaSMS: sentViaSMS,
+            adsid: adsid,
+            identityToken: identityToken,
+            submitURL: submitURL,
+            sessionHeaders: currentSessionHeaders,
+            refreshAnisette: refreshAnisette
+        )
+        await recordChallengeStatus("verified", sentViaSMS: sentViaSMS)
         return currentSessionHeaders
     }
-    // swiftlint:enable function_body_length
 
     private static func urlFromBag(_ keys: [String], bag: [String: String], fallback: String) -> URL? {
         for key in keys {

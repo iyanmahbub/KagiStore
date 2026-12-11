@@ -370,6 +370,4 @@ enum AppSelfTestChecks {
         })
         return checks
     }
-
-
 }

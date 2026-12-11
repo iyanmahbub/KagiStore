@@ -75,8 +75,32 @@ public struct AppleIDSigningResult: Sendable, Equatable {
 /// Two-factor verification callback invoked when Apple challenges a Free Apple ID login.
 public typealias AppleIDVerificationCodeProvider = @Sendable (_ sentViaSMS: Bool) async -> String?
 
+private struct RegisteredDeviceLookup: Sendable {
+    let udid: String?
+    let wasChecked: Bool
+}
+
 /// Free Apple ID sign-in: Anisette v3 headers, local RSA/EC keypair + PKCS#10 CSR,
 /// device registration, App ID creation, and 7-day development profile signing.
+public struct AppleIDIdentityPreparation: Sendable {
+    public let credentials: AppleIDDeveloperCredentials
+    public let anisetteRecord: AnisetteProvisioningRecord
+    public let deviceUDID: String?
+    public let deviceListChecked: Bool
+
+    public init(
+        credentials: AppleIDDeveloperCredentials,
+        anisetteRecord: AnisetteProvisioningRecord,
+        deviceUDID: String?,
+        deviceListChecked: Bool
+    ) {
+        self.credentials = credentials
+        self.anisetteRecord = anisetteRecord
+        self.deviceUDID = deviceUDID
+        self.deviceListChecked = deviceListChecked
+    }
+}
+
 public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     public static let defaultAnisetteURL: URL = {
         if let configured = (Bundle.main.object(forInfoDictionaryKey: "AnisetteServerURL") as? String)
@@ -167,7 +191,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
 
     /// Authenticates a Free Apple ID via GrandSlam SRP-6a + Anisette v3, ensures a development
     /// certificate, and registers the current device UDID.
-    public func authenticateAndPrepareIdentity( // swiftlint:disable:this function_body_length
+    public func authenticateAndPrepareIdentity(
         appleIDEmail: String,
         password: String,
         deviceUDID: String?,
@@ -176,12 +200,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30,
         verificationCodeProvider: @escaping AppleIDVerificationCodeProvider
-    ) async throws -> (
-        credentials: AppleIDDeveloperCredentials,
-        anisetteRecord: AnisetteProvisioningRecord,
-        deviceUDID: String?,
-        deviceListChecked: Bool
-    ) {
+    ) async throws -> AppleIDIdentityPreparation {
         await recordAppleID(
             operation: "apple-id-provisioning",
             stage: "authentication-started",
@@ -203,58 +222,82 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Apple ID authentication completed."
             )
-            let team = try await primaryDeveloperTeam(using: context)
-            await recordAppleID(
-                operation: "developer-team-lookup",
-                stage: "completed",
-                severity: .info,
-                summary: "Developer team lookup completed."
-            )
-            let registeredDeviceUDID: String?
-            let deviceListChecked: Bool
-            do {
-                registeredDeviceUDID = try await self.registeredDeviceUDID(
-                    teamID: team.identifier,
-                    preferredName: deviceName,
-                    adsid: context.tokens.adsid,
-                    xcodeToken: context.tokens.xcodeToken,
-                    anisette: context.anisetteBundle
-                )
-                deviceListChecked = true
-            } catch {
-                registeredDeviceUDID = nil
-                deviceListChecked = false
-            }
-            let requestedUDID = UDIDMatcher.normalizeUDID(deviceUDID)
-                .flatMap { UDIDMatcher.isSupportedUDID($0) ? $0 : nil }
-            let resolvedUDID = requestedUDID ?? registeredDeviceUDID
-            try await registerDeviceIfNeeded(
-                resolvedUDID,
-                team: team,
-                context: context,
-                deviceName: deviceName
-            )
-            await recordAppleID(
-                operation: "device-registration",
-                stage: "completed",
-                severity: .info,
-                summary: "Device registration step completed."
-            )
-            let credentials = try await createDeveloperCredentials(
+            return try await prepareDeveloperIdentity(
                 context,
-                team: team,
+                requestedDeviceUDID: deviceUDID,
+                deviceName: deviceName,
                 anisetteServerURL: anisetteServerURL
             )
-            await recordAppleID(
-                operation: "credential-provisioning",
-                stage: "completed",
-                severity: .info,
-                summary: "Development signing credentials were provisioned."
-            )
-            return (credentials, context.updatedRecord, resolvedUDID, deviceListChecked)
         } catch {
             await recordAppleIDFailure("apple-id-provisioning", stage: "failed", error: error)
             throw error
+        }
+    }
+
+    private func prepareDeveloperIdentity(
+        _ context: AppleIDAuthenticationContext,
+        requestedDeviceUDID: String?,
+        deviceName: String,
+        anisetteServerURL: URL
+    ) async throws -> AppleIDIdentityPreparation {
+        let team = try await primaryDeveloperTeam(using: context)
+        await recordAppleID(
+            operation: "developer-team-lookup",
+            stage: "completed",
+            severity: .info,
+            summary: "Developer team lookup completed."
+        )
+        let registeredDevice = await registeredDeviceLookup(for: context, team: team, preferredName: deviceName)
+        let requestedUDID = UDIDMatcher.normalizeUDID(requestedDeviceUDID)
+            .flatMap { UDIDMatcher.isSupportedUDID($0) ? $0 : nil }
+        let resolvedUDID = requestedUDID ?? registeredDevice.udid
+        try await registerDeviceIfNeeded(
+            resolvedUDID,
+            team: team,
+            context: context,
+            deviceName: deviceName
+        )
+        await recordAppleID(
+            operation: "device-registration",
+            stage: "completed",
+            severity: .info,
+            summary: "Device registration step completed."
+        )
+        let credentials = try await createDeveloperCredentials(
+            context,
+            team: team,
+            anisetteServerURL: anisetteServerURL
+        )
+        await recordAppleID(
+            operation: "credential-provisioning",
+            stage: "completed",
+            severity: .info,
+            summary: "Development signing credentials were provisioned."
+        )
+        return AppleIDIdentityPreparation(
+            credentials: credentials,
+            anisetteRecord: context.updatedRecord,
+            deviceUDID: resolvedUDID,
+            deviceListChecked: registeredDevice.wasChecked
+        )
+    }
+
+    private func registeredDeviceLookup(
+        for context: AppleIDAuthenticationContext,
+        team: AppleIDDeveloperTeam,
+        preferredName: String
+    ) async -> RegisteredDeviceLookup {
+        do {
+            let udid = try await registeredDeviceUDID(
+                teamID: team.identifier,
+                preferredName: preferredName,
+                adsid: context.tokens.adsid,
+                xcodeToken: context.tokens.xcodeToken,
+                anisette: context.anisetteBundle
+            )
+            return RegisteredDeviceLookup(udid: udid, wasChecked: true)
+        } catch {
+            return RegisteredDeviceLookup(udid: nil, wasChecked: false)
         }
     }
 

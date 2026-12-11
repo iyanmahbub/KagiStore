@@ -19,8 +19,13 @@ public struct AppleRegisteredDevice: Sendable, Equatable, Identifiable {
 
 /// Chooses an iPhone or iPad from the Developer Portal device list without choosing Macs or Watches.
 public enum AppleRegisteredDeviceSelector {
+    private struct RankedDevice {
+        let normalizedUDID: String
+        let priority: Int
+    }
+
     public static func select(from devices: [AppleRegisteredDevice], preferredName: String) -> String? {
-        let supported = devices.compactMap { device -> (AppleRegisteredDevice, String, Int)? in
+        let supported = devices.compactMap { device -> RankedDevice? in
             guard let normalized = UDIDMatcher.normalizeUDID(device.udid),
                   UDIDMatcher.isSupportedUDID(normalized) else { return nil }
             let model = "\(device.deviceClass) \(device.name)".lowercased()
@@ -31,13 +36,16 @@ public enum AppleRegisteredDeviceSelector {
             let preferred = !preferredName.isEmpty
                 && (device.name.localizedCaseInsensitiveCompare(preferredName) == .orderedSame
                     || device.name.localizedCaseInsensitiveContains(preferredName))
-            return (device, normalized, (preferred ? 2 : 0) + (knownMobile ? 1 : 0))
+            return RankedDevice(
+                normalizedUDID: normalized,
+                priority: (preferred ? 2 : 0) + (knownMobile ? 1 : 0)
+            )
         }
         return supported
             .sorted {
-                if $0.2 != $1.2 { return $0.2 > $1.2 }
-                return $0.1 < $1.1
+                if $0.priority != $1.priority { return $0.priority > $1.priority }
+                return $0.normalizedUDID < $1.normalizedUDID
             }
-            .first?.1
+            .first?.normalizedUDID
     }
 }

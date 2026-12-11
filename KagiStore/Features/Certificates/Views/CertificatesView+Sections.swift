@@ -78,44 +78,8 @@ extension CertificatesView {
         let isActive = activeCertificate?.id == certificate.id
         return DisclosureGroup {
             VStack(alignment: .leading, spacing: 10) {
-                LabeledContent("Team", value: certificate.teamName ?? certificate.teamIdentifier ?? "Unknown")
-                if let teamID = certificate.teamIdentifier {
-                    LabeledContent("Team ID", value: teamID)
-                }
-                LabeledContent("Type", value: certificate.distributionKindRaw)
-                LabeledContent(
-                    "Expires",
-                    value: certificate.expirationDate?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"
-                )
-                LabeledContent("OCSP", value: certificate.revocationStatus.displayTitle)
-                LabeledContent(
-                    "Last checked",
-                    value: certificate.lastOCSPCheckAt?.formatted(date: .abbreviated, time: .shortened) ?? "Never"
-                )
-                LabeledContent("Provisioned devices", value: certificate.provisionsAllDevices
-                    ? "All devices" : "\(certificate.provisionedDevices.count)")
-                LabeledContent("App groups", value: "\(certificate.appGroups.count)")
-                if let serial = certificate.serialNumberHex, !serial.isEmpty {
-                    LabeledContent("Serial", value: serial)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Signed apps · \(signedApps.count)")
-                        .font(.subheadline.weight(.semibold))
-                    if signedApps.isEmpty {
-                        Text("No library apps currently use this identity.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(signedApps.prefix(5)) { app in
-                            Label(app.name, systemImage: "app")
-                                .font(.caption)
-                                .lineLimit(1)
-                        }
-                        if signedApps.count > 5 {
-                            Text("and \(signedApps.count - 5) more")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                CertificateMetadataView(certificate: certificate)
+                SignedAppsSummaryView(apps: signedApps)
                 HStack {
                     NavigationLink {
                         CertificateDetailView(certificate: certificate, container: container)
@@ -306,4 +270,60 @@ extension CertificatesView {
         }
     }
 
+}
+
+private struct SignedAppsSummaryView: View {
+    let apps: [StoredLibraryApp]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Signed apps · \(apps.count)")
+                .font(.subheadline.weight(.semibold))
+            if apps.isEmpty {
+                Text("No library apps currently use this identity.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(apps.prefix(5)) { app in
+                    Label(app.name, systemImage: "app")
+                        .font(.caption)
+                        .lineLimit(1)
+                }
+                if apps.count > 5 {
+                    Text("and \(apps.count - 5) more")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+private struct CertificateMetadataView: View {
+    let certificate: StoredCertificate
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LabeledContent("Team", value: certificate.teamName ?? certificate.teamIdentifier ?? "Unknown")
+            if let teamID = certificate.teamIdentifier {
+                LabeledContent("Team ID", value: teamID)
+            }
+            LabeledContent("Type", value: certificate.distributionKindRaw)
+            LabeledContent(
+                "Expires",
+                value: certificate.expirationDate?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"
+            )
+            LabeledContent("OCSP", value: certificate.revocationStatus.displayTitle)
+            LabeledContent(
+                "Last checked",
+                value: certificate.lastOCSPCheckAt?.formatted(date: .abbreviated, time: .shortened) ?? "Never"
+            )
+            LabeledContent(
+                "Provisioned devices",
+                value: certificate.provisionsAllDevices ? "All devices" : "\(certificate.provisionedDevices.count)"
+            )
+            LabeledContent("App groups", value: "\(certificate.appGroups.count)")
+            if let serial = certificate.serialNumberHex, !serial.isEmpty {
+                LabeledContent("Serial", value: serial)
+            }
+        }
+    }
 }

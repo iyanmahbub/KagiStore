@@ -168,8 +168,7 @@ extension AppleIDSignInSheet {
         for (index, candidate) in candidates.enumerated() {
             let record = await AnisetteRecordVault.load(serverURL: candidate, vault: container.vault)
             do {
-                let (credentials, updatedRecord, resolvedUDID, deviceListChecked) = try await container.appleIDSigner
-                    .authenticateAndPrepareIdentity(
+                let preparation = try await container.appleIDSigner.authenticateAndPrepareIdentity(
                     appleIDEmail: email,
                     password: password,
                     deviceUDID: deviceUDID,
@@ -181,11 +180,11 @@ extension AppleIDSignInSheet {
                     await requestTwoFactorCode(sentViaSMS: sentViaSMS)
                 }
                 return ServerAuthenticationResult(
-                    credentials: credentials,
-                    updatedRecord: updatedRecord,
+                    credentials: preparation.credentials,
+                    updatedRecord: preparation.anisetteRecord,
                     serverURL: candidate,
-                    resolvedUDID: resolvedUDID,
-                    deviceListChecked: deviceListChecked
+                    resolvedUDID: preparation.deviceUDID,
+                    deviceListChecked: preparation.deviceListChecked
                 )
             } catch {
                 lastError = error

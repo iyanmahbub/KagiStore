@@ -57,6 +57,4 @@ struct AppleIDSignInSheet: View {
     @State var currentStep = 1
     @State var signedInTeamName: String?
     @State var signedInTeamIdentifier: String?
-
-
 }

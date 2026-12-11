@@ -26,12 +26,15 @@ public enum AnisetteServerCatalog {
         let value = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         switch value.lowercased() {
         case "", "auto", "default":
-            serverURLStrings.compactMap(validatedServerURL)
-        case "iloader": [URL(string: defaultURLString)].compactMap { $0 }
-        case "jkcoxson": [URL(string: jkcoxsonURLString)].compactMap { $0 }
-        case "sidestore": [URL(string: sideStoreURLString)].compactMap { $0 }
+            return serverURLStrings.compactMap(validatedServerURL)
+        case "iloader":
+            return [URL(string: defaultURLString)].compactMap { $0 }
+        case "jkcoxson":
+            return [URL(string: jkcoxsonURLString)].compactMap { $0 }
+        case "sidestore":
+            return [URL(string: sideStoreURLString)].compactMap { $0 }
         default:
-            validatedServerURL(value).map { [$0] } ?? []
+            return validatedServerURL(value).map { [$0] } ?? []
         }
     }
 

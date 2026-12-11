@@ -84,8 +84,11 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         return Self.randomIdentifierBytes()
     }
 
-    // This protocol flow intentionally keeps provisioning and legacy fallback together.
-    // swiftlint:disable function_body_length
+    struct ClientInfo {
+        let clientInfo: String
+        let userAgent: String
+    }
+
     /// Requests Anisette v3 headers, provisioning a machine identity on first use.
     public func headers(
         serverURL: URL,
@@ -94,157 +97,38 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
     ) async throws -> Output {
         let selection = serverURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
         if ["", "auto", "default"].contains(selection.lowercased()) {
-            var lastError: (any Error)?
-            for candidate in AnisetteServerCatalog.candidateURLs(forSelection: selection) {
-                do {
-                    return try await headers(
-                        serverURL: candidate,
-                        existingRecord: existingRecord,
-                        deviceName: deviceName
-                    )
-                } catch {
-                    lastError = error
-                }
-            }
-            throw lastError ?? GenerationError.invalidServerURL
+            return try await headersFromCandidates(
+                selection: selection,
+                existingRecord: existingRecord,
+                deviceName: deviceName
+            )
         }
         guard let baseURL = Self.normalizedBaseURL(serverURL) else {
             throw GenerationError.invalidServerURL
         }
-        let trimmed = baseURL.absoluteString
         let identifier = machineIdentifier(from: existingRecord)
         let deviceID = Self.deviceIdentifier(from: identifier)
         let localUserID = Self.localUserID(from: identifier)
         let clientTime = Self.iso8601UTC(from: .now)
-
-        if let clientInfoURL = URL(string: "\(trimmed)/v3/client_info"),
-           let infoResponse = try? await request(url: clientInfoURL, method: "GET"),
-           (200..<300).contains(infoResponse.response.statusCode),
-           let info = Self.jsonObject(from: infoResponse.data),
-           let reportedClientInfo = info["client_info"] as? String,
-           !reportedClientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           let reportedUserAgent = info["user_agent"] as? String,
-           !reportedUserAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            var adiPB: Data?
-            if let existingRecord,
-               let recordedIdentifier = Data(base64Encoded: existingRecord.identifierBase64),
-               recordedIdentifier == identifier,
-               let encodedADIPB = existingRecord.adiPBBase64,
-               let decodedADIPB = Data(base64Encoded: encodedADIPB),
-               !decodedADIPB.isEmpty {
-                adiPB = decodedADIPB
-            }
-            if adiPB == nil {
-                adiPB = try await provisionMachine(
-                    baseURLString: trimmed,
-                    identifier: identifier,
-                    deviceID: deviceID,
-                    localUserID: localUserID,
-                    clientInfo: reportedClientInfo,
-                    userAgent: reportedUserAgent
-                )
-            }
-            guard let headerURL = URL(string: "\(trimmed)/v3/get_headers") else {
-                throw GenerationError.invalidServerURL
-            }
-            let body: [String: String] = [
-                "identifier": identifier.base64EncodedString(),
-                "adi_pb": adiPB?.base64EncodedString() ?? ""
-            ]
-            let headerResponse = try await request(
-                url: headerURL,
-                method: "POST",
-                headers: ["Content-Type": "application/json"],
-                body: try JSONSerialization.data(withJSONObject: body)
-            )
-            guard (200..<300).contains(headerResponse.response.statusCode) else {
-                let response = Self.jsonObject(from: headerResponse.data) ?? [:]
-                let code = (response["ec"] as? String) ?? (response["ec"] as? NSNumber)?.stringValue
-                let reason = (response["error"] as? String)
-                    ?? (response["Error"] as? String)
-                    ?? (response["message"] as? String)
-                    ?? "Anisette server rejected the machine-header request."
-                throw AppleIDAuthenticationError(
-                    httpStatusCode: headerResponse.response.statusCode,
-                    grandSlamCode: code,
-                    reason: reason
-                )
-            }
-            guard let headers = Self.jsonObject(from: headerResponse.data),
-                  (headers["result"] as? String).map({ $0 == "Headers" }) ?? true,
-                  let oneTimePassword = headers["X-Apple-I-MD"] as? String,
-                  !oneTimePassword.isEmpty,
-                  let machineID = headers["X-Apple-I-MD-M"] as? String,
-                  !machineID.isEmpty else {
-                throw GenerationError.machineHeadersMissing
-            }
-            let routingInfo = Self.routingInfo(from: headers)
-            let values: [String: String] = [
-                "X-Apple-I-MD": oneTimePassword,
-                "X-Apple-I-MD-M": machineID,
-                "X-Apple-I-MD-RINFO": routingInfo,
-                "X-Apple-I-MD-LU": localUserID,
-                "X-Mme-Device-Id": deviceID,
-                "X-Apple-I-Client-Time": clientTime,
-                "X-Apple-I-TimeZone": "UTC",
-                "X-Apple-Locale": "en_US",
-                "X-Apple-I-SRL-NO": "0"
-            ]
-            let record = AnisetteProvisioningRecord(
-                identifierBase64: identifier.base64EncodedString(),
-                adiPBBase64: adiPB?.base64EncodedString()
-            )
-            return Output(
-                bundle: AnisetteHeaderBundle(
-                    clientInfo: reportedClientInfo,
-                    userAgent: reportedUserAgent,
-                    headers: values
-                ),
-                record: record
+        if let clientInfo = await clientInfo(for: baseURL) {
+            return try await makeV3Output(
+                baseURL: baseURL,
+                clientInfo: clientInfo,
+                identifier: identifier,
+                deviceID: deviceID,
+                localUserID: localUserID,
+                clientTime: clientTime,
+                existingRecord: existingRecord
             )
         }
-
-        // Legacy Anisette v1 JSON servers answer GET with machine headers directly.
-        let legacy = try await request(url: baseURL, method: "GET")
-        guard (200..<300).contains(legacy.response.statusCode) else {
-            let response = Self.jsonObject(from: legacy.data) ?? [:]
-            let code = (response["ec"] as? String) ?? (response["ec"] as? NSNumber)?.stringValue
-            let reason = (response["error"] as? String)
-                ?? (response["Error"] as? String)
-                ?? (response["message"] as? String)
-                ?? "Anisette server rejected the machine-header request."
-            throw AppleIDAuthenticationError(
-                httpStatusCode: legacy.response.statusCode,
-                grandSlamCode: code,
-                reason: reason
-            )
-        }
-        guard let values = Self.jsonObject(from: legacy.data),
-              let oneTimePassword = values["X-Apple-I-MD"] as? String,
-              !oneTimePassword.isEmpty,
-              let machineID = values["X-Apple-I-MD-M"] as? String,
-              !machineID.isEmpty else {
-            throw GenerationError.machineHeadersMissing
-        }
-        let clientInfo = (values["X-MMe-Client-Info"] as? String) ?? Self.fallbackClientInfo
-        let userAgent = (values["User-Agent"] as? String) ?? Self.fallbackUserAgent
-        let headers: [String: String] = [
-            "X-Apple-I-MD": oneTimePassword,
-            "X-Apple-I-MD-M": machineID,
-            "X-Apple-I-MD-RINFO": Self.routingInfo(from: values),
-            "X-Apple-I-MD-LU": (values["X-Apple-I-MD-LU"] as? String) ?? localUserID,
-            "X-Mme-Device-Id": (values["X-Mme-Device-Id"] as? String) ?? deviceID,
-            "X-Apple-I-Client-Time": clientTime,
-            "X-Apple-I-TimeZone": "UTC",
-            "X-Apple-Locale": "en_US",
-            "X-Apple-I-SRL-NO": "0"
-        ]
-        return Output(
-            bundle: AnisetteHeaderBundle(clientInfo: clientInfo, userAgent: userAgent, headers: headers),
-            record: AnisetteProvisioningRecord(identifierBase64: identifier.base64EncodedString(), adiPBBase64: nil)
+        return try await makeLegacyOutput(
+            baseURL: baseURL,
+            identifier: identifier,
+            deviceID: deviceID,
+            localUserID: localUserID,
+            clientTime: clientTime
         )
     }
-    // swiftlint:enable function_body_length
 
     /// Convenience wrapper over ``headers(serverURL:existingRecord:deviceName:)``.
     public func makeHeaders(
@@ -259,7 +143,7 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
     // swiftlint:disable function_body_length
     // These explicit inputs mirror the two provisioning endpoints and socket exchange.
     // swiftlint:disable:next function_parameter_count
-    private func provisionMachine(
+    func provisionMachine(
         baseURLString: String,
         identifier: Data,
         deviceID: String,
@@ -359,7 +243,7 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         return "legacy"
     }
 
-    private func request(
+    func request(
         url: URL,
         method: String,
         headers: [String: String] = [:],

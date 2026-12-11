@@ -297,7 +297,9 @@ extension AppleIDSigningService {
         let authStatus = (status?["au"] as? String) ?? (completeResp["au"] as? String)
         if AppleGrandSlamResponse.isTwoFactorChallenge(completeResp) {
             guard !isPostVerificationRetry else {
-                throw KagiError.unavailable("Apple still requires two-factor verification after session re-authentication.")
+                throw KagiError.unavailable(
+                    "Apple still requires two-factor verification after session re-authentication."
+                )
             }
             guard let spdEncrypted = completeResp["spd"] as? Data else {
                 throw KagiError.unavailable("Apple's verification challenge did not include session data.")
