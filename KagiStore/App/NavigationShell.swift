@@ -1,5 +1,4 @@
 // Copyright (c) KagiStore. All rights reserved.
-// This shell centralizes the adaptive tab experience and shared navigation presentations.
 
 import Storage
 import SwiftData
@@ -411,11 +410,8 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         NavigationStack {
             destination(for: tab)
                 .toolbar {
-                    if tab != .discover
-                        && tab != .library
-                        && tab != .search
-                        && tab != .certificates
-                        && floatingAction != .settings {
+                    if ![.discover, .library, .search, .certificates].contains(tab),
+                       floatingAction != .settings {
                         ToolbarItem(placement: .topBarTrailing) {
                             ProfileAvatarButton {
                                 container.tabs.settingsPresented = true

@@ -236,7 +236,8 @@ extension AppleIDSignInSheet {
                 } else if let recoveredUDID = await container.populateDeviceUDIDFromPairingRecordIfMissing() {
                     deviceUDID = recoveredUDID
                     showUDIDDetails = false
-                } else if let recoveredUDID = await container.populateDeviceUDIDFromImportedProvisioningProfileIfMissing() {
+                } else if let recoveredUDID = await container
+                    .populateDeviceUDIDFromImportedProvisioningProfileIfMissing() {
                     deviceUDID = recoveredUDID
                     showUDIDDetails = false
                 }

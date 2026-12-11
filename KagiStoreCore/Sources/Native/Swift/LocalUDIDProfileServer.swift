@@ -234,11 +234,10 @@ public actor LocalUDIDProfileServer {
     static func udid(fromDeviceAttributes data: Data) -> String? {
         let xmlStart = data.range(of: Data("<?xml".utf8))?.lowerBound
             ?? data.range(of: Data("<plist".utf8))?.lowerBound
-        guard let xmlStart,
-              let plistEnd = data.range(of: Data("</plist>".utf8), range: xmlStart..<data.endIndex) else {
-            return nil
-        }
-        let plistData = data.subdata(in: xmlStart..<plistEnd.upperBound)
+        guard let xmlStart else { return nil }
+        let xmlRemainder = Data(data[xmlStart...])
+        guard let plistEnd = xmlRemainder.range(of: Data("</plist>".utf8)) else { return nil }
+        let plistData = Data(xmlRemainder[..<plistEnd.upperBound])
         guard let plist = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil),
               let candidate = findUDID(in: plist),
               let normalized = UDIDMatcher.normalizeUDID(candidate),

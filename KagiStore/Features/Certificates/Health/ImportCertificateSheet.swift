@@ -6,8 +6,8 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 import UIKit
+import UniformTypeIdentifiers
 
 /// Import sheet for `.p12` certificate + password + `.mobileprovision` profile.
 struct ImportCertificateSheet: View {
@@ -91,8 +91,9 @@ struct ImportCertificateSheet: View {
                         Text("IDENTITY DETAILS").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(.secondary)
                         HStack(spacing: 8) {
                             Group {
-                                if revealsPassword { TextField("PKCS#12 password", text: $password) }
-                                else { SecureField("PKCS#12 password", text: $password) }
+                                if revealsPassword { TextField("PKCS#12 password", text: $password) } else {
+                                    SecureField("PKCS#12 password", text: $password)
+                                }
                             }
                             .textContentType(.password)
                             .textInputAutocapitalization(.never)
@@ -135,8 +136,9 @@ struct ImportCertificateSheet: View {
 
                     Button { Task { await performImport() } } label: {
                         HStack {
-                            if isImporting { ProgressView().tint(.black) }
-                            else { Image(systemName: "checkmark.shield.fill") }
+                            if isImporting { ProgressView().tint(.black) } else {
+                                Image(systemName: "checkmark.shield.fill")
+                            }
                             Text(isImporting ? "Validating & Importing…" : "Import to Vault")
                         }
                         .font(.headline.weight(.bold))
@@ -171,8 +173,9 @@ struct ImportCertificateSheet: View {
                 allowedContentTypes: allowedTypes(for: pickingTarget),
                 allowsMultipleSelection: true
             ) { result in
-                if pickingTarget != nil { handlePickedFile(result) }
-                else { importZIPBundle(result) }
+                if pickingTarget != nil { handlePickedFile(result) } else {
+                    importZIPBundle(result)
+                }
             }
             .task {
                 guard !didPresentInitialBundlePicker else { return }

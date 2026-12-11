@@ -104,17 +104,22 @@ extension AppleIDSignInSheet {
     }
 
     @MainActor
+    private func anisetteServerCandidates(preferredURL: URL) -> [URL] {
+        var candidates = [preferredURL]
+        guard anisetteServerMode != "custom", anisetteServerMode != "selfHosted" else { return candidates }
+        for value in AnisetteServerCatalog.serverURLStrings {
+            guard let candidate = URL(string: value), !candidates.contains(candidate) else { continue }
+            candidates.append(candidate)
+        }
+        return candidates
+    }
+
+    @MainActor
     private func authenticateWithServerFailover(
         preferredURL: URL,
         locallyHeldCertificateSerialNumbers: Set<String>
     ) async throws -> ServerAuthenticationResult {
-        var candidates = [preferredURL]
-        if anisetteServerMode != "custom" && anisetteServerMode != "selfHosted" {
-            for value in AnisetteServerCatalog.serverURLStrings {
-                guard let candidate = URL(string: value), !candidates.contains(candidate) else { continue }
-                candidates.append(candidate)
-            }
-        }
+        let candidates = anisetteServerCandidates(preferredURL: preferredURL)
         let breaker = AnisetteServerCircuitBreaker.shared
         var lastError: (any Error)?
         var attemptedCandidate = false
@@ -139,10 +144,11 @@ extension AppleIDSignInSheet {
                     progressHandler: { event in applySignInProgress(event) },
                     anisetteRecordHandler: { updatedRecord in
                         try await AnisetteRecordVault.save(updatedRecord, serverURL: candidate, vault: vault)
+                    },
+                    verificationCodeProvider: { sentViaSMS in
+                        await requestTwoFactorCode(sentViaSMS: sentViaSMS)
                     }
-                ) { sentViaSMS in
-                    await requestTwoFactorCode(sentViaSMS: sentViaSMS)
-                }
+                )
                 await breaker.recordSuccess(for: candidate)
                 return ServerAuthenticationResult(
                     credentials: preparation.credentials,

@@ -18,11 +18,17 @@ extension CertificatesView {
         var newlyRevoked: [String] = []
         for certificate in certificates {
             guard let p12 = try? await container.vault.data(for: CertificateVaultKeys.p12(certificate.id)),
-                  let passwordData = try? await container.vault.data(for: CertificateVaultKeys.password(certificate.id)) else { continue }
+                  let passwordData = try? await container.vault.data(
+                    for: CertificateVaultKeys.password(certificate.id)
+                  ) else { continue }
             let password = String(data: passwordData, encoding: .utf8) ?? ""
             let profile = try? await container.vault.data(for: CertificateVaultKeys.provision(certificate.id))
             let previous = certificate.revocationStatus
-            let status = await container.ocspChecker.checkPKCS12(data: p12, password: password, mobileProvisionData: profile)
+            let status = await container.ocspChecker.checkPKCS12(
+                data: p12,
+                password: password,
+                mobileProvisionData: profile
+            )
             if status == .checkFailed { failed = true }
             if case .valid = previous, case .revoked = status { newlyRevoked.append(certificate.name) }
             certificate.applyRevocationStatus(status)
@@ -42,12 +48,18 @@ extension CertificatesView {
     private func postRevocationNotification(for names: String) async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        guard settings.authorizationStatus == .authorized
+                || settings.authorizationStatus == .provisional else { return }
         let content = UNMutableNotificationContent()
         content.title = "Signing identity revoked"
         content.body = "\(names) was reported revoked. Review affected apps."
         content.sound = .default
-        try? await center.add(UNNotificationRequest(identifier: "certificate-revoked-\(UUID().uuidString)", content: content, trigger: nil))
+        let request = UNNotificationRequest(
+            identifier: "certificate-revoked-\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
+        try? await center.add(request)
     }
 
     @MainActor
