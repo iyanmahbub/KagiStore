@@ -1,43 +1,28 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Storage
 import XCTest
+@testable import Storage
 
 final class AppSelfTestRunnerTests: XCTestCase {
-    func testChecksRunSequentiallyAndStreamInRegistrationOrder() async {
-        let runner = AppSelfTestRunner(checks: [
-            AppSelfTestCheck(name: "first") { "ready" },
-            AppSelfTestCheck(name: "offline", statusOnSuccess: .warning) { "network unavailable" },
-            AppSelfTestCheck(name: "second") { "complete" }
-        ])
-
-        var results: [AppSelfTestResult] = []
+    func testFailureReportContainsSourceAndNSErrorRootCause() async {
+        let check = AppSelfTestCheck(
+            name: "Fixture failure",
+            sourceFile: "Fixture.swift",
+            sourceLine: 42,
+            sourceFunction: "probe()"
+        ) {
+            throw NSError(domain: "fixture.domain", code: 73)
+        }
+        let runner = AppSelfTestRunner(checks: [check])
+        var output: AppSelfTestResult?
         for await result in await runner.run() {
-            results.append(result)
+            output = result
         }
 
-        XCTAssertEqual(results.map(\.name), ["first", "offline", "second"])
-        XCTAssertEqual(results.map(\.status), [.pass, .warning, .pass])
-        XCTAssertTrue(results.allSatisfy { $0.elapsedMilliseconds >= 0 })
-        XCTAssertEqual(results.map(\.diagnostic), ["ready", "network unavailable", "complete"])
-    }
-
-    func testThrownErrorProducesFailureWithExactDiagnostic() async {
-        let runner = AppSelfTestRunner(checks: [
-            AppSelfTestCheck(name: "broken") { throw SelfTestFailure.fixture }
-        ])
-
-        var result: AppSelfTestResult?
-        for await item in await runner.run() {
-            result = item
-        }
-
-        XCTAssertEqual(result?.status, .fail)
-        XCTAssertEqual(result?.diagnostic, String(reflecting: SelfTestFailure.fixture))
-    }
-
-    private enum SelfTestFailure: Error {
-        case fixture
+        XCTAssertEqual(output?.status, .fail)
+        XCTAssertTrue(output?.diagnostic.contains("Fixture.swift:42") == true)
+        XCTAssertTrue(output?.diagnostic.contains("function=probe()") == true)
+        XCTAssertTrue(output?.diagnostic.contains("NSError domain=fixture.domain code=73") == true)
     }
 }

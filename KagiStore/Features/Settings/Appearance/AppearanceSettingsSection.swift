@@ -39,6 +39,7 @@ struct AppearanceSettingsSection: View {
                     .tag(preset.rawValue)
                 }
             }
+            themePreviewCards
 
             Toggle("Use custom accent color", isOn: $useCustomAccent)
             ColorPicker("Custom accent", selection: customAccentColor, supportsOpacity: false)
@@ -100,6 +101,51 @@ struct AppearanceSettingsSection: View {
             AppTheme.synchronizeAlternateIcon(for: selectedPreset)
         }
         .id("general.appearance")
+    }
+
+    private var themePreviewCards: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(AppTheme.Preset.allCases) { preset in
+                    themePreviewCard(preset)
+                }
+            }
+            .padding(.vertical, 3)
+        }
+        .contentMargins(.horizontal, 1)
+        .accessibilityLabel("Theme previews")
+    }
+
+    private func themePreviewCard(_ preset: AppTheme.Preset) -> some View {
+        let isSelected = selectedPreset == preset
+        return Button {
+            withAnimation(.snappy(duration: 0.24)) {
+                presetRawValue = preset.rawValue
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Image(systemName: preset == .midnight ? "moon.stars.fill" : "sparkles")
+                        .font(.headline)
+                    Spacer(minLength: 0)
+                    if isSelected { Image(systemName: "checkmark.circle.fill") }
+                }
+                Text(preset.title).font(.subheadline.weight(.semibold))
+                Text(preset.subtitle).font(.caption2).opacity(0.86)
+            }
+            .foregroundStyle(.white)
+            .padding(12)
+            .frame(width: 145, height: 94, alignment: .leading)
+            .background(preset.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(isSelected ? Color.primary.opacity(0.8) : Color.white.opacity(0.28), lineWidth: 1)
+            }
+            .shadow(color: preset.accent.opacity(isSelected ? 0.26 : 0.12), radius: 8, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\\(preset.title) theme, \\(preset.subtitle)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func migrateLegacyAccentIfNeeded() {

@@ -243,6 +243,11 @@ struct CertificatesView: View { // swiftlint:disable:this type_body_length
                     )
                 }
             }
+            .background(alignment: .topTrailing) {
+                ThemeAmbientGlow()
+                    .frame(width: 180, height: 110)
+                    .offset(x: 24, y: -12)
+            }
             .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
             .listRowBackground(Color.clear)
         }

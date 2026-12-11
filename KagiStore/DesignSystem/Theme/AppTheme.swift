@@ -38,6 +38,25 @@ public enum AppTheme {
             }
         }
 
+        public var subtitle: String {
+            switch self {
+            case .storeBlue: "Cobalt Studio"
+            case .skyMint: "Aqua Breeze"
+            case .berrySunset: "Coral Violet"
+            case .obsidianFrost: "Midnight Ice"
+            case .zeus: "Solar Gold"
+            case .midnight: "Violet Dusk"
+            }
+        }
+
+        public var gradient: LinearGradient {
+            LinearGradient(
+                colors: [accent.opacity(0.72), accent, accent.opacity(0.62)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+
         public var accent: Color {
             let value = UInt32(String(accentHex.dropFirst()), radix: 16) ?? 0x0A7AFF
             return Color(

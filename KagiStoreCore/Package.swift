@@ -56,6 +56,12 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CPKCS12Fallback",
+            dependencies: [.product(name: "OpenSSL", package: "OpenSSL")],
+            path: "Sources/CPKCS12Fallback",
+            publicHeadersPath: "include"
+        ),
+        .target(
             name: "CZsignEngineNative",
             dependencies: [
                 .product(name: "OpenSSL", package: "OpenSSL")
@@ -138,6 +144,7 @@ let package = Package(
                 "Storage",
                 "CZsignEngine",
                 "CNativeSigner",
+                "CPKCS12Fallback",
                 .product(name: "OpenSSL", package: "OpenSSL")
             ],
             path: "Sources/Native",
@@ -160,7 +167,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ArchivesTests",
-            dependencies: ["KagiStoreArchives", "KagiStoreMachO"],
+            dependencies: ["KagiStoreArchives", "KagiStoreMachO", "CCompression"],
             path: "Tests/ArchivesTests",
             swiftSettings: strictConcurrency
         ),
@@ -180,6 +187,7 @@ let package = Package(
             name: "SigningTests",
             dependencies: ["Signing", "KagiStoreMachO", "KagiStoreArchives", "KagiFoundation", "Storage"],
             path: "Tests/SigningTests",
+            resources: [.process("Fixtures")],
             swiftSettings: strictConcurrency
         ),
         .testTarget(
@@ -190,7 +198,9 @@ let package = Package(
         ),
         .testTarget(
             name: "NetworkTests",
-            dependencies: ["KagiStoreNetwork", "KagiStoreArchives", "Signing", "KagiStoreMachO", "KagiFoundation", "Storage"],
+            dependencies: [
+                "KagiStoreNetwork", "KagiStoreArchives", "Signing", "KagiStoreMachO", "KagiFoundation", "Storage"
+            ],
             path: "Tests/NetworkTests",
             swiftSettings: strictConcurrency
         )

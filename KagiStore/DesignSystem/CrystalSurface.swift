@@ -33,9 +33,82 @@ struct CrystalSurface: ViewModifier {
                 .allowsHitTesting(false)
             }
             .overlay {
-                shape.strokeBorder(tint.opacity(0.15), lineWidth: 0.7)
-                    .allowsHitTesting(false)
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.48),
+                            tint.opacity(0.20),
+                            Color.white.opacity(0.06),
+                            tint.opacity(0.28)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.5
+                )
+                .allowsHitTesting(false)
             }
+    }
+}
+
+/// Low-contrast accent bloom placed behind prominent scroll headers.
+struct ThemeAmbientGlow: View {
+    var tint: Color = AppTheme.accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShifted = false
+
+    @ViewBuilder
+    private var bloom: some View {
+        if #available(iOS 18.0, *) {
+            Circle().fill(
+                MeshGradient(
+                    width: 3,
+                    height: 3,
+                    points: [
+                        SIMD2<Float>(0, 0), SIMD2<Float>(0.5, 0), SIMD2<Float>(1, 0),
+                        SIMD2<Float>(0, 0.5), SIMD2<Float>(0.5, 0.5), SIMD2<Float>(1, 0.5),
+                        SIMD2<Float>(0, 1), SIMD2<Float>(0.5, 1), SIMD2<Float>(1, 1)
+                    ],
+                    colors: [
+                        .clear, tint.opacity(0.10), .clear,
+                        tint.opacity(0.08), tint.opacity(0.28), tint.opacity(0.08),
+                        .clear, tint.opacity(0.10), .clear
+                    ]
+                )
+            )
+        } else {
+            Circle().fill(
+                RadialGradient(
+                    colors: [tint.opacity(0.25), tint.opacity(0.08), .clear],
+                    center: .center,
+                    startRadius: 4,
+                    endRadius: 84
+                )
+            )
+        }
+    }
+
+    var body: some View {
+        bloom
+            .overlay {
+                if #available(iOS 26.0, *) {
+                    Circle().fill(.clear).glassEffect(.regular, in: Circle()).opacity(0.24)
+                } else {
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .overlay(Circle().fill(tint.opacity(0.08)))
+                        .opacity(0.32)
+                }
+            }
+            .blur(radius: 20)
+            .offset(x: isShifted && !reduceMotion ? 9 : -7, y: isShifted && !reduceMotion ? 4 : -3)
+            .animation(
+                reduceMotion ? nil : .easeInOut(duration: 6).repeatForever(autoreverses: true),
+                value: isShifted
+            )
+            .onAppear { isShifted = true }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 }
 

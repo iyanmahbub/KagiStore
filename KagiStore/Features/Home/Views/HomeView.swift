@@ -264,6 +264,11 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .topTrailing) {
+            ThemeAmbientGlow()
+                .frame(width: 150, height: 90)
+                .offset(x: 12, y: -18)
+        }
         .padding(.horizontal)
     }
 

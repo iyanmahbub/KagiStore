@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CPKCS12Fallback
 import CryptoKit
 import Foundation
 import KagiFoundation
@@ -188,36 +189,65 @@ public struct OCSPRevocationChecker: Sendable {
         let options: [String: Any] = [kSecImportExportPassphrase as String: password]
         var importedItems: CFArray?
         let status = SecPKCS12Import(data as CFData, options as CFDictionary, &importedItems)
-        guard status == errSecSuccess,
-              let items = importedItems as? [[String: Any]],
-              let firstItem = items.first else {
-            return nil
-        }
-
-        var leafDER: Data?
-        if let identityRef = firstItem[kSecImportItemIdentity as String] {
-            let identity = unsafeBitCast(identityRef as AnyObject, to: SecIdentity.self)
-            var certRef: SecCertificate?
-            if SecIdentityCopyCertificate(identity, &certRef) == errSecSuccess, let certRef {
-                leafDER = SecCertificateCopyData(certRef) as Data
-            }
-        }
-
-        var chainDERs: [Data] = []
-        if let certArray = firstItem[kSecImportItemCertChain as String] as? [AnyObject] {
-            for element in certArray {
-                let cert = unsafeBitCast(element, to: SecCertificate.self)
-                let certData = SecCertificateCopyData(cert) as Data
-                if leafDER == nil {
-                    leafDER = certData
-                } else if certData != leafDER {
-                    chainDERs.append(certData)
+        if status == errSecSuccess,
+           let items = importedItems as? [[String: Any]],
+           let firstItem = items.first {
+            var leafDER: Data?
+            if let identityRef = firstItem[kSecImportItemIdentity as String] {
+                let identity = unsafeBitCast(identityRef as AnyObject, to: SecIdentity.self)
+                var certRef: SecCertificate?
+                if SecIdentityCopyCertificate(identity, &certRef) == errSecSuccess, let certRef {
+                    leafDER = SecCertificateCopyData(certRef) as Data
                 }
             }
-        }
 
-        guard let resolvedLeaf = leafDER else { return nil }
-        return (resolvedLeaf, chainDERs)
+            var chainDERs: [Data] = []
+            if let certArray = firstItem[kSecImportItemCertChain as String] as? [AnyObject] {
+                for element in certArray {
+                    let cert = unsafeBitCast(element, to: SecCertificate.self)
+                    let certData = SecCertificateCopyData(cert) as Data
+                    if leafDER == nil {
+                        leafDER = certData
+                    } else if certData != leafDER {
+                        chainDERs.append(certData)
+                    }
+                }
+            }
+            if let leafDER { return (leafDER, chainDERs) }
+        }
+        return extractCertificatesFromPKCS12UsingOpenSSL(data: data, password: password)
+    }
+
+    /// OpenSSL 3 fallback for PBES2/AES-256 bundles rejected by Security.framework.
+    static func extractCertificatesFromPKCS12UsingOpenSSL(
+        data: Data,
+        password: String
+    ) -> (leaf: Data, chain: [Data])? {
+        var parsed: OpaquePointer?
+        let status = data.withUnsafeBytes { rawBuffer in
+            password.withCString { passwordCString in
+                kagi_p12_parse_openssl(
+                    rawBuffer.bindMemory(to: UInt8.self).baseAddress,
+                    data.count,
+                    passwordCString,
+                    &parsed
+                )
+            }
+        }
+        guard status == 0, let parsed else { return nil }
+        defer { kagi_p12_certificates_free(parsed) }
+        let certificateCount = kagi_p12_certificate_count(parsed)
+        guard certificateCount > 0 else { return nil }
+
+        var certificates: [Data] = []
+        certificates.reserveCapacity(Int(certificateCount))
+        for index in 0..<certificateCount {
+            var length = 0
+            guard let bytes = kagi_p12_certificate_der(parsed, index, &length), length > 0 else { return nil }
+            certificates.append(Data(bytes: bytes, count: Int(length)))
+        }
+        guard let leaf = certificates.first else { return nil }
+        return (leaf, Array(certificates.dropFirst()))
     }
 
     /// Parses essential X.509 fields, AIA URLs, subject Name DER, and public key bits from a DER certificate.

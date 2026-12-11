@@ -35,15 +35,24 @@ public struct AppSelfTestResult: Identifiable, Sendable, Equatable {
 public struct AppSelfTestCheck: Sendable {
     public let name: String
     public let statusOnSuccess: AppSelfTestResult.Status
+    public let sourceFile: String
+    public let sourceLine: UInt
+    public let sourceFunction: String
     public let operation: @Sendable () async throws -> String
 
     public init(
         name: String,
         statusOnSuccess: AppSelfTestResult.Status = .pass,
+        sourceFile: String = #fileID,
+        sourceLine: UInt = #line,
+        sourceFunction: String = #function,
         operation: @escaping @Sendable () async throws -> String
     ) {
         self.name = name
         self.statusOnSuccess = statusOnSuccess
+        self.sourceFile = sourceFile
+        self.sourceLine = sourceLine
+        self.sourceFunction = sourceFunction
         self.operation = operation
     }
 }
@@ -95,10 +104,28 @@ public actor AppSelfTestRunner {
                     name: check.name,
                     status: .fail,
                     elapsedMilliseconds: milliseconds,
-                    diagnostic: String(reflecting: error)
+                    diagnostic: failureDiagnostic(for: error, check: check)
                 )
             }
             continuation.yield(result)
         }
+    }
+
+    private func failureDiagnostic(for error: any Error, check: AppSelfTestCheck) -> String {
+        let underlying = error as NSError
+        let reason = underlying.localizedFailureReason ?? underlying.localizedDescription
+        let hint: String
+        switch underlying.domain {
+        case NSURLErrorDomain:
+            hint = "Check network reachability, DNS, TLS trust, and endpoint availability."
+        case NSOSStatusErrorDomain:
+            hint = "Check Keychain entitlements, access groups, and the reported Security status."
+        case NSPOSIXErrorDomain:
+            hint = "Check sandbox file permissions, paths, and available storage."
+        default:
+            hint = "Inspect the subsystem error and preceding diagnostic events for root cause."
+        }
+        return "source=\(check.sourceFile):\(check.sourceLine) function=\(check.sourceFunction); "
+            + "NSError domain=\(underlying.domain) code=\(underlying.code); rootCause=\(reason); hint=\(hint)"
     }
 }

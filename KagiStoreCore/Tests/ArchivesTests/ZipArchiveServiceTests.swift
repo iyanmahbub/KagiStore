@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CCompression
 import Foundation
 import KagiStoreMachO
 import XCTest
@@ -12,6 +13,49 @@ final class ZipArchiveServiceTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         return root
+    }
+
+    func testCCompressionStreamsInflationToFileDescriptor() throws {
+        let payload = Data(repeating: 0x5A, count: 768 * 1_024)
+        var compressed = Data(repeating: 0, count: payload.count + 4_096)
+        let compressedCount = payload.withUnsafeBytes { source in
+            compressed.withUnsafeMutableBytes { destination in
+                kagi_compression_encode_buffer(
+                    destination.bindMemory(to: UInt8.self).baseAddress,
+                    destination.count,
+                    source.bindMemory(to: UInt8.self).baseAddress,
+                    source.count,
+                    Int32(KAGI_COMPRESSION_ZLIB)
+                )
+            }
+        }
+        XCTAssertGreaterThan(compressedCount, 0)
+        compressed = Data(compressed.prefix(compressedCount))
+
+        let root = try makeStagingDirectory()
+        let sourceURL = root.appendingPathComponent("compressed.bin")
+        let outputURL = root.appendingPathComponent("inflated.bin")
+        try compressed.write(to: sourceURL)
+        XCTAssertTrue(FileManager.default.createFile(atPath: outputURL.path, contents: nil))
+        let sourceHandle = try FileHandle(forReadingFrom: sourceURL)
+        let outputHandle = try FileHandle(forWritingTo: outputURL)
+        defer {
+            try? sourceHandle.close()
+            try? outputHandle.close()
+        }
+        var decodedLength: UInt64 = 0
+        let status = kagi_compression_decode_fd_region(
+            Int32(sourceHandle.fileDescriptor),
+            0,
+            UInt64(compressed.count),
+            Int32(outputHandle.fileDescriptor),
+            UInt64(payload.count),
+            &decodedLength
+        )
+        XCTAssertEqual(status, 0)
+        XCTAssertEqual(decodedLength, UInt64(payload.count))
+        try outputHandle.synchronize()
+        XCTAssertEqual(try Data(contentsOf: outputURL), payload)
     }
 
     func testRoundTripPreservesFileContentsAndDirectories() throws {

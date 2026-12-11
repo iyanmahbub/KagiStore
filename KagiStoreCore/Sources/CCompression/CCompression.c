@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-#include "CCompression.h"
 #include <compression.h>
+#include "CCompression.h"
 #include <errno.h>
 #include <unistd.h>
 
@@ -82,7 +82,7 @@ int32_t kagi_compression_decode_fd_region(
     if (decoded_length == NULL) return -1;
     *decoded_length = 0;
 
-    compression_stream stream = COMPRESSION_STREAM_INIT;
+    compression_stream stream = {0};
     if (compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB)
         != COMPRESSION_STATUS_OK) {
         return -1;
@@ -117,7 +117,8 @@ int32_t kagi_compression_decode_fd_region(
         int finalize = unread == 0 ? COMPRESSION_STREAM_FINALIZE : 0;
         compression_status status = compression_stream_process(&stream, finalize);
         size_t produced = sizeof(output) - stream.dst_size;
-        if ((uint64_t)produced > maximum_output - total_output) {
+        if (total_output > maximum_output
+            || (uint64_t)produced > maximum_output - total_output) {
             result = -3;
             break;
         }
