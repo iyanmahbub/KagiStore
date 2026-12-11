@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import Storage
 
 extension AFCDeviceTransport {
     func openRemoteFile(at path: String, over afc: LockdownConnection) async throws -> UInt64 {
