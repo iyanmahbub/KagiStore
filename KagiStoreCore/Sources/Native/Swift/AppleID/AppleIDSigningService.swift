@@ -248,54 +248,6 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         }
     }
 
-    private func prepareDeveloperIdentity(
-        _ context: AppleIDAuthenticationContext,
-        requestedDeviceUDID: String?,
-        deviceName: String,
-        anisetteServerURL: URL
-    ) async throws -> AppleIDIdentityPreparation {
-        let team = try await primaryDeveloperTeam(using: context)
-        await recordAppleID(
-            operation: "developer-team-lookup",
-            stage: "completed",
-            severity: .info,
-            summary: "Developer team lookup completed."
-        )
-        let registeredDevice = await registeredDeviceLookup(for: context, team: team, preferredName: deviceName)
-        let requestedUDID = UDIDMatcher.normalizeUDID(requestedDeviceUDID)
-            .flatMap { UDIDMatcher.isSupportedUDID($0) ? $0 : nil }
-        let resolvedUDID = requestedUDID ?? registeredDevice.udid
-        try await registerDeviceIfNeeded(
-            resolvedUDID,
-            team: team,
-            context: context,
-            deviceName: deviceName
-        )
-        await recordAppleID(
-            operation: "device-registration",
-            stage: "completed",
-            severity: .info,
-            summary: "Device registration step completed."
-        )
-        let credentials = try await createDeveloperCredentials(
-            context,
-            team: team,
-            anisetteServerURL: anisetteServerURL
-        )
-        await recordAppleID(
-            operation: "credential-provisioning",
-            stage: "completed",
-            severity: .info,
-            summary: "Development signing credentials were provisioned."
-        )
-        return AppleIDIdentityPreparation(
-            credentials: credentials,
-            anisetteRecord: context.updatedRecord,
-            deviceUDID: resolvedUDID,
-            deviceListChecked: registeredDevice.wasChecked
-        )
-    }
-
     private func registeredDeviceLookup(
         for context: AppleIDAuthenticationContext,
         team: AppleIDDeveloperTeam,
@@ -435,6 +387,56 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             anisetteRecord: updatedAnisetteRecord,
             provisioningProfileData: profile.data,
             profileBundleIdentifier: profile.configuration.customBundleIdentifier ?? signed.bundleIdentifier
+        )
+    }
+}
+
+private extension AppleIDSigningService {
+    func prepareDeveloperIdentity(
+        _ context: AppleIDAuthenticationContext,
+        requestedDeviceUDID: String?,
+        deviceName: String,
+        anisetteServerURL: URL
+    ) async throws -> AppleIDIdentityPreparation {
+        let team = try await primaryDeveloperTeam(using: context)
+        await recordAppleID(
+            operation: "developer-team-lookup",
+            stage: "completed",
+            severity: .info,
+            summary: "Developer team lookup completed."
+        )
+        let registeredDevice = await registeredDeviceLookup(for: context, team: team, preferredName: deviceName)
+        let requestedUDID = UDIDMatcher.normalizeUDID(requestedDeviceUDID)
+            .flatMap { UDIDMatcher.isSupportedUDID($0) ? $0 : nil }
+        let resolvedUDID = requestedUDID ?? registeredDevice.udid
+        try await registerDeviceIfNeeded(
+            resolvedUDID,
+            team: team,
+            context: context,
+            deviceName: deviceName
+        )
+        await recordAppleID(
+            operation: "device-registration",
+            stage: "completed",
+            severity: .info,
+            summary: "Device registration step completed."
+        )
+        let credentials = try await createDeveloperCredentials(
+            context,
+            team: team,
+            anisetteServerURL: anisetteServerURL
+        )
+        await recordAppleID(
+            operation: "credential-provisioning",
+            stage: "completed",
+            severity: .info,
+            summary: "Development signing credentials were provisioned."
+        )
+        return AppleIDIdentityPreparation(
+            credentials: credentials,
+            anisetteRecord: context.updatedRecord,
+            deviceUDID: resolvedUDID,
+            deviceListChecked: registeredDevice.wasChecked
         )
     }
 }
