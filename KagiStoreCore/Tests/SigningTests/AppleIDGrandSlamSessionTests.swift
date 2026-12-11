@@ -40,10 +40,11 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
         )
 
         XCTAssertFalse(AppleGrandSlamResponse.isTwoFactorChallenge(["Status": ["ec": -22416]]))
-        XCTAssertFalse(continuationError is AppleIDAuthenticationError)
-        XCTAssertTrue(continuationError.localizedDescription.contains("verification completed"))
-        XCTAssertTrue(continuationError.localizedDescription.contains("avoid repeating two-factor"))
-        XCTAssertTrue(continuationError.localizedDescription.contains("-22416"))
+        XCTAssertFalse(AnisetteServerCircuitBreaker.isCircuitBreakingFailure(continuationError))
+        let description = continuationError.errorDescription ?? ""
+        XCTAssertTrue(description.contains("verification completed"))
+        XCTAssertTrue(description.contains("avoid repeating two-factor"))
+        XCTAssertTrue(description.contains("-22416"))
     }
 
     func testSessionHeaderExtractionAndMergePreservesVerifiedCookie() throws {
