@@ -44,14 +44,15 @@ public enum SigningIdentityAutoSelector {
         requiresAdvancedEntitlements: Bool = false
     ) -> SigningIdentityCandidate? {
         let usable = candidates.filter(\.isUsable)
+        // Avoid changing identities during updates; callers mark genuinely incompatible identities unusable.
+        if let preferredID, let previous = usable.first(where: { $0.id == preferredID }) {
+            return previous
+        }
         if requiresAdvancedEntitlements {
             return usable
                 .filter { $0.kind == .certificate && $0.supportsAdvancedEntitlements }
                 .sorted(by: healthierFirst)
                 .first
-        }
-        if let preferredID, let previous = usable.first(where: { $0.id == preferredID }) {
-            return previous
         }
 
         let availableFreeTeams = usable

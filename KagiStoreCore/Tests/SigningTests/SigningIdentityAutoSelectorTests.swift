@@ -20,6 +20,23 @@ final class SigningIdentityAutoSelectorTests: XCTestCase {
         XCTAssertEqual(selected?.id, original.id)
     }
 
+    func testUnusablePreferredIdentityFallsBackToAdvancedCertificate() {
+        let previous = SigningIdentityCandidate(
+            id: UUID(), kind: .appleID, isUsable: false, supportsAdvancedEntitlements: false
+        )
+        let certificate = SigningIdentityCandidate(
+            id: UUID(), kind: .certificate, isUsable: true, supportsAdvancedEntitlements: true
+        )
+
+        let selected = SigningIdentityAutoSelector.select(
+            from: [previous, certificate],
+            preferredID: previous.id,
+            requiresAdvancedEntitlements: true
+        )
+
+        XCTAssertEqual(selected?.id, certificate.id)
+    }
+
     func testAdvancedEntitlementsPreferAValidPaidCertificate() throws {
         let free = SigningIdentityCandidate(
             id: UUID(), kind: .appleID, isUsable: true, supportsAdvancedEntitlements: false,
