@@ -1,0 +1,115 @@
+name: Anisette v3 Health
+
+on:
+  schedule:
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anisette-health-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-endpoints:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Mac-based Anisette v3 endpoints
+        id: health
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+
+          endpoints = [
+              "https://ani.iloader.app",
+              "https://mac-ani.jkcoxson.com",
+              "https://new.ani.sidestore.io",
+          ]
+          rows = []
+          for base_url in endpoints:
+              url = base_url.rstrip("/") + "/v3/client_info"
+              started = time.monotonic()
+              status = "DOWN"
+              detail = "request failed"
+              try:
+                  request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "KagiStore-Anisette-Health/1.0"})
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      elapsed = (time.monotonic() - started) * 1000
+                      payload = json.loads(response.read(256_000).decode("utf-8"))
+                      if (
+                          response.status == 200
+                          and isinstance(payload, dict)
+                          and isinstance(payload.get("client_info"), str)
+                          and payload["client_info"].strip()
+                          and isinstance(payload.get("user_agent"), str)
+                          and payload["user_agent"].strip()
+                      ):
+                          status = "UP"
+                          detail = f"HTTP {response.status}; {elapsed:.0f} ms; v3 client info valid"
+                      else:
+                          detail = f"HTTP {response.status}; {elapsed:.0f} ms; invalid v3 client-info payload"
+              except urllib.error.HTTPError as error:
+                  elapsed = (time.monotonic() - started) * 1000
+                  detail = f"HTTP {error.code}; {elapsed:.0f} ms"
+              except Exception as error:
+                  elapsed = (time.monotonic() - started) * 1000
+                  detail = f"{type(error).__name__}; {elapsed:.0f} ms"
+              rows.append((base_url, status, detail))
+
+          summary = ["# Anisette v3 endpoint health", "", "| Endpoint | Status | Response |", "|---|---|---|"]
+          summary.extend(f"| `{url}` | **{status}** | {detail} |" for url, status, detail in rows)
+          summary.append("")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+              stream.write("\n".join(summary) + "\n")
+          all_down = all(status != "UP" for _, status, _ in rows)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              stream.write(f"all_down={'true' if all_down else 'false'}\n")
+          if all_down:
+              print("::error title=Anisette endpoints unavailable::All configured Mac-based v3 endpoints failed health checks.")
+              raise SystemExit(1)
+          print(f"Anisette health checks passed for {sum(status == 'UP' for _, status, _ in rows)} of {len(rows)} endpoints.")
+          PY
+
+      - name: Alert Telegram when all endpoints are down
+        if: always() && steps.health.outputs.all_down == 'true'
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ACTIONS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not token or not chat_id:
+              print("Telegram alert skipped: secrets are not configured.")
+              raise SystemExit(0)
+          text = (
+              "ALERT: All KagiStore Mac-based Anisette v3 endpoints are unreachable.\n"
+              + os.environ.get("ACTIONS_URL", "")
+          )
+          payload = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  print(f"Telegram alert sent (HTTP {response.status}).")
+          except Exception as error:
+              print(f"Telegram alert failed safely: {type(error).__name__}")
+          PY
