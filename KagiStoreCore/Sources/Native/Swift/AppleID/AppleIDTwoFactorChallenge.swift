@@ -11,15 +11,18 @@ struct AppleGrandSlamResponse {
     let sessionHeaders: [String: String]
 
     static func sessionHeaders(from response: HTTPURLResponse) -> [String: String] {
-        let fields = response.allHeaderFields.reduce(into: [String: String]()) { result, entry in
+        let responseFields = response.allHeaderFields.reduce(into: [String: String]()) { result, entry in
             guard let name = entry.key as? String else { return }
-            result[name.lowercased()] = String(describing: entry.value)
+            result[name] = String(describing: entry.value)
+        }
+        let fields = responseFields.reduce(into: [String: String]()) { result, entry in
+            result[entry.key.lowercased()] = entry.value
         }
         var headers: [String: String] = [:]
         if let value = fields["x-apple-id-session-id"] { headers["X-Apple-ID-Session-Id"] = value }
         if let value = fields["scnt"] { headers["scnt"] = value }
         if let url = response.url {
-            let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+            let cookies = HTTPCookie.cookies(withResponseHeaderFields: responseFields, for: url)
             if !cookies.isEmpty {
                 headers["Cookie"] = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
             }
