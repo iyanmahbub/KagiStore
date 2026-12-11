@@ -1,0 +1,197 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiFoundation
+
+struct GrandSlamStatusDetails {
+    let code: String?
+    let message: String?
+}
+
+extension AppleGrandSlamResponse {
+    static func statusDetails(in payload: [String: Any]) -> GrandSlamStatusDetails {
+        let response = (payload["Response"] as? [String: Any]) ?? payload
+        let status = (response["Status"] as? [String: Any])
+            ?? (response["status"] as? [String: Any])
+            ?? (payload["Status"] as? [String: Any])
+            ?? (payload["status"] as? [String: Any])
+        let rawCode = status?["ec"]
+            ?? status?["errorCode"]
+            ?? response["ec"]
+            ?? response["errorCode"]
+            ?? payload["ec"]
+            ?? payload["errorCode"]
+        let code = (rawCode as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            ?? (rawCode as? NSNumber)?.stringValue
+        let message = (status?["em"] as? String)
+            ?? (status?["error"] as? String)
+            ?? (response["em"] as? String)
+            ?? (response["Error"] as? String)
+            ?? (response["error"] as? String)
+            ?? (response["message"] as? String)
+            ?? (payload["em"] as? String)
+            ?? (payload["Error"] as? String)
+            ?? (payload["error"] as? String)
+            ?? (payload["message"] as? String)
+        return GrandSlamStatusDetails(code: code, message: message)
+    }
+
+    static func isNonzeroStatusCode(_ code: String?) -> Bool {
+        guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else {
+            return false
+        }
+        return Int(code).map { $0 != 0 } ?? (code != "0")
+    }
+
+    static func safeStatusReason(for code: String?) -> String {
+        switch code {
+        case "-22406": "Apple rejected the active Apple ID credentials or session. Sign in again."
+        case "-21669": "Apple rejected the verification code. Request a new code and try again."
+        case "-20101": "Apple requires additional account verification. Sign in again to continue."
+        case "-80045", "-80046", "-27952":
+            "Apple rejected the Anisette machine identity. Choose a Mac-based server and retry."
+        case "bad_request": "Apple rejected the request. Check the Anisette server and try again."
+        default: "Apple rejected the GrandSlam request. Sign in again and retry."
+        }
+    }
+}
+
+extension AppleIDSigningService {
+    func decryptGrandSlamSessionPayload(_ ciphertext: Data, srpSessionKey: Data) async throws -> Data {
+        guard srpSessionKey.count == 32, ciphertext.count >= 16, ciphertext.count.isMultiple(of: 16) else {
+            await recordAppleID(
+                operation: "grand-slam-complete",
+                stage: "session-decryption-parameters-invalid",
+                severity: .error,
+                summary: "Apple's encrypted sign-in session could not be validated.",
+                state: [
+                    "srpSessionKeyByteCount": String(srpSessionKey.count),
+                    "encryptedPayloadByteCount": String(ciphertext.count)
+                ]
+            )
+            throw KagiError.unavailable("Apple returned invalid sign-in session decryption parameters. Sign in again.")
+        }
+        let material = GrandSlamAppTokenExchange.sessionPayloadDecryptionMaterial(srpKey: srpSessionKey)
+        do {
+            return try Self.aesCBCDecrypt(ciphertext: ciphertext, key: material.key, iv: material.iv)
+        } catch {
+            await recordAppleID(
+                operation: "grand-slam-complete",
+                stage: "session-decryption-failed",
+                severity: .error,
+                summary: "Apple's sign-in session payload did not authenticate with the active SRP session.",
+                state: [
+                    "srpSessionKeyByteCount": String(srpSessionKey.count),
+                    "encryptedPayloadByteCount": String(ciphertext.count)
+                ]
+            )
+            throw KagiError.unavailable("Apple's sign-in session did not match the active SRP session. Sign in again.")
+        }
+    }
+
+    func encryptedGrandSlamSessionPayload(from response: [String: Any]) async throws -> Data {
+        guard let payload = response["spd"] as? Data,
+              payload.count >= 16,
+              payload.count.isMultiple(of: 16) else {
+            await recordAppleID(
+                operation: "grand-slam-complete",
+                stage: "session-payload-invalid",
+                severity: .error,
+                summary: "Apple did not return a valid encrypted sign-in session payload.",
+                state: ["payloadByteCount": String((response["spd"] as? Data)?.count ?? 0)]
+            )
+            throw KagiError.unavailable("Apple did not return valid encrypted sign-in session data. Start a new sign-in.")
+        }
+        return payload
+    }
+
+    func validateGrandSlamResponse(
+        _ payload: [String: Any],
+        requestOperation: String,
+        httpStatusCode: Int? = nil,
+        sessionHeaders: [String: String] = [:]
+    ) async throws {
+        let details = AppleGrandSlamResponse.statusDetails(in: payload)
+        let badRequest = details.message?.localizedCaseInsensitiveContains("bad_request") == true
+        let statusRejected = AppleGrandSlamResponse.isNonzeroStatusCode(details.code) || badRequest
+        let isCompleteRequest = requestOperation == "complete"
+        let isChallenge = isCompleteRequest && AppleGrandSlamResponse.isTwoFactorChallenge(payload)
+        let isContinuation = isCompleteRequest
+            && AppleGrandSlamResponse.isPostVerificationContinuation(payload, sessionHeaders: sessionHeaders)
+        guard httpStatusCode.map({ !(200..<300).contains($0) }) == true
+                || (statusRejected && !isChallenge && !isContinuation) else { return }
+
+        let statusCode = details.code ?? httpStatusCode.map(String.init)
+        await recordAppleID(
+            operation: "grand-slam-\(requestOperation)",
+            stage: "status-rejected",
+            severity: .error,
+            summary: "Apple rejected a GrandSlam authentication request.",
+            state: [
+                "request": requestOperation,
+                "httpStatus": httpStatusCode.map(String.init) ?? "none",
+                "grandSlamCode": details.code ?? "none"
+            ]
+        )
+        throw AppleIDAuthenticationError(
+            httpStatusCode: httpStatusCode,
+            grandSlamCode: statusCode,
+            reason: AppleGrandSlamResponse.safeStatusReason(for: details.code)
+        )
+    }
+
+    func xcodeDeveloperToken(from response: [String: Any], sessionKey: Data) async throws -> String {
+        try await validateGrandSlamResponse(response, requestOperation: "apptokens")
+        guard let encryptedToken = response["et"] as? Data else {
+            await recordTokenResponseFailure(stage: "encrypted-token-missing", sessionKey: sessionKey, tokenSize: 0)
+            throw KagiError.unavailable("Apple did not return an encrypted Xcode developer token. Sign in again.")
+        }
+        guard sessionKey.count == 32, encryptedToken.count > 35 else {
+            await recordTokenResponseFailure(
+                stage: "decryption-parameters-invalid",
+                sessionKey: sessionKey,
+                tokenSize: encryptedToken.count
+            )
+            throw KagiError.unavailable("Apple returned invalid token decryption parameters. Sign in again.")
+        }
+
+        let decrypted: Data
+        do {
+            decrypted = try Self.aesGCMTokenDecrypt(blob: encryptedToken, key: sessionKey)
+        } catch {
+            await recordTokenResponseFailure(
+                stage: "token-authentication-failed",
+                sessionKey: sessionKey,
+                tokenSize: encryptedToken.count
+            )
+            throw KagiError.unavailable(
+                "Apple's Xcode developer token did not match the active login session. Sign in again."
+            )
+        }
+        let payload = try Self.parseApplePlistOrJSON(decrypted)
+        guard let tokenGroup = (payload["t"] as? [String: Any])?[GrandSlamAppTokenExchange.appIdentifier] as? [String: Any],
+              let token = tokenGroup["token"] as? String,
+              !token.isEmpty else {
+            await recordTokenResponseFailure(
+                stage: "decrypted-token-missing",
+                sessionKey: sessionKey,
+                tokenSize: encryptedToken.count
+            )
+            throw KagiError.unavailable("Apple's decrypted response did not contain the Xcode developer token.")
+        }
+        return token
+    }
+
+    private func recordTokenResponseFailure(stage: String, sessionKey: Data, tokenSize: Int) async {
+        await recordAppleID(
+            operation: "xcode-token-exchange",
+            stage: stage,
+            severity: .error,
+            summary: "Apple's Xcode developer token response could not be validated.",
+            state: [
+                "sessionKeyByteCount": String(sessionKey.count),
+                "encryptedTokenByteCount": String(tokenSize)
+            ]
+        )
+    }
+}

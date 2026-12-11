@@ -10,6 +10,7 @@ import Security
 import Storage
 
 public typealias AppleIDAnisetteRefreshProvider = @Sendable () async throws -> AnisetteHeaderBundle
+public typealias AppleIDAnisetteRecordHandler = @Sendable (AnisetteProvisioningRecord) async throws -> Void
 
 /// Generated Anisette v3 headers and client metadata for Apple GrandSlam and Developer Portal requests.
 public struct AnisetteHeaderBundle: Codable, Equatable, Sendable {
@@ -127,6 +128,13 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
 
     public static let maximumWeeklyAppIDs = 10
 
+    /// Supplies the same one-time Anisette headers throughout a single GrandSlam session.
+    static func singleSessionAnisetteProvider(
+        _ snapshot: AnisetteHeaderBundle
+    ) -> AppleIDAnisetteRefreshProvider {
+        { snapshot }
+    }
+
     /// User-Agent suffix the Developer Portal expects from the matching Anisette client.
     static let xcodeClientInfoVersion = "27.0 (27A5218g)"
     let certificateSigner: CertificateSigningService
@@ -218,6 +226,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         automaticallyReplaceDevelopmentCertificate: Bool = true,
         locallyHeldCertificateSerialNumbers: Set<String> = [],
         progressHandler: AppleIDSignInProgressHandler? = nil,
+        anisetteRecordHandler: AppleIDAnisetteRecordHandler? = nil,
         verificationCodeProvider: @escaping AppleIDVerificationCodeProvider
     ) async throws -> AppleIDIdentityPreparation {
         await recordAppleID(
@@ -234,7 +243,8 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 existingRecord: existingAnisetteRecord,
                 requestTimeout: requestTimeout,
                 verificationCodeProvider: verificationCodeProvider,
-                progressHandler: progressHandler
+                progressHandler: progressHandler,
+                anisetteRecordHandler: anisetteRecordHandler
             ))
             await recordAppleID(
                 operation: "apple-id-authentication",

@@ -33,11 +33,12 @@ struct AppleGrandSlamResponse {
 
     static func isTwoFactorChallenge(_ payload: [String: Any]) -> Bool {
         let status = payload["Status"] as? [String: Any]
-        let rawCode = status?["ec"] ?? payload["ec"]
-        let code = (rawCode as? String) ?? (rawCode as? NSNumber)?.stringValue
         let authStatus = (status?["au"] as? String) ?? (payload["au"] as? String)
-        return code == "-20101"
-            || ["aklab", "trustedDeviceSecondaryAuth", "secondaryAuth"].contains(authStatus ?? "")
+        let code = statusDetails(in: payload).code
+        let recognizedAuthStatus = ["aklab", "trustedDeviceSecondaryAuth", "secondaryAuth"]
+            .contains(authStatus ?? "")
+        let codeAllowsAuthStatus = code == nil || !isNonzeroStatusCode(code)
+        return code == "-20101" || (recognizedAuthStatus && codeAllowsAuthStatus)
     }
 
     /// GrandSlam may return -22416 after verification while still returning the authenticated SPD.
@@ -46,9 +47,7 @@ struct AppleGrandSlamResponse {
         _ payload: [String: Any],
         sessionHeaders: [String: String]
     ) -> Bool {
-        let status = payload["Status"] as? [String: Any]
-        let rawCode = status?["ec"] ?? payload["ec"]
-        let code = (rawCode as? String) ?? (rawCode as? NSNumber)?.stringValue
+        let code = statusDetails(in: payload).code
         let normalizedHeaders = Dictionary(
             sessionHeaders.map { ($0.key.lowercased(), $0.value) },
             uniquingKeysWith: { _, latest in latest }
@@ -366,69 +365,36 @@ extension AppleIDSigningService {
         let body = try PropertyListSerialization.data(fromPropertyList: payload, format: .xml, options: 0)
         let headers = GrandSlamAppTokenExchange.requestHeaders(anisette: anisette, sessionHeaders: sessionHeaders)
         let (data, response) = try await Self.httpRequest(url: url, method: "POST", headers: headers, body: body)
+        let request = payload["Request"] as? [String: Any]
+        let rawOperation = request?["o"] as? String
+        let operation = rawOperation.flatMap { ["init", "complete", "apptokens"].contains($0) ? $0 : nil }
+            ?? "unknown"
 
-        // Check transport status before normal GrandSlam response mapping. Error bodies are parsed
-        // best-effort only to preserve ec/em alongside the exact HTTP status in a typed error.
         guard (200..<300).contains(response.statusCode) else {
-            let details = Self.grandSlamErrorDetails(in: data)
+            let errorPayload = (try? Self.parseApplePlistOrJSON(data)) ?? [:]
+            try await validateGrandSlamResponse(
+                errorPayload,
+                requestOperation: operation,
+                httpStatusCode: response.statusCode,
+                sessionHeaders: sessionHeaders
+            )
             throw AppleIDAuthenticationError(
                 httpStatusCode: response.statusCode,
-                grandSlamCode: details.code,
-                reason: details.reason ?? Self.responseText(data)
+                grandSlamCode: nil,
+                reason: "Apple's GrandSlam endpoint rejected the request."
             )
         }
 
         let parsed = try Self.parseApplePlistOrJSON(data)
-        let resp = (parsed["Response"] as? [String: Any]) ?? parsed
-        let details = Self.grandSlamErrorDetails(in: resp)
-        let isTwoFactorChallenge = AppleGrandSlamResponse.isTwoFactorChallenge(resp)
-        let isVerifiedContinuation = AppleGrandSlamResponse.isPostVerificationContinuation(
-            resp,
+        let responsePayload = (parsed["Response"] as? [String: Any]) ?? parsed
+        try await validateGrandSlamResponse(
+            responsePayload,
+            requestOperation: operation,
             sessionHeaders: sessionHeaders
         )
-        if let code = details.code, Int(code) != 0, !isTwoFactorChallenge, !isVerifiedContinuation {
-            throw AppleIDAuthenticationError(
-                httpStatusCode: nil,
-                grandSlamCode: code,
-                reason: details.reason
-            )
-        }
-        if details.reason?.localizedCaseInsensitiveContains("bad_request") == true {
-            throw AppleIDAuthenticationError(
-                httpStatusCode: nil,
-                grandSlamCode: details.code,
-                reason: details.reason
-            )
-        }
         return AppleGrandSlamResponse(
-            payload: resp,
+            payload: responsePayload,
             sessionHeaders: AppleGrandSlamResponse.sessionHeaders(from: response)
         )
-    }
-
-    private static func grandSlamErrorDetails(in data: Data) -> (code: String?, reason: String?) {
-        guard let parsed = try? Self.parseApplePlistOrJSON(data) else {
-            return (nil, nil)
-        }
-        return grandSlamErrorDetails(in: parsed)
-    }
-
-    private static func grandSlamErrorDetails(in response: [String: Any]) -> (code: String?, reason: String?) {
-        let body = (response["Response"] as? [String: Any]) ?? response
-        let status = body["Status"] as? [String: Any] ?? body["status"] as? [String: Any]
-        let rawCode = status?["ec"] ?? body["ec"] ?? body["errorCode"]
-        let code = (rawCode as? String) ?? (rawCode as? NSNumber)?.stringValue
-        let reason = (status?["em"] as? String)
-            ?? (body["em"] as? String)
-            ?? (body["Error"] as? String)
-            ?? (body["error"] as? String)
-            ?? (body["message"] as? String)
-        return (code, reason)
-    }
-
-    private static func responseText(_ data: Data) -> String? {
-        guard !data.isEmpty else { return nil }
-        return String(data: data.prefix(256), encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

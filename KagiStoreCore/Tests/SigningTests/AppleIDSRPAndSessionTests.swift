@@ -119,6 +119,30 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
         XCTAssertEqual(appToken["token"] as? String, "verified-xcode-token")
     }
 
+    func testXcodeAppTokenResponseDecryptsVersionTwoEnvelopeWithTwelveByteNonce() throws {
+        let key = Data(repeating: 0x5A, count: 32)
+        let aad = Data([0x00, 0x00, 0x02])
+        let nonceBytes = Data(repeating: 0x19, count: 12)
+        let nonce = try AES.GCM.Nonce(data: nonceBytes)
+        let plaintext = Data("version-two-token".utf8)
+        let sealed = try AES.GCM.seal(
+            plaintext,
+            using: SymmetricKey(data: key),
+            nonce: nonce,
+            authenticating: aad
+        )
+        let envelope = aad + nonceBytes + sealed.ciphertext + sealed.tag
+
+        XCTAssertEqual(try AppleIDSigningService.aesGCMTokenDecrypt(blob: envelope, key: key), plaintext)
+    }
+
+    func testXcodeAppTokenResponseRejectsUnsupportedEnvelopeVersion() {
+        let blob = Data([0x00, 0x00, 0x03]) + Data(repeating: 0, count: 32)
+        XCTAssertThrowsError(
+            try AppleIDSigningService.aesGCMTokenDecrypt(blob: blob, key: Data(repeating: 1, count: 32))
+        )
+    }
+
     func testGrandSlamChallengeCapturesSessionHeadersCaseInsensitively() throws {
         let url = try XCTUnwrap(URL(string: "https://gsa.apple.com"))
         let response = try XCTUnwrap(HTTPURLResponse(

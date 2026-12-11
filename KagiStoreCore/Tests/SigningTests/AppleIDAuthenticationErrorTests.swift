@@ -73,9 +73,10 @@ final class AppleIDAuthenticationErrorTests: XCTestCase {
         let error = AppleIDAuthenticationError(
             httpStatusCode: nil,
             grandSlamCode: "-20101",
-            reason: "two-factor required"
+            reason: nil
         )
         XCTAssertEqual(error.kind, .twoFactorRequired)
+        XCTAssertTrue(error.localizedDescription.contains("Start a new sign-in"))
         XCTAssertFalse(error.shouldFailoverAnisetteServer)
     }
 

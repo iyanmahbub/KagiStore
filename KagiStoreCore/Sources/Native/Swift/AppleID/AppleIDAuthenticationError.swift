@@ -58,7 +58,7 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
         case .invalidVerificationCode:
             details(fallback: "The Apple verification code was rejected.")
         case .twoFactorRequired:
-            "Apple ID requires two-factor verification."
+            details(fallback: "Apple ID requires two-factor verification. Start a new sign-in to refresh the session.")
         case .anisetteRejected:
             details(fallback: "The Anisette server rejected the authentication request.")
         case .serverRejected:

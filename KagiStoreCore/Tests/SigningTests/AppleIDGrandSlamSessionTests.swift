@@ -16,6 +16,9 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
             "Cookie": "adsid=verified"
         ]
         XCTAssertFalse(AppleGrandSlamResponse.isTwoFactorChallenge(["Status": ["ec": -22416]]))
+        XCTAssertFalse(AppleGrandSlamResponse.isTwoFactorChallenge([
+            "Status": ["ec": -22406, "au": "secondaryAuth"]
+        ]))
         XCTAssertTrue(AppleGrandSlamResponse.isPostVerificationContinuation(
             ["Status": ["ec": -22416]], sessionHeaders: verifiedHeaders
         ))
@@ -78,23 +81,25 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
         XCTAssertEqual(merged["Cookie"], "adsid=verified")
     }
 
-    func testGrandSlamRequestsKeepAnisetteClientIdentityWhenRefreshingOneTimeHeaders() {
-        let initial = AnisetteHeaderBundle(
-            clientInfo: "client-info-v1",
-            userAgent: "grand-slam-agent",
-            headers: ["X-Apple-I-MD": "first-otp"]
+    func testGrandSlamSessionReusesTheExactAnisetteSnapshot() async throws {
+        let snapshot = AnisetteHeaderBundle(
+            clientInfo: "server-client-info",
+            userAgent: "server-user-agent",
+            headers: [
+                "X-Apple-I-MD": "otp-once",
+                "X-Apple-I-MD-M": "machine-data",
+                "X-Apple-I-MD-RINFO": "17106176",
+                "X-Mme-Device-Id": "device-id"
+            ]
         )
-        let refreshed = AnisetteHeaderBundle(
-            clientInfo: "unexpected-client-info",
-            userAgent: "unexpected-agent",
-            headers: ["X-Apple-I-MD": "fresh-otp"]
-        )
+        let refreshProvider = AppleIDSigningService.singleSessionAnisetteProvider(snapshot)
 
-        let request = initial.refreshed(using: refreshed)
+        let srpSnapshot = try await refreshProvider()
+        let developerTokenSnapshot = try await refreshProvider()
 
-        XCTAssertEqual(request.clientInfo, "client-info-v1")
-        XCTAssertEqual(request.userAgent, "grand-slam-agent")
-        XCTAssertEqual(request.headers["X-Apple-I-MD"], "fresh-otp")
+        XCTAssertEqual(srpSnapshot, snapshot)
+        XCTAssertEqual(developerTokenSnapshot, snapshot)
+        XCTAssertEqual(developerTokenSnapshot.headers, srpSnapshot.headers)
     }
 
     func testGrandSlamAppTokenChecksumUsesSessionKeyAndProtocolTranscriptOnce() {
@@ -162,6 +167,75 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
         let inner = Data(SHA256.hash(data: Data(":".utf8) + passwordKey))
         let expected = Data(SHA256.hash(data: salt + inner))
         XCTAssertEqual(AppleIDSigningService.srpVerifierExponent(salt: salt, passwordKey: passwordKey), expected)
+    }
+
+    func testAppTokenStatusIsValidatedBeforeDecryptingAndRedactsAppleMessage() async {
+        let privateText = "do-not-log-idms-token-XYZ"
+        let response: [String: Any] = [
+            "Status": ["ec": -80045, "em": privateText],
+            "et": Data()
+        ]
+
+        do {
+            _ = try await AppleIDSigningService().xcodeDeveloperToken(
+                from: response,
+                sessionKey: Data(repeating: 0x42, count: 32)
+            )
+            XCTFail("A non-zero Apple status must be rejected before token decryption.")
+        } catch let error as AppleIDAuthenticationError {
+            XCTAssertEqual(error.grandSlamCode, "-80045")
+            XCTAssertFalse(error.localizedDescription.contains(privateText))
+            XCTAssertTrue(error.localizedDescription.contains("Anisette"))
+        } catch {
+            XCTFail("Expected a structured Apple status error, got \\(error).")
+        }
+    }
+
+    func testTwoFactorStatusIsOnlyAllowedForSRPCompleteResponse() async throws {
+        let response: [String: Any] = ["Status": ["ec": -20101]]
+        let service = AppleIDSigningService()
+
+        try await service.validateGrandSlamResponse(response, requestOperation: "complete")
+        do {
+            try await service.validateGrandSlamResponse(response, requestOperation: "apptokens")
+            XCTFail("The token endpoint must not treat an expired session as a new challenge.")
+        } catch let error as AppleIDAuthenticationError {
+            XCTAssertEqual(error.grandSlamCode, "-20101")
+            XCTAssertEqual(error.kind, .twoFactorRequired)
+        }
+    }
+
+    func testInvalidTokenKeyAndMalformedEnvelopeFailBeforeCryptoKit() {
+        XCTAssertThrowsError(
+            try AppleIDSigningService.aesGCMTokenDecrypt(
+                blob: Data(repeating: 0, count: 40),
+                key: Data(repeating: 0, count: 16)
+            )
+        )
+        XCTAssertThrowsError(
+            try AppleIDSigningService.aesGCMTokenDecrypt(
+                blob: Data(repeating: 0, count: 35),
+                key: Data(repeating: 0, count: 32)
+            )
+        )
+    }
+
+    func testAuthenticationFailureReturnsPlainLanguageActiveSessionError() async {
+        var encrypted = Data([0, 0, 1])
+        encrypted.append(Data(repeating: 0x25, count: 16))
+        encrypted.append(0x42)
+        encrypted.append(Data(repeating: 0, count: 16))
+
+        do {
+            _ = try await AppleIDSigningService().xcodeDeveloperToken(
+                from: ["Status": ["ec": 0], "et": encrypted],
+                sessionKey: Data(repeating: 0x42, count: 32)
+            )
+            XCTFail("An invalid authentication tag must fail.")
+        } catch {
+            XCTAssertFalse(error.localizedDescription.contains("CryptoKit"))
+            XCTAssertTrue(error.localizedDescription.contains("active login session"))
+        }
     }
 
     func testDecryptedSPDExtractsVerifiedSessionAndAppTokenInputs() throws {

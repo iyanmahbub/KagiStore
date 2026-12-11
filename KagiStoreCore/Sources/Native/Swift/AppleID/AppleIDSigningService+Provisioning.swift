@@ -34,6 +34,7 @@ struct AppleIDAuthenticationRequest {
     let requestTimeout: TimeInterval
     let verificationCodeProvider: AppleIDVerificationCodeProvider
     let progressHandler: AppleIDSignInProgressHandler?
+    let anisetteRecordHandler: AppleIDAnisetteRecordHandler?
 }
 
 extension AppleIDSigningService {
@@ -88,6 +89,9 @@ extension AppleIDSigningService {
             existingRecord: request.existingRecord,
             requestTimeout: request.requestTimeout
         )
+        if let anisetteRecordHandler = request.anisetteRecordHandler {
+            try await anisetteRecordHandler(updatedRecord)
+        }
         await request.progressHandler?(.completed(.deviceIdentityVerification))
         await request.progressHandler?(.started(.appleIDAuthentication))
         let urlBag = try await fetchGrandSlamURLBag(anisette: anisetteBundle)
@@ -95,17 +99,10 @@ extension AppleIDSigningService {
               let serviceURL = URL(string: serviceURLString) else {
             throw KagiError.unavailable("Apple GrandSlam service lookup did not return an authentication endpoint.")
         }
-        let anisetteServerURL = request.anisetteServerURL
-        let requestTimeout = request.requestTimeout
-        let recordForRefresh = updatedRecord
-        let signer = self
-        let refreshAnisette: AppleIDAnisetteRefreshProvider = {
-            try await signer.generateAnisetteHeaders(
-                serverURL: anisetteServerURL,
-                existingRecord: recordForRefresh,
-                requestTimeout: requestTimeout
-            ).bundle
-        }
+        // Anisette machine headers are a one-time snapshot for this authentication session.
+        // Re-generating them between SRP, 2FA, and app-token exchange can invalidate Apple's
+        // session-bound Anisette values and cause the token's GCM authentication to fail.
+        let refreshAnisette = Self.singleSessionAnisetteProvider(anisetteBundle)
         let tokens = try await performGrandSlamSRP(
             email: normalizedEmail,
             password: request.password,
@@ -116,10 +113,9 @@ extension AppleIDSigningService {
             verificationCodeProvider: request.verificationCodeProvider,
             progressHandler: request.progressHandler
         )
-        let portalAnisette = try await refreshAnisette()
         return AppleIDAuthenticationContext(
             normalizedEmail: normalizedEmail,
-            anisetteBundle: portalAnisette,
+            anisetteBundle: anisetteBundle,
             updatedRecord: updatedRecord,
             tokens: tokens
         )
