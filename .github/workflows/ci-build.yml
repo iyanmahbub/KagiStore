@@ -31,7 +31,7 @@ jobs:
   verify-build-deliver:
     name: Verify, repair, build, and deliver selected IPA
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -168,7 +168,7 @@ jobs:
           esac
           echo "configuration=$configuration" >> "$GITHUB_OUTPUT"
 
-      - name: Auto-fix lint, compiler, concurrency, and test failures
+      - name: Auto-fix until lint, compiler, and core tests pass
         id: verify
         shell: bash
         env:
@@ -177,22 +177,28 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           set -uo pipefail
-          swiftlint --fix --quiet || true
           : > build_error.log
           verified=false
           attempts_used=0
-          for attempt in 1 2 3; do
-            attempts_used="$attempt"
+          previous_no_change=false
+          previous_error_hash=""
+
+          while true; do
+            attempts_used=$((attempts_used + 1))
+            attempt_log="$RUNNER_TEMP/ci-attempt-${attempts_used}.log"
+            : > "$attempt_log"
+            before_fix_hash="$(git diff --binary HEAD -- . | shasum -a 256 | awk '{print $1}')"
             {
               echo
-              echo "===== Verification attempt $attempt / 3 ====="
-            } | tee -a build_error.log
+              echo "===== Verification pass $attempts_used ====="
+            } | tee -a build_error.log "$attempt_log"
 
+            swiftlint --fix --quiet || true
             set +e
             swiftlint lint --strict KagiStore KagiStoreCore/Sources KagiStoreWidgets KagiStoreShare \
-              2>&1 | tee -a build_error.log
+              2>&1 | tee -a build_error.log "$attempt_log"
             lint_status=${PIPESTATUS[0]}
-            make core-test 2>&1 | tee -a build_error.log
+            make core-test 2>&1 | tee -a build_error.log "$attempt_log"
             core_status=${PIPESTATUS[0]}
             xcodebuild build \
               -project KagiStore.xcodeproj \
@@ -201,47 +207,73 @@ jobs:
               -destination 'generic/platform=iOS' \
               CODE_SIGNING_ALLOWED=NO \
               ARCHS=arm64 \
-              2>&1 | tee -a build_error.log
+              2>&1 | tee -a build_error.log "$attempt_log"
             build_status=${PIPESTATUS[0]}
             set -e
 
-            echo "Attempt $attempt statuses: SwiftLint=$lint_status core-test=$core_status app-build=$build_status."
+            printf 'Pass %s statuses: SwiftLint=%s core-test=%s app-build=%s.\n' \
+              "$attempts_used" "$lint_status" "$core_status" "$build_status" \
+              | tee -a build_error.log "$attempt_log"
             if [[ "$lint_status" -eq 0 && "$core_status" -eq 0 && "$build_status" -eq 0 ]]; then
               verified=true
               break
             fi
 
-            if [[ "$attempt" -lt 3 ]]; then
-              python3 scripts/ci-autofix.py build_error.log || true
-              swiftlint --fix --quiet || true
+            python3 scripts/ci-autofix.py build_error.log || true
+            swiftlint --fix --quiet || true
+            after_fix_hash="$(git diff --binary HEAD -- . | shasum -a 256 | awk '{print $1}')"
+            error_lines="$(grep -E 'error:|fatal error:|warning:|TEST FAILED|BUILD FAILED|XCTAssert|test case .*failed|[1-9][0-9]* failures?' "$attempt_log" || true)"
+            if [[ -z "$error_lines" ]]; then
+              error_lines="SwiftLint=$lint_status; core-test=$core_status; app-build=$build_status"
             fi
+            error_hash="$(printf '%s\n' "$error_lines" | shasum -a 256 | awk '{print $1}')"
+            diagnostics="$(grep -E 'error:|fatal error:|warning:|TEST FAILED|BUILD FAILED|XCTAssert|test case .*failed|[1-9][0-9]* failures?' "$attempt_log" | tail -n 100 || true)"
+            if [[ -z "$diagnostics" ]]; then
+              diagnostics="$(tail -n 80 "$attempt_log" || true)"
+            fi
+            no_change=false
+            if [[ "$before_fix_hash" == "$after_fix_hash" ]]; then
+              no_change=true
+            fi
+
+            if [[ "$no_change" == true && "$previous_no_change" == true && "$error_hash" == "$previous_error_hash" ]]; then
+              {
+                echo '### Auto-fix stopped: identical errors and no source changes on two consecutive passes'
+                echo '```text'
+                printf '%s\n' "$diagnostics"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              printf '%s\n' "$diagnostics"
+              echo "::error title=Auto-fix stalled::Two consecutive passes produced the same errors without changing tracked files; check repair credentials or resolve the remaining issue manually."
+              exit 1
+            fi
+            previous_no_change="$no_change"
+            previous_error_hash="$error_hash"
           done
+
           echo "attempts=$attempts_used" >> "$GITHUB_OUTPUT"
           if [[ "$verified" != true ]]; then
-            diagnostics="$(grep -E 'error:|fatal error:|TEST FAILED|BUILD FAILED|XCTAssert|test case .*failed|[1-9][0-9]* failures?' build_error.log | tail -n 100 || true)"
-            if [[ -z "$diagnostics" ]]; then
-              diagnostics="$(tail -n 120 build_error.log || true)"
-            fi
-            {
-              echo '### Verification failed after three auto-fix passes'
-              echo '```text'
-              printf '%s\n' "$diagnostics"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+            diagnostics="$(tail -n 160 build_error.log || true)"
             printf '%s\n' "$diagnostics"
-            echo "::error title=Verification failed::Lint, core tests, and/or the iOS build still fail after three passes."
+            echo "::error title=Verification failed::Lint, core tests, and/or the iOS build did not reach zero errors."
             exit 1
           fi
           echo "All lint, core tests, and iOS build checks passed on attempt $attempts_used."
 
       - name: Commit verified source repairs
-        if: success() && github.event_name != 'pull_request' && github.ref_type == 'branch'
+        if: success()
         shell: bash
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           rm -f build_error.log autofix_summary.md
+          if [[ "$EVENT_NAME" != push || "$REF_TYPE" != branch ]]; then
+            echo "Verified repairs are not pushed for pull requests, tags, or manual runs."
+            exit 0
+          fi
           changes="$(git status --porcelain)"
           if [[ -z "$changes" ]]; then
             echo "No source or project repairs to commit."
@@ -254,7 +286,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(ci): auto-fix compiler, import, and lint errors [skip ci]"
+          git commit -m "chore(ci): auto-fix all compiler, import, and test errors [skip ci]"
           git push origin "HEAD:refs/heads/$REF_NAME"
 
       - name: Build and package the selected channel IPA
