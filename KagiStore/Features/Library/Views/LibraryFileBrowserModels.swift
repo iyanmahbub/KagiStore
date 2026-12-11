@@ -100,10 +100,10 @@ enum LibraryFileTypeFilter: String, CaseIterable, Identifiable {
         let ext = url.pathExtension.lowercased()
         return switch self {
         case .all: true
-        case .ipa: ext == "ipa"
+        case .ipa: ["ipa", "tipa"].contains(ext)
         case .deb: ext == "deb"
-        case .archives: ["zip", "ipa", "deb"].contains(ext)
-        case .other: !["zip", "ipa", "deb"].contains(ext)
+        case .archives: ["zip", "ipa", "tipa", "deb"].contains(ext)
+        case .other: !["zip", "ipa", "tipa", "deb"].contains(ext)
         }
     }
 }

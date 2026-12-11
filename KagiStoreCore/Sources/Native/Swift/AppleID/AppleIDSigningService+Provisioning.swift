@@ -92,16 +92,15 @@ extension AppleIDSigningService {
             throw KagiError.unavailable("Apple GrandSlam service lookup did not return an authentication endpoint.")
         }
         let anisetteServerURL = request.anisetteServerURL
-        let anisetteRequestTimeout = request.requestTimeout
-        let refreshRecord = updatedRecord
+        let requestTimeout = request.requestTimeout
+        let recordForRefresh = updatedRecord
         let signer = self
         let refreshAnisette: AppleIDAnisetteRefreshProvider = {
-            let refreshed = try await signer.generateAnisetteHeaders(
+            try await signer.generateAnisetteHeaders(
                 serverURL: anisetteServerURL,
-                existingRecord: refreshRecord,
-                requestTimeout: anisetteRequestTimeout
-            )
-            return refreshed.bundle
+                existingRecord: recordForRefresh,
+                requestTimeout: requestTimeout
+            ).bundle
         }
         let tokens = try await performGrandSlamSRP(
             email: normalizedEmail,
@@ -112,10 +111,9 @@ extension AppleIDSigningService {
             refreshAnisette: refreshAnisette,
             verificationCodeProvider: request.verificationCodeProvider
         )
-        let portalAnisette = try await refreshAnisette()
         return AppleIDAuthenticationContext(
             normalizedEmail: normalizedEmail,
-            anisetteBundle: portalAnisette,
+            anisetteBundle: anisetteBundle,
             updatedRecord: updatedRecord,
             tokens: tokens
         )
@@ -149,11 +147,8 @@ extension AppleIDSigningService {
         context: AppleIDAuthenticationContext,
         deviceName: String
     ) async throws {
-        guard let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID),
-              UDIDMatcher.isSupportedUDID(normalizedUDID) else {
-            throw KagiError.invalidInput(
-                "Apple ID account setup needs a supported device UDID so the device can be registered."
-            )
+        guard let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID), !normalizedUDID.isEmpty else {
+            return
         }
         try await ensureDeviceRegistered(
             teamID: team.identifier,

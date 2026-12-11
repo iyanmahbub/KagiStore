@@ -2,7 +2,6 @@
 
 import Foundation
 import KagiFoundation
-import KagiStoreNetwork
 import Signing
 import Storage
 import SwiftData
@@ -32,11 +31,6 @@ extension AppleIDSignInSheet {
         withAnimation(.snappy) { currentStep = 2 }
         errorMessage = nil
         defer { isSigningIn = false }
-        guard UDIDMatcher.isSupportedUDID(deviceUDID) else {
-            currentStep = 1
-            errorMessage = "Import a trusted pairing record or paste a UDID before connecting the team."
-            return
-        }
         guard let serverURL = anisetteServerURLFromInput() else {
             currentStep = 1
             errorMessage = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
@@ -65,17 +59,30 @@ extension AppleIDSignInSheet {
 
     @MainActor
     func preparePKCS12Export() async {
-        guard let account = appleIDAccounts.first(where: {
-            $0.teamIdentifier == signedInTeamIdentifier
-        }),
-        let stored = try? await container.vault.data(for: CertificateVaultKeys.appleIDCredentials(account.id)),
-        let credentials = try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: stored) else {
+        guard let account = appleIDAccounts.first(where: { $0.teamIdentifier == signedInTeamIdentifier }),
+              let data = try? await container.vault.data(for: CertificateVaultKeys.appleIDCredentials(account.id)),
+              let credentials = try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: data) else {
             errorMessage = "The signing certificate could not be loaded from Keychain."
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return
         }
         exportedP12Document = ExportedPKCS12Document(data: credentials.p12Data)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    func selectAnisetteServer(_ selection: String) {
+        anisetteServerMode = selection
+        switch selection {
+        case "auto", "iloader": anisetteURLString = AnisetteServerCatalog.defaultURLString
+        case "jkcoxson": anisetteURLString = AnisetteServerCatalog.jkcoxsonURLString
+        case "sidestore": anisetteURLString = AnisetteServerCatalog.sideStoreURLString
+        case "custom":
+            showingAnisetteServerSheet = true
+            return
+        default: anisetteURLString = AnisetteServerCatalog.defaultURLString
+        }
+        serverHealth = nil
+        serverHealthError = nil
     }
 
     @MainActor
@@ -98,12 +105,9 @@ extension AppleIDSignInSheet {
                     deviceName: developerDeviceName,
                     anisetteServerURL: candidate,
                     existingAnisetteRecord: record,
-                    requestTimeout: container.anisetteRequestTimeout,
-                    progressHandler: { stage in
-                        signInStage = stage.message
-                    }
-                ) { sentViaSMS, previousError in
-                    await requestTwoFactorCode(sentViaSMS: sentViaSMS, previousError: previousError)
+                    requestTimeout: container.anisetteRequestTimeout
+                ) { sentViaSMS in
+                    await requestTwoFactorCode(sentViaSMS: sentViaSMS)
                 }
                 return ServerAuthenticationResult(
                     credentials: credentials,
@@ -122,9 +126,8 @@ extension AppleIDSignInSheet {
         if let authenticationError = error as? AppleIDAuthenticationError {
             return authenticationError.shouldFailoverAnisetteServer
         }
-        if let anisetteError = error as? AnisetteGenerator.GenerationError,
-           case .serverRejected = anisetteError {
-            return true
+        if let generationError = error as? AnisetteGenerator.GenerationError {
+            return generationError == .machineHeadersMissing || generationError == .provisioningStateMissing
         }
         return false
     }
@@ -191,50 +194,35 @@ extension AppleIDSignInSheet {
     }
 
     @MainActor
-    func startUDIDEnrollment() async {
-        guard udidEnrollmentServer == nil else { return }
-        errorMessage = nil
-        udidEnrollmentMessage = "Starting a temporary device-enrollment server…"
-        let server = UDIDEnrollmentServer { udid in
-            NotificationCenter.default.post(name: .udidEnrollmentCompleted, object: udid)
-        }
-        do {
-            let profileURL = try await server.start()
-            udidEnrollmentServer = server
-            let backgroundTask = UDIDEnrollmentBackgroundTask()
-            let identifier = UIApplication.shared.beginBackgroundTask(withName: "UDID profile enrollment") {
-                server.stop()
-                let expiredIdentifier = backgroundTask.take()
-                guard expiredIdentifier != .invalid else { return }
-                Task { @MainActor in
-                    UIApplication.shared.endBackgroundTask(expiredIdentifier)
-                }
-            }
-            backgroundTask.set(identifier)
-            udidEnrollmentBackgroundTask = backgroundTask
-            let opened = await UIApplication.shared.open(profileURL, options: [:])
-            guard opened else {
-                stopUDIDEnrollment()
-                throw KagiError.unavailable("Safari could not open the local enrollment profile.")
-            }
-            udidEnrollmentMessage = "In Settings, tap Profile Downloaded, then Install to share this device's UDID."
-        } catch {
-            server.stop()
-            stopUDIDEnrollment()
-            udidEnrollmentMessage = nil
-            errorMessage = "Could not start automatic UDID enrollment: \(error.localizedDescription)"
-        }
-    }
+    func checkServerHealth() async {
+        guard !isCheckingServer else { return }
+        isCheckingServer = true
+        serverHealth = nil
+        serverHealthError = nil
+        defer { isCheckingServer = false }
 
-    @MainActor
-    func stopUDIDEnrollment() {
-        udidEnrollmentServer?.stop()
-        udidEnrollmentServer = nil
-        guard let backgroundTask = udidEnrollmentBackgroundTask else { return }
-        udidEnrollmentBackgroundTask = nil
-        let identifier = backgroundTask.take()
-        if identifier != .invalid {
-            UIApplication.shared.endBackgroundTask(identifier)
+        guard let serverURL = anisetteServerURLFromInput() else {
+            serverHealthError = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
+            return
+        }
+        let existingRecord = await AnisetteRecordVault.load(
+            serverURL: serverURL,
+            vault: container.vault
+        )
+        do {
+            let result = try await container.appleIDSigner.checkAnisetteServer(
+                serverURL: serverURL,
+                existingRecord: existingRecord,
+                requestTimeout: container.anisetteRequestTimeout
+            )
+            try await AnisetteRecordVault.save(
+                result.updatedRecord,
+                serverURL: serverURL,
+                vault: container.vault
+            )
+            serverHealth = result.health
+        } catch {
+            serverHealthError = error.localizedDescription
         }
     }
 
@@ -250,23 +238,41 @@ extension AppleIDSignInSheet {
         errorMessage = nil
     }
 
-    private func anisetteServerURLFromInput() -> URL? {
-        if anisetteServerSelection != "custom" {
-            return AnisetteServerCatalog.resolvedURL(forSelection: anisetteServerSelection)
+    func anisetteServerTitle(at index: Int) -> String {
+        switch index {
+        case 0: "Auto · iloader"
+        case 1: "jkcoxson · Mac"
+        case 2: "SideStore · Mac"
+        default: "Server \(index + 1)"
         }
-        AnisetteServerCatalog.validatedServerURL(anisetteURLString)
+    }
+
+    func anisetteServerTitle(for server: String) -> String {
+        guard let index = AnisetteServerCatalog.serverURLStrings.firstIndex(of: server) else {
+            return "Custom HTTPS server"
+        }
+        return anisetteServerTitle(at: index)
+    }
+
+    private func anisetteServerURLFromInput() -> URL? {
+        let value = anisetteURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: value),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil,
+              components.password == nil,
+              components.query == nil,
+              components.fragment == nil else {
+            return nil
+        }
+        return url
     }
 
     @MainActor
-    private func requestTwoFactorCode(
-        sentViaSMS: Bool,
-        previousError: String?
-    ) async -> AppleIDVerificationAction {
+    private func requestTwoFactorCode(sentViaSMS: Bool) async -> String? {
+        twoFactorSentViaSMS = sentViaSMS
         twoFactorCode = ""
-        signInStage = sentViaSMS ? "Waiting for SMS verification…" : "Waiting for trusted-device verification…"
-        twoFactorPromptMessage = previousError ?? (sentViaSMS
-            ? "Enter the 6-digit code sent by SMS."
-            : "Enter the 6-digit code shown on your trusted device.")
         awaiting2FA = true
         return await withCheckedContinuation { continuation in
             twoFactorContinuation = continuation

@@ -47,8 +47,6 @@ extension AppContainer {
         }
     }
 
-    // Route dispatch intentionally maps several URL payloads into distinct import workflows.
-    // swiftlint:disable:next cyclomatic_complexity
     func perform(_ route: StoreURLRoute) async throws -> String {
         switch route {
         case .installIPA(let url):
@@ -95,18 +93,13 @@ extension AppContainer {
         case .enableJIT(let bundleIdentifier):
             return try await performAutomation(.enableJIT(bundleIdentifier))
         case .captureUDID(let udid):
-            return try await saveDetectedUDID(udid)
+            guard UDIDMatcher.isSupportedUDID(udid) else {
+                throw KagiError.invalidInput("The UDID callback did not contain a valid device identifier.")
+            }
+            try await vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
+            UserDefaults.standard.set(udid, forKey: "deviceUDID")
+            return "Device UDID verified and saved securely."
         }
-    }
-
-    private func saveDetectedUDID(_ udid: String) async throws -> String {
-        guard UDIDMatcher.isSupportedUDID(udid),
-              let normalizedUDID = UDIDMatcher.normalizeUDID(udid) else {
-            throw KagiError.invalidInput("The UDID callback did not contain a supported device identifier.")
-        }
-        try await vault.save(Data(normalizedUDID.utf8), for: CertificateVaultKeys.deviceUDID)
-        UserDefaults.standard.set(normalizedUDID, forKey: "deviceUDID")
-        return "Device UDID received and saved securely."
     }
 
     /// Copies an IPA handed over by the Share extension into the library's import folder.
@@ -131,8 +124,8 @@ extension AppContainer {
         let candidate = directory.appendingPathComponent(safeName)
         guard !FileManager.default.fileExists(atPath: candidate.path) else {
             let stem = candidate.deletingPathExtension().lastPathComponent
-            let suffix = candidate.pathExtension.isEmpty ? "ipa" : candidate.pathExtension
-            return directory.appendingPathComponent("\(stem)-\(UUID().uuidString.prefix(8)).\(suffix)")
+            let fileExtension = candidate.pathExtension.isEmpty ? "ipa" : candidate.pathExtension
+            return directory.appendingPathComponent("\(stem)-\(UUID().uuidString.prefix(8)).\(fileExtension)")
         }
         return candidate
     }

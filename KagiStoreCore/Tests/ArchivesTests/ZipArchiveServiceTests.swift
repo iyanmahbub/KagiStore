@@ -68,6 +68,30 @@ final class ZipArchiveServiceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: escapedURL.path))
     }
 
+    func testFileBackedStreamingExtractionRoundTripsAndHonorsSizeLimit() throws {
+        let staged = try makeStagingDirectory()
+        let appDirectory = staged.appendingPathComponent("Payload/Example.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: appDirectory, withIntermediateDirectories: true)
+        let payload = Data(repeating: 0x5A, count: 128 * 1_024)
+        try payload.write(to: appDirectory.appendingPathComponent("App"))
+        let archive = staged.appendingPathComponent("Example.tipa")
+        try ZipArchiveService.createArchive(from: staged, to: archive)
+
+        let destination = try makeStagingDirectory()
+        try ZipArchiveService.extractArchive(at: archive, to: destination, maximumUncompressedBytes: 128 * 1_024)
+        let extracted = try Data(contentsOf: destination.appendingPathComponent("Payload/Example.app/App"))
+        XCTAssertEqual(extracted, payload)
+
+        let limitedDestination = try makeStagingDirectory()
+        XCTAssertThrowsError(
+            try ZipArchiveService.extractArchive(
+                at: archive,
+                to: limitedDestination,
+                maximumUncompressedBytes: 128 * 1_023
+            )
+        )
+    }
+
     func testReadEntriesEnforcesAggregateUncompressedSizeLimit() throws {
         let staged = try makeStagingDirectory()
         try Data(repeating: 0x41, count: 4).write(to: staged.appendingPathComponent("a.bin"))

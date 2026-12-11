@@ -299,11 +299,11 @@ extension LibraryFilesBrowserView {
     }
 
     func isSupportedArchive(_ url: URL) -> Bool {
-        ["zip", "ipa"].contains(url.pathExtension.lowercased())
+        ["zip", "ipa", "tipa"].contains(url.pathExtension.lowercased())
     }
 
     func canPreview(_ url: URL) -> Bool {
-        ["ipa", "deb", "zip", "pdf", "txt", "log", "json", "plist"]
+        ["ipa", "tipa", "deb", "zip", "pdf", "txt", "log", "json", "plist"]
             .contains(url.pathExtension.lowercased())
     }
 
@@ -315,7 +315,7 @@ extension LibraryFilesBrowserView {
 
     func fileSymbol(for url: URL) -> Image {
         switch url.pathExtension.lowercased() {
-        case "ipa": Image(systemName: "app.dashed")
+        case "ipa", "tipa": Image(systemName: "app.dashed")
         case "deb": Image(systemName: "shippingbox")
         case "zip": Image(systemName: "archivebox")
         case "p12", "mobileprovision": Image(systemName: "checkmark.seal")

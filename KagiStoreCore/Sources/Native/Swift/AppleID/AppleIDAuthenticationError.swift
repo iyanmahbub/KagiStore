@@ -7,8 +7,8 @@ import Foundation
 public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equatable {
     public enum Kind: String, Sendable, Equatable {
         case invalidCredentials
-        case twoFactorRequired
         case invalidVerificationCode
+        case twoFactorRequired
         case anisetteRejected
         case serverRejected
     }
@@ -26,10 +26,10 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
         switch Int(grandSlamCode ?? "") {
         case .some(-22406):
             kind = .invalidCredentials
-        case .some(-20101):
-            kind = .twoFactorRequired
         case .some(-21669):
             kind = .invalidVerificationCode
+        case .some(-20101):
+            kind = .twoFactorRequired
         case .some(-27952), .some(-80045):
             kind = .anisetteRejected
         default:
@@ -44,7 +44,7 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
     /// Invalid credentials and a genuine 2FA challenge are always presented immediately.
     public var shouldFailoverAnisetteServer: Bool {
         switch kind {
-        case .invalidCredentials, .twoFactorRequired, .invalidVerificationCode:
+        case .invalidCredentials, .invalidVerificationCode, .twoFactorRequired:
             false
         case .anisetteRejected, .serverRejected:
             true
@@ -54,11 +54,11 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
     public var errorDescription: String? {
         switch kind {
         case .invalidCredentials:
-            details(fallback: "Apple rejected the Apple ID credentials.")
-        case .twoFactorRequired:
-            details(fallback: "Apple requires two-factor verification.")
+            details(fallback: "Incorrect Apple ID email or password.")
         case .invalidVerificationCode:
-            details(fallback: "The Apple verification code was not accepted.")
+            details(fallback: "The Apple verification code was rejected.")
+        case .twoFactorRequired:
+            "Apple ID requires two-factor verification."
         case .anisetteRejected:
             details(fallback: "The Anisette server rejected the authentication request.")
         case .serverRejected:

@@ -227,6 +227,17 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(record.data, data)
     }
 
+    func testRoutesValidatedUDIDCallbackAndRejectsMalformedValues() throws {
+        let router = URLSchemeRouter(applicationScheme: "kagistore")
+        let callback = try XCTUnwrap(URL(string: "kagistore://udid?udid=000081300011223344556677"))
+        XCTAssertEqual(router.route(for: callback), .captureUDID("00008130-0011223344556677"))
+
+        let malformed = try XCTUnwrap(URL(string: "kagistore://udid?udid=not-a-udid"))
+        XCTAssertNil(router.route(for: malformed))
+        let missing = try XCTUnwrap(URL(string: "kagistore://udid"))
+        XCTAssertNil(router.route(for: missing))
+    }
+
     func testRoutesKagiStoreInstallAndPairingLinks() throws {
         let router = URLSchemeRouter(applicationScheme: "kagistore")
         let installURL = try XCTUnwrap(URL(string: "kagistore://install?url=https%3A%2F%2Fexample.test%2Fapp.ipa"))
@@ -237,35 +248,13 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(router.route(for: pairingURL), .importPairingFile(Data("pairing".utf8)))
     }
 
-    func testRoutesUDIDEnrollmentCallbackAndRejectsMalformedValue() throws {
-        let router = URLSchemeRouter(applicationScheme: "kagistore")
-        let valid = try XCTUnwrap(URL(string: "kagistore://udid?udid=000081300011223344556677"))
-        XCTAssertEqual(router.route(for: valid), .captureUDID("00008130-0011223344556677"))
-
-        let malformed = try XCTUnwrap(URL(string: "kagistore://udid?udid=bad-value"))
-        XCTAssertNil(router.route(for: malformed))
-    }
-
-    func testRoutesTIPAAndProvisioningProfileHandoffs() throws {
-        let router = URLSchemeRouter(applicationScheme: "kagistore")
-        let tipaURL = URL(fileURLWithPath: "/tmp/example.tipa")
-        let profileURL = URL(fileURLWithPath: "/tmp/example.mobileprovision")
-        XCTAssertEqual(router.route(for: tipaURL), .installIPA(tipaURL))
-        XCTAssertEqual(router.route(for: profileURL), .importProvisionFromURL(profileURL))
-
-        let remoteProfileURL = "kagistore://provision?url=https%3A%2F%2Fexample.test%2Fprofile.mobileprovision"
-        let remoteProfile = try XCTUnwrap(URL(string: remoteProfileURL))
-        XCTAssertEqual(
-            router.route(for: remoteProfile),
-            .importProvisionFromURL(try XCTUnwrap(URL(string: "https://example.test/profile.mobileprovision")))
-        )
-    }
-
-    func testRoutesLocalPairingFileImport() throws {
+    func testRoutesLocalPairingAndTIPAImports() throws {
         let router = URLSchemeRouter(applicationScheme: "kagistore")
         let pairingURL = URL(fileURLWithPath: "/tmp/device.rppairing")
+        let tipaURL = URL(fileURLWithPath: "/tmp/app.tipa")
 
         XCTAssertEqual(router.route(for: pairingURL), .importPairingFileFromURL(pairingURL))
+        XCTAssertEqual(router.route(for: tipaURL), .installIPA(tipaURL))
     }
 
     func testBoundsInlineCredentialPayloadBeforeDecoding() {

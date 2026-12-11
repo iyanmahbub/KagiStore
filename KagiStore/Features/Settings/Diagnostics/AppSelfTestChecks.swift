@@ -12,7 +12,7 @@ enum AppSelfTestChecks {
     // One aggregate builder keeps the app's self-test inventory in a single auditable place.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     static func make(
-        anisetteServerURLs: [URL],
+        anisetteServerURL: URL,
         signer: AppleIDSigningService,
         isUITesting: Bool
     ) -> [AppSelfTestCheck] {
@@ -235,27 +235,16 @@ enum AppSelfTestChecks {
             })
         } else {
             checks.append(AppSelfTestCheck(name: "Anisette v3 server reachability") {
-                guard !anisetteServerURLs.isEmpty else {
-                    throw AnisetteGenerator.GenerationError.invalidServerURL
+                let result = try await signer.checkAnisetteServer(
+                    serverURL: anisetteServerURL,
+                    requestTimeout: 5
+                )
+                guard result.health.protocolVersion == "v3" else {
+                    throw SelfTestError.failed(
+                        "Configured endpoint responded with protocol \(result.health.protocolVersion), not Anisette v3."
+                    )
                 }
-                var lastError: (any Error)?
-                for serverURL in anisetteServerURLs {
-                    do {
-                        let result = try await signer.checkAnisetteServer(
-                            serverURL: serverURL,
-                            requestTimeout: 5
-                        )
-                        guard result.health.protocolVersion == "v3" else {
-                            throw SelfTestError.failed(
-                                "Endpoint responded with protocol \(result.health.protocolVersion), not Anisette v3."
-                            )
-                        }
-                        return "Configured Anisette v3 endpoint responded with reusable machine headers."
-                    } catch {
-                        lastError = error
-                    }
-                }
-                throw lastError ?? AnisetteGenerator.GenerationError.invalidServerURL
+                return "Configured Anisette v3 endpoint responded with reusable machine headers."
             })
         }
         return checks

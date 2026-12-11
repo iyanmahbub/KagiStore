@@ -119,7 +119,7 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
             }
             .fileImporter(
                 isPresented: $showingBundleImporter,
-                allowedContentTypes: [.item, .data, .archive, .zip],
+                allowedContentTypes: [.zip],
                 allowsMultipleSelection: false
             ) { result in
                 importZIPBundle(result)
@@ -142,12 +142,12 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
     private func allowedTypes(for target: PickerTarget?) -> [UTType] {
         switch target {
         case .p12:
-            return [.item, .data, .archive, .pkcs12]
+            return [UTType.pkcs12, UTType.data]
         case .provision:
             let mobileProv = UTType(filenameExtension: "mobileprovision") ?? .data
-            return [.item, .data, .archive, mobileProv]
+            return [mobileProv, .data]
         case nil:
-            return [.item, .data, .archive]
+            return [.data]
         }
     }
 
@@ -373,6 +373,9 @@ extension ImportCertificateSheet {
                 self.archiveExtractionDirectory = extractionRoot
                 self.p12URL = p12URL
                 self.provisionURL = provisionURL
+                if password.isEmpty, let discoveredPassword = files.discoveredPassword {
+                    password = discoveredPassword
+                }
                 errorMessage = nil
             } catch {
                 try? FileManager.default.removeItem(at: extractionRoot)

@@ -19,20 +19,25 @@ public enum ZipArchiveService {
         }
     }
 
+    /// Extracts an archive using bounded, chunked I/O. The archive itself and inflated entries
+    /// are never materialized as whole-file `Data` values.
     public static func extractArchive(
         at archiveURL: URL,
         to destinationDirectory: URL,
-        maximumUncompressedBytes: Int64? = nil,
+        maximumUncompressedBytes: Int64? = 8_589_934_592,
         fileManager: FileManager = .default
     ) throws {
-        let data = try Data(contentsOf: archiveURL)
-        try extractArchive(
-            data: data,
+        try extractArchiveStreaming(
+            at: archiveURL,
             to: destinationDirectory,
-            maximumUncompressedBytes: maximumUncompressedBytes,
+            maximumUncompressedBytes: maximumUncompressedBytes ?? Self.defaultMaximumUncompressedBytes,
             fileManager: fileManager
         )
     }
+
+    /// Default expanded-size limit for file-backed archives. This deliberately permits multi-gigabyte
+    /// application bundles while bounding malformed ZIP64 sizes and decompression bombs.
+    public static let defaultMaximumUncompressedBytes: Int64 = 8_589_934_592
 
     public static func extractArchive(
         data: Data,

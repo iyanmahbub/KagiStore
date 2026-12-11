@@ -22,19 +22,17 @@ struct AppleIDAccountRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            let weeklyLimit = max(0, account.maxWeeklyAppIDs)
-            let remaining = max(0, weeklyLimit - account.registeredAppIDCount)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("\(remaining)/\(weeklyLimit) App IDs left")
-                        .font(.caption2.weight(.semibold))
-                    Spacer(minLength: 4)
-                    Text("\(account.registeredAppIDCount) registered")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                ProgressView(value: Double(remaining), total: Double(max(weeklyLimit, 1)))
-                    .tint(remaining == 0 ? .orange : AppTheme.accent)
+            HStack(spacing: 8) {
+                Label("\(account.registeredAppIDCount) App IDs registered", systemImage: "square.stack.3d.up")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Text("\(max(0, account.maxWeeklyAppIDs)) new / week")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .foregroundStyle(AppTheme.accent)
+                    .background(AppTheme.accent.opacity(0.13), in: Capsule())
             }
             HStack(spacing: 8) {
                 Label(account.anisetteServerURL.host ?? "Anisette server", systemImage: "server.rack")

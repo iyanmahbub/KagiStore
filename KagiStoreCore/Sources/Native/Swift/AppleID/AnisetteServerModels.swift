@@ -14,54 +14,35 @@ public enum AnisetteServerCatalog {
     public static let jkcoxsonURLString = "https://mac-ani.jkcoxson.com"
     public static let sideStoreURLString = "https://new.ani.sidestore.io"
 
-    /// Named, user-selectable endpoints. The automatic choice uses this same order for failover.
+    /// Known endpoints offered in the account sign-in flow.
     public static let serverURLStrings = [
         defaultURLString,
         jkcoxsonURLString,
         sideStoreURLString
     ]
 
-    public static let serverTitles = [
-        "iloader",
-        "jkcoxson (Mac)",
-        "SideStore (new)"
-    ]
-
-    public static var defaultURL: URL {
-        serverURLs(forSelection: nil).first ?? URL(fileURLWithPath: "/")
-    }
-
-    /// Resolves Auto/empty settings to concrete Mac Anisette URLs in failover order.
-    public static func serverURLs(forSelection selection: String?) -> [URL] {
-        let value = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        switch value.lowercased() {
-        case "", "auto", "default":
-            return serverURLStrings.compactMap(validatedServerURL)
-        case "iloader":
-            return [defaultURLString].compactMap(validatedServerURL)
-        case "jkcoxson":
-            return [jkcoxsonURLString].compactMap(validatedServerURL)
-        case "sidestore":
-            return [sideStoreURLString].compactMap(validatedServerURL)
-        default:
-            return [value].compactMap(validatedServerURL)
-        }
-    }
-
     public static func resolvedURL(forSelection selection: String?) -> URL? {
-        serverURLs(forSelection: selection).first
+        switch selection?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case nil, "", "auto", "default", "iloader": URL(string: defaultURLString)
+        case "jkcoxson": URL(string: jkcoxsonURLString)
+        case "sidestore": URL(string: sideStoreURLString)
+        default: nil
+        }
     }
 
     public static func validatedServerURL(_ value: String) -> URL? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let components = URLComponents(string: trimmed),
+        guard let url = URL(string: trimmed),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               components.scheme?.lowercased() == "https",
               let host = components.host, !host.isEmpty,
-              components.user == nil,
-              components.password == nil,
-              components.query == nil,
-              components.fragment == nil else { return nil }
-        return components.url
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil else { return nil }
+        return url
+    }
+
+    public static var defaultURL: URL {
+        URLComponents(string: defaultURLString)?.url ?? URL(fileURLWithPath: "/")
     }
 }
 

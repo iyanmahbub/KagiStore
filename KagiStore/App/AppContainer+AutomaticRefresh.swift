@@ -40,11 +40,7 @@ extension AppContainer {
         let oldIdentifiers = pending.map(\.identifier).filter { $0.hasPrefix("kagistore-expiry-") }
         center.removePendingNotificationRequests(withIdentifiers: oldIdentifiers)
         guard UserDefaults.standard.bool(forKey: "expiryRemindersEnabled") else { return }
-        var settings = await center.notificationSettings()
-        if settings.authorizationStatus == .notDetermined {
-            _ = try? await center.requestAuthorization(options: [.alert, .sound])
-            settings = await center.notificationSettings()
-        }
+        let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             return
         }
@@ -136,11 +132,25 @@ extension AppContainer {
         for accounts: [StoredAppleIDAccount],
         at now: Date
     ) async throws -> AppleIDDeveloperCredentials? {
-        guard let activeAccount = accounts.first(where: { $0.expirationDate > now }),
-              let data = try await vault.data(for: CertificateVaultKeys.appleIDCredentials(activeAccount.id)) else {
-            return nil
+        let eligibleAccounts = accounts
+            .filter { $0.expirationDate > now && $0.registeredAppIDCount < $0.maxWeeklyAppIDs }
+            .sorted {
+                if $0.registeredAppIDCount != $1.registeredAppIDCount {
+                    return $0.registeredAppIDCount < $1.registeredAppIDCount
+                }
+                if $0.maxWeeklyAppIDs != $1.maxWeeklyAppIDs {
+                    return $0.maxWeeklyAppIDs > $1.maxWeeklyAppIDs
+                }
+                return $0.expirationDate > $1.expirationDate
+            }
+        for account in eligibleAccounts {
+            guard let data = try await vault.data(for: CertificateVaultKeys.appleIDCredentials(account.id)),
+                  let decoded = try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: data) else {
+                continue
+            }
+            return decoded
         }
-        return try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: data)
+        return nil
     }
 
     /// Re-checks OCSP for every certificate whose cached status is older than the user's
@@ -331,13 +341,6 @@ extension AppContainer {
             outputDirectory: signedArchivesDirectory
         )
         try await AnisetteRecordVault.save(result.anisetteRecord, serverURL: anisetteServerURL, vault: vault)
-        try await vault.save(
-            result.provisioningProfileData,
-            for: CertificateVaultKeys.appleIDProvision(
-                credentials.summary.id,
-                bundleIdentifier: result.profileBundleIdentifier
-            )
-        )
         return (result.artifact, nil)
     }
 }

@@ -12,9 +12,7 @@ import Storage
 // MARK: - Low-Level Crypto & Network Utilities
 
 extension AppleIDSigningService {
-
-    /// Derives the SRP verifier exponent from Apple's PBKDF2 output.
-    /// Apple CoreCrypto uses x = SHA256(salt || SHA256(":" || passwordKey)).
+    /// Derives Apple's SRP verifier exponent from PBKDF2 output: x = H(salt || H(":" || passwordKey)).
     static func srpVerifierExponent(salt: Data, passwordKey: Data) -> Data {
         let innerHash = Data(SHA256.hash(data: Data(":".utf8) + passwordKey))
         return Data(SHA256.hash(data: salt + innerHash))

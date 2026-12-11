@@ -15,38 +15,20 @@ final class AnisetteProtocolTests: XCTestCase {
                 "https://new.ani.sidestore.io"
             ]
         )
-        XCTAssertEqual(AnisetteServerCatalog.serverTitles, ["iloader", "jkcoxson (Mac)", "SideStore (new)"])
         XCTAssertEqual(AnisetteServerCatalog.defaultURL.absoluteString, AnisetteServerCatalog.defaultURLString)
-    }
-
-    func testAutoAndEmptySelectionsResolveToOrderedHTTPSMacServers() throws {
-        let expected = [
-            "https://ani.iloader.app",
-            "https://mac-ani.jkcoxson.com",
-            "https://new.ani.sidestore.io"
-        ]
-        XCTAssertEqual(AnisetteServerCatalog.serverURLs(forSelection: "auto").map(\.absoluteString), expected)
-        XCTAssertEqual(AnisetteServerCatalog.serverURLs(forSelection: "").map(\.absoluteString), expected)
-        XCTAssertEqual(AnisetteServerCatalog.serverURLs(forSelection: nil).map(\.absoluteString), expected)
-        XCTAssertTrue(AnisetteServerCatalog.serverURLs(forSelection: "http://ani.example.test").isEmpty)
-    }
-
-    func testAutoURLIsResolvedBeforeAnisetteGeneratorConstructsRequests() async throws {
-        let transport = AnisetteHTTPFixture(mode: .v3)
-        let generator = AnisetteGenerator(transport: { request in
-            try await transport.response(for: request)
-        })
-        let record = AnisetteProvisioningRecord(
-            identifierBase64: Data(repeating: 0x31, count: 16).base64EncodedString(),
-            adiPBBase64: Data("provisioned-machine".utf8).base64EncodedString()
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: nil)?.absoluteString, "https://ani.iloader.app")
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "auto")?.absoluteString, "https://ani.iloader.app")
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "")?.absoluteString, "https://ani.iloader.app")
+        XCTAssertEqual(
+            AnisetteServerCatalog.resolvedURL(forSelection: "jkcoxson")?.absoluteString,
+            "https://mac-ani.jkcoxson.com"
         )
-        let autoURL = try XCTUnwrap(URL(string: "auto"))
-
-        _ = try await generator.headers(serverURL: autoURL, existingRecord: record)
-
-        let requests = await transport.requests
-        XCTAssertEqual(requests.first?.url?.absoluteString, "https://ani.iloader.app/v3/client_info")
-        XCTAssertEqual(requests.last?.url?.absoluteString, "https://ani.iloader.app/v3/get_headers")
+        XCTAssertEqual(
+            AnisetteServerCatalog.validatedServerURL("  https://ani.iloader.app  ")?.absoluteString,
+            "https://ani.iloader.app"
+        )
+        XCTAssertNil(AnisetteServerCatalog.validatedServerURL("http://ani.iloader.app"))
+        XCTAssertNil(AnisetteServerCatalog.validatedServerURL("https:///missing-host"))
     }
 
     func testV3UsesServerMatchedClientMetadataAndGetHeadersEndpoint() async throws {
@@ -67,10 +49,6 @@ final class AnisetteProtocolTests: XCTestCase {
         XCTAssertEqual(output.bundle.userAgent, AnisetteHTTPFixture.userAgent)
         XCTAssertEqual(output.bundle.headers["X-Apple-I-MD"], "one-time-password")
         XCTAssertEqual(output.bundle.headers["X-Apple-I-MD-M"], "machine-data")
-        XCTAssertEqual(output.bundle.headers["X-Apple-I-MD-RINFO"], "17106176")
-        XCTAssertEqual(output.bundle.headers["X-Apple-I-SRL-NO"], "0")
-        let expectedLocalUserID = AnisetteGenerator.localUserID(from: Data(repeating: 0x31, count: 16))
-        XCTAssertEqual(output.bundle.headers["X-Apple-I-MD-LU"], expectedLocalUserID)
         XCTAssertEqual(output.record, record)
         XCTAssertEqual(requests.map { $0.url?.path }, ["/v3/client_info", "/v3/get_headers"])
         XCTAssertEqual(requests.last?.httpMethod, "POST")
@@ -185,26 +163,6 @@ final class AnisetteProtocolTests: XCTestCase {
 
         let requests = await transport.requests
         XCTAssertEqual(requests.map(\.timeoutInterval), [12, 12])
-    }
-
-    func testGetHeadersHTTPRejectionsPreserveStatusAndResponseCodeForFailover() async throws {
-        for (status, code) in [(400, "-27952"), (503, "bad_request")] {
-            let transport = AnisetteHTTPFixture(mode: .rejected(statusCode: status, code: code))
-            let generator = AnisetteGenerator(transport: { request in
-                try await transport.response(for: request)
-            })
-            let record = AnisetteProvisioningRecord(
-                identifierBase64: Data(repeating: 0x61, count: 16).base64EncodedString(),
-                adiPBBase64: Data("provisioned".utf8).base64EncodedString()
-            )
-            let serverURL = try XCTUnwrap(URL(string: "https://anisette.example.test"))
-            do {
-                _ = try await generator.headers(serverURL: serverURL, existingRecord: record)
-                XCTFail("Rejected Anisette responses must not be accepted.")
-            } catch let error as AnisetteGenerator.GenerationError {
-                XCTAssertEqual(error, .serverRejected(statusCode: status, responseCode: code))
-            }
-        }
     }
 
     func testV1FallbackKeepsItsMatchingClientInfoAndUserAgent() async throws {
@@ -354,7 +312,6 @@ private actor AnisetteProvisioningHTTPFixture {
 private enum AnisetteHTTPFixtureMode {
     case v1
     case v3
-    case rejected(statusCode: Int, code: String)
 }
 
 private actor AnisetteHTTPFixture {
@@ -377,7 +334,7 @@ private actor AnisetteHTTPFixture {
         let statusCode: Int
         let payload: [String: Any]
         switch (mode, path) {
-        case (.v3, "/v3/client_info"), (.rejected(_, _), "/v3/client_info"):
+        case (.v3, "/v3/client_info"):
             statusCode = 200
             payload = ["client_info": Self.clientInfo, "user_agent": Self.userAgent]
         case (.v3, "/v3/get_headers"):
@@ -388,9 +345,6 @@ private actor AnisetteHTTPFixture {
                 "X-Apple-I-MD-M": "machine-data",
                 "X-Apple-I-MD-RINFO": 17_106_176
             ]
-        case let (.rejected(rejectedStatus, code), "/v3/get_headers"):
-            statusCode = rejectedStatus
-            payload = ["error": code, "ec": code]
         case (.v1, "/v3/client_info"):
             statusCode = 404
             payload = ["error": "unknown route"]

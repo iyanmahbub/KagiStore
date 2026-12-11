@@ -9,6 +9,8 @@ import OpenSSL
 import Security
 import Storage
 
+public typealias AppleIDAnisetteRefreshProvider = @Sendable () async throws -> AnisetteHeaderBundle
+
 /// Generated Anisette v3 headers and client metadata for Apple GrandSlam and Developer Portal requests.
 public struct AnisetteHeaderBundle: Codable, Equatable, Sendable {
     public var clientInfo: String
@@ -63,61 +65,27 @@ public struct AppleIDDeveloperCredentials: Codable, Equatable, Sendable {
 public struct AppleIDSigningResult: Sendable, Equatable {
     public let artifact: SignedArchiveArtifact
     public let anisetteRecord: AnisetteProvisioningRecord
-    public let provisioningProfileData: Data
-    public let profileBundleIdentifier: String
 
-    public init(
-        artifact: SignedArchiveArtifact,
-        anisetteRecord: AnisetteProvisioningRecord,
-        provisioningProfileData: Data,
-        profileBundleIdentifier: String
-    ) {
+    public init(artifact: SignedArchiveArtifact, anisetteRecord: AnisetteProvisioningRecord) {
         self.artifact = artifact
         self.anisetteRecord = anisetteRecord
-        self.provisioningProfileData = provisioningProfileData
-        self.profileBundleIdentifier = profileBundleIdentifier
     }
-}
-
-/// User action returned by the two-factor prompt. SMS delivery is requested without losing the GSA session.
-public enum AppleIDVerificationAction: Sendable, Equatable {
-    case verifyCode(String)
-    case sendSMS
-    case cancel
 }
 
 /// Two-factor verification callback invoked when Apple challenges a Free Apple ID login.
-public typealias AppleIDVerificationCodeProvider =
-    @Sendable (_ sentViaSMS: Bool, _ previousError: String?) async -> AppleIDVerificationAction
-
-public enum AppleIDAuthenticationStage: String, Sendable {
-    case authenticating
-    case findingTeam
-    case registeringDevice
-    case issuingCertificate
-
-    public var message: String {
-        switch self {
-        case .authenticating: "Verifying Apple ID and device…"
-        case .findingTeam: "Loading your developer team…"
-        case .registeringDevice: "Registering this device…"
-        case .issuingCertificate: "Preparing your developer certificate…"
-        }
-    }
-}
-
-public typealias AppleIDAuthenticationProgressHandler = @MainActor @Sendable (AppleIDAuthenticationStage) -> Void
-
-/// Produces a fresh one-time Anisette header set for time-sensitive Apple requests.
-public typealias AppleIDAnisetteRefreshProvider = @Sendable () async throws -> AnisetteHeaderBundle
+public typealias AppleIDVerificationCodeProvider = @Sendable (_ sentViaSMS: Bool) async -> String?
 
 /// Free Apple ID sign-in: Anisette v3 headers, local RSA/EC keypair + PKCS#10 CSR,
 /// device registration, App ID creation, and 7-day development profile signing.
 public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     public static let defaultAnisetteURL: URL = {
-        let configured = Bundle.main.object(forInfoDictionaryKey: "AnisetteServerURL") as? String
-        return AnisetteServerCatalog.resolvedURL(forSelection: configured)
-            ?? AnisetteServerCatalog.defaultURL
+        if let configured = (Bundle.main.object(forInfoDictionaryKey: "AnisetteServerURL") as? String)
+            .flatMap({ URL(string: $0) }),
+           configured.scheme?.lowercased() == "https",
+           configured.host != nil {
+            return configured
+        }
+        return AnisetteServerCatalog.defaultURL
     }()
 
     public static let maximumWeeklyAppIDs = 10
@@ -199,7 +167,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
 
     /// Authenticates a Free Apple ID via GrandSlam SRP-6a + Anisette v3, ensures a development
     /// certificate, and registers the current device UDID.
-    public func authenticateAndPrepareIdentity( // swiftlint:disable:this function_body_length function_parameter_count
+    public func authenticateAndPrepareIdentity( // swiftlint:disable:this function_body_length
         appleIDEmail: String,
         password: String,
         deviceUDID: String?,
@@ -207,7 +175,6 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         anisetteServerURL: URL = Self.defaultAnisetteURL,
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30,
-        progressHandler: AppleIDAuthenticationProgressHandler? = nil,
         verificationCodeProvider: @escaping AppleIDVerificationCodeProvider
     ) async throws -> (credentials: AppleIDDeveloperCredentials, anisetteRecord: AnisetteProvisioningRecord) {
         await recordAppleID(
@@ -217,7 +184,6 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             summary: "Apple ID identity preparation started."
         )
         do {
-            await progressHandler?(.authenticating)
             let context = try await authenticateAppleID(AppleIDAuthenticationRequest(
                 email: appleIDEmail,
                 password: password,
@@ -232,7 +198,6 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Apple ID authentication completed."
             )
-            await progressHandler?(.findingTeam)
             let team = try await primaryDeveloperTeam(using: context)
             await recordAppleID(
                 operation: "developer-team-lookup",
@@ -240,7 +205,6 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Developer team lookup completed."
             )
-            await progressHandler?(.registeringDevice)
             try await registerDeviceIfNeeded(
                 deviceUDID,
                 team: team,
@@ -253,7 +217,6 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Device registration step completed."
             )
-            await progressHandler?(.issuingCertificate)
             let credentials = try await createDeveloperCredentials(
                 context,
                 team: team,
@@ -387,11 +350,6 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             severity: .info,
             summary: "Apple ID signing workflow completed."
         )
-        return AppleIDSigningResult(
-            artifact: signed,
-            anisetteRecord: updatedAnisetteRecord,
-            provisioningProfileData: profile.data,
-            profileBundleIdentifier: profile.configuration.customBundleIdentifier ?? ""
-        )
+        return AppleIDSigningResult(artifact: signed, anisetteRecord: updatedAnisetteRecord)
     }
 }

@@ -220,6 +220,7 @@ private func auditPreflightArchive(
     try ZipArchiveService.extractArchive(
         at: inputs.sourceArchive,
         to: extractedDirectory,
+        maximumUncompressedBytes: ZipArchiveService.defaultMaximumUncompressedBytes,
         fileManager: fileManager
     )
     guard let appBundleURL = extractedDirectory.firstPayloadAppBundle(fileManager: fileManager) else {

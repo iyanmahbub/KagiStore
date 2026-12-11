@@ -147,8 +147,8 @@ final class ScreenSnapshotTests: XCTestCase {
     }
 
     func testSearchScopesCoverEveryCorpus() {
-        XCTAssertEqual(SearchFeature.Scope.allCases.count, 7)
-        XCTAssertEqual(FilesFeature.Mode.allCases.count, 4)
+        XCTAssertEqual(SearchFeature.Scope.allCases.count, 6)
+        XCTAssertEqual(FilesFeature.Mode.allCases.count, 3)
         XCTAssertEqual(SourcesFeature.Panel.allCases.count, 2)
     }
 

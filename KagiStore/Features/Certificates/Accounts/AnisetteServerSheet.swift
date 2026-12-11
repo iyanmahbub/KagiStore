@@ -8,7 +8,6 @@ import SwiftUI
 struct AnisetteServerSheet: View {
     let container: AppContainer
     @Binding var serverURLString: String
-    @Binding var selectedPreset: String
 
     @Environment(\.dismiss) private var dismiss
     @State private var health: AnisetteServerHealth?
@@ -22,25 +21,16 @@ struct AnisetteServerSheet: View {
         NavigationStack {
             Form {
                 Section("Server") {
-                    Picker("Preset", selection: $selectedPreset) {
-                        Text("Auto (Recommended)").tag("auto")
-                        Text("iloader").tag("iloader")
-                        Text("jkcoxson (Mac)").tag("jkcoxson")
-                        Text("SideStore (new)").tag("sidestore")
-                        Text("Custom Server...").tag("custom")
+                    Picker("Preset", selection: $serverURLString) {
+                        ForEach(AnisetteServerCatalog.serverURLStrings, id: \.self) { url in
+                            Text(title(for: url)).tag(url)
+                        }
+                        Text("Custom / scanned endpoint").tag(serverURLString)
                     }
-                    .onChange(of: selectedPreset) { _, selection in
-                        applyPreset(selection)
-                    }
-                    if selectedPreset == "custom" {
-                        TextField("Custom HTTPS server URL", text: $serverURLString)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.URL)
-                            .autocorrectionDisabled()
-                    }
-                    Text("Apple requires Mac-based Anisette servers since October 2026.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    TextField("HTTPS server URL", text: $serverURLString)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
                     Button {
                         showingScanner = true
                     } label: {
@@ -59,10 +49,7 @@ struct AnisetteServerSheet: View {
                 }
 
                 if let health {
-                    Section("Connection") {
-                        Label("Online • \(latencyMilliseconds ?? 0)ms", systemImage: "circle.fill")
-                            .foregroundStyle(.green)
-                            .font(.caption.weight(.semibold))
+                    Section("Connection Diagnostics") {
                         LabeledContent("Protocol", value: health.protocolVersion.uppercased())
                         LabeledContent("Latency", value: "\(latencyMilliseconds ?? 0) ms")
                         LabeledContent(
@@ -71,8 +58,13 @@ struct AnisetteServerSheet: View {
                         )
                         LabeledContent("Machine headers", value: health.hasMachineHeaders ? "Available" : "Missing")
                         LabeledContent("Device ID", value: deviceIDDescription)
-                        Label("Machine headers verified", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                        Text(health.clientInfo)
+                            .font(.caption2.monospaced())
+                            .textSelection(.enabled)
+                        Text(health.userAgent)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
                 }
                 if let errorMessage {
@@ -94,7 +86,6 @@ struct AnisetteServerSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .onAppear { selectPresetForCurrentURL() }
             .sheet(isPresented: $showingScanner) {
                 SourceQRScannerSheet(onScan: applyScannedServer)
             }
@@ -103,41 +94,13 @@ struct AnisetteServerSheet: View {
     }
 
     private var validServerURL: URL? {
-        if selectedPreset != "custom" {
-            return AnisetteServerCatalog.resolvedURL(forSelection: selectedPreset)
-        }
-        return AnisetteServerCatalog.validatedServerURL(serverURLString)
-    }
-
-    private func selectPresetForCurrentURL() {
-        let value = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch value.lowercased() {
-        case "", "auto", "default", AnisetteServerCatalog.defaultURLString:
-            selectedPreset = "auto"
-            serverURLString = AnisetteServerCatalog.defaultURLString
-        case AnisetteServerCatalog.jkcoxsonURLString:
-            selectedPreset = "jkcoxson"
-        case AnisetteServerCatalog.sideStoreURLString:
-            selectedPreset = "sidestore"
-        default:
-            selectedPreset = "custom"
-        }
-    }
-
-    private func applyPreset(_ selection: String) {
-        switch selection {
-        case "auto", "iloader": serverURLString = AnisetteServerCatalog.defaultURLString
-        case "jkcoxson": serverURLString = AnisetteServerCatalog.jkcoxsonURLString
-        case "sidestore": serverURLString = AnisetteServerCatalog.sideStoreURLString
-        case "custom":
-            if AnisetteServerCatalog.serverURLStrings.contains(serverURLString) {
-                serverURLString = ""
-            }
-        default: break
-        }
-        health = nil
-        latencyMilliseconds = nil
-        errorMessage = nil
+        let input = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let components = URLComponents(string: input),
+              components.scheme?.lowercased() == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil else { return nil }
+        return components.url
     }
 
     private var deviceIDDescription: String {
@@ -145,41 +108,36 @@ struct AnisetteServerSheet: View {
         return String(deviceIdentifier.prefix(24))
     }
 
+    private func title(for url: String) -> String {
+        URL(string: url)?.host ?? "Configured server"
+    }
+
     @MainActor
     private func checkServer() async {
-        let serverURLs = selectedPreset == "auto"
-            ? AnisetteServerCatalog.serverURLs(forSelection: nil)
-            : validServerURL.map { [$0] } ?? []
-        guard !isChecking, !serverURLs.isEmpty else { return }
+        guard !isChecking, let serverURL = validServerURL else { return }
         isChecking = true
         errorMessage = nil
         health = nil
         defer { isChecking = false }
+        let record = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
         let started = Date.now
-        var lastError: (any Error)?
-        for serverURL in serverURLs {
-            let record = await AnisetteRecordVault.load(serverURL: serverURL, vault: container.vault)
-            do {
-                let result = try await container.appleIDSigner.checkAnisetteServer(
-                    serverURL: serverURL,
-                    existingRecord: record,
-                    requestTimeout: container.anisetteRequestTimeout
-                )
-                try await AnisetteRecordVault.save(
-                    result.updatedRecord,
-                    serverURL: serverURL,
-                    vault: container.vault
-                )
-                latencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
-                health = result.health
-                deviceIdentifier = result.updatedRecord.identifierBase64
-                serverURLString = serverURL.absoluteString
-                return
-            } catch {
-                lastError = error
-            }
+        do {
+            let result = try await container.appleIDSigner.checkAnisetteServer(
+                serverURL: serverURL,
+                existingRecord: record,
+                requestTimeout: container.anisetteRequestTimeout
+            )
+            latencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
+            try await AnisetteRecordVault.save(
+                result.updatedRecord,
+                serverURL: serverURL,
+                vault: container.vault
+            )
+            health = result.health
+            deviceIdentifier = result.updatedRecord.identifierBase64
+        } catch {
+            errorMessage = error.localizedDescription
         }
-        errorMessage = lastError?.localizedDescription
     }
 
     @MainActor
@@ -194,7 +152,6 @@ struct AnisetteServerSheet: View {
             return
         }
         serverURLString = scanned
-        selectPresetForCurrentURL()
         health = nil
         errorMessage = nil
         showingScanner = false

@@ -28,19 +28,12 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         case invalidServerURL
         case machineHeadersMissing
         case provisioningStateMissing
-        case serverRejected(statusCode: Int, responseCode: String?)
 
         public var errorDescription: String? {
             switch self {
             case .invalidServerURL: "The Anisette v3 server URL is invalid."
             case .machineHeadersMissing: "The Anisette v3 server did not return machine headers."
             case .provisioningStateMissing: "The Anisette v3 server returned empty provisioning state."
-            case .serverRejected(let statusCode, let responseCode):
-                if let responseCode, !responseCode.isEmpty {
-                    "The Anisette v3 server rejected the request (HTTP \(statusCode), \(responseCode))."
-                } else {
-                    "The Anisette v3 server rejected the request (HTTP \(statusCode))."
-                }
             }
         }
     }
@@ -93,40 +86,13 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
 
     // This protocol flow intentionally keeps provisioning and legacy fallback together.
     // swiftlint:disable function_body_length
-    // swiftlint:disable cyclomatic_complexity
     /// Requests Anisette v3 headers, provisioning a machine identity on first use.
     public func headers(
         serverURL: URL,
         existingRecord: AnisetteProvisioningRecord? = nil,
         deviceName: String? = nil
     ) async throws -> Output {
-        let selection = serverURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
-        let candidateServers = AnisetteServerCatalog.serverURLs(forSelection: selection)
-        guard !candidateServers.isEmpty else { throw GenerationError.invalidServerURL }
-        if ["", "auto", "default"].contains(selection.lowercased()) {
-            var lastError: (any Error)?
-            for (index, candidate) in candidateServers.enumerated() {
-                let record: AnisetteProvisioningRecord?
-                if index == 0 {
-                    record = existingRecord
-                } else if let existingRecord {
-                    record = AnisetteProvisioningRecord(identifierBase64: existingRecord.identifierBase64)
-                } else {
-                    record = nil
-                }
-                do {
-                    return try await headers(
-                        serverURL: candidate,
-                        existingRecord: record,
-                        deviceName: deviceName
-                    )
-                } catch {
-                    lastError = error
-                }
-            }
-            throw lastError ?? GenerationError.invalidServerURL
-        }
-        guard let baseURL = Self.normalizedBaseURL(candidateServers[0]) else {
+        guard let baseURL = Self.normalizedBaseURL(serverURL) else {
             throw GenerationError.invalidServerURL
         }
         let trimmed = baseURL.absoluteString
@@ -135,16 +101,8 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         let localUserID = Self.localUserID(from: identifier)
         let clientTime = Self.iso8601UTC(from: .now)
 
-        guard let clientInfoURL = URL(string: "\(trimmed)/v3/client_info") else {
-            throw GenerationError.invalidServerURL
-        }
-        let clientInfoResponse = try? await request(url: clientInfoURL, method: "GET")
-        if let response = clientInfoResponse?.response,
-           response.statusCode != 404,
-           !(200..<300).contains(response.statusCode) {
-            throw GenerationError.serverRejected(statusCode: response.statusCode, responseCode: nil)
-        }
-        if let infoResponse = clientInfoResponse,
+        if let clientInfoURL = URL(string: "\(trimmed)/v3/client_info"),
+           let infoResponse = try? await request(url: clientInfoURL, method: "GET"),
            (200..<300).contains(infoResponse.response.statusCode),
            let info = Self.jsonObject(from: infoResponse.data),
            let reportedClientInfo = info["client_info"] as? String,
@@ -183,30 +141,21 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
                 headers: ["Content-Type": "application/json"],
                 body: try JSONSerialization.data(withJSONObject: body)
             )
-            let parsedHeaders = Self.jsonObject(from: headerResponse.data)
-            let responseCode: String? = {
-                if let code = parsedHeaders?["ec"] as? String { return code }
-                if let code = parsedHeaders?["code"] as? String { return code }
-                if let code = parsedHeaders?["error"] as? String { return code }
-                if let code = parsedHeaders?["ec"] as? NSNumber { return code.stringValue }
-                return nil
-            }()
-            let responseResult = (parsedHeaders?["result"] as? String)?.lowercased() ?? ""
             guard (200..<300).contains(headerResponse.response.statusCode) else {
-                throw GenerationError.serverRejected(
-                    statusCode: headerResponse.response.statusCode,
-                    responseCode: responseCode
+                let response = Self.jsonObject(from: headerResponse.data) ?? [:]
+                let code = (response["ec"] as? String) ?? (response["ec"] as? NSNumber)?.stringValue
+                let reason = (response["error"] as? String)
+                    ?? (response["Error"] as? String)
+                    ?? (response["message"] as? String)
+                    ?? "Anisette server rejected the machine-header request."
+                throw AppleIDAuthenticationError(
+                    httpStatusCode: headerResponse.response.statusCode,
+                    grandSlamCode: code,
+                    reason: reason
                 )
             }
-            if responseResult.contains("bad_request")
-                || responseCode.map({ $0 == "-27952" || $0 == "-80045" || $0 == "bad_request" }) == true {
-                throw GenerationError.serverRejected(
-                    statusCode: headerResponse.response.statusCode,
-                    responseCode: responseCode ?? responseResult
-                )
-            }
-            guard let headers = parsedHeaders,
-                  responseResult.isEmpty || responseResult == "headers",
+            guard let headers = Self.jsonObject(from: headerResponse.data),
+                  (headers["result"] as? String).map({ $0 == "Headers" }) ?? true,
                   let oneTimePassword = headers["X-Apple-I-MD"] as? String,
                   !oneTimePassword.isEmpty,
                   let machineID = headers["X-Apple-I-MD-M"] as? String,
@@ -241,8 +190,20 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
 
         // Legacy Anisette v1 JSON servers answer GET with machine headers directly.
         let legacy = try await request(url: baseURL, method: "GET")
-        guard (200..<300).contains(legacy.response.statusCode),
-              let values = Self.jsonObject(from: legacy.data),
+        guard (200..<300).contains(legacy.response.statusCode) else {
+            let response = Self.jsonObject(from: legacy.data) ?? [:]
+            let code = (response["ec"] as? String) ?? (response["ec"] as? NSNumber)?.stringValue
+            let reason = (response["error"] as? String)
+                ?? (response["Error"] as? String)
+                ?? (response["message"] as? String)
+                ?? "Anisette server rejected the machine-header request."
+            throw AppleIDAuthenticationError(
+                httpStatusCode: legacy.response.statusCode,
+                grandSlamCode: code,
+                reason: reason
+            )
+        }
+        guard let values = Self.jsonObject(from: legacy.data),
               let oneTimePassword = values["X-Apple-I-MD"] as? String,
               !oneTimePassword.isEmpty,
               let machineID = values["X-Apple-I-MD-M"] as? String,
@@ -268,7 +229,6 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         )
     }
     // swiftlint:enable function_body_length
-    // swiftlint:enable cyclomatic_complexity
 
     /// Convenience wrapper over ``headers(serverURL:existingRecord:deviceName:)``.
     public func makeHeaders(

@@ -205,11 +205,10 @@ struct LibraryView: View {
         .fileImporter(
             isPresented: $showingIPAPicker,
             allowedContentTypes: [
-                .item,
-                .data,
+                UTType(filenameExtension: "ipa") ?? .data,
+                UTType(filenameExtension: "tipa") ?? .data,
                 .archive,
-                UTType(filenameExtension: "ipa") ?? .archive,
-                UTType(filenameExtension: "tipa") ?? .archive
+                .data
             ],
             allowsMultipleSelection: false
         ) { result in

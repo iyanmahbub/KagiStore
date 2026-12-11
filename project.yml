@@ -124,6 +124,7 @@ targets:
       - KagiStoreTests/AppConfigurationTests.swift
       - KagiStoreTests/NavigationConfigurationTests.swift
       - KagiStoreTests/FoundationTests.swift
+      - KagiStoreTests/CertificateArchivePasswordDiscoveryTests.swift
       - KagiStoreTests/PackageLinkageTests.swift
       - KagiStoreTests/SnapshotTests
     configFiles:

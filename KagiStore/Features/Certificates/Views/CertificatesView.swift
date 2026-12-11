@@ -18,6 +18,7 @@ struct CertificatesView: View { // swiftlint:disable:this type_body_length
     @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) private var certificates: [StoredCertificate]
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) private var appleIDAccounts: [StoredAppleIDAccount]
+    @Query(sort: \StoredLibraryApp.name) private var libraryApps: [StoredLibraryApp]
     @AppStorage("deviceUDID") private var deviceUDID = ""
     @AppStorage("activeCertificateIdentityID") private var activeCertificateIdentityID = ""
     @AppStorage("certificateIdentityProfiles") private var identityProfilesStorage = ""
@@ -107,31 +108,12 @@ struct CertificatesView: View { // swiftlint:disable:this type_body_length
                     )
                 } else {
                     ForEach(certificates) { cert in
-                        NavigationLink {
-                            CertificateDetailView(certificate: cert, container: container)
-                        } label: {
-                            CertificateRowView(
-                                certificate: cert,
-                                deviceUDID: deviceUDID,
-                                nickname: identityProfiles[cert.id]?.nickname,
-                                groupName: identityProfiles[cert.id]?.groupName
-                            )
-                        }
-                        .contextMenu {
-                            Button("Set as Active Identity", systemImage: "checkmark.seal") {
-                                activeCertificateIdentityID = cert.id.uuidString
+                        certificateCard(cert)
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) { deleteCertificate(cert) } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
-                            Button("Edit Nickname and Tag", systemImage: "pencil") {
-                                editingCertificate = cert
-                            }
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                deleteCertificate(cert)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
                     }
                 }
             } header: {
@@ -292,6 +274,90 @@ struct CertificatesView: View { // swiftlint:disable:this type_body_length
             Text("SECURITY")
                 .font(.caption.weight(.bold))
                 .tracking(1.2)
+        }
+    }
+
+    private func certificateCard(_ certificate: StoredCertificate) -> some View {
+        let signedApps = libraryApps.filter { $0.signedCertificateID == certificate.id }
+        let isActive = activeCertificate?.id == certificate.id
+        return DisclosureGroup {
+            VStack(alignment: .leading, spacing: 10) {
+                LabeledContent("Team", value: certificate.teamName ?? certificate.teamIdentifier ?? "Unknown")
+                if let teamID = certificate.teamIdentifier {
+                    LabeledContent("Team ID", value: teamID)
+                }
+                LabeledContent("Type", value: certificate.distributionKindRaw)
+                LabeledContent(
+                    "Expires",
+                    value: certificate.expirationDate?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"
+                )
+                LabeledContent("OCSP", value: certificate.revocationStatus.displayTitle)
+                LabeledContent(
+                    "Last checked",
+                    value: certificate.lastOCSPCheckAt?.formatted(date: .abbreviated, time: .shortened) ?? "Never"
+                )
+                LabeledContent("Provisioned devices", value: certificate.provisionsAllDevices
+                    ? "All devices" : "\(certificate.provisionedDevices.count)")
+                LabeledContent("App groups", value: "\(certificate.appGroups.count)")
+                if let serial = certificate.serialNumberHex, !serial.isEmpty {
+                    LabeledContent("Serial", value: serial)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Signed apps · \(signedApps.count)")
+                        .font(.subheadline.weight(.semibold))
+                    if signedApps.isEmpty {
+                        Text("No library apps currently use this identity.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(signedApps.prefix(5)) { app in
+                            Label(app.name, systemImage: "app")
+                                .font(.caption)
+                                .lineLimit(1)
+                        }
+                        if signedApps.count > 5 {
+                            Text("and \(signedApps.count - 5) more")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                HStack {
+                    NavigationLink {
+                        CertificateDetailView(certificate: certificate, container: container)
+                    } label: {
+                        Label("Details", systemImage: "info.circle")
+                    }
+                    Button {
+                        activeCertificateIdentityID = certificate.id.uuidString
+                    } label: {
+                        Label(isActive ? "Active" : "Set Active", systemImage: "checkmark.seal")
+                    }
+                    .disabled(isActive)
+                    Button {
+                        editingCertificate = certificate
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding(.vertical, 6)
+        } label: {
+            CertificateRowView(
+                certificate: certificate,
+                deviceUDID: deviceUDID,
+                nickname: identityProfiles[certificate.id]?.nickname,
+                groupName: identityProfiles[certificate.id]?.groupName
+            )
+            .contentShape(Rectangle())
+        }
+        .listRowBackground(Color.clear)
+        .contextMenu {
+            Button("Set as Active Identity", systemImage: "checkmark.seal") {
+                activeCertificateIdentityID = certificate.id.uuidString
+            }
+            Button("Edit Nickname and Tag", systemImage: "pencil") {
+                editingCertificate = certificate
+            }
         }
     }
 

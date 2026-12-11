@@ -57,46 +57,39 @@
             </array>
         </dict>
     </array>
-    <key>CFBundleDocumentTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleTypeName</key>
-            <string>Installable Package</string>
-            <key>LSItemContentTypes</key>
-            <array>
-                <string>public.item</string>
-                <string>com.kagistore.ipapackage</string>
-                <string>com.kagistore.tipapackage</string>
-                <string>com.kagistore.pkcs12</string>
-                <string>com.kagistore.mobileprovision</string>
-            </array>
-            <key>CFBundleTypeExtensions</key>
-            <array>
-                <string>ipa</string>
-                <string>tipa</string>
-                <string>deb</string>
-                <string>dylib</string>
-                <string>framework</string>
-                <string>p12</string>
-                <string>mobileprovision</string>
-                <string>plist</string>
-                <string>rppairing</string>
-            </array>
-        </dict>
-    </array>
     <key>UTImportedTypeDeclarations</key>
     <array>
         <dict>
             <key>UTTypeIdentifier</key>
-            <string>com.kagistore.ipapackage</string>
+            <string>com.kagistore.ipa</string>
             <key>UTTypeDescription</key>
             <string>iOS Application Archive</string>
             <key>UTTypeConformsTo</key>
-            <array><string>public.zip-archive</string><string>public.data</string></array>
+            <array>
+                <string>public.archive</string>
+                <string>public.data</string>
+            </array>
             <key>UTTypeTagSpecification</key>
             <dict>
-                <key>public.filename-extension</key><string>ipa</string>
-                <key>public.mime-type</key><string>application/octet-stream</string>
+                <key>public.filename-extension</key>
+                <array><string>ipa</string></array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.kagistore.tipa</string>
+            <key>UTTypeDescription</key>
+            <string>TrollStore iOS Application Archive</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>com.kagistore.ipa</string>
+                <string>public.archive</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array><string>tipa</string></array>
             </dict>
         </dict>
         <dict>
@@ -114,24 +107,6 @@
         </dict>
         <dict>
             <key>UTTypeIdentifier</key>
-            <string>com.kagistore.tipapackage</string>
-            <key>UTTypeDescription</key>
-            <string>KagiStore IPA Package</string>
-            <key>UTTypeConformsTo</key>
-            <array>
-                <string>public.zip-archive</string>
-                <string>public.data</string>
-            </array>
-            <key>UTTypeTagSpecification</key>
-            <dict>
-                <key>public.filename-extension</key>
-                <array><string>tipa</string></array>
-                <key>public.mime-type</key>
-                <string>application/octet-stream</string>
-            </dict>
-        </dict>
-        <dict>
-            <key>UTTypeIdentifier</key>
             <string>com.kagistore.mobileprovision</string>
             <key>UTTypeDescription</key>
             <string>Apple Mobile Provisioning Profile</string>
@@ -140,8 +115,37 @@
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
-                <string>mobileprovision</string>
+                <array><string>mobileprovision</string></array>
             </dict>
+        </dict>
+    </array>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Installable Package</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.item</string>
+                <string>com.kagistore.ipa</string>
+                <string>com.kagistore.tipa</string>
+                <string>com.kagistore.pkcs12</string>
+                <string>com.kagistore.mobileprovision</string>
+                <string>public.zip-archive</string>
+            </array>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>ipa</string>
+                <string>tipa</string>
+                <string>deb</string>
+                <string>dylib</string>
+                <string>framework</string>
+                <string>p12</string>
+                <string>mobileprovision</string>
+                <string>zip</string>
+                <string>plist</string>
+                <string>rppairing</string>
+            </array>
         </dict>
     </array>
     <key>NSSupportsLiveActivities</key>

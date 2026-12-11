@@ -20,6 +20,9 @@ struct KagiStoreApp: App {
             let appContainer = AppContainer(persistence: persistence)
             if isUITesting {
                 UITestFixtures.seed(persistence.container.mainContext)
+                if ProcessInfo.processInfo.arguments.contains("--uitesting-settings") {
+                    appContainer.tabs.settingsPresented = true
+                }
             }
             container = appContainer
             startupError = nil

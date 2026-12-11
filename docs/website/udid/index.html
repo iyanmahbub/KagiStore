@@ -1,5 +1,38 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10131a"><title>KagiStore · UDID handoff</title>
-<style>:root{color-scheme:dark;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10131a;color:#f5f6f8}main{width:min(34rem,calc(100% - 2rem));padding:2rem;box-sizing:border-box;border:1px solid #343b49;border-radius:1.25rem;background:#191e28}h1{margin:0 0 .5rem;font-size:1.5rem}p{color:#c3cad5}label{display:block;margin:1.25rem 0 .4rem;font-weight:600}input{box-sizing:border-box;width:100%;padding:.8rem;border:1px solid #596579;border-radius:.6rem;background:#11151d;color:white;font:inherit}button{margin-top:1rem;padding:.75rem 1rem;border:0;border-radius:.6rem;background:#5d8cff;color:#06112b;font:inherit;font-weight:700;cursor:pointer}.notice{padding:.75rem;border-left:3px solid #91aaff;background:#222b3b;font-size:.92rem}#status{min-height:1.5em;color:#ffc77d}</style></head>
-<body><main><h1>Return device UDID to KagiStore</h1><p>This HTTPS GitHub Pages handoff does not need an active localhost connection to the app.</p><p class="notice">A Profile Service must be hosted by an HTTPS enrollment responder that receives Apple's device-attributes POST and redirects to this page with <code>?udid=…</code>. GitHub Pages is static and cannot receive Apple's POST. If your trusted enrollment service supplied the UDID, paste it below.</p><form id="handoff-form"><label for="udid">Device UDID</label><input id="udid" name="udid" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="24-character or legacy 40-character UDID" required><button type="submit">Open KagiStore</button></form><p id="status" role="status" aria-live="polite"></p></main>
-<script>(()=>{const input=document.querySelector('#udid'),status=document.querySelector('#status');const normalize=value=>{const compact=value.trim().replaceAll('-','').toUpperCase();if(!/^[0-9A-F]{24}$/.test(compact)&&!/^[0-9A-F]{40}$/.test(compact))return null;return compact.length===24?`${compact.slice(0,8)}-${compact.slice(8)}`:compact};const incoming=new URLSearchParams(location.search).get('udid');if(incoming)input.value=incoming;document.querySelector('#handoff-form').addEventListener('submit',event=>{event.preventDefault();const udid=normalize(input.value);if(!udid){status.textContent='Enter a valid 24-character or 40-character hexadecimal UDID.';return}status.textContent='Opening KagiStore…';location.href=`kagistore://udid?udid=${encodeURIComponent(udid)}`});if(incoming&&normalize(incoming))document.querySelector('#handoff-form').requestSubmit()})();</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10131a"><title>KagiStore · UDID handoff</title>
+  <style>
+    :root{color-scheme:dark;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10131a;color:#f5f6f8}main{width:min(34rem,calc(100% - 2rem));padding:2rem;box-sizing:border-box;border:1px solid #343b49;border-radius:1.25rem;background:#191e28}h1{margin:0 0 .5rem;font-size:1.5rem}p{color:#c3cad5}label{display:block;margin:1.25rem 0 .4rem;font-weight:600}input{box-sizing:border-box;width:100%;padding:.8rem;border:1px solid #596579;border-radius:.6rem;background:#11151d;color:white;font:inherit}button{margin-top:1rem;padding:.75rem 1rem;border:0;border-radius:.6rem;background:#5d8cff;color:#06112b;font:inherit;font-weight:700;cursor:pointer}.notice{padding:.75rem;border-left:3px solid #91aaff;background:#222b3b;font-size:.92rem}#status{min-height:1.5em;color:#ffc77d}
+  </style>
+</head>
+<body><main>
+  <h1>Return device UDID to KagiStore</h1>
+  <p>This static GitHub Pages handoff uses an HTTPS page and a KagiStore app link; it does not need a local connection to the app.</p>
+  <p class="notice">A Profile Service must be hosted by an HTTPS enrollment responder that receives Apple's device-attributes POST and redirects to this page with <code>?udid=…</code>. GitHub Pages itself is static and cannot receive Apple's POST. If your trusted enrollment service provided the UDID, paste it here.</p>
+  <form id="handoff-form"><label for="udid">Device UDID</label><input id="udid" name="udid" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="24-character or legacy 40-character UDID" required><button type="submit">Open KagiStore</button></form>
+  <p id="status" role="status" aria-live="polite"></p>
+</main>
+<script>
+(() => {
+  const input = document.querySelector('#udid');
+  const status = document.querySelector('#status');
+  const normalize = value => {
+    const compact = value.trim().replaceAll('-', '').toUpperCase();
+    if (!/^[0-9A-F]{24}$/.test(compact) && !/^[0-9A-F]{40}$/.test(compact)) return null;
+    return compact.length === 24 ? `${compact.slice(0, 8)}-${compact.slice(8)}` : compact;
+  };
+  const incoming = new URLSearchParams(location.search).get('udid');
+  if (incoming) input.value = incoming;
+  document.querySelector('#handoff-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const udid = normalize(input.value);
+    if (!udid) { status.textContent = 'Enter a valid 24-character or 40-character hexadecimal UDID.'; return; }
+    status.textContent = 'Opening KagiStore…';
+    location.href = `kagistore://udid?udid=${encodeURIComponent(udid)}`;
+  });
+  if (incoming && normalize(incoming)) document.querySelector('#handoff-form').requestSubmit();
+})();
+</script>
+</body></html>

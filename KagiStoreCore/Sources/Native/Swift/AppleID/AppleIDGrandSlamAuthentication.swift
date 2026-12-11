@@ -7,13 +7,6 @@ import OpenSSL
 import Security
 import Storage
 
-struct GrandSlamSessionMaterial: Equatable {
-    let adsid: String
-    let idmsToken: String
-    let sessionKey: Data
-    let sessionCookie: Data
-}
-
 struct GrandSlamAppTokenExchange {
     static let appIdentifier = "com.apple.gs.xcode.auth"
 
@@ -53,23 +46,6 @@ struct GrandSlamAppTokenExchange {
 }
 
 extension AppleIDSigningService {
-    static func grandSlamSessionMaterial(from spd: [String: Any]) throws -> GrandSlamSessionMaterial {
-        guard let adsid = (spd["adsid"] as? String)
-                ?? (spd["dsid"] as? String)
-                ?? (spd["gsid"] as? String),
-              let idmsToken = (spd["GsIdmsToken"] as? String) ?? (spd["idmsToken"] as? String),
-              let sessionKey = spd["sk"] as? Data,
-              let sessionCookie = spd["c"] as? Data else {
-            throw KagiError.unavailable("Decrypted Apple session data is incomplete.")
-        }
-        return GrandSlamSessionMaterial(
-            adsid: adsid,
-            idmsToken: idmsToken,
-            sessionKey: sessionKey,
-            sessionCookie: sessionCookie
-        )
-    }
-
     // MARK: - GrandSlam SRP-6a
 
     func fetchGrandSlamURLBag(anisette: AnisetteHeaderBundle) async throws -> [String: String] {
@@ -83,7 +59,11 @@ extension AppleIDSigningService {
         headers["X-Apple-App-Info"] = "com.apple.gs.xcode.auth"
         let (data, response) = try await Self.httpRequest(url: url, method: "GET", headers: headers)
         guard (200..<300).contains(response.statusCode) else {
-            throw KagiError.unavailable("Apple GrandSlam lookup returned HTTP \(response.statusCode).")
+            throw AppleIDAuthenticationError(
+                httpStatusCode: response.statusCode,
+                grandSlamCode: nil,
+                reason: "GrandSlam authentication endpoint lookup rejected the request."
+            )
         }
         let plist = try Self.parseApplePlistOrJSON(data)
         guard let reportedURLs = plist["urls"] as? [String: Any] else {
@@ -101,6 +81,30 @@ extension AppleIDSigningService {
         var adsid: String
         var idmsToken: String
         var xcodeToken: String
+    }
+
+    struct GrandSlamSessionMaterial: Equatable {
+        let adsid: String
+        let idmsToken: String
+        let sessionKey: Data
+        let sessionCookie: Data
+    }
+
+    static func grandSlamSessionMaterial(from payload: [String: Any]) throws -> GrandSlamSessionMaterial {
+        guard let adsid = (payload["adsid"] as? String)
+                ?? (payload["dsid"] as? String)
+                ?? (payload["gsid"] as? String),
+              let idmsToken = (payload["GsIdmsToken"] as? String) ?? (payload["idmsToken"] as? String),
+              let sessionKey = payload["sk"] as? Data,
+              let sessionCookie = payload["c"] as? Data else {
+            throw KagiError.unavailable("Decrypted Apple session data is incomplete.")
+        }
+        return GrandSlamSessionMaterial(
+            adsid: adsid,
+            idmsToken: idmsToken,
+            sessionKey: sessionKey,
+            sessionCookie: sessionCookie
+        )
     }
 
     // The SRP-6a transcript is intentionally kept together for auditability.
@@ -181,17 +185,13 @@ extension AppleIDSigningService {
             ]
         ]
 
-        let initResponse = try await sendGrandSlamRequest(
+        let initResult = try await sendGrandSlamRequest(
             url: gsServiceURL,
             payload: initReq,
             anisette: anisette,
             sessionHeaders: initialSessionHeaders
         )
-        let initSessionHeaders = AppleGrandSlamResponse.mergingSessionHeaders(
-            initialSessionHeaders,
-            with: initResponse.sessionHeaders
-        )
-        let initResp = initResponse.payload
+        let initResp = initResult.payload
         guard let salt = initResp["s"] as? Data,
               let serverB = initResp["B"] as? Data,
               let iterations = (initResp["i"] as? NSNumber)?.intValue,
@@ -278,80 +278,50 @@ extension AppleIDSigningService {
             ]
         ]
 
-        let completeResponse = try await sendGrandSlamRequest(
+        let initSessionHeaders = AppleGrandSlamResponse.merging(
+            initialSessionHeaders,
+            with: initResult.sessionHeaders
+        )
+        let completeResult = try await sendGrandSlamRequest(
             url: gsServiceURL,
             payload: completeReq,
             anisette: anisette,
             sessionHeaders: initSessionHeaders
         )
-        let completeResp = completeResponse.payload
-        let sessionHeaders = AppleGrandSlamResponse.mergingSessionHeaders(
+        let completeResp = completeResult.payload
+        let sessionHeaders = AppleGrandSlamResponse.merging(
             initSessionHeaders,
-            with: completeResponse.sessionHeaders
+            with: completeResult.sessionHeaders
         )
-        let responseStatus = completeResp["Status"] as? [String: Any]
-        let responseCode = responseStatus?["ec"] ?? completeResp["ec"]
-        let responseAuthStatus = (responseStatus?["au"] as? String) ?? (completeResp["au"] as? String)
-        let challengeStatus = (responseCode as? NSNumber)?.stringValue == "-20101"
-            || (responseCode as? String) == "-20101"
-            || ["aklab", "trustedDeviceSecondaryAuth", "secondaryAuth"].contains(responseAuthStatus ?? "")
-        let expectedM2 = Data(SHA256.hash(data: bytesA + m1 + sessionKeyK))
-        if let serverM2 = completeResp["M2"] as? Data {
-            guard serverM2 == expectedM2 else {
-                throw KagiError.unavailable("Apple GrandSlam server proof (M2) was invalid.")
-            }
-        } else if !challengeStatus {
-            throw KagiError.unavailable("Apple GrandSlam server proof (M2) was missing.")
-        }
-        guard let spdEncrypted = completeResp["spd"] as? Data else {
-            throw KagiError.unavailable("Apple GrandSlam sign-in did not return session payload data.")
-        }
-
-        let extraKey = Data(
-            HMAC<SHA256>.authenticationCode(
-                for: Data("extra data key:".utf8),
-                using: SymmetricKey(data: sessionKeyK)
-            )
-        )
-        let extraIV = Data(
-            HMAC<SHA256>.authenticationCode(
-                for: Data("extra data iv:".utf8),
-                using: SymmetricKey(data: sessionKeyK)
-            ).prefix(16)
-        )
-        let decryptedSPD = try Self.aesCBCDecrypt(ciphertext: spdEncrypted, key: extraKey, iv: extraIV)
-        let spdDict = try Self.parseApplePlistOrJSON(decryptedSPD)
-
-        let sessionMaterial = try Self.grandSlamSessionMaterial(from: spdDict)
-        let adsid = sessionMaterial.adsid
-        let idmsToken = sessionMaterial.idmsToken
-        let sk = sessionMaterial.sessionKey
-        let cVal = sessionMaterial.sessionCookie
-
-        let finalStatus = completeResp["Status"] as? [String: Any]
-        let authStatus = (finalStatus?["au"] as? String) ?? (completeResp["au"] as? String)
-        let rawAuthCode = finalStatus?["ec"] ?? completeResp["ec"]
-        let isTwoFactorRequired = (rawAuthCode as? String) == "-20101"
-            || (rawAuthCode as? NSNumber)?.stringValue == "-20101"
-        if isTwoFactorRequired || ["aklab", "trustedDeviceSecondaryAuth", "secondaryAuth"].contains(authStatus ?? "") {
+        let status = completeResp["Status"] as? [String: Any]
+        let authStatus = (status?["au"] as? String) ?? (completeResp["au"] as? String)
+        if AppleGrandSlamResponse.isTwoFactorChallenge(completeResp) {
             guard !isPostVerificationRetry else {
-                throw KagiError.unavailable("Apple still requires two-factor verification after the verified-session sign-in retry.")
+                throw KagiError.unavailable("Apple still requires two-factor verification after session re-authentication.")
             }
-            let sentSMS = (authStatus == "secondaryAuth")
-            let verifiedSessionHeaders = try await completeTwoFactorChallenge(
-                adsid: adsid,
-                idmsToken: idmsToken,
-                sentViaSMS: sentSMS,
+            guard let spdEncrypted = completeResp["spd"] as? Data else {
+                throw KagiError.unavailable("Apple's verification challenge did not include session data.")
+            }
+            let extraKey = Data(HMAC<SHA256>.authenticationCode(
+                for: Data("extra data key:".utf8), using: SymmetricKey(data: sessionKeyK)
+            ))
+            let extraIV = Data(HMAC<SHA256>.authenticationCode(
+                for: Data("extra data iv:".utf8), using: SymmetricKey(data: sessionKeyK)
+            ).prefix(16))
+            let decryptedSPD = try Self.aesCBCDecrypt(ciphertext: spdEncrypted, key: extraKey, iv: extraIV)
+            let challengeSession = try Self.grandSlamSessionMaterial(from: Self.parseApplePlistOrJSON(decryptedSPD))
+            let verifiedHeaders = try await completeTwoFactorChallenge(
+                adsid: challengeSession.adsid,
+                idmsToken: challengeSession.idmsToken,
+                sentViaSMS: authStatus == "secondaryAuth",
                 urlBag: urlBag,
                 anisette: anisette,
-                sessionHeaders: sessionHeaders,
                 refreshAnisette: refreshAnisette,
+                sessionHeaders: sessionHeaders,
                 codeProvider: verificationCodeProvider
             )
-
-            // Apple accepts the verified challenge, but the challenge response is not the
-            // authenticated app-token session. Re-run SRP with the same credentials to obtain
-            // a fresh spd (adsid, sk, c) and fresh session headers before requesting app tokens.
+            // Following the provider's verified challenge with a new SRP session is required:
+            // the challenge transport response itself is not the app-token authentication session.
             return try await performGrandSlamSRP(
                 email: email,
                 password: password,
@@ -360,16 +330,47 @@ extension AppleIDSigningService {
                 anisette: try await refreshAnisette(),
                 refreshAnisette: refreshAnisette,
                 verificationCodeProvider: verificationCodeProvider,
-                initialSessionHeaders: verifiedSessionHeaders,
+                initialSessionHeaders: verifiedHeaders,
                 isPostVerificationRetry: true
             )
         }
 
-        let appTokenAnisette = try await refreshAnisette()
-        var appTokenCPD = cpd
-        for (header, value) in appTokenAnisette.headers { appTokenCPD[header] = value }
+        let postVerificationContinuation = AppleGrandSlamResponse.isPostVerificationContinuation(
+            completeResp,
+            sessionHeaders: initialSessionHeaders
+        )
+        if !postVerificationContinuation {
+            let expectedM2 = Data(SHA256.hash(data: bytesA + m1 + sessionKeyK))
+            if let serverM2 = completeResp["M2"] as? Data {
+                guard serverM2 == expectedM2 else {
+                    throw KagiError.unavailable("Apple GrandSlam server proof (M2) was invalid.")
+                }
+            } else {
+                throw KagiError.unavailable("Apple GrandSlam server proof (M2) was missing.")
+            }
+        }
+        guard let spdEncrypted = completeResp["spd"] as? Data else {
+            throw KagiError.unavailable("Apple GrandSlam sign-in did not return session payload data.")
+        }
+        let extraKey = Data(HMAC<SHA256>.authenticationCode(
+            for: Data("extra data key:".utf8), using: SymmetricKey(data: sessionKeyK)
+        ))
+        let extraIV = Data(HMAC<SHA256>.authenticationCode(
+            for: Data("extra data iv:".utf8), using: SymmetricKey(data: sessionKeyK)
+        ).prefix(16))
+        let decryptedSPD = try Self.aesCBCDecrypt(ciphertext: spdEncrypted, key: extraKey, iv: extraIV)
+        let spdDict = try Self.parseApplePlistOrJSON(decryptedSPD)
+        let sessionMaterial = try Self.grandSlamSessionMaterial(from: spdDict)
+        let adsid = sessionMaterial.adsid
+        let idmsToken = sessionMaterial.idmsToken
+        let sk = sessionMaterial.sessionKey
+        let cVal = sessionMaterial.sessionCookie
 
-        // Exchange the verified GrandSlam session for the Developer Services app token.
+        // Refresh the one-time Anisette password for the token exchange while retaining the
+        // verified GrandSlam cookies and session identifiers.
+        let appTokenAnisette = try await refreshAnisette()
+        var appTokenClientParameters = cpd
+        for (name, value) in appTokenAnisette.headers { appTokenClientParameters[name] = value }
         let appKeyName = GrandSlamAppTokenExchange.appIdentifier
         let appTokensReq: [String: Any] = [
             "Header": ["Version": "1.0.1"],
@@ -378,16 +379,16 @@ extension AppleIDSigningService {
                 idmsToken: idmsToken,
                 sessionKey: sk,
                 sessionCookie: cVal,
-                clientParameters: appTokenCPD
+                clientParameters: appTokenClientParameters
             )
         ]
-        let tokensResponse = try await sendGrandSlamRequest(
+        let tokensResult = try await sendGrandSlamRequest(
             url: gsServiceURL,
             payload: appTokensReq,
             anisette: appTokenAnisette,
             sessionHeaders: sessionHeaders
         )
-        let tokensResp = tokensResponse.payload
+        let tokensResp = tokensResult.payload
         guard let encryptedTokens = tokensResp["et"] as? Data else {
             throw KagiError.unavailable("Apple GrandSlam did not issue an Xcode developer token.")
         }

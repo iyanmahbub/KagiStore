@@ -99,7 +99,11 @@ struct VirtualContainerListView: View {
         }
         .fileImporter(
             isPresented: $showingImporter,
-            allowedContentTypes: [.archive, UTType(filenameExtension: "ipa") ?? .data],
+            allowedContentTypes: [
+                .archive,
+                UTType(filenameExtension: "ipa") ?? .data,
+                UTType(filenameExtension: "tipa") ?? .data
+            ],
             allowsMultipleSelection: false
         ) { result in
             Task { await importGuest(result) }

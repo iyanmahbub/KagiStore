@@ -242,19 +242,21 @@ struct SigningSheetView: View {
                 stripUnusedLocalizations = defaultStripUnusedLocalizations
                 removeUncoveredExtensions = extensionSigningPolicy == "removeUncovered"
                 let preferredTeam = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
-                let configuredCertificate = UUID(uuidString: defaultCertificateID).flatMap { id in
-                    certificates.first(where: { $0.id == id && $0.revocationStatus.isUsableForSigning })
-                }
-                selectedCertificateID = configuredCertificate?.id ?? certificates.first(where: {
+                let configuredCertificateID = UUID(uuidString: defaultCertificateID)
+                    .flatMap { id in certificates.first(where: { $0.id == id })?.id }
+                let configuredAccountID = UUID(uuidString: defaultAppleIDAccountID)
+                    .flatMap { id in appleIDAccounts.first(where: { $0.id == id })?.id }
+                let preferredTeamCertificateID = certificates.first {
                     $0.teamIdentifier == preferredTeam && $0.revocationStatus.isUsableForSigning
-                })?.id ?? certificates.first(where: { $0.revocationStatus.isUsableForSigning })?.id
-                    ?? certificates.first?.id
-                let configuredAccount = UUID(uuidString: defaultAppleIDAccountID).flatMap { id in
-                    appleIDAccounts.first(where: { $0.id == id })
-                }
-                selectedAppleIDAccountID = configuredAccount?.id ?? appleIDAccounts.first(where: {
-                    $0.teamIdentifier == preferredTeam
-                })?.id ?? appleIDAccounts.first?.id
+                }?.id
+                let preferredTeamAccountID = appleIDAccounts.first { $0.teamIdentifier == preferredTeam }?.id
+                selectedCertificateID = configuredCertificateID ?? preferredTeamCertificateID
+                selectedAppleIDAccountID = configuredAccountID ?? preferredTeamAccountID
+                let preferredID = configuredCertificateID
+                    ?? configuredAccountID
+                    ?? preferredTeamCertificateID
+                    ?? preferredTeamAccountID
+                selectSigningIdentityAutomatically(preferredID: preferredID)
                 selectedTweakIDs = Set(tweaks.filter(\.isEnabled).map(\.id))
                 applyPreferredSigningEngine()
             }
@@ -278,6 +280,47 @@ struct SigningSheetView: View {
                 Text("The certificate may be rejected by devices or services. "
                     + "Continue only if you understand the risk.")
             }
+        }
+    }
+
+    private func selectSigningIdentityAutomatically(preferredID: UUID?) {
+        let now = Date()
+        let requiresAdvancedEntitlements = selectedEntitlementPreset == .custom
+            || !customEntitlementsXML.isEmpty
+            || enablePPQProtection
+        let candidates = certificates.map { certificate in
+            SigningIdentityCandidate(
+                id: certificate.id,
+                kind: .certificate,
+                isUsable: certificate.revocationStatus.isUsableForSigning
+                    && (certificate.expirationDate ?? .distantFuture) > now,
+                supportsAdvancedEntitlements: !certificate.isAppleIDGenerated,
+                expiresAt: certificate.expirationDate
+            )
+        } + appleIDAccounts.map { account in
+            SigningIdentityCandidate(
+                id: account.id,
+                kind: .appleID,
+                isUsable: account.expirationDate > now
+                    && account.registeredAppIDCount < account.maxWeeklyAppIDs,
+                supportsAdvancedEntitlements: false,
+                activeAppCount: account.registeredAppIDCount,
+                availableAppSlots: max(0, account.maxWeeklyAppIDs - account.registeredAppIDCount),
+                expiresAt: account.expirationDate
+            )
+        }
+        guard let selected = SigningIdentityAutoSelector.select(
+            from: candidates,
+            preferredID: preferredID,
+            requiresAdvancedEntitlements: requiresAdvancedEntitlements
+        ) else { return }
+        switch selected.kind {
+        case .certificate:
+            selectedCertificateID = selected.id
+            method = .certificate
+        case .appleID:
+            selectedAppleIDAccountID = selected.id
+            method = .appleID
         }
     }
 

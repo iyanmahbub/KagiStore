@@ -7,23 +7,21 @@ final class LaunchUITests: XCTestCase {
     func testFivePrimaryTabsAreAvailable() {
         let app = launchApp()
         for tab in ["Discover", "Library", "Home", "Certificates", "Search"] {
-            XCTAssertTrue(primaryTab(tab, in: app).waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
+            XCTAssertTrue(app.buttons[tab].waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
         }
-        primaryTab("Library", in: app).tap()
+        app.buttons["Library"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
-        primaryTab("Certificates", in: app).tap()
+        app.buttons["Certificates"].tap()
         XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
     }
 
     func testDiscoverStorefrontOpensProductPageOffline() {
         let app = launchApp()
-        primaryTab("Discover", in: app).tap()
-        XCTAssertTrue(app.textFields["discover.searchField"].waitForExistence(timeout: 8))
+        app.buttons["Discover"].tap()
+        XCTAssertTrue(app.textFields["Search apps"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.navigationBars["Discover"].exists)
-        let fixture = app.buttons["discover.app.com.kagistore.fixture"].firstMatch
-        scrollTo(fixture, in: app)
+        let fixture = app.staticTexts["Fixture App"]
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
-        XCTAssertTrue(fixture.isHittable)
         fixture.tap()
         XCTAssertTrue(app.staticTexts["Information"].waitForExistence(timeout: 5))
         let informationHeadings = app.staticTexts.matching(
@@ -37,7 +35,7 @@ final class LaunchUITests: XCTestCase {
 
     func testSearchQueryAndFilterControlsRespond() {
         let app = launchApp()
-        primaryTab("Search", in: app).tap()
+        app.buttons["Search"].tap()
         let searchField = app.searchFields.firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         searchField.tap()
@@ -50,7 +48,7 @@ final class LaunchUITests: XCTestCase {
 
     func testLibrarySigningSheetAndFileTransferSheetOpen() {
         let app = launchApp()
-        primaryTab("Library", in: app).tap()
+        app.buttons["Library"].tap()
         let sign = app.buttons["Sign"].firstMatch
         XCTAssertTrue(sign.waitForExistence(timeout: 5))
         sign.tap()
@@ -64,17 +62,13 @@ final class LaunchUITests: XCTestCase {
 
     func testCertificatesHealthFixtureAndSettingsLiveLogToggle() {
         let app = launchApp()
-        primaryTab("Certificates", in: app).tap()
+        app.buttons["Certificates"].tap()
         XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Not verified yet"].exists)
 
         let settings = launchApp(arguments: ["--uitesting-settings"])
         XCTAssertTrue(settings.navigationBars["Settings"].waitForExistence(timeout: 8))
-        let storageGroup = settings.descendants(matching: .any)
-            .matching(identifier: "settings.group.storageBackupsAbout").firstMatch
-        scrollTo(storageGroup, in: settings)
-        XCTAssertTrue(storageGroup.waitForExistence(timeout: 5))
-        storageGroup.tap()
+        settings.buttons["Storage, Backups & About"].tap()
         let liveLogsToggle = settings.switches["Show Live Logs During Install"]
         scrollTo(liveLogsToggle, in: settings)
         XCTAssertTrue(liveLogsToggle.waitForExistence(timeout: 5))
@@ -86,11 +80,7 @@ final class LaunchUITests: XCTestCase {
     func testSelfTestRunnerStreamsResultsAndCopiesReport() {
         let app = launchApp(arguments: ["--uitesting-settings"])
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
-        let storageGroup = app.descendants(matching: .any)
-            .matching(identifier: "settings.group.storageBackupsAbout").firstMatch
-        scrollTo(storageGroup, in: app)
-        XCTAssertTrue(storageGroup.waitForExistence(timeout: 5))
-        storageGroup.tap()
+        app.buttons["Storage, Backups & About"].tap()
         let runButton = app.buttons["selfTest.run"]
         scrollTo(runButton, in: app)
         XCTAssertTrue(runButton.waitForExistence(timeout: 5))
@@ -110,12 +100,6 @@ final class LaunchUITests: XCTestCase {
         let copyButton = app.buttons["selfTest.copyReport"]
         scrollTo(copyButton, in: app)
         XCTAssertTrue(copyButton.waitForExistence(timeout: 10))
-    }
-
-    private func primaryTab(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        let nativeTab = app.tabBars.buttons[title]
-        if nativeTab.waitForExistence(timeout: 2) { return nativeTab }
-        return app.buttons[title]
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {

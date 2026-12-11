@@ -12,7 +12,7 @@ struct NotificationPreferencesSection: View {
     @AppStorage("buttonHapticsEnabled") private var buttonHapticsEnabled = true
     @AppStorage("completionHapticsEnabled") private var completionHapticsEnabled = true
     @AppStorage("errorHapticsEnabled") private var errorHapticsEnabled = true
-    @AppStorage("expiryRemindersEnabled") private var expiryRemindersEnabled = true
+    @AppStorage("expiryRemindersEnabled") private var expiryRemindersEnabled = false
     @AppStorage("expiryReminderHours") private var expiryReminderHours = 24
 
     var body: some View {
