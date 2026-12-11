@@ -80,6 +80,12 @@ struct SigningIdentitySection: View {
             }
         }
     }
+    private var selectedCertificateStatus: String {
+        guard let selectedCertificateID else { return "No certificate" }
+        return certificates.first(where: { $0.id == selectedCertificateID })?.revocationStatus.displayTitle
+            ?? "No certificate"
+    }
+
     private func identityButton(_ identity: SigningMethod, title: String, symbol: String) -> some View {
         let isSelected = method == identity
         return Button {
@@ -91,11 +97,14 @@ struct SigningIdentitySection: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 if identity == .certificate {
-                    let selectedCertificate = certificates.first { $0.id == selectedCertificateID }
-                    let status = selectedCertificate?.revocationStatus.displayTitle ?? "No certificate"
-                    Label(status, systemImage: certificateStatusSymbol(status))
-                        .font(.caption2)
-                        .foregroundStyle(status.localizedCaseInsensitiveContains("revok") ? .red : .secondary)
+                    Label(
+                        selectedCertificateStatus,
+                        systemImage: certificateStatusSymbol(selectedCertificateStatus)
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(
+                        selectedCertificateStatus.localizedCaseInsensitiveContains("revok") ? .red : .secondary
+                    )
                 } else {
                     Label(appleIDAccounts.isEmpty ? "Not connected" : "Ready", systemImage: "checkmark.circle")
                         .font(.caption2)
