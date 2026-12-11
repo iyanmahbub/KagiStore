@@ -13,21 +13,15 @@ struct ExtractedCertificateFiles: Sendable {
 func extractCertificateFiles(from archiveURL: URL, into extractionRoot: URL) async throws -> ExtractedCertificateFiles {
     try await Task.detached(priority: .userInitiated) {
         let maximumArchiveSize = AppContainer.maximumIncomingCredentialFileSize
-        let values = try archiveURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-        guard values.isRegularFile == true,
-              let size = values.fileSize,
-              Int64(size) <= maximumArchiveSize else {
-            throw BoundedFileReader.ReadError.exceedsMaximumSize
-        }
-
-        // Stage the externally scoped document locally before parsing it. The ZIP reader then seeks
-        // and streams entry data to disk; neither the archive nor expanded credentials are buffered whole.
-        let stagedArchive = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KagiCertificateInput-\(UUID().uuidString).zip")
+        let stagedArchive = try SecurityScopedFileCopier.copy(
+            from: archiveURL,
+            to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+            maximumSize: maximumArchiveSize
+        )
         defer { try? FileManager.default.removeItem(at: stagedArchive) }
-        try FileManager.default.copyItem(at: archiveURL, to: stagedArchive)
-        let stagedValues = try stagedArchive.resourceValues(forKeys: [.fileSizeKey])
-        guard let stagedSize = stagedValues.fileSize,
+        let stagedValues = try stagedArchive.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard stagedValues.isRegularFile == true,
+              let stagedSize = stagedValues.fileSize,
               Int64(stagedSize) <= maximumArchiveSize else {
             throw BoundedFileReader.ReadError.exceedsMaximumSize
         }

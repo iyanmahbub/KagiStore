@@ -37,7 +37,7 @@ enum AppSelfTestChecks {
                 }
                 return "All twelve domain destinations are registered; the five primary tabs are enabled."
             },
-            AppSelfTestCheck(name: "Streaming .ipa/.tipa extraction and metadata") {
+            AppSelfTestCheck(name: "Streaming .zip/.ipa/.tipa extraction and metadata") {
                 let info = try PropertyListSerialization.data(
                     fromPropertyList: [
                         "CFBundleIdentifier": "com.kagistore.selftest",
@@ -55,7 +55,7 @@ enum AppSelfTestChecks {
                     .appendingPathComponent("KagiStore-Archive-SelfTest-\(UUID().uuidString)", isDirectory: true)
                 defer { try? FileManager.default.removeItem(at: root) }
                 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-                for fileExtension in ["ipa", "tipa"] {
+                for fileExtension in ["zip", "ipa", "tipa"] {
                     let archiveURL = root.appendingPathComponent("SelfTest.\(fileExtension)")
                     let archiveData = try ZipArchiveService.writeEntries(archiveEntries, format: .zip64)
                     try archiveData.write(to: archiveURL, options: .atomic)
@@ -88,7 +88,7 @@ enum AppSelfTestChecks {
                 guard standardPlan == [.standard] else {
                     throw SelfTestError.failed("Standard signing route selection is inconsistent.")
                 }
-                return "Streaming .ipa/.tipa extraction, metadata parsing, and an ad-hoc Standard engine "
+                return "Streaming .zip/.ipa/.tipa extraction, metadata parsing, and an ad-hoc Standard engine "
                     + "CodeResources/LC_CODE_SIGNATURE pass succeeded. Native-account signing was not attempted "
                     + "without a developer identity."
             },

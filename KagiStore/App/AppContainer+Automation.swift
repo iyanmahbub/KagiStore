@@ -43,13 +43,15 @@ extension AppContainer {
                 data,
                 suggestedName: fileURL.deletingPathExtension().lastPathComponent
             )
+            tabs.selectImportDestination(.certificates)
             return "Pairing file imported."
         }
     }
 
     func perform(_ route: StoreURLRoute) async throws -> String {
         switch route {
-        case .installIPA, .addSource, .importPairingFile, .importPairingFileFromURL, .enableJIT:
+        case .installIPA, .addSource, .importPairingFile, .importPairingFileFromURL,
+             .importArchiveFromURL, .importTweakFromURL, .enableJIT:
             return try await performDeviceRoute(route)
         case .importCertificate, .importCertificateFromURL, .importProvision, .importProvisionFromURL, .captureUDID:
             return try await performCredentialRoute(route)
@@ -64,9 +66,14 @@ extension AppContainer {
             return try await addSourceRoute(url)
         case .importPairingFile(let data):
             _ = try await pairingFileStore.importFile(data)
+            tabs.selectImportDestination(.certificates)
             return "Pairing file imported."
         case .importPairingFileFromURL(let url):
             return try await importPairingFileRoute(url)
+        case .importArchiveFromURL(let url):
+            return try await importArchiveRoute(url)
+        case .importTweakFromURL(let url):
+            return try await importTweakRoute(url)
         case .enableJIT(let bundleIdentifier):
             return try await performAutomation(.enableJIT(bundleIdentifier))
         default:
@@ -122,6 +129,7 @@ extension AppContainer {
             maximumSize: Int64(PairingFileValidator.maximumFileSize)
         )
         _ = try await pairingFileStore.importFile(data)
+        tabs.selectImportDestination(.certificates)
         return "Pairing file imported."
     }
 
@@ -169,27 +177,19 @@ extension AppContainer {
         guard ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else {
             throw KagiError.invalidInput("Share an .ipa or .tipa file to import it.")
         }
-        let didStartAccess = url.startAccessingSecurityScopedResource()
-        defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
-        let destination = uniqueImportDestination(named: url.lastPathComponent)
+        let staged = try SecurityScopedFileCopier.copy(
+            from: url,
+            to: try SecurityScopedFileCopier.applicationSupportDirectory()
+        )
+        let destination = uniqueImportDestination(named: staged.lastPathComponent)
         do {
-            try FileManager.default.copyItem(at: url, to: destination)
+            try FileManager.default.moveItem(at: staged, to: destination)
         } catch {
-            throw KagiError.storage("The shared IPA could not be copied into KagiStore: \(error.localizedDescription)")
+            try? FileManager.default.removeItem(at: staged)
+            throw KagiError.storage("The shared IPA could not be moved into the Library inbox: \(error.localizedDescription)")
         }
+        tabs.selectImportDestination(.library)
         return "Imported \(destination.lastPathComponent) into the library import folder."
-    }
-
-    func uniqueImportDestination(named fileName: String) -> URL {
-        let directory = importedArchivesDirectory
-        let safeName = URL(fileURLWithPath: fileName).lastPathComponent
-        let candidate = directory.appendingPathComponent(safeName)
-        guard !FileManager.default.fileExists(atPath: candidate.path) else {
-            let stem = candidate.deletingPathExtension().lastPathComponent
-            let fileExtension = candidate.pathExtension.isEmpty ? "ipa" : candidate.pathExtension
-            return directory.appendingPathComponent("\(stem)-\(UUID().uuidString.prefix(8)).\(fileExtension)")
-        }
-        return candidate
     }
 
     nonisolated func readIncomingData(from url: URL, maximumSize: Int64) async throws -> Data {
@@ -202,12 +202,14 @@ extension AppContainer {
     }
 
     private nonisolated func readLocalCredentialData(from url: URL, maximumSize: Int64) throws -> Data {
-        let didStartAccess = url.startAccessingSecurityScopedResource()
-        defer {
-            if didStartAccess { url.stopAccessingSecurityScopedResource() }
-        }
+        let staged = try SecurityScopedFileCopier.copy(
+            from: url,
+            to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+            maximumSize: maximumSize
+        )
+        defer { try? FileManager.default.removeItem(at: staged) }
         do {
-            return try BoundedFileReader.read(from: url, maximumSize: maximumSize)
+            return try BoundedFileReader.read(from: staged, maximumSize: maximumSize)
         } catch BoundedFileReader.ReadError.emptyFile {
             throw KagiError.invalidInput("The selected credential file is empty.")
         } catch BoundedFileReader.ReadError.exceedsMaximumSize {

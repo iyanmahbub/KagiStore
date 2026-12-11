@@ -30,6 +30,8 @@ struct LibraryView: View {
     @State var selectedFilter: LibraryBucket = .all
     @State var searchText = ""
     @State var showingIPAPicker = false
+    @State var showingCertificateBundleImport = false
+    @State var pendingCertificateBundleURL: URL?
     @State var showingURLPrompt = false
     @State var downloadURLText = ""
     @State var shareItems: [URL] = []
@@ -236,6 +238,13 @@ struct LibraryView: View {
         }
         .sheet(item: $profileRenewalApp) { targetApp in
             ProfileRenewalSheet(app: targetApp, container: container)
+        }
+        .sheet(isPresented: $showingCertificateBundleImport, onDismiss: cleanupPendingCertificateBundle) {
+            ImportCertificateSheet(
+                container: container,
+                startsWithZIPImport: true,
+                initialArchiveURL: pendingCertificateBundleURL
+            )
         }
         .sheet(isPresented: $showingShareSheet) {
             LibraryActivitySheet(items: shareItems)

@@ -370,12 +370,15 @@ private extension VirtualContainerListView {
         guard let selectedProfile else { return }
         isWorking = true
         defer { isWorking = false }
-        let didStartAccess = url.startAccessingSecurityScopedResource()
-        defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
         do {
             let sandbox = container.makeAppContainerRuntime(for: selectedProfile)
             let guest = try await Task.detached(priority: .userInitiated) {
-                try sandbox.install(archiveURL: url)
+                let staged = try SecurityScopedFileCopier.copy(
+                    from: url,
+                    to: try SecurityScopedFileCopier.applicationSupportDirectory()
+                )
+                defer { try? FileManager.default.removeItem(at: staged) }
+                return try sandbox.install(archiveURL: staged)
             }.value
             reloadGuests()
             statusMessage = "Installed \(guest.name) into the \(selectedProfile.name) profile."

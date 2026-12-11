@@ -227,8 +227,13 @@ struct StudioView: View { // swiftlint:disable:this type_body_length
         var importedCount = 0
         for url in urls {
             do {
-                let item = try container.tweakService.importTweak(
+                let staged = try SecurityScopedFileCopier.copy(
                     from: url,
+                    to: try SecurityScopedFileCopier.applicationSupportDirectory()
+                )
+                defer { try? FileManager.default.removeItem(at: staged) }
+                let item = try container.tweakService.importTweak(
+                    from: staged,
                     intoVaultDirectory: container.tweakVaultDirectory
                 )
                 let report = try? container.tweakService.inspectDependencies(for: item)

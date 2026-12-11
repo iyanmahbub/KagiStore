@@ -125,9 +125,6 @@ struct IPATweakExtractorSheet: View {
         cleanupTempVault()
         defer { isScanning = false }
 
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-
         let stageVault = FileManager.default.temporaryDirectory.appendingPathComponent(
             "KagiVaultScan-\(UUID().uuidString)",
             isDirectory: true
@@ -135,9 +132,11 @@ struct IPATweakExtractorSheet: View {
         scanTempVault = stageVault
 
         do {
-            let localIPA = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).ipa")
+            let localIPA = try SecurityScopedFileCopier.copy(
+                from: url,
+                to: try SecurityScopedFileCopier.applicationSupportDirectory()
+            )
             defer { try? FileManager.default.removeItem(at: localIPA) }
-            try FileManager.default.copyItem(at: url, to: localIPA)
 
             let found = try container.ipaTweakExtractor.extractTweaks(
                 fromIPA: localIPA,

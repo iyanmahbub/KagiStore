@@ -40,6 +40,13 @@ public enum MobileProvisionParser {
         return dictionary
     }
 
+    /// Matches an imported PKCS#12 leaf certificate to the profile's DeveloperCertificates array.
+    public static func authorizesDeveloperCertificate(_ certificateDER: Data, in profile: [String: Any]) -> Bool {
+        guard !certificateDER.isEmpty,
+              let certificates = profile["DeveloperCertificates"] as? [Data] else { return false }
+        return certificates.contains(certificateDER)
+    }
+
     /// App Group identifiers granted by the profile, suitable for the signing UI.
     public static func authorizedAppGroups(from profileData: Data) throws -> [String] {
         let profile = try propertyList(from: profileData)

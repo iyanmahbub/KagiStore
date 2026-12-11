@@ -65,40 +65,116 @@ extension LibraryView {
 
     @MainActor
     func importSelectedFile(from url: URL) {
-        guard ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let destination = container.importedArchivesDirectory
-                .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(url.lastPathComponent)")
-            do {
-                try FileManager.default.copyItem(at: url, to: destination)
-                statusMessage = "Imported \(url.lastPathComponent) to the Inbox."
-            } catch {
-                statusMessage = error.localizedDescription
-            }
-            return
-        }
-        importIPA(from: url)
+        Task { await stageAndImportSelection(from: url) }
     }
 
     @MainActor
     func importIPA(from url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        Task {
+            do {
+                let staged = try SecurityScopedFileCopier.copy(
+                    from: url,
+                    to: try SecurityScopedFileCopier.applicationSupportDirectory()
+                )
+                importStagedIPA(staged)
+            } catch {
+                statusMessage = "Could not stage the selected app archive. Download it in Files and retry. "
+                    + error.localizedDescription
+            }
+        }
+    }
 
-        let dest = container.importedArchivesDirectory
-            .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(url.lastPathComponent)")
+    @MainActor
+    private func stageAndImportSelection(from url: URL) async {
         do {
-            try FileManager.default.copyItem(at: url, to: dest)
-            let record = try inspectAndCreateLibraryRecord(from: dest, originKind: "imported")
+            let staged = try SecurityScopedFileCopier.copy(
+                from: url,
+                to: try SecurityScopedFileCopier.applicationSupportDirectory()
+            )
+            switch staged.pathExtension.lowercased() {
+            case "ipa", "tipa": importStagedIPA(staged)
+            case "zip": await classifyZIPImport(staged)
+            default:
+                let destination = try moveStagedFileToInbox(staged)
+                statusMessage = "Imported \(destination.lastPathComponent) to the Library inbox."
+            }
+        } catch {
+            statusMessage = "Could not import this file. Download it in Files and retry. \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func classifyZIPImport(_ archive: URL) async {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiLibraryZIP-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        do {
+            try ZipArchiveService.extractArchive(at: archive, to: root, maximumUncompressedBytes: 8_589_934_592)
+            if root.firstPayloadAppBundle() != nil {
+                importStagedIPA(archive, fileExtension: "ipa")
+                return
+            }
+            let extensions = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            )?.compactMap { $0 as? URL }
+                .filter { url in
+                    guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else {
+                        return false
+                    }
+                    return values.isRegularFile == true && values.isSymbolicLink != true
+                }.map { $0.pathExtension.lowercased() } ?? []
+            let hasIdentity = extensions.filter { ["p12", "pfx"].contains($0) }.count == 1
+            let hasProfile = extensions.filter { ["mobileprovision", "provisionprofile"].contains($0) }.count == 1
+            if hasIdentity && hasProfile {
+                pendingCertificateBundleURL = archive
+                showingCertificateBundleImport = true
+            } else {
+                let destination = try moveStagedFileToInbox(archive)
+                statusMessage = "Imported \(destination.lastPathComponent) to the Library inbox."
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: archive)
+            statusMessage = "This ZIP could not be safely inspected: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func importStagedIPA(_ staged: URL, fileExtension: String? = nil) {
+        let name = staged.deletingPathExtension().lastPathComponent
+            + ".\(fileExtension ?? staged.pathExtension)"
+        let destination = container.importedArchivesDirectory
+            .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(URL(fileURLWithPath: name).lastPathComponent)")
+        do {
+            try FileManager.default.moveItem(at: staged, to: destination)
+            let record = try inspectAndCreateLibraryRecord(from: destination, originKind: "imported")
             upsertImportedApp(record)
             try modelContext.save()
             Task { await container.indexLibraryForSpotlight() }
+            statusMessage = "App imported to your Library."
         } catch {
-            try? FileManager.default.removeItem(at: dest)
-            statusMessage = "Could not import this .ipa/.tipa archive. Verify it is a ZIP app archive containing "
-                + "Payload/*.app, then try again. Details: \(error.localizedDescription)"
+            try? FileManager.default.removeItem(at: staged)
+            try? FileManager.default.removeItem(at: destination)
+            statusMessage = "Could not import this app archive. Verify it contains Payload/*.app/Info.plist. "
+                + error.localizedDescription
         }
+    }
+
+    @MainActor
+    private func moveStagedFileToInbox(_ staged: URL) throws -> URL {
+        let destination = container.importedArchivesDirectory
+            .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(staged.lastPathComponent)")
+        try FileManager.default.moveItem(at: staged, to: destination)
+        return destination
+    }
+
+    @MainActor
+    func cleanupPendingCertificateBundle() {
+        if let pendingCertificateBundleURL {
+            try? FileManager.default.removeItem(at: pendingCertificateBundleURL)
+        }
+        pendingCertificateBundleURL = nil
     }
 
     @MainActor

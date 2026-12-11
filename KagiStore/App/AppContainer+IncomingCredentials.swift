@@ -18,6 +18,7 @@ extension AppContainer {
             try data.write(to: destination, options: [.atomic, .completeFileProtection])
         }.value
         _ = await populateDeviceUDID(fromProvisioningProfile: data)
+        showIncomingCredentials()
         return "Provisioning profile saved for pairing in \(destination.lastPathComponent)."
     }
 
@@ -57,7 +58,13 @@ extension AppContainer {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: destination, options: [.atomic, .completeFileProtection])
         }.value
+        showIncomingCredentials()
         return "Certificate file saved for review in \(destination.lastPathComponent). "
             + "Add a matching profile in Certificates."
+    }
+
+    private func showIncomingCredentials() {
+        if !tabs.visibleTabs.contains(.certificates) { tabs.setVisible(true, for: .certificates) }
+        tabs.select(.certificates)
     }
 }

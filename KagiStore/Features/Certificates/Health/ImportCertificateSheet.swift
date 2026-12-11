@@ -11,9 +11,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Import sheet for `.p12` certificate + password + `.mobileprovision` profile.
-struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
+struct ImportCertificateSheet: View {
     let container: AppContainer
     var startsWithZIPImport = false
+    var initialArchiveURL: URL?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @AppStorage("deviceUDID") private var deviceUDID = ""
@@ -119,8 +120,13 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
                 }
             }
             .task {
-                guard startsWithZIPImport, !didPresentInitialBundlePicker else { return }
+                guard !didPresentInitialBundlePicker else { return }
                 didPresentInitialBundlePicker = true
+                if let initialArchiveURL {
+                    importZIPBundle(.success([initialArchiveURL]))
+                    return
+                }
+                guard startsWithZIPImport else { return }
                 await Task.yield()
                 showingBundleImporter = true
             }
@@ -131,147 +137,6 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
                 cleanupTemporaryFiles()
             }
         }
-    }
-
-    private func allowedTypes(for target: PickerTarget?) -> [UTType] {
-        switch target {
-        case .p12:
-            return [UTType.pkcs12, UTType.data]
-        case .provision:
-            let mobileProv = UTType(filenameExtension: "mobileprovision") ?? .data
-            return [mobileProv, .data]
-        case nil:
-            return [.data]
-        }
-    }
-
-    private func handlePickedFile(_ result: Result<[URL], any Error>) {
-        let requestedTarget = pickingTarget
-        pickingTarget = nil
-        guard let requestedTarget, case .success(let urls) = result else { return }
-        do {
-            let pair = try CredentialFilePairing.pair(from: urls)
-            stageCredentialPair(pair)
-        } catch let pairingError as CredentialFilePairing.PairingError {
-            if urls.count == 1, let selected = urls.first, let target = detectedTarget(for: selected) {
-                copyPickedFile(selected, for: target)
-            } else {
-                switch pairingError {
-                case .missingIdentity, .missingProfile:
-                    errorMessage = "Select one .p12 and one .mobileprovision file together, or choose the missing file."
-                case .ambiguousSelection:
-                    errorMessage = "Choose exactly one .p12 and one .mobileprovision file."
-                }
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func stageCredentialPair(_ pair: CredentialFilePairing.Pair) {
-        let identityCopy = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(UUID().uuidString)-\(pair.identity.lastPathComponent)")
-        let profileCopy = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(UUID().uuidString)-\(pair.profile.lastPathComponent)")
-        pendingTempCopyURL = identityCopy
-        Task {
-            let identityScoped = pair.identity.startAccessingSecurityScopedResource()
-            let profileScoped = pair.profile.startAccessingSecurityScopedResource()
-            defer {
-                if identityScoped { pair.identity.stopAccessingSecurityScopedResource() }
-                if profileScoped { pair.profile.stopAccessingSecurityScopedResource() }
-            }
-            do {
-                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
-                try await Task.detached(priority: .userInitiated) {
-                    try BoundedFileReader.read(from: pair.identity, maximumSize: maximumSize)
-                        .write(to: identityCopy, options: [.atomic, .completeFileProtection])
-                    try BoundedFileReader.read(from: pair.profile, maximumSize: maximumSize)
-                        .write(to: profileCopy, options: [.atomic, .completeFileProtection])
-                }.value
-                if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
-                if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
-                p12URL = identityCopy
-                provisionURL = profileCopy
-                pendingTempCopyURL = nil
-                errorMessage = nil
-            } catch {
-                try? FileManager.default.removeItem(at: identityCopy)
-                try? FileManager.default.removeItem(at: profileCopy)
-                pendingTempCopyURL = nil
-                errorMessage = fileCopyErrorMessage(for: error)
-            }
-        }
-    }
-
-    private func detectedTarget(for url: URL) -> PickerTarget? {
-        switch url.pathExtension.lowercased() {
-        case "p12", "pfx": .p12
-        case "mobileprovision", "provisionprofile": .provision
-        default: nil
-        }
-    }
-
-    private func copyPickedFile(_ selected: URL, for target: PickerTarget) {
-        let tempCopy = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(UUID().uuidString)-\(selected.lastPathComponent)")
-        pendingTempCopyURL = tempCopy
-        Task {
-            let scoped = selected.startAccessingSecurityScopedResource()
-            defer { if scoped { selected.stopAccessingSecurityScopedResource() } }
-            do {
-                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
-                try await Task.detached(priority: .userInitiated) {
-                    let data = try BoundedFileReader.read(from: selected, maximumSize: maximumSize)
-                    try data.write(to: tempCopy, options: [.atomic, .completeFileProtection])
-                }.value
-                guard pendingTempCopyURL == tempCopy else {
-                    try? FileManager.default.removeItem(at: tempCopy)
-                    return
-                }
-                pendingTempCopyURL = nil
-                let previousURL = target == .p12 ? p12URL : provisionURL
-                if target == .p12 {
-                    p12URL = tempCopy
-                } else {
-                    provisionURL = tempCopy
-                }
-                if let previousURL { try? FileManager.default.removeItem(at: previousURL) }
-                errorMessage = nil
-            } catch {
-                handleFileCopyFailure(error, temporaryURL: tempCopy)
-            }
-        }
-    }
-
-    private func handleFileCopyFailure(_ error: any Error, temporaryURL: URL) {
-        try? FileManager.default.removeItem(at: temporaryURL)
-        if pendingTempCopyURL == temporaryURL { pendingTempCopyURL = nil }
-        errorMessage = fileCopyErrorMessage(for: error)
-    }
-
-    private func fileCopyErrorMessage(for error: any Error) -> String {
-        guard let readError = error as? BoundedFileReader.ReadError else { return error.localizedDescription }
-        switch readError {
-        case .emptyFile:
-            return "The selected certificate or profile file is empty."
-        case .exceedsMaximumSize:
-            return "Certificate and profile files must be no larger than 32 MiB."
-        default:
-            return error.localizedDescription
-        }
-    }
-
-    private func cleanupTemporaryFiles() {
-        if let pendingTempCopyURL { try? FileManager.default.removeItem(at: pendingTempCopyURL) }
-        if let archiveExtractionDirectory {
-            try? FileManager.default.removeItem(at: archiveExtractionDirectory)
-        }
-        if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
-        if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
-        pendingTempCopyURL = nil
-        p12URL = nil
-        provisionURL = nil
     }
 
     @MainActor
@@ -323,8 +188,7 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
         ) else { return nil }
         let certSummary = try OCSPRevocationChecker.parseCertificate(der: extracted.leaf)
         let profile = try MobileProvisionParser.propertyList(from: provisionData)
-        guard let authorizedCertificates = profile["DeveloperCertificates"] as? [Data],
-              authorizedCertificates.contains(extracted.leaf) else {
+        guard MobileProvisionParser.authorizesDeveloperCertificate(extracted.leaf, in: profile) else {
             throw KagiError.invalidInput(
                 "The .p12 certificate is not authorized by this provisioning profile."
             )
@@ -387,6 +251,155 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
 }
 
 extension ImportCertificateSheet {
+    private func allowedTypes(for target: PickerTarget?) -> [UTType] {
+        switch target {
+        case .p12:
+            return [UTType.pkcs12, UTType.data]
+        case .provision:
+            let mobileProv = UTType(filenameExtension: "mobileprovision") ?? .data
+            return [mobileProv, .data]
+        case nil:
+            return [.data]
+        }
+    }
+
+    private func handlePickedFile(_ result: Result<[URL], any Error>) {
+        let requestedTarget = pickingTarget
+        pickingTarget = nil
+        guard let requestedTarget, case .success(let urls) = result else { return }
+        do {
+            let pair = try CredentialFilePairing.pair(from: urls)
+            stageCredentialPair(pair)
+        } catch let pairingError as CredentialFilePairing.PairingError {
+            if urls.count == 1, let selected = urls.first, let target = detectedTarget(for: selected) {
+                copyPickedFile(selected, for: target)
+            } else {
+                switch pairingError {
+                case .missingIdentity, .missingProfile:
+                    errorMessage = "Select one .p12 and one .mobileprovision file together, or choose the missing file."
+                case .ambiguousSelection:
+                    errorMessage = "Choose exactly one .p12 and one .mobileprovision file."
+                }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func stageCredentialPair(_ pair: CredentialFilePairing.Pair) {
+        let operationToken = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        pendingTempCopyURL = operationToken
+        Task {
+            do {
+                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
+                let copies = try await Task.detached(priority: .userInitiated) {
+                    let directory = try SecurityScopedFileCopier.applicationSupportDirectory()
+                    let identityStaged = try SecurityScopedFileCopier.copy(
+                        from: pair.identity,
+                        to: directory,
+                        maximumSize: maximumSize
+                    )
+                    do {
+                        let profileStaged = try SecurityScopedFileCopier.copy(
+                            from: pair.profile,
+                            to: directory,
+                            maximumSize: maximumSize
+                        )
+                        return (identityStaged, profileStaged)
+                    } catch {
+                        try? FileManager.default.removeItem(at: identityStaged)
+                        throw error
+                    }
+                }.value
+                guard pendingTempCopyURL == operationToken else {
+                    try? FileManager.default.removeItem(at: copies.0)
+                    try? FileManager.default.removeItem(at: copies.1)
+                    return
+                }
+                if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
+                if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
+                p12URL = copies.0
+                provisionURL = copies.1
+                pendingTempCopyURL = nil
+                errorMessage = nil
+            } catch {
+                if pendingTempCopyURL == operationToken { pendingTempCopyURL = nil }
+                errorMessage = fileCopyErrorMessage(for: error)
+            }
+        }
+    }
+
+    private func detectedTarget(for url: URL) -> PickerTarget? {
+        switch url.pathExtension.lowercased() {
+        case "p12", "pfx": .p12
+        case "mobileprovision", "provisionprofile": .provision
+        default: nil
+        }
+    }
+
+    private func copyPickedFile(_ selected: URL, for target: PickerTarget) {
+        let operationToken = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        pendingTempCopyURL = operationToken
+        Task {
+            do {
+                let maximumSize = AppContainer.maximumIncomingCredentialFileSize
+                let staged = try await Task.detached(priority: .userInitiated) {
+                    try SecurityScopedFileCopier.copy(
+                        from: selected,
+                        to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+                        maximumSize: maximumSize
+                    )
+                }.value
+                guard pendingTempCopyURL == operationToken else {
+                    try? FileManager.default.removeItem(at: staged)
+                    return
+                }
+                pendingTempCopyURL = nil
+                let previousURL = target == .p12 ? p12URL : provisionURL
+                if target == .p12 {
+                    p12URL = staged
+                } else {
+                    provisionURL = staged
+                }
+                if let previousURL { try? FileManager.default.removeItem(at: previousURL) }
+                errorMessage = nil
+            } catch {
+                if pendingTempCopyURL == operationToken { pendingTempCopyURL = nil }
+                errorMessage = fileCopyErrorMessage(for: error)
+            }
+        }
+    }
+
+    private func fileCopyErrorMessage(for error: any Error) -> String {
+        guard let readError = error as? BoundedFileReader.ReadError else { return error.localizedDescription }
+        switch readError {
+        case .emptyFile:
+            return "The selected certificate or profile file is empty."
+        case .exceedsMaximumSize:
+            return "Certificate and profile files must be no larger than 32 MiB."
+        default:
+            return error.localizedDescription
+        }
+    }
+
+    private func cleanupTemporaryFiles() {
+        if let initialArchiveURL { try? FileManager.default.removeItem(at: initialArchiveURL) }
+        if let pendingTempCopyURL { try? FileManager.default.removeItem(at: pendingTempCopyURL) }
+        if let archiveExtractionDirectory {
+            try? FileManager.default.removeItem(at: archiveExtractionDirectory)
+        }
+        if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
+        if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
+        pendingTempCopyURL = nil
+        p12URL = nil
+        provisionURL = nil
+    }
+
+}
+
+extension ImportCertificateSheet {
     @MainActor
     func importZIPBundle(_ result: Result<[URL], any Error>) {
         guard case .success(let urls) = result, let archiveURL = urls.first else {
@@ -396,13 +409,15 @@ extension ImportCertificateSheet {
         let extractionRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiCertificateBundle-\(UUID().uuidString)", isDirectory: true)
         Task {
-            let scoped = archiveURL.startAccessingSecurityScopedResource()
-            defer { if scoped { archiveURL.stopAccessingSecurityScopedResource() } }
             do {
                 let files = try await extractCertificateFiles(
                     from: archiveURL,
                     into: extractionRoot
                 )
+                if let initialArchiveURL,
+                   initialArchiveURL.standardizedFileURL == archiveURL.standardizedFileURL {
+                    try? FileManager.default.removeItem(at: initialArchiveURL)
+                }
                 guard files.p12.count == 1, files.profiles.count == 1,
                       let p12URL = files.p12.first, let provisionURL = files.profiles.first else {
                     try? FileManager.default.removeItem(at: extractionRoot)

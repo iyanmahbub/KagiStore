@@ -9,6 +9,8 @@ public enum StoreURLRoute: Sendable, Equatable {
     case addSource(URL)
     case importPairingFile(Data)
     case importPairingFileFromURL(URL)
+    case importArchiveFromURL(URL)
+    case importTweakFromURL(URL)
     case importCertificate(Data)
     case importCertificateFromURL(URL)
     case importProvision(Data)
@@ -30,10 +32,12 @@ public struct URLSchemeRouter: Sendable {
     public func route(for url: URL) -> StoreURLRoute? {
         if url.isFileURL {
             switch url.pathExtension.lowercased() {
-            case "plist", "rppairing": return .importPairingFileFromURL(url)
-            case "p12": return .importCertificateFromURL(url)
+            case "plist", "rppairing", "mobiledevicepairing": return .importPairingFileFromURL(url)
+            case "p12", "pfx": return .importCertificateFromURL(url)
             case "mobileprovision": return .importProvisionFromURL(url)
             case "ipa", "tipa": return .installIPA(url)
+            case "zip": return .importArchiveFromURL(url)
+            case "deb", "dylib", "framework", "bundle", "appex": return .importTweakFromURL(url)
             default: return nil
             }
         }
@@ -61,14 +65,32 @@ public struct URLSchemeRouter: Sendable {
     private func applicationRoute(action: String, query: [String: String]) -> StoreURLRoute? {
         switch action {
         case "install":
+            if let fileURL = queryFileURL(named: "url", from: query, extensions: ["ipa", "tipa"]) {
+                return .installIPA(fileURL)
+            }
             return queryURL(named: "url", from: query).map(StoreURLRoute.installIPA)
+        case "archive":
+            return queryFileURL(named: "url", from: query, extensions: ["zip"])
+                .map(StoreURLRoute.importArchiveFromURL)
+        case "tweak":
+            return queryFileURL(named: "url", from: query, extensions: ["deb", "dylib", "framework", "bundle", "appex"])
+                .map(StoreURLRoute.importTweakFromURL)
         case "source":
             return queryURL(named: "url", from: query).map(StoreURLRoute.addSource)
         case "pairingfile", "pairing":
+            if let fileURL = queryFileURL(
+                named: "url", from: query, extensions: ["plist", "rppairing", "mobiledevicepairing"]
+            ) { return .importPairingFileFromURL(fileURL) }
             return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: false)
         case "certificate":
+            if let fileURL = queryFileURL(named: "url", from: query, extensions: ["p12", "pfx"]) {
+                return .importCertificateFromURL(fileURL)
+            }
             return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: true)
         case "provision":
+            if let fileURL = queryFileURL(named: "url", from: query, extensions: ["mobileprovision"]) {
+                return .importProvisionFromURL(fileURL)
+            }
             return queryURL(named: "url", from: query).map(StoreURLRoute.importProvisionFromURL)
         case "jit":
             guard let bundleIdentifier = query["bundleid"],
@@ -111,6 +133,16 @@ public struct URLSchemeRouter: Sendable {
         }
         guard let remoteURL else { return nil }
         return isCertificate ? .importCertificateFromURL(remoteURL) : .importPairingFileFromURL(remoteURL)
+    }
+
+    private func queryFileURL(
+        named name: String,
+        from query: [String: String],
+        extensions: Set<String>
+    ) -> URL? {
+        guard let value = query[name], let url = URL(string: value), url.isFileURL,
+              extensions.contains(url.pathExtension.lowercased()) else { return nil }
+        return url
     }
 
     private func queryURL(named name: String, from query: [String: String]) -> URL? {

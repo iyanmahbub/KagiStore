@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreArchives
 import XCTest
 @testable import Signing
 
@@ -21,6 +22,57 @@ final class PKCS12FallbackTests: XCTestCase {
         XCTAssertEqual(integrated.leaf, extracted.leaf)
     }
 
+    func testOpenSSLReadsLegacy3DESAndRC2PKCS12() throws {
+        for name in ["legacy-3des", "legacy-rc2"] {
+            let extracted = try XCTUnwrap(
+                OCSPRevocationChecker.extractCertificatesFromPKCS12UsingOpenSSL(
+                    data: fixture(named: name),
+                    password: "legacy-pass"
+                )
+            )
+            XCTAssertNoThrow(try OCSPRevocationChecker.parseCertificate(der: extracted.leaf))
+            let integrated = try XCTUnwrap(
+                OCSPRevocationChecker.extractCertificatesFromPKCS12(
+                    data: fixture(named: name),
+                    password: "legacy-pass"
+                )
+            )
+            XCTAssertEqual(integrated.leaf, extracted.leaf)
+        }
+    }
+
+    func testCertificateZIPUnpacksPasswordProtectedIdentityAndMatchesProfile() throws {
+        let p12Data = try fixture(named: "modern-pbes2")
+        let identity = try XCTUnwrap(
+            OCSPRevocationChecker.extractCertificatesFromPKCS12(data: p12Data, password: "test-pass")
+        )
+        let profileData = try profileData(authorizing: identity.leaf)
+        let archive = try ZipArchiveService.writeEntries([
+            ZipArchiveService.Entry(path: "certs/identity.p12", data: p12Data),
+            ZipArchiveService.Entry(path: "certs/profile.mobileprovision", data: profileData),
+            ZipArchiveService.Entry(path: "password.txt", data: Data("test-pass\n".utf8))
+        ])
+        let root = try temporaryDirectory()
+        try ZipArchiveService.extractArchive(data: archive, to: root)
+        let unpacked = try Data(contentsOf: root.appendingPathComponent("certs/identity.p12"))
+        let profile = try Data(contentsOf: root.appendingPathComponent("certs/profile.mobileprovision"))
+        let extracted = try XCTUnwrap(
+            OCSPRevocationChecker.extractCertificatesFromPKCS12(data: unpacked, password: "test-pass")
+        )
+        let profilePlist = try MobileProvisionParser.propertyList(from: profile)
+        XCTAssertTrue(MobileProvisionParser.authorizesDeveloperCertificate(extracted.leaf, in: profilePlist))
+        XCTAssertFalse(MobileProvisionParser.authorizesDeveloperCertificate(Data([0x01]), in: profilePlist))
+    }
+
+    func testEmptyPasswordPKCS12MatchesMobileProvision() throws {
+        let p12Data = try fixture(named: "empty-password")
+        let identity = try XCTUnwrap(
+            OCSPRevocationChecker.extractCertificatesFromPKCS12(data: p12Data, password: "")
+        )
+        let profile = try MobileProvisionParser.propertyList(from: profileData(authorizing: identity.leaf))
+        XCTAssertTrue(MobileProvisionParser.authorizesDeveloperCertificate(identity.leaf, in: profile))
+    }
+
     func testOpenSSLReadsEmptyPasswordPKCS12() throws {
         let data = try fixture(named: "empty-password")
         let extracted = try XCTUnwrap(
@@ -38,6 +90,22 @@ final class PKCS12FallbackTests: XCTestCase {
                 password: "incorrect"
             )
         )
+    }
+
+    private func profileData(authorizing certificate: Data) throws -> Data {
+        try PropertyListSerialization.data(
+            fromPropertyList: ["DeveloperCertificates": [certificate], "TeamIdentifier": ["TESTTEAM"]],
+            format: .xml,
+            options: 0
+        )
+    }
+
+    private func temporaryDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiCredentialBundle-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory
     }
 
     private func fixture(named name: String) throws -> Data {

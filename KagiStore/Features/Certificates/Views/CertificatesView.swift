@@ -25,6 +25,7 @@ struct CertificatesView: View {
     @State var identityProfiles: [UUID: CertificateIdentityProfile] = [:]
     @State var showingImportSheet = false
     @State var startsWithZIPImport = false
+    @State var incomingCertificateBundleURL: URL?
     @State var showingAppleIDSheet = false
     @State var showingExportGuide = false
     @State var editingCertificate: StoredCertificate?
@@ -188,8 +189,16 @@ struct CertificatesView: View {
         .onChange(of: identityProfiles) { _, value in
             identityProfilesStorage = CertificateIdentityProfiles.encode(value)
         }
-        .sheet(isPresented: $showingImportSheet) {
-            ImportCertificateSheet(container: container, startsWithZIPImport: startsWithZIPImport)
+        .sheet(isPresented: $showingImportSheet, onDismiss: { incomingCertificateBundleURL = nil }) {
+            ImportCertificateSheet(
+                container: container,
+                startsWithZIPImport: startsWithZIPImport,
+                initialArchiveURL: incomingCertificateBundleURL
+            )
+        }
+        .onAppear(perform: consumeCertificateBundleImport)
+        .onChange(of: container.tabs.certificateBundleImportURL) { _, _ in
+            consumeCertificateBundleImport()
         }
         .sheet(isPresented: $showingAppleIDSheet) {
             AppleIDSignInSheet(container: container)

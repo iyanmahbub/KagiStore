@@ -239,14 +239,16 @@ extension GamesView {
             return
         }
         Task {
-            let didStartAccess = fileURL.startAccessingSecurityScopedResource()
-            defer {
-                if didStartAccess { fileURL.stopAccessingSecurityScopedResource() }
-            }
             do {
                 let maximumSize = Int64(PairingFileValidator.maximumFileSize)
                 let data = try await Task.detached(priority: .userInitiated) {
-                    try BoundedFileReader.read(from: fileURL, maximumSize: maximumSize)
+                    let staged = try SecurityScopedFileCopier.copy(
+                        from: fileURL,
+                        to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+                        maximumSize: maximumSize
+                    )
+                    defer { try? FileManager.default.removeItem(at: staged) }
+                    return try BoundedFileReader.read(from: staged, maximumSize: maximumSize)
                 }.value
                 let importedURL = try await container.pairingFileStore.importFile(
                     data,
@@ -290,6 +292,9 @@ extension GamesView {
         }
     }
 
+}
+
+extension GamesView {
     func handoffIPA() {
         guard let url = URL(string: ipaURLText), url.scheme?.lowercased() == "https" else {
             statusMessage = "Enter a valid HTTPS IPA URL."

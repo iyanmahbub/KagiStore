@@ -11,8 +11,16 @@ final class ShareViewController: UIViewController {
     private enum SharedPayload {
         case repository(URL)
         case ipa(URL)
+        case archive(URL)
+        case tweak(URL)
+        case credential(URL, route: String)
         case pairing(Data, suggestedName: String)
         case unsupported
+
+        var isUnsupported: Bool {
+            if case .unsupported = self { return true }
+            return false
+        }
     }
 
     private let statusLabel = UILabel()
@@ -79,31 +87,47 @@ final class ShareViewController: UIViewController {
 
         do {
             let payload = try await firstSupportedPayload(in: attachments)
-            switch payload {
-            case .repository(let url):
-                try openHostApp(with: "source", query: [URLQueryItem(name: "url", value: url.absoluteString)])
-                finish(with: "Opening KagiStore to add the repository…")
-            case .ipa(let ipaURL):
-                let handoffURL: URL
-                if ipaURL.isFileURL {
-                    handoffURL = try copyIntoSharedContainer(ipaURL, preferredName: ipaURL.lastPathComponent)
-                } else {
-                    handoffURL = ipaURL
-                }
-                try openHostApp(with: "install", query: [URLQueryItem(name: "url", value: handoffURL.absoluteString)])
-                finish(with: ipaURL.isFileURL
-                    ? "Handing the shared IPA to KagiStore…"
-                    : "Opening KagiStore to download the shared IPA…")
-            case .pairing(let data, let suggestedName):
-                let staged = try writeSharedData(data, preferredName: suggestedName)
-                try openHostApp(with: "pairingfile", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
-                finish(with: "Handing the pairing record to KagiStore…")
-            case .unsupported:
-                finish(with: "Share a repository link, an .ipa, or a pairing file.", isError: true)
-            }
+            let status = try handoff(payload)
+            finish(with: status, isError: payload.isUnsupported)
         } catch {
             finish(with: error.localizedDescription, isError: true)
         }
+    }
+
+    private func handoff(_ payload: SharedPayload) throws -> String {
+        switch payload {
+        case .repository(let url):
+            try openHostApp(with: "source", query: [URLQueryItem(name: "url", value: url.absoluteString)])
+            return "Opening KagiStore to add the repository…"
+        case .ipa(let source):
+            let staged = source.isFileURL
+                ? try copyIntoSharedContainer(source, preferredName: source.lastPathComponent)
+                : source
+            try openHostApp(with: "install", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
+            return source.isFileURL
+                ? "Handing the shared IPA to KagiStore…"
+                : "Opening KagiStore to download the shared IPA…"
+        case .archive(let source):
+            return try handoffFile(source, route: "archive", message: "Opening KagiStore to inspect the ZIP archive…")
+        case .tweak(let source):
+            return try handoffFile(source, route: "tweak", message: "Opening KagiStore to import the tweak…")
+        case .credential(let source, let route):
+            return try handoffFile(source, route: route, message: "Opening KagiStore to import the credential…")
+        case .pairing(let data, let suggestedName):
+            let staged = try writeSharedData(data, preferredName: suggestedName)
+            try openHostApp(with: "pairingfile", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
+            return "Handing the pairing record to KagiStore…"
+        case .unsupported:
+            return "Share a repository link, an .ipa, or a pairing file."
+        }
+    }
+
+    private func handoffFile(_ source: URL, route: String, message: String) throws -> String {
+        let staged = source.isFileURL
+            ? try copyIntoSharedContainer(source, preferredName: source.lastPathComponent)
+            : source
+        try openHostApp(with: route, query: [URLQueryItem(name: "url", value: staged.absoluteString)])
+        return message
     }
 
     private func firstSupportedPayload(in attachments: [NSItemProvider]) async throws -> SharedPayload {
@@ -116,12 +140,15 @@ final class ShareViewController: UIViewController {
             if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 if let fileURL = try await loadFileURL(from: provider) {
                     if let payload = classify(fileURL) { return payload }
-                    if fileURL.pathExtension.lowercased() == "plist"
-                        || fileURL.pathExtension.lowercased() == "rppairing" {
-                        let data = try BoundedFileReader.read(
+                    if ["plist", "rppairing", "mobiledevicepairing"].contains(fileURL.pathExtension.lowercased()) {
+                        let maximumSize = Int64(PairingFileValidator.maximumFileSize)
+                        let staged = try SecurityScopedFileCopier.copy(
                             from: fileURL,
-                            maximumSize: Int64(PairingFileValidator.maximumFileSize)
+                            to: sharedContainer.appendingPathComponent("ShareInbox", isDirectory: true),
+                            maximumSize: maximumSize
                         )
+                        defer { try? FileManager.default.removeItem(at: staged) }
+                        let data = try BoundedFileReader.read(from: staged, maximumSize: maximumSize)
                         return .pairing(data, suggestedName: fileURL.deletingPathExtension().lastPathComponent)
                     }
                 }
@@ -131,9 +158,22 @@ final class ShareViewController: UIViewController {
     }
 
     private func classify(_ url: URL) -> SharedPayload? {
-        guard url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http" else { return nil }
-        switch url.pathExtension.lowercased() {
+        let fileExtension = url.pathExtension.lowercased()
+        if url.isFileURL {
+            switch fileExtension {
+            case "ipa", "tipa": return .ipa(url)
+            case "zip": return .archive(url)
+            case "deb", "dylib", "framework", "bundle", "appex": return .tweak(url)
+            case "p12", "pfx": return .credential(url, route: "certificate")
+            case "mobileprovision": return .credential(url, route: "provision")
+            default: return nil
+            }
+        }
+        guard ["https", "http"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        switch fileExtension {
         case "ipa", "tipa": return .ipa(url)
+        case "p12", "pfx": return .credential(url, route: "certificate")
+        case "mobileprovision": return .credential(url, route: "provision")
         case "json": return .repository(url)
         default:
             return url.host?.lowercased() == "github.com" ? .repository(url) : nil
@@ -181,14 +221,12 @@ final class ShareViewController: UIViewController {
         let inbox = sharedContainer.appendingPathComponent("ShareInbox", isDirectory: true)
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         let safeName = URL(fileURLWithPath: preferredName).lastPathComponent
-        let destination = inbox.appendingPathComponent("\(UUID().uuidString.prefix(8))-\(safeName)")
-        let didAccess = source.startAccessingSecurityScopedResource()
-        defer { if didAccess { source.stopAccessingSecurityScopedResource() } }
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
-        }
-        try FileManager.default.copyItem(at: source, to: destination)
-        return destination
+        return try SecurityScopedFileCopier.copy(
+            from: source,
+            to: inbox,
+            preferredName: safeName,
+            maximumSize: 8_589_934_592
+        )
     }
 
     private func writeSharedData(_ data: Data, preferredName: String) throws -> URL {

@@ -154,12 +154,16 @@ struct PairingRecordSection: View {
             return
         }
         Task {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
                 let maximumSize = Int64(PairingFileValidator.maximumFileSize)
                 let data = try await Task.detached(priority: .userInitiated) {
-                    try BoundedFileReader.read(from: url, maximumSize: maximumSize)
+                    let staged = try SecurityScopedFileCopier.copy(
+                        from: url,
+                        to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+                        maximumSize: maximumSize
+                    )
+                    defer { try? FileManager.default.removeItem(at: staged) }
+                    return try BoundedFileReader.read(from: staged, maximumSize: maximumSize)
                 }.value
                 _ = try await container.pairingFileStore.importFile(
                     data,

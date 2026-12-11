@@ -83,6 +83,7 @@ final class TabRouter {
     var downloadsPresented = false
     var commandPalettePresented = false
     var libraryImportRequested = false
+    var certificateBundleImportURL: URL?
     var sandboxImportURL: URL?
 
     /// Pinned destinations lead the ordered visible list; all other rows retain drag order.
@@ -170,6 +171,21 @@ final class TabRouter {
         guard libraryImportRequested else { return false }
         libraryImportRequested = false
         return true
+    }
+
+    func requestCertificateBundleImport(_ url: URL) {
+        certificateBundleImportURL = url
+        selectImportDestination(.certificates)
+    }
+
+    func selectImportDestination(_ tab: AppTab) {
+        if !visibleTabs.contains(tab) { setVisible(true, for: tab) }
+        select(tab)
+    }
+
+    func consumeCertificateBundleImport() -> URL? {
+        defer { certificateBundleImportURL = nil }
+        return certificateBundleImportURL
     }
 
     func setVisible(_ isVisible: Bool, for tab: AppTab) {

@@ -66,14 +66,16 @@ extension FilesView {
     }
 
     private func loadTLSIdentity(_ fileURL: URL, generation: UUID) async {
-        let didStartAccess = fileURL.startAccessingSecurityScopedResource()
-        defer {
-            if didStartAccess { fileURL.stopAccessingSecurityScopedResource() }
-        }
         do {
             let maximumSize = AppContainer.maximumIncomingCredentialFileSize
             let data = try await Task.detached(priority: .userInitiated) {
-                try BoundedFileReader.read(from: fileURL, maximumSize: maximumSize)
+                let staged = try SecurityScopedFileCopier.copy(
+                    from: fileURL,
+                    to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+                    maximumSize: maximumSize
+                )
+                defer { try? FileManager.default.removeItem(at: staged) }
+                return try BoundedFileReader.read(from: staged, maximumSize: maximumSize)
             }.value
             guard tlsImportGeneration == generation else { return }
             tlsIdentityData = data
@@ -299,6 +301,9 @@ extension FilesView {
         )
     }
 
+}
+
+extension FilesView {
     func refreshStorageMetrics() {
         do {
             cacheMetrics = try StorageCleaner.metrics()
