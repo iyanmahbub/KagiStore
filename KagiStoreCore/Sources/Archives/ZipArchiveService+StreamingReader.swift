@@ -46,12 +46,13 @@ extension ZipArchiveService {
             throw KagiError.invalidInput("ZIP central directory has an invalid entry count.")
         }
         try fileManager.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
+        let resolvedDestination = destinationDirectory.standardizedFileURL.resolvingSymlinksInPath()
         let context = StreamingExtractionContext(
             input: input,
             fileSize: fileSize,
             directory: directory,
-            destinationDirectory: destinationDirectory,
-            resolvedRoot: destinationDirectory.standardizedFileURL.path,
+            destinationDirectory: resolvedDestination,
+            resolvedRoot: resolvedDestination.path,
             maximumUncompressedBytes: maximumUncompressedBytes,
             fileManager: fileManager
         )
@@ -90,10 +91,7 @@ extension ZipArchiveService {
         let targetURL = relativePath.split(separator: "/").reduce(context.destinationDirectory.standardizedFileURL) {
             $0.appendingPathComponent(String($1))
         }.standardizedFileURL
-        let rootPrefix = context.resolvedRoot.hasSuffix("/")
-            ? context.resolvedRoot
-            : context.resolvedRoot + "/"
-        guard targetURL.path == context.resolvedRoot || targetURL.path.hasPrefix(rootPrefix) else {
+        guard isContained(targetURL.resolvingSymlinksInPath().path, in: context.resolvedRoot) else {
             throw KagiError.invalidInput("Archive contains an unsafe path: \(record.name)")
         }
         let posixMode = UInt16((record.externalAttributes >> 16) & 0xFFFF)
@@ -105,13 +103,28 @@ extension ZipArchiveService {
                 throw KagiError.invalidInput("ZIP directory entry contains unexpected payload data.")
             }
             try context.fileManager.createDirectory(at: targetURL, withIntermediateDirectories: true)
+            try validateResolvedPath(targetURL, recordName: record.name, context: context)
             return
         }
-        try context.fileManager.createDirectory(
-            at: targetURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        let parentURL = targetURL.deletingLastPathComponent()
+        try context.fileManager.createDirectory(at: parentURL, withIntermediateDirectories: true)
+        try validateResolvedPath(parentURL, recordName: record.name, context: context)
         try writeStreamingEntry(record, at: targetURL, posixMode: posixMode, using: context)
+    }
+
+    private static func isContained(_ path: String, in root: String) -> Bool {
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        return path == root || path.hasPrefix(prefix)
+    }
+
+    private static func validateResolvedPath(
+        _ url: URL,
+        recordName: String,
+        context: StreamingExtractionContext
+    ) throws {
+        guard isContained(url.resolvingSymlinksInPath().path, in: context.resolvedRoot) else {
+            throw KagiError.invalidInput("Archive contains an unsafe path: \(recordName)")
+        }
     }
 
     private static func writeStreamingEntry(

@@ -184,15 +184,16 @@ struct GPXLocationSimulatorView: View {
             if case .failure(let error) = result { statusMessage = error.localizedDescription }
             return
         }
-        let hasScope = url.startAccessingSecurityScopedResource()
-        defer { if hasScope { url.stopAccessingSecurityScopedResource() } }
         do {
-            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size <= 10 * 1_024 * 1_024 else {
-                statusMessage = "GPX files must be 10 MB or smaller."
-                return
-            }
-            let parsed = try GPXRouteSimulator.parse(Data(contentsOf: url))
+            let staged = try SecurityScopedFileCopier.copy(
+                from: url,
+                to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+                preferredName: url.lastPathComponent,
+                maximumSize: 10 * 1_024 * 1_024
+            )
+            defer { try? FileManager.default.removeItem(at: staged) }
+            let data = try BoundedFileReader.read(from: staged, maximumSize: 10 * 1_024 * 1_024)
+            let parsed = try GPXRouteSimulator.parse(data)
             route = parsed
             progress = 0
             focusMap(on: parsed)

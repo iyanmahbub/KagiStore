@@ -2,6 +2,7 @@
 
 import Foundation
 import Signing
+import Storage
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -169,13 +170,14 @@ struct IPAStudioView: View {
                 var analyzed: [IPAStudioReport] = []
                 let analyzer = IPAStudioAnalyzer()
                 for url in urls {
-                    let hasScope = url.startAccessingSecurityScopedResource()
-                    defer { if hasScope { url.stopAccessingSecurityScopedResource() } }
-                    let values = try url.resourceValues(forKeys: [.fileSizeKey])
-                    guard let size = values.fileSize, size <= 512 * 1_024 * 1_024 else {
-                        throw SignedArchiveAuditor.AuditError.archiveTooLarge
-                    }
-                    let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+                    let staged = try SecurityScopedFileCopier.copy(
+                        from: url,
+                        to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+                        preferredName: url.lastPathComponent,
+                        maximumSize: 512 * 1_024 * 1_024
+                    )
+                    defer { try? FileManager.default.removeItem(at: staged) }
+                    let data = try BoundedFileReader.read(from: staged, maximumSize: 512 * 1_024 * 1_024)
                     analyzed.append(try await Task.detached(priority: .userInitiated) {
                         try analyzer.analyze(data: data, fileName: url.lastPathComponent)
                     }.value)

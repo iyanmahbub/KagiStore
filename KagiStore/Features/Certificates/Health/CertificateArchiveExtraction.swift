@@ -39,9 +39,15 @@ func extractCertificateFiles(from archiveURL: URL, into extractionRoot: URL) asy
         var profiles: [URL] = []
         var extractedFiles: [URL] = []
         while let fileURL = enumerator?.nextObject() as? URL {
-            guard let values = try? fileURL.resourceValues(
-                forKeys: [.isRegularFileKey, .isSymbolicLinkKey]
-            ), values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+            let name = fileURL.lastPathComponent
+            if name == "__MACOSX" {
+                enumerator?.skipDescendants()
+                continue
+            }
+            guard name != ".DS_Store", !name.hasPrefix("._"),
+                  let values = try? fileURL.resourceValues(
+                      forKeys: [.isRegularFileKey, .isSymbolicLinkKey]
+                  ), values.isRegularFile == true, values.isSymbolicLink != true else { continue }
             extractedFiles.append(fileURL)
             switch fileURL.pathExtension.lowercased() {
             case "p12", "pfx": p12Files.append(fileURL)

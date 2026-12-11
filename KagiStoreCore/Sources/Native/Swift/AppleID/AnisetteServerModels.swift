@@ -62,13 +62,14 @@ public enum AnisetteServerCatalog {
 
     /// Resolves a single endpoint for diagnostics, falling back to the generator's default when unset.
     public static func reachabilityURL(forSelection selection: String?) -> URL {
+        let fallback = AnisetteGenerator.defaultServerURL
         let value = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !value.isEmpty, let canonicalURL = canonicalServerURL(value) else { return defaultURL }
+        guard !value.isEmpty, let canonicalURL = canonicalServerURL(value) else { return fallback }
         guard var components = URLComponents(url: canonicalURL, resolvingAgainstBaseURL: false) else {
-            return defaultURL
+            return fallback
         }
         if components.path == "/" { components.path = "" }
-        return components.url ?? defaultURL
+        return components.url ?? fallback
     }
 
     public static func canonicalServerURL(_ value: String) -> URL? {

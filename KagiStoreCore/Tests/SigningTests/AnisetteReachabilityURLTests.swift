@@ -7,6 +7,7 @@ import XCTest
 final class AnisetteReachabilityURLTests: XCTestCase {
     func testUnconfiguredAndLegacyRootSelectionsResolveToDefaultServer() {
         let expected = AnisetteGenerator.defaultServerURL
+        XCTAssertEqual(expected.absoluteString, "https://ani.iloader.app")
         let selections: [String?] = [nil, "", "   ", "https://iloader.app", "https://iloader.app/"]
         for selection in selections {
             XCTAssertEqual(AnisetteServerCatalog.reachabilityURL(forSelection: selection), expected)

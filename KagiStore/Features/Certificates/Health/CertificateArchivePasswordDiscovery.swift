@@ -32,7 +32,7 @@ enum CertificateArchivePasswordDiscovery {
         let name = file.deletingPathExtension().lastPathComponent
             .lowercased()
             .replacingOccurrences(of: "_", with: "-")
-        if ["password", "p12-password", "certificate-password", "pkcs12-password"].contains(name) {
+        if ["cert", "password", "p12-password", "certificate-password", "pkcs12-password"].contains(name) {
             return 0
         }
         if ["readme", "credentials", "certificate-info"].contains(name) { return 1 }

@@ -137,7 +137,7 @@ public enum SecurityScopedFileCopier {
             forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
         )
         let isSupportedPackage = values.isDirectory == true
-            && ["framework", "bundle", "appex"].contains(source.pathExtension.lowercased())
+            && ["app", "framework", "bundle", "appex"].contains(source.pathExtension.lowercased())
         guard values.isSymbolicLink != true, values.isRegularFile == true || isSupportedPackage else {
             throw CopyError.notRegularFile
         }

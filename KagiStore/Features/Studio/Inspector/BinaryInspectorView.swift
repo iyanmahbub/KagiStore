@@ -133,10 +133,6 @@ struct BinaryInspectorView: View {
             if case .failure(let error) = result { statusMessage = error.localizedDescription }
             return
         }
-        let hasSecurityScope = url.startAccessingSecurityScopedResource()
-        defer {
-            if hasSecurityScope { url.stopAccessingSecurityScopedResource() }
-        }
         report = nil
         machOReport = nil
         archiveAudit = nil
@@ -146,7 +142,14 @@ struct BinaryInspectorView: View {
         defer { isInspecting = false }
         do {
             let output = try await Task.detached(priority: .userInitiated) {
-                try BinaryInspectionLoader.inspect(url)
+                let staged = try SecurityScopedFileCopier.copy(
+                    from: url,
+                    to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+                    preferredName: url.lastPathComponent,
+                    maximumSize: BinaryInspectionLoader.maximumBinarySize
+                )
+                defer { try? FileManager.default.removeItem(at: staged) }
+                return try BinaryInspectionLoader.inspect(staged)
             }.value
             report = output.fairPlayReport
             machOReport = output.dependencyReport
@@ -183,7 +186,7 @@ private enum BinaryInspectionLoader {
         return try buildOutput(executableData, fileName: fileName, archiveAudit: nil)
     }
 
-    private static let maximumBinarySize: Int64 = 512 * 1_024 * 1_024
+    fileprivate static let maximumBinarySize: Int64 = 512 * 1_024 * 1_024
 
     private static func inspectArchive(_ url: URL, fileName: String) throws -> BinaryInspectionOutput {
         let archiveData = try BoundedFileReader.read(from: url, maximumSize: maximumBinarySize)
