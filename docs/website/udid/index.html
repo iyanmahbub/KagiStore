@@ -2,15 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#10131a"><title>KagiStore · UDID handoff</title>
+  <meta name="theme-color" content="#10131a"><title>KagiStore · UDID help</title>
   <style>
     :root{color-scheme:dark;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10131a;color:#f5f6f8}main{width:min(34rem,calc(100% - 2rem));padding:2rem;box-sizing:border-box;border:1px solid #343b49;border-radius:1.25rem;background:#191e28}h1{margin:0 0 .5rem;font-size:1.5rem}p{color:#c3cad5}label{display:block;margin:1.25rem 0 .4rem;font-weight:600}input{box-sizing:border-box;width:100%;padding:.8rem;border:1px solid #596579;border-radius:.6rem;background:#11151d;color:white;font:inherit}button{margin-top:1rem;padding:.75rem 1rem;border:0;border-radius:.6rem;background:#5d8cff;color:#06112b;font:inherit;font-weight:700;cursor:pointer}.notice{padding:.75rem;border-left:3px solid #91aaff;background:#222b3b;font-size:.92rem}#status{min-height:1.5em;color:#ffc77d}
   </style>
 </head>
 <body><main>
-  <h1>Return device UDID to KagiStore</h1>
-  <p>This static GitHub Pages handoff uses an HTTPS page and a KagiStore app link; it does not need a local connection to the app.</p>
-  <p class="notice">For automatic enrollment, return to KagiStore and tap <strong>Detect UDID automatically</strong>; the app serves a temporary localhost Profile Service and saves Apple's callback securely. This static page is only a manual fallback: GitHub Pages cannot receive Apple's device-attributes POST, so paste a UDID supplied by a trusted source here.</p>
+  <h1>UDID help for KagiStore</h1>
+  <p>For automatic detection, open KagiStore and choose <strong>Detect UDID via Profile</strong>. KagiStore serves a temporary Profile Service on this device; the profile exchange stays on the device and the UDID is saved in the app's secure storage.</p>
+  <p class="notice">In Safari, tap <strong>Allow</strong>, then open Settings → <strong>Profile Downloaded</strong> → <strong>Install</strong>. After installation, iOS returns to KagiStore automatically. This website cannot receive Apple's device-attributes POST because it is not the local Profile Service.</p>
+  <p>If you already have a UDID from a trusted device-management tool, you can use this manual fallback to return it to KagiStore. Never share a UDID publicly.</p>
   <form id="handoff-form"><label for="udid">Device UDID</label><input id="udid" name="udid" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="24-character or legacy 40-character UDID" required><button type="submit">Open KagiStore</button></form>
   <p id="status" role="status" aria-live="polite"></p>
 </main>

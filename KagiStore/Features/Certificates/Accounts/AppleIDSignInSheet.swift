@@ -47,7 +47,7 @@ struct AppleIDSignInSheet: View {
     @State var deviceLookupUnavailable = false
     @State var isStartingUDIDEnrollment = false
     @State var enrollmentMessage: String?
-    @State var udidEnrollmentServer: UDIDEnrollmentServer?
+    @State var udidEnrollmentServer: LocalUDIDProfileServer?
     @State var udidEnrollmentBackgroundTask: UDIDEnrollmentBackgroundTask?
     @State var isCheckingServer = false
     @State var showingAnisetteServerSheet = false

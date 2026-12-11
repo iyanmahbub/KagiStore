@@ -211,6 +211,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         password: String,
         deviceUDID: String?,
         deviceName: String = "iPhone",
+        currentDeviceModel: String? = nil,
         anisetteServerURL: URL = Self.defaultAnisetteURL,
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30,
@@ -246,6 +247,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                     context,
                     requestedDeviceUDID: deviceUDID,
                     deviceName: deviceName,
+                    currentDeviceModel: currentDeviceModel,
                     anisetteServerURL: anisetteServerURL,
                     automaticallyReplaceCertificate: automaticallyReplaceDevelopmentCertificate,
                     locallyHeldCertificateSerialNumbers: locallyHeldCertificateSerialNumbers,
@@ -264,7 +266,8 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     func registeredDeviceLookup(
         for context: AppleIDAuthenticationContext,
         team: AppleIDDeveloperTeam,
-        preferredName: String
+        preferredName: String,
+        currentDeviceModel: String? = nil
     ) async -> RegisteredDeviceLookup {
         do {
             let udid = try await registeredDeviceUDID(
@@ -272,7 +275,8 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 preferredName: preferredName,
                 adsid: context.tokens.adsid,
                 xcodeToken: context.tokens.xcodeToken,
-                anisette: context.anisetteBundle
+                anisette: context.anisetteBundle,
+                currentDeviceModel: currentDeviceModel
             )
             return RegisteredDeviceLookup(udid: udid, wasChecked: true)
         } catch {

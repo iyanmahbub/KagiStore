@@ -9,12 +9,15 @@ import Storage
 // MARK: - Developer Portal Endpoints & SRP-6a Authentication
 
 extension AppleIDSigningService {
+    // The portal lookup needs the complete authentication context and local device family.
+    // swiftlint:disable:next function_parameter_count
     public func registeredDeviceUDID(
         teamID: String,
         preferredName: String,
         adsid: String,
         xcodeToken: String,
-        anisette: AnisetteHeaderBundle
+        anisette: AnisetteHeaderBundle,
+        currentDeviceModel: String? = nil
     ) async throws -> String? {
         let response = try await developerPortalAction(
             endpointPath: "/services/QH65B2/ios/listDevices.action",
@@ -35,7 +38,11 @@ extension AppleIDSigningService {
                     ?? ""
             )
         }
-        return AppleRegisteredDeviceSelector.select(from: devices, preferredName: preferredName)
+        return AppleRegisteredDeviceSelector.select(
+            from: devices,
+            preferredName: preferredName,
+            currentDeviceModel: currentDeviceModel
+        )
     }
 
     // The device-registration request requires all six Apple identity fields at this boundary.

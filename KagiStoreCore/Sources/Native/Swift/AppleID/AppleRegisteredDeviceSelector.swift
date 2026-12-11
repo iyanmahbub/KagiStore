@@ -19,33 +19,44 @@ public struct AppleRegisteredDevice: Sendable, Equatable, Identifiable {
 
 /// Chooses an iPhone or iPad from the Developer Portal device list without choosing Macs or Watches.
 public enum AppleRegisteredDeviceSelector {
-    private struct RankedDevice {
-        let normalizedUDID: String
-        let priority: Int
-    }
-
-    public static func select(from devices: [AppleRegisteredDevice], preferredName: String) -> String? {
-        let supported = devices.compactMap { device -> RankedDevice? in
+    public static func select(
+        from devices: [AppleRegisteredDevice],
+        preferredName: String,
+        currentDeviceModel: String? = nil
+    ) -> String? {
+        let currentFamily = deviceFamily(in: currentDeviceModel ?? "")
+        let supported = devices.compactMap { device -> (udid: String, name: String)? in
             guard let normalized = UDIDMatcher.normalizeUDID(device.udid),
                   UDIDMatcher.isSupportedUDID(normalized) else { return nil }
             let model = "\(device.deviceClass) \(device.name)".lowercased()
-            let excluded = ["mac", "watch", "apple tv", "vision"].contains { model.contains($0) }
-            guard !excluded else { return nil }
-            let knownMobile = ["iphone", "ipad"].contains { model.contains($0) }
-            guard knownMobile else { return nil }
-            let preferred = !preferredName.isEmpty
-                && (device.name.localizedCaseInsensitiveCompare(preferredName) == .orderedSame
-                    || device.name.localizedCaseInsensitiveContains(preferredName))
-            return RankedDevice(
-                normalizedUDID: normalized,
-                priority: (preferred ? 2 : 0) + (knownMobile ? 1 : 0)
-            )
-        }
-        return supported
-            .sorted {
-                if $0.priority != $1.priority { return $0.priority > $1.priority }
-                return $0.normalizedUDID < $1.normalizedUDID
+            guard let family = deviceFamily(in: model), currentFamily == nil || family == currentFamily else {
+                return nil
             }
-            .first?.normalizedUDID
+            return (normalized, device.name)
+        }
+        let preferred = supported.filter {
+            !preferredName.isEmpty && $0.name.localizedCaseInsensitiveContains(preferredName)
+        }
+        if preferred.count == 1 { return preferred[0].udid }
+        return supported.count == 1 ? supported.first?.udid : nil
+    }
+
+    private static func deviceFamily(in model: String) -> String? {
+        let normalized = model.lowercased()
+        if ["mac", "watch", "apple tv", "vision"].contains(where: { normalized.contains($0) }) { return nil }
+        if normalized.contains("ipad") { return "ipad" }
+        if normalized.contains("iphone") { return "iphone" }
+        return nil
+    }
+}
+
+public enum AppleIDDeviceUDIDResolver {
+    public static func resolve(requestedUDID: String?, registeredUDID: String?) -> String? {
+        for candidate in [requestedUDID, registeredUDID].compactMap({ $0 }) {
+            guard let normalized = UDIDMatcher.normalizeUDID(candidate),
+                  UDIDMatcher.isSupportedUDID(normalized) else { continue }
+            return normalized
+        }
+        return nil
     }
 }

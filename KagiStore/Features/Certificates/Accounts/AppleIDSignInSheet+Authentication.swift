@@ -69,6 +69,7 @@ extension AppleIDSignInSheet {
         if let udid = result.resolvedUDID, UDIDMatcher.isSupportedUDID(udid) {
             deviceUDID = udid
             try await container.vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
+            UserDefaults.standard.set(udid, forKey: "deviceUDID")
             needsUDIDEnrollment = false
             deviceLookupUnavailable = false
         } else {
@@ -129,6 +130,7 @@ extension AppleIDSignInSheet {
                     password: password,
                     deviceUDID: deviceUDID,
                     deviceName: developerDeviceName,
+                    currentDeviceModel: UIDevice.current.model,
                     anisetteServerURL: candidate,
                     existingAnisetteRecord: record,
                     requestTimeout: container.anisetteRequestTimeout,

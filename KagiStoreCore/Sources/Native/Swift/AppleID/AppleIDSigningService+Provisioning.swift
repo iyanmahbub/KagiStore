@@ -276,6 +276,7 @@ extension AppleIDSigningService {
         _ context: AppleIDAuthenticationContext,
         requestedDeviceUDID: String?,
         deviceName: String,
+        currentDeviceModel: String?,
         anisetteServerURL: URL,
         automaticallyReplaceCertificate: Bool,
         locallyHeldCertificateSerialNumbers: Set<String>,
@@ -285,6 +286,7 @@ extension AppleIDSigningService {
             context,
             requestedDeviceUDID: requestedDeviceUDID,
             deviceName: deviceName,
+            currentDeviceModel: currentDeviceModel,
             progressHandler: progressHandler
         )
         await progressHandler?(.started(.signingCertificateSetup))
@@ -321,6 +323,7 @@ extension AppleIDSigningService {
         _ context: AppleIDAuthenticationContext,
         requestedDeviceUDID: String?,
         deviceName: String,
+        currentDeviceModel: String?,
         progressHandler: AppleIDSignInProgressHandler?
     ) async throws -> (AppleIDDeveloperTeam, RegisteredDeviceLookup, String?) {
         await progressHandler?(.started(.deviceUDIDRegistration))
@@ -332,10 +335,16 @@ extension AppleIDSigningService {
             severity: .info,
             summary: "Developer team lookup completed."
         )
-        let lookup = await registeredDeviceLookup(for: context, team: team, preferredName: deviceName)
-        let requestedUDID = UDIDMatcher.normalizeUDID(requestedDeviceUDID)
-            .flatMap { UDIDMatcher.isSupportedUDID($0) ? $0 : nil }
-        let resolvedUDID = requestedUDID ?? lookup.udid
+        let lookup = await registeredDeviceLookup(
+            for: context,
+            team: team,
+            preferredName: deviceName,
+            currentDeviceModel: currentDeviceModel
+        )
+        let resolvedUDID = AppleIDDeviceUDIDResolver.resolve(
+            requestedUDID: requestedDeviceUDID,
+            registeredUDID: lookup.udid
+        )
         try await registerDeviceIfNeeded(resolvedUDID, team: team, context: context, deviceName: deviceName)
         await recordAppleID(
             operation: "device-registration",

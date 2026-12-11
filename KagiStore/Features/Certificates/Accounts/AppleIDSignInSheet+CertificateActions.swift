@@ -10,12 +10,13 @@ import UIKit
 extension AppleIDSignInSheet {
     @MainActor
     func startUDIDEnrollment() async {
-        guard !isStartingUDIDEnrollment, udidEnrollmentServer == nil else { return }
+        guard !isStartingUDIDEnrollment else { return }
+        if udidEnrollmentServer != nil { await stopUDIDEnrollment() }
         isStartingUDIDEnrollment = true
         enrollmentMessage = nil
         let vault = container.vault
         let holder = UDIDEnrollmentBackgroundTask()
-        let server = UDIDEnrollmentServer { udid in
+        let server = LocalUDIDProfileServer(applicationScheme: container.configuration.urlScheme) { udid in
             try await vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
             UserDefaults.standard.set(udid, forKey: "deviceUDID")
         }
@@ -48,8 +49,8 @@ extension AppleIDSignInSheet {
                 await stopUDIDEnrollment()
                 throw KagiError.unavailable("iOS could not open the temporary localhost enrollment profile.")
             }
-            enrollmentMessage = "In Settings, install the downloaded KagiStore profile. "
-                + "iOS will return here automatically."
+            enrollmentMessage = "Tap Allow, then open Settings → Profile Downloaded → Install. "
+                + "KagiStore will reopen automatically."
         } catch {
             await stopUDIDEnrollment()
             enrollmentMessage = error.localizedDescription

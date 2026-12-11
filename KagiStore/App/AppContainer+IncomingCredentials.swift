@@ -24,20 +24,48 @@ extension AppContainer {
 
     @discardableResult
     func populateDeviceUDID(fromProvisioningProfile data: Data) async -> String? {
-        if let existing = UserDefaults.standard.string(forKey: "deviceUDID"),
-           let normalized = UDIDMatcher.normalizeUDID(existing), UDIDMatcher.isSupportedUDID(normalized) {
-            return normalized
+        if let existing = await savedDeviceUDID() { return existing }
+        guard let udid = Self.singleDeviceUDID(fromProvisioningProfile: data) else { return nil }
+        return await persistDeviceUDID(udid)
+    }
+
+    func populateDeviceUDIDFromImportedProvisioningProfileIfMissing() async -> String? {
+        if let existing = await savedDeviceUDID() { return existing }
+        let directory = documentsDirectory.appendingPathComponent("IncomingCertificates", isDirectory: true)
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let profiles = urls.filter { $0.pathExtension.lowercased() == "mobileprovision" }.sorted {
+            let lhs = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            let rhs = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            return lhs > rhs
         }
-        if let saved = try? await vault.data(for: CertificateVaultKeys.deviceUDID),
-           let value = String(data: saved, encoding: .utf8),
+        for url in profiles {
+            guard let data = try? Data(contentsOf: url),
+                  let udid = Self.singleDeviceUDID(fromProvisioningProfile: data),
+                  let saved = await persistDeviceUDID(udid) else { continue }
+            return saved
+        }
+        return nil
+    }
+
+    private func savedDeviceUDID() async -> String? {
+        if let value = UserDefaults.standard.string(forKey: "deviceUDID"),
            let normalized = UDIDMatcher.normalizeUDID(value), UDIDMatcher.isSupportedUDID(normalized) {
-            UserDefaults.standard.set(normalized, forKey: "deviceUDID")
             return normalized
         }
-        guard let profile = try? MobileProvisionParser.propertyList(from: data),
-              let devices = profile["ProvisionedDevices"] as? [String] else { return nil }
-        let normalizedDevices = devices.compactMap { UDIDMatcher.normalizeUDID($0) }
-        guard let udid = normalizedDevices.first(where: { UDIDMatcher.isSupportedUDID($0) }) else { return nil }
+        guard let saved = try? await vault.data(for: CertificateVaultKeys.deviceUDID),
+              let value = String(data: saved, encoding: .utf8),
+              let normalized = UDIDMatcher.normalizeUDID(value), UDIDMatcher.isSupportedUDID(normalized) else { return nil }
+        UserDefaults.standard.set(normalized, forKey: "deviceUDID")
+        return normalized
+    }
+
+    private func persistDeviceUDID(_ udid: String) async -> String? {
         do {
             try await vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
             UserDefaults.standard.set(udid, forKey: "deviceUDID")
@@ -45,6 +73,13 @@ extension AppContainer {
         } catch {
             return nil
         }
+    }
+
+    private static func singleDeviceUDID(fromProvisioningProfile data: Data) -> String? {
+        guard let profile = try? MobileProvisionParser.propertyList(from: data),
+              let devices = profile["ProvisionedDevices"] as? [String], devices.count == 1,
+              let udid = UDIDMatcher.normalizeUDID(devices[0]), UDIDMatcher.isSupportedUDID(udid) else { return nil }
+        return udid
     }
 
     func saveIncomingCertificate(_ data: Data) async throws -> String {

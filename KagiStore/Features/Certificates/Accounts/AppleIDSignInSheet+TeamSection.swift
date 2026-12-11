@@ -36,14 +36,14 @@ struct AppleIDSignedInTeamSection: View {
             if needsUDIDEnrollment {
                 Button(action: onStartUDIDEnrollment) {
                     HStack {
-                        Label("Detect UDID automatically", systemImage: "iphone.radiowaves.left.and.right")
+                        Label("Detect UDID via Profile", systemImage: "iphone.radiowaves.left.and.right")
                         Spacer()
                         if isStartingUDIDEnrollment { ProgressView().controlSize(.small) }
                     }
                 }
                 .disabled(isStartingUDIDEnrollment)
-                Text("Apple has no registered iPhone or iPad for this team. "
-                     + "Install the temporary profile in Settings to return this device UDID.")
+                Text("Apple could not identify a unique registered iPhone or iPad for this device. "
+                     + "Tap Allow → Open Settings → Profile Downloaded → Install; KagiStore will reopen automatically.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if deviceLookupUnavailable {

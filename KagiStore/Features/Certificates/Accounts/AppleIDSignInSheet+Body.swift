@@ -133,11 +133,7 @@ extension AppleIDSignInSheet {
                                 .buttonStyle(.bordered)
                                 .tint(AppTheme.accent)
                                 .accessibilityLabel("Paste UDID from clipboard")
-                            if let handoffURL = URL(string: "https://iyanmahbub.github.io/KagiStore/udid/") {
-                                Link(destination: handoffURL) {
-                                    Label("Open HTTPS UDID handoff", systemImage: "safari")
-                                }
-                            }
+                            udidProfileAction
                             Text("Modern 24-character and legacy 40-character UDIDs are supported.")
                                 .font(.caption).foregroundStyle(.secondary)
                         } label: {
@@ -238,6 +234,9 @@ extension AppleIDSignInSheet {
                     deviceUDID = value
                     showUDIDDetails = false
                 } else if let recoveredUDID = await container.populateDeviceUDIDFromPairingRecordIfMissing() {
+                    deviceUDID = recoveredUDID
+                    showUDIDDetails = false
+                } else if let recoveredUDID = await container.populateDeviceUDIDFromImportedProvisioningProfileIfMissing() {
                     deviceUDID = recoveredUDID
                     showUDIDDetails = false
                 }
