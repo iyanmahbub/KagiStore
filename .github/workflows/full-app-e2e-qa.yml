@@ -1,0 +1,404 @@
+name: Tier 2 · Multi-device E2E QA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-app-e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator-e2e:
+    name: ${{ matrix.family }} · build, test, and record
+    runs-on: macos-26
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iPhone, iPad]
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      DEVICE_FAMILY: ${{ matrix.family }}
+      RESULTS_ROOT: ${{ github.workspace }}/qa-results/${{ matrix.family }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer_dir=""
+          for xcode_app in /Applications/Xcode_26*.app; do
+            if [[ -d "$xcode_app/Contents/Developer" ]]; then
+              developer_dir="$xcode_app/Contents/Developer"
+              break
+            fi
+          done
+          if [[ -z "$developer_dir" ]]; then
+            current="$(xcode-select -p)"
+            version="$(xcodebuild -version | sed -n '1p')"
+            if [[ "$version" != *"Xcode 26"* ]]; then
+              echo "::error title=Xcode 26 unavailable::The macos-26 runner does not have Xcode 26 selected or installed."
+              exit 1
+            fi
+            developer_dir="$current"
+          fi
+          sudo xcode-select --switch "$developer_dir"
+          xcodebuild -version
+
+      - name: Cache Xcode, Homebrew, and SwiftPM build data
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
+            ~/Library/Developer/Xcode/DerivedData
+            KagiStoreCore/.build
+            .build
+            Vendor/ElleKit/
+          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}
+          restore-keys: |
+            ${{ runner.os }}-tier2-xcode26-
+
+      - name: Install XcodeGen, SwiftLint, and build dependencies
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
+
+      - name: Prepare repository dependencies and generate Xcode project
+        run: |
+          make setup
+          make generate
+
+      - name: Build KagiStoreCore package and run package tests
+        run: make core-test
+
+      - name: Build app, Share extension, and Widgets extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULTS_ROOT"
+          xcodebuild build \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration Test \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RESULTS_ROOT/generic-ios-build.log"
+          echo 'The KagiStore scheme builds the KagiStore app, KagiStoreShare, and KagiStoreWidgets; make core-test compiles and tests KagiStoreCore.'
+
+      - name: Select and boot a simulator for the matrix family
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          simulator_id="$(python3 - "$DEVICE_FAMILY" "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          family = sys.argv[1].lower()
+          output = Path(sys.argv[2])
+          listing = subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "--json"], text=True
+          )
+          devices_by_runtime = json.loads(listing).get("devices", {})
+          choices = []
+          for runtime, devices in devices_by_runtime.items():
+              if "ios" not in runtime.lower():
+                  continue
+              for device in devices:
+                  if not device.get("isAvailable", True):
+                      continue
+                  name = device.get("name", "")
+                  if name.lower().startswith(family):
+                      choices.append((runtime, name, device["udid"]))
+          if not choices:
+              raise SystemExit(f"No available {family} simulator was found in the selected Xcode runtime.")
+          # Prefer a current-generation device name while remaining compatible with runner image updates.
+          runtime, name, udid = sorted(choices, key=lambda item: item[1], reverse=True)[0]
+          with output.open("a", encoding="utf-8") as stream:
+              stream.write(f"udid={udid}\nname={name}\nruntime={runtime}\n")
+          print(udid)
+          print(f"Selected {name} ({runtime}, {udid}).", file=sys.stderr)
+          PY
+          )"
+          if ! xcrun simctl list devices | grep -F "$simulator_id" | grep -q '(Booted)'; then
+            xcrun simctl boot "$simulator_id"
+          fi
+          xcrun simctl bootstatus "$simulator_id" -b
+          mkdir -p "$RESULTS_ROOT/screenshots" "$RESULTS_ROOT/crashes"
+
+      - name: Run the KagiStore test scheme with coverage and simulator video
+        id: xcode-tests
+        shell: bash
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
+          RESULT_BUNDLE: ${{ github.workspace }}/qa-results/${{ matrix.family }}/KagiStore-${{ matrix.family }}.xcresult
+          VIDEO_PATH: ${{ github.workspace }}/qa-results/${{ matrix.family }}/${{ matrix.family }}.mp4
+          TEST_LOG: ${{ github.workspace }}/qa-results/${{ matrix.family }}/xcodebuild-test.log
+        run: |
+          set -euo pipefail
+          rm -rf "$RESULT_BUNDLE" "$VIDEO_PATH"
+          mkdir -p "$(dirname "$RESULT_BUNDLE")"
+          xcrun simctl io "$SIMULATOR_ID" recordVideo --codec=h264 "$VIDEO_PATH" \
+            > "$RESULTS_ROOT/record-video.log" 2>&1 &
+          video_pid=$!
+          sleep 2
+          if ! kill -0 "$video_pid" 2>/dev/null; then
+            cat "$RESULTS_ROOT/record-video.log" || true
+            echo "::error title=Simulator video recording failed::simctl recordVideo exited before tests started."
+            exit 1
+          fi
+
+          set +e
+          xcodebuild test \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration Test \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -resultBundlePath "$RESULT_BUNDLE" \
+            -enableCodeCoverage YES \
+            -parallel-testing-enabled NO \
+            ARCHS=arm64 \
+            2>&1 | tee "$TEST_LOG"
+          test_status=${PIPESTATUS[0]}
+          set -e
+
+          if kill -0 "$video_pid" 2>/dev/null; then
+            kill -INT "$video_pid" 2>/dev/null || true
+          fi
+          wait "$video_pid" 2>/dev/null || true
+          if [[ ! -s "$VIDEO_PATH" ]]; then
+            echo "::warning title=Simulator video missing::xcrun did not produce a non-empty MP4 recording."
+          fi
+          exit "$test_status"
+
+      - name: Export XCTest screenshots and calculate coverage
+        if: always()
+        shell: bash
+        env:
+          RESULT_BUNDLE: ${{ github.workspace }}/qa-results/${{ matrix.family }}/KagiStore-${{ matrix.family }}.xcresult
+          SCREENSHOT_DIR: ${{ github.workspace }}/qa-results/${{ matrix.family }}/screenshots
+          DEVICE_NAME: ${{ steps.simulator.outputs.name || matrix.family }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$SCREENSHOT_DIR"
+          if [[ ! -d "$RESULT_BUNDLE" ]]; then
+            echo "No xcresult bundle exists; screenshot export and coverage are unavailable." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! xcrun xcresulttool export attachments --path "$RESULT_BUNDLE" --output-path "$SCREENSHOT_DIR" \
+            > "$RESULTS_ROOT/attachment-export.log" 2>&1; then
+            echo "::warning title=Screenshot export incomplete::See attachment-export.log and the retained xcresult artifact."
+            cat "$RESULTS_ROOT/attachment-export.log" || true
+          fi
+          if xcrun xccov view --report --json "$RESULT_BUNDLE" > "$RESULTS_ROOT/coverage.json" 2> "$RESULTS_ROOT/xccov.log"; then
+            DEVICE_NAME="$DEVICE_NAME" python3 - "$RESULTS_ROOT/coverage.json" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          summary = Path(sys.argv[2])
+          covered = report.get("coveredLines")
+          executable = report.get("executableLines")
+          ratio = report.get("lineCoverage")
+          if ratio is None and isinstance(covered, (int, float)) and isinstance(executable, (int, float)) and executable:
+              ratio = covered / executable
+          if isinstance(ratio, (int, float)):
+              percentage = ratio * 100 if ratio <= 1 else ratio
+              line = f"| {os.environ['DEVICE_NAME']} | {covered if covered is not None else '—'} | {executable if executable is not None else '—'} | {percentage:.2f}% |"
+          else:
+              line = f"| {os.environ['DEVICE_NAME']} | unavailable | unavailable | unavailable |"
+          with summary.open("a", encoding="utf-8") as stream:
+              stream.write("\n### XCTest code coverage\n\n| Simulator | Covered lines | Executable lines | Line coverage |\n|---|---:|---:|---:|\n")
+              stream.write(line + "\n")
+          print(line)
+          PY
+          else
+            echo "Coverage report unavailable; see xccov.log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Collect simulator crash reports
+        if: always()
+        shell: bash
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
+          CRASH_DIR: ${{ github.workspace }}/qa-results/${{ matrix.family }}/crashes
+        run: |
+          python3 - "$SIMULATOR_ID" "$CRASH_DIR" <<'PY'
+          import shutil
+          import sys
+          from pathlib import Path
+
+          simulator_id, destination = sys.argv[1], Path(sys.argv[2])
+          destination.mkdir(parents=True, exist_ok=True)
+          roots = [
+              Path.home() / "Library/Logs/DiagnosticReports",
+              Path.home() / "Library/Developer/CoreSimulator/Devices" / simulator_id
+              / "data/Library/Logs/CrashReporter",
+          ]
+          copied = 0
+          for root in roots:
+              if not root.is_dir():
+                  continue
+              for report in root.rglob("*.crash"):
+                  target = destination / f"{copied:03d}-{report.name}"
+                  try:
+                      shutil.copy2(report, target)
+                      copied += 1
+                  except OSError as error:
+                      print(f"Could not copy {report}: {error}")
+          print(f"Collected {copied} .crash report(s).")
+          PY
+
+      - name: Upload simulator QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-${{ github.run_id }}-${{ matrix.family }}
+          path: qa-results/${{ matrix.family }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+  visual-gallery:
+    name: Build combined Light/Dark device gallery
+    if: always()
+    needs: [simulator-e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download iPhone and iPad QA evidence
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-results-${{ github.run_id }}-*
+          path: downloaded-results
+          merge-multiple: false
+
+      - name: Generate side-by-side visual screenshot gallery
+        shell: bash
+        run: |
+          python3 - downloaded-results visual-gallery <<'PY'
+          import html
+          import json
+          import re
+          import shutil
+          import sys
+          from collections import defaultdict
+          from pathlib import Path
+
+          source_root = Path(sys.argv[1])
+          gallery_root = Path(sys.argv[2])
+          image_root = gallery_root / "screenshots"
+          image_root.mkdir(parents=True, exist_ok=True)
+          labels = {}
+          for manifest in source_root.rglob("manifest.json"):
+              try:
+                  document = json.loads(manifest.read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError):
+                  continue
+              def visit(value):
+                  if isinstance(value, dict):
+                      filename = value.get("exportedFileName") or value.get("filename")
+                      label = value.get("suggestedHumanReadableName") or value.get("name")
+                      if isinstance(filename, str) and isinstance(label, str):
+                          labels[filename] = label
+                      for child in value.values():
+                          visit(child)
+                  elif isinstance(value, list):
+                      for child in value:
+                          visit(child)
+              visit(document)
+
+          gallery = defaultdict(dict)
+          other_images = []
+          copies = 0
+          for image in source_root.rglob("*"):
+              if not image.is_file() or image.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+                  continue
+              artifact = next((parent.name for parent in image.parents if parent.name.startswith("e2e-results-")), "unknown")
+              family = "iPad" if "ipad" in artifact.lower() else "iPhone" if "iphone" in artifact.lower() else "Unknown"
+              label = labels.get(image.name, image.stem)
+              match = re.search(r"\b(light|dark)[-_ ]([a-z0-9][a-z0-9-]*)", label.lower())
+              copies += 1
+              target_name = f"{family.lower()}-{copies:04d}-{image.name}"
+              target = image_root / target_name
+              try:
+                  shutil.copy2(image, target)
+              except OSError as error:
+                  print(f"Could not stage {image}: {error}")
+                  continue
+              relative = f"screenshots/{target_name}"
+              if match:
+                  theme, screen = match.group(1), match.group(2).strip("-")
+                  gallery[screen][(family, theme)] = relative
+              else:
+                  other_images.append((label, family, relative))
+
+          dimensions = [("iPhone", "light"), ("iPhone", "dark"), ("iPad", "light"), ("iPad", "dark")]
+          cards = []
+          for screen, images in sorted(gallery.items()):
+              cells = []
+              for family, theme in dimensions:
+                  relative = images.get((family, theme))
+                  if relative:
+                      cells.append(
+                          f'<figure><figcaption>{html.escape(family)} · {theme.title()}</figcaption>'
+                          f'<a href="{html.escape(relative)}"><img loading="lazy" src="{html.escape(relative)}" '
+                          f'alt="{html.escape(family)} {theme} {screen}"></a></figure>'
+                      )
+                  else:
+                      cells.append(f'<figure class="missing"><figcaption>{family} · {theme.title()}</figcaption><p>No screenshot</p></figure>')
+              cards.append(f'<section><h2>{html.escape(screen.replace("-", " ").title())}</h2><div class="grid">{"".join(cells)}</div></section>')
+          extras = "".join(
+              f'<figure><figcaption>{html.escape(family)} · {html.escape(label)}</figcaption>'
+              f'<a href="{html.escape(path)}"><img loading="lazy" src="{html.escape(path)}" alt="{html.escape(label)}"></a></figure>'
+              for label, family, path in other_images
+          )
+          if extras:
+              cards.append(f'<section><h2>Additional XCTest screenshots</h2><div class="grid">{extras}</div></section>')
+          if not cards:
+              cards.append('<p>No screenshots were exported. Download the matching .xcresult artifact for XCTest attachments.</p>')
+          page = """<!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>KagiStore E2E Visual Gallery</title><style>
+          :root{color-scheme:light dark;font:16px system-ui,sans-serif}body{margin:0;padding:2rem;background:#111827;color:#f9fafb}
+          h1{margin-top:0}section{margin:2rem 0;padding:1rem;border:1px solid #475569;border-radius:1rem}
+          .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}figure{margin:0}figcaption{padding:.5rem 0;font-weight:600}
+          img{display:block;width:100%;height:auto;max-height:80vh;object-fit:contain;background:#0b1220;border-radius:.5rem}
+          .missing{display:grid;align-content:start;color:#94a3b8;border:1px dashed #64748b;padding:.5rem;border-radius:.5rem}
+          @media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.grid{grid-template-columns:1fr}}
+          </style></head><body><h1>KagiStore · Light/Dark · iPhone/iPad</h1>
+          <p>Generated from retained XCTest attachments. Each feature is compared across appearance and simulator family.</p>
+          """ + "\n".join(cards) + "\n</body></html>"
+          (gallery_root / "index.html").write_text(page, encoding="utf-8")
+          print(f"Created {gallery_root / 'index.html'} with {copies} exported screenshot(s).")
+          PY
+
+      - name: Upload combined visual gallery
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-visual-gallery-${{ github.run_id }}
+          path: visual-gallery/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize evidence availability
+        if: always()
+        run: |
+          echo 'The per-device artifacts contain the `.xcresult` bundles, MP4 recordings, exported screenshots, coverage reports, logs, and collected `.crash` files.' >> "$GITHUB_STEP_SUMMARY"
