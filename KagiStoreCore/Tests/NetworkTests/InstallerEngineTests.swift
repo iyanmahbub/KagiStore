@@ -237,6 +237,21 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(router.route(for: pairingURL), .importPairingFile(Data("pairing".utf8)))
     }
 
+    func testRoutesTIPAAndProvisioningProfileHandoffs() throws {
+        let router = URLSchemeRouter(applicationScheme: "kagistore")
+        let tipaURL = URL(fileURLWithPath: "/tmp/example.tipa")
+        let profileURL = URL(fileURLWithPath: "/tmp/example.mobileprovision")
+        XCTAssertEqual(router.route(for: tipaURL), .installIPA(tipaURL))
+        XCTAssertEqual(router.route(for: profileURL), .importProvisionFromURL(profileURL))
+
+        let remoteProfileURL = "kagistore://provision?url=https%3A%2F%2Fexample.test%2Fprofile.mobileprovision"
+        let remoteProfile = try XCTUnwrap(URL(string: remoteProfileURL))
+        XCTAssertEqual(
+            router.route(for: remoteProfile),
+            .importProvisionFromURL(try XCTUnwrap(URL(string: "https://example.test/profile.mobileprovision")))
+        )
+    }
+
     func testRoutesLocalPairingFileImport() throws {
         let router = URLSchemeRouter(applicationScheme: "kagistore")
         let pairingURL = URL(fileURLWithPath: "/tmp/device.rppairing")

@@ -204,7 +204,13 @@ struct LibraryView: View {
         .toolbarBackground(.bar, for: .navigationBar)
         .fileImporter(
             isPresented: $showingIPAPicker,
-            allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .data, .archive, .data],
+            allowedContentTypes: [
+                .item,
+                .data,
+                .archive,
+                UTType(filenameExtension: "ipa") ?? .archive,
+                UTType(filenameExtension: "tipa") ?? .archive
+            ],
             allowsMultipleSelection: false
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }

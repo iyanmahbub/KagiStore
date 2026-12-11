@@ -11,12 +11,20 @@ import KagiFoundation
 public enum AnisetteServerCatalog {
     /// The server selected when a user has not configured a custom endpoint.
     public static let defaultURLString = "https://ani.iloader.app"
+    public static let jkcoxsonURLString = "https://mac-ani.jkcoxson.com"
+    public static let sideStoreURLString = "https://new.ani.sidestore.io"
 
-    /// Known endpoints offered in the account sign-in flow.
+    /// Named, user-selectable endpoints. The automatic choice uses this same order for failover.
     public static let serverURLStrings = [
         defaultURLString,
-        "https://jkcoxson.com",
-        "https://new.ani.sidestore.io"
+        jkcoxsonURLString,
+        sideStoreURLString
+    ]
+
+    public static let serverTitles = [
+        "iloader",
+        "jkcoxson (Mac)",
+        "SideStore (new)"
     ]
 
     public static var defaultURL: URL {

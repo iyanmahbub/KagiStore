@@ -25,6 +25,7 @@ struct SigningSheetView: View {
     @AppStorage("deviceUDID") var deviceUDID = ""
     @AppStorage("preferredSigningEngine") var preferredSigningEngine = "automatic"
     @AppStorage("autoFallbackEnabled") var autoFallbackEnabled = true
+    @AppStorage("enableElleKitForSigning") var enableElleKitForSigning = true
     @AppStorage(DiagnosticPreferences.liveInstallConsoleKey)
     var showLiveInstallLogs = DiagnosticPreferences.liveInstallConsoleDefault
     @AppStorage("signingRetryCount") var signingRetryCount = 1
@@ -144,10 +145,20 @@ struct SigningSheetView: View {
                     patchMinimumOS: $patchMinimumOS,
                     minimumOSVersion: $minimumOSVersion
                 )
-                TweakSelectionSection(tweaks: tweaks, selectedTweakIDs: $selectedTweakIDs)
+                TweakSelectionSection(
+                    tweaks: tweaks,
+                    selectedTweakIDs: $selectedTweakIDs,
+                    enableElleKit: $enableElleKitForSigning
+                )
                 appGroupsSection
                 extensionProfilesSection
                 entitlementsSection
+                Section {
+                    Button("Sign Only", systemImage: "signature") {
+                        Task { await runSigning() }
+                    }
+                    .disabled(isSigning || isPreflighting || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
+                }
                 SigningPreflightSection(
                     report: preflightReport,
                     issueMessage: preflightErrorMessage,
@@ -200,9 +211,9 @@ struct SigningSheetView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        Task { await runSigning() }
+                        Task { await runSigning(installAfterSign: true) }
                     } label: {
-                        if isSigning { ProgressView() } else { Text("Sign Now") }
+                        if isSigning { ProgressView() } else { Text("Express Sign & Install") }
                     }
                     .disabled(isSigning || isPreflighting || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
                 }

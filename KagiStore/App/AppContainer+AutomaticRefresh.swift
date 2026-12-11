@@ -40,7 +40,11 @@ extension AppContainer {
         let oldIdentifiers = pending.map(\.identifier).filter { $0.hasPrefix("kagistore-expiry-") }
         center.removePendingNotificationRequests(withIdentifiers: oldIdentifiers)
         guard UserDefaults.standard.bool(forKey: "expiryRemindersEnabled") else { return }
-        let settings = await center.notificationSettings()
+        var settings = await center.notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            settings = await center.notificationSettings()
+        }
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             return
         }

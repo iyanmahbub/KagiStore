@@ -119,7 +119,7 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
             }
             .fileImporter(
                 isPresented: $showingBundleImporter,
-                allowedContentTypes: [.zip],
+                allowedContentTypes: [.item, .data, .archive, .zip],
                 allowsMultipleSelection: false
             ) { result in
                 importZIPBundle(result)
@@ -142,12 +142,12 @@ struct ImportCertificateSheet: View { // swiftlint:disable:this type_body_length
     private func allowedTypes(for target: PickerTarget?) -> [UTType] {
         switch target {
         case .p12:
-            return [UTType.pkcs12, UTType.data]
+            return [.item, .data, .archive, .pkcs12]
         case .provision:
             let mobileProv = UTType(filenameExtension: "mobileprovision") ?? .data
-            return [mobileProv, .data]
+            return [.item, .data, .archive, mobileProv]
         case nil:
-            return [.data]
+            return [.item, .data, .archive]
         }
     }
 

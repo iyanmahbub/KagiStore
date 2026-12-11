@@ -32,6 +32,9 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
     @State private var isRefreshingSources = false
     @State private var isCleaningStorage = false
     @State private var statusMessage: String?
+    @State private var renewalApp: StoredLibraryApp?
+    @State private var isSelfHealing = false
+    @State private var isRenewingAll = false
 
     private var healthSummary: DashboardHealth {
         DashboardHealth(certificates: certificates.map { certificate in
@@ -52,6 +55,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 header
                 clipboardBanner
                 summaryTiles
+                renewalBanner
                 ForEach(layout.visibleModules) { module in
                     moduleContent(module)
                 }
@@ -83,6 +87,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         .task {
             layout = HomeDashboardLayout.decode(Data(base64Encoded: storedLayout))
             await reload()
+            await container.scheduleExpiryReminders()
             if !didOfferOnboarding {
                 didOfferOnboarding = true
                 showingOnboarding = !UserDefaults.standard.bool(forKey: "didCompleteOnboarding")
@@ -100,7 +105,74 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         .sheet(isPresented: $showingLayoutEditor) {
             HomeLayoutEditorSheet(layout: $layout)
         }
+        .sheet(item: $renewalApp) { app in
+            ProfileRenewalSheet(app: app, container: container)
+        }
         .animation(reduceMotion ? nil : .snappy, value: layout.visibleModules)
+    }
+
+    private var expiringAppleIDApps: [StoredLibraryApp] {
+        libraryApps
+            .filter { app in
+                app.signedViaAppleID
+                    && app.originKind == "signed"
+                    && (app.expirationDate ?? .distantFuture).timeIntervalSinceNow <= 24 * 60 * 60
+                    && (app.expirationDate ?? .distantPast) > .now
+            }
+            .sorted { ($0.expirationDate ?? .distantFuture) < ($1.expirationDate ?? .distantFuture) }
+    }
+
+    @ViewBuilder
+    private var renewalBanner: some View {
+        if let app = expiringAppleIDApps.first {
+            Button {
+                Task { await renewExpiringApps() }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "clock.badge.exclamationmark")
+                        .font(.title2)
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Free signing profile expires within 24 hours")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(expiringAppleIDApps.count == 1
+                            ? "Renew All (1-Tap) · \(app.name)"
+                            : "\(expiringAppleIDApps.count) apps need renewal · start with \(app.name)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if isRenewingAll {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(14)
+                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal)
+            }
+            .buttonStyle(.plain)
+            .disabled(isRenewingAll)
+            .accessibilityHint("Renews all eligible expiring apps using configured healthy signing identities.")
+        }
+    }
+
+    @MainActor
+    private func renewExpiringApps() async {
+        guard !isRenewingAll else { return }
+        isRenewingAll = true
+        defer { isRenewingAll = false }
+        do {
+            try await container.performAutomaticRefresh()
+            await reload()
+            statusMessage = "Renew All finished. Eligible apps were refreshed with available healthy identities."
+        } catch {
+            statusMessage = "Renew All could not complete: \(error.localizedDescription)"
+        }
     }
 
     @ViewBuilder
@@ -198,32 +270,63 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
     private var certificateHealthSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Certificate Health", systemImage: "checkmark.seal")
-            HStack(spacing: 12) {
-                Image(systemName: healthSummary.revokedCount > 0
-                      ? "exclamationmark.octagon.fill" : "checkmark.seal.fill")
-                    .font(.title2)
-                    .foregroundStyle(healthSummary.revokedCount > 0 ? .red : .green)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(healthSummary.revokedCount > 0 ? "Action required" : "Signing status")
-                        .font(.subheadline.weight(.semibold))
-                    Text(healthSummary.headline)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 12) {
+                    Image(systemName: healthSummary.revokedCount > 0
+                          ? "exclamationmark.octagon.fill" : "checkmark.seal.fill")
+                        .font(.title2)
+                        .foregroundStyle(healthSummary.revokedCount > 0 ? .red : .green)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(healthSummary.revokedCount > 0 ? "Action required" : "Signing status")
+                            .font(.subheadline.weight(.semibold))
+                        Text(healthSummary.headline)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    NavigationLink {
+                        CertificatesView(container: container)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Open certificate health")
                 }
-                Spacer(minLength: 0)
-                NavigationLink {
-                    CertificatesView(container: container)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
+                if healthSummary.revokedCount > 0 {
+                    Button {
+                        Task { await selfHealRevokedApps() }
+                    } label: {
+                        if isSelfHealing {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("Self-Heal", systemImage: "cross.case.fill")
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isSelfHealing)
+                    .accessibilityHint("Re-signs eligible apps using a healthy identity.")
                 }
-                .accessibilityLabel("Open certificate health")
             }
             .padding(12)
             .crystalSurface(cornerRadius: 16, tint: healthSummary.revokedCount > 0 ? .red : .green)
         }
         .padding(.horizontal)
+    }
+
+    @MainActor
+    private func selfHealRevokedApps() async {
+        guard !isSelfHealing else { return }
+        isSelfHealing = true
+        defer { isSelfHealing = false }
+        do {
+            try await container.performAutomaticRefresh()
+            await reload()
+            statusMessage = "Eligible apps were re-signed and certificate health was refreshed."
+        } catch {
+            statusMessage = "Self-Heal could not complete: \(error.localizedDescription)"
+        }
     }
 
     private var expiringSoonSection: some View {

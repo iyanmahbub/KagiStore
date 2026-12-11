@@ -84,6 +84,11 @@ extension AppContainer {
         case .importCertificateFromURL(let url):
             let data = try await readIncomingData(from: url, maximumSize: Self.maximumIncomingCredentialFileSize)
             return try await saveIncomingCertificate(data)
+        case .importProvision(let data):
+            return try await saveIncomingProvision(data)
+        case .importProvisionFromURL(let url):
+            let data = try await readIncomingData(from: url, maximumSize: Self.maximumIncomingCredentialFileSize)
+            return try await saveIncomingProvision(data)
         case .enableJIT(let bundleIdentifier):
             return try await performAutomation(.enableJIT(bundleIdentifier))
         }
@@ -91,8 +96,8 @@ extension AppContainer {
 
     /// Copies an IPA handed over by the Share extension into the library's import folder.
     func importLocalIPA(at url: URL) async throws -> String {
-        guard url.pathExtension.lowercased() == "ipa" else {
-            throw KagiError.invalidInput("Share an .ipa file to import it.")
+        guard ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else {
+            throw KagiError.invalidInput("Share an .ipa or .tipa file to import it.")
         }
         let didStartAccess = url.startAccessingSecurityScopedResource()
         defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
@@ -111,7 +116,8 @@ extension AppContainer {
         let candidate = directory.appendingPathComponent(safeName)
         guard !FileManager.default.fileExists(atPath: candidate.path) else {
             let stem = candidate.deletingPathExtension().lastPathComponent
-            return directory.appendingPathComponent("\(stem)-\(UUID().uuidString.prefix(8)).ipa")
+            let suffix = candidate.pathExtension.isEmpty ? "ipa" : candidate.pathExtension
+            return directory.appendingPathComponent("\(stem)-\(UUID().uuidString.prefix(8)).\(suffix)")
         }
         return candidate
     }
@@ -195,6 +201,20 @@ extension AppContainer {
             throw KagiError.invalidInput("The remote credential file exceeds the allowed size limit.")
         }
         return expectedContentLength
+    }
+
+    func saveIncomingProvision(_ data: Data) async throws -> String {
+        guard !data.isEmpty else { throw KagiError.invalidInput("The provisioning profile is empty.") }
+        guard Int64(data.count) <= Self.maximumIncomingCredentialFileSize else {
+            throw KagiError.invalidInput("The provisioning profile exceeds the 32 MiB limit.")
+        }
+        let directory = documentsDirectory.appendingPathComponent("IncomingCertificates", isDirectory: true)
+        let destination = directory.appendingPathComponent("Profile-\(UUID().uuidString).mobileprovision")
+        try await Task.detached(priority: .utility) {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: destination, options: [.atomic, .completeFileProtection])
+        }.value
+        return "Provisioning profile saved for pairing in \(destination.lastPathComponent)."
     }
 
     func saveIncomingCertificate(_ data: Data) async throws -> String {

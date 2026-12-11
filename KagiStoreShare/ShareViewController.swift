@@ -11,6 +11,8 @@ final class ShareViewController: UIViewController {
     private enum SharedPayload {
         case repository(URL)
         case ipa(URL)
+        case certificate(URL)
+        case provision(URL)
         case pairing(Data, suggestedName: String)
         case unsupported
     }
@@ -94,12 +96,30 @@ final class ShareViewController: UIViewController {
                 finish(with: ipaURL.isFileURL
                     ? "Handing the shared IPA to KagiStore…"
                     : "Opening KagiStore to download the shared IPA…")
+            case .certificate(let certificateURL):
+                let handoffURL = certificateURL.isFileURL
+                    ? try copyIntoSharedContainer(certificateURL, preferredName: certificateURL.lastPathComponent)
+                    : certificateURL
+                try openHostApp(
+                    with: "certificate",
+                    query: [URLQueryItem(name: "url", value: handoffURL.absoluteString)]
+                )
+                finish(with: "Handing the PKCS#12 certificate to KagiStore…")
+            case .provision(let profileURL):
+                let handoffURL = profileURL.isFileURL
+                    ? try copyIntoSharedContainer(profileURL, preferredName: profileURL.lastPathComponent)
+                    : profileURL
+                try openHostApp(with: "provision", query: [URLQueryItem(name: "url", value: handoffURL.absoluteString)])
+                finish(with: "Handing the provisioning profile to KagiStore…")
             case .pairing(let data, let suggestedName):
                 let staged = try writeSharedData(data, preferredName: suggestedName)
                 try openHostApp(with: "pairingfile", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
                 finish(with: "Handing the pairing record to KagiStore…")
             case .unsupported:
-                finish(with: "Share a repository link, an .ipa, or a pairing file.", isError: true)
+                finish(
+                    with: "Share a repository link, an .ipa/.tipa, a .p12, a provisioning profile, or a pairing file.",
+                    isError: true
+                )
             }
         } catch {
             finish(with: error.localizedDescription, isError: true)
@@ -131,9 +151,20 @@ final class ShareViewController: UIViewController {
     }
 
     private func classify(_ url: URL) -> SharedPayload? {
+        let extensionName = url.pathExtension.lowercased()
+        if url.isFileURL {
+            switch extensionName {
+            case "ipa", "tipa": return .ipa(url)
+            case "p12", "pfx": return .certificate(url)
+            case "mobileprovision", "provisionprofile": return .provision(url)
+            default: return nil
+            }
+        }
         guard url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http" else { return nil }
-        switch url.pathExtension.lowercased() {
-        case "ipa": return .ipa(url)
+        switch extensionName {
+        case "ipa", "tipa": return .ipa(url)
+        case "p12", "pfx": return .certificate(url)
+        case "mobileprovision", "provisionprofile": return .provision(url)
         case "json": return .repository(url)
         default:
             return url.host?.lowercased() == "github.com" ? .repository(url) : nil

@@ -59,6 +59,7 @@ struct SettingsAccountOverviewSection: View {
     var body: some View {
         Section {
             accountHero
+            if let activeAccount { accountUsageSummary(activeAccount) }
             setupPresets
             if let activeCertificate {
                 activeCertificateCard(activeCertificate)
@@ -66,6 +67,27 @@ struct SettingsAccountOverviewSection: View {
             statusSummary
         }
         .task { await refreshTransferHost() }
+    }
+
+    private func accountUsageSummary(_ account: StoredAppleIDAccount) -> some View {
+        let weeklyLimit = max(0, account.maxWeeklyAppIDs)
+        let remaining = max(0, weeklyLimit - account.registeredAppIDCount)
+        let activeSlots = libraryApps.filter {
+            $0.signedViaAppleID && ($0.expirationDate ?? .distantPast) > .now
+        }.count
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("\(remaining)/\(weeklyLimit) App IDs left", systemImage: "square.stack.3d.up")
+                Spacer(minLength: 4)
+                Text("\(activeSlots)/3 active")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption.weight(.semibold))
+            ProgressView(value: Double(remaining), total: Double(max(weeklyLimit, 1)))
+                .tint(remaining == 0 ? .orange : .green)
+        }
+        .padding(12)
+        .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var accountHero: some View {

@@ -10,6 +10,8 @@ public enum StoreURLRoute: Sendable, Equatable {
     case importPairingFileFromURL(URL)
     case importCertificate(Data)
     case importCertificateFromURL(URL)
+    case importProvision(Data)
+    case importProvisionFromURL(URL)
     case enableJIT(bundleIdentifier: String)
 }
 
@@ -28,7 +30,8 @@ public struct URLSchemeRouter: Sendable {
             switch url.pathExtension.lowercased() {
             case "plist", "rppairing": return .importPairingFileFromURL(url)
             case "p12": return .importCertificateFromURL(url)
-            case "ipa": return .installIPA(url)
+            case "mobileprovision": return .importProvisionFromURL(url)
+            case "ipa", "tipa": return .installIPA(url)
             default: return nil
             }
         }
@@ -63,6 +66,8 @@ public struct URLSchemeRouter: Sendable {
             return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: false)
         case "certificate":
             return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: true)
+        case "provision":
+            return queryURL(named: "url", from: query).map(StoreURLRoute.importProvisionFromURL)
         case "jit":
             guard let bundleIdentifier = query["bundleid"],
                 isValidBundleIdentifier(bundleIdentifier) else { return nil }
@@ -78,6 +83,8 @@ public struct URLSchemeRouter: Sendable {
             return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: false)
         case "certificate":
             return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: true)
+        case "provision":
+            return queryURL(named: "url", from: query).map(StoreURLRoute.importProvisionFromURL)
         case "source":
             return queryURL(named: "url", from: query).map(StoreURLRoute.addSource)
         case "install":

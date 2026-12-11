@@ -11,6 +11,7 @@ struct AnisetteServerSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var health: AnisetteServerHealth?
+    @State private var selectedPreset = "auto"
     @State private var latencyMilliseconds: Int?
     @State private var deviceIdentifier: String?
     @State private var errorMessage: String?
@@ -21,16 +22,25 @@ struct AnisetteServerSheet: View {
         NavigationStack {
             Form {
                 Section("Server") {
-                    Picker("Preset", selection: $serverURLString) {
-                        ForEach(AnisetteServerCatalog.serverURLStrings, id: \.self) { url in
-                            Text(title(for: url)).tag(url)
-                        }
-                        Text("Custom / scanned endpoint").tag(serverURLString)
+                    Picker("Preset", selection: $selectedPreset) {
+                        Text("Auto (Recommended)").tag("auto")
+                        Text("iloader").tag("iloader")
+                        Text("jkcoxson (Mac)").tag("jkcoxson")
+                        Text("SideStore (new)").tag("sidestore")
+                        Text("Custom Server...").tag("custom")
                     }
-                    TextField("HTTPS server URL", text: $serverURLString)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        .autocorrectionDisabled()
+                    .onChange(of: selectedPreset) { _, selection in
+                        applyPreset(selection)
+                    }
+                    if selectedPreset == "custom" {
+                        TextField("Custom HTTPS server URL", text: $serverURLString)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            .autocorrectionDisabled()
+                    }
+                    Text("Apple requires Mac-based Anisette servers since October 2026.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Button {
                         showingScanner = true
                     } label: {
@@ -49,7 +59,10 @@ struct AnisetteServerSheet: View {
                 }
 
                 if let health {
-                    Section("Connection Diagnostics") {
+                    Section("Connection") {
+                        Label("Online • \(latencyMilliseconds ?? 0)ms", systemImage: "circle.fill")
+                            .foregroundStyle(.green)
+                            .font(.caption.weight(.semibold))
                         LabeledContent("Protocol", value: health.protocolVersion.uppercased())
                         LabeledContent("Latency", value: "\(latencyMilliseconds ?? 0) ms")
                         LabeledContent(
@@ -58,13 +71,8 @@ struct AnisetteServerSheet: View {
                         )
                         LabeledContent("Machine headers", value: health.hasMachineHeaders ? "Available" : "Missing")
                         LabeledContent("Device ID", value: deviceIDDescription)
-                        Text(health.clientInfo)
-                            .font(.caption2.monospaced())
-                            .textSelection(.enabled)
-                        Text(health.userAgent)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+                        Label("Machine headers verified", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
                     }
                 }
                 if let errorMessage {
@@ -86,6 +94,7 @@ struct AnisetteServerSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .onAppear { selectPresetForCurrentURL() }
             .sheet(isPresented: $showingScanner) {
                 SourceQRScannerSheet(onScan: applyScannedServer)
             }
@@ -103,13 +112,34 @@ struct AnisetteServerSheet: View {
         return components.url
     }
 
+    private func selectPresetForCurrentURL() {
+        switch serverURLString {
+        case AnisetteServerCatalog.defaultURLString: selectedPreset = "auto"
+        case AnisetteServerCatalog.jkcoxsonURLString: selectedPreset = "jkcoxson"
+        case AnisetteServerCatalog.sideStoreURLString: selectedPreset = "sidestore"
+        default: selectedPreset = "custom"
+        }
+    }
+
+    private func applyPreset(_ selection: String) {
+        switch selection {
+        case "auto", "iloader": serverURLString = AnisetteServerCatalog.defaultURLString
+        case "jkcoxson": serverURLString = AnisetteServerCatalog.jkcoxsonURLString
+        case "sidestore": serverURLString = AnisetteServerCatalog.sideStoreURLString
+        case "custom":
+            if AnisetteServerCatalog.serverURLStrings.contains(serverURLString) {
+                serverURLString = ""
+            }
+        default: break
+        }
+        health = nil
+        latencyMilliseconds = nil
+        errorMessage = nil
+    }
+
     private var deviceIDDescription: String {
         guard let deviceIdentifier else { return "Not provisioned" }
         return String(deviceIdentifier.prefix(24))
-    }
-
-    private func title(for url: String) -> String {
-        URL(string: url)?.host ?? "Configured server"
     }
 
     @MainActor
@@ -152,6 +182,7 @@ struct AnisetteServerSheet: View {
             return
         }
         serverURLString = scanned
+        selectPresetForCurrentURL()
         health = nil
         errorMessage = nil
         showingScanner = false

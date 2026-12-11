@@ -23,13 +23,13 @@ struct SigningIdentitySection: View {
     let allowMultipleAppleIDs: Bool
 
     var body: some View {
-        Section("Signing Mode") {
-            Picker("Identity Source", selection: $method) {
-                ForEach(SigningMethod.allCases) { item in
-                    Text(item.rawValue).tag(item)
-                }
+        Section("Active Signing Identity") {
+            HStack(spacing: 10) {
+                identityButton(.appleID, title: "Free Apple ID", symbol: "person.crop.circle.badge.checkmark")
+                identityButton(.certificate, title: "Paid .p12", symbol: "key.horizontal.fill")
             }
-            .pickerStyle(.segmented)
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .contain)
 
             if method == .certificate {
                 if certificates.isEmpty {
@@ -60,12 +60,19 @@ struct SigningIdentitySection: View {
                     LabeledContent("Apple ID", value: selectedAccount.appleIDEmail)
                 }
                 if let selectedAccount = appleIDAccounts.first(where: { $0.id == selectedAppleIDAccountID }) {
-                    Text(
-                        "\(selectedAccount.registeredAppIDCount) App IDs listed · "
-                            + "limit \(selectedAccount.maxWeeklyAppIDs) new App IDs per week"
-                    )
+                    let weeklyLimit = max(0, selectedAccount.maxWeeklyAppIDs)
+                    let remaining = max(0, weeklyLimit - selectedAccount.registeredAppIDCount)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("\(remaining)/\(weeklyLimit) App IDs left")
+                            Spacer()
+                            Text("\(selectedAccount.registeredAppIDCount) registered")
+                                .foregroundStyle(.secondary)
+                        }
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        ProgressView(value: Double(remaining), total: Double(max(weeklyLimit, 1)))
+                            .tint(remaining == 0 ? .orange : .green)
+                    }
                 }
                 TextField("Device UDID", text: $deviceUDID)
                     .textInputAutocapitalization(.characters)
@@ -73,4 +80,44 @@ struct SigningIdentitySection: View {
             }
         }
     }
+    private func identityButton(_ identity: SigningMethod, title: String, symbol: String) -> some View {
+        let isSelected = method == identity
+        return Button {
+            method = identity
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                Label(title, systemImage: symbol)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if identity == .certificate {
+                    let selectedCertificate = certificates.first { $0.id == selectedCertificateID }
+                    let status = selectedCertificate?.revocationStatus.displayTitle ?? "No certificate"
+                    Label(status, systemImage: certificateStatusSymbol(status))
+                        .font(.caption2)
+                        .foregroundStyle(status.localizedCaseInsensitiveContains("revok") ? .red : .secondary)
+                } else {
+                    Label(appleIDAccounts.isEmpty ? "Not connected" : "Ready", systemImage: "checkmark.circle")
+                        .font(.caption2)
+                        .foregroundStyle(appleIDAccounts.isEmpty ? .secondary : .green)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(isSelected ? Color.accentColor.opacity(0.13) : Color.secondary.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 1.5)
+            }
+        }
+        .disabled(identity == .appleID ? appleIDAccounts.isEmpty : certificates.isEmpty)
+        .accessibilityLabel("Switch signing identity to \(title)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func certificateStatusSymbol(_ status: String) -> String {
+        status.localizedCaseInsensitiveContains("revok") ? "xmark.shield.fill" : "checkmark.shield.fill"
+    }
+
 }

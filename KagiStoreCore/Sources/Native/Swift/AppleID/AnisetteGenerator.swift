@@ -28,12 +28,19 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         case invalidServerURL
         case machineHeadersMissing
         case provisioningStateMissing
+        case serverRejected(statusCode: Int, responseCode: String?)
 
         public var errorDescription: String? {
             switch self {
             case .invalidServerURL: "The Anisette v3 server URL is invalid."
             case .machineHeadersMissing: "The Anisette v3 server did not return machine headers."
             case .provisioningStateMissing: "The Anisette v3 server returned empty provisioning state."
+            case .serverRejected(let statusCode, let responseCode):
+                if let responseCode, !responseCode.isEmpty {
+                    "The Anisette v3 server rejected the request (HTTP \(statusCode), \(responseCode))."
+                } else {
+                    "The Anisette v3 server rejected the request (HTTP \(statusCode))."
+                }
             }
         }
     }
@@ -101,8 +108,16 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
         let localUserID = Self.localUserID(from: identifier)
         let clientTime = Self.iso8601UTC(from: .now)
 
-        if let clientInfoURL = URL(string: "\(trimmed)/v3/client_info"),
-           let infoResponse = try? await request(url: clientInfoURL, method: "GET"),
+        guard let clientInfoURL = URL(string: "\(trimmed)/v3/client_info") else {
+            throw GenerationError.invalidServerURL
+        }
+        let clientInfoResponse = try? await request(url: clientInfoURL, method: "GET")
+        if let response = clientInfoResponse?.response,
+           response.statusCode != 404,
+           !(200..<300).contains(response.statusCode) {
+            throw GenerationError.serverRejected(statusCode: response.statusCode, responseCode: nil)
+        }
+        if let infoResponse = clientInfoResponse,
            (200..<300).contains(infoResponse.response.statusCode),
            let info = Self.jsonObject(from: infoResponse.data),
            let reportedClientInfo = info["client_info"] as? String,
@@ -141,9 +156,30 @@ public struct AnisetteGenerator: Sendable { // swiftlint:disable:this type_body_
                 headers: ["Content-Type": "application/json"],
                 body: try JSONSerialization.data(withJSONObject: body)
             )
-            guard (200..<300).contains(headerResponse.response.statusCode),
-                  let headers = Self.jsonObject(from: headerResponse.data),
-                  (headers["result"] as? String).map({ $0 == "Headers" }) ?? true,
+            let parsedHeaders = Self.jsonObject(from: headerResponse.data)
+            let responseCode: String? = {
+                if let code = parsedHeaders?["ec"] as? String { return code }
+                if let code = parsedHeaders?["code"] as? String { return code }
+                if let code = parsedHeaders?["error"] as? String { return code }
+                if let code = parsedHeaders?["ec"] as? NSNumber { return code.stringValue }
+                return nil
+            }()
+            let responseResult = (parsedHeaders?["result"] as? String)?.lowercased() ?? ""
+            guard (200..<300).contains(headerResponse.response.statusCode) else {
+                throw GenerationError.serverRejected(
+                    statusCode: headerResponse.response.statusCode,
+                    responseCode: responseCode
+                )
+            }
+            if responseResult.contains("bad_request")
+                || responseCode.map({ $0 == "-27952" || $0 == "-80045" || $0 == "bad_request" }) == true {
+                throw GenerationError.serverRejected(
+                    statusCode: headerResponse.response.statusCode,
+                    responseCode: responseCode ?? responseResult
+                )
+            }
+            guard let headers = parsedHeaders,
+                  responseResult.isEmpty || responseResult == "headers",
                   let oneTimePassword = headers["X-Apple-I-MD"] as? String,
                   !oneTimePassword.isEmpty,
                   let machineID = headers["X-Apple-I-MD-M"] as? String,

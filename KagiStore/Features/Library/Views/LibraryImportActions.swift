@@ -13,12 +13,12 @@ extension LibraryView {
         var didInsert = false
         for item in container.downloads.downloads where item.status == .completed {
             guard let localURL = item.localURL,
-                  localURL.pathExtension.lowercased() == "ipa",
+                  ["ipa", "tipa"].contains(localURL.pathExtension.lowercased()),
                   !apps.contains(where: { $0.archiveURL == localURL || $0.originalArchiveURL == localURL }) else {
                 continue
             }
             if let imported = try? inspectAndCreateLibraryRecord(from: localURL, originKind: "downloaded") {
-                modelContext.insert(imported)
+                upsertImportedApp(imported)
                 try? modelContext.save()
                 didInsert = true
             }
@@ -42,7 +42,7 @@ extension LibraryView {
         )) ?? []
         var didInsert = false
 
-        for url in urls where url.pathExtension.lowercased() == "ipa" {
+        for url in urls where ["ipa", "tipa"].contains(url.pathExtension.lowercased()) {
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
                   values.isRegularFile == true,
                   values.isSymbolicLink != true,
@@ -51,7 +51,7 @@ extension LibraryView {
             }
             do {
                 let imported = try inspectAndCreateLibraryRecord(from: url, originKind: "imported")
-                modelContext.insert(imported)
+                upsertImportedApp(imported)
                 didInsert = true
             } catch {
                 continue
@@ -65,7 +65,7 @@ extension LibraryView {
 
     @MainActor
     func importSelectedFile(from url: URL) {
-        guard url.pathExtension.lowercased() == "ipa" else {
+        guard ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let destination = container.importedArchivesDirectory
@@ -91,11 +91,44 @@ extension LibraryView {
                 .appendingPathComponent("\(UUID().uuidString.prefix(8))-\(url.lastPathComponent)")
             try FileManager.default.copyItem(at: url, to: dest)
             let record = try inspectAndCreateLibraryRecord(from: dest, originKind: "imported")
-            modelContext.insert(record)
+            upsertImportedApp(record)
             try modelContext.save()
             Task { await container.indexLibraryForSpotlight() }
         } catch {
             statusMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func upsertImportedApp(_ imported: StoredLibraryApp) {
+        guard let existing = apps.first(where: {
+            $0.bundleIdentifier.caseInsensitiveCompare(imported.bundleIdentifier) == .orderedSame
+        }) else {
+            modelContext.insert(imported)
+            return
+        }
+        let oldURLs = Set([existing.archiveURL, existing.originalArchiveURL].compactMap { $0?.standardizedFileURL })
+        existing.name = imported.name
+        existing.bundleIdentifier = imported.bundleIdentifier
+        existing.version = imported.version
+        existing.originKind = imported.originKind
+        existing.archiveURL = imported.archiveURL
+        existing.originalArchiveURL = imported.originalArchiveURL
+        existing.minimumOSVersion = imported.minimumOSVersion
+        existing.isFairPlayEncrypted = imported.isFairPlayEncrypted
+        existing.signedCertificateID = nil
+        existing.signingIdentityName = nil
+        existing.signedViaAppleID = false
+        existing.signedAt = nil
+        existing.expirationDate = nil
+        existing.injectedTweakNames = []
+        existing.customEntitlementsXML = nil
+        existing.cloneSuffix = nil
+        for oldURL in oldURLs where oldURL != imported.archiveURL?.standardizedFileURL {
+            if oldURL.path.hasPrefix(container.importedArchivesDirectory.standardizedFileURL.path)
+                || oldURL.path.hasPrefix(container.signedArchivesDirectory.standardizedFileURL.path) {
+                try? FileManager.default.removeItem(at: oldURL)
+            }
         }
     }
 

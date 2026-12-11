@@ -180,19 +180,31 @@ extension AppleIDSigningService {
         headers["X-Xcode-Version"] = Self.xcodeClientInfoVersion
         headers["X-Apple-App-Info"] = "com.apple.gs.xcode.auth"
         let (data, response) = try await Self.httpRequest(url: url, method: "POST", headers: headers, body: body)
-        let parsed = try Self.parseApplePlistOrJSON(data)
+        let parsed = (try? Self.parseApplePlistOrJSON(data)) ?? [:]
         let resp = (parsed["Response"] as? [String: Any]) ?? parsed
-        if let status = resp["Status"] as? [String: Any],
-           let ec = (status["ec"] as? NSNumber)?.intValue,
-           ec != 0 {
-            let em = (status["em"] as? String) ?? "Apple authentication error"
-            if ec == -22406 || ec == -20101 {
-                throw KagiError.invalidInput("Incorrect Apple ID email or password.")
-            }
-            throw KagiError.unavailable("\(em) (\(ec))")
+        let status = resp["Status"] as? [String: Any]
+        let rawCode: String? = {
+            if let value = status?["ec"] as? String { return value }
+            if let value = status?["ec"] as? NSNumber { return value.stringValue }
+            return nil
+        }()
+        let reason = status?["em"] as? String
+        if let rawCode, rawCode != "0" {
+            throw AppleIDAuthenticationError(
+                httpStatusCode: response.statusCode,
+                grandSlamCode: rawCode,
+                reason: reason
+            )
         }
-        if response.statusCode >= 500 {
-            throw KagiError.unavailable("Apple authentication service returned HTTP \(response.statusCode).")
+        guard (200..<300).contains(response.statusCode) else {
+            throw AppleIDAuthenticationError(
+                httpStatusCode: response.statusCode,
+                grandSlamCode: rawCode,
+                reason: reason
+            )
+        }
+        guard !parsed.isEmpty else {
+            throw KagiError.unavailable("Apple returned an unreadable GrandSlam response.")
         }
         return resp
     }

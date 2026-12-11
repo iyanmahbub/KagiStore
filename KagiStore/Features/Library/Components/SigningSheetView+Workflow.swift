@@ -3,6 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreMachO
+import KagiStoreNetwork
 import Signing
 import Storage
 import SwiftData
@@ -135,7 +136,7 @@ extension SigningSheetView {
     }
 
     @MainActor
-    func runSigning() async {
+    func runSigning(installAfterSign: Bool = false) async {
         guard shouldProceedWithRevocationPolicy() else { return }
         guard let sourceArchive = app.originalArchiveURL ?? app.archiveURL else {
             errorMessage = "Source .ipa file could not be found in local storage."
@@ -164,6 +165,9 @@ extension SigningSheetView {
         }
         do {
             let artifact = try await signAndPersist(sourceArchive: sourceArchive)
+            if installAfterSign {
+                try await installSignedArtifact(artifact)
+            }
             await container.diagnostics.record(
                 domain: .library,
                 operation: "signing-workflow",
@@ -177,6 +181,20 @@ extension SigningSheetView {
         } catch {
             await reportSigningFailure(error)
         }
+    }
+
+    private func installSignedArtifact(_ artifact: SignedArchiveArtifact) async throws {
+        guard let pairingRecord = try container.pairingFileStore.latestRecord() else {
+            throw KagiError.unavailable(
+                "The signed IPA was saved. Import a trusted pairing record before using Express Sign & Install."
+            )
+        }
+        let installer = AFCTunnelInstaller(transport: AFCDeviceTransport())
+        try await installer.installIPA(
+            at: artifact.signedIPAURL,
+            pairingData: pairingRecord.data,
+            bundleIdentifier: artifact.bundleIdentifier
+        )
     }
 
     @MainActor
@@ -313,6 +331,7 @@ extension SigningSheetView {
     func makeConfiguration() -> SigningConfiguration {
         let chosenTweaks = tweaks
             .filter { selectedTweakIDs.contains($0.id) }
+            .filter { enableElleKitForSigning || !$0.requiresSubstrateLoader }
             .map { TweakItem(id: $0.id, name: $0.name, fileURL: $0.fileURL, isEnabled: true) }
         let slimOptions = IPASlimmingOptions(
             stripWatchApps: stripWatchApps,

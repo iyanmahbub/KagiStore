@@ -15,6 +15,7 @@ enum CertificateVaultKeys {
     static func password(_ id: UUID) -> String { "certificate.password.\(id.uuidString)" }
     static func provision(_ id: UUID) -> String { "certificate.provision.\(id.uuidString)" }
     static func appleIDCredentials(_ id: UUID) -> String { "appleid.credentials.\(id.uuidString)" }
+    static let deviceUDID = "device.udid"
     static func legacyAnisetteRecord(_ serverURL: URL) -> String {
         "anisette.record.\(serverURL.host?.lowercased() ?? "default")"
     }

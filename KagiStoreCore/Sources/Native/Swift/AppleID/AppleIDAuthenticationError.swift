@@ -1,0 +1,71 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+
+/// Structured GrandSlam/HTTP authentication failure used to distinguish account errors from
+/// Anisette endpoint failures without inspecting localized UI text.
+public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equatable {
+    public enum Kind: String, Sendable, Equatable {
+        case invalidCredentials
+        case twoFactorRequired
+        case anisetteRejected
+        case serverRejected
+    }
+
+    public let kind: Kind
+    public let httpStatusCode: Int?
+    /// Raw GrandSlam `ec` value, retained as text because servers may send symbolic values such as `bad_request`.
+    public let grandSlamCode: String?
+    public let reason: String?
+
+    public init(httpStatusCode: Int?, grandSlamCode: String?, reason: String?) {
+        self.httpStatusCode = httpStatusCode
+        self.grandSlamCode = grandSlamCode
+        self.reason = reason
+        switch Int(grandSlamCode ?? "") {
+        case .some(-22406):
+            kind = .invalidCredentials
+        case .some(-20101):
+            kind = .twoFactorRequired
+        case .some(-27952), .some(-80045):
+            kind = .anisetteRejected
+        default:
+            kind = (grandSlamCode?.localizedCaseInsensitiveContains("bad_request") == true
+                    || reason?.localizedCaseInsensitiveContains("bad_request") == true)
+                ? .anisetteRejected
+                : .serverRejected
+        }
+    }
+
+    /// Only endpoint/header rejection is eligible for trying another configured Anisette server.
+    /// Invalid credentials and a genuine 2FA challenge are always presented immediately.
+    public var shouldFailoverAnisetteServer: Bool {
+        switch kind {
+        case .invalidCredentials, .twoFactorRequired:
+            false
+        case .anisetteRejected, .serverRejected:
+            true
+        }
+    }
+
+    public var errorDescription: String? {
+        switch kind {
+        case .invalidCredentials:
+            "Incorrect Apple ID email or password."
+        case .twoFactorRequired:
+            "Apple ID requires two-factor verification."
+        case .anisetteRejected:
+            details(fallback: "The Anisette server rejected the authentication request.")
+        case .serverRejected:
+            details(fallback: "Apple authentication request failed.")
+        }
+    }
+
+    private func details(fallback: String) -> String {
+        var parts: [String] = []
+        if let httpStatusCode { parts.append("HTTP \(httpStatusCode)") }
+        if let grandSlamCode { parts.append("GrandSlam \(grandSlamCode)") }
+        if let reason, !reason.isEmpty { parts.append(reason) }
+        return parts.isEmpty ? fallback : "\(fallback) (\(parts.joined(separator: ": ")))."
+    }
+}

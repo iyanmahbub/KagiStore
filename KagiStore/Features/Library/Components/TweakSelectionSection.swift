@@ -8,6 +8,7 @@ import SwiftUI
 struct TweakSelectionSection: View {
     let tweaks: [StoredTweak]
     @Binding var selectedTweakIDs: Set<UUID>
+    @Binding var enableElleKit: Bool
 
     var body: some View {
         Section("Tweak Runtime & Injector (\(selectedTweakIDs.count) Selected)") {
@@ -16,6 +17,14 @@ struct TweakSelectionSection: View {
                     + "compatibility is preserved during injection."
             )
                 .font(.footnote)
+                .foregroundStyle(.secondary)
+            Toggle(isOn: $enableElleKit) {
+                Label("ElleKit runtime", systemImage: "gearshape.2.fill")
+            }
+            Text(enableElleKit
+                ? "ElleKit is included only when a selected tweak requires it."
+                : "Tweaks that require ElleKit will be skipped for this signing run.")
+                .font(.caption)
                 .foregroundStyle(.secondary)
             if tweaks.isEmpty {
                 Text("Import tweaks in the Tweaks tab to inject them during signing.")

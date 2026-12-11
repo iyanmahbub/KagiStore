@@ -86,10 +86,14 @@ extension AppleIDSignInSheet {
     }
 
     private func isRetryableServerRejection(_ error: any Error) -> Bool {
-        let message = error.localizedDescription.lowercased()
-        return message.contains("-80045")
-            || message.contains("http 503")
-            || message.contains("http 401")
+        if let authenticationError = error as? AppleIDAuthenticationError {
+            return authenticationError.shouldFailoverAnisetteServer
+        }
+        if let anisetteError = error as? AnisetteGenerator.GenerationError,
+           case .serverRejected = anisetteError {
+            return true
+        }
+        return false
     }
 
     @MainActor
@@ -169,6 +173,7 @@ extension AppleIDSignInSheet {
             serverURL: serverURL,
             vault: container.vault
         )
+        let startedAt = Date.now
         do {
             let result = try await container.appleIDSigner.checkAnisetteServer(
                 serverURL: serverURL,
@@ -181,8 +186,26 @@ extension AppleIDSignInSheet {
                 vault: container.vault
             )
             serverHealth = result.health
+            serverLatencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(startedAt) * 1_000))
         } catch {
             serverHealthError = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    func detectUDIDFromPairingRecord() async {
+        do {
+            guard let record = try container.pairingFileStore.latestRecord(),
+                  let candidate = record.deviceIdentifier,
+                  let normalized = UDIDMatcher.normalizeUDID(candidate),
+                  UDIDMatcher.isSupportedUDID(normalized) else {
+                errorMessage = "Import a pairing record with a valid device identifier, or paste a UDID."
+                return
+            }
+            deviceUDID = normalized
+            errorMessage = nil
+        } catch {
+            errorMessage = "Could not read a device identifier from the pairing record: \(error.localizedDescription)"
         }
     }
 

@@ -6,6 +6,7 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// Free Apple ID sign-in sheet with Anisette v3 server configuration and 2FA code prompt.
 struct AppleIDSignInSheet: View {
@@ -14,9 +15,10 @@ struct AppleIDSignInSheet: View {
     @Environment(\.modelContext) var modelContext
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) var appleIDAccounts: [StoredAppleIDAccount]
     @AppStorage("deviceUDID") var deviceUDID = ""
-    @AppStorage("anisetteServerMode") private var anisetteServerMode = "default"
+    @AppStorage("anisetteServerMode") private var anisetteServerMode = "auto"
     @AppStorage("anisetteServerPresetIndex") private var anisetteServerPresetIndex = 0
     @AppStorage("anisetteCustomServerURL") private var customAnisetteServerURL = ""
+    @AppStorage("anisetteServerSelection") private var anisetteServerSelection = "auto"
     @AppStorage("developerDeviceName") var developerDeviceName = "iPhone"
 
     @State var email = ""
@@ -27,6 +29,8 @@ struct AppleIDSignInSheet: View {
     @State var showingAnisetteServerSheet = false
     @State var serverHealth: AnisetteServerHealth?
     @State var serverHealthError: String?
+    @State var serverLatencyMilliseconds: Int?
+    @State var detectedClipboardUDID: String?
     @State var errorMessage: String?
     @State var awaiting2FA = false
     @State var twoFactorSentViaSMS = false
@@ -60,29 +64,41 @@ struct AppleIDSignInSheet: View {
                             .textContentType(.password)
                     }
 
-                    Section {
-                        Menu {
-                            ForEach(
-                                Array(AnisetteServerCatalog.serverURLStrings.enumerated()),
-                                id: \.offset
-                            ) { index, server in
-                                Button(anisetteServerTitle(at: index)) {
-                                    anisetteURLString = server
-                                    serverHealth = nil
-                                    serverHealthError = nil
-                                }
-                            }
-                        } label: {
-                            Label(anisetteServerTitle(for: anisetteURLString), systemImage: "server.rack")
+                    Section("Anisette Server") {
+                        Picker("Server", selection: $anisetteServerSelection) {
+                            Text("Auto (Recommended)").tag("auto")
+                            Text("iloader").tag("iloader")
+                            Text("jkcoxson (Mac)").tag("jkcoxson")
+                            Text("SideStore (new)").tag("sidestore")
+                            Text("Custom Server...").tag("custom")
                         }
-                        TextField("Anisette v3 Server URL", text: $anisetteURLString)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.URL)
-                            .autocorrectionDisabled()
-                        Button {
-                            showingAnisetteServerSheet = true
-                        } label: {
-                            Label("Manage Servers & Scan QR", systemImage: "qrcode.viewfinder")
+                        .onChange(of: anisetteServerSelection) { _, selection in
+                            selectAnisetteServer(selection)
+                        }
+                        if anisetteServerSelection == "custom" {
+                            TextField("Custom HTTPS server URL", text: $anisetteURLString)
+                                .textInputAutocapitalization(.never)
+                                .keyboardType(.URL)
+                                .autocorrectionDisabled()
+                        }
+                        Text("Apple requires Mac-based Anisette servers since October 2026.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            Text(activeAnisetteServerTitle)
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            if serverHealth != nil {
+                                Label("Online • \(serverLatencyMilliseconds ?? 0)ms", systemImage: "circle.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .labelStyle(.titleAndIcon)
+                                    .foregroundStyle(.green)
+                            } else if let serverHealthError {
+                                Label("Offline", systemImage: "circle.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.red)
+                                    .accessibilityHint(serverHealthError)
+                            }
                         }
                         Button {
                             Task { await checkServerHealth() }
@@ -92,9 +108,6 @@ struct AppleIDSignInSheet: View {
                                 Spacer()
                                 if isCheckingServer {
                                     ProgressView().controlSize(.small)
-                                } else if serverHealth != nil {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.green)
                                 }
                             }
                         }
@@ -102,47 +115,54 @@ struct AppleIDSignInSheet: View {
                             isCheckingServer
                                 || anisetteURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         )
-                        if let serverHealth {
-                            LabeledContent("Protocol", value: serverHealth.protocolVersion.uppercased())
-                            LabeledContent(
-                                "Machine headers",
-                                value: serverHealth.hasMachineHeaders ? "Available" : "Missing"
-                            )
-                            Text(serverHealth.clientInfo)
-                                .font(.caption2.monospaced())
-                                .textSelection(.enabled)
-                            Text(serverHealth.userAgent)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.secondary)
+                        Button {
+                            showingAnisetteServerSheet = true
+                        } label: {
+                            Label("Server Settings", systemImage: "gearshape")
                         }
-                        if let serverHealthError {
-                            Text(serverHealthError)
-                                .font(.footnote)
-                                .foregroundStyle(.red)
-                        }
-                        TextField("Device UDID", text: $deviceUDID)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                        PasteButton(payloadType: String.self, onPaste: applyPastedUDID)
-                            .buttonStyle(.bordered)
-                            .tint(AppTheme.accent)
-                            .accessibilityLabel("Paste UDID from clipboard")
-                        Text(
-                            "Copy the hardware UDID from Finder or Apple Configurator; modern 24-character "
-                                + "and legacy 40-character values are supported."
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    } header: {
-                        Text("Provisioning & Anisette v3")
-                    } footer: {
-                        Text("""
-    The live check requests usable machine headers, reports paired client information,
-    and securely saves provisioning state in Keychain.
-    Sign-in creates a local RSA keypair and CSR, registers this device UDID,
-    and issues 7-day development profiles.
-    """)
                     }
+
+                    Section("UDID") {
+                        HStack(spacing: 8) {
+                            TextField("Device UDID", text: $deviceUDID)
+                                .textInputAutocapitalization(.characters)
+                                .autocorrectionDisabled()
+                                .padding(.trailing, 24)
+                                .overlay(alignment: .trailing) {
+                                    if isValidDeviceUDID {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.green)
+                                            .transition(.scale.combined(with: .opacity))
+                                    }
+                                }
+                        }
+                        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isValidDeviceUDID)
+                        if let detectedClipboardUDID, detectedClipboardUDID != deviceUDID {
+                            Button {
+                                applyPastedUDID([detectedClipboardUDID])
+                                self.detectedClipboardUDID = nil
+                            } label: {
+                                Label("Paste Detected UDID", systemImage: "doc.on.clipboard")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
+                        }
+                        HStack {
+                            PasteButton(payloadType: String.self, onPaste: applyPastedUDID)
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Paste UDID from clipboard")
+                            Button("Detect UDID automatically") {
+                                Task { await detectUDIDFromPairingRecord() }
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityHint("Reads the device identifier from the latest imported pairing record.")
+                        }
+                        Text("Modern 24-character and legacy 40-character UDIDs are supported.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
                 }
 
                 if let errorMessage {
@@ -178,17 +198,49 @@ struct AppleIDSignInSheet: View {
                 AnisetteServerSheet(container: container, serverURLString: $anisetteURLString)
             }
             .onAppear {
-                guard anisetteURLString.isEmpty else { return }
-                switch anisetteServerMode {
-                case "custom", "selfHosted":
-                    anisetteURLString = customAnisetteServerURL
-                case "preset":
-                    let presets = AnisetteServerCatalog.serverURLStrings
-                    let index = presets.indices.contains(anisetteServerPresetIndex) ? anisetteServerPresetIndex : 0
-                    anisetteURLString = presets[index]
-                default:
-                    anisetteURLString = container.configuration.anisetteServerURL?.absoluteString
-                        ?? AppleIDSigningService.defaultAnisetteURL.absoluteString
+                if anisetteServerSelection == "auto" {
+                    switch anisetteServerMode {
+                    case "custom", "selfHosted":
+                        anisetteServerSelection = "custom"
+                    case "preset":
+                        let presetKeys = ["iloader", "jkcoxson", "sidestore"]
+                        if presetKeys.indices.contains(anisetteServerPresetIndex) {
+                            anisetteServerSelection = presetKeys[anisetteServerPresetIndex]
+                        }
+                    default:
+                        break
+                    }
+                }
+                if anisetteURLString.isEmpty {
+                    if anisetteServerSelection == "custom", !customAnisetteServerURL.isEmpty {
+                        anisetteURLString = customAnisetteServerURL
+                    } else {
+                        selectAnisetteServer(anisetteServerSelection)
+                    }
+                }
+                if let clipboard = UIPasteboard.general.string,
+                   let normalized = UDIDMatcher.normalizeUDID(clipboard),
+                   UDIDMatcher.isSupportedUDID(normalized),
+                   normalized != deviceUDID {
+                    detectedClipboardUDID = normalized
+                }
+            }
+            .task {
+                if let saved = try? await container.vault.data(for: CertificateVaultKeys.deviceUDID),
+                   let value = String(data: saved, encoding: .utf8),
+                   UDIDMatcher.isSupportedUDID(value) {
+                    deviceUDID = value
+                }
+            }
+            .onChange(of: anisetteURLString) { _, value in
+                if anisetteServerSelection == "custom" {
+                    customAnisetteServerURL = value
+                }
+            }
+            .onChange(of: deviceUDID) { _, value in
+                guard UDIDMatcher.isSupportedUDID(value) else { return }
+                Task {
+                    try? await container.vault.save(Data(value.utf8), for: CertificateVaultKeys.deviceUDID)
                 }
             }
             .alert(
@@ -197,6 +249,10 @@ struct AppleIDSignInSheet: View {
             ) {
                 TextField("6-digit code", text: $twoFactorCode)
                     .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .onChange(of: twoFactorCode) { _, value in
+                        submitTwoFactorCodeIfComplete(value)
+                    }
                 Button("Verify") {
                     let submitted = twoFactorCode
                     twoFactorCode = ""
@@ -213,4 +269,46 @@ struct AppleIDSignInSheet: View {
             }
         }
     }
+    private var isValidDeviceUDID: Bool {
+        UDIDMatcher.isSupportedUDID(deviceUDID)
+    }
+
+    private var activeAnisetteServerTitle: String {
+        switch anisetteServerSelection {
+        case "iloader", "auto": "iloader"
+        case "jkcoxson": "jkcoxson (Mac)"
+        case "sidestore": "SideStore (new)"
+        case "custom": "Custom Server"
+        default: "Auto (Recommended)"
+        }
+    }
+
+    func selectAnisetteServer(_ selection: String) {
+        anisetteServerMode = selection
+        switch selection {
+        case "auto", "iloader":
+            anisetteURLString = AnisetteServerCatalog.defaultURLString
+        case "jkcoxson":
+            anisetteURLString = AnisetteServerCatalog.jkcoxsonURLString
+        case "sidestore":
+            anisetteURLString = AnisetteServerCatalog.sideStoreURLString
+        case "custom":
+            anisetteURLString = customAnisetteServerURL
+        default:
+            anisetteURLString = AnisetteServerCatalog.defaultURLString
+        }
+        serverHealth = nil
+        serverLatencyMilliseconds = nil
+        serverHealthError = nil
+    }
+
+    func submitTwoFactorCodeIfComplete(_ value: String) {
+        let code = String(value.filter(\.isNumber).prefix(6))
+        guard code.count == 6, awaiting2FA, twoFactorContinuation != nil else { return }
+        twoFactorCode = code
+        awaiting2FA = false
+        twoFactorContinuation?.resume(returning: code)
+        twoFactorContinuation = nil
+    }
+
 }
