@@ -8,7 +8,7 @@ import SwiftUI
 /// App Store-style account affordance used by the primary tabs.
 struct ProfileAvatarButton: View {
     let action: () -> Void
-    var activeAccountID: UUID? = nil
+    var activeAccountID: UUID?
 
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse)
     private var accounts: [StoredAppleIDAccount]

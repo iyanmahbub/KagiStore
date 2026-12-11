@@ -195,7 +195,9 @@ extension SigningSheetView {
                     ?? preferredTeamCertificateID
                     ?? preferredTeamAccountID
                 selectedCertificateID = preferredID.flatMap { id in certificates.first(where: { $0.id == id })?.id }
-                selectedAppleIDAccountID = preferredID.flatMap { id in appleIDAccounts.first(where: { $0.id == id })?.id }
+                selectedAppleIDAccountID = preferredID.flatMap { id in
+                    appleIDAccounts.first(where: { $0.id == id })?.id
+                }
                 selectSigningIdentityAutomatically(preferredID: preferredID)
                 selectedTweakIDs = Set(tweaks.filter(\.isEnabled).map(\.id))
                 applyPreferredSigningEngine()

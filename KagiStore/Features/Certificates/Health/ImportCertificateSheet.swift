@@ -60,7 +60,11 @@ struct ImportCertificateSheet: View {
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("IDENTITY FILES").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(.secondary)
-                        filePickerRow(title: "Certificate (.p12)", file: p12URL, symbol: "key.fill") { pickingTarget = .p12 }
+                        filePickerRow(
+                            title: "Certificate (.p12)",
+                            file: p12URL,
+                            symbol: "key.fill"
+                        ) { pickingTarget = .p12 }
                         Divider().overlay(.white.opacity(0.08))
                         filePickerRow(
                             title: "Profile (.mobileprovision)",
@@ -74,7 +78,10 @@ struct ImportCertificateSheet: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.top, 3)
                         }
-                        Text("A ZIP may include a password sidecar; matching .p12 and profile files are detected automatically.")
+                        Text(
+                            "A ZIP may include a password sidecar; matching .p12 and profile files "
+                                + "are detected automatically."
+                        )
                             .font(.caption2).foregroundStyle(.tertiary)
                     }
                     .padding(16)
@@ -108,7 +115,10 @@ struct ImportCertificateSheet: View {
                     .vaultGlassSurface(cornerRadius: 22)
 
                     VStack(alignment: .leading, spacing: 9) {
-                        Text("LIVE PRE-IMPORT CHECKS").font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(.secondary)
+                        Text("LIVE PRE-IMPORT CHECKS")
+                            .font(.caption2.weight(.bold))
+                            .tracking(1.1)
+                            .foregroundStyle(.secondary)
                         validationBadge("Password Valid", state: passwordValid)
                         validationBadge("Profile Matched", state: profileMatched)
                         validationBadge("Device UDID Included", state: deviceIncluded)
@@ -205,7 +215,11 @@ struct ImportCertificateSheet: View {
 
     private func validationBadge(_ title: String, state: Bool?) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: state == true ? "checkmark.circle.fill" : state == false ? "xmark.circle.fill" : "circle.dashed")
+            Image(
+                systemName: state == true
+                    ? "checkmark.circle.fill"
+                    : state == false ? "xmark.circle.fill" : "circle.dashed"
+            )
                 .foregroundStyle(state == true ? .green : state == false ? .orange : .secondary)
             Text(title).font(.caption.weight(.medium))
             Spacer()
@@ -227,8 +241,10 @@ struct ImportCertificateSheet: View {
             let values = try await Task.detached(priority: .userInitiated) {
                 let p12 = try BoundedFileReader.read(from: p12URL, maximumSize: maximum)
                 let profileData = try BoundedFileReader.read(from: provisionURL, maximumSize: maximum)
-                guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(data: p12, password: password),
-                      let profile = try? MobileProvisionParser.propertyList(from: profileData) else {
+                guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(
+                    data: p12,
+                    password: password
+                ), let profile = try? MobileProvisionParser.propertyList(from: profileData) else {
                     return (false, false, false)
                 }
                 let matched = MobileProvisionParser.authorizesDeveloperCertificate(extracted.leaf, in: profile)

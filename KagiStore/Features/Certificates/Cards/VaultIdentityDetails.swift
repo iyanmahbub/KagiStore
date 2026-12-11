@@ -57,7 +57,10 @@ struct VaultIdentityDetails: View {
                 } ?? "Apple ID team"
                 metadataCell("APP ID", value: appIDValue)
                 metadataCell("DEVICES", value: deviceValue)
-                metadataCell("LAST CHECKED", value: lastChecked?.formatted(.relative(presentation: .named)) ?? "Not checked")
+                metadataCell(
+                    "LAST CHECKED",
+                    value: lastChecked?.formatted(.relative(presentation: .named)) ?? "Not checked"
+                )
             }
             HStack(spacing: 8) {
                 statusBadge(identity.kind == .appleID ? "Session Valid" : "Certificate Valid", okay: identity.isHealthy)
@@ -225,7 +228,10 @@ struct VaultIdentityDetailSheet: View {
                                 Button("Edit", systemImage: "pencil", action: onEdit).font(.caption.weight(.semibold))
                             }
                         }
-                        detailRow(identity.certificate == nil ? "Apple ID" : "Common Name", identity.certificate?.name ?? identity.title)
+                        detailRow(
+                            identity.certificate == nil ? "Apple ID" : "Common Name",
+                            identity.certificate?.name ?? identity.title
+                        )
                         if let certificate = identity.certificate, certificate.name != identity.title {
                             detailRow("Nickname", identity.title)
                         }
@@ -236,11 +242,15 @@ struct VaultIdentityDetailSheet: View {
                         detailRow("Team ID", identity.teamID.isEmpty ? "Unavailable" : identity.teamID)
                         if let certificate = identity.certificate {
                             detailRow("Serial Number", certificate.serialNumberHex ?? "Unavailable")
-                            detailRow("SHA-256 Fingerprint", fingerprintSHA256.isEmpty ? "Loading from Keychain…" : fingerprintSHA256)
+                            detailRow(
+                                "SHA-256 Fingerprint",
+                                fingerprintSHA256.isEmpty ? "Loading from Keychain…" : fingerprintSHA256
+                            )
                             detailRow("Issued", certificate.importedAt.formatted(date: .abbreviated, time: .shortened))
                             detailRow(
                                 "Expires",
-                                certificate.expirationDate?.formatted(date: .abbreviated, time: .shortened) ?? "Unavailable"
+                                certificate.expirationDate?.formatted(date: .abbreviated, time: .shortened)
+                                    ?? "Unavailable"
                             )
                             if !certificate.provisionedDevices.isEmpty {
                                 DisclosureGroup("Show UDIDs") {

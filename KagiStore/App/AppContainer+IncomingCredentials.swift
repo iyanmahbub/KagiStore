@@ -60,7 +60,8 @@ extension AppContainer {
         }
         guard let saved = try? await vault.data(for: CertificateVaultKeys.deviceUDID),
               let value = String(data: saved, encoding: .utf8),
-              let normalized = UDIDMatcher.normalizeUDID(value), UDIDMatcher.isSupportedUDID(normalized) else { return nil }
+              let normalized = UDIDMatcher.normalizeUDID(value),
+              UDIDMatcher.isSupportedUDID(normalized) else { return nil }
         UserDefaults.standard.set(normalized, forKey: "deviceUDID")
         return normalized
     }
