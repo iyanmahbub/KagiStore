@@ -10,7 +10,7 @@ import XCTest
 /// Existing focused tests retain broader malformed-input coverage; this suite verifies that
 /// higher-level requests still agree with those production APIs.
 @MainActor
-final class KagiStoreProtocolE2ETests: XCTestCase {
+final class LocalServiceE2ETests: XCTestCase {
     func testLiveWebDAVOptionsPropfindPutGetDeleteAndBasicAuthentication() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiStore-WebDAV-E2E-\(UUID().uuidString)", isDirectory: true)

@@ -1,4 +1,4 @@
-name: Weekly Repository Maintenance
+name: Weekly Artifact Cleanup
 
 on:
   schedule:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: repo-maintenance-artifact-retention
+  group: weekly-artifact-cleanup
   cancel-in-progress: false
 
 jobs:

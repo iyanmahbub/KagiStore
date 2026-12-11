@@ -1,20 +1,33 @@
 # Contributing
 
-KagiStore is an iOS 17+ app written in Swift 6 with complete strict concurrency checking. Changes should read like they came from a senior iOS engineer: small, idiomatic, and deliberate. The rules below cover the parts that are easy to get subtly wrong.
+KagiStore is an iOS 17+ SwiftUI application written in Swift 6 with complete strict concurrency checking. This guide documents the project architecture, development commands, platform constraints, and contribution practices.
+
+## Development Commands
+
+Use the Makefile as the canonical command interface:
+
+- `make setup` prepares repository dependencies.
+- `make generate` regenerates the Xcode project from `project.yml`.
+- `make core-test` runs the `KagiStoreCore` Swift package tests.
+- `make test` runs the `KagiStore` scheme on the iPhone 16 simulator.
+- `make lint` runs SwiftLint in strict mode.
+
+The `KagiStore` scheme builds the app, `KagiStoreShare`, and `KagiStoreWidgets`; its test targets are `KagiStoreUnitTests` and `KagiStoreUITests`. Inspect `project.yml` and existing workflows before selecting targets, destinations, or Xcode versions. CI uses `macos-26` with Xcode 26.
 
 ## Platform & Concurrency
 
 - iOS 17.0+ and Swift 6.0, with `SWIFT_STRICT_CONCURRENCY = complete`. The floor lives in `project.yml` and `config/Base.xcconfig`; every package declares `platforms: [.iOS(.v17)]` with `swift-tools-version: 6.0`.
-- No force unwraps (`!`), force casts (`as!`), `try!`, or implicitly unwrapped optionals. Model absence explicitly with optionals, `Result`, or thrown errors. `.swiftlint.yml` enables these as opt-in rules on top of the default set, with `--strict` promoting every warning to an error in CI so there is nowhere for them to hide.
+- Import every Swift module used directly in each source file; do not rely on transitive imports. Preserve actor isolation and `Sendable` correctness, use structured concurrency, and do not suppress Swift 6 concurrency diagnostics.
+- No force unwraps (`!`), force casts (`as!`), `try!`, or implicitly unwrapped optionals. Model absence explicitly with optionals, `Result`, or thrown errors. `.swiftlint.yml` enables these opt-in rules, and CI treats all SwiftLint warnings as errors with `--strict`.
 - Parse `.mobileprovision` files with `PropertyListSerialization` over `Data` (`Archives`). `CMSDecoder` is crash-prone and does not belong in the codebase.
 
 ## Modular Architecture & Layout
 
-One local Swift package, `KagiStoreCore`, sits alongside the app, widget, share, and test targets. Its targets stack in one direction:
+The local Swift package `KagiStoreCore` sits alongside the app, widget, share, and test targets. Its target dependencies follow a layered structure:
 
 - `KagiFoundation` — pure Foundation. Domain errors, shared protocols such as `AppService`, and signing vocabulary (`RevocationStatus`, `ProvisioningDistributionKind`). No UIKit, SwiftUI, or OSLog.
 - `CZstd` — the C shim over zstd decompression.
-- `Archives` — ZIP/IPA reading and writing; exists so `KagiStoreMachO` and `Signing` can both depend on it without a cycle.
+- `Archives` — ZIP/IPA reading and writing, shared by `KagiStoreMachO` and `Signing` without introducing a dependency cycle.
 - `Storage` — SwiftData models, Keychain vault, configuration, logging, backup/DNS/cleanup security services.
 - `KagiStoreMachO` — Mach-O parsing, Debian/IPA tweak extraction, FairPlay inspection, virtual sandbox.
 - `Signing` — Apple ID and certificate signing, slimming, cloning, batch coordination.
@@ -23,27 +36,30 @@ One local Swift package, `KagiStoreCore`, sits alongside the app, widget, share,
 
 Feature code lives in `KagiStore/Features/`, exactly twelve domains: `Home`, `Discover`, `Games`, `Search`, `Sources`, `Library`, `Downloads`, `Updates`, `Studio`, `Files`, `Certificates`, `Settings`. Each domain owns its `Components/`, `Sheets/`, and `Views/` subfolders (plus domain-specific ones), and no domain carries a README — `docs/ARCHITECTURE.md` is the map.
 
-`project.yml` is the source of truth: update it whenever you add, move, or remove a file, and regenerate rather than hand-editing the project. Keep the tree flat enough to read — avoid single-child subdirectories that collapse into one row on GitHub. Generated `.xcodeproj`, `.xcworkspace`, archives, IPAs, `.p12` files, and `RELEASE_NOTES.md` stay out of git.
+`project.yml` is the source of truth for XcodeGen targets and source groups. Update it when adding, moving, or removing files, then regenerate the project; do not hand-edit generated project files. Avoid unnecessary single-child directories. Generated `.xcodeproj`, `.xcworkspace`, archives, IPAs, `.p12` files, and `RELEASE_NOTES.md` are not tracked.
 
 ## Dynamic Configuration
 
 Never hardcode a username, repository name, bundle ID, URL scheme, or server URL. Settings resolve through `config/*.xcconfig` (`Brand`, `Base`, `Dev`, `Staging`, `Release`), `AppConfiguration` when the value is needed at runtime, and GitHub context (`github.repository`, `github.repository_owner`, `GITHUB_REPOSITORY`) in automation. A value that differs between environments belongs in xcconfig, not in Swift.
 
+## Apple Account and Anisette Safety
+
+Treat Apple ID credentials, pairing data, Anisette headers, provisioning data, session keys, and Keychain contents as sensitive. Never include them in logs, diagnostics, or test fixtures. Preserve GrandSlam request ordering and session continuity, including cookies, endpoint selection, header semantics, and protocol-defined cryptographic inputs. Use the endpoint catalog in `AnisetteServerModels.swift` and request paths in `AnisetteGenerator+Headers.swift` as the source of truth. A temporary service failure does not establish that stored credentials are invalid; change credential state only after an explicit user action or a definitive protocol result.
+
 ## Dynamic Branding
 
 `config/Brand.xcconfig` is the single source of brand truth: `APP_DISPLAY_NAME`, `BASE_BUNDLE_ID`, `URL_SCHEME`, and the marketing/build versions. Nothing downstream may repeat those values as literals.
 
-Brand artwork is generated, never hand-drawn or committed as a static logo. `scripts/generate-icons.sh` (also `make icons`, and every CI build) resolves the display name from `APP_DISPLAY_NAME`, falling back to the repository name, then renders a monogram and palette derived from that string:
+Brand artwork is generated from configuration. `scripts/generate-icons.sh` (also `make icons` and every CI build) resolves the display name from `APP_DISPLAY_NAME`, falling back to the repository name, then renders a monogram and palette derived from that string:
 
 - every `AppIcon.appiconset` size under `KagiStore/Resources/Assets.xcassets`, with `Contents.json` regenerated alongside it.
 - `docs/website/assets/favicon.png`, `docs/assets/app-icon.png` (1024×1024), `docs/assets/repo-icon.png`, and `docs/assets/banner.png`.
 
-The committed `docs/assets/*.png` files are the deterministic output of that renderer, so a
-clean `make icons` reproduces them byte for byte.
+The committed `docs/assets/*.png` files are deterministic renderer outputs. Running `make icons` reproduces them byte for byte.
 
 Rename the brand in `config/Brand.xcconfig`, run `make icons`, and commit the regenerated assets. The output is deterministic — no fonts, image libraries, or network access — so CI reproduces the same bytes as a local run. A master supplied by hand is treated as authoritative: `generate-icons.sh` renders a monogram only when `docs/assets/app-icon.png` is absent, so contributed artwork is never silently replaced.
 
-### Full Zero-Trace Rebrand
+### Full Rebrand
 
 `make rebrand` rewrites the *identity* of the project, not just its artwork:
 
@@ -56,50 +72,36 @@ It renames every `KagiStore*` directory and file, rewrites Swift types and impor
 
 The tool ends with an audit that fails the run if any trace of the previous brand survives in a path or file. The three migration scripts are exempt because they necessarily name the old brand in their own replacement table. Re-run the command with the same arguments to confirm it is idempotent — a second pass reports `contents rewritten: 0`.
 
-## Minimal Technical Comments
+## Swift Source File Standards
 
 - **1-Line File Header:** every Swift file, tests and `Package.swift` manifests included, begins with `// Copyright (c) KagiStore. All rights reserved.`, then a blank line, then `import`. It is the only file-level comment: no Xcode boilerplate such as `// Created by ...`, no file-name banners, and no multi-line license blocks. A manifest keeps its mandatory `// swift-tools-version` line first, with the header directly beneath it. The `file_header` rule in `.swiftlint.yml` enforces this under `swiftlint lint --strict`.
 - The header is a legal notice and the one sanctioned literal of the product name in Swift sources. A rebrand rewrites it, together with the `file_header` entry in `.swiftlint.yml`, in a single commit.
 - After the imports, use `// MARK: -` dividers to group sections, and a concise single-line `///` DocC comment on public APIs only (protocols, models, and entry points).
 - Put a one-line `// Thread-safe:` or `// SAFETY:` above `@unchecked Sendable`, `nonisolated(unsafe)`, or C/pointer interop, naming the invariant that makes it safe.
-- Reach for `// TODO: [Module] ...` or `// swiftlint:disable:next <rule>` only when the alternative is worse, and say why. No comments that restate the code.
+- Use `// TODO: [Module] ...` or `// swiftlint:disable:next <rule>` only when justified, and document the reason. Do not add comments that merely restate the code.
 
-## Progressive README Feature Tracking
+## Documentation
 
-- Every feature pull request must update the `## Features` section in `README.md` to reflect **only currently implemented capabilities** in the repository.
-- Add or update feature bullets incrementally; do not list planned or hypothetical features.
-- The feature list must match the exact bullets specified in the task requirements for the current state of the repository.
+- Keep README feature descriptions limited to capabilities implemented in the repository.
+- Update architecture and setup documentation when a change makes it inaccurate; do not document planned behavior as available.
 
-These rules are permanent. They apply to every commit, every pull request, and every automated history rewrite in this repository.
+## Commits and Pull Requests
 
-- Branch from `develop` with `feat/*`, `fix/*`, `chore/*`, or `refactor/*`, and keep one branch to one change.
-- **Single-Author Senior Commit Standard:** Every commit must consist solely of a concise single-author Conventional Commit subject line (`type: summary`, imperative voice, under ~72 characters) followed by a blank line and a 2–3 line declarative technical paragraph (maximum 250 characters total). Explain the architectural decision and its impact in plain prose — never a changelog or bullet list.
-- **Zero AI/Bot Footprints:** Commit messages and squash-merge commit bodies must never contain:
-  - markdown section headers such as `## Summary`, `## Architecture`, or `## Verification`,
-  - defensive or environment disclaimers (such as "placeholders", "does not authenticate", "test step failed", or "See build run..."),
-  - a trailing PR number such as `(#42)`,
-  - a `Co-authored-by:` trailer,
-  - a `[skip ci]` tag,
-  - hardcoded personal names, handles, or email addresses.
-- Tools and local hooks can append a `Co-authored-by:` trailer unprompted. Always run `git commit --amend` before pushing if one appears, and amend away any other prohibited headers, disclaimers, tags, or suffixes. Check with `git log -1 --format=%B`. If a hook re-adds the trailer on `--amend --no-edit`, amend with `--no-verify` and an explicit message instead.
-- **Attribution trailers are a hard failure.** `Co-authored-by:`, `Co-developed-by:`, `Assisted-by:`, `Generated-by:`, and any other AI-assistant attribution trailer are rejected outright — this is not a style preference and will not be amended in for you. `commit-hygiene.yml` inspects every commit in the push or pull request and fails the run when one is present, so a message that slipped through locally is blocked before it can merge.
-- **Every feature and fix commit needs a body and tests.** The subject line alone is never sufficient. State the change and its implementation impact in one or two plain technical sentences, and land the behaviour with matching coverage in `KagiStoreCore/Tests/` (or `KagiStoreTests/` for app-level surfaces). A commit that changes runtime behaviour without a corresponding test is incomplete; `commit-hygiene.yml` fails an empty body, and review is expected to catch missing tests.
-- **Clean Merge Rule:** When work is complete, mark the PR ready with `gh pr ready <number>` and merge it immediately, unless explicitly asked to leave it open. Always pass both `--subject` and `--body` explicitly when squash-merging so GitHub never copies the PR description into the commit body or appends a `(#N)` suffix, keeping every squashed commit on `develop` formatted like a natural human-authored senior commit:
-  ```sh
-  gh pr merge <number> --squash --delete-branch --subject "<clean title>" --body "<2-3 line crisp technical paragraph>"
-  ```
-- The merge `--subject` and `--body` are the squashed commit message. Never let the tool invent them, never include `(#N)`, and keep the combined message within the 250-character limit.
+- Use a concise Conventional Commit subject (`type: summary`) and include a brief technical body describing the change and its impact. Follow the checks in `commit-hygiene.yml`.
+- Keep each change focused, add or update tests for behavior changes, and avoid unrelated generated files.
+- Use `feat/`, `fix/`, `chore/`, or `refactor/` branch prefixes where applicable.
+- Before merging, ensure required checks pass and the pull request is ready. When squash-merging, provide an explicit subject and body so the resulting history remains clear.
 
 ## Verification
 
-Before opening a PR:
+Before opening a pull request, run the applicable checks:
 
 ```sh
-xcodegen generate --spec project.yml
-swiftlint lint --strict
+make generate
+make lint
 git diff --check
 ```
 
-On macOS, run `make test` when Swift sources change. On other hosts, run `git diff --check`. Keep detailed verification checklists and CI run links out of commit messages and squash-merge `--body` text. `commit-hygiene.yml` fails the run when a pushed or proposed commit still carries a `Co-authored-by:` or other AI attribution trailer, or when a commit body is empty, and it amends away a `(#N)` suffix; `clean-merge.yml` applies the same sanitization to PR titles before squashing — so a clean history is enforced by tooling as well as review.
+Run `make core-test` for package changes and `make test` for app or UI changes on macOS. If platform tooling is unavailable, report the checks that could not run. Do not claim simulator, server, physical-device, or live service behavior was verified unless it was exercised.
 
-`Repository Maintenance` (`repo-maintenance.yml`, manual dispatch on `develop`) re-authors history into a small set of commits using the identity of the root commit, and removes its own workflow file and run log so the rewrite leaves no trace. Do not recreate that workflow's effect by hand.
+The `artifact-cleanup.yml` workflow removes GitHub Actions artifacts older than 14 days and can be run manually when needed.

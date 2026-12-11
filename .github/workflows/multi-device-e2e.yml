@@ -1,4 +1,4 @@
-name: Tier 2 · Multi-device E2E QA
+name: Multi-Device E2E QA
 
 on:
   workflow_dispatch:

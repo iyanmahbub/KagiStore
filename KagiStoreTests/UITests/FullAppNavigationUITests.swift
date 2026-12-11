@@ -9,7 +9,7 @@ import XCTest
 /// tests verify the real navigation/preflight boundaries and never mint credentials, install
 /// profiles, or write production Keychain material on a developer device.
 @MainActor
-final class KagiStoreFullE2EUITests: XCTestCase {
+final class FullAppNavigationUITests: XCTestCase {
     func testTwelveDomainNavigationCrawlInLightAndDarkWithScreenshots() {
         for appearance in ["light", "dark"] {
             let app = launchApp(appearance: appearance)

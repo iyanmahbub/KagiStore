@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Conservative deterministic and optional LLM-assisted Swift build repair.
+"""Apply conservative deterministic and optional provider-assisted Swift build repairs.
 
 The script deliberately never fails the CI job: the caller owns verification and
 will fail after its bounded build/test retry budget is exhausted.
@@ -447,7 +447,7 @@ def main() -> int:
         if not api_key:
             note = "No GEMINI_API_KEY or OPENAI_API_KEY configured; deterministic fixes completed and workflow retries verification."
         elif not files:
-            note = "Failures remain, but no safe in-repository Swift source context was available for an LLM repair."
+            note = "Failures remain, but no safe in-repository Swift source context was available for an external repair request."
         else:
             prompt = make_prompt(log_text, files, omitted)
             try:
