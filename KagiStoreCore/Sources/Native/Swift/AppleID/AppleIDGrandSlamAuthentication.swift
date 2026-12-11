@@ -17,11 +17,7 @@ struct GrandSlamAppTokenExchange {
         sessionCookie: Data,
         clientParameters: [String: Any]
     ) -> [String: Any] {
-        var checksumInput = Data()
-        checksumInput.append(sessionKey)
-        checksumInput.append(Data("apptokens".utf8))
-        checksumInput.append(Data(adsid.utf8))
-        checksumInput.append(Data(appIdentifier.utf8))
+        let checksumInput = Data(("apptokens" + adsid + appIdentifier).utf8)
         let checksum = Data(HMAC<SHA256>.authenticationCode(
             for: checksumInput,
             using: SymmetricKey(data: sessionKey)
@@ -47,6 +43,19 @@ struct GrandSlamAppTokenExchange {
 
 extension AppleIDSigningService {
     // MARK: - GrandSlam SRP-6a
+
+    static func grandSlamClientParameters(anisette: AnisetteHeaderBundle) -> [String: Any] {
+        var parameters: [String: Any] = [
+            "bootstrap": true,
+            "icscrec": true,
+            "pbe": false,
+            "prkgen": true,
+            "svct": "iCloud",
+            "loc": "en_US"
+        ]
+        for (name, value) in anisette.headers { parameters[name] = value }
+        return parameters
+    }
 
     func fetchGrandSlamURLBag(anisette: AnisetteHeaderBundle) async throws -> [String: String] {
         guard let url = URL(string: "https://gsa.apple.com/grandslam/GsService2/lookup") else {
@@ -107,7 +116,9 @@ extension AppleIDSigningService {
             sessionCookie: sessionCookie
         )
     }
+}
 
+extension AppleIDSigningService {
     // The SRP-6a transcript is intentionally kept together for auditability.
     // swiftlint:disable function_body_length cyclomatic_complexity
     // These inputs are the complete, independently auditable SRP-6a request context.
@@ -164,15 +175,7 @@ extension AppleIDSigningService {
         bytesG.append(0x02)
         // swiftlint:enable identifier_name
 
-        var cpd: [String: Any] = [
-            "bootstrap": true,
-            "icscrec": true,
-            "pbe": false,
-            "prkgen": true,
-            "svct": "iCloud",
-            "loc": "en_US"
-        ]
-        for (headerName, headerValue) in anisette.headers { cpd[headerName] = headerValue }
+        let cpd = Self.grandSlamClientParameters(anisette: anisette)
 
         let initReq: [String: Any] = [
             "Header": ["Version": "1.0.1"],
@@ -362,9 +365,15 @@ extension AppleIDSigningService {
         let cVal = sessionMaterial.sessionCookie
 
         let didCompleteTwoFactor = verifiedSessionMaterial != nil
+        await recordAppleID(
+            operation: "xcode-token-exchange",
+            stage: "started",
+            severity: .info,
+            summary: "Requesting the Xcode developer token from Apple GrandSlam."
+        )
         do {
             // Refresh the one-time Anisette password while retaining the verified GrandSlam session.
-            let appTokenAnisette = try await refreshAnisette()
+            let appTokenAnisette = anisette.refreshed(using: try await refreshAnisette())
             var appTokenClientParameters = cpd
             for (name, value) in appTokenAnisette.headers { appTokenClientParameters[name] = value }
             let appKeyName = GrandSlamAppTokenExchange.appIdentifier
@@ -396,6 +405,12 @@ extension AppleIDSigningService {
                 throw KagiError.unavailable("Missing com.apple.gs.xcode.auth token in decrypted GrandSlam response.")
             }
 
+            await recordAppleID(
+                operation: "xcode-token-exchange",
+                stage: "completed",
+                severity: .info,
+                summary: "Apple issued the Xcode developer token."
+            )
             return GrandSlamTokens(
                 adsid: adsid,
                 idmsToken: idmsToken,
@@ -403,6 +418,7 @@ extension AppleIDSigningService {
                 completedTwoFactor: didCompleteTwoFactor
             )
         } catch {
+            await recordAppleIDFailure("xcode-token-exchange", stage: "failed", error: error)
             guard didCompleteTwoFactor else { throw error }
             throw AppleIDPostVerificationError(stage: "GrandSlam token exchange", underlying: error)
         }

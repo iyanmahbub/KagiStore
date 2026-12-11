@@ -29,6 +29,7 @@ struct AppleIDSignInSheet: View {
     @State var rememberEmail = false
     @State var exportedP12Document: ExportedPKCS12Document?
     @State var signInStage = "Preparing secure sign-in…"
+    @State var signInStartedAt = Date()
     @FocusState var focusedField: SignInField?
 
     enum SignInField: Hashable { case email, password }

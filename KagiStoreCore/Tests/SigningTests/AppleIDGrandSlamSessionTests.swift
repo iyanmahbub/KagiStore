@@ -78,6 +78,84 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
         XCTAssertEqual(merged["Cookie"], "adsid=verified")
     }
 
+    func testGrandSlamRequestsKeepAnisetteClientIdentityWhenRefreshingOneTimeHeaders() {
+        let initial = AnisetteHeaderBundle(
+            clientInfo: "client-info-v1",
+            userAgent: "grand-slam-agent",
+            headers: ["X-Apple-I-MD": "first-otp"]
+        )
+        let refreshed = AnisetteHeaderBundle(
+            clientInfo: "unexpected-client-info",
+            userAgent: "unexpected-agent",
+            headers: ["X-Apple-I-MD": "fresh-otp"]
+        )
+
+        let request = initial.refreshed(using: refreshed)
+
+        XCTAssertEqual(request.clientInfo, "client-info-v1")
+        XCTAssertEqual(request.userAgent, "grand-slam-agent")
+        XCTAssertEqual(request.headers["X-Apple-I-MD"], "fresh-otp")
+    }
+
+    func testGrandSlamAppTokenChecksumUsesSessionKeyAndProtocolTranscriptOnce() {
+        let key = Data(repeating: 0x42, count: 32)
+        let adsid = "12345678"
+        let request = GrandSlamAppTokenExchange.requestPayload(
+            adsid: adsid,
+            idmsToken: "idms-token",
+            sessionKey: key,
+            sessionCookie: Data("cookie".utf8),
+            clientParameters: [:]
+        )
+        let expected = Data(HMAC<SHA256>.authenticationCode(
+            for: Data(("apptokens" + adsid + GrandSlamAppTokenExchange.appIdentifier).utf8),
+            using: SymmetricKey(data: key)
+        ))
+        XCTAssertEqual(request["checksum"] as? Data, expected)
+    }
+
+    func testGrandSlamXMLRequestSerializesRequiredClientPayloadFields() throws {
+        let anisette = AnisetteHeaderBundle(
+            clientInfo: "client-info",
+            userAgent: "grand-slam-agent",
+            headers: [
+                "X-Apple-I-MD": "otp",
+                "X-Apple-I-MD-M": "machine-id",
+                "X-Apple-I-MD-LU": "local-user",
+                "X-Apple-I-MD-RINFO": "routing-info",
+                "X-Mme-Device-Id": "device-id",
+                "X-Apple-I-Client-Time": "2026-12-07T00:00:00Z",
+                "X-Apple-I-TimeZone": "UTC",
+                "X-Apple-Locale": "en_US",
+                "X-Apple-I-SRL-NO": "0"
+            ]
+        )
+        let cpd = AppleIDSigningService.grandSlamClientParameters(anisette: anisette)
+        let payload: [String: Any] = ["Header": ["Version": "1.0.1"], "Request": ["cpd": cpd]]
+        let xml = try PropertyListSerialization.data(fromPropertyList: payload, format: .xml, options: 0)
+        let decoded = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: xml, format: nil) as? [String: Any]
+        )
+        let request = try XCTUnwrap(decoded["Request"] as? [String: Any])
+        let serializedCPD = try XCTUnwrap(request["cpd"] as? [String: Any])
+
+        XCTAssertEqual(serializedCPD["bootstrap"] as? Bool, true)
+        XCTAssertEqual(serializedCPD["icscrec"] as? Bool, true)
+        XCTAssertEqual(serializedCPD["pbe"] as? Bool, false)
+        XCTAssertEqual(serializedCPD["prkgen"] as? Bool, true)
+        XCTAssertEqual(serializedCPD["svct"] as? String, "iCloud")
+        XCTAssertEqual(serializedCPD["loc"] as? String, "en_US")
+        XCTAssertEqual(serializedCPD["X-Apple-I-MD"] as? String, "otp")
+        XCTAssertEqual(serializedCPD["X-Apple-I-MD-M"] as? String, "machine-id")
+        XCTAssertEqual(serializedCPD["X-Apple-I-MD-LU"] as? String, "local-user")
+        XCTAssertEqual(serializedCPD["X-Apple-I-MD-RINFO"] as? String, "routing-info")
+        XCTAssertEqual(serializedCPD["X-Mme-Device-Id"] as? String, "device-id")
+        XCTAssertEqual(serializedCPD["X-Apple-I-Client-Time"] as? String, "2026-12-07T00:00:00Z")
+        XCTAssertEqual(serializedCPD["X-Apple-I-TimeZone"] as? String, "UTC")
+        XCTAssertEqual(serializedCPD["X-Apple-Locale"] as? String, "en_US")
+        XCTAssertEqual(serializedCPD["X-Apple-I-SRL-NO"] as? String, "0")
+    }
+
     func testSRPVerifierExponentUsesApplePBKDF2Transcript() {
         let salt = Data("server-salt".utf8)
         let passwordKey = Data("pbkdf2-output".utf8)

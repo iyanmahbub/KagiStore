@@ -81,6 +81,12 @@ extension SigningSheetView {
                     isRunning: isPreflighting || isSigning,
                     onRun: { Task { await runPreflight() } }
                 )
+                if hasSigningProgress {
+                    SigningProgressStagesView(
+                        logger: container.diagnostics,
+                        startedAt: signingStartedAt
+                    )
+                }
                 if showLiveInstallLogs && (isSigning || isPreflighting) {
                     LiveInstallConsoleView(logger: container.diagnostics)
                 }

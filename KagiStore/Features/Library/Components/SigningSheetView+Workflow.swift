@@ -144,6 +144,8 @@ extension SigningSheetView {
         }
         AppHaptics.buttonTap()
         isSigning = true
+        hasSigningProgress = true
+        signingStartedAt = .now
         isPreflighting = true
         errorMessage = nil
         preflightErrorMessage = nil

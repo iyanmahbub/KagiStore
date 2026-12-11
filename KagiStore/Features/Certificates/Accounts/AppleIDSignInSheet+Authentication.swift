@@ -29,6 +29,7 @@ extension AppleIDSignInSheet {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         focusedField = nil
         isSigningIn = true
+        signInStartedAt = .now
         signInStage = "Connecting securely to Apple…"
         withAnimation(.snappy) { currentStep = 2 }
         errorMessage = nil

@@ -1,0 +1,93 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Storage
+import SwiftUI
+
+private enum SigningProgressStatus {
+    case pending
+    case current
+    case completed
+    case failed
+
+    var symbol: String {
+        switch self {
+        case .pending: "circle"
+        case .current: "arrow.triangle.2.circlepath.circle.fill"
+        case .completed: "checkmark.circle.fill"
+        case .failed: "xmark.circle.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .pending: .secondary
+        case .current: AppTheme.accent
+        case .completed: .green
+        case .failed: .red
+        }
+    }
+}
+
+private struct SigningProgressRow: Identifiable {
+    let id: String
+    let title: String
+    let status: SigningProgressStatus
+}
+
+/// Shows the active IPA pipeline stages as emitted by the native signing engine.
+struct SigningProgressStagesView: View {
+    let logger: DiagnosticLogger
+    let startedAt: Date
+
+    @State private var events: [DiagnosticEvent] = []
+
+    var body: some View {
+        Section("Live Signing Progress") {
+            ForEach(rows) { row in
+                Label(row.title, systemImage: row.status.symbol)
+                    .foregroundStyle(row.status.color)
+                    .font(.subheadline)
+            }
+        }
+        .task(id: startedAt) {
+            events = []
+            let stream = await logger.stream(replayExisting: true)
+            for await event in stream {
+                guard !Task.isCancelled else { break }
+                guard event.timestamp >= startedAt, event.domain == .library,
+                      event.operation == "signing" else { continue }
+                events.append(event)
+            }
+        }
+    }
+
+    private var rows: [SigningProgressRow] {
+        let stages: [(String, [String])] = [
+            ("Prepare archive and validate", ["archive-validation", "pre-flight-validation"]),
+            ("Modify bundle and apply tweaks", ["bundle-patch-and-injection"]),
+            ("Sign CodeDirectory, CMS, and extensions", ["extension-signing", "code-signature"]),
+            ("Package signed IPA", ["archive-repack"])
+        ]
+        return stages.map { stage in
+            makeRow(title: stage.0, operations: stage.1)
+        }
+    }
+
+    private func makeRow(title: String, operations: [String]) -> SigningProgressRow {
+        let matching = events.filter { event in
+            operations.contains { event.stage.hasPrefix($0 + ".") }
+        }
+        if let latest = matching.last {
+            let status: SigningProgressStatus
+            if latest.stage.hasSuffix(".failed") || latest.severity == .error {
+                status = .failed
+            } else if latest.stage.hasSuffix(".completed") {
+                status = .completed
+            } else {
+                status = .current
+            }
+            return SigningProgressRow(id: title, title: title, status: status)
+        }
+        return SigningProgressRow(id: title, title: title, status: .pending)
+    }
+}

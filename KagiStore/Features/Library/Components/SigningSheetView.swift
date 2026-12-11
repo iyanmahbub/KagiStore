@@ -75,6 +75,8 @@ struct SigningSheetView: View {
     @State var customEntitlementsXML = ""
     @State var selectedEntitlementPreset: SigningEntitlementPreset = .profileDefaults
     @State var isSigning = false
+    @State var hasSigningProgress = false
+    @State var signingStartedAt = Date()
     @State var confirmedRevokedSigning = false
     @State var showingRevocationConfirmation = false
     @State var showingDiagnosticLog = false

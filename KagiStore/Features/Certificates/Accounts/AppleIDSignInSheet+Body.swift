@@ -18,10 +18,11 @@ extension AppleIDSignInSheet {
                 }
                 if currentStep == 2 {
                     Section {
-                        ProgressView(value: 0.62) {
-                            Text(signInStage).font(.subheadline.weight(.medium))
-                        }
-                        .tint(AppTheme.accent)
+                        Text(signInStage).font(.subheadline.weight(.medium))
+                        AppleIDAuthenticationProgressView(
+                            logger: container.diagnostics,
+                            startedAt: signInStartedAt
+                        )
                     }
                 }
                 if currentStep == 3 {
