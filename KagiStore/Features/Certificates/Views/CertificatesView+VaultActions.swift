@@ -28,7 +28,9 @@ extension CertificatesView {
     func openDetails(for identity: VaultWalletIdentity) {
         if activeIdentity?.id != identity.id { setActive(identity) }
         expandedFingerprint = ""
-        withAnimation(reduceMotion ? nil : .spring(response: 0.48, dampingFraction: 0.84)) { expandedIdentityID = identity.id }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.48, dampingFraction: 0.84)) {
+            expandedIdentityID = identity.id
+        }
         if let certificate = identity.certificate {
             Task { expandedFingerprint = await certificateFingerprint(certificate) }
         }
@@ -72,13 +74,20 @@ extension CertificatesView {
     @MainActor
     func checkCertificate(_ certificate: StoredCertificate) async {
         guard let p12Data = try? await container.vault.data(for: CertificateVaultKeys.p12(certificate.id)),
-              let passwordData = try? await container.vault.data(for: CertificateVaultKeys.password(certificate.id)) else {
+              let passwordData = try? await container.vault.data(
+                for: CertificateVaultKeys.password(certificate.id)
+              ) else {
             alertMessage = "The protected certificate material is unavailable in the local vault."
             return
         }
         let password = String(data: passwordData, encoding: .utf8) ?? ""
         let profile = try? await container.vault.data(for: CertificateVaultKeys.provision(certificate.id))
-        certificate.applyRevocationStatus(await container.ocspChecker.checkPKCS12(data: p12Data, password: password, mobileProvisionData: profile))
+        let status = await container.ocspChecker.checkPKCS12(
+            data: p12Data,
+            password: password,
+            mobileProvisionData: profile
+        )
+        certificate.applyRevocationStatus(status)
         try? modelContext.save()
     }
 
@@ -101,7 +110,11 @@ extension CertificatesView {
                 existingAnisetteRecord: record,
                 requestTimeout: container.anisetteRequestTimeout
             )
-            try await AnisetteRecordVault.save(updatedRecord, serverURL: account.anisetteServerURL, vault: container.vault)
+            try await AnisetteRecordVault.save(
+                updatedRecord,
+                serverURL: account.anisetteServerURL,
+                vault: container.vault
+            )
             account.certificateSerialNumber = ""
             account.expirationDate = .now
             account.updatedAt = .now
@@ -144,7 +157,10 @@ extension CertificatesView {
                     defer { try? FileManager.default.removeItem(at: staged) }
                     return try BoundedFileReader.read(from: staged, maximumSize: maxSize)
                 }.value
-                _ = try await container.pairingFileStore.importFile(data, suggestedName: url.deletingPathExtension().lastPathComponent)
+                _ = try await container.pairingFileStore.importFile(
+                    data,
+                    suggestedName: url.deletingPathExtension().lastPathComponent
+                )
                 await checkTunnel()
             } catch { alertMessage = error.localizedDescription }
         }

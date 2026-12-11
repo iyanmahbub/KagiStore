@@ -53,7 +53,10 @@ extension CertificatesView {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "wallet.bifold.fill").font(.system(size: 34)).foregroundStyle(.cyan)
             Text("Your signing vault is ready").font(.title3.bold())
-            Text("Import a certificate or connect an Apple ID. Your identities appear together in one private Wallet deck.")
+            Text(
+                "Import a certificate or connect an Apple ID. Your identities appear together "
+                    + "in one private Wallet deck."
+            )
                 .font(.subheadline).foregroundStyle(.secondary)
             HStack {
                 Button("Import .p12", systemImage: "plus") { showingImportSheet = true }.buttonStyle(.borderedProminent)
@@ -197,7 +200,9 @@ extension CertificatesView {
             HStack {
                 Label("Pinned Hosts", systemImage: "pin.fill").font(.subheadline.weight(.medium))
                 Spacer()
-                Text("\(DNSConfigManager().state().pinnedHostCount)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(DNSConfigManager().state().pinnedHostCount)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
             .padding(14)
         }
@@ -220,7 +225,9 @@ extension CertificatesView {
                                     Text(identity.subtitle).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                if identity.id == activeIdentity?.id { Image(systemName: "checkmark").foregroundStyle(.cyan) }
+                                if identity.id == activeIdentity?.id {
+                                    Image(systemName: "checkmark").foregroundStyle(.cyan)
+                                }
                             }
                         }
                     }
@@ -232,14 +239,18 @@ extension CertificatesView {
                         HStack {
                             Label("Verify All Certificates", systemImage: "checkmark.shield")
                             Spacer()
-                            if isCheckingAll { ProgressView().controlSize(.small) }
-                            else { Text(verificationSummary).font(.caption2).foregroundStyle(.secondary) }
+                            if isCheckingAll { ProgressView().controlSize(.small) } else {
+                                Text(verificationSummary).font(.caption2).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .disabled(isCheckingAll || certificates.isEmpty)
                     Toggle("Require Face ID to open KagiStore", isOn: $appLockEnabled)
                     Button("Manage Apple ID accounts") { showingProfileSwitcher = false; showingAppleIDSheet = true }
-                    Button("Settings and vault preferences") { showingProfileSwitcher = false; container.tabs.settingsPresented = true }
+                    Button("Settings and vault preferences") {
+                        showingProfileSwitcher = false
+                        container.tabs.settingsPresented = true
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
