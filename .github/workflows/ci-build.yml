@@ -1,21 +1,35 @@
-name: CI — Fast Test Build & Verify
+name: CI — Auto-Fix & Build IPA
 
 on:
   push:
     branches: ['arena/**']
   pull_request:
     branches: [main]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Build channel to package'
+        required: true
+        default: 'Test'
+        type: choice
+        options:
+          - Test
+          - Dev
+          - Beta
+          - Nightly
+          - RC
+          - Stable
 
 permissions:
   contents: write
 
 env:
   HOMEBREW_NO_AUTO_UPDATE: '1'
+  BUILD_CHANNEL: ${{ github.event.inputs.channel || 'Test' }}
 
 jobs:
   verify-build-deliver:
-    name: Verify, repair, build, and deliver Test IPA
+    name: Verify, repair, build, and deliver selected IPA
     runs-on: macos-26
     timeout-minutes: 120
     steps:
@@ -136,10 +150,29 @@ jobs:
           make setup
           make generate
 
+      - name: Resolve channel configuration
+        id: channel
+        shell: bash
+        env:
+          SELECTED_CHANNEL: ${{ env.BUILD_CHANNEL }}
+        run: |
+          set -euo pipefail
+          case "$SELECTED_CHANNEL" in
+            Test) configuration=Test ;;
+            Dev) configuration=Dev ;;
+            Beta) configuration=Beta ;;
+            Nightly) configuration=Dev ;;
+            RC) configuration=RC ;;
+            Stable) configuration=Release ;;
+            *) echo "Unsupported build channel: $SELECTED_CHANNEL" >&2; exit 2 ;;
+          esac
+          echo "configuration=$configuration" >> "$GITHUB_OUTPUT"
+
       - name: Auto-fix lint, compiler, concurrency, and test failures
         id: verify
         shell: bash
         env:
+          CONFIGURATION: ${{ steps.channel.outputs.configuration }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
@@ -164,7 +197,7 @@ jobs:
             xcodebuild build \
               -project KagiStore.xcodeproj \
               -scheme KagiStore \
-              -configuration Test \
+              -configuration "$CONFIGURATION" \
               -destination 'generic/platform=iOS' \
               CODE_SIGNING_ALLOWED=NO \
               ARCHS=arm64 \
@@ -224,35 +257,37 @@ jobs:
           git commit -m "chore(ci): auto-fix compiler, import, and lint errors [skip ci]"
           git push origin "HEAD:refs/heads/$REF_NAME"
 
-      - name: Build and package the Test IPA
+      - name: Build and package the selected channel IPA
         id: package
         shell: bash
+        env:
+          BUILD_CHANNEL: ${{ env.BUILD_CHANNEL }}
         run: |
           set -euo pipefail
           build_number="$(git rev-list --count HEAD)"
-          make test-ipa BUILD_NUMBER="$build_number"
+          make channel-ipa BUILD_CHANNEL="$BUILD_CHANNEL" BUILD_NUMBER="$build_number"
           ipa_file="$(find . -type f -name '*.ipa' -print -quit)"
           if [[ -z "$ipa_file" ]]; then
-            echo "::error title=IPA missing::The Test IPA packaging target completed without producing an .ipa file."
+            echo "::error title=IPA missing::The $BUILD_CHANNEL IPA packaging target completed without producing an .ipa file."
             exit 1
           fi
-          expected="$GITHUB_WORKSPACE/build/KagiStore-Test.ipa"
+          expected="$GITHUB_WORKSPACE/build/KagiStore-$BUILD_CHANNEL.ipa"
           if [[ ! -f "$expected" ]]; then
             echo "::error title=Unexpected IPA output::Expected $expected; find reported $ipa_file."
             exit 1
           fi
-          python3 - "$expected" "$build_number" "$GITHUB_OUTPUT" <<'PY'
+          python3 - "$expected" "$build_number" "$BUILD_CHANNEL" "$GITHUB_OUTPUT" <<'PY'
           import hashlib
           import plistlib
           import sys
           import zipfile
           from pathlib import Path
 
-          ipa, build_number, output = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+          ipa, build_number, channel, output = Path(sys.argv[1]), sys.argv[2], sys.argv[3], Path(sys.argv[4])
           with zipfile.ZipFile(ipa) as archive:
               info_paths = [name for name in archive.namelist() if name.startswith("Payload/") and name.endswith(".app/Info.plist")]
               if not info_paths:
-                  raise SystemExit("Test IPA is missing Payload/*.app/Info.plist")
+                  raise SystemExit("The packaged IPA is missing Payload/*.app/Info.plist")
               for path in info_paths:
                   info = plistlib.loads(archive.read(path))
                   if str(info.get("CFBundleVersion", "")) != build_number:
@@ -260,33 +295,34 @@ jobs:
           digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
           size_mb = ipa.stat().st_size / (1024 * 1024)
           with output.open("a", encoding="utf-8") as stream:
-              stream.write(f"path={ipa}\nbuild_number={build_number}\nsize_mb={size_mb:.2f}\nsha256={digest}\n")
-          print(f"Verified {ipa}: build {build_number}, {size_mb:.2f} MiB, SHA-256 {digest}.")
+              stream.write(f"path={ipa}\nbuild_number={build_number}\nchannel={channel}\nsize_mb={size_mb:.2f}\nsha256={digest}\n")
+          print(f"Verified {ipa}: channel {channel}, build {build_number}, {size_mb:.2f} MiB, SHA-256 {digest}.")
           PY
 
-      - name: Upload Test IPA artifact
+      - name: Upload selected channel IPA artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: KagiStore-Test-${{ github.run_number }}
-          path: build/KagiStore-Test.ipa
+          name: KagiStore-${{ github.event.inputs.channel || 'Test' }}-IPA
+          path: build/KagiStore-${{ github.event.inputs.channel || 'Test' }}.ipa
           if-no-files-found: error
           retention-days: 7
 
-      - name: Summarize Test IPA delivery
+      - name: Summarize IPA delivery
         if: always()
         env:
           BUILD_RESULT: ${{ job.status }}
+          BUILD_CHANNEL: ${{ github.event.inputs.channel || 'Test' }}
           BUILD_NUMBER: ${{ steps.package.outputs.build_number || 'unavailable' }}
           IPA_SIZE: ${{ steps.package.outputs.size_mb || 'unavailable' }}
           IPA_SHA: ${{ steps.package.outputs.sha256 || 'unavailable' }}
         run: |
           {
-            echo '# Test IPA delivery'
+            echo "# $BUILD_CHANNEL IPA delivery"
             echo
-            echo '| Result | Build number | Size (MiB) | SHA-256 |'
-            echo '|---|---:|---:|---|'
-            echo "| $BUILD_RESULT | $BUILD_NUMBER | $IPA_SIZE | $IPA_SHA |"
+            echo '| Result | Channel | Build number | Size (MiB) | SHA-256 |'
+            echo '|---|---|---:|---:|---|'
+            echo "| $BUILD_RESULT | $BUILD_CHANNEL | $BUILD_NUMBER | $IPA_SIZE | $IPA_SHA |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Send build status and IPA to Telegram
@@ -296,8 +332,9 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           BUILD_STATUS: ${{ job.status }}
+          BUILD_CHANNEL: ${{ github.event.inputs.channel || 'Test' }}
           BUILD_NUMBER: ${{ steps.package.outputs.build_number || 'unavailable' }}
-          IPA_PATH: ${{ steps.package.outputs.path || format('{0}/build/KagiStore-Test.ipa', github.workspace) }}
+          IPA_PATH: ${{ steps.package.outputs.path }}
           IPA_SIZE_MB: ${{ steps.package.outputs.size_mb || 'unavailable' }}
           IPA_SHA256: ${{ steps.package.outputs.sha256 || 'unavailable' }}
           ACTIONS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -315,10 +352,12 @@ jobs:
               raise SystemExit(0)
 
           status = os.environ.get("BUILD_STATUS", "unknown")
-          ipa = Path(os.environ.get("IPA_PATH", "build/KagiStore-Test.ipa"))
+          channel = os.environ.get("BUILD_CHANNEL", "Test")
+          ipa_value = os.environ.get("IPA_PATH", "")
+          ipa = Path(ipa_value) if ipa_value else Path(f"build/KagiStore-{channel}.ipa")
           size = ipa.stat().st_size if ipa.is_file() else 0
           details = (
-              f"KagiStore Test build: {status}\n"
+              f"KagiStore {channel} build: {status}\n"
               f"Build number: {os.environ.get('BUILD_NUMBER', 'unavailable')}\n"
               f"IPA size: {os.environ.get('IPA_SIZE_MB', 'unavailable')} MiB\n"
               f"SHA-256: {os.environ.get('IPA_SHA256', 'unavailable')}\n"
@@ -326,7 +365,7 @@ jobs:
           )
           api = f"https://api.telegram.org/bot{token}"
           if status == "success" and ipa.is_file() and size < 50 * 1024 * 1024:
-              boundary = "----KagiStoreTestIPABoundary7MA4YWxk"
+              boundary = "----KagiStoreChannelIPABoundary7MA4YWxk"
               body = bytearray()
               body.extend(
                   f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n".encode()
