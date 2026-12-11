@@ -133,6 +133,12 @@ extension AppleIDSigningService {
         verificationCodeProvider: AppleIDVerificationCodeProvider,
         initialSessionHeaders: [String: String] = [:]
     ) async throws -> GrandSlamTokens {
+        await recordAppleID(
+            operation: "grand-slam-srp",
+            stage: "started",
+            severity: .info,
+            summary: "Starting Apple GrandSlam SRP authentication."
+        )
         // RFC 5054 2048-bit group N and g = 2 via OpenSSL BIGNUM
         let nHex = [
             "AC6BDB41324A9A9BF166DE5E1389582FAF72B6651987EE07FC3192943DB5",
@@ -410,6 +416,12 @@ extension AppleIDSigningService {
                 stage: "completed",
                 severity: .info,
                 summary: "Apple issued the Xcode developer token."
+            )
+            await recordAppleID(
+                operation: "grand-slam-srp",
+                stage: "completed",
+                severity: .info,
+                summary: "Apple GrandSlam authentication completed."
             )
             return GrandSlamTokens(
                 adsid: adsid,

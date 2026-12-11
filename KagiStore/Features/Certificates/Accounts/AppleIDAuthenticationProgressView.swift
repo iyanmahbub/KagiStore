@@ -30,6 +30,14 @@ private enum AuthenticationProgressStatus {
     }
 }
 
+private struct AuthenticationProgressStep: Identifiable {
+    let title: String
+    let operation: String
+    let detail: String
+
+    var id: String { operation }
+}
+
 private struct AuthenticationProgressRow: Identifiable {
     let id: String
     let title: String
@@ -71,16 +79,40 @@ struct AppleIDAuthenticationProgressView: View {
     }
 
     private var rows: [AuthenticationProgressRow] {
-        let mappings: [(String, String, String)] = [
-            ("Anisette headers", "anisette-headers", "Machine-authentication headers"),
-            ("SRP authentication", "grand-slam-srp", "Apple GrandSlam sign-in"),
-            ("Two-factor verification", "apple-id-two-factor", "Trusted device or SMS verification"),
-            ("Xcode token exchange", "xcode-token-exchange", "Developer authentication token"),
-            ("Device registration", "device-registration", "Apple developer device"),
-            ("Certificate provisioning", "credential-provisioning", "Development certificate and signing identity")
+        let mappings = [
+            AuthenticationProgressStep(
+                title: "Anisette headers",
+                operation: "anisette-headers",
+                detail: "Machine-authentication headers"
+            ),
+            AuthenticationProgressStep(
+                title: "SRP authentication",
+                operation: "grand-slam-srp",
+                detail: "Apple GrandSlam sign-in"
+            ),
+            AuthenticationProgressStep(
+                title: "Two-factor verification",
+                operation: "apple-id-two-factor",
+                detail: "Trusted device or SMS verification"
+            ),
+            AuthenticationProgressStep(
+                title: "Xcode token exchange",
+                operation: "xcode-token-exchange",
+                detail: "Developer authentication token"
+            ),
+            AuthenticationProgressStep(
+                title: "Device registration",
+                operation: "device-registration",
+                detail: "Apple developer device"
+            ),
+            AuthenticationProgressStep(
+                title: "Certificate provisioning",
+                operation: "credential-provisioning",
+                detail: "Development certificate and signing identity"
+            )
         ]
-        return mappings.map { mapping in
-            makeRow(title: mapping.0, operation: mapping.1, detail: mapping.2)
+        return mappings.map { step in
+            makeRow(title: step.title, operation: step.operation, detail: step.detail)
         }
     }
 

@@ -88,7 +88,7 @@ public struct AppleIDSigningResult: Sendable, Equatable {
 /// Two-factor verification callback invoked when Apple challenges a Free Apple ID login.
 public typealias AppleIDVerificationCodeProvider = @Sendable (_ sentViaSMS: Bool) async -> String?
 
-private struct RegisteredDeviceLookup: Sendable {
+struct RegisteredDeviceLookup: Sendable {
     let udid: String?
     let wasChecked: Bool
 }

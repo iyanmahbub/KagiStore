@@ -102,12 +102,6 @@ extension AppleIDSigningService {
                 requestTimeout: requestTimeout
             ).bundle
         }
-        await recordAppleID(
-            operation: "grand-slam-srp",
-            stage: "started",
-            severity: .info,
-            summary: "Starting Apple GrandSlam SRP authentication."
-        )
         let tokens = try await performGrandSlamSRP(
             email: normalizedEmail,
             password: request.password,
@@ -116,12 +110,6 @@ extension AppleIDSigningService {
             anisette: anisetteBundle,
             refreshAnisette: refreshAnisette,
             verificationCodeProvider: request.verificationCodeProvider
-        )
-        await recordAppleID(
-            operation: "grand-slam-srp",
-            stage: "completed",
-            severity: .info,
-            summary: "Apple GrandSlam authentication completed."
         )
         let portalAnisette = try await refreshAnisette()
         return AppleIDAuthenticationContext(
@@ -262,18 +250,22 @@ extension AppleIDSigningService {
 }
 
 extension AppleIDSigningService {
-    func prepareDeveloperIdentity(
-        _ context: AppleIDAuthenticationContext,
-        requestedDeviceUDID: String?,
-        deviceName: String,
-        anisetteServerURL: URL
-    ) async throws -> AppleIDIdentityPreparation {
+    func recordDeviceRegistrationStarted() async {
         await recordAppleID(
             operation: "device-registration",
             stage: "started",
             severity: .info,
             summary: "Checking Apple developer device registration."
         )
+    }
+
+    func prepareDeveloperIdentity(
+        _ context: AppleIDAuthenticationContext,
+        requestedDeviceUDID: String?,
+        deviceName: String,
+        anisetteServerURL: URL
+    ) async throws -> AppleIDIdentityPreparation {
+        await recordDeviceRegistrationStarted()
         let team = try await primaryDeveloperTeam(using: context)
         await recordAppleID(
             operation: "developer-team-lookup",
