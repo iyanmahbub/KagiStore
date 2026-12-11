@@ -88,7 +88,7 @@ public actor LocalUDIDProfileServer {
             switch (String(parts[0]), path) {
             case ("GET", "/udid.mobileconfig"):
                 try await serveProfile(on: connection)
-            case ("POST", "/enroll"):
+            case ("POST", "/udid/callback"):
                 try await serveEnrollment(request.body, on: connection)
             default:
                 try await send(status: "404 Not Found", headers: [:], body: Data(), on: connection)
@@ -100,18 +100,14 @@ public actor LocalUDIDProfileServer {
 
     private func serveProfile(on connection: NWConnection) async throws {
         guard let port = listenerPort,
-              let serviceURL = URL(string: "http://127.0.0.1:\(port)/enroll") else {
+              let serviceURL = URL(string: "http://127.0.0.1:\(port)/udid/callback") else {
             try await send(status: "503 Service Unavailable", headers: [:], body: Data(), on: connection)
             return
         }
         let profile = try Self.profileServicePayload(serviceURL: serviceURL)
         try await send(
             status: "200 OK",
-            headers: [
-                "Content-Type": "application/x-apple-aspen-config",
-                "Content-Disposition": "attachment; filename=udid.mobileconfig",
-                "Cache-Control": "no-store"
-            ],
+            headers: Self.profileResponseHeaders,
             body: profile,
             on: connection
         )
@@ -128,13 +124,15 @@ public actor LocalUDIDProfileServer {
             )
             return
         }
-        try await onUDID(udid)
         try await send(
             status: "301 Moved Permanently",
-            headers: ["Location": redirect.absoluteString, "Cache-Control": "no-store"],
+            headers: Self.redirectResponseHeaders(for: redirect),
             body: Data(),
             on: connection
         )
+        try await onUDID(udid)
+        // The Settings callback is one-shot; release the loopback listener as soon as it returns.
+        stop()
     }
 
     private func receiveHTTPRequest(from connection: NWConnection) async throws -> HTTPRequest {
@@ -163,16 +161,31 @@ public actor LocalUDIDProfileServer {
     }
 
     private func send(status: String, headers: [String: String], body: Data, on connection: NWConnection) async throws {
-        var response = Data("HTTP/1.1 \(status)\r\n".utf8)
-        response.append(Data("Content-Length: \(body.count)\r\nConnection: close\r\n".utf8))
-        for (name, value) in headers { response.append(Data("\(name): \(value)\r\n".utf8)) }
-        response.append(Data("\r\n".utf8))
-        response.append(body)
+        let response = Self.httpResponse(status: status, headers: headers, body: body)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             connection.send(content: response, completion: .contentProcessed { error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: ()) }
             })
         }
+    }
+
+    static let profileResponseHeaders = [
+        "Content-Type": "application/x-apple-aspen-config; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"udid.mobileconfig\"",
+        "Cache-Control": "no-store"
+    ]
+
+    static func redirectResponseHeaders(for redirect: URL) -> [String: String] {
+        ["Location": redirect.absoluteString, "Cache-Control": "no-store"]
+    }
+
+    static func httpResponse(status: String, headers: [String: String], body: Data) -> Data {
+        var response = Data("HTTP/1.1 \(status)\r\n".utf8)
+        response.append(Data("Content-Length: \(body.count)\r\nConnection: close\r\n".utf8))
+        for (name, value) in headers { response.append(Data("\(name): \(value)\r\n".utf8)) }
+        response.append(Data("\r\n".utf8))
+        response.append(body)
+        return response
     }
 
     private struct HTTPRequest {
@@ -201,34 +214,32 @@ public actor LocalUDIDProfileServer {
     }
 
     static func profileServicePayload(serviceURL: URL) throws -> Data {
-        let identifier = UUID().uuidString
-        let service: [String: Any] = [
-            "URL": serviceURL.absoluteString,
-            "DeviceAttributes": ["UDID", "PRODUCT", "VERSION", "SERIAL"],
-            "PayloadDescription": "Enroll this device with KagiStore to retrieve its UDID.",
-            "PayloadDisplayName": "KagiStore Device Identification",
-            "PayloadIdentifier": "com.kagistore.udid.service.\(identifier)",
-            "PayloadOrganization": "KagiStore",
-            "PayloadType": "Profile Service",
-            "PayloadUUID": identifier,
-            "PayloadVersion": 1
-        ]
+        let payloadUUID = UUID().uuidString.uppercased()
         let profile: [String: Any] = [
-            "PayloadContent": service,
-            "PayloadDescription": "Temporarily identify this device for KagiStore.",
-            "PayloadDisplayName": "KagiStore UDID Detection",
-            "PayloadIdentifier": "com.kagistore.udid.profile.\(identifier)",
+            "PayloadType": "Profile Service",
+            "PayloadVersion": 1,
+            "PayloadUUID": payloadUUID,
+            "PayloadIdentifier": "com.kagistore.profile-service",
+            "PayloadDisplayName": "KagiStore Device UDID",
             "PayloadOrganization": "KagiStore",
-            "PayloadRemovalDisallowed": false,
-            "PayloadType": "Configuration",
-            "PayloadUUID": UUID().uuidString,
-            "PayloadVersion": 1
+            "PayloadDescription": "Retrieves your device UDID for provisioning profile registration.",
+            "PayloadContent": [
+                "URL": serviceURL.absoluteString,
+                "DeviceAttributes": ["UDID", "PRODUCT", "VERSION", "SERIAL"]
+            ] as [String: Any]
         ]
         return try PropertyListSerialization.data(fromPropertyList: profile, format: .xml, options: 0)
     }
 
     static func udid(fromDeviceAttributes data: Data) -> String? {
-        guard let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+        let xmlStart = data.range(of: Data("<?xml".utf8))?.lowerBound
+            ?? data.range(of: Data("<plist".utf8))?.lowerBound
+        guard let xmlStart,
+              let plistEnd = data.range(of: Data("</plist>".utf8), range: xmlStart..<data.endIndex) else {
+            return nil
+        }
+        let plistData = data.subdata(in: xmlStart..<plistEnd.upperBound)
+        guard let plist = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil),
               let candidate = findUDID(in: plist),
               let normalized = UDIDMatcher.normalizeUDID(candidate),
               UDIDMatcher.isSupportedUDID(normalized) else { return nil }
@@ -251,11 +262,12 @@ public actor LocalUDIDProfileServer {
     }
 
     static func redirectURL(forUDID udid: String, applicationScheme: String) -> URL? {
-        guard let normalized = UDIDMatcher.normalizeUDID(udid), UDIDMatcher.isSupportedUDID(normalized) else { return nil }
+        guard let normalized = UDIDMatcher.normalizeUDID(udid),
+              UDIDMatcher.isSupportedUDID(normalized) else { return nil }
         var components = URLComponents()
         components.scheme = applicationScheme
         components.host = "udid"
-        components.queryItems = [URLQueryItem(name: "udid", value: normalized)]
+        components.queryItems = [URLQueryItem(name: "value", value: normalized)]
         return components.url
     }
 }

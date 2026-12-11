@@ -133,7 +133,8 @@ public struct URLSchemeRouter: Sendable {
     }
 
     private func udidRoute(query: [String: String]) -> StoreURLRoute? {
-        guard let rawUDID = query["udid"],
+        // `value` is used by the Profile Service callback; accept legacy `udid` links too.
+        guard let rawUDID = query["value"] ?? query["udid"],
               let normalized = UDIDMatcher.normalizeUDID(rawUDID),
               UDIDMatcher.isSupportedUDID(normalized) else { return nil }
         return .captureUDID(normalized)

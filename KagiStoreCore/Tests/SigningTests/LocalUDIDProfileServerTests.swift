@@ -6,15 +6,20 @@ import XCTest
 
 final class LocalUDIDProfileServerTests: XCTestCase {
     func testProfileServicePayloadRequestsExpectedDeviceAttributesAndLocalCallbackURL() throws {
-        let serviceURL = try XCTUnwrap(URL(string: "http://127.0.0.1:49152/enroll"))
+        let serviceURL = try XCTUnwrap(URL(string: "http://127.0.0.1:49152/udid/callback"))
         let data = try LocalUDIDProfileServer.profileServicePayload(serviceURL: serviceURL)
         let profile = try XCTUnwrap(
             PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
         )
         let content = try XCTUnwrap(profile["PayloadContent"] as? [String: Any])
 
-        XCTAssertEqual(profile["PayloadType"] as? String, "Configuration")
-        XCTAssertEqual(content["PayloadType"] as? String, "Profile Service")
+        XCTAssertEqual(profile["PayloadType"] as? String, "Profile Service")
+        XCTAssertEqual(profile["PayloadVersion"] as? Int, 1)
+        let payloadUUID = try XCTUnwrap(profile["PayloadUUID"] as? String)
+        XCTAssertEqual(payloadUUID, payloadUUID.uppercased())
+        XCTAssertNotNil(UUID(uuidString: payloadUUID))
+        XCTAssertEqual(profile["PayloadIdentifier"] as? String, "com.kagistore.profile-service")
+        XCTAssertEqual(profile["PayloadDisplayName"] as? String, "KagiStore Device UDID")
         XCTAssertEqual(content["URL"] as? String, serviceURL.absoluteString)
         XCTAssertEqual(content["DeviceAttributes"] as? [String], ["UDID", "PRODUCT", "VERSION", "SERIAL"])
     }
@@ -35,12 +40,38 @@ final class LocalUDIDProfileServerTests: XCTestCase {
         </dict></plist>
         """
 
-        let udid = try XCTUnwrap(LocalUDIDProfileServer.udid(fromDeviceAttributes: Data(xml.utf8)))
+        let signedCMSLikePayload = Data([0x30, 0x82, 0x01, 0x02]) + Data(xml.utf8) + Data([0x00, 0xFF])
+        let udid = try XCTUnwrap(LocalUDIDProfileServer.udid(fromDeviceAttributes: signedCMSLikePayload))
         let redirect = try XCTUnwrap(
             LocalUDIDProfileServer.redirectURL(forUDID: udid, applicationScheme: "kagistore")
         )
 
         XCTAssertEqual(udid, expected)
-        XCTAssertEqual(redirect.absoluteString, "kagistore://udid?udid=\(expected)")
+        XCTAssertEqual(redirect.absoluteString, "kagistore://udid?value=\(expected)")
+    }
+
+    func testHTTPResponseBuilderUsesProfileHeadersAnd301AppRedirect() throws {
+        let profile = Data("profile".utf8)
+        let profileResponse = LocalUDIDProfileServer.httpResponse(
+            status: "200 OK",
+            headers: LocalUDIDProfileServer.profileResponseHeaders,
+            body: profile
+        )
+        let profileText = try XCTUnwrap(String(data: profileResponse, encoding: .utf8))
+        XCTAssertTrue(profileText.hasPrefix("HTTP/1.1 200 OK\r\n"))
+        XCTAssertTrue(profileText.contains("Content-Type: application/x-apple-aspen-config; charset=utf-8\r\n"))
+        XCTAssertTrue(profileText.contains("Content-Disposition: attachment; filename=\"udid.mobileconfig\"\r\n"))
+        XCTAssertTrue(profileText.contains("Content-Length: 7\r\n"))
+        XCTAssertTrue(profileText.contains("Cache-Control: no-store\r\n"))
+
+        let redirect = try XCTUnwrap(URL(string: "kagistore://udid?value=00008130-0011223344556677"))
+        let redirectResponse = LocalUDIDProfileServer.httpResponse(
+            status: "301 Moved Permanently",
+            headers: LocalUDIDProfileServer.redirectResponseHeaders(for: redirect),
+            body: Data()
+        )
+        let redirectText = try XCTUnwrap(String(data: redirectResponse, encoding: .utf8))
+        XCTAssertTrue(redirectText.hasPrefix("HTTP/1.1 301 Moved Permanently\r\n"))
+        XCTAssertTrue(redirectText.contains("Location: kagistore://udid?value=00008130-0011223344556677\r\n"))
     }
 }

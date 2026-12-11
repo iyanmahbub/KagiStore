@@ -266,10 +266,10 @@ final class PairingAndInstallationTests: XCTestCase {
 
     func testRoutesValidatedUDIDCallbackAndRejectsMalformedValues() throws {
         let router = URLSchemeRouter(applicationScheme: "kagistore")
-        let callback = try XCTUnwrap(URL(string: "kagistore://udid?udid=000081300011223344556677"))
+        let callback = try XCTUnwrap(URL(string: "kagistore://udid?value=000081300011223344556677"))
         XCTAssertEqual(router.route(for: callback), .captureUDID("00008130-0011223344556677"))
 
-        let malformed = try XCTUnwrap(URL(string: "kagistore://udid?udid=not-a-udid"))
+        let malformed = try XCTUnwrap(URL(string: "kagistore://udid?value=not-a-udid"))
         XCTAssertNil(router.route(for: malformed))
         let missing = try XCTUnwrap(URL(string: "kagistore://udid"))
         XCTAssertNil(router.route(for: missing))
