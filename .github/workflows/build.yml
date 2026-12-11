@@ -3,13 +3,7 @@ on:
   push:
     branches: ['**']
     tags: ['v*']
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
   workflow_dispatch:
     inputs:
       channel:
@@ -31,7 +25,151 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  change-detection:
+    name: Detect build inputs
+    runs-on: ubuntu-latest
+    outputs:
+      build_required: ${{ steps.filter.outputs.build_required }}
+      swift_changed: ${{ steps.filter.outputs.swift_changed }}
+      base_sha: ${{ steps.filter.outputs.base_sha }}
+      head_sha: ${{ steps.filter.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        name: Classify changed files
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          HEAD_SHA: ${{ github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          event = os.environ["EVENT_NAME"]
+          head = os.environ["HEAD_SHA"]
+          if event == "workflow_dispatch" or os.environ.get("REF_TYPE") == "tag":
+              base = subprocess.check_output(["git", "rev-parse", f"{head}^"], text=True).strip()
+              changed = ["manual-or-tag-build"]
+              build_required = True
+          else:
+              base = os.environ.get("PR_BASE_SHA", "") if event == "pull_request" else os.environ.get("BEFORE_SHA", "")
+              if not base or set(base) == {"0"}:
+                  try:
+                      base = subprocess.check_output(["git", "rev-parse", f"{head}^"], text=True).strip()
+                  except subprocess.CalledProcessError:
+                      base = ""
+              if base:
+                  changed = subprocess.check_output(
+                      ["git", "diff", "--name-only", base, head], text=True
+                  ).splitlines()
+              else:
+                  changed = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", head], text=True).splitlines()
+
+              source_suffixes = {
+                  ".swift", ".c", ".h", ".m", ".mm", ".cc", ".cpp", ".cxx", ".hpp", ".hxx",
+                  ".xcconfig", ".plist", ".entitlements", ".storyboard", ".xib", ".strings", ".xcstrings",
+              }
+              build_inputs = [
+                  path for path in changed
+                  if Path(path).suffix.lower() not in {".md", ".markdown"}
+              ]
+              build_required = any(
+                  path in {"Makefile", "project.yml", "docs/assets/app-icon.png"}
+                  or path.endswith(("Package.swift", "Package.resolved"))
+                  or path.startswith((
+                      "config/", "scripts/", "Vendor/", "KagiStore/Resources/", "KagiStoreShare/", "KagiStoreWidgets/"
+                  ))
+                  or Path(path).suffix.lower() in source_suffixes
+                  for path in build_inputs
+              )
+              if event == "schedule":
+                  build_required = True
+
+          swift_changed = any(
+              Path(path).suffix.lower() == ".swift" and Path(path).is_file() for path in changed
+          )
+          print(f"build_required={'true' if build_required else 'false'}")
+          print(f"swift_changed={'true' if swift_changed else 'false'}")
+          print(f"base_sha={base}")
+          print(f"head_sha={head}")
+          print(f"Detected {len(changed)} changed file(s); build_required={build_required}.", file=sys.stderr)
+          PY
+
+  fast-checks:
+    name: Syntax and targeted lint checks
+    needs: [change-detection]
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      BASE_SHA: ${{ needs.change-detection.outputs.base_sha }}
+      HEAD_SHA: ${{ needs.change-detection.outputs.head_sha }}
+      SWIFT_CHANGED: ${{ needs.change-detection.outputs.swift_changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check whitespace and patch formatting
+        run: git diff --check "$BASE_SHA" "$HEAD_SHA"
+      - name: Validate YAML and Python syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --target "$RUNNER_TEMP/ci-python" PyYAML
+          PYTHONPATH="$RUNNER_TEMP/ci-python" python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          import yaml
+
+          root = Path.cwd()
+          yaml_files = sorted(
+              path for path in root.rglob("*")
+              if path.is_file() and path.suffix in {".yml", ".yaml"} and ".git" not in path.parts
+          )
+          for path in yaml_files:
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+          python_files = sorted(path for path in root.rglob("*.py") if ".git" not in path.parts)
+          for path in python_files:
+              ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+          print(f"Validated {len(yaml_files)} YAML and {len(python_files)} Python file(s).")
+          PY
+      - name: Lint changed Swift files
+        if: env.SWIFT_CHANGED == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
+          python3 - "$BASE_SHA" "$HEAD_SHA" <<'PY'
+          import subprocess
+          import sys
+
+          base, head = sys.argv[1:]
+          changed = subprocess.check_output(
+              ["git", "diff", "--name-only", "-z", base, head, "--", "*.swift"]
+          ).decode("utf-8", "surrogateescape").split("\0")
+          files = [path for path in changed if path]
+          if not files:
+              print("No changed Swift files to lint.")
+              raise SystemExit(0)
+          raise SystemExit(subprocess.call([
+              "swiftlint", "lint", "--strict", "--reporter", "github-actions-logging", *files
+          ]))
+          PY
+      - name: Report Swift lint skipped
+        if: env.SWIFT_CHANGED != 'true'
+        run: echo 'No Swift files changed; YAML, Python, and patch checks completed.'
+
   core-test:
+    needs: [change-detection, fast-checks]
+    if: needs.change-detection.outputs.build_required == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     env:
@@ -49,13 +187,6 @@ jobs:
           key: ${{ runner.os }}-swiftpm-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
           restore-keys: |
             ${{ runner.os }}-swiftpm-
-      - name: Install SwiftLint
-        run: |
-          brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
-      - name: Lint all Swift sources
-        run: |
-          swiftlint lint --strict --reporter github-actions-logging \
-            KagiStore KagiStoreCore/Sources KagiStoreWidgets KagiStoreShare
       - name: Core package tests
         shell: bash
         run: |
@@ -82,7 +213,10 @@ jobs:
           fi
 
   simulator-test:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    needs: [change-detection, fast-checks]
+    if: >-
+      needs.change-detection.outputs.build_required == 'true' &&
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -182,6 +316,8 @@ jobs:
           retention-days: 5
 
   build-ipa:
+    needs: [change-detection, fast-checks]
+    if: needs.change-detection.outputs.build_required == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -337,9 +473,13 @@ jobs:
             done <<< "$diagnostics"
             return "$status"
           }
+          build_number="$RUN_NUMBER"
+          if [[ "$CHANNEL" == test ]]; then
+            build_number="$(git rev-list --count HEAD)"
+          fi
           build_settings=(
             MARKETING_VERSION="$VERSION"
-            CURRENT_PROJECT_VERSION="$RUN_NUMBER"
+            CURRENT_PROJECT_VERSION="$build_number"
             CODE_SIGNING_ALLOWED=NO
             ARCHS=arm64
             ONLY_ACTIVE_ARCH=YES

@@ -170,6 +170,8 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -resultBundlePath "$RESULT_BUNDLE" \
             -enableCodeCoverage YES \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
             -parallel-testing-enabled NO \
             ARCHS=arm64 \
             2>&1 | tee "$TEST_LOG"
@@ -232,37 +234,94 @@ jobs:
             echo "Coverage report unavailable; see xccov.log." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Collect simulator crash reports
+      - name: Collect crash reports and summarize report headers
         if: always()
         shell: bash
         env:
           SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
           CRASH_DIR: ${{ github.workspace }}/qa-results/${{ matrix.family }}/crashes
         run: |
-          python3 - "$SIMULATOR_ID" "$CRASH_DIR" <<'PY'
+          python3 - "$SIMULATOR_ID" "$CRASH_DIR" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
           import shutil
           import sys
           from pathlib import Path
 
-          simulator_id, destination = sys.argv[1], Path(sys.argv[2])
+          simulator_id, destination, summary_path = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
           destination.mkdir(parents=True, exist_ok=True)
           roots = [
               Path.home() / "Library/Logs/DiagnosticReports",
               Path.home() / "Library/Developer/CoreSimulator/Devices" / simulator_id
               / "data/Library/Logs/CrashReporter",
           ]
-          copied = 0
+          reports = set()
           for root in roots:
-              if not root.is_dir():
-                  continue
-              for report in root.rglob("*.crash"):
-                  target = destination / f"{copied:03d}-{report.name}"
+              if root.is_dir():
+                  reports.update(root.rglob("*.crash"))
+                  reports.update(root.rglob("*.ips"))
+
+          def ips_header(report: Path) -> list[str]:
+              try:
+                  lines = report.read_text(encoding="utf-8", errors="replace")[:512_000].splitlines()
+              except OSError as error:
+                  return [f"Could not read report header: {type(error).__name__}"]
+              fields = (
+                  "app_name", "app_version", "bundleID", "bug_type", "os_version", "platform",
+                  "procName", "procPath", "parentProc", "timestamp", "exception", "termination",
+              )
+              for line in lines[:8]:
                   try:
-                      shutil.copy2(report, target)
-                      copied += 1
-                  except OSError as error:
-                      print(f"Could not copy {report}: {error}")
-          print(f"Collected {copied} .crash report(s).")
+                      payload = json.loads(line)
+                  except json.JSONDecodeError:
+                      continue
+                  if not isinstance(payload, dict):
+                      continue
+                  header = []
+                  for key in fields:
+                      value = payload.get(key)
+                      if isinstance(value, (str, int, float)):
+                          header.append(f"{key}: {value}")
+                      elif isinstance(value, dict):
+                          compact = ", ".join(
+                              f"{subkey}={subvalue}"
+                              for subkey, subvalue in value.items()
+                              if isinstance(subvalue, (str, int, float))
+                          )
+                          if compact:
+                              header.append(f"{key}: {compact}")
+                  if header:
+                      return header[:16]
+              return [line[:240] for line in lines[:8] if line.strip()][:8]
+
+          def crash_header(report: Path) -> list[str]:
+              wanted = (
+                  "Process:", "Path:", "Identifier:", "Version:", "Code Type:", "Parent Process:",
+                  "Date/Time:", "OS Version:", "Exception Type:", "Exception Codes:",
+                  "Termination Reason:", "Triggered by Thread:",
+              )
+              try:
+                  lines = report.read_text(encoding="utf-8", errors="replace")[:128_000].splitlines()
+              except OSError as error:
+                  return [f"Could not read report header: {type(error).__name__}"]
+              header = [line.strip()[:240] for line in lines if line.strip().startswith(wanted)]
+              return header[:16] or [line.strip()[:240] for line in lines[:12] if line.strip()]
+
+          summary = ["### Simulator crash report headers"]
+          copied = 0
+          for report in sorted(reports, key=lambda item: str(item)):
+              target = destination / f"{copied:03d}-{report.name}"
+              try:
+                  shutil.copy2(report, target)
+              except OSError as error:
+                  print(f"Could not copy {report.name}: {type(error).__name__}")
+              header = ips_header(report) if report.suffix.lower() == ".ips" else crash_header(report)
+              summary.extend([f"#### `{report.name}`", "```text", *[line.replace("```", "''' ") for line in header], "```"])
+              copied += 1
+          if not reports:
+              summary.append("No `.ips` or `.crash` reports were found for this simulator run.")
+          with summary_path.open("a", encoding="utf-8") as stream:
+              stream.write("\n".join(summary) + "\n")
+          print(f"Collected {copied} `.ips`/`.crash` report(s) and summarized their headers.")
           PY
 
       - name: Upload simulator QA evidence

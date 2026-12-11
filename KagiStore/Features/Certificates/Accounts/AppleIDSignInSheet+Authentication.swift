@@ -104,12 +104,12 @@ extension AppleIDSignInSheet {
     }
 
     @MainActor
-    private func anisetteServerCandidates(preferredURL: URL) -> [URL] {
-        var candidates = [preferredURL]
-        guard anisetteServerMode != "custom", anisetteServerMode != "selfHosted" else { return candidates }
-        for value in AnisetteServerCatalog.serverURLStrings {
-            guard let candidate = URL(string: value), !candidates.contains(candidate) else { continue }
-            candidates.append(candidate)
+    private func anisetteServerCandidates(preferredURL: URL) async -> [URL] {
+        guard anisetteServerMode != "custom", anisetteServerMode != "selfHosted" else { return [preferredURL] }
+        let ranked = await AnisetteGenerator().rankedServerCandidates(forSelection: "auto")
+        var candidates: [URL] = []
+        for candidate in ranked + [preferredURL] {
+            if !candidates.contains(candidate) { candidates.append(candidate) }
         }
         return candidates
     }
@@ -119,7 +119,7 @@ extension AppleIDSignInSheet {
         preferredURL: URL,
         locallyHeldCertificateSerialNumbers: Set<String>
     ) async throws -> ServerAuthenticationResult {
-        let candidates = anisetteServerCandidates(preferredURL: preferredURL)
+        let candidates = await anisetteServerCandidates(preferredURL: preferredURL)
         let breaker = AnisetteServerCircuitBreaker.shared
         var lastError: (any Error)?
         var attemptedCandidate = false

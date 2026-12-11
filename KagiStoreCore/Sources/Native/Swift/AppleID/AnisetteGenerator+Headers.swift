@@ -22,7 +22,7 @@ extension AnisetteGenerator {
         var lastError: (any Error)?
         let breaker = AnisetteServerCircuitBreaker.shared
         var attemptedCandidate = false
-        for candidate in AnisetteServerCatalog.candidateURLs(forSelection: selection) {
+        for candidate in await rankedServerCandidates(forSelection: selection) {
             guard await breaker.canAttempt(candidate) else { continue }
             attemptedCandidate = true
             do {

@@ -39,13 +39,16 @@ public struct AnisetteGenerator: Sendable {
     }
 
     public static let defaultServerURL = AnisetteServerCatalog.defaultURL
+    public static let serverManifestURL = URL(
+        string: "https://iyanmahbub.github.io/KagiStore/anisette-servers.json"
+    )
     public static let defaultRoutingInfo = "17106176"
     public static let fallbackClientInfo =
         "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> "
             + "<com.apple.AuthKit/1 (com.apple.akd/1.0)>"
     public static let fallbackUserAgent = "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"
 
-    private let transport: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+    let transport: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let provisioningSocket: any AnisetteProvisioningSocket
     private let requestTimeout: TimeInterval
 
