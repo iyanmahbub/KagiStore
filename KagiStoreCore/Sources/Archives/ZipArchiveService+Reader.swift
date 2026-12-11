@@ -4,6 +4,14 @@ import CCompression
 import Foundation
 import KagiFoundation
 
+private struct EntryInflationConfiguration {
+    let method: Int
+    let uncompressedSize: Int
+    let isDirectory: Bool
+    let compressedSize: Int
+    let maximumUncompressedBytes: Int64
+}
+
 extension ZipArchiveService {
     /// Data-backed inspection is intended for small archives. Larger IPA/TIPA files must use the
     /// file-backed streaming APIs so a caller cannot accidentally inflate an entire app into RAM.
@@ -148,14 +156,14 @@ extension ZipArchiveService {
         let rawPayload = try readPayload(for: record, in: bytes, data: data)
         let isDirectory = record.name.hasSuffix("/")
         let posixMode = UInt16((record.externalAttributes >> 16) & 0xFFFF)
-        let unpacked = try inflateEntry(
-            rawPayload,
+        let inflation = EntryInflationConfiguration(
             method: Int(record.compressionMethod),
             uncompressedSize: record.uncompressedSize,
             isDirectory: isDirectory,
             compressedSize: record.compressedSize,
             maximumUncompressedBytes: Int64(record.uncompressedSize)
         )
+        let unpacked = try inflateEntry(rawPayload, configuration: inflation)
         guard isDirectory ? record.uncompressedSize == 0 : unpacked.count == record.uncompressedSize else {
             throw KagiError.invalidInput("ZIP entry size does not match its declared uncompressed size.")
         }
@@ -345,27 +353,23 @@ extension ZipArchiveService {
     /// Inflates one entry payload according to its declared compression method.
     private static func inflateEntry(
         _ rawPayload: Data,
-        method: Int,
-        uncompressedSize: Int,
-        isDirectory: Bool,
-        compressedSize: Int,
-        maximumUncompressedBytes: Int64
+        configuration: EntryInflationConfiguration
     ) throws -> Data {
-        if isDirectory || compressedSize == 0 { return Data() }
-        switch method {
+        if configuration.isDirectory || configuration.compressedSize == 0 { return Data() }
+        switch configuration.method {
         case 0:
-            guard Int64(rawPayload.count) <= maximumUncompressedBytes else {
+            guard Int64(rawPayload.count) <= configuration.maximumUncompressedBytes else {
                 throw KagiError.invalidInput("ZIP bundle exceeds the allowed decompressed size.")
             }
             return rawPayload
         case 8:
             return try rawDeflateDecompress(
                 rawPayload,
-                expectedSize: uncompressedSize,
-                maximumOutputBytes: maximumUncompressedBytes
+                expectedSize: configuration.uncompressedSize,
+                maximumOutputBytes: configuration.maximumUncompressedBytes
             )
         default:
-            throw KagiError.invalidInput("Unsupported ZIP compression method \(method).")
+            throw KagiError.invalidInput("Unsupported ZIP compression method \(configuration.method).")
         }
     }
 

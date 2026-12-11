@@ -296,7 +296,7 @@ extension AppleIDSigningService {
         sentViaSMS: Bool,
         urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
-        refreshAnisette: AppleIDAnisetteRefreshProvider,
+        refreshAnisette: @escaping AppleIDAnisetteRefreshProvider,
         sessionHeaders: [String: String] = [:],
         codeProvider: AppleIDVerificationCodeProvider
     ) async throws -> [String: String] {
