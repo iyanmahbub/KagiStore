@@ -3,9 +3,18 @@
   "repository": "iyanmahbub/KagiStore",
   "updatedAt": null,
   "channels": {
-    "stable": null,
-    "beta": null,
-    "nightly": null
+    "stable": {
+      "channel": "stable",
+      "release": null
+    },
+    "beta": {
+      "channel": "beta",
+      "release": null
+    },
+    "nightly": {
+      "channel": "nightly",
+      "release": null
+    }
   },
   "releases": []
 }

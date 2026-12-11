@@ -182,11 +182,14 @@ records = sorted(
     key=lambda item: str(item.get("updatedAt", "")),
     reverse=True,
 )[:30]
-channels = {name: None for name in ("stable", "beta", "nightly")}
+channels = {
+    name: {"channel": name, "release": None}
+    for name in ("stable", "beta", "nightly")
+}
 for item in records:
     name = str(item.get("channel", "")).lower()
-    if name in channels and channels[name] is None:
-        channels[name] = {
+    if name in channels and channels[name]["release"] is None:
+        channels[name]["release"] = {
             key: item.get(key)
             for key in (
                 "tag", "version", "name", "downloadURL", "installURL", "manifestURL",
