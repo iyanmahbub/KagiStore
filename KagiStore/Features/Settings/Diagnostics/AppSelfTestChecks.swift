@@ -251,14 +251,16 @@ enum AppSelfTestChecks {
                     }
                 }
                 guard let result else {
-                    throw SelfTestError.failed("No Auto Anisette endpoint was reachable: \(lastError?.localizedDescription ?? "unknown error")")
+                    let detail = lastError?.localizedDescription ?? "unknown error"
+                    throw SelfTestError.failed("No Auto Anisette endpoint was reachable: \(detail)")
                 }
                 guard result.health.protocolVersion == "v3" else {
                     throw SelfTestError.failed(
                         "Configured endpoint responded with protocol \(result.health.protocolVersion), not Anisette v3."
                     )
                 }
-                return "Anisette v3 endpoint \(result.health.serverURL.host ?? "server") responded with reusable machine headers."
+                let host = result.health.serverURL.host ?? "server"
+                return "Anisette v3 endpoint \(host) responded with reusable machine headers."
             })
         }
         return checks

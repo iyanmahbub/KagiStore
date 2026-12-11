@@ -195,7 +195,8 @@ struct AnisetteServerSettingsSection: View {
                 savedCustomURL = verifiedURL.absoluteString
             }
             serverHealth = result.health
-            statusMessage = "Connected to \\(verifiedURL.host ?? "Anisette server"); reusable machine headers are available."
+            let host = verifiedURL.host ?? "Anisette server"
+            statusMessage = "Connected to \(host); reusable machine headers are available."
         } catch {
             errorMessage = error.localizedDescription
         }

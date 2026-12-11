@@ -96,7 +96,8 @@ extension LibraryView {
             Task { await container.indexLibraryForSpotlight() }
         } catch {
             try? FileManager.default.removeItem(at: dest)
-            statusMessage = "Could not import this .ipa/.tipa archive. Verify that it is a valid ZIP app archive containing Payload/*.app and try again. Details: \(error.localizedDescription)"
+            statusMessage = "Could not import this .ipa/.tipa archive. Verify it is a ZIP app archive containing "
+                + "Payload/*.app, then try again. Details: \(error.localizedDescription)"
         }
     }
 
