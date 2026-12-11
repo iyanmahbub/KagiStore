@@ -160,12 +160,18 @@ extension AppleIDSignInSheet {
         preferredURL: URL
     ) async throws -> ServerAuthenticationResult {
         var candidates = [preferredURL]
-        for value in AnisetteServerCatalog.serverURLStrings {
-            guard let candidate = URL(string: value), !candidates.contains(candidate) else { continue }
-            candidates.append(candidate)
+        if anisetteServerMode != "custom" && anisetteServerMode != "selfHosted" {
+            for value in AnisetteServerCatalog.serverURLStrings {
+                guard let candidate = URL(string: value), !candidates.contains(candidate) else { continue }
+                candidates.append(candidate)
+            }
         }
+        let breaker = AnisetteServerCircuitBreaker.shared
         var lastError: (any Error)?
+        var attemptedCandidate = false
         for (index, candidate) in candidates.enumerated() {
+            guard await breaker.canAttempt(candidate) else { continue }
+            attemptedCandidate = true
             let record = await AnisetteRecordVault.load(serverURL: candidate, vault: container.vault)
             do {
                 let preparation = try await container.appleIDSigner.authenticateAndPrepareIdentity(
@@ -179,6 +185,7 @@ extension AppleIDSignInSheet {
                 ) { sentViaSMS in
                     await requestTwoFactorCode(sentViaSMS: sentViaSMS)
                 }
+                await breaker.recordSuccess(for: candidate)
                 return ServerAuthenticationResult(
                     credentials: preparation.credentials,
                     updatedRecord: preparation.anisetteRecord,
@@ -187,14 +194,19 @@ extension AppleIDSignInSheet {
                     deviceListChecked: preparation.deviceListChecked
                 )
             } catch {
+                await breaker.recordFailure(error, for: candidate)
                 lastError = error
                 guard index + 1 < candidates.count, isRetryableServerRejection(error) else { throw error }
             }
+        }
+        if !attemptedCandidate {
+            throw KagiError.unavailable("All configured Anisette servers are cooling down after recent failures.")
         }
         throw lastError ?? KagiError.unavailable("No configured Anisette server could authenticate the account.")
     }
 
     private func isRetryableServerRejection(_ error: any Error) -> Bool {
+        if AnisetteServerCircuitBreaker.isCircuitBreakingFailure(error) { return true }
         if let authenticationError = error as? AppleIDAuthenticationError {
             return authenticationError.shouldFailoverAnisetteServer
         }

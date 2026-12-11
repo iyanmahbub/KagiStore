@@ -276,15 +276,17 @@ enum AppSelfTestChecks {
             })
         } else {
             checks.append(AppSelfTestCheck(name: "Anisette v3 server reachability") {
-                let selection = anisetteServerURL?.absoluteString
+                let selection = anisetteServerURL?.absoluteString ?? "auto"
                 let candidates = AnisetteServerCatalog.candidateURLs(forSelection: selection)
                 guard !candidates.isEmpty else {
                     throw SelfTestError.failed("No valid Anisette server endpoint is configured.")
                 }
                 let startedAt = ContinuousClock.now
+                let breaker = AnisetteServerCircuitBreaker.shared
                 var result: (health: AnisetteServerHealth, updatedRecord: AnisetteProvisioningRecord)?
                 var lastError: (any Error)?
                 for candidate in candidates {
+                    guard await breaker.canAttempt(candidate) else { continue }
                     let existingRecord = await AnisetteRecordVault.load(serverURL: candidate, vault: vault)
                     do {
                         let candidateResult = try await signer.checkAnisetteServer(
@@ -297,9 +299,11 @@ enum AppSelfTestChecks {
                             serverURL: candidate,
                             vault: vault
                         )
+                        await breaker.recordSuccess(for: candidate)
                         result = candidateResult
                         break
                     } catch {
+                        await breaker.recordFailure(error, for: candidate)
                         lastError = error
                     }
                 }

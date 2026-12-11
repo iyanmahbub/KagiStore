@@ -28,6 +28,24 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
         XCTAssertFalse(AppleGrandSlamResponse.isTwoFactorChallenge(["Status": ["ec": 0]]))
     }
 
+    func testPostVerificationServerFailureIsTerminalAndDoesNotBecomeAnotherChallenge() {
+        let serverError = AppleIDAuthenticationError(
+            httpStatusCode: 200,
+            grandSlamCode: "-22416",
+            reason: "session continuation rejected"
+        )
+        let continuationError = AppleIDPostVerificationError(
+            stage: "GrandSlam token exchange",
+            underlying: serverError
+        )
+
+        XCTAssertFalse(AppleGrandSlamResponse.isTwoFactorChallenge(["Status": ["ec": -22416]]))
+        XCTAssertFalse(continuationError is AppleIDAuthenticationError)
+        XCTAssertTrue(continuationError.localizedDescription.contains("verification completed"))
+        XCTAssertTrue(continuationError.localizedDescription.contains("avoid repeating two-factor"))
+        XCTAssertTrue(continuationError.localizedDescription.contains("-22416"))
+    }
+
     func testSessionHeaderExtractionAndMergePreservesVerifiedCookie() throws {
         let url = try XCTUnwrap(URL(string: "https://gsa.apple.com/grandslam/GsService2"))
         let challenge = try XCTUnwrap(HTTPURLResponse(
@@ -80,6 +98,18 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
         XCTAssertEqual(session.idmsToken, "verified-idms-token")
         XCTAssertEqual(session.sessionKey, key)
         XCTAssertEqual(session.sessionCookie, cookie)
+        let anisetteHeaders = ["X-Apple-I-MD": "machine-otp", "X-Apple-I-MD-M": "machine-id"]
+        let appTokenRequest = GrandSlamAppTokenExchange.requestPayload(
+            adsid: session.adsid,
+            idmsToken: session.idmsToken,
+            sessionKey: session.sessionKey,
+            sessionCookie: session.sessionCookie,
+            clientParameters: anisetteHeaders
+        )
+        XCTAssertEqual(appTokenRequest["u"] as? String, "verified-dsid")
+        XCTAssertEqual(appTokenRequest["t"] as? String, "verified-idms-token")
+        XCTAssertEqual(appTokenRequest["c"] as? Data, cookie)
+        XCTAssertEqual((appTokenRequest["cpd"] as? [String: String])?["X-Apple-I-MD"], "machine-otp")
         XCTAssertThrowsError(try AppleIDSigningService.grandSlamSessionMaterial(from: ["adsid": "incomplete"]))
     }
 }

@@ -10,9 +10,9 @@ import KagiFoundation
 /// only has to attach the resulting headers to Apple requests.
 public enum AnisetteServerCatalog {
     /// The server selected when a user has not configured a custom endpoint.
-    public static let defaultURLString = "https://ani.iloader.app"
-    public static let jkcoxsonURLString = "https://mac-ani.jkcoxson.com"
-    public static let sideStoreURLString = "https://new.ani.sidestore.io"
+    public static let defaultURLString = "https://iloader.app"
+    public static let jkcoxsonURLString = "https://jkcoxson.com"
+    public static let sideStoreURLString = "https://sidestore.io"
 
     /// Known endpoints offered in the account sign-in flow.
     public static let serverURLStrings = [
@@ -55,6 +55,47 @@ public enum AnisetteServerCatalog {
 
     public static var defaultURL: URL {
         URLComponents(string: defaultURLString)?.url ?? URL(fileURLWithPath: "/")
+    }
+}
+
+/// Temporarily suppresses endpoints that have timed out or returned known rejection statuses.
+public actor AnisetteServerCircuitBreaker {
+    public static let shared = AnisetteServerCircuitBreaker()
+
+    private let cooldown: TimeInterval
+    private var unavailableUntil: [String: Date] = [:]
+
+    public init(cooldown: TimeInterval = 60) {
+        self.cooldown = max(1, cooldown)
+    }
+
+    public func canAttempt(_ url: URL, now: Date = .now) -> Bool {
+        let key = url.absoluteString
+        guard let deadline = unavailableUntil[key] else { return true }
+        if deadline <= now {
+            unavailableUntil.removeValue(forKey: key)
+            return true
+        }
+        return false
+    }
+
+    public func recordFailure(_ error: any Error, for url: URL, now: Date = .now) {
+        guard Self.isCircuitBreakingFailure(error) else { return }
+        unavailableUntil[url.absoluteString] = now.addingTimeInterval(cooldown)
+    }
+
+    public func recordSuccess(for url: URL) {
+        unavailableUntil.removeValue(forKey: url.absoluteString)
+    }
+
+    public static func isCircuitBreakingFailure(_ error: any Error) -> Bool {
+        if let authenticationError = error as? AppleIDAuthenticationError {
+            return authenticationError.httpStatusCode == 401 || authenticationError.httpStatusCode == 503
+        }
+        if let urlError = error as? URLError {
+            return urlError.code == .timedOut
+        }
+        return false
     }
 }
 

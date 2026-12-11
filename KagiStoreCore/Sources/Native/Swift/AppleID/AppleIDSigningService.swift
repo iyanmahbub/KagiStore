@@ -231,12 +231,17 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Apple ID authentication completed."
             )
-            return try await prepareDeveloperIdentity(
-                context,
-                requestedDeviceUDID: deviceUDID,
-                deviceName: deviceName,
-                anisetteServerURL: anisetteServerURL
-            )
+            do {
+                return try await prepareDeveloperIdentity(
+                    context,
+                    requestedDeviceUDID: deviceUDID,
+                    deviceName: deviceName,
+                    anisetteServerURL: anisetteServerURL
+                )
+            } catch {
+                guard context.tokens.completedTwoFactor else { throw error }
+                throw AppleIDPostVerificationError(stage: "Developer Portal", underlying: error)
+            }
         } catch {
             await recordAppleIDFailure("apple-id-provisioning", stage: "failed", error: error)
             throw error

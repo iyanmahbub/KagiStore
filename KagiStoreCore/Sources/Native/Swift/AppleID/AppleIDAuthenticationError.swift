@@ -74,3 +74,13 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
         return parts.isEmpty ? fallback : "\(fallback) (\(parts.joined(separator: ": ")))."
     }
 }
+
+struct AppleIDPostVerificationError: Error, LocalizedError {
+    let stage: String
+    let underlying: any Error
+
+    var errorDescription: String? {
+        "Apple ID verification completed, but the \(stage) step failed: \(underlying.localizedDescription). "
+            + "The sign-in was stopped to avoid repeating two-factor authentication."
+    }
+}

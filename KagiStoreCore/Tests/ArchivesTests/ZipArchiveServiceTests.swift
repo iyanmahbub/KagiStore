@@ -124,6 +124,31 @@ final class ZipArchiveServiceTests: XCTestCase {
         )
     }
 
+    func testCompact660ByteZIP64ArchiveStreamsWithoutOffsetOverrun() throws {
+        var state: UInt32 = 0x5A17
+        let payload = Data((0..<412).map { _ in
+            state = state &* 1_664_525 &+ 1_013_904_223
+            return UInt8(truncatingIfNeeded: state >> 16)
+        })
+        let entry = ZipArchiveService.Entry(path: "Payload/Fixture.app/App", data: payload)
+        let archive = try ZipArchiveService.writeEntries([entry], format: .zip64)
+        XCTAssertEqual(archive.count, 660)
+
+        let root = try makeStagingDirectory()
+        let archiveURL = root.appendingPathComponent("Compact.ipa")
+        try archive.write(to: archiveURL)
+        let destination = root.appendingPathComponent("Extracted", isDirectory: true)
+
+        try ZipArchiveService.extractArchive(
+            at: archiveURL,
+            to: destination,
+            maximumUncompressedBytes: 1_024
+        )
+
+        let extracted = try Data(contentsOf: destination.appendingPathComponent("Payload/Fixture.app/App"))
+        XCTAssertEqual(extracted, payload)
+    }
+
     func testExtractionRejectsTraversalEntries() throws {
         let staged = try makeStagingDirectory()
         try Data("escape".utf8).write(to: staged.appendingPathComponent("safe.txt"))

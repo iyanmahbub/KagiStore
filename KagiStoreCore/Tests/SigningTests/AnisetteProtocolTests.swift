@@ -14,35 +14,64 @@ final class AnisetteProtocolTests: XCTestCase {
     }
 
     func test2026ServerDefaultsAreStableAndUseTheRecommendedEndpoint() {
-        XCTAssertEqual(AnisetteServerCatalog.defaultURLString, "https://ani.iloader.app")
+        XCTAssertEqual(AnisetteServerCatalog.defaultURLString, "https://iloader.app")
         XCTAssertEqual(
             AnisetteServerCatalog.serverURLStrings,
             [
-                "https://ani.iloader.app",
-                "https://mac-ani.jkcoxson.com",
-                "https://new.ani.sidestore.io"
+                "https://iloader.app",
+                "https://jkcoxson.com",
+                "https://sidestore.io"
             ]
         )
         XCTAssertEqual(AnisetteServerCatalog.defaultURL.absoluteString, AnisetteServerCatalog.defaultURLString)
-        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: nil)?.absoluteString, "https://ani.iloader.app")
-        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "auto")?.absoluteString, "https://ani.iloader.app")
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: nil)?.absoluteString, "https://iloader.app")
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "auto")?.absoluteString, "https://iloader.app")
         for selection in [nil, "", " AUTO ", "aUtO"] {
             XCTAssertEqual(
                 AnisetteServerCatalog.candidateURLs(forSelection: selection).map(\.absoluteString),
                 AnisetteServerCatalog.serverURLStrings
             )
         }
-        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "")?.absoluteString, "https://ani.iloader.app")
+        XCTAssertEqual(AnisetteServerCatalog.resolvedURL(forSelection: "")?.absoluteString, "https://iloader.app")
         XCTAssertEqual(
             AnisetteServerCatalog.resolvedURL(forSelection: "jkcoxson")?.absoluteString,
-            "https://mac-ani.jkcoxson.com"
+            "https://jkcoxson.com"
         )
         XCTAssertEqual(
-            AnisetteServerCatalog.validatedServerURL("  https://ani.iloader.app  ")?.absoluteString,
-            "https://ani.iloader.app"
+            AnisetteServerCatalog.validatedServerURL("  https://iloader.app  ")?.absoluteString,
+            "https://iloader.app"
         )
-        XCTAssertNil(AnisetteServerCatalog.validatedServerURL("http://ani.iloader.app"))
+        XCTAssertNil(AnisetteServerCatalog.validatedServerURL("http://iloader.app"))
         XCTAssertNil(AnisetteServerCatalog.validatedServerURL("https:///missing-host"))
+    }
+
+    func testMacEndpointCircuitBreakerFailsOverAndReopensAfterSixtySeconds() async throws {
+        let breaker = AnisetteServerCircuitBreaker(cooldown: 60)
+        let first = try XCTUnwrap(URL(string: AnisetteServerCatalog.defaultURLString))
+        let second = try XCTUnwrap(URL(string: AnisetteServerCatalog.jkcoxsonURLString))
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let unavailable = AppleIDAuthenticationError(
+            httpStatusCode: 503,
+            grandSlamCode: nil,
+            reason: "temporarily unavailable"
+        )
+
+        await breaker.recordFailure(unavailable, for: first, now: start)
+
+        let firstCoolingDown = await breaker.canAttempt(first, now: start.addingTimeInterval(59))
+        let secondAvailable = await breaker.canAttempt(second, now: start)
+        let firstRecovered = await breaker.canAttempt(first, now: start.addingTimeInterval(60))
+        XCTAssertFalse(firstCoolingDown)
+        XCTAssertTrue(secondAvailable)
+        XCTAssertTrue(firstRecovered)
+        XCTAssertTrue(AnisetteServerCircuitBreaker.isCircuitBreakingFailure(URLError(.timedOut)))
+        XCTAssertTrue(AnisetteServerCircuitBreaker.isCircuitBreakingFailure(
+            AppleIDAuthenticationError(httpStatusCode: 401, grandSlamCode: nil, reason: nil)
+        ))
+        XCTAssertFalse(AnisetteServerCircuitBreaker.isCircuitBreakingFailure(
+            AppleIDAuthenticationError(httpStatusCode: 500, grandSlamCode: nil, reason: nil)
+        ))
+        XCTAssertTrue(AnisetteServerCatalog.serverURLStrings.allSatisfy { !$0.contains("ani.sidestore") })
     }
 
     func testV3UsesServerMatchedClientMetadataAndGetHeadersEndpoint() async throws {

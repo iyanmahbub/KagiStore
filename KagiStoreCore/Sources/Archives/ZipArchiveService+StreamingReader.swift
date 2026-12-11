@@ -291,7 +291,7 @@ extension ZipArchiveService {
         directory: CentralDirectory,
         fileSize: UInt64
     ) throws -> CentralRecord {
-        guard cursor >= 0, cursor <= directory.end - 46 else {
+        guard cursor >= 0, directory.size >= 46, cursor <= directory.size - 46 else {
             throw KagiError.invalidInput("Corrupt ZIP central directory entry.")
         }
         let absoluteOffset = UInt64(directory.offset + cursor)
@@ -304,7 +304,7 @@ extension ZipArchiveService {
             + Int(readUInt16(headerBytes, 30))
             + Int(readUInt16(headerBytes, 32))
         let recordSize = 46 + variableSize
-        guard recordSize <= directory.end - cursor else {
+        guard recordSize <= directory.size - cursor else {
             throw KagiError.invalidInput("Corrupt ZIP central directory entry length.")
         }
         let recordBytes = [UInt8](try readFileRange(input, offset: absoluteOffset, count: recordSize))

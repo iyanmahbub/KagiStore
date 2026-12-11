@@ -20,25 +20,44 @@ extension AnisetteGenerator {
         deviceName: String?
     ) async throws -> Output {
         var lastError: (any Error)?
+        let breaker = AnisetteServerCircuitBreaker.shared
+        var attemptedCandidate = false
         for candidate in AnisetteServerCatalog.candidateURLs(forSelection: selection) {
+            guard await breaker.canAttempt(candidate) else { continue }
+            attemptedCandidate = true
             do {
-                return try await headers(
+                let output = try await headers(
                     serverURL: candidate,
                     existingRecord: existingRecord,
                     deviceName: deviceName
                 )
+                await breaker.recordSuccess(for: candidate)
+                return output
             } catch {
+                await breaker.recordFailure(error, for: candidate)
                 lastError = error
             }
+        }
+        if !attemptedCandidate {
+            throw KagiError.unavailable("All configured Anisette servers are cooling down after recent failures.")
         }
         throw lastError ?? GenerationError.invalidServerURL
     }
 
-    func clientInfo(for baseURL: URL) async -> ClientInfo? {
-        guard let url = URL(string: "\(baseURL.absoluteString)/v3/client_info"),
-              let response = try? await request(url: url, method: "GET"),
-              (200..<300).contains(response.response.statusCode),
-              let info = Self.jsonObject(from: response.data),
+    func clientInfo(for baseURL: URL) async throws -> ClientInfo? {
+        guard let url = URL(string: "\(baseURL.absoluteString)/v3/client_info") else { return nil }
+        let response = try await request(url: url, method: "GET")
+        guard (200..<300).contains(response.response.statusCode) else {
+            if response.response.statusCode == 401 || response.response.statusCode == 503 {
+                throw AppleIDAuthenticationError(
+                    httpStatusCode: response.response.statusCode,
+                    grandSlamCode: nil,
+                    reason: "Anisette v3 endpoint rejected the client-info request."
+                )
+            }
+            return nil
+        }
+        guard let info = Self.jsonObject(from: response.data),
               let clientInfo = info["client_info"] as? String,
               !clientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let userAgent = info["user_agent"] as? String,

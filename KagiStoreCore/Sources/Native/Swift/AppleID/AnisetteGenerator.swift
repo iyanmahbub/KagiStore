@@ -110,7 +110,7 @@ public struct AnisetteGenerator: Sendable {
         let deviceID = Self.deviceIdentifier(from: identifier)
         let localUserID = Self.localUserID(from: identifier)
         let clientTime = Self.iso8601UTC(from: .now)
-        if let clientInfo = await clientInfo(for: baseURL) {
+        if let clientInfo = try await clientInfo(for: baseURL) {
             let context = AnisetteV3Context(
                 baseURL: baseURL,
                 clientInfo: clientInfo,
