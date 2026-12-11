@@ -22,8 +22,16 @@ struct AppleIDSignInSheet: View {
     @AppStorage("anisetteServerSelection") private var anisetteServerSelection = "auto"
     @AppStorage("developerDeviceName") var developerDeviceName = "iPhone"
 
+    @AppStorage("appleIDRememberedEmail") private var rememberedEmail = ""
     @State var email = ""
     @State var password = ""
+    @State private var showPassword = false
+    @State private var isUDIDExpanded = false
+    @State var exportedP12Document: ExportedPKCS12Document?
+    @State var signInStage = "Preparing secure sign-in…"
+    @FocusState var focusedField: SignInField?
+
+    enum SignInField: Hashable { case email, password }
     @State var anisetteURLString = ""
     @State var isSigningIn = false
     @State var showingAnisetteServerSheet = false
@@ -49,10 +57,24 @@ struct AppleIDSignInSheet: View {
                 if currentStep == 3 {
                     Section("Team") {
                         LabeledContent("Team name", value: signedInTeamName ?? "Developer Team")
-                        LabeledContent("Team ID", value: signedInTeamIdentifier ?? "—")
+                        HStack {
+                            Label("Free Developer", systemImage: "person.crop.circle.badge.checkmark")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(.blue.opacity(0.12), in: Capsule())
+                            Spacer()
+                            Text(signedInTeamIdentifier ?? "—")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
                         Label("Apple ID connected and saved securely.", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                             .font(.footnote)
+                        Button {
+                            Task { await preparePKCS12Export() }
+                        } label: {
+                            Label("Export signing certificate (.p12)", systemImage: "square.and.arrow.up")
+                        }
                         Text("A 7-day profile is generated per app when signing and saved in Keychain.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -83,29 +105,75 @@ struct AppleIDSignInSheet: View {
                                 }
                             }
                         } else {
-                            ProgressView("Contacting Apple…")
+                            ProgressView(value: 0.65) {
+                                Text(signInStage)
+                                    .font(.subheadline.weight(.medium))
+                            }
+                            .tint(AppTheme.accent)
+                            .accessibilityLabel(signInStage)
                         }
                     }
                 } else {
-                    Section("Apple Developer Account") {
-                        TextField("Apple ID Email", text: $email)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
-                        SecureField("Password", text: $password)
-                            .textContentType(.password)
+                    Section {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Sign in with Apple ID")
+                                .font(.title3.weight(.semibold))
+                            TextField("Email or Apple ID", text: $email)
+                                .textContentType(.username)
+                                .keyboardType(.emailAddress)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .textFieldStyle(.roundedBorder)
+                                .focused($focusedField, equals: .email)
+                                .submitLabel(.next)
+                                .onSubmit { focusedField = .password }
+                            HStack(spacing: 8) {
+                                Group {
+                                    if showPassword {
+                                        TextField("Password", text: $password)
+                                    } else {
+                                        SecureField("Password", text: $password)
+                                    }
+                                }
+                                .textContentType(.password)
+                                .textFieldStyle(.roundedBorder)
+                                .focused($focusedField, equals: .password)
+                                .submitLabel(.go)
+                                .onSubmit { Task { await signIn() } }
+                                Button {
+                                    showPassword.toggle()
+                                } label: {
+                                    Image(systemName: showPassword ? "eye.slash" : "eye")
+                                        .frame(width: 34, height: 34)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(showPassword ? "Hide password" : "Show password")
+                            }
+                            Toggle("Remember email on this device", isOn: Binding(
+                                get: { rememberedEmail == email && !email.isEmpty },
+                                set: { rememberedEmail = $0 ? email : "" }
+                            ))
+                            .font(.caption)
+                            .tint(AppTheme.accent)
+                        }
+                        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                    } header: {
+                        Text("Apple Developer Account")
+                    } footer: {
+                        Text("Your password is used only to authenticate with Apple and is never saved.")
                     }
 
                     Section("Anisette") {
-                        Picker("Server", selection: $anisetteServerSelection) {
-                            Text("Auto (Recommended)").tag("auto")
-                            Text("iloader").tag("iloader")
-                            Text("jkcoxson (Mac)").tag("jkcoxson")
-                            Text("SideStore (new)").tag("sidestore")
-                            Text("Custom Server...").tag("custom")
-                        }
-                        .onChange(of: anisetteServerSelection) { _, selection in
-                            selectAnisetteServer(selection)
+                        Menu {
+                            Button("Auto (Recommended)") { selectAnisetteServer("auto") }
+                            Button("iloader · Mac") { selectAnisetteServer("iloader") }
+                            Button("jkcoxson · Mac") { selectAnisetteServer("jkcoxson") }
+                            Button("SideStore · Mac") { selectAnisetteServer("sidestore") }
+                            Button("Custom HTTPS server…") { selectAnisetteServer("custom") }
+                            Divider()
+                            Button("Advanced server settings…") { showingAnisetteServerSheet = true }
+                        } label: {
+                            LabeledContent("Server", value: anisetteServerDisplayName)
                         }
                         if anisetteServerSelection == "custom" {
                             TextField("Custom HTTPS server URL", text: $anisetteURLString)
@@ -113,14 +181,10 @@ struct AppleIDSignInSheet: View {
                                 .keyboardType(.URL)
                                 .autocorrectionDisabled()
                         }
-                        Button {
-                            showingAnisetteServerSheet = true
-                        } label: {
-                            Label("Server Settings", systemImage: "gearshape")
-                        }
                     }
 
-                    Section("UDID") {
+                    Section {
+                        DisclosureGroup(isExpanded: $isUDIDExpanded) {
                         HStack(spacing: 8) {
                             TextField("Device UDID", text: $deviceUDID)
                                 .textInputAutocapitalization(.characters)
@@ -165,9 +229,20 @@ struct AppleIDSignInSheet: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        if let hostedHandoffURL = URL(string: "https://iyanmahbub.github.io/KagiStore/udid/") {
+                            Link(destination: hostedHandoffURL) {
+                                Label("Open HTTPS UDID handoff", systemImage: "safari")
+                            }
+                            .font(.footnote)
+                        }
                         Text("Modern 24-character and legacy 40-character UDIDs are supported.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        } label: {
+                            Label(isValidDeviceUDID ? "Device verified" : "Device UDID", systemImage: isValidDeviceUDID ? "checkmark.shield.fill" : "iphone")
+                                .foregroundStyle(isValidDeviceUDID ? .green : .primary)
+                                .font(.subheadline.weight(.semibold))
+                        }
                     }
 
                 }
@@ -205,6 +280,19 @@ struct AppleIDSignInSheet: View {
                     }
                 }
             }
+            .fileExporter(
+                isPresented: Binding(
+                    get: { exportedP12Document != nil },
+                    set: { if !$0 { exportedP12Document = nil } }
+                ),
+                document: exportedP12Document,
+                contentType: .pkcs12,
+                defaultFilename: "KagiStore-AppleID.p12"
+            ) { result in
+                if case .failure(let error) = result { errorMessage = error.localizedDescription }
+                exportedP12Document = nil
+            }
+            .animation(.snappy(duration: 0.28), value: currentStep)
             .sheet(isPresented: $showingAnisetteServerSheet) {
                 AnisetteServerSheet(
                     container: container,
@@ -217,12 +305,15 @@ struct AppleIDSignInSheet: View {
                     guard let udid = notification.object as? String,
                           UDIDMatcher.isSupportedUDID(udid) else { return }
                     deviceUDID = udid
+                    isUDIDExpanded = false
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
                     udidEnrollmentMessage = "Device UDID received and saved securely."
                     errorMessage = nil
                     stopUDIDEnrollment()
                 }
             .onDisappear { stopUDIDEnrollment() }
             .onAppear {
+                if email.isEmpty { email = rememberedEmail }
                 if anisetteServerSelection == "auto" {
                     switch anisetteServerMode {
                     case "custom", "selfHosted":
@@ -262,6 +353,9 @@ struct AppleIDSignInSheet: View {
                     customAnisetteServerURL = value
                 }
             }
+            .onChange(of: email) { _, value in
+                if !rememberedEmail.isEmpty { rememberedEmail = value }
+            }
             .onChange(of: deviceUDID) { _, value in
                 guard UDIDMatcher.isSupportedUDID(value) else { return }
                 Task {
@@ -270,6 +364,16 @@ struct AppleIDSignInSheet: View {
             }
         }
     }
+    private var anisetteServerDisplayName: String {
+        switch anisetteServerSelection {
+        case "iloader": "iloader · Mac"
+        case "jkcoxson": "jkcoxson · Mac"
+        case "sidestore": "SideStore · Mac"
+        case "custom": "Custom HTTPS"
+        default: "Auto (Recommended)"
+        }
+    }
+
     private var isValidDeviceUDID: Bool {
         UDIDMatcher.isSupportedUDID(deviceUDID)
     }
@@ -294,6 +398,7 @@ struct AppleIDSignInSheet: View {
         let code = String(value.filter { $0.isASCII && $0.isNumber }.prefix(6))
         guard code.count == 6, awaiting2FA, twoFactorContinuation != nil else { return }
         twoFactorCode = code
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         awaiting2FA = false
         twoFactorContinuation?.resume(returning: .verifyCode(code))
         twoFactorContinuation = nil

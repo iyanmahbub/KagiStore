@@ -63,6 +63,23 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
         )
     }
 
+    func testDecryptedGrandSlamSessionRequiresAndExtractsPostVerificationMaterial() throws {
+        let key = Data(repeating: 0x51, count: 32)
+        let cookie = Data("session-cookie".utf8)
+        let parsed = try AppleIDSigningService.grandSlamSessionMaterial(from: [
+            "gsid": "verified-dsid",
+            "idmsToken": "verified-idms",
+            "sk": key,
+            "c": cookie
+        ])
+        XCTAssertEqual(parsed.adsid, "verified-dsid")
+        XCTAssertEqual(parsed.idmsToken, "verified-idms")
+        XCTAssertEqual(parsed.sessionKey, key)
+        XCTAssertEqual(parsed.sessionCookie, cookie)
+
+        XCTAssertThrowsError(try AppleIDSigningService.grandSlamSessionMaterial(from: ["gsid": "missing-key"]))
+    }
+
     func testXcodeAppTokenResponseDecryptsWithDerivedSessionKey() throws {
         let key = Data(repeating: 0x42, count: 32)
         let tokenKey = GrandSlamAppTokenExchange.tokenDecryptionKey(sessionKey: key)

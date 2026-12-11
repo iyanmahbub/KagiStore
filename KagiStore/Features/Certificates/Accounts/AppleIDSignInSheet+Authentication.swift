@@ -24,8 +24,12 @@ extension AppleIDSignInSheet {
 
     @MainActor
     func signIn() async {
+        guard !isSigningIn else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        focusedField = nil
         isSigningIn = true
-        currentStep = 2
+        signInStage = "Connecting securely to Apple…"
+        withAnimation(.snappy) { currentStep = 2 }
         errorMessage = nil
         defer { isSigningIn = false }
         guard UDIDMatcher.isSupportedUDID(deviceUDID) else {
@@ -39,7 +43,9 @@ extension AppleIDSignInSheet {
             return
         }
         do {
+            signInStage = "Verifying Apple ID and device…"
             let result = try await authenticateWithServerFailover(preferredURL: serverURL)
+            signInStage = "Preparing your developer certificate…"
             anisetteURLString = result.serverURL.absoluteString
             let account = try await persistCredentialSession(
                 result.credentials,
@@ -48,11 +54,28 @@ extension AppleIDSignInSheet {
             )
             signedInTeamName = account.teamName
             signedInTeamIdentifier = account.teamIdentifier
-            currentStep = 3
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { currentStep = 3 }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {
-            currentStep = 1
+            withAnimation(.snappy) { currentStep = 1 }
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
             errorMessage = error.localizedDescription
         }
+    }
+
+    @MainActor
+    func preparePKCS12Export() async {
+        guard let account = appleIDAccounts.first(where: {
+            $0.teamIdentifier == signedInTeamIdentifier
+        }),
+        let stored = try? await container.vault.data(for: CertificateVaultKeys.appleIDCredentials(account.id)),
+        let credentials = try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: stored) else {
+            errorMessage = "The signing certificate could not be loaded from Keychain."
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            return
+        }
+        exportedP12Document = ExportedPKCS12Document(data: credentials.p12Data)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
     @MainActor
@@ -75,7 +98,10 @@ extension AppleIDSignInSheet {
                     deviceName: developerDeviceName,
                     anisetteServerURL: candidate,
                     existingAnisetteRecord: record,
-                    requestTimeout: container.anisetteRequestTimeout
+                    requestTimeout: container.anisetteRequestTimeout,
+                    progressHandler: { stage in
+                        signInStage = stage.message
+                    }
                 ) { sentViaSMS, previousError in
                     await requestTwoFactorCode(sentViaSMS: sentViaSMS, previousError: previousError)
                 }
@@ -237,6 +263,7 @@ extension AppleIDSignInSheet {
         previousError: String?
     ) async -> AppleIDVerificationAction {
         twoFactorCode = ""
+        signInStage = sentViaSMS ? "Waiting for SMS verification…" : "Waiting for trusted-device verification…"
         twoFactorPromptMessage = previousError ?? (sentViaSMS
             ? "Enter the 6-digit code sent by SMS."
             : "Enter the 6-digit code shown on your trusted device.")

@@ -90,6 +90,24 @@ public enum AppleIDVerificationAction: Sendable, Equatable {
 public typealias AppleIDVerificationCodeProvider =
     @Sendable (_ sentViaSMS: Bool, _ previousError: String?) async -> AppleIDVerificationAction
 
+public enum AppleIDAuthenticationStage: String, Sendable {
+    case authenticating
+    case findingTeam
+    case registeringDevice
+    case issuingCertificate
+
+    public var message: String {
+        switch self {
+        case .authenticating: "Verifying Apple ID and device…"
+        case .findingTeam: "Loading your developer team…"
+        case .registeringDevice: "Registering this device…"
+        case .issuingCertificate: "Preparing your developer certificate…"
+        }
+    }
+}
+
+public typealias AppleIDAuthenticationProgressHandler = @MainActor @Sendable (AppleIDAuthenticationStage) -> Void
+
 /// Produces a fresh one-time Anisette header set for time-sensitive Apple requests.
 public typealias AppleIDAnisetteRefreshProvider = @Sendable () async throws -> AnisetteHeaderBundle
 
@@ -181,7 +199,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
 
     /// Authenticates a Free Apple ID via GrandSlam SRP-6a + Anisette v3, ensures a development
     /// certificate, and registers the current device UDID.
-    public func authenticateAndPrepareIdentity( // swiftlint:disable:this function_body_length
+    public func authenticateAndPrepareIdentity( // swiftlint:disable:this function_body_length function_parameter_count
         appleIDEmail: String,
         password: String,
         deviceUDID: String?,
@@ -189,6 +207,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         anisetteServerURL: URL = Self.defaultAnisetteURL,
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30,
+        progressHandler: AppleIDAuthenticationProgressHandler? = nil,
         verificationCodeProvider: @escaping AppleIDVerificationCodeProvider
     ) async throws -> (credentials: AppleIDDeveloperCredentials, anisetteRecord: AnisetteProvisioningRecord) {
         await recordAppleID(
@@ -198,6 +217,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             summary: "Apple ID identity preparation started."
         )
         do {
+            await progressHandler?(.authenticating)
             let context = try await authenticateAppleID(AppleIDAuthenticationRequest(
                 email: appleIDEmail,
                 password: password,
@@ -212,6 +232,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Apple ID authentication completed."
             )
+            await progressHandler?(.findingTeam)
             let team = try await primaryDeveloperTeam(using: context)
             await recordAppleID(
                 operation: "developer-team-lookup",
@@ -219,6 +240,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Developer team lookup completed."
             )
+            await progressHandler?(.registeringDevice)
             try await registerDeviceIfNeeded(
                 deviceUDID,
                 team: team,
@@ -231,6 +253,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                 severity: .info,
                 summary: "Device registration step completed."
             )
+            await progressHandler?(.issuingCertificate)
             let credentials = try await createDeveloperCredentials(
                 context,
                 team: team,

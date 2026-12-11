@@ -105,18 +105,26 @@ public final class UDIDEnrollmentServer: @unchecked Sendable {
         return normalized
     }
 
+    /// Creates the app deep link used by HTTPS or local enrollment responders.
+    public static func appCallbackURL(for udid: String) -> URL? {
+        guard let normalized = UDIDMatcher.normalizeUDID(udid),
+              UDIDMatcher.isSupportedUDID(normalized),
+              var components = URLComponents(string: "kagistore://udid") else { return nil }
+        components.queryItems = [URLQueryItem(name: "udid", value: normalized)]
+        return components.url
+    }
+
     /// Creates the 301 handoff to the app for a valid enrollment plist.
     public static func enrollmentResponse(for body: Data) -> UDIDEnrollmentHTTPResponse {
         guard let udid = udid(fromEnrollmentRequest: body),
-              var components = URLComponents(string: "kagistore://udid") else {
+              let callbackURL = appCallbackURL(for: udid) else {
             return UDIDEnrollmentHTTPResponse(
                 statusCode: 400,
                 reason: "Bad Request",
                 headers: ["Content-Length": "0", "Connection": "close"]
             )
         }
-        components.queryItems = [URLQueryItem(name: "udid", value: udid)]
-        let location = components.string ?? "kagistore://udid?udid=\(udid)"
+        let location = callbackURL.absoluteString
         return UDIDEnrollmentHTTPResponse(
             statusCode: 301,
             reason: "Moved Permanently",

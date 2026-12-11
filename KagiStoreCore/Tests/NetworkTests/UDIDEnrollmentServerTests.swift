@@ -32,6 +32,8 @@ final class UDIDEnrollmentServerTests: XCTestCase {
 
         XCTAssertEqual(response.statusCode, 301)
         XCTAssertEqual(response.headers["Location"], "kagistore://udid?udid=\(udid)")
+        XCTAssertEqual(UDIDEnrollmentServer.appCallbackURL(for: udid)?.absoluteString, response.headers["Location"])
+        XCTAssertNil(UDIDEnrollmentServer.appCallbackURL(for: "not-a-device-udid"))
         XCTAssertEqual(UDIDEnrollmentServer.udid(fromEnrollmentRequest: body), udid)
     }
 
