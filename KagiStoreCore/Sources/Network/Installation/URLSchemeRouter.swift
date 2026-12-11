@@ -92,7 +92,7 @@ public struct URLSchemeRouter: Sendable {
                 .map(StoreURLRoute.importTweakFromURL)
         case "source":
             return queryURL(named: "url", from: query).map(StoreURLRoute.addSource)
-        default: nil
+        default: return nil
         }
     }
 
