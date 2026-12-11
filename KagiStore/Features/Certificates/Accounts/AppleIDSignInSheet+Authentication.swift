@@ -2,10 +2,12 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreNetwork
 import Signing
 import Storage
 import SwiftData
 import SwiftUI
+import UIKit
 
 extension AppleIDSignInSheet {
     private struct ServerAuthenticationResult {
@@ -163,19 +165,50 @@ extension AppleIDSignInSheet {
     }
 
     @MainActor
-    func detectUDIDFromPairingRecord() async {
+    func startUDIDEnrollment() async {
+        guard udidEnrollmentServer == nil else { return }
+        errorMessage = nil
+        udidEnrollmentMessage = "Starting a temporary device-enrollment server…"
+        let server = UDIDEnrollmentServer { udid in
+            NotificationCenter.default.post(name: .udidEnrollmentCompleted, object: udid)
+        }
         do {
-            guard let record = try await container.pairingFileStore.latestRecord(),
-                  let candidate = record.deviceIdentifier,
-                  let normalized = UDIDMatcher.normalizeUDID(candidate),
-                  UDIDMatcher.isSupportedUDID(normalized) else {
-                errorMessage = "Import a pairing record with a valid device identifier, or paste a UDID."
-                return
+            let profileURL = try await server.start()
+            udidEnrollmentServer = server
+            let backgroundTask = UDIDEnrollmentBackgroundTask()
+            let identifier = UIApplication.shared.beginBackgroundTask(withName: "UDID profile enrollment") {
+                server.stop()
+                let expiredIdentifier = backgroundTask.take()
+                guard expiredIdentifier != .invalid else { return }
+                Task { @MainActor in
+                    UIApplication.shared.endBackgroundTask(expiredIdentifier)
+                }
             }
-            deviceUDID = normalized
-            errorMessage = nil
+            backgroundTask.set(identifier)
+            udidEnrollmentBackgroundTask = backgroundTask
+            let opened = await UIApplication.shared.open(profileURL, options: [:])
+            guard opened else {
+                stopUDIDEnrollment()
+                throw KagiError.unavailable("Safari could not open the local enrollment profile.")
+            }
+            udidEnrollmentMessage = "In Settings, tap Profile Downloaded, then Install to share this device's UDID."
         } catch {
-            errorMessage = "Could not read a device identifier from the pairing record: \(error.localizedDescription)"
+            server.stop()
+            stopUDIDEnrollment()
+            udidEnrollmentMessage = nil
+            errorMessage = "Could not start automatic UDID enrollment: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    func stopUDIDEnrollment() {
+        udidEnrollmentServer?.stop()
+        udidEnrollmentServer = nil
+        guard let backgroundTask = udidEnrollmentBackgroundTask else { return }
+        udidEnrollmentBackgroundTask = nil
+        let identifier = backgroundTask.take()
+        if identifier != .invalid {
+            UIApplication.shared.endBackgroundTask(identifier)
         }
     }
 

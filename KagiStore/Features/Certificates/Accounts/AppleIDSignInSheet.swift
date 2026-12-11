@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreNetwork
 import Signing
 import Storage
 import SwiftData
@@ -28,6 +29,9 @@ struct AppleIDSignInSheet: View {
     @State var showingAnisetteServerSheet = false
     @State var detectedClipboardUDID: String?
     @State var errorMessage: String?
+    @State var udidEnrollmentMessage: String?
+    @State var udidEnrollmentServer: UDIDEnrollmentServer?
+    @State var udidEnrollmentBackgroundTask: UDIDEnrollmentBackgroundTask?
     @State var awaiting2FA = false
     @State var twoFactorCode = ""
     @State var twoFactorPromptMessage = "Enter the 6-digit code sent to your trusted device or phone."
@@ -147,13 +151,19 @@ struct AppleIDSignInSheet: View {
                                 .buttonStyle(.bordered)
                                 .accessibilityLabel("Paste UDID from clipboard")
                             Button("Detect UDID automatically") {
-                                Task { await detectUDIDFromPairingRecord() }
+                                Task { await startUDIDEnrollment() }
                             }
                             .buttonStyle(.bordered)
+                            .disabled(udidEnrollmentServer != nil)
                             .accessibilityHint(
-                                "Uses the latest pairing record; accepts enrollment callbacks via "
-                                    + "kagistore://udid?udid=…."
+                                "Downloads a temporary enrollment profile. Install it from Settings to return "
+                                    + "this device's UDID to KagiStore."
                             )
+                        }
+                        if let udidEnrollmentMessage {
+                            Text(udidEnrollmentMessage)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                         Text("Modern 24-character and legacy 40-character UDIDs are supported.")
                             .font(.caption)
@@ -202,6 +212,16 @@ struct AppleIDSignInSheet: View {
                     selectedPreset: $anisetteServerSelection
                 )
             }
+            .onReceive(NotificationCenter.default.publisher(for: .udidEnrollmentCompleted)
+                .receive(on: DispatchQueue.main)) { notification in
+                    guard let udid = notification.object as? String,
+                          UDIDMatcher.isSupportedUDID(udid) else { return }
+                    deviceUDID = udid
+                    udidEnrollmentMessage = "Device UDID received and saved securely."
+                    errorMessage = nil
+                    stopUDIDEnrollment()
+                }
+            .onDisappear { stopUDIDEnrollment() }
             .onAppear {
                 if anisetteServerSelection == "auto" {
                     switch anisetteServerMode {
