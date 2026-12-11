@@ -51,10 +51,13 @@ public enum ZipArchiveService {
 
         for entry in entries {
             guard let safeRelative = sanitizeRelativePath(entry.path), !safeRelative.isEmpty else {
-                continue
+                throw KagiError.invalidInput("Archive contains an unsafe path: \(entry.path)")
             }
-            let targetURL = destinationDirectory.appendingPathComponent(safeRelative).standardizedFileURL
-            guard targetURL.path == resolvedRoot || targetURL.path.hasPrefix(resolvedRoot + "/") else {
+            let targetURL = safeRelative.split(separator: "/").reduce(destinationDirectory.standardizedFileURL) {
+                $0.appendingPathComponent(String($1))
+            }.standardizedFileURL
+            let rootPrefix = resolvedRoot.hasSuffix("/") ? resolvedRoot : resolvedRoot + "/"
+            guard targetURL.path == resolvedRoot || targetURL.path.hasPrefix(rootPrefix) else {
                 throw KagiError.invalidInput("Archive contains an unsafe path: \(entry.path)")
             }
 

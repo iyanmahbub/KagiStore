@@ -187,6 +187,48 @@ final class ZipArchiveServiceTests: XCTestCase {
         )
     }
 
+    func testStreamingExtractionAcceptsStandardBundlePathWrittenAsArchiveEntry() throws {
+        let info = Data("self-test-metadata".utf8)
+        let archiveData = try ZipArchiveService.writeEntries([
+            ZipArchiveService.Entry(path: "Payload/SelfTest.app/Info.plist", data: info),
+            ZipArchiveService.Entry(path: "Payload/SelfTest.app/SelfTest", data: Data([0xCA, 0xFE]))
+        ], format: .zip64)
+        let root = try makeStagingDirectory()
+        let archiveURL = root.appendingPathComponent("SelfTest.ipa")
+        try archiveData.write(to: archiveURL)
+        let destination = root.appendingPathComponent("Extracted", isDirectory: true)
+
+        try ZipArchiveService.extractArchive(
+            at: archiveURL,
+            to: destination,
+            maximumUncompressedBytes: 1_024
+        )
+
+        let extractedInfo = destination.appendingPathComponent("Payload/SelfTest.app/Info.plist")
+        XCTAssertEqual(try Data(contentsOf: extractedInfo), info)
+        XCTAssertEqual(
+            try Data(contentsOf: destination.appendingPathComponent("Payload/SelfTest.app/SelfTest")),
+            Data([0xCA, 0xFE])
+        )
+    }
+
+    func testStreamingExtractionRejectsUnsafePathComponents() throws {
+        let root = try makeStagingDirectory()
+        let unsafePaths = ["../escape", "Payload/../../escape", "/absolute", "Payload\\App.app", "bad\u{0}name"]
+        for (index, path) in unsafePaths.enumerated() {
+            let archiveData = try ZipArchiveService.writeEntries([
+                ZipArchiveService.Entry(path: path, data: Data("unsafe".utf8))
+            ])
+            let archiveURL = root.appendingPathComponent("Unsafe-\(index).ipa")
+            try archiveData.write(to: archiveURL)
+            let destination = root.appendingPathComponent("Extracted-\(index)", isDirectory: true)
+            XCTAssertThrowsError(
+                try ZipArchiveService.extractArchive(at: archiveURL, to: destination, maximumUncompressedBytes: 1_024),
+                "Expected unsafe entry path to be rejected: \(path)"
+            )
+        }
+    }
+
     func testReadEntriesEnforcesAggregateUncompressedSizeLimit() throws {
         let staged = try makeStagingDirectory()
         try Data(repeating: 0x41, count: 4).write(to: staged.appendingPathComponent("a.bin"))

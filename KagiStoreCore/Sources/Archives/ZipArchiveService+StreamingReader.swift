@@ -84,9 +84,16 @@ extension ZipArchiveService {
         _ record: CentralRecord,
         using context: StreamingExtractionContext
     ) throws {
-        guard let relativePath = sanitizeRelativePath(record.name), !relativePath.isEmpty else { return }
-        let targetURL = context.destinationDirectory.appendingPathComponent(relativePath).standardizedFileURL
-        guard targetURL.path == context.resolvedRoot || targetURL.path.hasPrefix(context.resolvedRoot + "/") else {
+        guard let relativePath = sanitizeRelativePath(record.name), !relativePath.isEmpty else {
+            throw KagiError.invalidInput("Archive contains an unsafe path: \(record.name)")
+        }
+        let targetURL = relativePath.split(separator: "/").reduce(context.destinationDirectory.standardizedFileURL) {
+            $0.appendingPathComponent(String($1))
+        }.standardizedFileURL
+        let rootPrefix = context.resolvedRoot.hasSuffix("/")
+            ? context.resolvedRoot
+            : context.resolvedRoot + "/"
+        guard targetURL.path == context.resolvedRoot || targetURL.path.hasPrefix(rootPrefix) else {
             throw KagiError.invalidInput("Archive contains an unsafe path: \(record.name)")
         }
         let posixMode = UInt16((record.externalAttributes >> 16) & 0xFFFF)

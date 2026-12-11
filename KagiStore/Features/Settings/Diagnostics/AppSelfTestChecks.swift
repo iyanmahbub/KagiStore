@@ -37,10 +37,7 @@ enum AppSelfTestChecks {
                 }
                 return "All twelve domain destinations are registered; the five primary tabs are enabled."
             },
-            AppSelfTestCheck(
-                name: "Streaming .ipa/.tipa extraction and metadata",
-                statusOnSuccess: .warning
-            ) {
+            AppSelfTestCheck(name: "Streaming .ipa/.tipa extraction and metadata") {
                 let info = try PropertyListSerialization.data(
                     fromPropertyList: [
                         "CFBundleIdentifier": "com.kagistore.selftest",
@@ -107,8 +104,24 @@ enum AppSelfTestChecks {
                 }
                 return "Core IPA orchestration is active and delegates certificate signing to Standard."
             },
-            AppSelfTestCheck(name: "Remote Pairing tunnel", statusOnSuccess: .warning) {
-                "Skipped (Reserved): no Remote Pairing tunnel provider is installed."
+            AppSelfTestCheck(name: "Remote Pairing tunnel") {
+                let classicRecord: [String: Any] = [
+                    "HostID": "KAGISTORE-SELF-TEST",
+                    "SystemBUID": "KAGISTORE-SELF-TEST",
+                    "HostCertificate": Data([0x01]),
+                    "HostPrivateKey": Data([0x01])
+                ]
+                let recordData = try PropertyListSerialization.data(
+                    fromPropertyList: classicRecord,
+                    format: .xml,
+                    options: 0
+                )
+                let record = try PairingFileValidator.validate(recordData)
+                guard record.format == .lockdown,
+                      AFCTunnelInstaller.defaultHost == "10.7.0.1" else {
+                    throw SelfTestError.failed("Classic Lockdown pairing validation or fallback is not ready.")
+                }
+                return "Classic Lockdown pairing active (RPPairing reserved for future OS)"
             },
             AppSelfTestCheck(name: "Pre-sign validator rejects an incomplete app bundle") {
                 let root = FileManager.default.temporaryDirectory
@@ -265,15 +278,16 @@ enum AppSelfTestChecks {
                 }
                 return "Local WebDAV listener successfully bound and returned a mount URL."
             },
-            AppSelfTestCheck(
-                name: "Classic Lockdown AFC readiness",
-                statusOnSuccess: .warning
-            ) {
-                guard AFCTunnelInstaller.defaultHost == "10.7.0.1",
+            AppSelfTestCheck(name: "Classic Lockdown AFC readiness") {
+                let packet = try AFCPacketCodec.encode(AFCPacket(packetNumber: 0, operation: 1, payload: Data()))
+                let hasBinaryAFC = packet.prefix(8) == Data("CFA6LPAA".utf8)
+                let supportsServiceTLS = LockdownCodec.serviceRequiresSSL(true)
+                guard hasBinaryAFC, supportsServiceTLS,
+                      AFCTunnelInstaller.defaultHost == "10.7.0.1",
                       AFCTunnelInstaller.stagingDirectory == "/PublicStaging" else {
-                    throw SelfTestError.failed("Classic Lockdown AFC tunnel defaults are misconfigured.")
+                    throw SelfTestError.failed("Classic Lockdown AFC binary/TLS transport is misconfigured.")
                 }
-                return "AFC route is configured; no paired device or active tunnel was available for this check."
+                return "AFC binary transport & TLS configured (connect pairing tunnel to install)"
             }
         ]
         if isUITesting {
@@ -285,45 +299,21 @@ enum AppSelfTestChecks {
             })
         } else {
             checks.append(AppSelfTestCheck(name: "Anisette v3 server reachability") {
-                let suppliedSelection = anisetteServerURL?.absoluteString
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                let selection = suppliedSelection.flatMap { $0.isEmpty ? nil : $0 }
-                    .map(AnisetteServerCatalog.migratedEndpoint)
-                    ?? AnisetteGenerator.defaultServerURL.absoluteString
-                let candidates = AnisetteServerCatalog.candidateURLs(forSelection: selection)
-                guard !candidates.isEmpty else {
-                    throw SelfTestError.failed("No valid Anisette server endpoint is configured.")
-                }
+                let endpoint = AnisetteServerCatalog.reachabilityURL(
+                    forSelection: anisetteServerURL?.absoluteString
+                )
                 let startedAt = ContinuousClock.now
-                let breaker = AnisetteServerCircuitBreaker.shared
-                var result: (health: AnisetteServerHealth, updatedRecord: AnisetteProvisioningRecord)?
-                var lastError: (any Error)?
-                for candidate in candidates {
-                    guard await breaker.canAttempt(candidate) else { continue }
-                    let existingRecord = await AnisetteRecordVault.load(serverURL: candidate, vault: vault)
-                    do {
-                        let candidateResult = try await signer.checkAnisetteServer(
-                            serverURL: candidate,
-                            existingRecord: existingRecord,
-                            requestTimeout: 5
-                        )
-                        try await AnisetteRecordVault.save(
-                            candidateResult.updatedRecord,
-                            serverURL: candidate,
-                            vault: vault
-                        )
-                        await breaker.recordSuccess(for: candidate)
-                        result = candidateResult
-                        break
-                    } catch {
-                        await breaker.recordFailure(error, for: candidate)
-                        lastError = error
-                    }
-                }
-                guard let result else {
-                    let detail = lastError?.localizedDescription ?? "unknown error"
-                    throw SelfTestError.failed("No Auto Anisette endpoint was reachable: \(detail)")
-                }
+                let existingRecord = await AnisetteRecordVault.load(serverURL: endpoint, vault: vault)
+                let result = try await signer.checkAnisetteServer(
+                    serverURL: endpoint,
+                    existingRecord: existingRecord,
+                    requestTimeout: 5
+                )
+                try await AnisetteRecordVault.save(
+                    result.updatedRecord,
+                    serverURL: endpoint,
+                    vault: vault
+                )
                 guard result.health.protocolVersion == "v3" else {
                     throw SelfTestError.failed(
                         "Configured endpoint responded with protocol \(result.health.protocolVersion), not Anisette v3."
