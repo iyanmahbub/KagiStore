@@ -316,5 +316,4 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         return id
     }
 
-
 }
