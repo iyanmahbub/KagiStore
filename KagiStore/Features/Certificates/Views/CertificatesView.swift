@@ -189,13 +189,17 @@ struct CertificatesView: View {
         .onChange(of: identityProfiles) { _, value in
             identityProfilesStorage = CertificateIdentityProfiles.encode(value)
         }
-        .sheet(isPresented: $showingImportSheet, onDismiss: { incomingCertificateBundleURL = nil }) {
-            ImportCertificateSheet(
-                container: container,
-                startsWithZIPImport: startsWithZIPImport,
-                initialArchiveURL: incomingCertificateBundleURL
-            )
-        }
+        .sheet(
+            isPresented: $showingImportSheet,
+            onDismiss: { incomingCertificateBundleURL = nil },
+            content: {
+                ImportCertificateSheet(
+                    container: container,
+                    startsWithZIPImport: startsWithZIPImport,
+                    initialArchiveURL: incomingCertificateBundleURL
+                )
+            }
+        )
         .onAppear(perform: consumeCertificateBundleImport)
         .onChange(of: container.tabs.certificateBundleImportURL) { _, _ in
             consumeCertificateBundleImport()

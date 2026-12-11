@@ -30,17 +30,7 @@ public struct URLSchemeRouter: Sendable {
     }
 
     public func route(for url: URL) -> StoreURLRoute? {
-        if url.isFileURL {
-            switch url.pathExtension.lowercased() {
-            case "plist", "rppairing", "mobiledevicepairing": return .importPairingFileFromURL(url)
-            case "p12", "pfx": return .importCertificateFromURL(url)
-            case "mobileprovision": return .importProvisionFromURL(url)
-            case "ipa", "tipa": return .installIPA(url)
-            case "zip": return .importArchiveFromURL(url)
-            case "deb", "dylib", "framework", "bundle", "appex": return .importTweakFromURL(url)
-            default: return nil
-            }
-        }
+        if url.isFileURL { return fileRoute(for: url) }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let scheme = components.scheme?.lowercased() else { return nil }
         let action = (
@@ -62,48 +52,91 @@ public struct URLSchemeRouter: Sendable {
         return nil
     }
 
+    private func fileRoute(for url: URL) -> StoreURLRoute? {
+        switch url.pathExtension.lowercased() {
+        case "plist", "rppairing", "mobiledevicepairing": .importPairingFileFromURL(url)
+        case "p12", "pfx": .importCertificateFromURL(url)
+        case "mobileprovision": .importProvisionFromURL(url)
+        case "ipa", "tipa": .installIPA(url)
+        case "zip": .importArchiveFromURL(url)
+        case "deb", "dylib", "framework", "bundle", "appex": .importTweakFromURL(url)
+        default: nil
+        }
+    }
+
     private func applicationRoute(action: String, query: [String: String]) -> StoreURLRoute? {
         switch action {
+        case "install", "archive", "tweak", "source": applicationFileRoute(action: action, query: query)
+        case "pairingfile", "pairing": applicationPairingRoute(query: query)
+        case "certificate": applicationCertificateRoute(query: query)
+        case "provision": applicationProvisionRoute(query: query)
+        case "jit": jitRoute(query: query)
+        case "udid": udidRoute(query: query)
+        default: nil
+        }
+    }
+
+    private func applicationFileRoute(action: String, query: [String: String]) -> StoreURLRoute? {
+        switch action {
         case "install":
-            if let fileURL = queryFileURL(named: "url", from: query, extensions: ["ipa", "tipa"]) {
-                return .installIPA(fileURL)
+            if let file = queryFileURL(named: "url", from: query, extensions: ["ipa", "tipa"]) {
+                return .installIPA(file)
             }
             return queryURL(named: "url", from: query).map(StoreURLRoute.installIPA)
         case "archive":
             return queryFileURL(named: "url", from: query, extensions: ["zip"])
                 .map(StoreURLRoute.importArchiveFromURL)
         case "tweak":
-            return queryFileURL(named: "url", from: query, extensions: ["deb", "dylib", "framework", "bundle", "appex"])
+            let extensions: Set<String> = ["deb", "dylib", "framework", "bundle", "appex"]
+            return queryFileURL(named: "url", from: query, extensions: extensions)
                 .map(StoreURLRoute.importTweakFromURL)
         case "source":
             return queryURL(named: "url", from: query).map(StoreURLRoute.addSource)
-        case "pairingfile", "pairing":
-            if let fileURL = queryFileURL(
-                named: "url", from: query, extensions: ["plist", "rppairing", "mobiledevicepairing"]
-            ) { return .importPairingFileFromURL(fileURL) }
-            return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: false)
-        case "certificate":
-            if let fileURL = queryFileURL(named: "url", from: query, extensions: ["p12", "pfx"]) {
-                return .importCertificateFromURL(fileURL)
-            }
-            return dataRoute(data: query["data"], remoteURL: queryURL(named: "url", from: query), isCertificate: true)
-        case "provision":
-            if let fileURL = queryFileURL(named: "url", from: query, extensions: ["mobileprovision"]) {
-                return .importProvisionFromURL(fileURL)
-            }
-            return queryURL(named: "url", from: query).map(StoreURLRoute.importProvisionFromURL)
-        case "jit":
-            guard let bundleIdentifier = query["bundleid"],
-                isValidBundleIdentifier(bundleIdentifier) else { return nil }
-            return .enableJIT(bundleIdentifier: bundleIdentifier)
-        case "udid":
-            guard let rawUDID = query["udid"],
-                  let normalizedUDID = UDIDMatcher.normalizeUDID(rawUDID),
-                  UDIDMatcher.isSupportedUDID(normalizedUDID) else { return nil }
-            return .captureUDID(normalizedUDID)
-        default:
-            return nil
+        default: nil
         }
+    }
+
+    private func applicationPairingRoute(query: [String: String]) -> StoreURLRoute? {
+        let extensions: Set<String> = ["plist", "rppairing", "mobiledevicepairing"]
+        if let file = queryFileURL(named: "url", from: query, extensions: extensions) {
+            return .importPairingFileFromURL(file)
+        }
+        return dataRoute(
+            data: query["data"],
+            remoteURL: queryURL(named: "url", from: query),
+            isCertificate: false
+        )
+    }
+
+    private func applicationCertificateRoute(query: [String: String]) -> StoreURLRoute? {
+        if let file = queryFileURL(named: "url", from: query, extensions: ["p12", "pfx"]) {
+            return .importCertificateFromURL(file)
+        }
+        return dataRoute(
+            data: query["data"],
+            remoteURL: queryURL(named: "url", from: query),
+            isCertificate: true
+        )
+    }
+
+    private func applicationProvisionRoute(query: [String: String]) -> StoreURLRoute? {
+        if let file = queryFileURL(named: "url", from: query, extensions: ["mobileprovision"]) {
+            return .importProvisionFromURL(file)
+        }
+        return queryURL(named: "url", from: query).map(StoreURLRoute.importProvisionFromURL)
+    }
+
+    private func jitRoute(query: [String: String]) -> StoreURLRoute? {
+        guard let bundleIdentifier = query["bundleid"],
+              isValidBundleIdentifier(bundleIdentifier) else { return nil }
+        return .enableJIT(bundleIdentifier: bundleIdentifier)
+    }
+
+    private func udidRoute(query: [String: String]) -> StoreURLRoute? {
+        guard let rawUDID = query["udid"],
+              let normalized = UDIDMatcher.normalizeUDID(rawUDID),
+              UDIDMatcher.isSupportedUDID(normalized) else { return nil }
+        return .captureUDID(normalized)
     }
 
     private func storeRoute(action: String, query: [String: String]) -> StoreURLRoute? {

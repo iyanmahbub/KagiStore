@@ -158,25 +158,29 @@ final class ShareViewController: UIViewController {
     }
 
     private func classify(_ url: URL) -> SharedPayload? {
-        let fileExtension = url.pathExtension.lowercased()
-        if url.isFileURL {
-            switch fileExtension {
-            case "ipa", "tipa": return .ipa(url)
-            case "zip": return .archive(url)
-            case "deb", "dylib", "framework", "bundle", "appex": return .tweak(url)
-            case "p12", "pfx": return .credential(url, route: "certificate")
-            case "mobileprovision": return .credential(url, route: "provision")
-            default: return nil
-            }
-        }
+        if url.isFileURL { return classifyLocalFile(url) }
         guard ["https", "http"].contains(url.scheme?.lowercased() ?? "") else { return nil }
-        switch fileExtension {
-        case "ipa", "tipa": return .ipa(url)
-        case "p12", "pfx": return .credential(url, route: "certificate")
-        case "mobileprovision": return .credential(url, route: "provision")
-        case "json": return .repository(url)
-        default:
-            return url.host?.lowercased() == "github.com" ? .repository(url) : nil
+        return classifyRemoteURL(url)
+    }
+
+    private func classifyLocalFile(_ url: URL) -> SharedPayload? {
+        switch url.pathExtension.lowercased() {
+        case "ipa", "tipa": .ipa(url)
+        case "zip": .archive(url)
+        case "deb", "dylib", "framework", "bundle", "appex": .tweak(url)
+        case "p12", "pfx": .credential(url, route: "certificate")
+        case "mobileprovision": .credential(url, route: "provision")
+        default: nil
+        }
+    }
+
+    private func classifyRemoteURL(_ url: URL) -> SharedPayload? {
+        switch url.pathExtension.lowercased() {
+        case "ipa", "tipa": .ipa(url)
+        case "p12", "pfx": .credential(url, route: "certificate")
+        case "mobileprovision": .credential(url, route: "provision")
+        case "json": .repository(url)
+        default: url.host?.lowercased() == "github.com" ? .repository(url) : nil
         }
     }
 

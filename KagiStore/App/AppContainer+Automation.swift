@@ -186,7 +186,9 @@ extension AppContainer {
             try FileManager.default.moveItem(at: staged, to: destination)
         } catch {
             try? FileManager.default.removeItem(at: staged)
-            throw KagiError.storage("The shared IPA could not be moved into the Library inbox: \(error.localizedDescription)")
+            throw KagiError.storage(
+                "The shared IPA could not be moved into the Library inbox: \(error.localizedDescription)"
+            )
         }
         tabs.selectImportDestination(.library)
         return "Imported \(destination.lastPathComponent) into the library import folder."

@@ -93,6 +93,4 @@ extension AppContainer {
         tabs.selectImportDestination(.studio)
         return "Imported tweak \(item.name) into Studio."
     }
-
-
 }
