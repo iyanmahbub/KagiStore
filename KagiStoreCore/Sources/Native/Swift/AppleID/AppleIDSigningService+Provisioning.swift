@@ -91,17 +91,31 @@ extension AppleIDSigningService {
               let serviceURL = URL(string: serviceURLString) else {
             throw KagiError.unavailable("Apple GrandSlam service lookup did not return an authentication endpoint.")
         }
+        let anisetteServerURL = request.anisetteServerURL
+        let anisetteRequestTimeout = request.requestTimeout
+        let refreshRecord = updatedRecord
+        let signer = self
+        let refreshAnisette: AppleIDAnisetteRefreshProvider = {
+            let refreshed = try await signer.generateAnisetteHeaders(
+                serverURL: anisetteServerURL,
+                existingRecord: refreshRecord,
+                requestTimeout: anisetteRequestTimeout
+            )
+            return refreshed.bundle
+        }
         let tokens = try await performGrandSlamSRP(
             email: normalizedEmail,
             password: request.password,
             gsServiceURL: serviceURL,
             urlBag: urlBag,
             anisette: anisetteBundle,
+            refreshAnisette: refreshAnisette,
             verificationCodeProvider: request.verificationCodeProvider
         )
+        let portalAnisette = try await refreshAnisette()
         return AppleIDAuthenticationContext(
             normalizedEmail: normalizedEmail,
-            anisetteBundle: anisetteBundle,
+            anisetteBundle: portalAnisette,
             updatedRecord: updatedRecord,
             tokens: tokens
         )
@@ -135,8 +149,11 @@ extension AppleIDSigningService {
         context: AppleIDAuthenticationContext,
         deviceName: String
     ) async throws {
-        guard let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID), !normalizedUDID.isEmpty else {
-            return
+        guard let normalizedUDID = UDIDMatcher.normalizeUDID(deviceUDID),
+              UDIDMatcher.isSupportedUDID(normalizedUDID) else {
+            throw KagiError.invalidInput(
+                "Apple ID account setup needs a supported device UDID so the device can be registered."
+            )
         }
         try await ensureDeviceRegistered(
             teamID: team.identifier,

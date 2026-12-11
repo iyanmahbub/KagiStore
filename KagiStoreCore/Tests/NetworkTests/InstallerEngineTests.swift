@@ -237,6 +237,15 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(router.route(for: pairingURL), .importPairingFile(Data("pairing".utf8)))
     }
 
+    func testRoutesUDIDEnrollmentCallbackAndRejectsMalformedValue() throws {
+        let router = URLSchemeRouter(applicationScheme: "kagistore")
+        let valid = try XCTUnwrap(URL(string: "kagistore://udid?udid=000081300011223344556677"))
+        XCTAssertEqual(router.route(for: valid), .captureUDID("00008130-0011223344556677"))
+
+        let malformed = try XCTUnwrap(URL(string: "kagistore://udid?udid=bad-value"))
+        XCTAssertNil(router.route(for: malformed))
+    }
+
     func testRoutesTIPAAndProvisioningProfileHandoffs() throws {
         let router = URLSchemeRouter(applicationScheme: "kagistore")
         let tipaURL = URL(fileURLWithPath: "/tmp/example.tipa")

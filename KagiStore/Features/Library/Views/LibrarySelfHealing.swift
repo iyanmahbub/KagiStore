@@ -189,6 +189,13 @@ extension LibraryView {
             serverURL: account.anisetteServerURL,
             vault: container.vault
         )
+        try await container.vault.save(
+            result.provisioningProfileData,
+            for: CertificateVaultKeys.appleIDProvision(
+                account.id,
+                bundleIdentifier: result.profileBundleIdentifier
+            )
+        )
         return (result.artifact, nil)
     }
 }

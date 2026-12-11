@@ -8,10 +8,10 @@ import SwiftUI
 struct AnisetteServerSheet: View {
     let container: AppContainer
     @Binding var serverURLString: String
+    @Binding var selectedPreset: String
 
     @Environment(\.dismiss) private var dismiss
     @State private var health: AnisetteServerHealth?
-    @State private var selectedPreset = "auto"
     @State private var latencyMilliseconds: Int?
     @State private var deviceIdentifier: String?
     @State private var errorMessage: String?

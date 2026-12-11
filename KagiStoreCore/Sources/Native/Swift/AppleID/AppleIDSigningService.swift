@@ -63,15 +63,35 @@ public struct AppleIDDeveloperCredentials: Codable, Equatable, Sendable {
 public struct AppleIDSigningResult: Sendable, Equatable {
     public let artifact: SignedArchiveArtifact
     public let anisetteRecord: AnisetteProvisioningRecord
+    public let provisioningProfileData: Data
+    public let profileBundleIdentifier: String
 
-    public init(artifact: SignedArchiveArtifact, anisetteRecord: AnisetteProvisioningRecord) {
+    public init(
+        artifact: SignedArchiveArtifact,
+        anisetteRecord: AnisetteProvisioningRecord,
+        provisioningProfileData: Data,
+        profileBundleIdentifier: String
+    ) {
         self.artifact = artifact
         self.anisetteRecord = anisetteRecord
+        self.provisioningProfileData = provisioningProfileData
+        self.profileBundleIdentifier = profileBundleIdentifier
     }
 }
 
+/// User action returned by the two-factor prompt. SMS delivery is requested without losing the GSA session.
+public enum AppleIDVerificationAction: Sendable, Equatable {
+    case verifyCode(String)
+    case sendSMS
+    case cancel
+}
+
 /// Two-factor verification callback invoked when Apple challenges a Free Apple ID login.
-public typealias AppleIDVerificationCodeProvider = @Sendable (_ sentViaSMS: Bool) async -> String?
+public typealias AppleIDVerificationCodeProvider =
+    @Sendable (_ sentViaSMS: Bool, _ previousError: String?) async -> AppleIDVerificationAction
+
+/// Produces a fresh one-time Anisette header set for time-sensitive Apple requests.
+public typealias AppleIDAnisetteRefreshProvider = @Sendable () async throws -> AnisetteHeaderBundle
 
 /// Free Apple ID sign-in: Anisette v3 headers, local RSA/EC keypair + PKCS#10 CSR,
 /// device registration, App ID creation, and 7-day development profile signing.
@@ -348,6 +368,11 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
             severity: .info,
             summary: "Apple ID signing workflow completed."
         )
-        return AppleIDSigningResult(artifact: signed, anisetteRecord: updatedAnisetteRecord)
+        return AppleIDSigningResult(
+            artifact: signed,
+            anisetteRecord: updatedAnisetteRecord,
+            provisioningProfileData: profile.data,
+            profileBundleIdentifier: profile.configuration.customBundleIdentifier ?? ""
+        )
     }
 }

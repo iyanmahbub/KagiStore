@@ -331,6 +331,13 @@ extension AppContainer {
             outputDirectory: signedArchivesDirectory
         )
         try await AnisetteRecordVault.save(result.anisetteRecord, serverURL: anisetteServerURL, vault: vault)
+        try await vault.save(
+            result.provisioningProfileData,
+            for: CertificateVaultKeys.appleIDProvision(
+                credentials.summary.id,
+                bundleIdentifier: result.profileBundleIdentifier
+            )
+        )
         return (result.artifact, nil)
     }
 }

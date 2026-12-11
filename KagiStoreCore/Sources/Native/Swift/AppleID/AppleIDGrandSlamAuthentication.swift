@@ -51,6 +51,7 @@ extension AppleIDSigningService {
         gsServiceURL: URL,
         urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
+        refreshAnisette: AppleIDAnisetteRefreshProvider,
         verificationCodeProvider: AppleIDVerificationCodeProvider
     ) async throws -> GrandSlamTokens {
         // RFC 5054 2048-bit group N and g = 2 via OpenSSL BIGNUM
@@ -116,7 +117,8 @@ extension AppleIDSigningService {
             ]
         ]
 
-        let initResp = try await sendGrandSlamRequest(url: gsServiceURL, payload: initReq, anisette: anisette)
+        let initResponse = try await sendGrandSlamRequest(url: gsServiceURL, payload: initReq, anisette: anisette)
+        let initResp = initResponse.payload
         guard let salt = initResp["s"] as? Data,
               let serverB = initResp["B"] as? Data,
               let iterations = (initResp["i"] as? NSNumber)?.intValue,
@@ -134,11 +136,7 @@ extension AppleIDSigningService {
             pbkdfInput = passwordHash
         }
         let derivedKey = try Self.pbkdf2SHA256(password: pbkdfInput, salt: salt, iterations: iterations, keyLength: 32)
-        var xInput = Data()
-        xInput.append(salt)
-        xInput.append(Data(":".utf8))
-        xInput.append(derivedKey)
-        let xHash = Data(SHA256.hash(data: Data(SHA256.hash(data: xInput))))
+        let xHash = Self.srpVerifierExponent(salt: salt, passwordKey: derivedKey)
 
         var kInput = Data()
         kInput.append(bytesN)
@@ -207,7 +205,30 @@ extension AppleIDSigningService {
             ]
         ]
 
-        let completeResp = try await sendGrandSlamRequest(url: gsServiceURL, payload: completeReq, anisette: anisette)
+        let completeResponse = try await sendGrandSlamRequest(
+            url: gsServiceURL,
+            payload: completeReq,
+            anisette: anisette,
+            sessionHeaders: initResponse.sessionHeaders
+        )
+        let completeResp = completeResponse.payload
+        let sessionHeaders = initResponse.sessionHeaders.merging(completeResponse.sessionHeaders) { _, latest in
+            latest
+        }
+        let responseStatus = completeResp["Status"] as? [String: Any]
+        let responseCode = responseStatus?["ec"] ?? completeResp["ec"]
+        let responseAuthStatus = (responseStatus?["au"] as? String) ?? (completeResp["au"] as? String)
+        let challengeStatus = (responseCode as? NSNumber)?.stringValue == "-20101"
+            || (responseCode as? String) == "-20101"
+            || ["aklab", "trustedDeviceSecondaryAuth", "secondaryAuth"].contains(responseAuthStatus ?? "")
+        let expectedM2 = Data(SHA256.hash(data: bytesA + m1 + sessionKeyK))
+        if let serverM2 = completeResp["M2"] as? Data {
+            guard serverM2 == expectedM2 else {
+                throw KagiError.unavailable("Apple GrandSlam server proof (M2) was invalid.")
+            }
+        } else if !challengeStatus {
+            throw KagiError.unavailable("Apple GrandSlam server proof (M2) was missing.")
+        }
         guard let spdEncrypted = completeResp["spd"] as? Data else {
             throw KagiError.unavailable("Apple GrandSlam sign-in did not return session payload data.")
         }
@@ -234,8 +255,12 @@ extension AppleIDSigningService {
             throw KagiError.unavailable("Decrypted Apple session data is incomplete.")
         }
 
-        let authStatus = (completeResp["Status"] as? [String: Any])?["au"] as? String
-        if authStatus == "trustedDeviceSecondaryAuth" || authStatus == "secondaryAuth" {
+        let finalStatus = completeResp["Status"] as? [String: Any]
+        let authStatus = (finalStatus?["au"] as? String) ?? (completeResp["au"] as? String)
+        let rawAuthCode = finalStatus?["ec"] ?? completeResp["ec"]
+        let isTwoFactorRequired = (rawAuthCode as? String) == "-20101"
+            || (rawAuthCode as? NSNumber)?.stringValue == "-20101"
+        if isTwoFactorRequired || ["aklab", "trustedDeviceSecondaryAuth", "secondaryAuth"].contains(authStatus ?? "") {
             let sentSMS = (authStatus == "secondaryAuth")
             try await completeTwoFactorChallenge(
                 adsid: adsid,
@@ -243,9 +268,15 @@ extension AppleIDSigningService {
                 sentViaSMS: sentSMS,
                 urlBag: urlBag,
                 anisette: anisette,
+                sessionHeaders: sessionHeaders,
+                refreshAnisette: refreshAnisette,
                 codeProvider: verificationCodeProvider
             )
         }
+
+        let appTokenAnisette = try await refreshAnisette()
+        var appTokenCPD = cpd
+        for (header, value) in appTokenAnisette.headers { appTokenCPD[header] = value }
 
         // Fetch com.apple.gs.xcode.auth token
         let appKeyName = "com.apple.gs.xcode.auth"
@@ -262,13 +293,19 @@ extension AppleIDSigningService {
                 "app": [appKeyName],
                 "c": cVal,
                 "checksum": checksum,
-                "cpd": cpd,
+                "cpd": appTokenCPD,
                 "o": "apptokens",
                 "t": idmsToken,
                 "u": adsid
             ]
         ]
-        let tokensResp = try await sendGrandSlamRequest(url: gsServiceURL, payload: appTokensReq, anisette: anisette)
+        let tokensResponse = try await sendGrandSlamRequest(
+            url: gsServiceURL,
+            payload: appTokensReq,
+            anisette: appTokenAnisette,
+            sessionHeaders: sessionHeaders
+        )
+        let tokensResp = tokensResponse.payload
         guard let encryptedTokens = tokensResp["et"] as? Data else {
             throw KagiError.unavailable("Apple GrandSlam did not issue an Xcode developer token.")
         }

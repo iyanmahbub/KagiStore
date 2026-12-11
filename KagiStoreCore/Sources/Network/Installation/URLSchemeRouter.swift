@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import Signing
 
 /// Actions accepted by the app's URL scheme and supported store handoff links.
 public enum StoreURLRoute: Sendable, Equatable {
@@ -13,6 +14,7 @@ public enum StoreURLRoute: Sendable, Equatable {
     case importProvision(Data)
     case importProvisionFromURL(URL)
     case enableJIT(bundleIdentifier: String)
+    case captureUDID(String)
 }
 
 /// Parses inbound KagiStore, SideStore, and AltStore URL handoffs without performing side effects.
@@ -72,6 +74,11 @@ public struct URLSchemeRouter: Sendable {
             guard let bundleIdentifier = query["bundleid"],
                 isValidBundleIdentifier(bundleIdentifier) else { return nil }
             return .enableJIT(bundleIdentifier: bundleIdentifier)
+        case "udid":
+            guard let rawUDID = query["udid"],
+                  let normalizedUDID = UDIDMatcher.normalizeUDID(rawUDID),
+                  UDIDMatcher.isSupportedUDID(normalizedUDID) else { return nil }
+            return .captureUDID(normalizedUDID)
         default:
             return nil
         }

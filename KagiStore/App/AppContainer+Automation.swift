@@ -3,6 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreNetwork
+import Signing
 import Storage
 import SwiftData
 import WidgetKit
@@ -93,6 +94,14 @@ extension AppContainer {
             return try await saveIncomingProvision(data)
         case .enableJIT(let bundleIdentifier):
             return try await performAutomation(.enableJIT(bundleIdentifier))
+        case .captureUDID(let udid):
+            guard UDIDMatcher.isSupportedUDID(udid),
+                  let normalizedUDID = UDIDMatcher.normalizeUDID(udid) else {
+                throw KagiError.invalidInput("The UDID callback did not contain a supported device identifier.")
+            }
+            try await vault.save(Data(normalizedUDID.utf8), for: CertificateVaultKeys.deviceUDID)
+            UserDefaults.standard.set(normalizedUDID, forKey: "deviceUDID")
+            return "Device UDID received and saved securely."
         }
     }
 

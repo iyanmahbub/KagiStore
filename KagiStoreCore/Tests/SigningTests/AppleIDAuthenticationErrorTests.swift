@@ -64,6 +64,8 @@ final class AppleIDAuthenticationErrorTests: XCTestCase {
         XCTAssertEqual(error.kind, .invalidCredentials)
         XCTAssertEqual(error.httpStatusCode, 401)
         XCTAssertEqual(error.grandSlamCode, "-22406")
+        XCTAssertTrue(error.localizedDescription.contains("-22406"))
+        XCTAssertTrue(error.localizedDescription.contains("invalid credentials"))
         XCTAssertFalse(error.shouldFailoverAnisetteServer)
     }
 
@@ -74,6 +76,17 @@ final class AppleIDAuthenticationErrorTests: XCTestCase {
             reason: "two-factor required"
         )
         XCTAssertEqual(error.kind, .twoFactorRequired)
+        XCTAssertFalse(error.shouldFailoverAnisetteServer)
+    }
+
+    func testIncorrectVerificationCodeIsRetriableWithoutServerFailover() {
+        let error = AppleIDAuthenticationError(
+            httpStatusCode: 200,
+            grandSlamCode: "-21669",
+            reason: "incorrect verification code"
+        )
+        XCTAssertEqual(error.kind, .invalidVerificationCode)
+        XCTAssertTrue(error.localizedDescription.contains("-21669"))
         XCTAssertFalse(error.shouldFailoverAnisetteServer)
     }
 }

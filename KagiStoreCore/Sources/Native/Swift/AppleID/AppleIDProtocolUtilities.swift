@@ -12,6 +12,14 @@ import Storage
 // MARK: - Low-Level Crypto & Network Utilities
 
 extension AppleIDSigningService {
+
+    /// Derives the SRP verifier exponent from Apple's PBKDF2 output.
+    /// Apple CoreCrypto uses x = SHA256(salt || SHA256(":" || passwordKey)).
+    static func srpVerifierExponent(salt: Data, passwordKey: Data) -> Data {
+        let innerHash = Data(SHA256.hash(data: Data(":".utf8) + passwordKey))
+        return Data(SHA256.hash(data: salt + innerHash))
+    }
+
     static func inspectMainAppInfoPlist(inIPA archiveURL: URL) throws -> [String: Any] {
         let entries = try ZipArchiveService.readEntries(from: Data(contentsOf: archiveURL))
         guard let infoEntry = entries.first(where: { entry in

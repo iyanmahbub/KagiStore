@@ -26,6 +26,11 @@ extension AppleIDSignInSheet {
         currentStep = 2
         errorMessage = nil
         defer { isSigningIn = false }
+        guard UDIDMatcher.isSupportedUDID(deviceUDID) else {
+            currentStep = 1
+            errorMessage = "Import a trusted pairing record or paste a UDID before connecting the team."
+            return
+        }
         guard let serverURL = anisetteServerURLFromInput() else {
             currentStep = 1
             errorMessage = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
@@ -69,8 +74,8 @@ extension AppleIDSignInSheet {
                     anisetteServerURL: candidate,
                     existingAnisetteRecord: record,
                     requestTimeout: container.anisetteRequestTimeout
-                ) { sentViaSMS in
-                    await requestTwoFactorCode(sentViaSMS: sentViaSMS)
+                ) { sentViaSMS, previousError in
+                    await requestTwoFactorCode(sentViaSMS: sentViaSMS, previousError: previousError)
                 }
                 return ServerAuthenticationResult(
                     credentials: credentials,
@@ -158,41 +163,6 @@ extension AppleIDSignInSheet {
     }
 
     @MainActor
-    func checkServerHealth() async {
-        guard !isCheckingServer else { return }
-        isCheckingServer = true
-        serverHealth = nil
-        serverHealthError = nil
-        defer { isCheckingServer = false }
-
-        guard let serverURL = anisetteServerURLFromInput() else {
-            serverHealthError = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
-            return
-        }
-        let existingRecord = await AnisetteRecordVault.load(
-            serverURL: serverURL,
-            vault: container.vault
-        )
-        let startedAt = Date.now
-        do {
-            let result = try await container.appleIDSigner.checkAnisetteServer(
-                serverURL: serverURL,
-                existingRecord: existingRecord,
-                requestTimeout: container.anisetteRequestTimeout
-            )
-            try await AnisetteRecordVault.save(
-                result.updatedRecord,
-                serverURL: serverURL,
-                vault: container.vault
-            )
-            serverHealth = result.health
-            serverLatencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(startedAt) * 1_000))
-        } catch {
-            serverHealthError = error.localizedDescription
-        }
-    }
-
-    @MainActor
     func detectUDIDFromPairingRecord() async {
         do {
             guard let record = try await container.pairingFileStore.latestRecord(),
@@ -221,22 +191,6 @@ extension AppleIDSignInSheet {
         errorMessage = nil
     }
 
-    func anisetteServerTitle(at index: Int) -> String {
-        switch index {
-        case 0: "Primary Server (Default)"
-        case 1: "Secondary Server (macOS)"
-        case 2: "Tertiary Server"
-        default: "Server \(index + 1)"
-        }
-    }
-
-    func anisetteServerTitle(for server: String) -> String {
-        guard let index = AnisetteServerCatalog.serverURLStrings.firstIndex(of: server) else {
-            return "Custom Server"
-        }
-        return anisetteServerTitle(at: index)
-    }
-
     private func anisetteServerURLFromInput() -> URL? {
         let value = anisetteURLString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: value),
@@ -253,9 +207,14 @@ extension AppleIDSignInSheet {
     }
 
     @MainActor
-    private func requestTwoFactorCode(sentViaSMS: Bool) async -> String? {
-        twoFactorSentViaSMS = sentViaSMS
+    private func requestTwoFactorCode(
+        sentViaSMS: Bool,
+        previousError: String?
+    ) async -> AppleIDVerificationAction {
         twoFactorCode = ""
+        twoFactorPromptMessage = previousError ?? (sentViaSMS
+            ? "Enter the 6-digit code sent by SMS."
+            : "Enter the 6-digit code shown on your trusted device.")
         awaiting2FA = true
         return await withCheckedContinuation { continuation in
             twoFactorContinuation = continuation
