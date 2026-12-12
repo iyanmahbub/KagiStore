@@ -86,8 +86,11 @@ def audit_workflows() -> list[str]:
             issues.append(f"{relative}: missing workflow_dispatch under on:")
         dispatch = event_block(text, "workflow_dispatch")
         push = event_block(text, "push")
+        pull_request = event_block(text, "pull_request")
         if push and not re.search(r"^    branches: \['\*\*'\]$", push, re.MULTILINE):
             issues.append(f"{relative}: on.push must include branches: ['**'] when a push trigger exists")
+        if pull_request and re.search(r"^    branches:", pull_request, re.MULTILINE) and not re.search(r"^    branches: \['\*\*'\]$", pull_request, re.MULTILINE):
+            issues.append(f"{relative}: restrictive on.pull_request branch filters must be replaced with ['**']")
         for input_name in (*REQUIRED_DISPATCH_OPTIONS, "skip_tests", "bust_cache"):
             block = input_block(dispatch, input_name)
             if not block:
