@@ -3,6 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
+import Signing
 import Storage
 import SwiftUI
 import UniformTypeIdentifiers
