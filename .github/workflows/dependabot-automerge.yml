@@ -53,8 +53,17 @@ permissions:
   pull-requests: write
 
 jobs:
+  manual-dispatch-help:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Explain pull-request-only operation
+        run: echo "::notice title=Dependabot automation is PR-driven::This workflow approves and merges eligible Dependabot pull requests only; manual runs are read-only."
+
   automerge:
-    if: github.actor == 'dependabot[bot]'
+    if: github.event_name == 'pull_request_target' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Approve and squash-merge

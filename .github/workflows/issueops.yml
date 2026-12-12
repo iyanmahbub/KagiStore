@@ -52,6 +52,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  manual-dispatch-help:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Explain comment-driven operation
+        run: echo "::notice title=IssueOps is comment-driven::Use an authorized /build, /reset-cache, /repair, or /generate-tests command in an issue or pull-request comment. This manual run made no changes."
+
   issue-command:
     if: github.event_name == 'issue_comment'
     runs-on: ubuntu-latest

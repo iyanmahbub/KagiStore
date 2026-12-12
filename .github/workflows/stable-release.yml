@@ -5,43 +5,27 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel (use stable or auto on a version tag)
+        description: Target build/release channel
         required: true
         type: choice
         default: auto
         options: [auto, dev, nightly, beta, rc, stable]
       action_mode:
-        description: Select the work to run
+        description: Execution mode
         required: true
         type: choice
         default: full-pipeline
-        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
-      bump_version:
-        description: Requested version bump (does not publish a release)
-        required: true
-        type: choice
-        default: none
-        options: [none, patch, minor, major]
-      enable_ai_autofix:
-        description: Allow read-only AI suggestions where supported; generated code is never applied
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
+      skip_tests:
+        description: Skip test suites for faster IPA/site build
         required: true
         type: boolean
         default: false
       bust_cache:
-        description: Use a run-specific cache key
+        description: Ignore existing caches and force clean build
         required: true
         type: boolean
         default: false
-      skip_tests:
-        description: Skip core and simulator tests for this manual run
-        required: true
-        type: boolean
-        default: false
-      deploy_website:
-        description: Deploy Pages when enabled
-        required: true
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -75,7 +59,7 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     environment:
-      name: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_website != true && 'release-build' || 'github-pages' }}
+      name: github-pages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -394,11 +378,11 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - id: configure_pages
         name: Configure Pages when enabled
-        if: github.event_name != 'workflow_dispatch' || inputs.deploy_website == true
+        if: github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
         continue-on-error: true
       - name: Warn if Pages is disabled
-        if: (github.event_name != 'workflow_dispatch' || inputs.deploy_website == true) && steps.configure_pages.outcome != 'success'
+        if: (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline') && steps.configure_pages.outcome != 'success'
         run: echo "::warning title=GitHub Pages disabled::The stable release succeeded, but Pages deployment was skipped."
       - name: Prepare Pages site with stable metadata
         if: steps.configure_pages.outcome == 'success'

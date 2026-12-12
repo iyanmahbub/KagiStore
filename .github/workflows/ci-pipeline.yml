@@ -8,43 +8,27 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release/build channel
+        description: Target build/release channel
         required: true
         type: choice
         default: auto
         options: [auto, dev, nightly, beta, rc, stable]
       action_mode:
-        description: Select the work to run
+        description: Execution mode
         required: true
         type: choice
         default: full-pipeline
-        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
-      bump_version:
-        description: Requested version bump (does not publish a release)
-        required: true
-        type: choice
-        default: none
-        options: [none, patch, minor, major]
-      enable_ai_autofix:
-        description: Allow read-only AI suggestions where supported; generated code is never applied
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
+      skip_tests:
+        description: Skip test suites for faster IPA/site build
         required: true
         type: boolean
         default: false
       bust_cache:
-        description: Use a run-specific cache key
+        description: Ignore existing caches and force clean build
         required: true
         type: boolean
         default: false
-      skip_tests:
-        description: Skip core and simulator tests for this manual run
-        required: true
-        type: boolean
-        default: false
-      deploy_website:
-        description: Deploy the static website when Pages is enabled
-        required: true
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -111,7 +95,7 @@ jobs:
     if: >-
       ((needs.changes.outputs.source == 'true' || needs.changes.outputs.workflow == 'true') &&
       !(needs.changes.outputs.docs == 'true' && needs.changes.outputs.source != 'true' && needs.changes.outputs.workflow != 'true')) ||
-      (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only' || inputs.action_mode == 'build-ipa-only'))
+      (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only' || inputs.action_mode == 'build-ipa-only' || inputs.action_mode == 'deploy-site-only'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -139,8 +123,8 @@ jobs:
       github.event_name != 'pull_request' && github.ref_type == 'branch' &&
       github.ref != 'refs/heads/main' &&
       !startsWith(github.ref, 'refs/heads/arena/') &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (inputs.action_mode == '' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only' || inputs.action_mode == 'build-ipa-only')
+      (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.action_mode != 'deploy-site-only'))
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
@@ -203,9 +187,9 @@ jobs:
     if: >-
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
-      ((needs.changes.outputs.source == 'true' && github.event_name != 'workflow_dispatch') || github.event_name == 'workflow_dispatch') &&
-      inputs.action_mode != 'build-ipa-only' && inputs.action_mode != 'deploy-site-only' &&
-      inputs.action_mode != 'ai-repair-only' && inputs.action_mode != 'disaster-recovery' && inputs.skip_tests != true
+      ((needs.changes.outputs.source == 'true' && github.event_name != 'workflow_dispatch') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only'))) &&
+      inputs.skip_tests != true
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
@@ -255,9 +239,9 @@ jobs:
     if: >-
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
-      ((needs.changes.outputs.app == 'true' && github.event_name != 'workflow_dispatch') || github.event_name == 'workflow_dispatch') &&
-      inputs.action_mode != 'build-ipa-only' && inputs.action_mode != 'deploy-site-only' &&
-      inputs.action_mode != 'ai-repair-only' && inputs.action_mode != 'disaster-recovery' && inputs.skip_tests != true
+      ((needs.changes.outputs.app == 'true' && github.event_name != 'workflow_dispatch') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only'))) &&
+      inputs.skip_tests != true
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -316,9 +300,8 @@ jobs:
     if: >-
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
-      ((needs.changes.outputs.app == 'true' && github.event_name != 'workflow_dispatch') || github.event_name == 'workflow_dispatch') &&
-      inputs.action_mode != 'test-only' && inputs.action_mode != 'deploy-site-only' &&
-      inputs.action_mode != 'ai-repair-only' && inputs.action_mode != 'disaster-recovery'
+      ((needs.changes.outputs.app == 'true' && github.event_name != 'workflow_dispatch') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'build-ipa-only')))
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -459,25 +442,13 @@ jobs:
           BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 scripts/notify-webhook.py
 
-  deferred-mode-guard:
-    name: Explain deferred privileged workflow modes
-    if: github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'ai-repair-only' || inputs.action_mode == 'disaster-recovery')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Fail explicitly rather than silently no-op
-        run: |
-          echo "::error title=Action mode not enabled::This deployment currently supports read-only AI suggestions through authorized IssueOps; it does not apply model-generated source patches or perform cache/feed disaster recovery. No files were changed."
-          exit 1
-
   deploy-pages:
     name: Validate and deploy static Pages site
     needs: [changes]
     if: >-
       always() &&
       (needs.changes.outputs.docs == 'true' ||
-      (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'deploy-site-only' || (inputs.action_mode == 'full-pipeline' && inputs.deploy_website == true))))
+      (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'deploy-site-only' || inputs.action_mode == 'full-pipeline')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -501,7 +472,7 @@ jobs:
           print("Static website JSON is valid.")
           PY
       - id: configure_pages
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.action_mode == 'deploy-site-only' || (inputs.action_mode == 'full-pipeline' && inputs.deploy_website == true))
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'deploy-site-only' || inputs.action_mode == 'full-pipeline')))
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
         continue-on-error: true
       - name: Warn and skip when Pages is disabled
