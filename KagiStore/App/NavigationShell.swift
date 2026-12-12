@@ -298,7 +298,13 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     @ViewBuilder
     private var rootTabView: some View {
         if isUITesting {
-            legacyTabView
+            @Bindable var router = container.tabs
+            VStack(spacing: 0) {
+                primaryTabRoot(for: router.selection)
+                floatingTabBar
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
+            }
         } else if #available(iOS 18.0, *) {
             modernTabView
         } else {
@@ -356,15 +362,12 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         return TabView(selection: $router.selection) {
             ForEach(router.visibleTabs) { tab in
                 primaryTabRoot(for: tab)
-                    .toolbar(isUITesting ? .visible : .hidden, for: .tabBar)
-                    .tabItem {
-                        Label(tab.title, systemImage: tab.symbol)
-                            .accessibilityIdentifier("primary-tab.\(tab.rawValue)")
-                    }
+                    .toolbar(.hidden, for: .tabBar)
+                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
             }
         }
-        .toolbar(isUITesting ? .visible : .hidden, for: .tabBar)
+        .toolbar(.hidden, for: .tabBar)
     }
 
     private func legacyBottomBar(router: TabRouter) -> some View {

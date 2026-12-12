@@ -43,6 +43,7 @@ struct SettingsFeatureView: View {
                             makeDetailView(for: group)
                         } label: {
                             SettingsGroupRow(group: group, breadcrumb: nil)
+                                .accessibilityIdentifier("settings.group.\(group.id)")
                         }
                         .accessibilityIdentifier("settings.group.\(group.id)")
                     }

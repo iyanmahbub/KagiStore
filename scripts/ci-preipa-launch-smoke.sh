@@ -198,9 +198,7 @@ fi
 if ! xcrun simctl install "$device_id" "$app"; then
   fail_with_diagnostics "Could not install the built app on simulator $device_id."
 fi
-# Use the same isolated launch mode as the UI suite so the smoke tests the app process,
-# not first-run persistent-state migration or background service setup on the CI simulator.
-xcrun simctl launch --console-pty booted "$bundle_id" --uitesting > "$launch_console" 2>&1 &
+xcrun simctl launch --console-pty booted "$bundle_id" > "$launch_console" 2>&1 &
 launch_command_pid=$!
 app_pid=""
 for _ in $(seq 1 30); do

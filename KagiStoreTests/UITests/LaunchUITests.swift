@@ -111,15 +111,22 @@ final class LaunchUITests: XCTestCase {
     }
 
     private func openStorageAndAboutSettings(in app: XCUIApplication) {
-        let group = app.descendants(matching: .any)["settings.group.storageBackupsAbout"]
+        let group = app.buttons["settings.group.storageBackupsAbout"]
+        let settingsList = app.tables.firstMatch
+        for _ in 0..<10 where !group.isHittable {
+            if settingsList.exists {
+                settingsList.swipeUp()
+            } else {
+                app.swipeUp()
+            }
+        }
         XCTAssertTrue(group.waitForExistence(timeout: 8), "Missing Storage, Backups & About settings group")
-        scrollTo(group, in: app)
         XCTAssertTrue(group.isHittable, "Storage, Backups & About settings group is not hittable")
         group.tap()
     }
 
     private func primaryTabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        app.tabBars.buttons[title]
+        app.buttons["primary-tab.\(title.lowercased())"]
     }
 
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
