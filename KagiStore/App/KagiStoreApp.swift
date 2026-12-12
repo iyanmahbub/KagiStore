@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import CoreSpotlight
+import Foundation
 import Storage
 import SwiftData
 import SwiftUI
@@ -61,6 +62,7 @@ struct KagiStoreApp: App {
                         container.handleSpotlightActivity(activity)
                     }
                     .task {
+                        guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else { return }
                         container.migratePersistedAnisetteEndpoints()
                         container.clipboardWatcher.start()
                         appDelegate.register(downloadManager: container.downloads)

@@ -10,6 +10,10 @@ enum UITestFixtures {
         guard let bundleIdentifier = Bundle.main.bundleIdentifier else { return }
         UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
         UserDefaults.standard.set(false, forKey: DiagnosticPreferences.liveInstallConsoleKey)
+        UserDefaults.standard.set(false, forKey: "navigationHapticsEnabled")
+        UserDefaults.standard.set(false, forKey: "buttonHapticsEnabled")
+        UserDefaults.standard.set(false, forKey: "completionHapticsEnabled")
+        UserDefaults.standard.set(false, forKey: "errorHapticsEnabled")
     }
 
     @MainActor
