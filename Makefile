@@ -9,7 +9,7 @@ SIMULATOR_DERIVED_DATA ?= build/MakeSimulatorDerivedData
 # and banner from this single source.
 ASSET_SOURCE=docs/assets/app-icon.png
 
-.PHONY: setup generate icons rebrand lint core-test core-resolve test ipa test-ipa channel-ipa clean
+.PHONY: setup generate icons rebrand lint changelog core-test core-resolve test ipa test-ipa channel-ipa clean
 
 setup:
 	scripts/setup-deps.sh
@@ -24,6 +24,8 @@ rebrand:
 	ICON="$(ICON)" bash scripts/rebrand.sh
 lint:
 	swiftlint lint --strict
+changelog:
+	python3 scripts/generate-changelog.py
 # Resolves all package inputs before compiling (the package uses checked-in local XCFrameworks).
 core-resolve:
 	swift package --package-path $(CORE) resolve

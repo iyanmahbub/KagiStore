@@ -7,6 +7,7 @@ public struct AppSelfTestResult: Identifiable, Sendable, Equatable {
     public enum Status: String, Sendable, Equatable {
         case pass = "PASS"
         case warning = "WARN"
+        case skip = "SKIP"
         case fail = "FAIL"
     }
 

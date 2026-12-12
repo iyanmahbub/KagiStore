@@ -293,7 +293,7 @@ enum AppSelfTestChecks {
         if isUITesting {
             checks.append(AppSelfTestCheck(
                 name: "Anisette v3 server reachability",
-                statusOnSuccess: .warning
+                statusOnSuccess: .skip
             ) {
                 "Not probed in UI tests; external endpoint access is intentionally disabled for deterministic fixtures."
             })
@@ -333,7 +333,7 @@ enum AppSelfTestChecks {
         if isUITesting {
             checks.append(AppSelfTestCheck(
                 name: "Apple OCSP responder reachability",
-                statusOnSuccess: .warning
+                statusOnSuccess: .skip
             ) {
                 "Not probed in UI tests; external network access is intentionally disabled."
             })

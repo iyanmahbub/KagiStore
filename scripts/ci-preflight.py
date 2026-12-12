@@ -183,6 +183,12 @@ def main() -> int:
     paths = tracked_paths(args.staged)
     issues = security_check(paths)
     if not args.staged:
+        website = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/verify-website.py")],
+            cwd=ROOT, text=True, capture_output=True, check=False,
+        )
+        if website.returncode:
+            issues.extend(line.removeprefix("ERROR: ") for line in website.stderr.splitlines() if line)
         issues.extend(asset_check())
         issues.extend(plist_check())
         issues.extend(localization_check())

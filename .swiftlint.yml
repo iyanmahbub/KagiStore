@@ -25,6 +25,27 @@ opt_in_rules:
   - sorted_imports
   - unneeded_parentheses_in_closure_argument
 
+# `make lint` runs SwiftLint with --strict, so these production hazards fail lint.
+force_cast:
+  severity: warning
+
+force_try:
+  severity: warning
+
+force_unwrapping:
+  severity: warning
+
+custom_rules:
+  no_swiftui_in_core:
+    name: "No SwiftUI or UIKit in Core"
+    regex: '^\s*import\s+(?:SwiftUI|UIKit)\b'
+    message: "KagiStoreCore/Sources must remain UI-framework agnostic."
+    severity: error
+    included:
+      - KagiStoreCore/Sources/**
+    excluded:
+      - KagiStoreCore/Tests/**
+
 disabled_rules:
   - trailing_whitespace
 

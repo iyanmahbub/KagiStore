@@ -100,40 +100,19 @@ if not previous_tag:
         text=True,
     )
     previous_tag = described.stdout.strip() if described.returncode == 0 else ""
-if previous_tag:
-    revision_range = f"{previous_tag}..{sha}"
-    log_args = ["git", "log", "--no-merges", "--format=%H%x09%s", revision_range]
-else:
-    log_args = ["git", "log", "--no-merges", "-30", "--format=%H%x09%s", sha]
+revision_range = f"{previous_tag}..{sha}" if previous_tag else sha
+log_args = ["git", "log", "--no-merges", "--format=%H%x09%s", revision_range]
 log = subprocess.run(log_args, check=False, capture_output=True, text=True)
 if log.returncode != 0:
-    log_args = ["git", "log", "--no-merges", "-30", "--format=%H%x09%s", "HEAD"]
-    log = subprocess.run(log_args, check=True, capture_output=True, text=True)
+    revision_range = "HEAD"
 
-sections = {"What's New": [], "Improvements": [], "Bug Fixes": []}
-pattern = re.compile(r"^([a-z][a-z0-9_-]*)(?:\([^)]*\))?(!)?:\s*(.*)$", re.IGNORECASE)
-for line in log.stdout.splitlines():
-    commit, separator, subject = line.partition("\t")
-    if not separator or not subject.strip():
-        continue
-    match = pattern.match(subject.strip())
-    if match:
-        kind = match.group(1).lower()
-        title = match.group(3)
-    else:
-        kind = ""
-        title = subject
-    title = clean_text(title)
-    if not title:
-        continue
-    if kind in {"feat", "feature"}:
-        heading = "What's New"
-    elif kind in {"fix", "bugfix"}:
-        heading = "Bug Fixes"
-    else:
-        heading = "Improvements"
-    url = f"https://github.com/{repo}/commit/{commit}"
-    sections[heading].append(f"- [{title}]({url})")
+changelog_result = subprocess.run(
+    ["python3", str(root / "scripts/generate-changelog.py"), "--range", revision_range, "--repository", repo],
+    check=True,
+    capture_output=True,
+    text=True,
+)
+changelog_sections = "\n".join(changelog_result.stdout.splitlines()[2:])
 
 image_ref = quote(os.environ.get("GITHUB_SHA", ref), safe="")
 raw_base = f"https://raw.githubusercontent.com/{repo}/{image_ref}/docs/assets"
@@ -152,10 +131,7 @@ lines = [
     f"> {channel_label} · Version {version} · Tag `{clean_text(ref)}` · Published {release_date}",
     "",
 ]
-for heading, items in sections.items():
-    lines.extend([f"## {heading}", ""])
-    lines.extend(items or ["- No changes were recorded in this section."])
-    lines.append("")
+lines.extend([changelog_sections, ""])
 lines.extend([
     "## Known Issues",
     "",
