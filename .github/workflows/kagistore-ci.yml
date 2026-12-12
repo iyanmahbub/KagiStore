@@ -311,6 +311,10 @@ jobs:
             CODE_SIGNING_IDENTITY='' \
             ARCHS=arm64 2>&1 | tee "$RUNNER_TEMP/archive.log"
       - name: Run pre-IPA simulator launch and crash check
+        if: >-
+          needs.detect-changes.outputs.ui_changed != 'true' ||
+          (github.event_name == 'workflow_dispatch' &&
+           (inputs.action_mode == 'build-ipa-only' || inputs.skip_tests == true))
         shell: bash
         run: scripts/ci-preipa-launch-smoke.sh "$DERIVED_DATA" "${{ steps.channel.outputs.configuration }}"
       - name: Upload pre-IPA simulator crash reports

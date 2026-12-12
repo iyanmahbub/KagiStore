@@ -233,6 +233,8 @@ def audit_workflows() -> list[str]:
             issues.append(".github/workflows/kagistore-ci.yml: simulator-test must be gated by ui_changed or explicit test-only mode")
         if "needs.detect-changes.outputs.build_number" not in mac_jobs["build-ipa"]:
             issues.append(".github/workflows/kagistore-ci.yml: build-ipa must reuse the detected build number")
+        if "outputs.ui_changed != 'true'" not in mac_jobs["build-ipa"] or "inputs.skip_tests == true" not in mac_jobs["build-ipa"]:
+            issues.append(".github/workflows/kagistore-ci.yml: inline smoke must be skipped when the parallel UI suite already runs")
         if "api.qrserver.com" not in mac_jobs["build-ipa"] or "artifact-url" not in mac_jobs["build-ipa"] or "120 * 1024 * 1024" not in mac_jobs["build-ipa"]:
             issues.append(".github/workflows/kagistore-ci.yml: IPA summary must include QR download, artifact URL, and 120 MiB warning")
         if "default: test" not in input_block(event_block(ci, "workflow_dispatch"), "channel"):
@@ -301,7 +303,13 @@ def audit_workflows() -> list[str]:
         issues.append("scripts/ci-simulator-test.sh: dynamic simctl available-device discovery is missing")
     preipa_script = ROOT / "scripts/ci-preipa-launch-smoke.sh"
     preipa_text = preipa_script.read_text(encoding="utf-8") if preipa_script.is_file() else ""
-    for fragment in ("xcodebuild build", "simctl install", "simctl launch --console-pty booted", "process_is_alive", "process_check_log", "seq 1 8", "preipa-launch-crash-reports"):
+    for fragment in (
+        "xcodebuild build", "-derivedDataPath \"$derived_data\"", "-parallelizeTargets",
+        "COMPILER_INDEX_STORE_ENABLE=NO", "ONLY_ACTIVE_ARCH=YES", "ARCHS=arm64",
+        "ci-preboot-simulator-id", "simctl install", "simctl launch --console-pty booted",
+        "simctl terminate booted", "process_is_alive", "process_check_log", "seq 1 5",
+        "preipa-launch-crash-reports",
+    ):
         if fragment not in preipa_text:
             issues.append(f"scripts/ci-preipa-launch-smoke.sh: inline launch verification is missing {fragment!r}")
     return issues

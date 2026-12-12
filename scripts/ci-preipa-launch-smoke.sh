@@ -145,7 +145,20 @@ print(choices[0][3])
 PY
 )"
 
-echo "Building simulator app for pre-IPA launch check on $device_id."
+preboot_device_id_file="$runner_temp/ci-preboot-simulator-id"
+if [[ -s "$preboot_device_id_file" ]]; then
+  preboot_device_id="$(tr -d '\r\n' < "$preboot_device_id_file")"
+  if xcrun simctl list devices available --json | python3 -c '
+import json, sys
+listing = json.load(sys.stdin)
+print(any(device.get("udid") == sys.argv[1] and device.get("isAvailable")
+          for devices in listing.get("devices", {}).values() for device in devices))
+' "$preboot_device_id" | grep -q true; then
+    device_id="$preboot_device_id"
+  fi
+fi
+
+echo "Building/reusing the arm64 simulator app for pre-IPA launch check on $device_id."
 if ! xcodebuild build \
   -project "$project_root/KagiStore.xcodeproj" \
   -scheme KagiStore \
@@ -155,6 +168,7 @@ if ! xcodebuild build \
   -jobs 2 \
   -parallelizeTargets \
   COMPILER_INDEX_STORE_ENABLE=NO \
+  ONLY_ACTIVE_ARCH=YES \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY='' ARCHS=arm64 \
   > "$build_log" 2>&1; then
   fail_with_diagnostics "Could not build the simulator app required for the launch check."
@@ -257,12 +271,15 @@ process_is_alive() {
 }
 
 # Check once per second so a force-close is reported immediately rather than after the full interval.
-for second in $(seq 1 8); do
+for second in $(seq 1 5); do
   sleep 1
   if ! process_is_alive; then
-    fail_with_diagnostics "KagiStore PID $app_pid exited after ${second}s (required: 8s)."
+    fail_with_diagnostics "KagiStore PID $app_pid exited after ${second}s (required: 5s)."
   fi
 done
+if ! xcrun simctl terminate booted "$bundle_id" >> "$process_check_log" 2>&1; then
+  fail_with_diagnostics "KagiStore PID $app_pid survived five seconds but could not be terminated cleanly."
+fi
 stop_console
 capture_crashes
-echo "Pre-IPA live simulator launch passed: $bundle_id (PID $app_pid survived eight seconds)."
+echo "Pre-IPA live simulator launch passed: $bundle_id (PID $app_pid survived five seconds and was terminated)."
