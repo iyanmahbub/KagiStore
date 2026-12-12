@@ -82,6 +82,8 @@ def audit_workflows() -> list[str]:
     for path in workflows:
         text = path.read_text(encoding="utf-8")
         relative = path.relative_to(ROOT).as_posix()
+        if not re.search(r"^name:\s*\S.*$", text, re.MULTILINE):
+            issues.append(f"{relative}: first line must declare a non-empty top-level workflow name")
         if not re.search(r"^  workflow_dispatch:\s*(?:#.*)?$", text, re.MULTILINE):
             issues.append(f"{relative}: missing workflow_dispatch under on:")
         dispatch = event_block(text, "workflow_dispatch")
@@ -89,8 +91,8 @@ def audit_workflows() -> list[str]:
         pull_request = event_block(text, "pull_request")
         if push and not re.search(r"^    branches: \['\*\*'\]$", push, re.MULTILINE):
             issues.append(f"{relative}: on.push must include branches: ['**'] when a push trigger exists")
-        if pull_request and re.search(r"^    branches:", pull_request, re.MULTILINE) and not re.search(r"^    branches: \['\*\*'\]$", pull_request, re.MULTILINE):
-            issues.append(f"{relative}: restrictive on.pull_request branch filters must be replaced with ['**']")
+        if pull_request and not re.search(r"^    branches: \['\*\*'\]$", pull_request, re.MULTILINE):
+            issues.append(f"{relative}: on.pull_request must include branches: ['**'] when a pull_request trigger exists")
         for input_name in (*REQUIRED_DISPATCH_OPTIONS, "skip_tests", "bust_cache"):
             block = input_block(dispatch, input_name)
             if not block:

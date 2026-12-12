@@ -2,6 +2,7 @@ name: Clean PR Merge
 
 on:
   pull_request:
+    branches: ['**']
     types: [labeled]
   workflow_dispatch:
     inputs:
