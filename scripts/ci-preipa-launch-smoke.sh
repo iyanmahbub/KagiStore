@@ -141,7 +141,7 @@ if ! xcodebuild build \
   -jobs 2 \
   -parallelizeTargets \
   COMPILER_INDEX_STORE_ENABLE=NO \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" ARCHS=arm64 \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="-" ARCHS=arm64 \
   > "$build_log" 2>&1; then
   fail_with_diagnostics "Could not build the simulator app required for the launch check."
 fi
