@@ -54,6 +54,14 @@ extension AppContainer {
         }
     }
 
+    private func addExpiryReminder(_ request: UNNotificationRequest) async {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().add(request) { _ in
+                continuation.resume()
+            }
+        }
+    }
+
     func scheduleExpiryReminders() async {
         let center = UNUserNotificationCenter.current()
         let pendingIdentifiers = await pendingNotificationIdentifiers(from: center)
@@ -99,7 +107,7 @@ extension AppContainer {
                 content: content,
                 trigger: trigger
             )
-            try? await center.add(request)
+            await addExpiryReminder(request)
         }
     }
 
