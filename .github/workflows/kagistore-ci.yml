@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Dispatch label only; this pipeline always builds an unsigned Dev IPA
+        description: Build channel for the unsigned IPA
         required: true
         type: choice
-        default: dev
+        default: test
         options: [auto, test, dev, nightly, beta, rc, stable]
       action_mode:
         description: This workflow always executes the full linear CI pipeline
@@ -40,12 +40,12 @@ concurrency:
 env:
   CI: 'true'
   HOMEBREW_NO_AUTO_UPDATE: '1'
-  KAGISTORE_CHANNEL: dev
+  KAGISTORE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel != 'auto' && inputs.channel || 'test' }}
   DERIVED_DATA: build/DerivedData
 
 jobs:
   build:
-    name: Build, test, and package unsigned Dev IPA
+    name: Build, test, and package unsigned IPA
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -75,7 +75,22 @@ jobs:
           set -euo pipefail
           make setup 2>&1 | tee "$RUNNER_TEMP/setup.log"
 
-      - name: Generate Dev brand icons
+      - name: Resolve build channel
+        id: channel
+        shell: bash
+        run: |
+          case "$KAGISTORE_CHANNEL" in
+            test) configuration=Test; label=Test ;;
+            dev) configuration=Dev; label=Dev ;;
+            nightly) configuration=Dev; label=Nightly ;;
+            beta) configuration=Beta; label=Beta ;;
+            rc) configuration=RC; label=RC ;;
+            stable) configuration=Release; label=Stable ;;
+            *) echo "Unsupported KAGISTORE_CHANNEL: $KAGISTORE_CHANNEL" >&2; exit 2 ;;
+          esac
+          printf 'configuration=%s\nlabel=%s\n' "$configuration" "$label" >> "$GITHUB_OUTPUT"
+
+      - name: Generate channel brand icons
         run: scripts/generate-icons.sh
 
       - name: Generate Xcode project
@@ -106,7 +121,7 @@ jobs:
       - name: Run xcodebuild tests on a dynamically selected iPhone simulator
         run: scripts/ci-simulator-test.sh "$DERIVED_DATA"
 
-      - name: Archive unsigned Dev app
+      - name: Archive unsigned ${{ steps.channel.outputs.label }} app
         shell: bash
         run: |
           set -euo pipefail
@@ -116,9 +131,9 @@ jobs:
           xcodebuild archive \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
-            -configuration Dev \
+            -configuration "${{ steps.channel.outputs.configuration }}" \
             -destination 'generic/platform=iOS' \
-            -archivePath build/KagiStore-Dev.xcarchive \
+            -archivePath "build/KagiStore-${{ steps.channel.outputs.label }}.xcarchive" \
             -derivedDataPath "$DERIVED_DATA" \
             -jobs 2 \
             CURRENT_PROJECT_VERSION="$build_number" \
@@ -127,18 +142,20 @@ jobs:
             CODE_SIGNING_IDENTITY='' \
             ARCHS=arm64 2>&1 | tee "$RUNNER_TEMP/archive.log"
 
-      - name: Package and verify unsigned Dev IPA
+      - name: Package and verify unsigned ${{ steps.channel.outputs.label }} IPA
         shell: bash
         run: |
           set -euo pipefail
-          scripts/package-ipa.sh build/KagiStore-Dev.xcarchive build/KagiStore-Dev.ipa dev 2>&1 | tee "$RUNNER_TEMP/package.log"
-          scripts/ci-verify-ipa.sh build/KagiStore-Dev.ipa
+          archive="build/KagiStore-${{ steps.channel.outputs.label }}.xcarchive"
+          ipa="build/KagiStore-${{ steps.channel.outputs.label }}-Build-${GITHUB_RUN_NUMBER}.ipa"
+          scripts/package-ipa.sh "$archive" "$ipa" "$KAGISTORE_CHANNEL" 2>&1 | tee "$RUNNER_TEMP/package.log"
+          scripts/ci-verify-ipa.sh "$ipa"
 
-      - name: Upload unsigned Dev IPA artifact
+      - name: Upload unsigned ${{ steps.channel.outputs.label }} IPA artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: KagiStore-Dev-${{ github.run_number }}
-          path: build/KagiStore-Dev.ipa
+          name: KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}
+          path: build/KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa
           if-no-files-found: error
           retention-days: 7
 
