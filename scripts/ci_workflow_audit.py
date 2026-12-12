@@ -22,7 +22,7 @@ WORKFLOW_NAMES = {
     "stable-release.yml": "Stable Release",
 }
 REQUIRED_JOBS = {
-    "kagistore-ci.yml": {"build"},
+    "kagistore-ci.yml": {"detect-changes", "core-test", "simulator-test", "build-ipa", "docs-site"},
     "nightly-beta.yml": {"unsupported-dispatch-mode", "branch-push-notice", "release"},
     "stable-release.yml": {"unsupported-dispatch-mode", "branch-push-notice", "release"},
     "qa-and-monitors.yml": {"simulator-e2e", "visual-gallery", "check-endpoints", "publish-site"},
@@ -166,28 +166,53 @@ def audit_workflows() -> list[str]:
         ci = ci_path.read_text(encoding="utf-8")
         jobs_section = ci.split("jobs:\n", 1)[-1]
         job_names = re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", jobs_section, re.MULTILINE)
-        if job_names != ["build"]:
-            issues.append(f".github/workflows/kagistore-ci.yml: expected one direct build job, found {job_names}")
-        build = job_block(ci, "build")
-        if not re.search(r"^    runs-on: macos-15\s*$", build, re.MULTILINE):
-            issues.append(".github/workflows/kagistore-ci.yml: build must run directly on macos-15")
-        if re.search(r"^    needs:|github\.ref(?:_name)?\s*==?\s*['\"](?:main|refs/heads/main)['\"]", build, re.MULTILINE):
-            issues.append(".github/workflows/kagistore-ci.yml: build must not have a branch or merge dependency")
-        required_steps = [
-            "actions/checkout@", "actions/cache@", "brew install xcodegen swiftlint", "make setup",
-            "scripts/generate-icons.sh", "xcodegen generate --spec project.yml", "swiftlint --fix",
-            "make lint", "swift test --package-path KagiStoreCore --parallel",
-            "scripts/ci-simulator-test.sh", "xcodebuild archive", "CODE_SIGNING_ALLOWED=NO",
-            "ARCHS=arm64", "scripts/package-ipa.sh", "actions/upload-artifact@",
-        ]
-        positions = [build.find(step) for step in required_steps]
-        if any(position < 0 for position in positions):
-            issues.append(".github/workflows/kagistore-ci.yml: one or more direct linear build steps are missing")
-        elif positions != sorted(positions):
-            issues.append(".github/workflows/kagistore-ci.yml: direct build steps are out of the required order")
-        for cache_path in ("KagiStoreCore/.build", "Library/Caches/org.swift.swiftpm", "build/DerivedData"):
-            if cache_path not in build:
-                issues.append(f".github/workflows/kagistore-ci.yml: cache path is missing: {cache_path}")
+        expected_jobs = {"detect-changes", "core-test", "simulator-test", "build-ipa", "docs-site"}
+        if set(job_names) != expected_jobs:
+            issues.append(f".github/workflows/kagistore-ci.yml: expected {sorted(expected_jobs)}, found {job_names}")
+
+        mac_jobs = {name: job_block(ci, name) for name in ("core-test", "simulator-test", "build-ipa")}
+        for name, block in mac_jobs.items():
+            if not re.search(r"^    runs-on: macos-15\s*$", block, re.MULTILINE):
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must run directly on macos-15")
+            if not re.search(r"^    needs: \[detect-changes\]$", block, re.MULTILINE):
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must depend only on the lightweight path detector")
+            if "uses: ./.github/actions/prepare-macos-build" not in block:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must use the shared macOS prepare action")
+            if "save-cache: 'false'" not in block:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must save its job-scoped cache after building")
+        cache_prefixes = {"core-test": "kagistore-core-", "simulator-test": "kagistore-sim-", "build-ipa": "kagistore-ipa-"}
+        for name, prefix in cache_prefixes.items():
+            if f"cache-key: {prefix}" not in mac_jobs[name] or f"key: {prefix}" not in mac_jobs[name]:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must use its isolated {prefix} cache key")
+
+        required_fragments = {
+            "core-test": ["swift test --package-path KagiStoreCore --parallel", "scripts/ci-preflight.py"],
+            "simulator-test": ["scripts/ci-simulator-test.sh", "scripts/generate-icons.sh"],
+            "build-ipa": [
+                "make lint", "scripts/ci-preflight.py", "xcodebuild archive", "-parallelizeTargets",
+                "COMPILER_INDEX_STORE_ENABLE=NO", "CODE_SIGNING_ALLOWED=NO", "ARCHS=arm64",
+                "scripts/package-ipa.sh", "actions/upload-artifact@",
+            ],
+        }
+        for name, fragments in required_fragments.items():
+            missing = [fragment for fragment in fragments if fragment not in mac_jobs[name]]
+            if missing:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} is missing required steps/flags: {missing}")
+        for name in ("core-test", "simulator-test"):
+            if "inputs.action_mode" not in mac_jobs[name] or "inputs.skip_tests" not in mac_jobs[name]:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must honor dispatch mode and test-skip inputs")
+        if "inputs.action_mode" not in mac_jobs["build-ipa"] or "inputs.skip_tests" not in mac_jobs["build-ipa"]:
+            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must honor dispatch mode and explicitly preserve packaging when tests are skipped")
+        if "default: test" not in input_block(event_block(ci, "workflow_dispatch"), "channel"):
+            issues.append(".github/workflows/kagistore-ci.yml: manual and push builds must default to the Test channel")
+        if "KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa" not in ci:
+            issues.append(".github/workflows/kagistore-ci.yml: IPA artifact must include channel and run number in its .ipa name")
+        if "docs_only" not in job_block(ci, "detect-changes") or "scripts/verify-website.py" not in job_block(ci, "docs-site"):
+            issues.append(".github/workflows/kagistore-ci.yml: docs-only detection and fast website validation are required")
+        simulator_script = ROOT / "scripts/ci-simulator-test.sh"
+        simulator_text = simulator_script.read_text(encoding="utf-8") if simulator_script.is_file() else ""
+        if "-parallelizeTargets" not in simulator_text or "COMPILER_INDEX_STORE_ENABLE=NO" not in simulator_text:
+            issues.append("scripts/ci-simulator-test.sh: simulator xcodebuild must disable indexing and parallelize targets")
     for name in ("kagistore-ci.yml", "nightly-beta.yml", "stable-release.yml", "qa-and-monitors.yml"):
         path = WORKFLOW_DIR / name
         if path.is_file() and "actions/cache" not in path.read_text(encoding="utf-8"):
@@ -219,7 +244,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    print("Workflow audit passed: seven workflows retain dispatch, branch filters, caches, valid references, and the single-job macos-15 CI pipeline.")
+    print("Workflow audit passed: seven workflows retain dispatch, branch filters, valid references, and the independent three-job macos-15 CI pipeline.")
     return 0
 
 

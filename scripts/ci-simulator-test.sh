@@ -69,7 +69,9 @@ if python3 "$project_root/scripts/ci-run-with-timeout.py" "$test_timeout" "$log"
     -derivedDataPath "$derived_data" \
     -resultBundlePath "$result_bundle" \
     -jobs 2 \
+    -parallelizeTargets \
     -parallel-testing-enabled NO \
+    COMPILER_INDEX_STORE_ENABLE=NO \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" ARCHS=arm64; then
   app="$(find "$derived_data/Build/Products" -type d -name KagiStore.app -print -quit 2>/dev/null || true)"
   if [[ -n "$app" ]]; then

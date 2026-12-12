@@ -14,18 +14,18 @@ on:
         default: test
         options: [auto, test, dev, nightly, beta, rc, stable]
       action_mode:
-        description: This workflow always executes the full linear CI pipeline
+        description: Select tests, IPA build, or the website-only path
         required: true
         type: choice
         default: full-pipeline
         options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
       skip_tests:
-        description: Reserved for a consistent dispatch form; CI tests always run
+        description: Skip both test jobs (does not skip an IPA build)
         required: true
         type: boolean
         default: false
       bust_cache:
-        description: Skip restoring the existing build cache
+        description: Skip restoring existing job-scoped build caches
         required: true
         type: boolean
         default: false
@@ -44,37 +44,170 @@ env:
   DERIVED_DATA: build/DerivedData
 
 jobs:
-  build:
-    name: Build, test, and package unsigned IPA
+  detect-changes:
+    name: Detect docs-only changes
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+    steps:
+      - name: Check out history for path comparison
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: paths
+        name: Classify changed paths
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before || '' }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          set -euo pipefail
+          changed_files=''
+          if [[ "$EVENT_NAME" == push ]]; then
+            if [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]]; then
+              changed_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")"
+            else
+              changed_files="$(git diff-tree --root --no-commit-id --name-only -r "$GITHUB_SHA")"
+            fi
+          elif [[ "$EVENT_NAME" == pull_request && -n "$PR_BASE_SHA" ]]; then
+            changed_files="$(git diff --name-only "$PR_BASE_SHA" "$GITHUB_SHA")"
+          fi
+
+          docs_only=false
+          if [[ -n "$changed_files" ]]; then
+            docs_only=true
+            while IFS= read -r path; do
+              [[ -z "$path" ]] && continue
+              case "$path" in
+                docs/*|*.md) ;;
+                *) docs_only=false; break ;;
+              esac
+            done <<< "$changed_files"
+          fi
+          printf 'docs_only=%s\n' "$docs_only" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only"
+          if [[ -n "$changed_files" ]]; then
+            printf '%s\n' "$changed_files"
+          fi
+
+  core-test:
+    name: KagiStoreCore tests
+    needs: [detect-changes]
+    if: >-
+      needs.detect-changes.outputs.docs_only != 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only') &&
+      (github.event_name != 'workflow_dispatch' || inputs.skip_tests != true)
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+      - name: Prepare macOS build tools and restore the Core cache
+        uses: ./.github/actions/prepare-macos-build
+        with:
+          cache-key: kagistore-core-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'KagiStoreCore/Sources/**') }}
+          restore-keys: kagistore-core-${{ runner.os }}-
+          cache-path: |
+            KagiStoreCore/.build
+            ~/Library/Caches/org.swift.swiftpm
+          bust_cache: ${{ inputs.bust_cache || false }}
+          save-cache: 'false'
+          generate-project: 'false'
+          setup-log: ${{ runner.temp }}/core-setup.log
+      - name: Validate source and project metadata
+        shell: bash
+        run: python3 scripts/ci-preflight.py 2>&1 | tee "$RUNNER_TEMP/preflight.log"
+      - name: Run KagiStoreCore unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          swift test --package-path KagiStoreCore --parallel --num-workers 2 --jobs 2 \
+            2>&1 | tee "$RUNNER_TEMP/core-test.log"
+      - name: Save Core build cache
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            KagiStoreCore/.build
+            ~/Library/Caches/org.swift.swiftpm
+          key: kagistore-core-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'KagiStoreCore/Sources/**') }}
 
-      - name: Restore SwiftPM, package, and DerivedData checkpoints
-        if: inputs.bust_cache != true
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+  simulator-test:
+    name: Simulator and UI tests
+    needs: [detect-changes]
+    if: >-
+      needs.detect-changes.outputs.docs_only != 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only') &&
+      (github.event_name != 'workflow_dispatch' || inputs.skip_tests != true)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Prepare macOS build tools and restore the Simulator cache
+        uses: ./.github/actions/prepare-macos-build
+        with:
+          cache-key: kagistore-sim-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}
+          restore-keys: kagistore-sim-${{ runner.os }}-
+          cache-path: |
+            KagiStoreCore/.build
+            ~/Library/Caches/org.swift.swiftpm
+            build/DerivedData
+          bust_cache: ${{ inputs.bust_cache || false }}
+          save-cache: 'false'
+          setup-log: ${{ runner.temp }}/simulator-setup.log
+      - name: Generate channel brand icons
+        run: scripts/generate-icons.sh
+      - name: Run simulator and UI tests
+        run: scripts/ci-simulator-test.sh "$DERIVED_DATA"
+      - name: Save Simulator build cache
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
             build/DerivedData
-          key: ${{ runner.os }}-kagistore-macos15-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved') }}-${{ hashFiles('project.yml', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}
-          restore-keys: |
-            ${{ runner.os }}-kagistore-macos15-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved') }}-
+          key: kagistore-sim-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}
+      - name: Upload simulator test result bundle
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: KagiStore-Simulator-Results-${{ github.run_number }}
+          path: ${{ runner.temp }}/KagiStore-Simulator.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
 
-      - name: Install XcodeGen and SwiftLint
-        run: brew install xcodegen swiftlint
-
-      - name: Set up build dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          make setup 2>&1 | tee "$RUNNER_TEMP/setup.log"
-
+  build-ipa:
+    name: Build, verify, and package unsigned IPA
+    needs: [detect-changes]
+    if: >-
+      needs.detect-changes.outputs.docs_only != 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'build-ipa-only')
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Prepare macOS build tools and restore the IPA cache
+        uses: ./.github/actions/prepare-macos-build
+        with:
+          cache-key: kagistore-ipa-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}
+          restore-keys: kagistore-ipa-${{ runner.os }}-
+          cache-path: |
+            KagiStoreCore/.build
+            ~/Library/Caches/org.swift.swiftpm
+            build/DerivedData
+          bust_cache: ${{ inputs.bust_cache || false }}
+          save-cache: 'false'
+          setup-log: ${{ runner.temp }}/ipa-setup.log
       - name: Resolve build channel
         id: channel
         shell: bash
@@ -89,38 +222,17 @@ jobs:
             *) echo "Unsupported KAGISTORE_CHANNEL: $KAGISTORE_CHANNEL" >&2; exit 2 ;;
           esac
           printf 'configuration=%s\nlabel=%s\n' "$configuration" "$label" >> "$GITHUB_OUTPUT"
-
       - name: Generate channel brand icons
         run: scripts/generate-icons.sh
-
-      - name: Generate Xcode project
+      - name: Explain skipped test jobs
+        if: github.event_name == 'workflow_dispatch' && inputs.skip_tests == true
+        run: echo "skip_tests=true omits the two test jobs; the selected IPA build still runs." >> "$GITHUB_STEP_SUMMARY"
+      - name: Lint (non-blocking) and validate project metadata
         shell: bash
         run: |
           set -euo pipefail
-          xcodegen generate --spec project.yml 2>&1 | tee "$RUNNER_TEMP/xcodegen.log"
-
-      - name: Auto-fix and check SwiftLint
-        shell: bash
-        run: |
-          set -euo pipefail
-          swiftlint --fix --quiet 2>&1 | tee "$RUNNER_TEMP/swiftlint-autofix.log" || true
-          make lint 2>&1 | tee "$RUNNER_TEMP/swiftlint.log" || echo "::warning::SwiftLint warnings found"
-
-      - name: Validate source and project metadata
-        shell: bash
-        run: |
-          set -euo pipefail
+          make lint 2>&1 | tee "$RUNNER_TEMP/swiftlint.log" || echo "::warning::SwiftLint warnings found; continuing with build and packaging."
           python3 scripts/ci-preflight.py 2>&1 | tee "$RUNNER_TEMP/preflight.log"
-
-      - name: Run KagiStoreCore unit tests
-        shell: bash
-        run: |
-          set -o pipefail
-          swift test --package-path KagiStoreCore --parallel 2>&1 | tee "$RUNNER_TEMP/core-test.log"
-
-      - name: Run xcodebuild tests on a dynamically selected iPhone simulator
-        run: scripts/ci-simulator-test.sh "$DERIVED_DATA"
-
       - name: Archive unsigned ${{ steps.channel.outputs.label }} app
         shell: bash
         run: |
@@ -136,12 +248,13 @@ jobs:
             -archivePath "build/KagiStore-${{ steps.channel.outputs.label }}.xcarchive" \
             -derivedDataPath "$DERIVED_DATA" \
             -jobs 2 \
+            -parallelizeTargets \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CURRENT_PROJECT_VERSION="$build_number" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_IDENTITY='' \
             ARCHS=arm64 2>&1 | tee "$RUNNER_TEMP/archive.log"
-
       - name: Package and verify unsigned ${{ steps.channel.outputs.label }} IPA
         shell: bash
         run: |
@@ -150,35 +263,71 @@ jobs:
           ipa="build/KagiStore-${{ steps.channel.outputs.label }}-Build-${GITHUB_RUN_NUMBER}.ipa"
           scripts/package-ipa.sh "$archive" "$ipa" "$KAGISTORE_CHANNEL" 2>&1 | tee "$RUNNER_TEMP/package.log"
           scripts/ci-verify-ipa.sh "$ipa"
-
       - name: Upload unsigned ${{ steps.channel.outputs.label }} IPA artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}
+          name: KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa
           path: build/KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa
           if-no-files-found: error
           retention-days: 7
-
-      - name: Add failure diagnostics to the run summary
+      - name: Save IPA build cache
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            KagiStoreCore/.build
+            ~/Library/Caches/org.swift.swiftpm
+            build/DerivedData
+          key: kagistore-ipa-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}
+      - name: Add IPA failure diagnostics to the run summary
         if: failure()
         shell: bash
         run: |
           set +e
-          for log in "$RUNNER_TEMP/setup.log" "$RUNNER_TEMP/xcodegen.log" \
-            "$RUNNER_TEMP/swiftlint-autofix.log" "$RUNNER_TEMP/swiftlint.log" \
-            "$RUNNER_TEMP/preflight.log" "$RUNNER_TEMP/core-test.log" \
-            "$RUNNER_TEMP/kagistore-simulator.log" "$RUNNER_TEMP/simulator-bootstatus.log" \
-            "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/package.log"; do
+          for log in "$RUNNER_TEMP/ipa-setup.log" "$RUNNER_TEMP/swiftlint.log" \
+            "$RUNNER_TEMP/preflight.log" "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/package.log"; do
             if [[ -f "$log" ]]; then
-              python3 scripts/ci-report-failure.py 'KagiStore CI failure' "$log"
+              python3 scripts/ci-report-failure.py 'IPA build failure' "$log"
             fi
           done
 
-      - name: Upload simulator test result bundle
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+  docs-site:
+    name: Validate docs and publish Pages site
+    needs: [detect-changes]
+    if: >-
+      (needs.detect-changes.outputs.docs_only == 'true' && github.event_name == 'push') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action_mode == 'deploy-site-only')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          name: KagiStore-Simulator-Results-${{ github.run_number }}
-          path: ${{ runner.temp }}/KagiStore-Simulator.xcresult
-          if-no-files-found: ignore
-          retention-days: 3
+          ref: ${{ github.ref_name }}
+      - name: Validate website assets and links
+        run: python3 scripts/verify-website.py
+      - id: configure_pages
+        name: Configure GitHub Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+        continue-on-error: true
+      - name: Report disabled GitHub Pages
+        if: steps.configure_pages.outcome != 'success'
+        run: echo "::warning title=GitHub Pages is disabled::Enable Pages with GitHub Actions as the publishing source to deploy the website."
+      - name: Upload Pages site
+        if: steps.configure_pages.outcome == 'success'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs/website
+      - id: deployment
+        name: Deploy Pages site
+        if: steps.configure_pages.outcome == 'success'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
