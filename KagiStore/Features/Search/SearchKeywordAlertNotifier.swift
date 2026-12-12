@@ -15,8 +15,12 @@ enum SearchKeywordAlertNotifier {
             .map(String.init)
             .filter { !$0.isEmpty } ?? []
         guard !terms.isEmpty, !apps.isEmpty else { return }
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+        let authorizationStatus = await withCheckedContinuation { (continuation: CheckedContinuation<UNAuthorizationStatus, Never>) in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
+        guard authorizationStatus == .authorized || authorizationStatus == .provisional else {
             return
         }
         let matches = apps.compactMap { app -> String? in
