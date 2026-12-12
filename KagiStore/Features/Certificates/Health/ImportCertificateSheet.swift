@@ -209,7 +209,7 @@ struct ImportCertificateSheet: View {
                 }
                 Spacer()
                 Image(systemName: file == nil ? "plus.circle" : "checkmark.circle.fill")
-                    .foregroundStyle(file == nil ? .secondary : .green)
+                    .foregroundStyle(file == nil ? Color.secondary : Color.green)
             }
             .contentShape(Rectangle())
         }
@@ -241,18 +241,20 @@ struct ImportCertificateSheet: View {
         }
         do {
             let maximum = AppContainer.maximumIncomingCredentialFileSize
+            let importPassword = password
+            let selectedDeviceUDID = deviceUDID
             let values = try await Task.detached(priority: .userInitiated) {
                 let p12 = try BoundedFileReader.read(from: p12URL, maximumSize: maximum)
                 let profileData = try BoundedFileReader.read(from: provisionURL, maximumSize: maximum)
                 guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(
                     data: p12,
-                    password: password
+                    password: importPassword
                 ), let profile = try? MobileProvisionParser.propertyList(from: profileData) else {
                     return (false, false, false)
                 }
                 let matched = MobileProvisionParser.authorizesDeveloperCertificate(extracted.leaf, in: profile)
                 let included: Bool
-                if let deviceUDID = UDIDMatcher.normalizeUDID(deviceUDID) {
+                if let deviceUDID = UDIDMatcher.normalizeUDID(selectedDeviceUDID) {
                     let devices = profile["ProvisionedDevices"] as? [String] ?? []
                     let allDevices = profile["ProvisionsAllDevices"] as? Bool == true
                     included = allDevices || devices.contains { UDIDMatcher.normalizeUDID($0) == deviceUDID }
