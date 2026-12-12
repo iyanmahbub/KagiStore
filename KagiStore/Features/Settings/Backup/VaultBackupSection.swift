@@ -122,10 +122,8 @@ struct VaultBackupSection: View {
         defer { isWorking = false }
         do {
             try await authenticateVaultAction()
-            let service = VaultBackupService(
-                vault: container.vault,
-                knownKeys: { Self.knownVaultKeys() }
-            )
+            let knownKeys = Self.knownVaultKeys()
+            let service = VaultBackupService(vault: container.vault, knownKeys: { knownKeys })
             let metadata = try SettingsBackupSnapshot.capture(
                 repositories: repositories,
                 presets: presets,
@@ -187,7 +185,8 @@ struct VaultBackupSection: View {
         defer { url.stopAccessingSecurityScopedResource() }
         do {
             let data = try BoundedFileReader.read(from: url, maximumSize: 64 * 1_024 * 1_024)
-            let service = VaultBackupService(vault: container.vault, knownKeys: { Self.knownVaultKeys() })
+            let knownKeys = Self.knownVaultKeys()
+            let service = VaultBackupService(vault: container.vault, knownKeys: { knownKeys })
             decodedBackup = try await service.decodeArchive(data, passphrase: passphrase)
             showingRestoreOptions = true
         } catch {
