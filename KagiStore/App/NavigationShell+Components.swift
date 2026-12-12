@@ -31,6 +31,7 @@ extension NavigationShell {
 
     @ViewBuilder
     var floatingTabBar: some View {
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             GlassEffectContainer(spacing: 12) {
                 floatingTabBarContent
@@ -38,6 +39,9 @@ extension NavigationShell {
         } else {
             floatingTabBarContent
         }
+        #else
+        floatingTabBarContent
+        #endif
     }
 
     private var floatingTabBarContent: some View {

@@ -338,7 +338,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                         modernTabContent
                     }
                     .tabViewStyle(.sidebarAdaptable)
-                    .tabBarMinimizeBehavior(.onScrollDown)
+                    .minimizeTabBarOnScroll()
                 } else {
                     TabView(selection: $router.selection) {
                         modernTabContent
@@ -349,7 +349,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 TabView(selection: $router.selection) {
                     modernTabContent
                 }
-                .tabBarMinimizeBehavior(.onScrollDown)
+                .minimizeTabBarOnScroll()
             } else {
                 TabView(selection: $router.selection) {
                     modernTabContent
@@ -446,5 +446,20 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         case .importIPA:
             container.tabs.requestLibraryImport()
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func minimizeTabBarOnScroll() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
     }
 }
