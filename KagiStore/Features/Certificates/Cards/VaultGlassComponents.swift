@@ -44,7 +44,7 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if #available(iOS 26.0, *) {
             background(.ultraThinMaterial, in: shape)
-                .glassEffect(.regular, in: shape)
+                .crystalGlass(in: shape)
                 .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 1) }
         } else {
             background(.ultraThinMaterial, in: shape)

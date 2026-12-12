@@ -41,7 +41,7 @@ struct LaunchTransitionView: View {
                         if #available(iOS 26.0, *) {
                             RoundedRectangle(cornerRadius: 28, style: .continuous)
                                 .fill(.clear)
-                                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                                .crystalGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                         }
                     }
                     .scaleEffect(isRevealed ? 1 : 0.84)
@@ -58,7 +58,7 @@ struct LaunchTransitionView: View {
                 if #available(iOS 26.0, *) {
                     RoundedRectangle(cornerRadius: 34, style: .continuous)
                         .fill(.clear)
-                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+                        .crystalGlass(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
                 } else {
                     RoundedRectangle(cornerRadius: 34, style: .continuous)
                         .fill(.regularMaterial)

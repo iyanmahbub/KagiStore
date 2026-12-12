@@ -51,9 +51,12 @@ enum DiscoverUpdateNotifications {
 
     static func schedule(appName: String, bundleIdentifier: String, version: String) async -> Bool {
         let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized
-            || settings.authorizationStatus == .provisional else {
+        let authorizationStatus: UNAuthorizationStatus = await withCheckedContinuation { continuation in
+            center.getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
+        guard authorizationStatus == .authorized || authorizationStatus == .provisional else {
             return false
         }
         let content = UNMutableNotificationContent()

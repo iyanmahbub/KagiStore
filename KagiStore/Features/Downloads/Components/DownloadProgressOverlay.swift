@@ -48,7 +48,7 @@ struct DownloadProgressOverlay: View {
                 .padding(.vertical, 10)
                 .background {
                     if #available(iOS 26.0, *) {
-                        Capsule().fill(.clear).glassEffect(.regular, in: Capsule())
+                        Capsule().fill(.clear).crystalGlass(in: Capsule())
                     } else {
                         Capsule().fill(.regularMaterial)
                     }

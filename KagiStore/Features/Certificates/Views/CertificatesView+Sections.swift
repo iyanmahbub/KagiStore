@@ -47,9 +47,12 @@ extension CertificatesView {
     @MainActor
     private func postRevocationNotification(for names: String) async {
         let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized
-                || settings.authorizationStatus == .provisional else { return }
+        let authorizationStatus: UNAuthorizationStatus = await withCheckedContinuation { continuation in
+            center.getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
+        guard authorizationStatus == .authorized || authorizationStatus == .provisional else { return }
         let content = UNMutableNotificationContent()
         content.title = "Signing identity revoked"
         content.body = "\(names) was reported revoked. Review affected apps."

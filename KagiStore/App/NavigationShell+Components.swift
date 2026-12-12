@@ -63,8 +63,8 @@ extension NavigationShell {
                                 if #available(iOS 26.0, *) {
                                     Capsule()
                                         .fill(accentColor.opacity(0.14))
-                                        .glassEffect(.regular, in: Capsule())
-                                        .glassEffectID("primary-selected-glass", in: tabSelection)
+.crystalGlass(in: Capsule())
+                                        .crystalGlassID("primary-selected-glass", in: tabSelection)
                                         .matchedGeometryEffect(id: "primary-selected-tab", in: tabSelection)
                                 } else {
                                     Capsule()
@@ -85,7 +85,7 @@ extension NavigationShell {
             )
             .background {
                 if #available(iOS 26.0, *) {
-                    Capsule().fill(.clear).glassEffect(.regular, in: Capsule())
+                    Capsule().fill(.clear).crystalGlass(in: Capsule())
                 } else {
                     Capsule().fill(.regularMaterial)
                 }
@@ -142,7 +142,7 @@ extension NavigationShell {
         .buttonStyle(.plain)
         .background {
             if #available(iOS 26.0, *) {
-                Circle().fill(.clear).glassEffect(.regular, in: Circle())
+                Circle().fill(.clear).crystalGlass(in: Circle())
             } else {
                 Circle().fill(.regularMaterial)
             }

@@ -34,23 +34,33 @@ private struct ReplacementSigningRequest {
 }
 
 extension AppContainer {
-    func scheduleExpiryReminders() async {
-        let center = UNUserNotificationCenter.current()
-        let pendingIdentifiers = await withCheckedContinuation {
-            (continuation: CheckedContinuation<[String], Never>) in
+    private func pendingNotificationIdentifiers(
+        from center: UNUserNotificationCenter
+    ) async -> [String] {
+        await withCheckedContinuation { continuation in
             center.getPendingNotificationRequests { requests in
                 continuation.resume(returning: requests.map(\.identifier))
             }
         }
-        let oldIdentifiers = pendingIdentifiers.filter { $0.hasPrefix("kagistore-expiry-") }
-        center.removePendingNotificationRequests(withIdentifiers: oldIdentifiers)
-        guard UserDefaults.standard.bool(forKey: "expiryRemindersEnabled") else { return }
-        let authorizationStatus = await withCheckedContinuation {
-            (continuation: CheckedContinuation<UNAuthorizationStatus, Never>) in
+    }
+
+    private func notificationAuthorizationStatus(
+        from center: UNUserNotificationCenter
+    ) async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
             center.getNotificationSettings { settings in
                 continuation.resume(returning: settings.authorizationStatus)
             }
         }
+    }
+
+    func scheduleExpiryReminders() async {
+        let center = UNUserNotificationCenter.current()
+        let pendingIdentifiers = await pendingNotificationIdentifiers(from: center)
+        let oldIdentifiers = pendingIdentifiers.filter { $0.hasPrefix("kagistore-expiry-") }
+        center.removePendingNotificationRequests(withIdentifiers: oldIdentifiers)
+        guard UserDefaults.standard.bool(forKey: "expiryRemindersEnabled") else { return }
+        let authorizationStatus = await notificationAuthorizationStatus(from: center)
         guard authorizationStatus == .authorized || authorizationStatus == .provisional else {
             return
         }

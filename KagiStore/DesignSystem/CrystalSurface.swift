@@ -17,7 +17,7 @@ struct CrystalSurface: ViewModifier {
         content
             .background {
                 if #available(iOS 26.0, *) {
-                    shape.fill(.clear).glassEffect(.regular, in: shape)
+                    shape.fill(.clear).crystalGlass(in: shape)
                 } else {
                     shape.fill(.regularMaterial)
                 }
@@ -92,7 +92,7 @@ struct ThemeAmbientGlow: View {
         bloom
             .overlay {
                 if #available(iOS 26.0, *) {
-                    Circle().fill(.clear).glassEffect(.regular, in: Circle()).opacity(0.24)
+                    Circle().fill(.clear).crystalGlass(in: Circle()).opacity(0.24)
                 } else {
                     Circle()
                         .fill(.ultraThinMaterial)
@@ -113,6 +113,34 @@ struct ThemeAmbientGlow: View {
 }
 
 extension View {
+    /// Applies an iOS 26 glass effect when the installed SDK provides it, otherwise a material surface.
+    @ViewBuilder
+    func crystalGlass<GlassShape: Shape>(in shape: GlassShape) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self
+        }
+        #else
+        self.background(.regularMaterial, in: shape)
+        #endif
+    }
+
+    /// Adds a shared identity to a native glass effect when the installed SDK provides it.
+    @ViewBuilder
+    func crystalGlassID(_ id: String, in namespace: Namespace.ID) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffectID(id, in: namespace)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     /// Applies a lightweight, adaptive crystal surface without changing the view's layout.
     func crystalSurface(cornerRadius: CGFloat = 18, tint: Color = AppTheme.accent) -> some View {
         modifier(CrystalSurface(cornerRadius: cornerRadius, tint: tint))
