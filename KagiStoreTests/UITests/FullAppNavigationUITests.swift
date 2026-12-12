@@ -135,7 +135,7 @@ final class FullAppNavigationUITests: XCTestCase {
             let app = launchApp()
             XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10))
             tapPrimaryTab("Discover", in: app)
-            XCTAssertTrue(app.textFields["discover.searchField"].waitForExistence(timeout: 8))
+            XCTAssertTrue(app.descendants(matching: .any)["discover.searchField"].waitForExistence(timeout: 8))
             app.terminate()
         }
     }
