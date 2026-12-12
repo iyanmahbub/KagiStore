@@ -73,7 +73,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
       - name: Authorize and dispatch allowlisted command
@@ -164,13 +164,13 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       # Always execute repair tooling from the trusted default-branch checkout.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: true
       - name: Download simulator launch crash reports
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: KagiStore-Simulator-Crash-Reports-${{ github.event.workflow_run.id }}
@@ -178,6 +178,15 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/simulator-crash-reports
+      - name: Download pre-IPA launch crash reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: KagiStore-PreIPA-Launch-Crash-Reports-${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: ${{ runner.temp }}/preipa-crash-reports
       - name: Fetch diagnostics, fingerprint failure, and check stagnation
         id: diagnostics
         env:
@@ -194,12 +203,13 @@ jobs:
             echo 'allowed=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ -d "$RUNNER_TEMP/simulator-crash-reports" ]]; then
+          for report_directory in "$RUNNER_TEMP/simulator-crash-reports" "$RUNNER_TEMP/preipa-crash-reports"; do
+            [[ -d "$report_directory" ]] || continue
             while IFS= read -r -d '' crash_report; do
               printf '\n\n=== Simulator crash report: %s ===\n' "$(basename "$crash_report")" >> "$DIAGNOSTICS"
               cat "$crash_report" >> "$DIAGNOSTICS"
-            done < <(find "$RUNNER_TEMP/simulator-crash-reports" -type f -name '*.ips' -print0)
-          fi
+            done < <(find "$report_directory" -type f -name '*.ips' -print0)
+          done
           fingerprint="$(python3 scripts/ci-repair-signature.py "$DIAGNOSTICS")"
           signature="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["signature"])' <<< "$fingerprint")"
           error_count="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["error_count"])' <<< "$fingerprint")"

@@ -73,7 +73,7 @@ jobs:
     environment:
       name: github-pages
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Validate stable release tag
@@ -107,7 +107,7 @@ jobs:
       - name: Restore macOS cache and install build dependencies
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
+          cache-key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}-${{ github.run_id }}-${{ github.run_attempt }}
           cache-path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
@@ -260,9 +260,12 @@ jobs:
           CI=true KAGISTORE_CHANNEL=stable \
             scripts/package-ipa.sh build/KagiStore.xcarchive "build/${{ steps.identity.outputs.artifact }}" stable
           scripts/ci-verify-ipa.sh "build/${{ steps.identity.outputs.artifact }}"
+      - name: Ensure stable cache paths exist
+        if: always()
+        run: mkdir -p "$HOME/Library/Caches/org.swift.swiftpm" "$HOME/Library/Caches/Homebrew" "$HOME/Library/Developer/Xcode/DerivedData" /opt/homebrew/Cellar/xcodegen /opt/homebrew/Cellar/swiftlint /opt/homebrew/Cellar/xz KagiStoreCore/.build Vendor/ElleKit build/KagiStore.xcarchive
       - name: Save stable build checkpoint
         if: always()
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
@@ -273,7 +276,7 @@ jobs:
             ~/Library/Developer/Xcode/DerivedData
             KagiStoreCore/.build
             build/KagiStore.xcarchive
-          key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
+          key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Generate emoji-free release notes
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -393,7 +396,7 @@ jobs:
       - id: configure_pages
         name: Configure Pages when enabled
         if: github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline'
-        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
         continue-on-error: true
       - name: Warn if Pages is disabled
         if: (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline') && steps.configure_pages.outcome != 'success'

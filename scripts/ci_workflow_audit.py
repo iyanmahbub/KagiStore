@@ -7,11 +7,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = ROOT / ".github/workflows"
+ACTION_DIR = ROOT / ".github/actions"
 LOCAL_ACTION = re.compile(r"^\s*uses:\s*\./\.github/actions/([^\s#]+)", re.MULTILINE)
 INPUT_REFERENCE = re.compile(r"\binputs\.([A-Za-z_][A-Za-z0-9_]*)\b")
 WORKFLOW_RUN = re.compile(r"\bgh\s+workflow\s+run\s+([A-Za-z0-9_.-]+\.ya?ml)\b")
 ACTION_REF = re.compile(r"^\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)@([0-9a-f]{40})\s+#\s*v(\d+)(?:\.\d+(?:\.\d+)?)?\s*$", re.MULTILINE)
-ALLOWED_ACTION_MAJORS = {2, 4, 5}
+ALLOWED_ACTION_MAJORS = {2, 4, 5, 6, 7, 8}
 WORKFLOW_NAMES = {
     "issueops-and-repair.yml": "IssueOps & CI Repair",
     "kagistore-ci.yml": "KagiStore CI",
@@ -174,7 +175,7 @@ def audit_workflows() -> list[str]:
         for name, block in mac_jobs.items():
             if not re.search(r"^    runs-on: macos-15\s*$", block, re.MULTILINE):
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must run directly on macos-15")
-            expected_needs = r"^    needs: \[detect-changes\]$" if name != "build-ipa" else r"^    needs: \[detect-changes, core-test, simulator-test\]$"
+            expected_needs = r"^    needs: \[detect-changes\]$"
             if not re.search(expected_needs, block, re.MULTILINE):
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} has incorrect job dependencies")
             if "uses: ./.github/actions/prepare-macos-build" not in block:
@@ -192,7 +193,7 @@ def audit_workflows() -> list[str]:
             "build-ipa": [
                 "make lint", "scripts/ci-preflight.py", "xcodebuild archive", "-parallelizeTargets",
                 "COMPILER_INDEX_STORE_ENABLE=NO", "CODE_SIGNING_ALLOWED=NO", "ARCHS=arm64",
-                "scripts/package-ipa.sh", "actions/upload-artifact@",
+                "scripts/ci-preipa-launch-smoke.sh", "scripts/package-ipa.sh", "actions/upload-artifact@",
             ],
         }
         for name, fragments in required_fragments.items():
@@ -203,8 +204,17 @@ def audit_workflows() -> list[str]:
             if "inputs.action_mode" not in mac_jobs[name] or "inputs.skip_tests" not in mac_jobs[name]:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must honor dispatch mode and test-skip inputs")
         build_gate = mac_jobs["build-ipa"]
-        if "inputs.action_mode" not in build_gate or "needs.core-test.result == 'success'" not in build_gate or "needs.simulator-test.result == 'success'" not in build_gate:
-            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must honor dispatch mode and require passing Core and simulator gates")
+        if "inputs.action_mode" not in build_gate or "needs.core-test" in build_gate or "needs.simulator-test" in build_gate:
+            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must stay independent of both full test jobs")
+        smoke_step = "scripts/ci-preipa-launch-smoke.sh"
+        package_step = "scripts/package-ipa.sh"
+        if smoke_step not in build_gate or package_step not in build_gate or build_gate.index(smoke_step) > build_gate.index(package_step):
+            issues.append(".github/workflows/kagistore-ci.yml: pre-IPA live launch verification must run before IPA packaging")
+        if "mkdir -p KagiStoreCore/.build" not in mac_jobs["core-test"] or "Ensure Core cache paths exist" not in mac_jobs["core-test"]:
+            issues.append(".github/workflows/kagistore-ci.yml: Core cache paths must exist before cache/save")
+        for name, block in mac_jobs.items():
+            if "github.run_id" not in block or "github.run_attempt" not in block:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} cache-save key must be unique per run attempt")
         if "default: test" not in input_block(event_block(ci, "workflow_dispatch"), "channel"):
             issues.append(".github/workflows/kagistore-ci.yml: manual and push builds must default to the Test channel")
         if "KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa" not in ci:
@@ -233,6 +243,22 @@ def audit_workflows() -> list[str]:
     qa = WORKFLOW_DIR / "qa-and-monitors.yml"
     if qa.is_file() and not re.search(r"paths-ignore:\s*\[(['\"]?)\*\*\.md\1,\s*(['\"]?)docs/\*\*\2\]", event_block(qa.read_text(encoding="utf-8"), "push")):
         issues.append(".github/workflows/qa-and-monitors.yml: expected docs-aware E2E paths-ignore")
+    pinned_actions = {
+        "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "actions/cache/restore": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+        "actions/cache/save": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+        "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+        "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
+        "actions/configure-pages": "45bfe0192ca1faeb007ade9deae92b16b8254a0d",
+        "actions/deploy-pages": "368f82528645a54fb793d4d04e342629a3f51346",
+        "actions/upload-pages-artifact": "fc324d3547104276b827a68afc52ff2a11cc49c9",
+    }
+    for action, sha in pinned_actions.items():
+        for path in [*WORKFLOW_DIR.glob("*.yml"), *WORKFLOW_DIR.glob("*.yaml"), *ACTION_DIR.glob("*/action.yml")]:
+            text = path.read_text(encoding="utf-8")
+            if re.search(rf"uses: {re.escape(action)}@(?!(?:{sha})\b)", text):
+                issues.append(f"{path.relative_to(ROOT)}: {action} must use the current Node 24-compatible pinned SHA {sha}")
+
     repair = WORKFLOW_DIR / "issueops-and-repair.yml"
     if repair.is_file() and not re.search(r"workflows:\s*\['KagiStore CI'\]", event_block(repair.read_text(encoding="utf-8"), "workflow_run")):
         issues.append(".github/workflows/issueops-and-repair.yml: workflow_run must target KagiStore CI")
@@ -240,6 +266,11 @@ def audit_workflows() -> list[str]:
     simulator_script = ROOT / "scripts/ci-simulator-test.sh"
     if not simulator_script.is_file() or not re.search(r"\"xcrun\",\s*\"simctl\",\s*\"list\",\s*\"devices\",\s*\"available\"", simulator_script.read_text(encoding="utf-8")):
         issues.append("scripts/ci-simulator-test.sh: dynamic simctl available-device discovery is missing")
+    preipa_script = ROOT / "scripts/ci-preipa-launch-smoke.sh"
+    preipa_text = preipa_script.read_text(encoding="utf-8") if preipa_script.is_file() else ""
+    for fragment in ("xcodebuild build", "simctl install", "simctl launch --console-pty booted", "launchctl list", "seq 1 8", "preipa-launch-crash-reports"):
+        if fragment not in preipa_text:
+            issues.append(f"scripts/ci-preipa-launch-smoke.sh: inline launch verification is missing {fragment!r}")
     return issues
 
 
@@ -249,7 +280,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    print("Workflow audit passed: seven workflows retain dispatch, branch filters, valid references, and the Core-plus-live-simulator-gated macos-15 IPA pipeline.")
+    print("Workflow audit passed: seven workflows retain dispatch/fast paths, Node 24 pins, parallel tests, and the pre-IPA simulator launch gate.")
     return 0
 
 
