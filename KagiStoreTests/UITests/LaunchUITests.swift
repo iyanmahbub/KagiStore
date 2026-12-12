@@ -111,8 +111,10 @@ final class LaunchUITests: XCTestCase {
     }
 
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
-        let button = app.buttons[title].firstMatch
+        let matches = app.buttons.matching(identifier: title).allElementsBoundByIndex
+        let button = matches.first(where: \.isHittable) ?? app.buttons[title].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
+        XCTAssertTrue(button.isHittable, "Primary tab is not hittable: \(title)")
         button.tap()
     }
 

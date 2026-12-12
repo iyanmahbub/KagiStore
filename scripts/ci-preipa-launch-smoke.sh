@@ -203,7 +203,8 @@ fi
 # Check once per second so a force-close is reported immediately rather than after the full interval.
 for second in $(seq 1 8); do
   sleep 1
-  if ! xcrun simctl spawn booted launchctl list | awk -v pid="$app_pid" '$1 == pid { found=1 } END { exit !found }'; then
+  if ! xcrun simctl spawn booted /bin/ps -p "$app_pid" -o pid= \
+    | awk -v pid="$app_pid" '$1 == pid { found=1 } END { exit !found }'; then
     fail_with_diagnostics "KagiStore PID $app_pid exited after ${second}s (required: 8s)."
   fi
 done

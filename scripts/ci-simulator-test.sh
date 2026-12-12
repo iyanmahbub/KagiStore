@@ -136,7 +136,8 @@ PYPID
       if [[ -n "$app_pid" ]]; then
         # Start the survival interval only after simctl has reported a launched PID.
         sleep 8
-        if xcrun simctl spawn booted launchctl list | awk -v pid="$app_pid" '$1 == pid { found=1 } END { exit !found }'; then
+        if xcrun simctl spawn booted /bin/ps -p "$app_pid" -o pid= \
+          | awk -v pid="$app_pid" '$1 == pid { found=1 } END { exit !found }'; then
           kill "$launch_command_pid" 2>/dev/null || true
           wait "$launch_command_pid" 2>/dev/null || true
           echo "Live simulator launch passed: $bundle_id (PID $app_pid remained alive for at least eight seconds)."

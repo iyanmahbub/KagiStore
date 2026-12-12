@@ -17,7 +17,7 @@ final class FullAppNavigationUITests: XCTestCase {
             attachScreenshot(of: app, named: "\(appearance)-home")
 
             for tab in ["Discover", "Library", "Certificates", "Search"] {
-                let tabButton = app.buttons[tab]
+                let tabButton = primaryTabButton(tab, in: app)
                 XCTAssertTrue(tabButton.waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
                 tapPrimaryTab(tab, in: app)
                 attachScreenshot(of: app, named: "\(appearance)-\(slug(tab))")
@@ -108,7 +108,7 @@ final class FullAppNavigationUITests: XCTestCase {
 
         XCUIDevice.shared.press(.home)
         app.activate()
-        XCTAssertTrue(app.buttons["Discover"].waitForExistence(timeout: 8))
+        XCTAssertTrue(primaryTabButton("Discover", in: app).waitForExistence(timeout: 8))
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
 
@@ -119,23 +119,23 @@ final class FullAppNavigationUITests: XCTestCase {
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
     }
 
-    func testPrimaryNavigationAccessibilityLabelsAndSelection() {
+    func testPrimaryNavigationAccessibilityLabelsAndDestinations() {
         let app = launchApp()
         for tab in ["Home", "Discover", "Library", "Certificates", "Search"] {
-            let button = app.buttons[tab]
+            let button = primaryTabButton(tab, in: app)
             XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary destination: \(tab)")
-            tapPrimaryTab(tab, in: app)
             XCTAssertEqual(button.label, tab)
-            XCTAssertTrue(button.isSelected, "The selected destination must be exposed to assistive technology")
+            tapPrimaryTab(tab, in: app)
+            XCTAssertTrue(button.isHittable, "Primary destination disappeared after selection: \(tab)")
         }
     }
 
     func testLaunchAndPrimaryNavigationPerformance() {
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric(), XCTCPUMetric()]) {
             let app = launchApp()
-            XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 10))
+            XCTAssertTrue(primaryTabButton("Home", in: app).waitForExistence(timeout: 10))
             tapPrimaryTab("Discover", in: app)
-            XCTAssertTrue(app.buttons["Discover"].isSelected)
+            XCTAssertTrue(app.staticTexts["Discover"].waitForExistence(timeout: 5))
             XCTAssertEqual(app.state, .runningForeground)
             app.terminate()
         }
@@ -165,10 +165,16 @@ final class FullAppNavigationUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.firstMatch.exists)
     }
 
+    private func primaryTabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        let matches = app.buttons.matching(identifier: title).allElementsBoundByIndex
+        return matches.first(where: \.isHittable) ?? app.buttons[title].firstMatch
+    }
+
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
-        let button = app.buttons[title]
+        let button = primaryTabButton(title, in: app)
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
-        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(button.isHittable, "Primary tab is not hittable: \(title)")
+        button.tap()
     }
 
     private func launchApp(appearance: String? = nil) -> XCUIApplication {

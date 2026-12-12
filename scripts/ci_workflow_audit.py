@@ -225,7 +225,7 @@ def audit_workflows() -> list[str]:
         simulator_text = simulator_script.read_text(encoding="utf-8") if simulator_script.is_file() else ""
         if "-parallelizeTargets" not in simulator_text or "COMPILER_INDEX_STORE_ENABLE=NO" not in simulator_text:
             issues.append("scripts/ci-simulator-test.sh: simulator xcodebuild must disable indexing and parallelize targets")
-        for launch_fragment in ("simctl launch --console-pty booted", "sleep 8", "launchctl list", "kagistore-crash-reports"):
+        for launch_fragment in ("simctl launch --console-pty booted", "sleep 8", "/bin/ps -p", "kagistore-crash-reports"):
             if launch_fragment not in simulator_text:
                 issues.append(f"scripts/ci-simulator-test.sh: live launch gate is missing {launch_fragment!r}")
     for name in ("kagistore-ci.yml", "nightly-beta.yml", "stable-release.yml", "qa-and-monitors.yml"):
@@ -268,7 +268,7 @@ def audit_workflows() -> list[str]:
         issues.append("scripts/ci-simulator-test.sh: dynamic simctl available-device discovery is missing")
     preipa_script = ROOT / "scripts/ci-preipa-launch-smoke.sh"
     preipa_text = preipa_script.read_text(encoding="utf-8") if preipa_script.is_file() else ""
-    for fragment in ("xcodebuild build", "simctl install", "simctl launch --console-pty booted", "launchctl list", "seq 1 8", "preipa-launch-crash-reports"):
+    for fragment in ("xcodebuild build", "simctl install", "simctl launch --console-pty booted", "/bin/ps -p", "seq 1 8", "preipa-launch-crash-reports"):
         if fragment not in preipa_text:
             issues.append(f"scripts/ci-preipa-launch-smoke.sh: inline launch verification is missing {fragment!r}")
     return issues
