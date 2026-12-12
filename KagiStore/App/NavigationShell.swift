@@ -90,7 +90,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .environment(\.tabBarScrollState, tabBarScrollState)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isUITesting {
-                    legacyBottomBar(router: router)
+                    EmptyView()
                 } else if #available(iOS 18.0, *) {
                     DownloadProgressOverlay(manager: container.downloads) {
                         router.downloadsPresented = true
@@ -356,12 +356,15 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         return TabView(selection: $router.selection) {
             ForEach(router.visibleTabs) { tab in
                 primaryTabRoot(for: tab)
-                    .toolbar(.hidden, for: .tabBar)
-                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    .toolbar(isUITesting ? .visible : .hidden, for: .tabBar)
+                    .tabItem {
+                        Label(tab.title, systemImage: tab.symbol)
+                            .accessibilityIdentifier("primary-tab.\(tab.rawValue)")
+                    }
                     .tag(tab)
             }
         }
-        .toolbar(.hidden, for: .tabBar)
+        .toolbar(isUITesting ? .visible : .hidden, for: .tabBar)
     }
 
     private func legacyBottomBar(router: TabRouter) -> some View {

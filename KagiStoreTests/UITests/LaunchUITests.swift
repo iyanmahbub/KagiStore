@@ -7,7 +7,7 @@ final class LaunchUITests: XCTestCase {
     func testFivePrimaryTabsAreAvailable() {
         let app = launchApp()
         for tab in ["Discover", "Library", "Home", "Certificates", "Search"] {
-            XCTAssertTrue(app.buttons[tab].waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
+            XCTAssertTrue(primaryTabButton(tab, in: app).waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
         }
         tapPrimaryTab("Library", in: app)
         XCTAssertTrue(app.staticTexts["Library Fixture"].waitForExistence(timeout: 8))
@@ -112,13 +112,18 @@ final class LaunchUITests: XCTestCase {
 
     private func openStorageAndAboutSettings(in app: XCUIApplication) {
         let group = app.descendants(matching: .any)["settings.group.storageBackupsAbout"]
-        scrollTo(group, in: app)
         XCTAssertTrue(group.waitForExistence(timeout: 8), "Missing Storage, Backups & About settings group")
+        scrollTo(group, in: app)
+        XCTAssertTrue(group.isHittable, "Storage, Backups & About settings group is not hittable")
         group.tap()
     }
 
+    private func primaryTabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.tabBars.buttons["primary-tab.\(title.lowercased())"]
+    }
+
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
-        let button = app.buttons["primary-tab.\(title.lowercased())"]
+        let button = primaryTabButton(title, in: app)
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
         XCTAssertTrue(button.isHittable, "Primary tab is not hittable: \(title)")
         button.tap()

@@ -166,7 +166,7 @@ final class FullAppNavigationUITests: XCTestCase {
     }
 
     private func primaryTabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons["primary-tab.\(title.lowercased())"]
+        app.tabBars.buttons["primary-tab.\(title.lowercased())"]
     }
 
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
