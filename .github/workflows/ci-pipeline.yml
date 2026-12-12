@@ -231,18 +231,11 @@ jobs:
       - name: Run parallel Swift package tests
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           make core-test 2>&1 | tee "$RUNNER_TEMP/core-test.log"
-      - name: Summarize SwiftPM failure
+      - name: Report SwiftPM failure details
         if: failure()
-        shell: bash
-        run: |
-          {
-            echo '## SwiftPM test failure (last 100 lines)'
-            echo '```text'
-            if [[ -f "$RUNNER_TEMP/core-test.log" ]]; then tail -n 100 "$RUNNER_TEMP/core-test.log"; else echo 'No SwiftPM log was produced.'; fi
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/ci-report-failure.py 'SwiftPM test failure' "$RUNNER_TEMP/core-test.log"
       - name: Save SwiftPM checkpoint
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -290,9 +283,17 @@ jobs:
           key: ${{ runner.os }}-sim-${{ env.SOURCE_SHA }}-${{ hashFiles('project.yml', 'KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}
           restore-keys: ${{ runner.os }}-sim-
       - name: Install tools and generate project
+        id: project_setup
+        shell: bash
         run: |
-          make setup
-          make generate
+          set -euo pipefail
+          {
+            make setup
+            make generate
+          } 2>&1 | tee "$RUNNER_TEMP/simulator-setup.log"
+      - name: Report simulator setup failure
+        if: failure() && steps.project_setup.outcome == 'failure'
+        run: python3 scripts/ci-report-failure.py 'Simulator tool setup or XcodeGen failure' "$RUNNER_TEMP/simulator-setup.log"
       - name: Test with simulator recovery and deep-link smoke test
         run: scripts/ci-simulator-test.sh "$DERIVED_DATA"
       - name: Save simulator build checkpoint
@@ -358,26 +359,31 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          channel="${REQUESTED:-auto}"
-          if [[ "$channel" == auto ]]; then
-            case "$REF_NAME" in
-              main) channel=nightly ;;
-              arena/*) channel=dev ;;
-              *) channel=test ;;
+          {
+            channel="${REQUESTED:-auto}"
+            if [[ "$channel" == auto ]]; then
+              case "$REF_NAME" in
+                main) channel=nightly ;;
+                arena/*) channel=dev ;;
+                *) channel=test ;;
+              esac
+            fi
+            case "$channel" in
+              test) make_channel=Test ;;
+              dev) make_channel=Dev ;;
+              nightly) make_channel=Nightly ;;
+              beta) make_channel=Beta ;;
+              rc) make_channel=RC ;;
+              stable) make_channel=Stable ;;
+              *) echo "Unsupported requested channel: $channel" >&2; exit 2 ;;
             esac
-          fi
-          case "$channel" in
-            test) make_channel=Test ;;
-            dev) make_channel=Dev ;;
-            nightly) make_channel=Nightly ;;
-            beta) make_channel=Beta ;;
-            rc) make_channel=RC ;;
-            stable) make_channel=Stable ;;
-            *) echo "Unsupported requested channel: $channel" >&2; exit 2 ;;
-          esac
-          echo "channel=$make_channel" >> "$GITHUB_OUTPUT"
-          make setup
-          make generate
+            echo "channel=$make_channel" >> "$GITHUB_OUTPUT"
+            make setup
+            make generate
+          } 2>&1 | tee "$RUNNER_TEMP/tool-install.log"
+      - name: Report tool setup or project generation failure
+        if: failure() && steps.channel.outcome == 'failure'
+        run: python3 scripts/ci-report-failure.py 'Tool setup or XcodeGen failure' "$RUNNER_TEMP/tool-install.log"
       - name: Archive and package selected channel
         id: package
         shell: bash
@@ -405,16 +411,9 @@ jobs:
             echo "- SHA-256: $digest"
             echo "- Size: $size bytes"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Summarize IPA archive failure
-        if: failure()
-        shell: bash
-        run: |
-          {
-            echo '## IPA archive failure (last 120 lines)'
-            echo '```text'
-            if [[ -f "$RUNNER_TEMP/ipa-build.log" ]]; then tail -n 120 "$RUNNER_TEMP/ipa-build.log"; else echo 'No archive log was produced.'; fi
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report IPA archive failure details
+        if: failure() && steps.package.outcome == 'failure'
+        run: python3 scripts/ci-report-failure.py 'IPA archive or package failure' "$RUNNER_TEMP/ipa-build.log"
       - name: Save archive and DerivedData checkpoint
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

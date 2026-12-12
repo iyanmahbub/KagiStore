@@ -102,18 +102,6 @@ print(any(d.get("udid") == sys.argv[1] and d.get("state") in {"Booted", "Booting
   fi
 done
 
-echo "::error title=Simulator tests failed::Two bounded attempts failed; see the emitted command log tail and step summary." >&2
-if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$GITHUB_STEP_SUMMARY" ]]; then
-  {
-    echo "## Simulator test failure"
-    echo
-    echo "- Selected simulator UDID: \`$device_id\`"
-    echo "- Per-attempt xcodebuild timeout: ${test_timeout}s"
-    echo "- Last-attempt log: \`$log\`"
-    echo
-    echo '```text'
-    tail -n 100 "$log" 2>/dev/null || echo 'No xcodebuild log was produced.'
-    echo '```'
-  } >> "$GITHUB_STEP_SUMMARY"
-fi
+echo "Simulator UDID: $device_id; per-attempt timeout: ${test_timeout}s; log: $log" >&2
+python3 "$project_root/scripts/ci-report-failure.py" 'Simulator tests and deep-link smoke test failed' "$log"
 exit 1
