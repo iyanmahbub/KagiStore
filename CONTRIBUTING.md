@@ -87,7 +87,7 @@ The tool ends with an audit that fails the run if any trace of the previous bran
 
 ## Commits and Pull Requests
 
-- Use a concise Conventional Commit subject (`type: summary`) and include a brief technical body describing the change and its impact. Follow the checks in `commit-hygiene.yml`.
+- Use a concise Conventional Commit subject (`type: summary`) and include a brief technical body describing the change and its impact. Follow the checks in `kagistore-ci.yml`.
 - Keep each change focused, add or update tests for behavior changes, and avoid unrelated generated files.
 - Use `feat/`, `fix/`, `chore/`, or `refactor/` branch prefixes where applicable.
 - Before merging, ensure required checks pass and the pull request is ready. When squash-merging, provide an explicit subject and body so the resulting history remains clear.

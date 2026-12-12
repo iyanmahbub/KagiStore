@@ -1,4 +1,4 @@
-name: Weekly Artifact Cleanup
+name: Scheduled Maintenance
 
 on:
   schedule:
@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel selector (non-release tasks ignore it)
+        description: Build or release channel
         required: true
         type: choice
         default: auto
-        options: [auto, dev, nightly, beta, rc, stable]
+        options: [auto, test, dev, nightly, beta, rc, stable]
       action_mode:
         description: Execution mode (workflow-specific safety checks remain in force)
         required: true
@@ -54,6 +54,9 @@ concurrency:
 
 jobs:
   prune-artifacts:
+    permissions:
+      actions: write
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

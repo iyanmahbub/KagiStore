@@ -1,4 +1,4 @@
-name: CI Pipeline
+name: KagiStore CI
 
 on:
   push:
@@ -8,24 +8,66 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel selector (non-release tasks ignore it)
+        description: Build or release channel
         required: true
         type: choice
         default: auto
-        options: [auto, dev, nightly, beta, rc, stable]
+        options: [auto, test, dev, nightly, beta, rc, stable]
       action_mode:
         description: Execution mode (workflow-specific safety checks remain in force)
         required: true
         type: choice
         default: full-pipeline
         options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
-      skip_tests:
-        description: Skip test suites for faster IPA/site build
+      bump_version:
+        description: Version bump selector (unused by commit hygiene)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions where supported; no code is applied
         required: true
         type: boolean
         default: false
       bust_cache:
         description: Ignore existing caches and force clean build
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip test suites for faster IPA/site build
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by commit hygiene)
+        required: true
+        type: boolean
+        default: false
+      name:
+        description: Optional app name override
+        required: false
+        type: string
+      bundle_prefix:
+        description: Optional bundle identifier prefix override (for example com.example)
+        required: false
+        type: string
+      user:
+        description: Optional GitHub owner override
+        required: false
+        type: string
+      author:
+        description: Optional copyright holder override
+        required: false
+        type: string
+      run_brand_sync:
+        description: Run branding regeneration during a manual CI run
+        required: true
+        type: boolean
+        default: false
+      run_workflow_sync_check:
+        description: Run the main-branch workflow synchronization check manually
         required: true
         type: boolean
         default: false
@@ -40,6 +82,9 @@ concurrency:
 
 jobs:
   changes:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Classify changed paths
     runs-on: ubuntu-latest
     outputs:
@@ -48,6 +93,9 @@ jobs:
       app: ${{ steps.filter.outputs.app || (github.event_name == 'workflow_dispatch' && 'true' || 'false') }}
       source: ${{ steps.filter.outputs.source || (github.event_name == 'workflow_dispatch' && 'true' || 'false') }}
       workflow: ${{ steps.filter.outputs.workflow || 'false' }}
+      workflow_yaml: ${{ steps.filter.outputs.workflow_yaml || 'false' }}
+      brand: ${{ steps.filter.outputs.brand || 'false' }}
+      non_docs: ${{ steps.filter.outputs.non_docs || (github.event_name == 'workflow_dispatch' && 'true' || 'false') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -61,6 +109,16 @@ jobs:
               - 'docs/**'
               - '**/*.md'
               - '*.md'
+            non_docs:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!*.md'
+              - 'docs/assets/**'
+            brand:
+              - 'config/Brand.xcconfig'
+            workflow_yaml:
+              - '.github/workflows/*.yml'
             core:
               - 'KagiStoreCore/**'
             app:
@@ -93,8 +151,7 @@ jobs:
     name: Fast security and project metadata checks
     needs: changes
     if: >-
-      ((needs.changes.outputs.source == 'true' || needs.changes.outputs.workflow == 'true') &&
-      !(needs.changes.outputs.docs == 'true' && needs.changes.outputs.source != 'true' && needs.changes.outputs.workflow != 'true')) ||
+      needs.changes.outputs.non_docs == 'true' || needs.changes.outputs.workflow == 'true' ||
       (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only' || inputs.action_mode == 'build-ipa-only' || inputs.action_mode == 'deploy-site-only'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -118,7 +175,7 @@ jobs:
   preflight:
     name: Read-only source preflight
     needs: [changes]
-    if: needs.changes.outputs.source == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.non_docs == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -132,11 +189,11 @@ jobs:
 
   auto-heal:
     name: Heal and prepare trusted branch source
-    needs: [changes]
+    needs: [changes, sanitize]
     if: >-
-      github.event_name == 'push' && needs.changes.outputs.source == 'true' &&
-      github.ref_type == 'branch' && github.ref != 'refs/heads/main' &&
-      !startsWith(github.ref, 'refs/heads/arena/')
+      always() && (needs.sanitize.result == 'success' || needs.sanitize.result == 'skipped') &&
+      github.event_name == 'push' && needs.changes.outputs.non_docs == 'true' &&
+      github.ref_type == 'branch'
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
@@ -200,7 +257,7 @@ jobs:
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
       (needs.auto-heal.result == 'success' || needs.auto-heal.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
-      ((needs.changes.outputs.source == 'true' && github.event_name != 'workflow_dispatch') ||
+      ((needs.changes.outputs.non_docs == 'true' && github.event_name != 'workflow_dispatch') ||
       (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only'))) &&
       inputs.skip_tests != true
     runs-on: macos-26
@@ -254,7 +311,7 @@ jobs:
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
       (needs.auto-heal.result == 'success' || needs.auto-heal.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
-      ((needs.changes.outputs.app == 'true' && github.event_name != 'workflow_dispatch') ||
+      ((needs.changes.outputs.non_docs == 'true' && github.event_name != 'workflow_dispatch') ||
       (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only'))) &&
       inputs.skip_tests != true
     runs-on: macos-26
@@ -312,7 +369,7 @@ jobs:
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
       (needs.auto-heal.result == 'success' || needs.auto-heal.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
-      ((needs.changes.outputs.app == 'true' && github.event_name != 'workflow_dispatch') ||
+      ((needs.changes.outputs.non_docs == 'true' && github.event_name != 'workflow_dispatch') ||
       (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'build-ipa-only')))
     runs-on: macos-26
     timeout-minutes: 60
@@ -357,16 +414,21 @@ jobs:
           REQUESTED: ${{ inputs.channel }}
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
           {
             channel="${REQUESTED:-auto}"
             if [[ "$channel" == auto ]]; then
-              case "$REF_NAME" in
-                main) channel=nightly ;;
-                arena/*) channel=dev ;;
-                *) channel=test ;;
-              esac
+              if [[ "$EVENT_NAME" == push && "$REF_TYPE" == branch ]]; then
+                channel=dev
+              else
+                case "$REF_NAME" in
+                  main) channel=nightly ;;
+                  arena/*) channel=dev ;;
+                  *) channel=test ;;
+                esac
+              fi
             fi
             case "$channel" in
               test) make_channel=Test ;;
@@ -487,7 +549,7 @@ jobs:
           print("Static website JSON is valid.")
           PY
       - id: configure_pages
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'deploy-site-only' || inputs.action_mode == 'full-pipeline')))
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'deploy-site-only' || inputs.action_mode == 'full-pipeline'))
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
         continue-on-error: true
       - name: Warn and skip when Pages is disabled
@@ -500,3 +562,228 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         if: steps.configure_pages.outcome == 'success'
+
+  verify-attribution:
+    needs: [changes]
+    if: needs.changes.outputs.non_docs == 'true' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Reject co-author and AI-attribution trailers
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Check every commit unique to this branch, not just the tip.
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            range="origin/${{ github.base_ref }}..HEAD"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+          fi
+          if ! git rev-parse --quiet --verify "$range" >/dev/null; then
+            range="HEAD"
+          fi
+
+          offenders="$(git log "$range" --format='%H%n%B%n---END---' \
+            | grep -inE '^[[:space:]]*(co-authored-by|co-developed-by|assisted-by|generated-by|signed-off-by-ai|ai-assist)[[:space:]]*:' || true)"
+
+          if [[ -n "$offenders" ]]; then
+            echo "::error title=Commit attribution policy::Commits must not carry Co-authored-by or AI attribution trailers."
+            printf '%s\n' "$offenders"
+            exit 1
+          fi
+          echo "No co-author or AI attribution trailers found."
+
+      - name: Require a descriptive commit body
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            range="origin/${{ github.base_ref }}..HEAD"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+          fi
+          if ! git rev-parse --quiet --verify "$range" >/dev/null; then
+            range="HEAD"
+          fi
+          failed=0
+          while IFS= read -r sha; do
+            subject="$(git show -s --format=%s "$sha")"
+            body="$(git show -s --format=%b "$sha" | tr -d '[:space:]')"
+            # Merge and revert commits are exempt from the body requirement.
+            case "$subject" in Merge*|"Revert "*) continue ;; esac
+            if [[ -z "$body" ]]; then
+              echo "::error title=Missing commit body::$sha has no description body: $subject"
+              failed=1
+            fi
+          done < <(git rev-list "$range")
+          exit "$failed"
+
+  sanitize:
+    needs: [changes]
+    if: (github.event_name == 'push' && needs.changes.outputs.non_docs == 'true') || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Remove PR suffixes and co-author trailers
+        shell: bash
+        env:
+          BRANCH: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF_TYPE" != branch ]]; then
+            echo "::notice title=Tag is read-only::Manual tag dispatch runs verification but does not rewrite or push commit history."
+            exit 0
+          fi
+          subject="$(git show -s --format=%s "$SHA")"
+          message="$(git show -s --format=%B "$SHA")"
+          if ! grep -qiE '^[[:space:]]*Co-authored-by:' <<< "$message" && ! [[ "$subject" =~ \ \(\#[0-9]+\)$ ]]; then
+            echo "Commit message already satisfies repository hygiene."
+            exit 0
+          fi
+
+          IFS='|' read -r author_name author_email < <(git log --reverse --format='%an|%ae' | head -n 1)
+          [[ -n "$author_name" && -n "$author_email" ]]
+          clean_message="$(printf '%s\n' "$message" \
+            | sed -E 's/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//' \
+            | grep -viE '^[[:space:]]*Co-authored-by:' || true)"
+          clean_message="$(printf '%s\n' "$clean_message" | sed -E '/^[[:space:]]*$/d')"
+          git config user.name "$author_name"
+          git config user.email "$author_email"
+          git commit --amend --no-verify --author "$author_name <$author_email>" -m "$clean_message"
+          git push --force-with-lease="refs/heads/$BRANCH:$SHA" origin "HEAD:refs/heads/$BRANCH"
+
+  rebrand:
+    needs: [changes, auto-heal]
+    if: >-
+      always() && (needs.auto-heal.result == 'success' || needs.auto-heal.result == 'skipped') &&
+      ((github.event_name == 'push' && needs.changes.outputs.brand == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_brand_sync == true))
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Regenerate brand-dependent files
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
+          INPUT_NAME: ${{ github.event.inputs.name || '' }}
+          INPUT_BUNDLE_PREFIX: ${{ github.event.inputs.bundle_prefix || '' }}
+          INPUT_USER: ${{ github.event.inputs.user || '' }}
+          INPUT_AUTHOR: ${{ github.event.inputs.author || '' }}
+        run: |
+          set -euo pipefail
+
+          read_xcconfig_value() {
+            local key="$1"
+            awk -F= -v key="$key" '
+              /^[[:space:]]*#/ { next }
+              {
+                field = $1
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", field)
+                if (field == key) {
+                  value = substr($0, index($0, "=") + 1)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+                  sub(/^["]/, "", value)
+                  sub(/["]$/, "", value)
+                  print value
+                  exit
+                }
+              }
+            ' config/Brand.xcconfig
+          }
+
+          OWNER="${OWNER:-${GITHUB_REPOSITORY%%/*}}"
+          REPOSITORY_NAME="${REPOSITORY_NAME:-${GITHUB_REPOSITORY##*/}}"
+          BRAND_NAME="$(read_xcconfig_value APP_BASE_DISPLAY_NAME)"
+          BASE_BUNDLE_ID="$(read_xcconfig_value BASE_BUNDLE_ID)"
+
+          NAME="${INPUT_NAME:-${BRAND_NAME:-$REPOSITORY_NAME}}"
+          USER="${INPUT_USER:-$OWNER}"
+          USER_LOWER="${USER,,}"
+          AUTHOR="${INPUT_AUTHOR:-$USER}"
+          if [[ -n "$INPUT_BUNDLE_PREFIX" ]]; then
+            BUNDLE_PREFIX="$INPUT_BUNDLE_PREFIX"
+          elif [[ -n "$INPUT_USER" ]]; then
+            BUNDLE_PREFIX="com.${USER_LOWER}"
+          else
+            BUNDLE_PREFIX="${BASE_BUNDLE_ID:-com.${USER_LOWER}}"
+            BUNDLE_PREFIX="${BUNDLE_PREFIX%.app}"
+          fi
+
+          echo "Rebranding as $NAME for $USER with bundle prefix $BUNDLE_PREFIX."
+          bash scripts/rebrand.sh NAME="$NAME" USER="$USER" AUTHOR="$AUTHOR" BUNDLE_PREFIX="$BUNDLE_PREFIX"
+
+      - name: Commit generated branding
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+          OWNER_EMAIL: ${{ github.repository_owner }}@users.noreply.github.com
+        run: |
+          set -euo pipefail
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Generated branding is already synchronized."
+            exit 0
+          fi
+          git config user.name "$OWNER"
+          git config user.email "$OWNER_EMAIL"
+          git add -A
+          git commit -m "chore: sync dynamic app branding" -m "Regenerates branding assets and source metadata from Brand.xcconfig while keeping identity synchronized across supported branches."
+          git push origin "HEAD:refs/heads/$BRANCH"
+
+  check-workflow-sync:
+    needs: [changes]
+    if: >-
+      ((github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.workflow_yaml == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_workflow_sync_check == true)
+    permissions:
+      contents: read
+    name: Verify workflow YAML is synchronized with main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Compare tracked workflow YAML with main
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == push && "$REF_NAME" != main ]]; then
+            echo "::notice title=Sync check deferred::Feature-branch pushes are accepted; workflow synchronization is enforced for pull requests targeting main."
+            exit 0
+          fi
+          if [[ "$EVENT_NAME" == pull_request && "$BASE_REF" != main ]]; then
+            echo "::notice title=Sync check deferred::Workflow synchronization is enforced only for pull requests targeting main."
+            exit 0
+          fi
+          git fetch --no-tags origin main
+          if ! git diff --quiet origin/main...HEAD -- '.github/workflows/*.yml'; then
+            echo '::error title=Workflow files need syncing::Copy the changed .github/workflows/*.yml files to main before merging or publishing the workflow change.'
+            git diff --stat origin/main...HEAD -- '.github/workflows/*.yml'
+            exit 1
+          fi
+          echo 'Workflow YAML matches main.'

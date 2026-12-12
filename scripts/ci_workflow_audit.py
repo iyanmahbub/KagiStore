@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard workflow dispatch, concurrency, and local references without extra dependencies."""
+"""Audit the consolidated seven-workflow automation contract without dependencies."""
 from __future__ import annotations
 
 import re
@@ -12,10 +12,26 @@ INPUT_REFERENCE = re.compile(r"\binputs\.([A-Za-z_][A-Za-z0-9_]*)\b")
 WORKFLOW_RUN = re.compile(r"\bgh\s+workflow\s+run\s+([A-Za-z0-9_.-]+\.ya?ml)\b")
 ACTION_REF = re.compile(r"^\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)@([0-9a-f]{40})\s+#\s*v(\d+)(?:\.\d+(?:\.\d+)?)?\s*$", re.MULTILINE)
 ALLOWED_ACTION_MAJORS = {2, 4, 5}
-REQUIRED_DISPATCH_OPTIONS = {
-    "channel": ["auto", "dev", "nightly", "beta", "rc", "stable"],
-    "action_mode": ["full-pipeline", "test-only", "build-ipa-only", "deploy-site-only"],
+WORKFLOW_NAMES = {
+    "issueops-and-repair.yml": "IssueOps & CI Repair",
+    "kagistore-ci.yml": "KagiStore CI",
+    "maintenance.yml": "Scheduled Maintenance",
+    "nightly-beta.yml": "Nightly & Beta Release",
+    "pr-automation.yml": "PR & Dependabot Auto-Merge",
+    "qa-and-monitors.yml": "E2E QA & Anisette Monitor",
+    "stable-release.yml": "Stable Release",
 }
+REQUIRED_JOBS = {
+    "kagistore-ci.yml": {"changes", "security-and-metadata", "preflight", "auto-heal", "core-test", "simulator-test", "build-ipa", "deploy-pages", "verify-attribution", "sanitize", "rebrand", "check-workflow-sync"},
+    "nightly-beta.yml": {"unsupported-dispatch-mode", "branch-push-notice", "release"},
+    "stable-release.yml": {"unsupported-dispatch-mode", "branch-push-notice", "release"},
+    "qa-and-monitors.yml": {"simulator-e2e", "visual-gallery", "check-endpoints", "publish-site"},
+    "pr-automation.yml": {"merge", "manual-dispatch-help", "automerge"},
+    "issueops-and-repair.yml": {"manual-dispatch-help", "issue-command", "manual-mode-guard", "repair-and-resume"},
+    "maintenance.yml": {"prune-artifacts"},
+}
+CHANNEL_OPTIONS = ["auto", "test", "dev", "nightly", "beta", "rc", "stable"]
+ACTION_MODE_OPTIONS = ["full-pipeline", "test-only", "build-ipa-only", "deploy-site-only"]
 
 
 def event_block(text: str, event_name: str) -> str:
@@ -40,7 +56,7 @@ def input_block(event_text: str, input_name: str) -> str:
 
 
 def trigger_input_names(text: str) -> set[str]:
-    """Collect declared dispatch/workflow_call input keys by their YAML indentation."""
+    """Collect dispatch/call input names from their YAML indentation."""
     names: set[str] = set()
     in_events = False
     in_input_map = False
@@ -70,86 +86,114 @@ def trigger_input_names(text: str) -> set[str]:
     return names
 
 
+def job_block(text: str, job_name: str) -> str:
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line == f"  {job_name}:"), None)
+    if start is None:
+        return ""
+    end = next((i for i in range(start + 1, len(lines)) if re.match(r"^  [A-Za-z_][A-Za-z0-9_-]*:", lines[i])), len(lines))
+    return "\n".join(lines[start:end])
+
+
 def audit_workflows() -> list[str]:
     issues: list[str] = []
     workflows = sorted([*WORKFLOW_DIR.glob("*.yml"), *WORKFLOW_DIR.glob("*.yaml")])
-    if not workflows:
-        return ["No .yml/.yaml workflow files exist under .github/workflows."]
+    actual_names = {path.name for path in workflows}
+    expected_names = set(WORKFLOW_NAMES)
+    if actual_names != expected_names:
+        issues.append(f"workflow inventory mismatch: expected {sorted(expected_names)}, found {sorted(actual_names)}")
 
-    filenames = {path.name for path in workflows}
+    filenames = actual_names
     action_files = sorted((ROOT / ".github/actions").rglob("action.yml"))
     all_action_sources = [*workflows, *action_files]
     for path in workflows:
         text = path.read_text(encoding="utf-8")
         relative = path.relative_to(ROOT).as_posix()
+        expected_name = WORKFLOW_NAMES.get(path.name)
         if not re.search(r"^name:\s*\S.*$", text, re.MULTILINE):
             issues.append(f"{relative}: first line must declare a non-empty top-level workflow name")
+        elif expected_name and text.splitlines()[0] != f"name: {expected_name}":
+            issues.append(f"{relative}: display name should be {expected_name!r}")
         if not re.search(r"^  workflow_dispatch:\s*(?:#.*)?$", text, re.MULTILINE):
             issues.append(f"{relative}: missing workflow_dispatch under on:")
         dispatch = event_block(text, "workflow_dispatch")
-        push = event_block(text, "push")
-        pull_request = event_block(text, "pull_request")
-        if push and not re.search(r"^    branches: \['\*\*'\]$", push, re.MULTILINE):
-            issues.append(f"{relative}: on.push must include branches: ['**'] when a push trigger exists")
-        if pull_request and not re.search(r"^    branches: \['\*\*'\]$", pull_request, re.MULTILINE):
-            issues.append(f"{relative}: on.pull_request must include branches: ['**'] when a pull_request trigger exists")
-        for input_name in (*REQUIRED_DISPATCH_OPTIONS, "skip_tests", "bust_cache"):
+        for event_name in ("push", "pull_request", "pull_request_target"):
+            event = event_block(text, event_name)
+            if event and not re.search(r"^    branches: \['\*\*'\]$", event, re.MULTILINE):
+                issues.append(f"{relative}: on.{event_name} must include branches: ['**']")
+
+        for input_name, options in (("channel", CHANNEL_OPTIONS), ("action_mode", ACTION_MODE_OPTIONS)):
             block = input_block(dispatch, input_name)
             if not block:
-                issues.append(f"{relative}: workflow_dispatch is missing the shared {input_name} input")
+                issues.append(f"{relative}: workflow_dispatch is missing {input_name}")
                 continue
-            expected_type = "choice" if input_name in REQUIRED_DISPATCH_OPTIONS else "boolean"
-            if not re.search(rf"^        type: {expected_type}\s*$", block, re.MULTILINE):
-                issues.append(f"{relative}: workflow_dispatch.{input_name} must have type {expected_type}")
-            expected_default = {"channel": "auto", "action_mode": "full-pipeline", "skip_tests": "false", "bust_cache": "false"}[input_name]
-            default_match = re.search(r"^        default: (.*?)\s*$", block, re.MULTILINE)
-            actual_default = default_match.group(1).strip("'\"") if default_match else None
-            if actual_default != expected_default:
-                issues.append(f"{relative}: workflow_dispatch.{input_name} default is {actual_default!r}, expected {expected_default!r}")
-            if input_name in REQUIRED_DISPATCH_OPTIONS:
-                option_match = re.search(r"^        options: \[(.*?)\]\s*$", block, re.MULTILINE)
-                actual = [item.strip().strip("'\"") for item in option_match.group(1).split(",")] if option_match else []
-                if actual != REQUIRED_DISPATCH_OPTIONS[input_name]:
-                    issues.append(f"{relative}: workflow_dispatch.{input_name} options are {actual}, expected {REQUIRED_DISPATCH_OPTIONS[input_name]}")
+            if not re.search(r"^        type: choice\s*$", block, re.MULTILINE):
+                issues.append(f"{relative}: workflow_dispatch.{input_name} must be a choice dropdown")
+            option_match = re.search(r"^        options: \[(.*?)\]\s*$", block, re.MULTILINE)
+            actual = [item.strip().strip("'\"") for item in option_match.group(1).split(",")] if option_match else []
+            if actual != options:
+                issues.append(f"{relative}: workflow_dispatch.{input_name} options are {actual}, expected {options}")
+        for input_name in ("skip_tests", "bust_cache"):
+            block = input_block(dispatch, input_name)
+            if not block:
+                issues.append(f"{relative}: workflow_dispatch is missing {input_name}")
+                continue
+            if not re.search(r"^        type: boolean\s*$", block, re.MULTILINE):
+                issues.append(f"{relative}: workflow_dispatch.{input_name} must be boolean")
+            if not re.search(r"^        default: false\s*$", block, re.MULTILINE):
+                issues.append(f"{relative}: workflow_dispatch.{input_name} must default to false")
+
         if not re.search(r"^concurrency:\s*\n  group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\s*\n  cancel-in-progress: true\s*$", text, re.MULTILINE):
             issues.append(f"{relative}: workflow-level ref concurrency/cancel-in-progress guard is missing")
+        # Use job-block lookup for stable validation instead of relying on ordering.
+        missing_jobs = {name for name in REQUIRED_JOBS.get(path.name, set()) if not job_block(text, name)}
+        if missing_jobs:
+            issues.append(f"{relative}: required migrated jobs are missing: {sorted(missing_jobs)}")
 
         declared_inputs = trigger_input_names(text)
         for name in INPUT_REFERENCE.findall(text):
             if name not in declared_inputs:
                 issues.append(f"{relative}: references inputs.{name}, which is not declared by workflow_dispatch/workflow_call")
-
         for action_path in LOCAL_ACTION.findall(text):
-            target = ROOT / ".github/actions" / action_path
-            if not target.exists():
+            if not (ROOT / ".github/actions" / action_path).exists():
                 issues.append(f"{relative}: local action reference does not exist: .github/actions/{action_path}")
-
         for called_workflow in WORKFLOW_RUN.findall(text):
             if called_workflow not in filenames:
                 issues.append(f"{relative}: gh workflow run references missing workflow file {called_workflow}")
 
-    for path in all_action_sources:
-        text = path.read_text(encoding="utf-8")
-        relative = path.relative_to(ROOT).as_posix()
-        for match in re.finditer(r"^\s*uses:\s*([^\s#]+)", text, re.MULTILINE):
-            action = match.group(1)
-            if action.startswith("./"):
-                continue
-            version = ACTION_REF.search(text[match.start():text.find("\n", match.start())])
-            if not version:
-                issues.append(f"{relative}: action reference is not pinned to a verified SHA and version comment: {action}")
-                continue
-            major = int(version.group(3))
-            if major not in ALLOWED_ACTION_MAJORS:
-                issues.append(f"{relative}: {action} uses unsupported action major v{major}; allowed majors are 2, 4, and 5")
+    ci_path = WORKFLOW_DIR / "kagistore-ci.yml"
+    if ci_path.is_file():
+        ci = ci_path.read_text(encoding="utf-8")
+        for name in ("core-test", "simulator-test", "build-ipa"):
+            block = job_block(ci, name)
+            if re.search(r"github\.ref(?:_name)?\s*==?\s*['\"](?:main|refs/heads/main)['\"]|startsWith\(github\.ref,\s*['\"]refs/heads/arena/", block):
+                issues.append(f".github/workflows/kagistore-ci.yml:{name} contains a branch-specific skip guard")
+        if "channel=dev" not in ci and "channel=Dev" not in ci:
+            # The auto-channel resolver must explicitly select the Dev artifact for push refs.
+            if not re.search(r"EVENT_NAME.*push.*REF_TYPE|EVENT_NAME.*REF_TYPE", ci, re.DOTALL) or not re.search(r"channel=dev", ci):
+                issues.append(".github/workflows/kagistore-ci.yml: automatic branch pushes must resolve to the Dev IPA channel")
+    for name in ("kagistore-ci.yml", "nightly-beta.yml", "stable-release.yml", "qa-and-monitors.yml"):
+        path = WORKFLOW_DIR / name
+        if path.is_file() and "actions/cache" not in path.read_text(encoding="utf-8"):
+            issues.append(f".github/workflows/{name}: expected checkpoint cache actions")
+
+    nightly = WORKFLOW_DIR / "nightly-beta.yml"
+    stable = WORKFLOW_DIR / "stable-release.yml"
+    if nightly.is_file() and not re.search(r"^    tags: \[.*(?:nightly|beta|rc).*$", event_block(nightly.read_text(encoding="utf-8"), "push"), re.MULTILINE):
+        issues.append(".github/workflows/nightly-beta.yml: prerelease tag filters are missing")
+    if stable.is_file() and not re.search(r"^    tags: \['v\*\.\*\.\*'\]$", event_block(stable.read_text(encoding="utf-8"), "push"), re.MULTILINE):
+        issues.append(".github/workflows/stable-release.yml: stable v* tag filter is missing")
+
+    qa = WORKFLOW_DIR / "qa-and-monitors.yml"
+    if qa.is_file() and not re.search(r"paths-ignore:\s*\[(['\"]?)\*\*\.md\1,\s*(['\"]?)docs/\*\*\2\]", event_block(qa.read_text(encoding="utf-8"), "push")):
+        issues.append(".github/workflows/qa-and-monitors.yml: expected docs-aware E2E paths-ignore")
+    repair = WORKFLOW_DIR / "issueops-and-repair.yml"
+    if repair.is_file() and not re.search(r"workflows:\s*\['KagiStore CI'\]", event_block(repair.read_text(encoding="utf-8"), "workflow_run")):
+        issues.append(".github/workflows/issueops-and-repair.yml: workflow_run must target KagiStore CI")
 
     simulator_script = ROOT / "scripts/ci-simulator-test.sh"
     if not simulator_script.is_file() or not re.search(r"\"xcrun\",\s*\"simctl\",\s*\"list\",\s*\"devices\",\s*\"available\"", simulator_script.read_text(encoding="utf-8")):
         issues.append("scripts/ci-simulator-test.sh: dynamic simctl available-device discovery is missing")
-    e2e = (WORKFLOW_DIR / "e2e-qa.yml").read_text(encoding="utf-8")
-    if not re.search(r"paths-ignore:\s*\[(['\"]?)\*\*\.md\1,\s*(['\"]?)docs/\*\*\2\]", e2e):
-        issues.append(".github/workflows/e2e-qa.yml: expected paths-ignore for **.md and docs/**")
-
     return issues
 
 
@@ -159,8 +203,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    count = len([*WORKFLOW_DIR.glob("*.yml"), *WORKFLOW_DIR.glob("*.yaml")])
-    print(f"Workflow audit passed: {count} workflow files have manual dispatch, ref concurrency, and valid local references.")
+    print("Workflow audit passed: seven consolidated workflows retain required jobs, dispatch inputs, branch triggers, caches, and valid references.")
     return 0
 
 

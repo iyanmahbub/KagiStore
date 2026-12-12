@@ -1,14 +1,19 @@
-name: E2E QA — Multi-Device
+name: E2E QA & Anisette Monitor
 
 on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md', 'docs/**']
+  schedule:
+    - cron: '0 20 * * *'
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel selector (non-release tasks ignore it)
+        description: Build or release channel
         required: true
         type: choice
         default: auto
-        options: [auto, dev, nightly, beta, rc, stable]
+        options: [auto, test, dev, nightly, beta, rc, stable]
       action_mode:
         description: Execution mode (workflow-specific safety checks remain in force)
         required: true
@@ -41,9 +46,6 @@ on:
         required: true
         type: boolean
         default: false
-  push:
-    branches: ['**']
-    paths-ignore: ['**.md', 'docs/**']
 
 permissions:
   contents: read
@@ -54,6 +56,9 @@ concurrency:
 
 jobs:
   simulator-e2e:
+    if: github.event_name != 'schedule'
+    permissions:
+      contents: read
     name: ${{ matrix.family }} · build, test, and record
     runs-on: macos-26
     timeout-minutes: 120
@@ -384,8 +389,10 @@ jobs:
           retention-days: 14
 
   visual-gallery:
+    permissions:
+      contents: read
     name: Build combined Light/Dark device gallery
-    if: always()
+    if: always() && github.event_name != 'schedule'
     needs: [simulator-e2e]
     runs-on: ubuntu-latest
     steps:
@@ -511,3 +518,239 @@ jobs:
         if: always()
         run: |
           echo 'The per-device artifacts contain the `.xcresult` bundles, MP4 recordings, exported screenshots, coverage reports, logs, and collected `.crash` files.' >> "$GITHUB_STEP_SUMMARY"
+
+  check-endpoints:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Probe endpoints and update the live manifest
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      manifest_changed: ${{ steps.manifest.outputs.changed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Check configured Mac Anisette v3 endpoints
+        id: health
+        shell: bash
+        env:
+          HEALTH_RESULTS_PATH: ${{ runner.temp }}/anisette-health.json
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          endpoints = [
+              "https://ani.iloader.app",
+              "https://mac-ani.jkcoxson.com",
+              "https://new.ani.sidestore.io",
+          ]
+          rows = []
+          for base_url in endpoints:
+              url = base_url.rstrip("/") + "/v3/client_info"
+              started = time.monotonic()
+              status = "DOWN"
+              detail = "request failed"
+              http_status = None
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={"Accept": "application/json", "User-Agent": "KagiStore-Anisette-Health/1.0"},
+                  )
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      http_status = response.status
+                      payload = json.loads(response.read(256_000).decode("utf-8"))
+                      elapsed_ms = round((time.monotonic() - started) * 1000)
+                      if (
+                          response.status == 200
+                          and isinstance(payload, dict)
+                          and isinstance(payload.get("client_info"), str)
+                          and payload["client_info"].strip()
+                          and isinstance(payload.get("user_agent"), str)
+                          and payload["user_agent"].strip()
+                      ):
+                          status = "UP"
+                          detail = f"HTTP {response.status}; {elapsed_ms} ms; v3 client info valid"
+                      else:
+                          detail = f"HTTP {response.status}; {elapsed_ms} ms; invalid v3 client-info payload"
+              except urllib.error.HTTPError as error:
+                  http_status = error.code
+                  elapsed_ms = round((time.monotonic() - started) * 1000)
+                  detail = f"HTTP {error.code}; {elapsed_ms} ms"
+              except Exception as error:
+                  elapsed_ms = round((time.monotonic() - started) * 1000)
+                  detail = f"{type(error).__name__}; {elapsed_ms} ms"
+              rows.append({
+                  "url": base_url,
+                  "status": status,
+                  "httpStatus": http_status,
+                  "latencyMs": elapsed_ms,
+                  "detail": detail,
+                  "protocolVersion": "v3",
+              })
+
+          checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+          result_path = Path(os.environ["HEALTH_RESULTS_PATH"])
+          result_path.write_text(
+              json.dumps({"checkedAtUtc": checked_at, "endpoints": rows}, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          summary = ["# Anisette v3 endpoint health", "", "| Endpoint | Status | Response |", "|---|---|---|"]
+          summary.extend(
+              f"| `{row['url']}` | **{row['status']}** | {row['detail']} |" for row in rows
+          )
+          summary.append("")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+              stream.write("\n".join(summary) + "\n")
+          all_down = all(row["status"] != "UP" for row in rows)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              stream.write(f"all_down={'true' if all_down else 'false'}\n")
+          if all_down:
+              print("::error title=Anisette endpoints unavailable::All configured Mac v3 endpoints failed health checks.")
+              raise SystemExit(1)
+          print(f"Anisette health checks passed for {sum(row['status'] == 'UP' for row in rows)} of {len(rows)} endpoints.")
+          PY
+
+      - name: Generate live server manifest from verified endpoints
+        id: manifest
+        if: steps.health.outputs.all_down != 'true'
+        shell: bash
+        env:
+          HEALTH_RESULTS_PATH: ${{ runner.temp }}/anisette-health.json
+        run: |
+          python3 - "$HEALTH_RESULTS_PATH" docs/website/anisette-servers.json "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          source_path, destination, output_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+          results = json.loads(source_path.read_text(encoding="utf-8"))
+          catalog = {
+              "https://ani.iloader.app",
+              "https://mac-ani.jkcoxson.com",
+              "https://new.ani.sidestore.io",
+          }
+          healthy = [
+              endpoint for endpoint in results["endpoints"]
+              if endpoint.get("status") == "UP"
+              and endpoint.get("protocolVersion") == "v3"
+              and endpoint.get("url") in catalog
+          ]
+          healthy.sort(key=lambda endpoint: endpoint["latencyMs"])
+          servers = [
+              {
+                  "rank": rank,
+                  "url": endpoint["url"],
+                  "protocolVersion": "v3",
+                  "latencyMs": endpoint["latencyMs"],
+              }
+              for rank, endpoint in enumerate(healthy, start=1)
+          ]
+          manifest = {
+              "schemaVersion": 1,
+              "service": "Mac Anisette v3",
+              "lastCheckedUtc": results["checkedAtUtc"],
+              "servers": servers,
+          }
+          serialized = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          current = destination.read_text(encoding="utf-8") if destination.exists() else None
+          changed = current != serialized
+          if changed:
+              destination.write_text(serialized, encoding="utf-8")
+          with output_path.open("a", encoding="utf-8") as stream:
+              stream.write(f"changed={'true' if changed else 'false'}\n")
+          print(f"Manifest lists {len(servers)} healthy endpoint(s); changed={changed}.")
+          PY
+
+      - name: Commit updated Anisette server rankings
+        id: commit-manifest
+        if: steps.manifest.outputs.changed == 'true'
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/website/anisette-servers.json
+          git commit -m "chore(anisette): refresh live server rankings [skip ci]"
+          git push origin "HEAD:$TARGET_BRANCH"
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Alert Telegram when all endpoints are down
+        if: always() && steps.health.outputs.all_down == 'true'
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ACTIONS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not token or not chat_id:
+              print("Telegram alert skipped: secrets are not configured.")
+              raise SystemExit(0)
+          text = (
+              "ALERT: All KagiStore Mac Anisette v3 endpoints are unreachable.\n"
+              + os.environ.get("ACTIONS_URL", "")
+          )
+          payload = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  print(f"Telegram alert sent (HTTP {response.status}).")
+          except Exception as error:
+              print(f"Telegram alert failed safely: {type(error).__name__}")
+          PY
+
+  publish-site:
+    name: Publish updated server manifest
+    needs: [check-endpoints]
+    if: needs.check-endpoints.outputs.manifest_changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref_name }}
+      - id: configure_pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+        continue-on-error: true
+      - name: Report disabled GitHub Pages
+        if: steps.configure_pages.outcome != 'success'
+        run: echo "::warning title=GitHub Pages is disabled::Enable Pages with GitHub Actions as the publishing source to deploy the server manifest."
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: steps.configure_pages.outcome == 'success'
+        with:
+          path: docs/website
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        if: steps.configure_pages.outcome == 'success'

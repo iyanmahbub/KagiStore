@@ -1,29 +1,30 @@
 name: Stable Release
+
 on:
   push:
     branches: ['**']
-    tags: ['v*']
+    tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel selector (non-release tasks ignore it)
+        description: Build or release channel
         required: true
         type: choice
         default: auto
-        options: [auto, dev, nightly, beta, rc, stable]
+        options: [auto, test, dev, nightly, beta, rc, stable]
       action_mode:
         description: Execution mode (workflow-specific safety checks remain in force)
         required: true
         type: choice
         default: full-pipeline
         options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
-      skip_tests:
-        description: Skip test suites for faster IPA/site build
+      bust_cache:
+        description: Ignore existing caches and force clean build
         required: true
         type: boolean
         default: false
-      bust_cache:
-        description: Ignore existing caches and force clean build
+      skip_tests:
+        description: Skip test suites for faster IPA/site build
         required: true
         type: boolean
         default: false

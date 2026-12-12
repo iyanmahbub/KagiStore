@@ -1,17 +1,19 @@
-name: Guarded CI Repair
+name: IssueOps & CI Repair
 
 on:
+  issue_comment:
+    types: [created]
   workflow_run:
-    workflows: [CI Pipeline]
+    workflows: ['KagiStore CI']
     types: [completed]
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel selector (non-release tasks ignore it)
+        description: Build or release channel
         required: true
         type: choice
         default: auto
-        options: [auto, dev, nightly, beta, rc, stable]
+        options: [auto, test, dev, nightly, beta, rc, stable]
       action_mode:
         description: Execution mode (workflow-specific safety checks remain in force)
         required: true
@@ -19,28 +21,28 @@ on:
         default: full-pipeline
         options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
       bump_version:
-        description: Version bump selector (unused by diagnostic repair)
+        description: Version bump selector
         required: true
         type: choice
         default: none
         options: [none, patch, minor, major]
       enable_ai_autofix:
-        description: Allow provider-assisted repair when repository policy and secrets enable it
+        description: Allow read-only AI suggestions when the model endpoint and token are configured
         required: true
         type: boolean
         default: false
       bust_cache:
-        description: Cache-busting selector for the resumed CI run
+        description: Cache-busting selector
         required: true
         type: boolean
         default: false
       skip_tests:
-        description: Skip tests (unused by diagnostic repair)
+        description: Skip tests (unused by IssueOps)
         required: true
         type: boolean
         default: false
       deploy_website:
-        description: Deploy Pages (unused by diagnostic repair)
+        description: Deploy Pages (unused by IssueOps)
         required: true
         type: boolean
         default: false
@@ -53,6 +55,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  manual-dispatch-help:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Explain comment-driven operation
+        run: echo "::notice title=IssueOps is comment-driven::Use an authorized /build, /reset-cache, /repair, or /generate-tests command in an issue or pull-request comment. This manual run made no changes."
+
+  issue-command:
+    if: github.event_name == 'issue_comment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Authorize and dispatch allowlisted command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          AUTHOR: ${{ github.event.comment.user.login }}
+          ASSOCIATION: ${{ github.event.comment.author_association }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          GITHUB_MODELS_ENDPOINT: ${{ vars.GITHUB_MODELS_ENDPOINT }}
+          GITHUB_MODELS_MODEL: ${{ vars.GITHUB_MODELS_MODEL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$ASSOCIATION" != OWNER && "$ASSOCIATION" != COLLABORATOR ]]; then
+            echo "Ignoring IssueOps command from untrusted association: $ASSOCIATION"
+            exit 0
+          fi
+          command="$(printf '%s\n' "$COMMENT_BODY" | sed -nE 's/^[[:space:]]*\/(build|reset-cache|repair|generate-tests)([[:space:]].*)?[[:space:]]*$/\1\2/p' | head -n 1 | xargs || true)"
+          [[ -n "$command" ]] || exit 0
+          verb="${command%% *}"
+          reply=""
+          case "$verb" in
+            build)
+              channel="${command#build}"
+              channel="${channel# }"
+              channel="${channel:-auto}"
+              case "$channel" in auto|test|dev|nightly|beta|rc|stable) ;; *) reply="Build not dispatched: channel must be auto, test, dev, nightly, beta, rc, or stable." ;; esac
+              if [[ -z "$reply" ]]; then
+                gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
+                  --field channel="$channel" --field action_mode=build-ipa-only \
+                  --field bust_cache=false --field skip_tests=true
+                reply="Build queued for channel '$channel' on the default branch. This IssueOps command does not build arbitrary PR-head code."
+              fi
+              ;;
+            reset-cache)
+              gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
+                --field channel=auto --field action_mode=full-pipeline \
+                --field bust_cache=true --field skip_tests=false
+              reply="A cache-busted full CI run was queued on the default branch."
+              ;;
+            repair|generate-tests)
+              export ISSUEOPS_MODE="$verb"
+              reply="$(python3 scripts/issueops-ai-suggest.py)"
+              ;;
+          esac
+          if [[ -n "$reply" ]]; then
+            gh api "repos/$REPOSITORY/issues/$ISSUE_NUMBER/comments" \
+              --method POST -f body="$reply" >/dev/null
+          fi
+
   manual-mode-guard:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

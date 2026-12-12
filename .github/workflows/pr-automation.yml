@@ -1,21 +1,25 @@
-name: Clean PR Merge
+name: PR & Dependabot Auto-Merge
 
 on:
   pull_request:
     branches: ['**']
     types: [labeled]
+  pull_request_target:
+    branches: ['**']
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       pr_number:
         description: Pull request number to merge (must target develop and have the ready-to-merge label)
-        required: true
+        required: false
         type: number
+        default: 0
       channel:
-        description: Release channel selector (non-release tasks ignore it)
+        description: Build or release channel
         required: true
         type: choice
         default: auto
-        options: [auto, dev, nightly, beta, rc, stable]
+        options: [auto, test, dev, nightly, beta, rc, stable]
       action_mode:
         description: Execution mode (workflow-specific safety checks remain in force)
         required: true
@@ -49,17 +53,20 @@ on:
         type: boolean
         default: false
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   merge:
-    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'ready-to-merge' && github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft == false)
+    permissions:
+      contents: write
+      pull-requests: write
+    if: (github.event_name == 'workflow_dispatch' && inputs.pr_number > 0) || (github.event_name == 'pull_request' && github.event.label.name == 'ready-to-merge' && github.event.pull_request.base.ref == 'develop' && github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -88,4 +95,32 @@ jobs:
           subject="$(gh pr view "$PR" --json title --jq .title \
             | tr '\n' ' ' | sed -E 's/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//')"
           [[ -n "$subject" ]] || { echo "PR title is empty." >&2; exit 1; }
+          gh pr merge "$PR" --squash --delete-branch --subject "$subject"
+
+  manual-dispatch-help:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Explain pull-request-only operation
+        run: echo "::notice title=Dependabot automation is PR-driven::This workflow approves and merges eligible Dependabot pull requests only; manual runs are read-only."
+
+  automerge:
+    permissions:
+      contents: write
+      pull-requests: write
+    if: github.event_name == 'pull_request_target' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Approve and squash-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh pr review "$PR" --approve
+          subject="$(gh pr view "$PR" --json title --jq .title \
+            | tr '\n' ' ' | sed -E 's/[[:space:]]*\(#[0-9]+\)[[:space:]]*$//')"
           gh pr merge "$PR" --squash --delete-branch --subject "$subject"
