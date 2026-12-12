@@ -38,6 +38,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
   CI: 'true'
   HOMEBREW_NO_AUTO_UPDATE: '1'
   KAGISTORE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel != 'auto' && inputs.channel || 'test' }}
@@ -131,6 +132,7 @@ jobs:
         run: mkdir -p KagiStoreCore/.build "$HOME/Library/Caches/org.swift.swiftpm"
       - name: Save Core build cache
         if: always()
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -173,6 +175,7 @@ jobs:
         run: mkdir -p KagiStoreCore/.build "$HOME/Library/Caches/org.swift.swiftpm" build/DerivedData
       - name: Save Simulator build cache
         if: always()
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -300,6 +303,7 @@ jobs:
         run: mkdir -p KagiStoreCore/.build "$HOME/Library/Caches/org.swift.swiftpm" build/DerivedData
       - name: Save IPA build cache
         if: always()
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

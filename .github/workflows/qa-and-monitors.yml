@@ -1,4 +1,6 @@
 name: E2E QA & Anisette Monitor
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 on:
   push:
@@ -368,6 +370,7 @@ jobs:
         run: mkdir -p "$HOME/Library/Caches/org.swift.swiftpm" "$HOME/Library/Caches/Homebrew" "$HOME/Library/Developer/Xcode/DerivedData" /opt/homebrew/Cellar/xcodegen /opt/homebrew/Cellar/swiftlint /opt/homebrew/Cellar/xz KagiStoreCore/.build .build Vendor/ElleKit
       - name: Save simulator build checkpoint
         if: always()
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
