@@ -300,10 +300,10 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         if isUITesting {
             @Bindable var router = container.tabs
             VStack(spacing: 0) {
-                primaryTabRoot(for: router.selection)
                 floatingTabBar
                     .padding(.horizontal, 8)
-                    .padding(.bottom, 8)
+                    .padding(.vertical, 8)
+                primaryTabRoot(for: router.selection)
             }
         } else if #available(iOS 18.0, *) {
             modernTabView

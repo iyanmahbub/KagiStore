@@ -111,18 +111,18 @@ final class LaunchUITests: XCTestCase {
     }
 
     private func openStorageAndAboutSettings(in app: XCUIApplication) {
-        let group = app.buttons["settings.group.storageBackupsAbout"]
+        let groupTitle = app.staticTexts["Storage, Backups & About"]
         let settingsList = app.tables.firstMatch
-        for _ in 0..<10 where !group.isHittable {
+        for _ in 0..<10 where !groupTitle.isHittable {
             if settingsList.exists {
                 settingsList.swipeUp()
             } else {
                 app.swipeUp()
             }
         }
-        XCTAssertTrue(group.waitForExistence(timeout: 8), "Missing Storage, Backups & About settings group")
-        XCTAssertTrue(group.isHittable, "Storage, Backups & About settings group is not hittable")
-        group.tap()
+        XCTAssertTrue(groupTitle.waitForExistence(timeout: 8), "Missing Storage, Backups & About settings group")
+        XCTAssertTrue(groupTitle.isHittable, "Storage, Backups & About settings group is not hittable")
+        groupTitle.tap()
     }
 
     private func primaryTabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
