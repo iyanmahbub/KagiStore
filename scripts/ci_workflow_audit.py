@@ -268,7 +268,7 @@ def audit_workflows() -> list[str]:
         issues.append("scripts/ci-simulator-test.sh: dynamic simctl available-device discovery is missing")
     preipa_script = ROOT / "scripts/ci-preipa-launch-smoke.sh"
     preipa_text = preipa_script.read_text(encoding="utf-8") if preipa_script.is_file() else ""
-    for fragment in ("xcodebuild build", "simctl install", "simctl launch --console-pty booted", "/bin/ps -p", "seq 1 8", "preipa-launch-crash-reports"):
+    for fragment in ("xcodebuild build", "simctl install", "simctl launch --console-pty booted", "process_is_alive", "process_check_log", "seq 1 8", "preipa-launch-crash-reports"):
         if fragment not in preipa_text:
             issues.append(f"scripts/ci-preipa-launch-smoke.sh: inline launch verification is missing {fragment!r}")
     return issues

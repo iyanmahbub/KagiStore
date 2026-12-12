@@ -11,6 +11,7 @@ configuration="$2"
 runner_temp="${RUNNER_TEMP:-/tmp}"
 crash_reports="$runner_temp/preipa-launch-crash-reports"
 launch_console="$runner_temp/preipa-launch-console.log"
+process_check_log="$runner_temp/preipa-process-check.log"
 build_log="$runner_temp/preipa-simulator-build.log"
 mkdir -p "$derived_data" "$runner_temp" "$crash_reports"
 started_epoch="$(date +%s)"
@@ -75,6 +76,9 @@ fail_with_diagnostics() {
   done
   if [[ -s "$launch_console" ]]; then
     python3 "$project_root/scripts/ci-report-failure.py" 'Pre-IPA simulator console' "$launch_console"
+  fi
+  if [[ -s "$process_check_log" ]]; then
+    python3 "$project_root/scripts/ci-report-failure.py" 'Pre-IPA simulator process checks' "$process_check_log"
   fi
   if [[ -s "$build_log" ]]; then
     python3 "$project_root/scripts/ci-report-failure.py" 'Pre-IPA simulator build' "$build_log"
@@ -200,11 +204,22 @@ if [[ -z "$app_pid" ]]; then
   fail_with_diagnostics "simctl launch did not return an application PID."
 fi
 
+process_is_alive() {
+  local host_processes simulator_processes
+  host_processes="$(/bin/ps -p "$app_pid" -o pid= 2>&1 || true)"
+  simulator_processes="$(xcrun simctl spawn booted /bin/ps -p "$app_pid" -o pid= 2>&1 || true)"
+  printf 'Host process table:\n%s\nSimulator process table:\n%s\n' \
+    "$host_processes" "$simulator_processes" >> "$process_check_log"
+  if awk -v pid="$app_pid" '$1 == pid { found=1 } END { exit !found }' <<< "$host_processes"; then
+    return 0
+  fi
+  awk -v pid="$app_pid" '$1 == pid { found=1 } END { exit !found }' <<< "$simulator_processes"
+}
+
 # Check once per second so a force-close is reported immediately rather than after the full interval.
 for second in $(seq 1 8); do
   sleep 1
-  if ! xcrun simctl spawn booted /bin/ps -p "$app_pid" -o pid= \
-    | awk -v pid="$app_pid" '$1 == pid { found=1 } END { exit !found }'; then
+  if ! process_is_alive; then
     fail_with_diagnostics "KagiStore PID $app_pid exited after ${second}s (required: 8s)."
   fi
 done

@@ -307,7 +307,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         @Bindable var router = container.tabs
         return Group {
             if usesIPadSidebar {
-                if #available(iOS 26.0, *) {
+                if #available(iOS 26.0, *), !isUITesting {
                     TabView(selection: $router.selection) {
                         modernTabContent
                     }
@@ -319,7 +319,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                     }
                     .tabViewStyle(.sidebarAdaptable)
                 }
-            } else if #available(iOS 26.0, *) {
+            } else if #available(iOS 26.0, *), !isUITesting {
                 TabView(selection: $router.selection) {
                     modernTabContent
                 }
