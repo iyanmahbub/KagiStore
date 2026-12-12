@@ -142,7 +142,16 @@ if ! xcodebuild build \
   fail_with_diagnostics "Could not build the simulator app required for the launch check."
 fi
 
-app="$(find "$derived_data/Build/Products" -path '*/iphonesimulator*' -type d -name KagiStore.app -print -quit 2>/dev/null || true)"
+app="$(python3 - "$derived_data/Build/Products" <<'PYAPP'
+import sys
+from pathlib import Path
+products = Path(sys.argv[1])
+for candidate in products.rglob("KagiStore.app"):
+    if candidate.is_dir() and "iphonesimulator" in str(candidate).lower():
+        print(candidate)
+        break
+PYAPP
+)"
 if [[ -z "$app" ]]; then
   fail_with_diagnostics "xcodebuild succeeded but no iOS Simulator KagiStore.app was found in DerivedData."
 fi

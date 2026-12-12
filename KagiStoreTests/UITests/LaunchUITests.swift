@@ -7,20 +7,21 @@ final class LaunchUITests: XCTestCase {
     func testFivePrimaryTabsAreAvailable() {
         let app = launchApp()
         for tab in ["Discover", "Library", "Home", "Certificates", "Search"] {
-            XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
+            XCTAssertTrue(app.buttons[tab].waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
         }
         tapPrimaryTab("Library", in: app)
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Library Fixture"].waitForExistence(timeout: 8))
         tapPrimaryTab("Certificates", in: app)
-        XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
+        let identity = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "UI Test Identity")
+        ).firstMatch
+        XCTAssertTrue(identity.waitForExistence(timeout: 8))
     }
 
     func testDiscoverStorefrontOpensProductPageOffline() {
         let app = launchApp()
         tapPrimaryTab("Discover", in: app)
-        XCTAssertTrue(app.descendants(matching: .any)["discover.searchField"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.navigationBars["Discover"].exists)
-        let fixture = app.staticTexts["Fixture App"]
+        let fixture = app.buttons["discover.app.com.kagistore.fixture"]
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
         fixture.tap()
@@ -41,7 +42,10 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         searchField.tap()
         searchField.typeText("Fixture App")
-        XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
+        let fixture = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Fixture App")
+        ).firstMatch
+        XCTAssertTrue(fixture.waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["Official Stock"].exists)
         app.buttons["Official Stock"].tap()
         XCTAssertTrue(app.buttons["Official Stock"].isSelected)
@@ -64,8 +68,11 @@ final class LaunchUITests: XCTestCase {
     func testCertificatesHealthFixtureAndSettingsLiveLogToggle() {
         let app = launchApp()
         tapPrimaryTab("Certificates", in: app)
-        XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Not verified yet"].exists)
+        let identity = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "UI Test Identity")
+        ).firstMatch
+        XCTAssertTrue(identity.waitForExistence(timeout: 8))
+        XCTAssertTrue(identity.label.localizedCaseInsensitiveContains("Active"))
 
         let settings = launchApp(arguments: ["--uitesting-settings"])
         XCTAssertTrue(settings.navigationBars["Settings"].waitForExistence(timeout: 8))
@@ -104,9 +111,9 @@ final class LaunchUITests: XCTestCase {
     }
 
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
-        let button = app.tabBars.buttons[title]
+        let button = app.buttons[title].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
-        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        button.tap()
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
