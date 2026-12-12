@@ -63,6 +63,8 @@ extension AppContainer {
     }
 
     func scheduleExpiryReminders() async {
+        // Avoid waking the notification system app during deterministic UI-test launches.
+        guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else { return }
         let center = UNUserNotificationCenter.current()
         let pendingIdentifiers = await pendingNotificationIdentifiers(from: center)
         let oldIdentifiers = pendingIdentifiers.filter { $0.hasPrefix("kagistore-expiry-") }

@@ -263,6 +263,8 @@ final class AppContainer {
 
     /// Rebuilds or clears the non-sensitive Library search index according to user preference.
     func indexLibraryForSpotlight() async {
+        // UI tests use an in-memory Library and must not depend on the system Spotlight service.
+        guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else { return }
         let enabled = UserDefaults.standard.object(forKey: "spotlightIndexingEnabled") as? Bool ?? true
         guard enabled else {
             await LibrarySpotlightIndexer.clearAll()

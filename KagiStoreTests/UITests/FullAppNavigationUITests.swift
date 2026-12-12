@@ -171,6 +171,7 @@ final class FullAppNavigationUITests: XCTestCase {
     }
 
     private func attachScreenshot(of app: XCUIApplication, named name: String) {
+        guard app.state == .runningForeground else { return }
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
