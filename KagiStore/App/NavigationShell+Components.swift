@@ -4,6 +4,41 @@ import LocalAuthentication
 import SwiftUI
 
 extension NavigationShell {
+    var isUITesting: Bool {
+        ProcessInfo.processInfo.arguments.contains("--uitesting")
+    }
+
+    func handleScenePhaseChange(_ newPhase: ScenePhase) {
+        guard !isUITesting else { return }
+        if newPhase == .active {
+            container.consumeControlCenterNavigationRequest()
+            container.autoRefreshScheduler.checkForegroundSchedule()
+            Task {
+                await container.scheduleExpiryReminders()
+                await container.indexLibraryForSpotlight()
+            }
+            if appLockEnabled {
+                let canReuseUnlock = appLockTimeoutSeconds > 0
+                    && lastBackgroundedAt.map {
+                        Date.now.timeIntervalSince($0) < TimeInterval(appLockTimeoutSeconds)
+                    } == true
+                if canReuseUnlock {
+                    isAppUnlocked = true
+                    appLockMessage = nil
+                } else {
+                    isAppUnlocked = false
+                    Task { await authenticateForUnlock() }
+                }
+            }
+            lastBackgroundedAt = nil
+        } else if newPhase == .background && appLockEnabled {
+            lastBackgroundedAt = .now
+            if appLockTimeoutSeconds == 0 {
+                isAppUnlocked = false
+            }
+        }
+    }
+
     @MainActor
     func authenticateForUnlock() async {
         guard appLockEnabled, !isAppLockAuthenticating else { return }

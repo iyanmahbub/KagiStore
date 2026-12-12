@@ -43,7 +43,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     @State var searchBounce = 0
     @State var isAppUnlocked = false
     @State var isAppLockAuthenticating = false
-    @State private var lastBackgroundedAt: Date?
+    @State var lastBackgroundedAt: Date?
     @State var appLockMessage: String?
 
     private var selectedLanguage: SettingsLanguage {
@@ -173,6 +173,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         @Bindable var router = container.tabs
         sheetShell
             .task {
+                guard !isUITesting else { return }
                 container.consumeControlCenterNavigationRequest()
                 if appLockEnabled {
                     await authenticateForUnlock()
@@ -221,7 +222,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     private var overlayShell: some View {
         lifecycleShell
             .overlay {
-                if showLaunchTransition && !effectiveReduceMotion {
+                if showLaunchTransition && !effectiveReduceMotion && !isUITesting {
                     LaunchTransitionView {
                         withAnimation(.easeOut(duration: 0.1)) {
                             showLaunchTransition = false
@@ -287,36 +288,6 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .background(ShakeDetector { showingDebug = true })
             .sheet(isPresented: $showingDebug) { DebugMenuView(logger: container.logger) }
             #endif
-    }
-
-    private func handleScenePhaseChange(_ newPhase: ScenePhase) {
-        if newPhase == .active {
-            container.consumeControlCenterNavigationRequest()
-            container.autoRefreshScheduler.checkForegroundSchedule()
-            Task {
-                await container.scheduleExpiryReminders()
-                await container.indexLibraryForSpotlight()
-            }
-            if appLockEnabled {
-                let canReuseUnlock = appLockTimeoutSeconds > 0
-                    && lastBackgroundedAt.map {
-                        Date.now.timeIntervalSince($0) < TimeInterval(appLockTimeoutSeconds)
-                    } == true
-                if canReuseUnlock {
-                    isAppUnlocked = true
-                    appLockMessage = nil
-                } else {
-                    isAppUnlocked = false
-                    Task { await authenticateForUnlock() }
-                }
-            }
-            lastBackgroundedAt = nil
-        } else if newPhase == .background && appLockEnabled {
-            lastBackgroundedAt = .now
-            if appLockTimeoutSeconds == 0 {
-                isAppUnlocked = false
-            }
-        }
     }
 
     @ViewBuilder
