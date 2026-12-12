@@ -3,17 +3,71 @@ name: Commit Hygiene
 on:
   push:
     branches: [develop, staging, main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
+      - 'LICENSE'
   pull_request:
     branches: [develop, staging, main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
+      - 'LICENSE'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel selector (unused by commit hygiene)
+        required: true
+        type: choice
+        default: auto
+        options: [auto, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Action selector
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+      bump_version:
+        description: Version bump selector (unused by commit hygiene)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions where supported; no code is applied
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector (unused by commit hygiene)
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (unused by commit hygiene)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by commit hygiene)
+        required: true
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify-attribution:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -66,9 +120,12 @@ jobs:
           done < <(git rev-list "$range")
           exit "$failed"
   sanitize:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0

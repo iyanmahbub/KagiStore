@@ -9,10 +9,48 @@ on:
         description: Pull request number to merge (must target develop and have the ready-to-merge label)
         required: true
         type: number
+      channel:
+        description: Release channel selector (unused by merge automation)
+        required: true
+        type: choice
+        default: auto
+        options: [auto, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Action selector
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+      bump_version:
+        description: Version bump selector (unused by merge automation)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions where supported; no code is applied
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector (unused by merge automation)
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (unused by merge automation)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by merge automation)
+        required: true
+        type: boolean
+        default: false
 
 concurrency:
-  group: clean-merge-${{ github.event.pull_request.number || inputs.pr_number }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write

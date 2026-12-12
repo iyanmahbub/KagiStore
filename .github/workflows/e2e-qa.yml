@@ -2,14 +2,58 @@ name: E2E QA — Multi-Device
 
 on:
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel selector (unused by E2E evidence runs)
+        required: true
+        type: choice
+        default: auto
+        options: [auto, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Action selector
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+      bump_version:
+        description: Version bump selector (unused by E2E evidence runs)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions where supported; no code is applied
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (E2E workflow only runs tests)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by E2E evidence runs)
+        required: true
+        type: boolean
+        default: false
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
+      - 'LICENSE'
 
 permissions:
   contents: read
 
 concurrency:
-  group: full-app-e2e-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +71,7 @@ jobs:
       RESULTS_ROOT: ${{ github.workspace }}/qa-results/${{ matrix.family }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 1
 
@@ -55,16 +99,19 @@ jobs:
           xcodebuild -version
 
       - name: Cache Xcode, Homebrew, and SwiftPM build data
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
+            /opt/homebrew/Cellar/xz
             ~/Library/Developer/Xcode/DerivedData
             KagiStoreCore/.build
             .build
             Vendor/ElleKit/
-          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}
+          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
           restore-keys: |
             ${{ runner.os }}-tier2-xcode26-
 
@@ -324,7 +371,7 @@ jobs:
 
       - name: Upload simulator QA evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: e2e-results-${{ github.run_id }}-${{ matrix.family }}
           path: qa-results/${{ matrix.family }}/
@@ -340,7 +387,7 @@ jobs:
       - name: Download iPhone and iPad QA evidence
         id: download
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: e2e-results-${{ github.run_id }}-*
           path: downloaded-results
@@ -448,7 +495,7 @@ jobs:
 
       - name: Upload combined visual gallery
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: e2e-visual-gallery-${{ github.run_id }}
           path: visual-gallery/

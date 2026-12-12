@@ -4,25 +4,64 @@ on:
   schedule:
     - cron: '0 20 * * *'
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel selector (unused by health checks)
+        required: true
+        type: choice
+        default: auto
+        options: [auto, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Maintenance/action selector
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+      bump_version:
+        description: Version bump selector (unused by health checks)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions where supported; no code is applied
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector (unused by health checks)
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (unused by health checks)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages if the manifest changes
+        required: true
+        type: boolean
+        default: true
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
-  group: anisette-health-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check-endpoints:
     name: Probe endpoints and update the live manifest
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       manifest_changed: ${{ steps.manifest.outputs.changed }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -231,19 +270,19 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.ref_name }}
       - id: configure_pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
         continue-on-error: true
       - name: Report disabled GitHub Pages
         if: steps.configure_pages.outcome != 'success'
         run: echo "::warning title=GitHub Pages is disabled::Enable Pages with GitHub Actions as the publishing source to deploy the server manifest."
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         if: steps.configure_pages.outcome == 'success'
         with:
           path: docs/website
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         if: steps.configure_pages.outcome == 'success'

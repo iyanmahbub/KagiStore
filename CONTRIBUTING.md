@@ -12,13 +12,13 @@ Use the Makefile as the canonical command interface:
 - `make test` runs the `KagiStore` scheme on the iPhone 16 simulator.
 - `make lint` runs SwiftLint in strict mode.
 
-The `KagiStore` scheme builds the app, `KagiStoreShare`, and `KagiStoreWidgets`; its test targets are `KagiStoreUnitTests` and `KagiStoreUITests`. Inspect `project.yml` and existing workflows before selecting targets, destinations, or Xcode versions. CI uses `macos-26` with Xcode 26.
+The `KagiStore` scheme builds the app, `KagiStoreShare`, and `KagiStoreWidgets`; its test targets are `KagiStoreUnitTests` and `KagiStoreUITests`. Inspect `project.yml` and existing workflows before selecting targets, destinations, or Xcode versions. CI uses `macos-26` with Xcode 26. Install optional local fast checks with `scripts/install-git-hooks.sh`; hooks are repository-local convenience checks and can be bypassed, so CI remains authoritative.
 
 ## Platform & Concurrency
 
 - iOS 17.0+ and Swift 6.0, with `SWIFT_STRICT_CONCURRENCY = complete`. The floor lives in `project.yml` and `config/Base.xcconfig`; every package declares `platforms: [.iOS(.v17)]` with `swift-tools-version: 6.0`.
 - Import every Swift module used directly in each source file; do not rely on transitive imports. Preserve actor isolation and `Sendable` correctness, use structured concurrency, and do not suppress Swift 6 concurrency diagnostics.
-- No force unwraps (`!`), force casts (`as!`), `try!`, or implicitly unwrapped optionals. Model absence explicitly with optionals, `Result`, or thrown errors. `.swiftlint.yml` enables these opt-in rules, and CI treats all SwiftLint warnings as errors with `--strict`.
+- No force unwraps (`!`), force casts (`as!`), `try!`, or implicitly unwrapped optionals. Model absence explicitly with optionals, `Result`, or thrown errors. `.swiftlint.yml` enables these opt-in rules. CI runs `swiftlint --fix` and reports remaining lint diagnostics as advisory; core tests and Xcode build/test jobs are the blocking gates. `make lint` remains strict for local pre-merge verification.
 - Parse `.mobileprovision` files with `PropertyListSerialization` over `Data` (`Archives`). `CMSDecoder` is crash-prone and does not belong in the codebase.
 
 ## Modular Architecture & Layout
@@ -104,4 +104,4 @@ git diff --check
 
 Run `make core-test` for package changes and `make test` for app or UI changes on macOS. If platform tooling is unavailable, report the checks that could not run. Do not claim simulator, server, physical-device, or live service behavior was verified unless it was exercised.
 
-The `artifact-cleanup.yml` workflow removes GitHub Actions artifacts older than 14 days and can be run manually when needed.
+The `maintenance.yml` workflow removes GitHub Actions artifacts older than 14 days and can be run manually when needed.

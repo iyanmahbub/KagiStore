@@ -4,14 +4,53 @@ on:
   schedule:
     - cron: '0 3 * * 0'
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel selector (unused by maintenance)
+        required: true
+        type: choice
+        default: auto
+        options: [auto, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Action selector (maintenance currently prunes artifacts only)
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+      bump_version:
+        description: Version bump selector (unused by maintenance)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions where supported; no code is applied
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector (unused by maintenance)
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (unused by maintenance)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by maintenance)
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   actions: write
   contents: read
 
 concurrency:
-  group: weekly-artifact-cleanup
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   prune-artifacts:

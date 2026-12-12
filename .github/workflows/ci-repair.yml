@@ -1,0 +1,158 @@
+name: Guarded CI Repair
+
+on:
+  workflow_run:
+    workflows: [CI Pipeline]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel selector (unused by diagnostic repair)
+        required: true
+        type: choice
+        default: auto
+        options: [auto, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Action selector (manual repair requires an eligible failed push run)
+        required: true
+        type: choice
+        default: ai-repair-only
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+      bump_version:
+        description: Version bump selector (unused by diagnostic repair)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow provider-assisted repair when repository policy and secrets enable it
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector for the resumed CI run
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (unused by diagnostic repair)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by diagnostic repair)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manual-mode-guard:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Require an eligible failed internal CI run
+        run: |
+          echo "::error title=Manual repair requires diagnostics::This workflow only repairs eligible failed same-repository push runs. Use an authorized IssueOps /repair for read-only triage; no source changes were made."
+          exit 1
+
+  repair-and-resume:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch != 'main' &&
+      !startsWith(github.event.workflow_run.head_branch, 'arena/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: write
+    env:
+      REPOSITORY: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # Always execute repair tooling from the trusted default-branch checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Fetch run logs and prepare isolated source worktree
+        id: diagnostics
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_TREE: ${{ runner.temp }}/repair-source
+          DIAGNOSTICS: ${{ runner.temp }}/failed-run.log
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$BRANCH"
+          git cat-file -e "$HEAD_SHA^{commit}" || git fetch origin "$HEAD_SHA"
+          consecutive=0
+          while IFS= read -r subject; do
+            case "$subject" in
+              'fix(ci): auto-repair build diagnostic [skip-autofix]'*) consecutive=$((consecutive + 1)) ;;
+              *) break ;;
+            esac
+          done < <(git log --format=%s -n 10 "$HEAD_SHA")
+          if (( consecutive >= 2 )); then
+            echo "::warning title=Repair budget exhausted::Two consecutive auto-repair commits have already failed verification."
+            echo 'allowed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! gh run view "$RUN_ID" --repo "$REPOSITORY" --log > "$DIAGNOSTICS"; then
+            echo "::warning title=Diagnostics unavailable::Failed run logs could not be fetched; no repair was attempted."
+            echo 'allowed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git worktree add --detach "$SOURCE_TREE" "$HEAD_SHA"
+          mkdir -p "$SOURCE_TREE/scripts"
+          cp scripts/ci-autofix.py "$SOURCE_TREE/scripts/ci-autofix.py"
+          cp "$DIAGNOSTICS" "$SOURCE_TREE/build_error.log"
+          echo 'allowed=true' >> "$GITHUB_OUTPUT"
+      - name: Apply bounded deterministic or opt-in provider repair
+        if: steps.diagnostics.outputs.allowed == 'true'
+        working-directory: ${{ runner.temp }}/repair-source
+        env:
+          GEMINI_API_KEY: ${{ vars.ENABLE_CI_AI_REPAIR == 'true' && secrets.GEMINI_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ vars.ENABLE_CI_AI_REPAIR == 'true' && secrets.OPENAI_API_KEY || '' }}
+        run: python3 scripts/ci-autofix.py build_error.log
+      - name: Commit safe Swift-only repair and dispatch exact-branch verification
+        if: steps.diagnostics.outputs.allowed == 'true'
+        working-directory: ${{ runner.temp }}/repair-source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -u -- '*.swift'
+          if git diff --cached --quiet; then
+            echo "No safe Swift source repair was produced; the failed run remains failed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit \
+            -m "fix(ci): auto-repair build diagnostic [skip-autofix]" \
+            -m "Applies a bounded source-only repair from the failed CI diagnostics. A fresh CI run will verify this commit before any delivery."
+          git fetch origin "$BRANCH"
+          git pull --rebase --autostash origin "$BRANCH"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          gh workflow run ci-pipeline.yml --repo "$REPOSITORY" --ref "$BRANCH" \
+            --field channel=auto --field action_mode=full-pipeline \
+            --field bump_version=none --field enable_ai_autofix=false \
+            --field bust_cache=false --field skip_tests=false --field deploy_website=false
+          echo "Repair committed and a full CI verification was queued for $(git rev-parse HEAD)."
