@@ -2,7 +2,7 @@ name: Commit Hygiene
 
 on:
   push:
-    branches: [develop, staging, main]
+    branches: ['**']
     paths-ignore:
       - 'docs/**'
       - '*.md'

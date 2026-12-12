@@ -1,7 +1,8 @@
 name: Prerelease Release Train
 on:
   push:
-    # Publishing is initiated by an explicit prerelease tag, never by branch pushes or a timer.
+    # Branch pushes are acknowledged but never publish; release jobs run only for prerelease tags.
+    branches: ['**']
     tags: ['nightly', 'dev-*', 'beta-*', 'rc-*', 'v*-beta*', 'v*-rc*']
   workflow_dispatch:
     inputs:
@@ -47,8 +48,18 @@ jobs:
           echo "::error title=Unsupported prerelease operation::This workflow only executes the guarded full prerelease pipeline. Use CI Pipeline for test-only, build-IPA-only, website deployment, or advisory repair modes."
           exit 1
 
+  branch-push-notice:
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Keep branch builds out of the release train
+        run: echo "::notice title=No release published::Branch pushes trigger this workflow for coverage, but prerelease publication requires a matching tag or an explicit manual dispatch."
+
   release:
-    if: github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline'
+    if: (github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action_mode == 'full-pipeline')
     permissions:
       contents: write
       pages: write

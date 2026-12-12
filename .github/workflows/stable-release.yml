@@ -1,6 +1,7 @@
 name: Stable Release
 on:
   push:
+    branches: ['**']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -46,8 +47,18 @@ jobs:
           echo "::error title=Unsupported stable operation::This workflow only executes a guarded stable release from a vMAJOR.MINOR.PATCH tag. Use CI Pipeline for test-only, build-IPA-only, website deployment, or advisory repair modes."
           exit 1
 
+  branch-push-notice:
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Keep branch builds out of stable publication
+        run: echo "::notice title=No stable release published::Branch pushes trigger this workflow for coverage, but stable publication requires a vMAJOR.MINOR.PATCH tag or an explicit manual dispatch."
+
   release:
-    if: github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline'
+    if: (github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action_mode == 'full-pipeline')
     permissions:
       contents: write
       pages: write

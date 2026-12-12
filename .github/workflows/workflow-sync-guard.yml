@@ -2,7 +2,7 @@ name: Workflow Sync Guard
 
 on:
   push:
-    branches: [develop, staging, main]
+    branches: ['**']
     paths:
       - '.github/workflows/*.yml'
   pull_request:
@@ -52,8 +52,15 @@ jobs:
           fetch-depth: 0
       - name: Compare tracked workflow YAML with main
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          if [[ "$EVENT_NAME" == push && "$REF_NAME" != main ]]; then
+            echo "::notice title=Sync check deferred::Feature-branch pushes are accepted; workflow synchronization is enforced for pull requests targeting main."
+            exit 0
+          fi
           git fetch --no-tags origin main
           if ! git diff --quiet origin/main...HEAD -- '.github/workflows/*.yml'; then
             echo '::error title=Workflow files need syncing::Copy the changed .github/workflows/*.yml files to main before merging or publishing the workflow change.'

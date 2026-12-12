@@ -2,7 +2,7 @@ name: Sync Brand
 
 on:
   push:
-    branches: [develop, staging, main]
+    branches: ['**']
     paths:
       - config/Brand.xcconfig
   workflow_dispatch:
