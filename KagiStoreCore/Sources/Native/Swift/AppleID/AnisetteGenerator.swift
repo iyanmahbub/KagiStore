@@ -39,9 +39,9 @@ public struct AnisetteGenerator: Sendable {
     }
 
     public static let defaultServerURL = AnisetteServerCatalog.defaultURL
-    public static let serverManifestURL = URL(
-        string: "https://iyanmahbub.github.io/KagiStore/anisette-servers.json"
-    )
+    public static let serverManifestURL = AppConfiguration().repositoryFeedURL?
+        .deletingLastPathComponent()
+        .appendingPathComponent("anisette-servers.json")
     public static let defaultRoutingInfo = "17106176"
     public static let fallbackClientInfo =
         "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> "

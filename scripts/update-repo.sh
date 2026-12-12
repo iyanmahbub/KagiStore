@@ -320,6 +320,7 @@ sums_file.write_text(
 )
 write_json(checksums_path, checksums)
 write_json(site / "app-repo.json", feed)
+write_json(site / "site-config.json", {"repositoryURL": f"https://github.com/{repository}"})
 notes_output = site / website_notes_path
 notes_output.parent.mkdir(parents=True, exist_ok=True)
 notes_output.write_text(release_notes + "\n", encoding="utf-8")

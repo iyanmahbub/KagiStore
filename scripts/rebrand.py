@@ -55,6 +55,7 @@ def validate(name: str, user: str, bundle_prefix: str) -> None:
 def derive_replacements(name: str, user: str, bundle_prefix: str, author: str) -> list[tuple[str, str]]:
     """Ordered longest-first so shorter tokens never corrupt longer ones."""
     lower = name.lower()
+    upper_snake = re.sub(r"(?<!^)(?=[A-Z])", "_", name).upper()
     return [
         # --- strongest, most specific identifiers first ------------------
         (f"{OLD}Core", f"{name}Core"),
@@ -62,6 +63,12 @@ def derive_replacements(name: str, user: str, bundle_prefix: str, author: str) -
         (f"{OLD}Share", f"{name}Share"),
         (f"{OLD}Tests", f"{name}Tests"),
         (OLD_BUNDLE, bundle_prefix),
+        (f"{OLD_STEM.upper()}_STORE", upper_snake),
+        (OLD_LOWER.upper(), name.upper()),
+        (f"{OLD_STEM.upper()}_", f"{upper_snake}_"),
+        (OLD_STEM.upper(), name.upper()),
+        (f"{OLD_STEM}_", f"{lower}_"),
+        (OLD_STEM, lower),
         # Environment variables and identifiers written in SCREAMING_SNAKE_CASE.
         (f"{OLD_LOWER.upper()}_TLS_CHAIN_FILE", f"{lower.upper()}_TLS_CHAIN_FILE"),
         (f"{OLD_LOWER.upper()}_TLS_CERT_FILE", f"{lower.upper()}_TLS_CERT_FILE"),
@@ -151,9 +158,18 @@ def rewrite_contents(root: Path, pairs: list[tuple[str, str]], author: str, name
 
 def rename_paths(root: Path, name: str) -> None:
     """Deepest-first so parent renames do not invalidate child paths."""
-    targets = [p for p in root.rglob("*") if p.name.startswith("Kagi")]
+    lower = name.lower()
+    upper = name.upper()
+    upper_snake = re.sub(r"(?<!^)(?=[A-Z])", "_", name).upper()
+    targets = [p for p in root.rglob("*") if re.search(r"kagi", p.name, re.IGNORECASE)]
     for path in sorted(targets, key=lambda p: len(p.parts), reverse=True):
-        new_name = path.name.replace("KagiStore", name, 1).replace("Kagi", name, 1)
+        new_name = path.name
+        for old, replacement in (
+            ("KagiStore", name), ("kagistore", lower), ("KAGISTORE", upper),
+            ("Kagi", name), ("kagi", lower), ("KAGI_STORE", upper_snake),
+            ("KAGI", upper),
+        ):
+            new_name = new_name.replace(old, replacement)
         if path.name == path.parent.name:
             continue
         dest = path.with_name(new_name)

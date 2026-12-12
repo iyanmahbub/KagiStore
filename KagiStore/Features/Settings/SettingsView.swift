@@ -8,10 +8,8 @@ import SwiftUI
 /// Entry namespace for the Settings domain.
 public enum SettingsFeature {
     /// Destination for the in-app about screen.
-    public static let supportURL = URL(string: "https://github.com/iyanmahbub/KagiStore")
-        ?? URL(fileURLWithPath: "/")
-    public static let feedbackURL = URL(string: "https://github.com/iyanmahbub/KagiStore/issues")
-        ?? supportURL
+    public static let supportURL = AppConfiguration().repositoryURL ?? URL(fileURLWithPath: "/")
+    public static let feedbackURL = supportURL.appendingPathComponent("issues")
 }
 
 /// Five native Settings groups with a persistent, searchable landing experience.

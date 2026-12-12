@@ -2,7 +2,9 @@
 """Audit the consolidated seven-workflow automation contract without dependencies."""
 from __future__ import annotations
 
+import json
 import re
+from urllib.parse import urlsplit
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,11 +26,11 @@ WORKFLOW_NAMES = {
 }
 REQUIRED_JOBS = {
     "kagistore-ci.yml": {"detect-changes", "core-test", "simulator-test", "build-ipa", "docs-site"},
-    "nightly-beta.yml": {"unsupported-dispatch-mode", "branch-push-notice", "release"},
-    "stable-release.yml": {"unsupported-dispatch-mode", "branch-push-notice", "release"},
+    "nightly-beta.yml": {"unsupported-dispatch-mode", "release"},
+    "stable-release.yml": {"unsupported-dispatch-mode", "release"},
     "qa-and-monitors.yml": {"simulator-e2e", "visual-gallery", "check-endpoints", "publish-site"},
     "pr-automation.yml": {"merge", "manual-dispatch-help", "automerge"},
-    "issueops-and-repair.yml": {"manual-dispatch-help", "issue-command", "manual-mode-guard", "repair-and-resume"},
+    "issueops-and-repair.yml": {"manual-dispatch-help", "issue-command", "manual-mode-guard", "commit-hygiene", "repair-and-resume"},
     "maintenance.yml": {"prune-artifacts"},
 }
 CHANNEL_OPTIONS = ["auto", "test", "dev", "nightly", "beta", "rc", "stable"]
@@ -120,7 +122,14 @@ def audit_workflows() -> list[str]:
         dispatch = event_block(text, "workflow_dispatch")
         for event_name in ("push", "pull_request", "pull_request_target"):
             event = event_block(text, event_name)
-            if event and not re.search(r"^    branches: \['\*\*'\]$", event, re.MULTILINE):
+            if not event:
+                continue
+            if event_name == "push" and path.name in {"nightly-beta.yml", "stable-release.yml"}:
+                if re.search(r"^    branches:", event, re.MULTILINE):
+                    issues.append(f"{relative}: release workflows must not trigger on branch pushes")
+                if not re.search(r"^    tags: \[.+\]$", event, re.MULTILINE):
+                    issues.append(f"{relative}: release workflows must retain tag push filters")
+            elif not re.search(r"^    branches: \['\*\*'\]$", event, re.MULTILINE):
                 issues.append(f"{relative}: on.{event_name} must include branches: ['**']")
 
         for input_name, options in (("channel", CHANNEL_OPTIONS), ("action_mode", ACTION_MODE_OPTIONS)):
@@ -257,14 +266,48 @@ def audit_workflows() -> list[str]:
 
     nightly = WORKFLOW_DIR / "nightly-beta.yml"
     stable = WORKFLOW_DIR / "stable-release.yml"
+    for name, path in (("nightly-beta.yml", nightly), ("stable-release.yml", stable)):
+        if path.is_file():
+            release_text = path.read_text(encoding="utf-8")
+            push = event_block(release_text, "push")
+            if "branches:" in push:
+                issues.append(f".github/workflows/{name}: branch push filters are not allowed")
+            if not event_block(release_text, "workflow_dispatch"):
+                issues.append(f".github/workflows/{name}: manual dispatch trigger is required")
+            if "github.run_id" in push or "github.run_attempt" in push:
+                issues.append(f".github/workflows/{name}: release cache keys must not be run-specific")
+            if "github.repository" not in release_text or "github.repository_owner" not in release_text:
+                issues.append(f".github/workflows/{name}: repository and owner must come from GitHub context")
+            if re.search(r"github\.run_(?:id|attempt)", release_text):
+                issues.append(f".github/workflows/{name}: cache keys must not contain run id/attempt suffixes")
     if nightly.is_file() and not re.search(r"^    tags: \[.*(?:nightly|beta|rc).*$", event_block(nightly.read_text(encoding="utf-8"), "push"), re.MULTILINE):
         issues.append(".github/workflows/nightly-beta.yml: prerelease tag filters are missing")
     if stable.is_file() and not re.search(r"^    tags: \['v\*\.\*\.\*'\]$", event_block(stable.read_text(encoding="utf-8"), "push"), re.MULTILINE):
         issues.append(".github/workflows/stable-release.yml: stable v* tag filter is missing")
 
     qa = WORKFLOW_DIR / "qa-and-monitors.yml"
-    if qa.is_file() and not re.search(r"paths-ignore:\s*\[(['\"]?)\*\*\.md\1,\s*(['\"]?)docs/\*\*\2\]", event_block(qa.read_text(encoding="utf-8"), "push")):
-        issues.append(".github/workflows/qa-and-monitors.yml: expected docs-aware E2E paths-ignore")
+    if qa.is_file():
+        qa_text = qa.read_text(encoding="utf-8")
+        if event_block(qa_text, "push"):
+            issues.append(".github/workflows/qa-and-monitors.yml: push must not trigger simulator E2E")
+        if not event_block(qa_text, "schedule") or not event_block(qa_text, "workflow_dispatch"):
+            issues.append(".github/workflows/qa-and-monitors.yml: schedule and manual dispatch triggers are required")
+        e2e = job_block(qa_text, "simulator-e2e")
+        if "github.event_name == 'schedule'" not in e2e or "github.event_name == 'workflow_dispatch'" not in e2e:
+            issues.append(".github/workflows/qa-and-monitors.yml: simulator E2E must run only on schedule or manual dispatch")
+        cache_lines = [line for line in qa_text.splitlines() if "cache-key:" in line or re.match(r"^\s+key:", line)]
+        if any(re.search(r"github\.run_(?:id|attempt)", line) for line in cache_lines):
+            issues.append(".github/workflows/qa-and-monitors.yml: cache keys must not contain run id/attempt suffixes")
+
+    for name in WORKFLOW_NAMES:
+        workflow_path = WORKFLOW_DIR / name
+        if workflow_path.is_file():
+            workflow_text = workflow_path.read_text(encoding="utf-8")
+            if re.search(r"iyanmahbub/KagiStore|iyanmahbub\.github\.io", workflow_text, re.IGNORECASE):
+                issues.append(f".github/workflows/{name}: hard-coded repository identity must use GitHub context")
+            if "[skip ci]" in workflow_text:
+                issues.append(f".github/workflows/{name}: automated commits must not use commit-message footers")
+
     pinned_actions = {
         "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
         "actions/cache/restore": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
@@ -291,6 +334,22 @@ def audit_workflows() -> list[str]:
             issues.append(".github/workflows/issueops-and-repair.yml: repeated signatures must open or update a ci-failure issue")
         if "diagnostic_snippet" not in repair_job or "Failing job" not in repair_job or "HEAD_SHA" not in repair_job:
             issues.append(".github/workflows/issueops-and-repair.yml: failure issue must include commit, job, and diagnostic excerpt")
+        if "head_branch != 'main'" in repair_job:
+            issues.append(".github/workflows/issueops-and-repair.yml: repair must not exclude the main branch")
+        if "Co-authored-by:" in repair_job or "[skip ci]" in repair_job or "git commit -m \"fix(ci): repair failed build\"" not in repair_job:
+            issues.append(".github/workflows/issueops-and-repair.yml: automated commits must not add bodies, trailers, or bot footers")
+        if "fix(ci): repair failed build" not in repair_job:
+            issues.append(".github/workflows/issueops-and-repair.yml: repair commits need a concise Conventional Commit subject")
+        hygiene = job_block(repair_text, "commit-hygiene")
+        for fragment in ("head_branch != 'main'", "scripts/commit-hygiene.py", "--force-with-lease", "gh workflow run kagistore-ci.yml"):
+            if fragment not in hygiene:
+                issues.append(f".github/workflows/issueops-and-repair.yml: commit hygiene is missing {fragment!r}")
+        if "needs: commit-hygiene" not in repair_text or "always()" not in repair_job:
+            issues.append(".github/workflows/issueops-and-repair.yml: repair must wait for hygiene without blocking unrelated events")
+        if "actions: write" not in hygiene or "git push" not in hygiene or "head_repository.full_name == github.repository" not in hygiene:
+            issues.append(".github/workflows/issueops-and-repair.yml: hygiene pushes must be scoped to same-repository branches with workflow-dispatch permission")
+        if "actions: write" not in repair_job:
+            issues.append(".github/workflows/issueops-and-repair.yml: repair needs workflow-dispatch permission to resume CI")
     for name in ("nightly-beta.yml", "stable-release.yml"):
         release_text = (WORKFLOW_DIR / name).read_text(encoding="utf-8")
         canary = job_block(release_text, "release")
@@ -305,6 +364,46 @@ def audit_workflows() -> list[str]:
     for fragment in ("scripts/ci-preipa-launch-smoke.sh", "scripts/ci-preboot-simulator.sh", "make lint", "scripts/ci-preflight.py"):
         if fragment in build_gate:
             issues.append(f".github/workflows/kagistore-ci.yml: pure build-ipa job must not contain {fragment!r}")
+
+    brand_path = ROOT / "config/Brand.xcconfig"
+    brand_values = {}
+    if brand_path.is_file():
+        for line in brand_path.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                key, value = line.split("=", 1)
+                brand_values[key.strip()] = value.strip().strip('"')
+    for key in ("APP_BASE_DISPLAY_NAME", "BASE_BUNDLE_ID", "URL_SCHEME", "APP_REPOSITORY_URL", "APP_REPOSITORY_FEED_URL"):
+        if not brand_values.get(key):
+            issues.append(f"config/Brand.xcconfig: missing required identity setting {key}")
+    repository_url = brand_values.get("APP_REPOSITORY_URL", "")
+    parts = urlsplit(repository_url)
+    if parts.scheme != "https" or parts.hostname != "github.com" or len([p for p in parts.path.split("/") if p]) != 2:
+        issues.append("config/Brand.xcconfig: APP_REPOSITORY_URL must identify an HTTPS GitHub repository")
+    else:
+        owner, repository = [p for p in parts.path.split("/") if p]
+        site_config = ROOT / "docs/website/site-config.json"
+        if site_config.is_file():
+            try:
+                configured = json.loads(site_config.read_text(encoding="utf-8")).get("repositoryURL")
+                if configured != repository_url:
+                    issues.append("docs/website/site-config.json: repositoryURL must match APP_REPOSITORY_URL")
+            except (OSError, json.JSONDecodeError, AttributeError):
+                issues.append("docs/website/site-config.json: expected valid repository URL JSON")
+        checksums = ROOT / "docs/website/checksums.json"
+        if checksums.is_file():
+            try:
+                configured = json.loads(checksums.read_text(encoding="utf-8")).get("repository")
+                if configured != f"{owner}/{repository}":
+                    issues.append("docs/website/checksums.json: repository must match APP_REPOSITORY_URL")
+            except (OSError, json.JSONDecodeError, AttributeError):
+                issues.append("docs/website/checksums.json: expected valid repository metadata JSON")
+    for relative in ("KagiStore/Features/Settings/SettingsView.swift", "KagiStoreCore/Sources/Native/Swift/AppleID/AnisetteGenerator.swift"):
+        path = ROOT / relative
+        if path.is_file() and re.search(r"https://(?:github\.com|[A-Za-z0-9-]+\.github\.io)/", path.read_text(encoding="utf-8")):
+            issues.append(f"{relative}: repository URLs must resolve from the app's Brand.xcconfig-backed Info.plist")
+    project = ROOT / "project.yml"
+    if project.is_file() and re.search(r"^\s*bundleIdPrefix:\s*com\.", project.read_text(encoding="utf-8"), re.MULTILINE):
+        issues.append("project.yml: bundle identity must flow from config/Brand.xcconfig")
     return issues
 
 
@@ -314,7 +413,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    print("Workflow audit passed: seven workflows retain safe dispatch paths, parallel test gates, the express IPA builder, stable caches, and release canaries.")
+    print("Workflow audit passed: seven workflows retain safe dispatch paths, independent test and IPA jobs, stable caches, tag-only releases, and guarded commit hygiene.")
     return 0
 
 

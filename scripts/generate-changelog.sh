@@ -24,7 +24,16 @@ if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         text=True,
     ).stdout.strip()
     match = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", remote)
-    repo = match.group(1) if match else "KagiStore/KagiStore"
+    if match:
+        repo = match.group(1)
+    else:
+        brand = root / "config/Brand.xcconfig"
+        value = next((line.split("=", 1)[1].strip() for line in brand.read_text(encoding="utf-8").splitlines()
+                      if line.strip().startswith("APP_REPOSITORY_URL =")), "")
+        configured = re.fullmatch(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", value)
+        if not configured:
+            raise SystemExit("Set GITHUB_REPOSITORY or APP_REPOSITORY_URL in config/Brand.xcconfig.")
+        repo = configured.group(1)
 
 ref = os.environ.get("GITHUB_REF_NAME", "") or subprocess.run(
     ["git", "rev-parse", "--abbrev-ref", "HEAD"], check=True, capture_output=True, text=True

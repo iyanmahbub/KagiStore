@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
 import unicodedata
+from urllib.parse import urlsplit
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -87,7 +89,20 @@ def main() -> int:
                 cwd=ROOT, text=True, capture_output=True, check=False,
             )
             revision_range = f"{tags.stdout.strip()}..HEAD" if tags.returncode == 0 else "HEAD"
-        repository = args.repository or "iyanmahbub/KagiStore"
+        repository = args.repository or os.environ.get("GITHUB_REPOSITORY", "").strip()
+        if not repository:
+            brand_file = ROOT / "config/Brand.xcconfig"
+            brand = {}
+            for line in brand_file.read_text(encoding="utf-8").splitlines():
+                if "=" in line and not line.lstrip().startswith("#"):
+                    key, value = line.split("=", 1)
+                    brand[key.strip()] = value.strip().strip('"')
+            repository_url = urlsplit(brand.get("APP_REPOSITORY_URL", ""))
+            parts = [part for part in repository_url.path.split("/") if part]
+            if repository_url.scheme == "https" and repository_url.hostname == "github.com" and len(parts) == 2:
+                repository = "/".join(parts)
+            else:
+                raise RuntimeError("Set GITHUB_REPOSITORY or APP_REPOSITORY_URL in config/Brand.xcconfig.")
         output = render(revision_range, repository)
         if args.output:
             destination = args.output if args.output.is_absolute() else ROOT / args.output

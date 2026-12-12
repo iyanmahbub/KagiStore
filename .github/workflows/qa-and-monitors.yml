@@ -3,9 +3,6 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 on:
-  push:
-    branches: ['**']
-    paths-ignore: ['**.md', 'docs/**']
   schedule:
     - cron: '0 20 * * *'
   workflow_dispatch:
@@ -58,7 +55,7 @@ concurrency:
 
 jobs:
   simulator-e2e:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
     name: ${{ matrix.family }} · build, test, and record
@@ -104,7 +101,7 @@ jobs:
       - name: Restore Xcode and SwiftPM cache, then generate project
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}-${{ github.run_id }}-${{ github.run_attempt }}
+          cache-key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}
           cache-path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
@@ -383,7 +380,7 @@ jobs:
             KagiStoreCore/.build
             .build
             Vendor/ElleKit/
-          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}
 
       - name: Upload simulator QA evidence
         if: always()
@@ -688,7 +685,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/website/anisette-servers.json
-          git commit -m "chore(anisette): refresh live server rankings [skip ci]"
+          git commit -m "chore(anisette): refresh server rankings"
           git push origin "HEAD:$TARGET_BRANCH"
           echo 'changed=true' >> "$GITHUB_OUTPUT"
 

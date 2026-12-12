@@ -13,6 +13,8 @@ public struct AppConfiguration {
     public let appGroupIdentifier: String?
     public let sslCertificateBaseURL: URL?
     public let anisetteServerURL: URL?
+    public let repositoryURL: URL?
+    public let repositoryFeedURL: URL?
 
     public init(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
         displayName = info["CFBundleDisplayName"] as? String ?? "KagiStore"
@@ -28,5 +30,7 @@ public struct AppConfiguration {
         }
         sslCertificateBaseURL = (info["SSLCertBaseURL"] as? String).flatMap { URL(string: $0) }
         anisetteServerURL = (info["AnisetteServerURL"] as? String).flatMap { URL(string: $0) }
+        repositoryURL = (info["AppRepositoryURL"] as? String).flatMap { URL(string: $0) }
+        repositoryFeedURL = (info["AppRepositoryFeedURL"] as? String).flatMap { URL(string: $0) }
     }
 }

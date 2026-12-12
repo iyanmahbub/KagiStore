@@ -4,7 +4,6 @@ env:
 
 on:
   push:
-    branches: ['**']
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
@@ -49,15 +48,6 @@ jobs:
         run: |
           echo "::error title=Unsupported stable operation::This workflow only executes a guarded stable release from a vMAJOR.MINOR.PATCH tag. Use CI Pipeline for test-only, build-IPA-only, website deployment, or advisory repair modes."
           exit 1
-
-  branch-push-notice:
-    if: github.event_name == 'push' && github.ref_type == 'branch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Keep branch builds out of stable publication
-        run: echo "::notice title=No stable release published::Branch pushes trigger this workflow for coverage, but stable publication requires a vMAJOR.MINOR.PATCH tag or an explicit manual dispatch."
 
   release:
     if: (github.event_name == 'push' && github.ref_type == 'tag') ||
@@ -109,7 +99,7 @@ jobs:
       - name: Restore macOS cache and install build dependencies
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          cache-key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
           cache-path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
@@ -221,7 +211,7 @@ jobs:
           git switch -C "$REF_NAME"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(ci): auto-fix lint and sync project [skip ci]"
+          git commit -m "chore(ci): sync project and fix lint"
           git fetch origin "$REF_NAME"
           git pull --rebase --autostash origin "$REF_NAME"
           git push origin "HEAD:refs/heads/$REF_NAME"
@@ -279,7 +269,7 @@ jobs:
             ~/Library/Developer/Xcode/DerivedData
             KagiStoreCore/.build
             build/KagiStore.xcarchive
-          key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
       - name: Generate emoji-free release notes
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
