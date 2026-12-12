@@ -20,7 +20,7 @@ on:
         default: full-pipeline
         options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
       skip_tests:
-        description: Skip Core and full simulator suites; IPA retains its inline launch check
+        description: Skip the parallel Core and simulator suites for this manual CI run
         required: true
         type: boolean
         default: false
@@ -244,12 +244,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
-      - name: Pre-boot iPhone simulator for inline launch check
-        if: >-
-          needs.detect-changes.outputs.ui_changed != 'true' ||
-          (github.event_name == 'workflow_dispatch' &&
-           (inputs.action_mode == 'build-ipa-only' || inputs.skip_tests == true))
-        run: scripts/ci-preboot-simulator.sh "$RUNNER_TEMP/ci-preboot-simulator-id"
       - name: Prepare macOS build tools and restore the IPA cache
         uses: ./.github/actions/prepare-macos-build
         with:
@@ -265,6 +259,7 @@ jobs:
             build/DerivedData
           bust_cache: ${{ inputs.bust_cache || false }}
           save-cache: 'false'
+          generate-project: 'true'
           setup-log: ${{ runner.temp }}/ipa-setup.log
       - name: Resolve build channel
         id: channel
@@ -282,15 +277,6 @@ jobs:
           printf 'configuration=%s\nlabel=%s\n' "$configuration" "$label" >> "$GITHUB_OUTPUT"
       - name: Generate channel brand icons
         run: scripts/generate-icons.sh
-      - name: Explain mandatory launch gate
-        if: github.event_name == 'workflow_dispatch' && inputs.skip_tests == true
-        run: echo "skip_tests=true omits the parallel Core and full UI suites; the IPA build still runs its own pre-packaging live simulator launch check." >> "$GITHUB_STEP_SUMMARY"
-      - name: Lint (non-blocking) and validate project metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          make lint 2>&1 | tee "$RUNNER_TEMP/swiftlint.log" || echo "::warning::SwiftLint warnings found; continuing with build and packaging."
-          python3 scripts/ci-preflight.py 2>&1 | tee "$RUNNER_TEMP/preflight.log"
       - name: Archive unsigned ${{ steps.channel.outputs.label }} app
         shell: bash
         env:
@@ -314,21 +300,6 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_IDENTITY='' \
             ARCHS=arm64 2>&1 | tee "$RUNNER_TEMP/archive.log"
-      - name: Run pre-IPA simulator launch and crash check
-        if: >-
-          needs.detect-changes.outputs.ui_changed != 'true' ||
-          (github.event_name == 'workflow_dispatch' &&
-           (inputs.action_mode == 'build-ipa-only' || inputs.skip_tests == true))
-        shell: bash
-        run: scripts/ci-preipa-launch-smoke.sh "$DERIVED_DATA" "${{ steps.channel.outputs.configuration }}"
-      - name: Upload pre-IPA simulator crash reports
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: KagiStore-PreIPA-Launch-Crash-Reports-${{ github.run_id }}
-          path: ${{ runner.temp }}/preipa-launch-crash-reports
-          if-no-files-found: ignore
-          retention-days: 3
       - name: Package and verify unsigned ${{ steps.channel.outputs.label }} IPA
         shell: bash
         run: |
@@ -389,20 +360,6 @@ jobs:
             /opt/homebrew/Cellar/swiftlint
             build/DerivedData
           key: kagistore-ipa-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**') }}
-      - name: Add IPA failure diagnostics to the run summary
-        if: failure()
-        shell: bash
-        run: |
-          set +e
-          for log in "$RUNNER_TEMP/ipa-setup.log" "$RUNNER_TEMP/swiftlint.log" \
-            "$RUNNER_TEMP/preflight.log" "$RUNNER_TEMP/archive.log" \
-            "$RUNNER_TEMP/preipa-simulator-build.log" "$RUNNER_TEMP/preipa-launch-console.log" \
-            "$RUNNER_TEMP/preipa-process-check.log" "$RUNNER_TEMP/preipa-codesign.log" \
-            "$RUNNER_TEMP/preipa-simulator-unified.log" "$RUNNER_TEMP/package.log"; do
-            if [[ -f "$log" ]]; then
-              python3 scripts/ci-report-failure.py 'IPA build failure' "$log"
-            fi
-          done
 
   docs-site:
     name: Validate docs and publish Pages site

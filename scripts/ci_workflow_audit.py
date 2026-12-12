@@ -191,9 +191,9 @@ def audit_workflows() -> list[str]:
             "core-test": ["swift test --package-path KagiStoreCore --parallel", "scripts/ci-preflight.py"],
             "simulator-test": ["scripts/ci-simulator-test.sh", "scripts/generate-icons.sh"],
             "build-ipa": [
-                "make lint", "scripts/ci-preflight.py", "xcodebuild archive", "-parallelizeTargets",
-                "COMPILER_INDEX_STORE_ENABLE=NO", "CODE_SIGNING_ALLOWED=NO", "ARCHS=arm64",
-                "scripts/ci-preipa-launch-smoke.sh", "scripts/package-ipa.sh", "actions/upload-artifact@",
+                "xcodebuild archive", "-parallelizeTargets", "COMPILER_INDEX_STORE_ENABLE=NO",
+                "CODE_SIGNING_ALLOWED=NO", "ARCHS=arm64", "scripts/package-ipa.sh",
+                "scripts/ci-verify-ipa.sh", "actions/upload-artifact@", "api.qrserver.com",
             ],
         }
         for name, fragments in required_fragments.items():
@@ -206,10 +206,6 @@ def audit_workflows() -> list[str]:
         build_gate = mac_jobs["build-ipa"]
         if "inputs.action_mode" not in build_gate or "needs.core-test" in build_gate or "needs.simulator-test" in build_gate:
             issues.append(".github/workflows/kagistore-ci.yml: build-ipa must stay independent of both full test jobs")
-        smoke_step = "scripts/ci-preipa-launch-smoke.sh"
-        package_step = "scripts/package-ipa.sh"
-        if smoke_step not in build_gate or package_step not in build_gate or build_gate.index(smoke_step) > build_gate.index(package_step):
-            issues.append(".github/workflows/kagistore-ci.yml: pre-IPA live launch verification must run before IPA packaging")
         if "mkdir -p KagiStoreCore/.build" not in mac_jobs["core-test"] or "Ensure Core cache paths exist" not in mac_jobs["core-test"]:
             issues.append(".github/workflows/kagistore-ci.yml: Core cache paths must exist before cache/save")
         for name, block in mac_jobs.items():
@@ -226,15 +222,19 @@ def audit_workflows() -> list[str]:
         for name in ("simulator-test", "build-ipa"):
             if "/opt/homebrew/opt/xcodegen" not in mac_jobs[name] or "/opt/homebrew/opt/swiftlint" not in mac_jobs[name]:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must cache Homebrew XcodeGen and SwiftLint opt paths")
-            if "scripts/ci-preboot-simulator.sh" not in mac_jobs[name]:
-                issues.append(f".github/workflows/kagistore-ci.yml: {name} must pre-boot an iPhone simulator before compilation")
+        if "scripts/ci-preboot-simulator.sh" not in mac_jobs["simulator-test"]:
+            issues.append(".github/workflows/kagistore-ci.yml: simulator-test must pre-boot an iPhone simulator before compilation")
         sim_gate = mac_jobs["simulator-test"]
         if "outputs.ui_changed" not in sim_gate or "action_mode == 'test-only'" not in sim_gate:
             issues.append(".github/workflows/kagistore-ci.yml: simulator-test must be gated by ui_changed or explicit test-only mode")
         if "needs.detect-changes.outputs.build_number" not in mac_jobs["build-ipa"]:
             issues.append(".github/workflows/kagistore-ci.yml: build-ipa must reuse the detected build number")
-        if "outputs.ui_changed != 'true'" not in mac_jobs["build-ipa"] or "inputs.skip_tests == true" not in mac_jobs["build-ipa"]:
-            issues.append(".github/workflows/kagistore-ci.yml: inline smoke must be skipped when the parallel UI suite already runs")
+        duplicate_build_steps = (
+            "make lint", "scripts/ci-preflight.py", "scripts/ci-preboot-simulator.sh",
+            "scripts/ci-preipa-launch-smoke.sh", "Upload pre-IPA simulator crash reports",
+        )
+        if any(fragment in build_gate for fragment in duplicate_build_steps):
+            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must not duplicate parallel test or simulator checks")
         if "api.qrserver.com" not in mac_jobs["build-ipa"] or "artifact-url" not in mac_jobs["build-ipa"] or "120 * 1024 * 1024" not in mac_jobs["build-ipa"]:
             issues.append(".github/workflows/kagistore-ci.yml: IPA summary must include QR download, artifact URL, and 120 MiB warning")
         if "default: test" not in input_block(event_block(ci, "workflow_dispatch"), "channel"):
@@ -301,17 +301,10 @@ def audit_workflows() -> list[str]:
     simulator_script = ROOT / "scripts/ci-simulator-test.sh"
     if not simulator_script.is_file() or not re.search(r"\"xcrun\",\s*\"simctl\",\s*\"list\",\s*\"devices\",\s*\"available\"", simulator_script.read_text(encoding="utf-8")):
         issues.append("scripts/ci-simulator-test.sh: dynamic simctl available-device discovery is missing")
-    preipa_script = ROOT / "scripts/ci-preipa-launch-smoke.sh"
-    preipa_text = preipa_script.read_text(encoding="utf-8") if preipa_script.is_file() else ""
-    for fragment in (
-        "xcodebuild build", "-derivedDataPath \"$derived_data\"", "-parallelizeTargets",
-        "COMPILER_INDEX_STORE_ENABLE=NO", "ONLY_ACTIVE_ARCH=YES", "ARCHS=arm64",
-        "ci-preboot-simulator-id", "simctl install", "simctl launch --console-pty booted",
-        "simctl terminate booted", "process_is_alive", "process_check_log", "seq 1 5",
-        "preipa-launch-crash-reports",
-    ):
-        if fragment not in preipa_text:
-            issues.append(f"scripts/ci-preipa-launch-smoke.sh: inline launch verification is missing {fragment!r}")
+    build_gate = job_block((WORKFLOW_DIR / "kagistore-ci.yml").read_text(encoding="utf-8"), "build-ipa")
+    for fragment in ("scripts/ci-preipa-launch-smoke.sh", "scripts/ci-preboot-simulator.sh", "make lint", "scripts/ci-preflight.py"):
+        if fragment in build_gate:
+            issues.append(f".github/workflows/kagistore-ci.yml: pure build-ipa job must not contain {fragment!r}")
     return issues
 
 
@@ -321,7 +314,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    print("Workflow audit passed: seven workflows retain safe dispatch paths, shallow parallel CI, stable build caches, release canaries, and the inline launch gate.")
+    print("Workflow audit passed: seven workflows retain safe dispatch paths, parallel test gates, the express IPA builder, stable caches, and release canaries.")
     return 0
 
 

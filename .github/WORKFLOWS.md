@@ -4,7 +4,7 @@ The repository keeps seven separately scoped workflows. All have descriptive Act
 
 | File | Actions UI name | Responsibilities |
 |---|---|---|
-| `kagistore-ci.yml` | KagiStore CI | Ubuntu change detection plus parallel `macos-15` Core tests, conditional simulator/UI tests, and unsigned IPA build with an inline live-launch gate. |
+| `kagistore-ci.yml` | KagiStore CI | Ubuntu change detection plus parallel `macos-15` Core tests, conditional simulator/UI tests, and a pure unsigned device-IPA builder. |
 | `nightly-beta.yml` | Nightly & Beta Release | Guarded prerelease builds, checksums, release notes/feed generation, publishing, Pages overlay, and canary verification. Branch pushes are acknowledged but never publish. |
 | `stable-release.yml` | Stable Release | Guarded `vMAJOR.MINOR.PATCH` publishing, integrity metadata, and stable Pages overlay. Branch pushes are acknowledged but never publish. |
 | `qa-and-monitors.yml` | E2E QA & Anisette Monitor | iPhone/iPad E2E evidence and visual gallery on non-doc pushes or manual dispatch; scheduled endpoint discovery and manifest publishing. |
@@ -14,9 +14,9 @@ The repository keeps seven separately scoped workflows. All have descriptive Act
 
 ## Direct CI pipeline
 
-`kagistore-ci.yml` keeps history-dependent work in the Ubuntu `detect-changes` job, which computes `build_number`, `docs_only`, and `ui_changed` once. The three macOS jobs check out shallowly and run in parallel: Core tests, simulator/UI tests only for UI-related changes (or explicit `test-only` dispatch), and the IPA build with its required inline pre-IPA simulator launch check. Both simulator jobs start iPhone pre-boot immediately after checkout so startup overlaps dependency setup and compilation. SwiftPM, `KagiStoreCore/.build`, `build/DerivedData`, and Homebrew XcodeGen/SwiftLint paths use stable lockfile/config-based cache keys without per-run IDs. The IPA job packages/verifies the selected channel artifact, uploads it, and writes a download card to the Actions summary with the detected build number, SHA-256, artifact link, scannable QR, and a 120 MiB warning guard. The job has no dependency on a merge into `main`.
+`kagistore-ci.yml` keeps history-dependent work in the Ubuntu `detect-changes` job, which computes `build_number`, `docs_only`, and `ui_changed` once. The three macOS jobs check out shallowly and run in parallel: Core tests, simulator/UI tests only for UI-related changes (or explicit `test-only` dispatch), and a pure device-IPA builder. The IPA job restores its build cache, prepares the Xcode project and channel artwork, archives for generic iOS arm64, packages/verifies the `.ipa`, uploads it, and writes a download card to the Actions summary with the detected build number, SHA-256, artifact link, scannable QR, and a 120 MiB warning guard. Core and simulator checks remain independent parallel CI jobs; release publication separately requires its full test gates. SwiftPM, `KagiStoreCore/.build`, `build/DerivedData`, and Homebrew XcodeGen/SwiftLint paths use stable lockfile/config-based cache keys without per-run IDs. The pipeline has no dependency on a merge into `main`.
 
-The dispatch UI retains shared `channel`, `action_mode`, `skip_tests`, and `bust_cache` fields. `test-only` forces the full simulator suite even without UI-path changes; normal builds avoid duplicate simulator work when UI-related paths are untouched. The cache-bust field skips cache restoration. Other workflows retain task-specific selectors alongside the common controls.
+The dispatch UI retains shared `channel`, `action_mode`, `skip_tests`, and `bust_cache` fields. `test-only` forces the full simulator suite even without UI-path changes; normal builds avoid duplicate simulator work when UI-related paths are untouched. `skip_tests` skips the parallel test jobs without adding checks back into the IPA builder; release workflows retain their independent test gates. The cache-bust field skips cache restoration. Other workflows retain task-specific selectors alongside the common controls.
 
 ## Releases and operational safety
 
