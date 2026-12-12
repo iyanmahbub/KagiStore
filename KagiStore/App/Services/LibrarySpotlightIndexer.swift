@@ -24,12 +24,11 @@ enum LibrarySpotlightIndexer {
             item.expirationDate = .distantFuture
             return item
         }
-        do {
-            if !items.isEmpty {
-                try await CSSearchableIndex.default().indexSearchableItems(items)
+        guard !items.isEmpty else { return }
+        await withCheckedContinuation { continuation in
+            CSSearchableIndex.default().indexSearchableItems(items) { _ in
+                continuation.resume()
             }
-        } catch {
-            // Spotlight is an optional system index; Library data remains available in-app.
         }
     }
 
