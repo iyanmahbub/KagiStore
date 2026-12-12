@@ -18,7 +18,7 @@ final class LaunchUITests: XCTestCase {
     func testDiscoverStorefrontOpensProductPageOffline() {
         let app = launchApp()
         tapPrimaryTab("Discover", in: app)
-        XCTAssertTrue(app.textFields["Search apps"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.textFields["discover.searchField"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.navigationBars["Discover"].exists)
         let fixture = app.staticTexts["Fixture App"]
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
