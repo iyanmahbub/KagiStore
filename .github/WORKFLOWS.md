@@ -2,7 +2,7 @@
 
 ## Continuous integration
 
-`ci-pipeline.yml` uses `dorny/paths-filter` before selecting runners:
+`kagistore-ci.yml` uses `dorny/paths-filter` before selecting runners:
 
 - Documentation and website-only changes run JSON/site validation on Ubuntu. GitHub Pages deployment is attempted only for the default branch or an explicit manual deploy; PRs validate but never publish. A disabled Pages configuration is a warning, not a release failure.
 - `KagiStoreCore/**` changes run `swift test --package-path KagiStoreCore --parallel` on macOS. Core-only changes do not create an IPA; IPA packaging is limited to app-impacting CI changes or an explicit release/build dispatch.

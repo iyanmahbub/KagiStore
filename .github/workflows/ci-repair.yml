@@ -151,7 +151,7 @@ jobs:
           git fetch origin "$BRANCH"
           git pull --rebase --autostash origin "$BRANCH"
           git push origin "HEAD:refs/heads/$BRANCH"
-          gh workflow run ci-pipeline.yml --repo "$REPOSITORY" --ref "$BRANCH" \
+          gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$BRANCH" \
             --field channel=auto --field action_mode=full-pipeline \
             --field bust_cache=false --field skip_tests=false
           echo "Repair committed and a full CI verification was queued for $(git rev-parse HEAD)."

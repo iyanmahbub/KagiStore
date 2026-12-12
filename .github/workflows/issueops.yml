@@ -106,14 +106,14 @@ jobs:
               channel="${channel:-auto}"
               case "$channel" in auto|dev|nightly|beta|rc|stable) ;; *) reply="Build not dispatched: channel must be auto, dev, nightly, beta, rc, or stable." ;; esac
               if [[ -z "$reply" ]]; then
-                gh workflow run ci-pipeline.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
+                gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
                   --field channel="$channel" --field action_mode=build-ipa-only \
                   --field bust_cache=false --field skip_tests=true
                 reply="Build queued for channel '$channel' on the default branch. This IssueOps command does not build arbitrary PR-head code."
               fi
               ;;
             reset-cache)
-              gh workflow run ci-pipeline.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
+              gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
                 --field channel=auto --field action_mode=full-pipeline \
                 --field bust_cache=true --field skip_tests=false
               reply="A cache-busted full CI run was queued on the default branch."
