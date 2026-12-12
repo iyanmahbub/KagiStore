@@ -4,9 +4,16 @@ import Foundation
 import KagiFoundation
 import Storage
 
+private struct AppleIDCertificatePollingContext {
+    let teamID: String
+    let clientLabel: String
+    let adsid: String
+    let xcodeToken: String
+    let anisette: AnisetteHeaderBundle
+}
+
 extension AppleIDSigningService {
     // Apple portal fields are required together for CSR issuance and replacement.
-    // swiftlint:disable:next function_parameter_count
     func submitDevelopmentCSR(
         teamID: String,
         csrPEM: String,
@@ -127,35 +134,33 @@ extension AppleIDSigningService {
         if let content = certificateContent(in: response) { return content }
         return try await pollForSubmittedCertificate(
             response: response,
-            teamID: teamID,
-            clientLabel: clientLabel,
-            adsid: adsid,
-            xcodeToken: xcodeToken,
-            anisette: anisette
+            context: AppleIDCertificatePollingContext(
+                teamID: teamID,
+                clientLabel: clientLabel,
+                adsid: adsid,
+                xcodeToken: xcodeToken,
+                anisette: anisette
+            )
         )
     }
 
     private func pollForSubmittedCertificate(
         response: [String: Any],
-        teamID: String,
-        clientLabel: String,
-        adsid: String,
-        xcodeToken: String,
-        anisette: AnisetteHeaderBundle
+        context: AppleIDCertificatePollingContext
     ) async throws -> Data {
         let request = response["certRequest"] as? [String: Any] ?? [:]
         let requestID = (request["certRequestId"] as? String) ?? (request["certificateId"] as? String)
         for _ in 0..<4 {
             try await Task.sleep(for: .milliseconds(1_200))
             let records = try await listDevelopmentCertificateRecords(
-                teamID: teamID,
-                adsid: adsid,
-                xcodeToken: xcodeToken,
-                anisette: anisette
+                teamID: context.teamID,
+                adsid: context.adsid,
+                xcodeToken: context.xcodeToken,
+                anisette: context.anisette
             )
             if let match = records.first(where: { record in
                 if let requestID, (record["certificateId"] as? String) == requestID { return true }
-                return (record["machineName"] as? String) == clientLabel
+                return (record["machineName"] as? String) == context.clientLabel
             }), let content = certificateContent(in: match) {
                 return content
             }

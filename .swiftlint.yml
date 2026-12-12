@@ -42,9 +42,9 @@ custom_rules:
     message: "KagiStoreCore/Sources must remain UI-framework agnostic."
     severity: error
     included:
-      - KagiStoreCore/Sources/**
+      - 'KagiStoreCore/Sources/.*\.swift$'
     excluded:
-      - KagiStoreCore/Tests/**
+      - 'KagiStoreCore/Tests/.*\.swift$'
 
 disabled_rules:
   - trailing_whitespace

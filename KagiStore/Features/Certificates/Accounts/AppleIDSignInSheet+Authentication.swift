@@ -108,8 +108,8 @@ extension AppleIDSignInSheet {
         guard anisetteServerMode != "custom", anisetteServerMode != "selfHosted" else { return [preferredURL] }
         let ranked = await AnisetteGenerator().rankedServerCandidates(forSelection: "auto")
         var candidates: [URL] = []
-        for candidate in ranked + [preferredURL] {
-            if !candidates.contains(candidate) { candidates.append(candidate) }
+        for candidate in ranked + [preferredURL] where !candidates.contains(candidate) {
+            candidates.append(candidate)
         }
         return candidates
     }

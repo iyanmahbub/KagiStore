@@ -64,9 +64,15 @@ struct CertificatesView: View {
             let isHealthy = certificate.revocationStatus.isUsableForSigning
                 && (certificate.expirationDate.map { $0 > .now } ?? true)
             let tint: Color
-            if !isHealthy { tint = .red } else if certificate.isAppleIDGenerated { tint = .cyan } else if certificate.distributionKindRaw.localizedCaseInsensitiveContains("app") {
+            if !isHealthy {
+                tint = .red
+            } else if certificate.isAppleIDGenerated {
+                tint = .cyan
+            } else if certificate.distributionKindRaw.localizedCaseInsensitiveContains("app") {
                 tint = Color(red: 0.88, green: 0.69, blue: 0.31)
-            } else { tint = .green }
+            } else {
+                tint = .green
+            }
             let signedCount = libraryApps.filter { $0.signedCertificateID == certificate.id }.count
             return VaultWalletIdentity(
                 id: "certificate:\(certificate.id.uuidString)",
@@ -228,16 +234,20 @@ struct CertificatesView: View {
         .onChange(of: identityProfiles) { _, value in
             identityProfilesStorage = CertificateIdentityProfiles.encode(value)
         }
-        .sheet(isPresented: $showingImportSheet, onDismiss: { incomingCertificateBundleURL = nil }) {
-            ImportCertificateSheet(
-                container: container,
-                startsWithZIPImport: startsWithZIPImport,
-                initialArchiveURL: incomingCertificateBundleURL
-            )
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .preferredColorScheme(.dark)
-        }
+        .sheet(
+            isPresented: $showingImportSheet,
+            onDismiss: { incomingCertificateBundleURL = nil },
+            content: {
+                ImportCertificateSheet(
+                    container: container,
+                    startsWithZIPImport: startsWithZIPImport,
+                    initialArchiveURL: incomingCertificateBundleURL
+                )
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .preferredColorScheme(.dark)
+            }
+        )
         .sheet(isPresented: $showingAppleIDSheet) {
             AppleIDSignInSheet(container: container)
                 .presentationDragIndicator(.visible)

@@ -10,7 +10,6 @@ import Storage
 
 extension AppleIDSigningService {
     // The portal lookup needs the complete authentication context and local device family.
-    // swiftlint:disable:next function_parameter_count
     public func registeredDeviceUDID(
         teamID: String,
         preferredName: String,

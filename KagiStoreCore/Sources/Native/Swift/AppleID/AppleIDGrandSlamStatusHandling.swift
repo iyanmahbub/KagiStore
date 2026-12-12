@@ -100,7 +100,9 @@ extension AppleIDSigningService {
                 summary: "Apple did not return a valid encrypted sign-in session payload.",
                 state: ["payloadByteCount": String((response["spd"] as? Data)?.count ?? 0)]
             )
-            throw KagiError.unavailable("Apple did not return valid encrypted sign-in session data. Start a new sign-in.")
+            throw KagiError.unavailable(
+                "Apple did not return valid encrypted sign-in session data. Start a new sign-in."
+            )
         }
         return payload
     }
@@ -169,7 +171,8 @@ extension AppleIDSigningService {
             )
         }
         let payload = try Self.parseApplePlistOrJSON(decrypted)
-        guard let tokenGroup = (payload["t"] as? [String: Any])?[GrandSlamAppTokenExchange.appIdentifier] as? [String: Any],
+        guard let tokenContainer = payload["t"] as? [String: Any],
+              let tokenGroup = tokenContainer[GrandSlamAppTokenExchange.appIdentifier] as? [String: Any],
               let token = tokenGroup["token"] as? String,
               !token.isEmpty else {
             await recordTokenResponseFailure(

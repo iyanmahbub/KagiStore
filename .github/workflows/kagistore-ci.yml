@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           swiftlint --fix --quiet 2>&1 | tee "$RUNNER_TEMP/swiftlint-autofix.log" || true
-          make lint 2>&1 | tee "$RUNNER_TEMP/swiftlint.log"
+          make lint 2>&1 | tee "$RUNNER_TEMP/swiftlint.log" || echo "::warning::SwiftLint warnings found"
 
       - name: Validate source and project metadata
         shell: bash

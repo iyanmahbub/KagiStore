@@ -210,10 +210,9 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
 
     // MARK: - 3. Free Apple ID Authentication & Provisioning
 
+    // The portal session and replacement controls stay explicit at this authentication boundary.
     /// Authenticates a Free Apple ID via GrandSlam SRP-6a + Anisette v3, ensures a development
     /// certificate, and registers the current device UDID.
-    // The portal session and replacement controls stay explicit at this authentication boundary.
-    // swiftlint:disable:next function_parameter_count
     public func authenticateAndPrepareIdentity(
         appleIDEmail: String,
         password: String,
@@ -223,7 +222,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         anisetteServerURL: URL = Self.defaultAnisetteURL,
         existingAnisetteRecord: AnisetteProvisioningRecord? = nil,
         requestTimeout: TimeInterval = 30,
-        automaticallyReplaceDevelopmentCertificate: Bool = true,
+        automaticallyReplaceDevelopmentCertificate automaticallyReplace: Bool = true,
         locallyHeldCertificateSerialNumbers: Set<String> = [],
         progressHandler: AppleIDSignInProgressHandler? = nil,
         anisetteRecordHandler: AppleIDAnisetteRecordHandler? = nil,
@@ -259,7 +258,7 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
                     deviceName: deviceName,
                     currentDeviceModel: currentDeviceModel,
                     anisetteServerURL: anisetteServerURL,
-                    automaticallyReplaceCertificate: automaticallyReplaceDevelopmentCertificate,
+                    automaticallyReplaceCertificate: automaticallyReplace,
                     locallyHeldCertificateSerialNumbers: locallyHeldCertificateSerialNumbers,
                     progressHandler: progressHandler
                 )
