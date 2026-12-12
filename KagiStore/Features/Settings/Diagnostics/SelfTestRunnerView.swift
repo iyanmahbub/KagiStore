@@ -158,7 +158,7 @@ struct SelfTestRunnerView: View {
             return "\(result.status.rawValue) · \(DiagnosticRedactor.sanitize(result.name)) · "
                 + "\(result.elapsedMilliseconds) ms\n\(detail)"
         }.joined(separator: "\n\n")
-        let internalEvents = await container.logger.snapshot()
+        let internalEvents = await container.diagnostics.snapshot(limit: 40)
         let internalLines = internalEvents.map { event in
             let detail = event.technicalDetail.map { " · \(DiagnosticRedactor.sanitize($0))" } ?? ""
             return DiagnosticRedactor.sanitize("\(event.consoleLine)\(detail)")

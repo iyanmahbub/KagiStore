@@ -448,18 +448,3 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         }
     }
 }
-
-private extension View {
-    @ViewBuilder
-    func minimizeTabBarOnScroll() -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            self.tabBarMinimizeBehavior(.onScrollDown)
-        } else {
-            self
-        }
-        #else
-        self
-        #endif
-    }
-}

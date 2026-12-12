@@ -176,3 +176,18 @@ extension NavigationShell {
     }
     // swiftlint:enable cyclomatic_complexity
 }
+
+extension View {
+    @ViewBuilder
+    func minimizeTabBarOnScroll() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}
