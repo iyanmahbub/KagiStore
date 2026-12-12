@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Apply conservative deterministic and optional provider-assisted Swift build repairs.
 
-The script deliberately never fails the CI job: the caller owns verification and
-will fail after its bounded build/test retry budget is exhausted.
+The script deliberately never fails the repair job: CI remains authoritative, and
+its cross-run signature guard decides whether another verification cycle is useful.
 """
 from __future__ import annotations
 
@@ -77,7 +77,26 @@ def repo_file(raw_path: str) -> Path | None:
         resolved = candidate.resolve(strict=True)
         resolved.relative_to(ROOT)
     except (OSError, ValueError):
-        return None
+        # Failed-run logs refer to the original GitHub runner checkout, while
+        # repairs happen in an isolated worktree with a different absolute path.
+        if not candidate.is_absolute():
+            return None
+        resolved = None
+        markers = {"KagiStore", "KagiStoreCore", "KagiStoreWidgets", "KagiStoreShare"}
+        for index, component in enumerate(candidate.parts):
+            if component not in markers:
+                continue
+            mapped = ROOT.joinpath(*candidate.parts[index:])
+            try:
+                mapped = mapped.resolve(strict=True)
+                mapped.relative_to(ROOT)
+            except (OSError, ValueError):
+                continue
+            if mapped.is_file() and mapped.suffix == ".swift":
+                resolved = mapped
+                break
+        if resolved is None:
+            return None
     return resolved if resolved.is_file() and resolved.suffix == ".swift" else None
 
 
@@ -269,6 +288,39 @@ def call_gemini(prompt: str, api_key: str) -> str:
     return "\n".join(part.get("text", "") for part in parts if isinstance(part, dict))
 
 
+def call_github_models(prompt: str, token: str) -> str:
+    endpoint = os.environ.get("GITHUB_MODELS_ENDPOINT", "").strip()
+    endpoint = endpoint or "https://models.github.ai/inference/chat/completions"
+    parts = urllib.parse.urlsplit(endpoint)
+    if (
+        parts.scheme != "https"
+        or parts.hostname != "models.github.ai"
+        or parts.username
+        or parts.password
+        or parts.query
+        or parts.fragment
+    ):
+        raise ValueError("GITHUB_MODELS_ENDPOINT must be an HTTPS URL on models.github.ai")
+    payload = {
+        "model": os.environ.get("GITHUB_MODELS_MODEL", "").strip() or "openai/gpt-4.1-mini",
+        "temperature": 0.1,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": "You are a cautious Swift 6 compiler and test repair assistant. Return only the requested JSON object."},
+            {"role": "user", "content": prompt},
+        ],
+    }
+    request = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=90) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    return result["choices"][0]["message"]["content"]
+
+
 def call_openai(prompt: str, api_key: str) -> str:
     model = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini")
     payload = {
@@ -435,23 +487,36 @@ def main() -> int:
 
     deterministic = deterministic_import_fixes(log_text)
     ai_files: list[str] = []
-    errors_remain = compiler_error_remains(log_text) or bool(re.search(r"\b(?:failed|XCTAssert|TEST FAILED)\b", log_text, re.I))
+    lint_findings = re.search(r"(?im)^.*\.swift:\d+(?::\d+)?:\s*warning:.*$", log_text)
+    errors_remain = (
+        compiler_error_remains(log_text)
+        or lint_findings is not None
+        or bool(re.search(r"\b(?:failed|XCTAssert|TEST FAILED)\b", log_text, re.I))
+    )
     note = "Deterministic pass completed; build/test verification remains authoritative."
     if errors_remain:
         files, omitted = failing_files(log_text)
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        provider = "Gemini"
+        api_key = (os.environ.get("GITHUB_MODELS_TOKEN") or os.environ.get("GITHUB_TOKEN") or "").strip()
+        provider = "GitHub Models"
+        if not api_key:
+            api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+            provider = "Gemini"
         if not api_key:
             api_key = os.environ.get("OPENAI_API_KEY", "").strip()
             provider = "OpenAI"
         if not api_key:
-            note = "No GEMINI_API_KEY or OPENAI_API_KEY configured; deterministic fixes completed and workflow retries verification."
+            note = "No GitHub Models, Gemini, or OpenAI token is available; deterministic fixes completed and verification will retry."
         elif not files:
             note = "Failures remain, but no safe in-repository Swift source context was available for an external repair request."
         else:
             prompt = make_prompt(log_text, files, omitted)
             try:
-                response = call_gemini(prompt, api_key) if provider == "Gemini" else call_openai(prompt, api_key)
+                if provider == "GitHub Models":
+                    response = call_github_models(prompt, api_key)
+                elif provider == "Gemini":
+                    response = call_gemini(prompt, api_key)
+                else:
+                    response = call_openai(prompt, api_key)
                 updates = parse_model_json(response)
                 ai_files = apply_model_updates(updates, {item["path"] for item in files})
                 note = f"{provider} repair attempted; accepted {len(ai_files)} guarded update(s). Build/test verification remains authoritative."

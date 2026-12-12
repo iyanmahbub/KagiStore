@@ -70,23 +70,32 @@ jobs:
         run: brew install xcodegen swiftlint
 
       - name: Set up build dependencies
-        run: make setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          make setup 2>&1 | tee "$RUNNER_TEMP/setup.log"
 
       - name: Generate Dev brand icons
         run: scripts/generate-icons.sh
 
       - name: Generate Xcode project
-        run: xcodegen generate --spec project.yml
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodegen generate --spec project.yml 2>&1 | tee "$RUNNER_TEMP/xcodegen.log"
 
       - name: Auto-fix and check SwiftLint
         shell: bash
         run: |
           set -euo pipefail
-          swiftlint --fix --quiet || true
-          make lint
+          swiftlint --fix --quiet 2>&1 | tee "$RUNNER_TEMP/swiftlint-autofix.log" || true
+          make lint 2>&1 | tee "$RUNNER_TEMP/swiftlint.log"
 
       - name: Validate source and project metadata
-        run: python3 scripts/ci-preflight.py
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/ci-preflight.py 2>&1 | tee "$RUNNER_TEMP/preflight.log"
 
       - name: Run KagiStoreCore unit tests
         shell: bash
@@ -138,8 +147,11 @@ jobs:
         shell: bash
         run: |
           set +e
-          for log in "$RUNNER_TEMP/core-test.log" "$RUNNER_TEMP/kagistore-simulator-1.log" \
-            "$RUNNER_TEMP/kagistore-simulator-2.log" "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/package.log"; do
+          for log in "$RUNNER_TEMP/setup.log" "$RUNNER_TEMP/xcodegen.log" \
+            "$RUNNER_TEMP/swiftlint-autofix.log" "$RUNNER_TEMP/swiftlint.log" \
+            "$RUNNER_TEMP/preflight.log" "$RUNNER_TEMP/core-test.log" \
+            "$RUNNER_TEMP/kagistore-simulator.log" "$RUNNER_TEMP/simulator-bootstatus.log" \
+            "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/package.log"; do
             if [[ -f "$log" ]]; then
               python3 scripts/ci-report-failure.py 'KagiStore CI failure' "$log"
             fi

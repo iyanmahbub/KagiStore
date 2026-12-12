@@ -146,15 +146,17 @@ jobs:
     if: >-
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.event == 'push' ||
+       github.event.workflow_run.event == 'pull_request' ||
+       github.event.workflow_run.event == 'workflow_dispatch') &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_branch != 'main' &&
-      !startsWith(github.event.workflow_run.head_branch, 'arena/')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+      github.event.workflow_run.head_branch != 'main'
+    runs-on: macos-15
+    timeout-minutes: 45
     permissions:
       actions: write
       contents: write
+      models: read
     env:
       REPOSITORY: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
@@ -167,7 +169,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: true
-      - name: Fetch run logs and prepare isolated source worktree
+      - name: Fetch diagnostics, fingerprint failure, and check stagnation
         id: diagnostics
         env:
           GH_TOKEN: ${{ github.token }}
@@ -178,58 +180,110 @@ jobs:
           set -euo pipefail
           git fetch origin "$BRANCH"
           git cat-file -e "$HEAD_SHA^{commit}" || git fetch origin "$HEAD_SHA"
-          consecutive=0
-          while IFS= read -r subject; do
-            case "$subject" in
-              'fix(ci): auto-repair build diagnostic [skip-autofix]'*) consecutive=$((consecutive + 1)) ;;
-              *) break ;;
-            esac
-          done < <(git log --format=%s -n 10 "$HEAD_SHA")
-          if (( consecutive >= 2 )); then
-            echo "::warning title=Repair budget exhausted::Two consecutive auto-repair commits have already failed verification."
+          if ! gh run view "$RUN_ID" --repo "$REPOSITORY" --log > "$DIAGNOSTICS"; then
+            echo "::warning title=Diagnostics unavailable::Failed run logs could not be fetched; no repair was attempted."
             echo 'allowed=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! gh run view "$RUN_ID" --repo "$REPOSITORY" --log > "$DIAGNOSTICS"; then
-            echo "::warning title=Diagnostics unavailable::Failed run logs could not be fetched; no repair was attempted."
+          fingerprint="$(python3 scripts/ci-repair-signature.py "$DIAGNOSTICS")"
+          signature="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["signature"])' <<< "$fingerprint")"
+          error_count="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["error_count"])' <<< "$fingerprint")"
+          previous_subject="$(git log -1 --format=%s "$HEAD_SHA")"
+          if [[ "$previous_subject" == 'fix(ci): auto-repair build error' ]]; then
+            previous_body="$(git log -1 --format=%B "$HEAD_SHA")"
+            previous_signature="$(sed -n 's/^CI-Error-Signature: //p' <<< "$previous_body" | head -n 1)"
+            previous_count="$(sed -n 's/^CI-Error-Count: //p' <<< "$previous_body" | head -n 1)"
+            if [[ "$previous_signature" == "$signature" ]]; then
+              echo "::warning title=Auto-repair paused::Identical diagnostic signature $signature repeated on consecutive verification runs ($previous_count to $error_count unique error lines)."
+              echo 'allowed=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          branch_sha="$(git ls-remote origin "refs/heads/$BRANCH" | awk 'NR == 1 { print $1 }')"
+          if [[ "$branch_sha" != "$HEAD_SHA" ]]; then
+            echo "::notice title=Repair skipped::The branch advanced after this failed run; its newer commit will be verified independently."
             echo 'allowed=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git worktree add --detach "$SOURCE_TREE" "$HEAD_SHA"
           mkdir -p "$SOURCE_TREE/scripts"
           cp scripts/ci-autofix.py "$SOURCE_TREE/scripts/ci-autofix.py"
-          cp "$DIAGNOSTICS" "$SOURCE_TREE/build_error.log"
+          python3 - "$DIAGNOSTICS" "$SOURCE_TREE/build_error.log" <<'PYLOG'
+          import sys
+          from pathlib import Path
+
+          source = Path(sys.argv[1])
+          destination = Path(sys.argv[2])
+          lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
+          normalized = [line.split("\t", 2)[-1] if "\t" in line else line for line in lines]
+          destination.write_text("\n".join(normalized) + "\n", encoding="utf-8")
+          PYLOG
+          echo "signature=$signature" >> "$GITHUB_OUTPUT"
+          echo "error_count=$error_count" >> "$GITHUB_OUTPUT"
           echo 'allowed=true' >> "$GITHUB_OUTPUT"
-      - name: Apply bounded deterministic or opt-in provider repair
+      - name: Run deterministic and opt-in AI repair passes
         if: steps.diagnostics.outputs.allowed == 'true'
         working-directory: ${{ runner.temp }}/repair-source
         env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_MODELS_TOKEN: ${{ github.token }}
+          GITHUB_MODELS_ENDPOINT: ${{ vars.GITHUB_MODELS_ENDPOINT }}
+          GITHUB_MODELS_MODEL: ${{ vars.GITHUB_MODELS_MODEL }}
           GEMINI_API_KEY: ${{ vars.ENABLE_CI_AI_REPAIR == 'true' && secrets.GEMINI_API_KEY || '' }}
           OPENAI_API_KEY: ${{ vars.ENABLE_CI_AI_REPAIR == 'true' && secrets.OPENAI_API_KEY || '' }}
-        run: python3 scripts/ci-autofix.py build_error.log
-      - name: Commit safe Swift-only repair and dispatch exact-branch verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install xcodegen swiftlint || echo "::warning title=Repair tools unavailable::Continuing with guarded source repair and CI verification."
+          if command -v xcodegen >/dev/null 2>&1; then
+            xcodegen generate --spec project.yml || echo "::warning title=XcodeGen sync failed::The next CI run will verify the generated project state."
+          fi
+          if command -v swiftlint >/dev/null 2>&1; then
+            swiftlint --fix --quiet || true
+          fi
+          python3 scripts/ci-autofix.py build_error.log
+          if command -v swiftlint >/dev/null 2>&1; then
+            swiftlint --fix --quiet || true
+          fi
+      - name: Commit repair and dispatch cached branch verification
         if: steps.diagnostics.outputs.allowed == 'true'
         working-directory: ${{ runner.temp }}/repair-source
         env:
           GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ERROR_SIGNATURE: ${{ steps.diagnostics.outputs.signature }}
+          ERROR_COUNT: ${{ steps.diagnostics.outputs.error_count }}
         shell: bash
         run: |
           set -euo pipefail
-          git add -u -- '*.swift'
-          if git diff --cached --quiet; then
-            echo "No safe Swift source repair was produced; the failed run remains failed."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -C "$BRANCH"
-          git commit \
-            -m "fix(ci): auto-repair build diagnostic [skip-autofix]" \
-            -m "Applies a bounded source-only repair from the failed CI diagnostics. A fresh CI run will verify this commit before any delivery."
-          git fetch origin "$BRANCH"
-          git pull --rebase --autostash origin "$BRANCH"
+          git switch -C "$BRANCH" "$HEAD_SHA"
+          git add -u -- '*.swift' project.yml
+          if git diff --cached --quiet; then
+            echo "No source diff was produced; recording this diagnostic signature so its verification can detect stagnation."
+            git commit --allow-empty \
+              -m "fix(ci): auto-repair build error" \
+              -m "CI-Error-Signature: $ERROR_SIGNATURE" \
+              -m "CI-Error-Count: $ERROR_COUNT" \
+              -m "No safe source edit was available; a repeated identical failure will pause the repair loop."
+          else
+            git commit \
+              -m "fix(ci): auto-repair build error" \
+              -m "CI-Error-Signature: $ERROR_SIGNATURE" \
+              -m "CI-Error-Count: $ERROR_COUNT" \
+              -m "Applies guarded SwiftLint, XcodeGen, and diagnostic repairs; CI will verify before delivery."
+          fi
+          branch_sha="$(git ls-remote origin "refs/heads/$BRANCH" | awk 'NR == 1 { print $1 }')"
+          if [[ "$branch_sha" != "$HEAD_SHA" ]]; then
+            echo "::notice title=Repair push skipped::The branch advanced while repair was running; no non-fast-forward update was attempted."
+            exit 0
+          fi
           git push origin "HEAD:refs/heads/$BRANCH"
+          # GITHUB_TOKEN pushes do not start push workflows; dispatch explicitly to resume CI with its cache restore keys.
           gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$BRANCH" \
             --field channel=auto --field action_mode=full-pipeline \
             --field bust_cache=false --field skip_tests=false
-          echo "Repair committed and a full CI verification was queued for $(git rev-parse HEAD)."
+          echo "Repair pushed and a full verification was queued for $(git rev-parse HEAD)."
