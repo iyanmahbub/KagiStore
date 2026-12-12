@@ -1,6 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+#if os(iOS)
 @preconcurrency import ActivityKit
+#endif
 import Foundation
 
 extension DownloadManager {
