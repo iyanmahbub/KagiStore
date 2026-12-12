@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel selector (unused by E2E evidence runs)
+        description: Release channel selector (non-release tasks ignore it)
         required: true
         type: choice
         default: auto
         options: [auto, dev, nightly, beta, rc, stable]
       action_mode:
-        description: Action selector
+        description: Execution mode (workflow-specific safety checks remain in force)
         required: true
         type: choice
         default: full-pipeline
@@ -43,11 +43,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
-      - '**/*.md'
-      - 'LICENSE'
+    paths-ignore: ['**.md', 'docs/**']
 
 permissions:
   contents: read
@@ -71,7 +67,7 @@ jobs:
       RESULTS_ROOT: ${{ github.workspace }}/qa-results/${{ matrix.family }}
     steps:
       - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
 
@@ -364,7 +360,7 @@ jobs:
 
       - name: Save simulator build checkpoint
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
@@ -380,7 +376,7 @@ jobs:
 
       - name: Upload simulator QA evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-results-${{ github.run_id }}-${{ matrix.family }}
           path: qa-results/${{ matrix.family }}/
@@ -396,7 +392,7 @@ jobs:
       - name: Download iPhone and iPad QA evidence
         id: download
         continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: e2e-results-${{ github.run_id }}-*
           path: downloaded-results
@@ -504,7 +500,7 @@ jobs:
 
       - name: Upload combined visual gallery
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-visual-gallery-${{ github.run_id }}
           path: visual-gallery/

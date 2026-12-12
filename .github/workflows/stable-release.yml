@@ -5,13 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Target build/release channel
+        description: Release channel selector (non-release tasks ignore it)
         required: true
         type: choice
         default: auto
         options: [auto, dev, nightly, beta, rc, stable]
       action_mode:
-        description: Execution mode
+        description: Execution mode (workflow-specific safety checks remain in force)
         required: true
         type: choice
         default: full-pipeline
@@ -61,7 +61,7 @@ jobs:
     environment:
       name: github-pages
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Validate stable release tag
@@ -250,7 +250,7 @@ jobs:
           scripts/ci-verify-ipa.sh "build/${{ steps.identity.outputs.artifact }}"
       - name: Save stable build checkpoint
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
@@ -381,7 +381,7 @@ jobs:
       - id: configure_pages
         name: Configure Pages when enabled
         if: github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline'
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
         continue-on-error: true
       - name: Warn if Pages is disabled
         if: (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline') && steps.configure_pages.outcome != 'success'
@@ -397,12 +397,12 @@ jobs:
           mkdir -p build/website/releases build/website/manifests
           if [[ -d docs/website/releases ]]; then cp -R docs/website/releases/. build/website/releases/; fi
           if [[ -d docs/website/manifests ]]; then cp -R docs/website/manifests/. build/website/manifests/; fi
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: steps.configure_pages.outcome == 'success'
         with:
           path: build/website
       - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         if: steps.configure_pages.outcome == 'success'
       - name: Canary-check deployed feed and release digest
         if: steps.deployment.outcome == 'success'

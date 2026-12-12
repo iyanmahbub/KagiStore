@@ -8,13 +8,13 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Target build/release channel
+        description: Release channel selector (non-release tasks ignore it)
         required: true
         type: choice
         default: auto
         options: [auto, dev, nightly, beta, rc, stable]
       action_mode:
-        description: Execution mode
+        description: Execution mode (workflow-specific safety checks remain in force)
         required: true
         type: choice
         default: full-pipeline
@@ -49,7 +49,7 @@ jobs:
       source: ${{ steps.filter.outputs.source || (github.event_name == 'workflow_dispatch' && 'true' || 'false') }}
       workflow: ${{ steps.filter.outputs.workflow || 'false' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -101,7 +101,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Scan credentials, assets, plists, and localization resources
         run: python3 scripts/ci-preflight.py
       - name: Validate website JSON metadata
@@ -116,15 +116,27 @@ jobs:
           PY
 
   preflight:
+    name: Read-only source preflight
+    needs: [changes]
+    if: needs.changes.outputs.source == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+      - name: Validate checked-out source metadata
+        run: python3 scripts/ci-preflight.py
+
+  auto-heal:
     name: Heal and prepare trusted branch source
     needs: [changes]
     if: >-
-      ((needs.changes.outputs.source == 'true' && github.event_name != 'pull_request' && github.ref_type == 'branch') || github.event_name == 'workflow_dispatch') &&
-      github.event_name != 'pull_request' && github.ref_type == 'branch' &&
-      github.ref != 'refs/heads/main' &&
-      !startsWith(github.ref, 'refs/heads/arena/') &&
-      (github.event_name == 'push' ||
-      (github.event_name == 'workflow_dispatch' && inputs.action_mode != 'deploy-site-only'))
+      github.event_name == 'push' && needs.changes.outputs.source == 'true' &&
+      github.ref_type == 'branch' && github.ref != 'refs/heads/main' &&
+      !startsWith(github.ref, 'refs/heads/arena/')
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
@@ -134,7 +146,7 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: true
@@ -183,9 +195,10 @@ jobs:
 
   core-test:
     name: KagiStoreCore tests
-    needs: [changes, preflight, security-and-metadata]
+    needs: [changes, preflight, auto-heal, security-and-metadata]
     if: >-
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      (needs.auto-heal.result == 'success' || needs.auto-heal.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
       ((needs.changes.outputs.source == 'true' && github.event_name != 'workflow_dispatch') ||
       (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only'))) &&
@@ -196,12 +209,12 @@ jobs:
       contents: read
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
-      SOURCE_SHA: ${{ needs.preflight.outputs.commit_sha || github.sha }}
+      SOURCE_SHA: ${{ needs.auto-heal.outputs.commit_sha || github.sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.preflight.outputs.commit_sha || github.sha }}
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          ref: ${{ needs.auto-heal.outputs.commit_sha || github.sha }}
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: inputs.bust_cache != true
         with:
           path: |
@@ -223,7 +236,7 @@ jobs:
         run: python3 scripts/ci-report-failure.py 'SwiftPM test failure' "$RUNNER_TEMP/core-test.log"
       - name: Save SwiftPM checkpoint
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             KagiStoreCore/.build
@@ -236,9 +249,10 @@ jobs:
 
   simulator-test:
     name: iOS simulator tests and deep-link smoke test
-    needs: [changes, preflight, security-and-metadata]
+    needs: [changes, preflight, auto-heal, security-and-metadata]
     if: >-
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      (needs.auto-heal.result == 'success' || needs.auto-heal.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
       ((needs.changes.outputs.app == 'true' && github.event_name != 'workflow_dispatch') ||
       (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only'))) &&
@@ -249,12 +263,12 @@ jobs:
       contents: read
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
-      SOURCE_SHA: ${{ needs.preflight.outputs.commit_sha || github.sha }}
+      SOURCE_SHA: ${{ needs.auto-heal.outputs.commit_sha || github.sha }}
       DERIVED_DATA: ${{ github.workspace }}/build/KagiStore-DerivedData
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.preflight.outputs.commit_sha || github.sha }}
+          ref: ${{ needs.auto-heal.outputs.commit_sha || github.sha }}
       - name: Restore cached tools and generate Xcode project
         id: project_setup
         uses: ./.github/actions/prepare-macos-build
@@ -279,7 +293,7 @@ jobs:
         run: scripts/ci-simulator-test.sh "$DERIVED_DATA"
       - name: Save simulator build checkpoint
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             KagiStoreCore/.build
@@ -293,9 +307,10 @@ jobs:
 
   build-ipa:
     name: Build, inspect, and upload unsigned IPA
-    needs: [changes, preflight, security-and-metadata]
+    needs: [changes, preflight, auto-heal, security-and-metadata]
     if: >-
       always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
+      (needs.auto-heal.result == 'success' || needs.auto-heal.result == 'skipped') &&
       (needs.security-and-metadata.result == 'success' || needs.security-and-metadata.result == 'skipped') &&
       ((needs.changes.outputs.app == 'true' && github.event_name != 'workflow_dispatch') ||
       (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'build-ipa-only')))
@@ -305,7 +320,7 @@ jobs:
       contents: read
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
-      SOURCE_SHA: ${{ needs.preflight.outputs.commit_sha || github.sha }}
+      SOURCE_SHA: ${{ needs.auto-heal.outputs.commit_sha || github.sha }}
       DERIVED_DATA: ${{ github.workspace }}/build/KagiStore-ArchiveDerivedData
     outputs:
       channel: ${{ steps.package.outputs.channel }}
@@ -313,9 +328,9 @@ jobs:
       sha256: ${{ steps.package.outputs.sha256 }}
       size: ${{ steps.package.outputs.size }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.preflight.outputs.commit_sha || github.sha }}
+          ref: ${{ needs.auto-heal.outputs.commit_sha || github.sha }}
           fetch-depth: 0
       - name: Restore build cache, install tools, and generate project
         id: project_setup
@@ -399,7 +414,7 @@ jobs:
         run: python3 scripts/ci-report-failure.py 'IPA archive or package failure' "$RUNNER_TEMP/ipa-build.log"
       - name: Save archive and DerivedData checkpoint
         if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             KagiStoreCore/.build
@@ -413,7 +428,7 @@ jobs:
           key: ${{ runner.os }}-ipa-${{ env.SOURCE_SHA }}-${{ hashFiles('project.yml', 'KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
       - name: Upload unsigned IPA artifact
         if: success()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: KagiStore-${{ steps.package.outputs.channel }}-${{ github.run_number }}
           path: ${{ steps.package.outputs.path }}
@@ -461,7 +476,7 @@ jobs:
     environment:
       name: ${{ github.event_name == 'pull_request' && 'docs-validation' || 'github-pages' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Validate static site and release metadata
         run: |
           python3 - <<'PY'
@@ -473,15 +488,15 @@ jobs:
           PY
       - id: configure_pages
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'deploy-site-only' || inputs.action_mode == 'full-pipeline')))
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
         continue-on-error: true
       - name: Warn and skip when Pages is disabled
         if: github.event_name != 'pull_request' && steps.configure_pages.outcome != 'success'
         run: echo "::warning title=GitHub Pages unavailable::Pages deployment was skipped; CI and release work are unaffected."
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: steps.configure_pages.outcome == 'success'
         with:
           path: docs/website
       - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         if: steps.configure_pages.outcome == 'success'

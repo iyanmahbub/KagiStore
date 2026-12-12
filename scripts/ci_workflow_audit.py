@@ -10,6 +10,8 @@ WORKFLOW_DIR = ROOT / ".github/workflows"
 LOCAL_ACTION = re.compile(r"^\s*uses:\s*\./\.github/actions/([^\s#]+)", re.MULTILINE)
 INPUT_REFERENCE = re.compile(r"\binputs\.([A-Za-z_][A-Za-z0-9_]*)\b")
 WORKFLOW_RUN = re.compile(r"\bgh\s+workflow\s+run\s+([A-Za-z0-9_.-]+\.ya?ml)\b")
+ACTION_REF = re.compile(r"^\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)@([0-9a-f]{40})\s+#\s*v(\d+)(?:\.\d+(?:\.\d+)?)?\s*$", re.MULTILINE)
+ALLOWED_ACTION_MAJORS = {2, 4, 5}
 REQUIRED_DISPATCH_OPTIONS = {
     "channel": ["auto", "dev", "nightly", "beta", "rc", "stable"],
     "action_mode": ["full-pipeline", "test-only", "build-ipa-only", "deploy-site-only"],
@@ -75,6 +77,8 @@ def audit_workflows() -> list[str]:
         return ["No .yml/.yaml workflow files exist under .github/workflows."]
 
     filenames = {path.name for path in workflows}
+    action_files = sorted((ROOT / ".github/actions").rglob("action.yml"))
+    all_action_sources = [*workflows, *action_files]
     for path in workflows:
         text = path.read_text(encoding="utf-8")
         relative = path.relative_to(ROOT).as_posix()
@@ -115,6 +119,28 @@ def audit_workflows() -> list[str]:
         for called_workflow in WORKFLOW_RUN.findall(text):
             if called_workflow not in filenames:
                 issues.append(f"{relative}: gh workflow run references missing workflow file {called_workflow}")
+
+    for path in all_action_sources:
+        text = path.read_text(encoding="utf-8")
+        relative = path.relative_to(ROOT).as_posix()
+        for match in re.finditer(r"^\s*uses:\s*([^\s#]+)", text, re.MULTILINE):
+            action = match.group(1)
+            if action.startswith("./"):
+                continue
+            version = ACTION_REF.search(text[match.start():text.find("\n", match.start())])
+            if not version:
+                issues.append(f"{relative}: action reference is not pinned to a verified SHA and version comment: {action}")
+                continue
+            major = int(version.group(3))
+            if major not in ALLOWED_ACTION_MAJORS:
+                issues.append(f"{relative}: {action} uses unsupported action major v{major}; allowed majors are 2, 4, and 5")
+
+    simulator_script = ROOT / "scripts/ci-simulator-test.sh"
+    if not simulator_script.is_file() or not re.search(r"\"xcrun\",\s*\"simctl\",\s*\"list\",\s*\"devices\",\s*\"available\"", simulator_script.read_text(encoding="utf-8")):
+        issues.append("scripts/ci-simulator-test.sh: dynamic simctl available-device discovery is missing")
+    e2e = (WORKFLOW_DIR / "e2e-qa.yml").read_text(encoding="utf-8")
+    if not re.search(r"paths-ignore:\s*\[(['\"]?)\*\*\.md\1,\s*(['\"]?)docs/\*\*\2\]", e2e):
+        issues.append(".github/workflows/e2e-qa.yml: expected paths-ignore for **.md and docs/**")
 
     return issues
 

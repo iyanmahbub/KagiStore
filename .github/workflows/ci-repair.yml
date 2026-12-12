@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel selector (unused by diagnostic repair)
+        description: Release channel selector (non-release tasks ignore it)
         required: true
         type: choice
         default: auto
         options: [auto, dev, nightly, beta, rc, stable]
       action_mode:
-        description: Action selector (manual repair requires an eligible failed push run)
+        description: Execution mode (workflow-specific safety checks remain in force)
         required: true
         type: choice
         default: full-pipeline
@@ -84,7 +84,7 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       # Always execute repair tooling from the trusted default-branch checkout.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0

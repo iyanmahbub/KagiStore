@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel selector (unused by Dependabot automation)
+        description: Release channel selector (non-release tasks ignore it)
         required: true
         type: choice
         default: auto
         options: [auto, dev, nightly, beta, rc, stable]
       action_mode:
-        description: Action selector
+        description: Execution mode (workflow-specific safety checks remain in force)
         required: true
         type: choice
         default: full-pipeline
