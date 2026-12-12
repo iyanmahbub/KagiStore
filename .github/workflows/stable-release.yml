@@ -92,9 +92,11 @@ jobs:
         run: |
           git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore macOS cache and install build dependencies
+        uses: ./.github/actions/prepare-macos-build
         with:
-          path: |
+          cache-key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
+          cache-path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
             /opt/homebrew/Cellar/xcodegen
@@ -105,10 +107,10 @@ jobs:
             KagiStoreCore/.build
             Vendor/ElleKit/
             build/KagiStore.xcarchive
-          key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
           restore-keys: ${{ runner.os }}-stable-xcode26-
-      - name: Install build dependencies
-        run: make setup
+          bust_cache: ${{ inputs.bust_cache }}
+          generate-project: 'false'
+          save-cache: 'false'
       - name: Run security, project metadata, and SwiftPM preflight
         run: |
           python3 scripts/ci-preflight.py

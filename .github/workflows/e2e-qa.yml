@@ -14,7 +14,7 @@ on:
         required: true
         type: choice
         default: full-pipeline
-        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
       bump_version:
         description: Version bump selector (unused by E2E evidence runs)
         required: true
@@ -98,10 +98,11 @@ jobs:
           sudo xcode-select --switch "$developer_dir"
           xcodebuild -version
 
-      - name: Cache Xcode, Homebrew, and SwiftPM build data
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore Xcode and SwiftPM cache, then generate project
+        uses: ./.github/actions/prepare-macos-build
         with:
-          path: |
+          cache-key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
+          cache-path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
             /opt/homebrew/Cellar/xcodegen
@@ -111,19 +112,10 @@ jobs:
             KagiStoreCore/.build
             .build
             Vendor/ElleKit/
-          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
-          restore-keys: |
-            ${{ runner.os }}-tier2-xcode26-
-
-      - name: Install XcodeGen, SwiftLint, and build dependencies
-        run: |
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
-          brew list swiftlint >/dev/null 2>&1 || brew install swiftlint
-
-      - name: Prepare repository dependencies and generate Xcode project
-        run: |
-          make setup
-          make generate
+          restore-keys: ${{ runner.os }}-tier2-xcode26-
+          bust_cache: ${{ inputs.bust_cache }}
+          setup-log: ${{ runner.temp }}/e2e-setup.log
+          save-cache: 'false'
 
       - name: Build KagiStoreCore package and run package tests
         run: make core-test
@@ -369,6 +361,22 @@ jobs:
               stream.write("\n".join(summary) + "\n")
           print(f"Collected {copied} `.ips`/`.crash` report(s) and summarized their headers.")
           PY
+
+      - name: Save simulator build checkpoint
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
+            /opt/homebrew/Cellar/xz
+            ~/Library/Developer/Xcode/DerivedData
+            KagiStoreCore/.build
+            .build
+            Vendor/ElleKit/
+          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
 
       - name: Upload simulator QA evidence
         if: always()

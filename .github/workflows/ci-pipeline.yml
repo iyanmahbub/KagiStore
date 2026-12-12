@@ -138,18 +138,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: true
-      - name: Restore build tool cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore cached tools and install dependencies
+        uses: ./.github/actions/prepare-macos-build
         with:
-          path: |
+          cache-key: ${{ runner.os }}-ci-tools-${{ hashFiles('scripts/setup-deps.sh') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
+          cache-path: |
             ~/Library/Caches/Homebrew
             /opt/homebrew/Cellar/swiftlint
             /opt/homebrew/Cellar/xcodegen
             /opt/homebrew/Cellar/xz
-          key: ${{ runner.os }}-ci-tools-${{ hashFiles('scripts/setup-deps.sh') }}
           restore-keys: ${{ runner.os }}-ci-tools-
-      - name: Install build dependencies
-        run: make setup
+          bust_cache: ${{ inputs.bust_cache }}
+          generate-project: 'false'
       - name: Validate project inputs
         run: python3 scripts/ci-preflight.py
       - name: Run safe auto-heal and synchronize generated inputs
@@ -202,6 +202,7 @@ jobs:
         with:
           ref: ${{ needs.preflight.outputs.commit_sha || github.sha }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.bust_cache != true
         with:
           path: |
             KagiStoreCore/.build
@@ -210,7 +211,7 @@ jobs:
             /opt/homebrew/Cellar/xcodegen
             /opt/homebrew/Cellar/swiftlint
             /opt/homebrew/Cellar/xz
-          key: ${{ runner.os }}-core-${{ env.SOURCE_SHA }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'KagiStoreCore/Sources/**') }}
+          key: ${{ runner.os }}-core-${{ env.SOURCE_SHA }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'KagiStoreCore/Sources/**') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
           restore-keys: ${{ runner.os }}-core-
       - name: Run parallel Swift package tests
         shell: bash
@@ -231,7 +232,7 @@ jobs:
             /opt/homebrew/Cellar/xcodegen
             /opt/homebrew/Cellar/swiftlint
             /opt/homebrew/Cellar/xz
-          key: ${{ runner.os }}-core-${{ env.SOURCE_SHA }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'KagiStoreCore/Sources/**') }}
+          key: ${{ runner.os }}-core-${{ env.SOURCE_SHA }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'KagiStoreCore/Sources/**') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
 
   simulator-test:
     name: iOS simulator tests and deep-link smoke test
@@ -254,9 +255,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.preflight.outputs.commit_sha || github.sha }}
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore cached tools and generate Xcode project
+        id: project_setup
+        uses: ./.github/actions/prepare-macos-build
         with:
-          path: |
+          cache-key: ${{ runner.os }}-sim-${{ env.SOURCE_SHA }}-${{ hashFiles('project.yml', 'KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
+          cache-path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
@@ -264,17 +268,10 @@ jobs:
             /opt/homebrew/Cellar/swiftlint
             /opt/homebrew/Cellar/xz
             ${{ env.DERIVED_DATA }}
-          key: ${{ runner.os }}-sim-${{ env.SOURCE_SHA }}-${{ hashFiles('project.yml', 'KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}
           restore-keys: ${{ runner.os }}-sim-
-      - name: Install tools and generate project
-        id: project_setup
-        shell: bash
-        run: |
-          set -euo pipefail
-          {
-            make setup
-            make generate
-          } 2>&1 | tee "$RUNNER_TEMP/simulator-setup.log"
+          bust_cache: ${{ inputs.bust_cache }}
+          setup-log: ${{ runner.temp }}/simulator-setup.log
+          save-cache: 'false'
       - name: Report simulator setup failure
         if: failure() && steps.project_setup.outcome == 'failure'
         run: python3 scripts/ci-report-failure.py 'Simulator tool setup or XcodeGen failure' "$RUNNER_TEMP/simulator-setup.log"
@@ -292,7 +289,7 @@ jobs:
             /opt/homebrew/Cellar/swiftlint
             /opt/homebrew/Cellar/xz
             ${{ env.DERIVED_DATA }}
-          key: ${{ runner.os }}-sim-${{ env.SOURCE_SHA }}-${{ hashFiles('project.yml', 'KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}
+          key: ${{ runner.os }}-sim-${{ env.SOURCE_SHA }}-${{ hashFiles('project.yml', 'KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
 
   build-ipa:
     name: Build, inspect, and upload unsigned IPA
@@ -320,9 +317,12 @@ jobs:
         with:
           ref: ${{ needs.preflight.outputs.commit_sha || github.sha }}
           fetch-depth: 0
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore build cache, install tools, and generate project
+        id: project_setup
+        uses: ./.github/actions/prepare-macos-build
         with:
-          path: |
+          cache-key: ${{ runner.os }}-ipa-${{ env.SOURCE_SHA }}-${{ hashFiles('project.yml', 'KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
+          cache-path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
@@ -331,9 +331,11 @@ jobs:
             /opt/homebrew/Cellar/xz
             ${{ env.DERIVED_DATA }}
             build/KagiStore-Test.xcarchive
-          key: ${{ runner.os }}-ipa-${{ env.SOURCE_SHA }}-${{ hashFiles('project.yml', 'KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'config/**', 'KagiStoreCore/Sources/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ inputs.bust_cache && github.run_id || 'stable' }}
           restore-keys: ${{ runner.os }}-ipa-
-      - name: Resolve channel and install tools
+          bust_cache: ${{ inputs.bust_cache }}
+          setup-log: ${{ runner.temp }}/tool-install.log
+          save-cache: 'false'
+      - name: Resolve release channel
         id: channel
         shell: bash
         env:
@@ -361,11 +363,9 @@ jobs:
               *) echo "Unsupported requested channel: $channel" >&2; exit 2 ;;
             esac
             echo "channel=$make_channel" >> "$GITHUB_OUTPUT"
-            make setup
-            make generate
-          } 2>&1 | tee "$RUNNER_TEMP/tool-install.log"
+          }
       - name: Report tool setup or project generation failure
-        if: failure() && steps.channel.outcome == 'failure'
+        if: failure() && steps.project_setup.outcome == 'failure'
         run: python3 scripts/ci-report-failure.py 'Tool setup or XcodeGen failure' "$RUNNER_TEMP/tool-install.log"
       - name: Archive and package selected channel
         id: package

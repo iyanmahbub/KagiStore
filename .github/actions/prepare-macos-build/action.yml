@@ -1,0 +1,67 @@
+name: Prepare macOS build
+
+description: Restore shared macOS dependencies, run the repository setup, and optionally generate the Xcode project.
+
+inputs:
+  cache-key:
+    description: Immutable actions/cache key shared by automatic and manually dispatched runs.
+    required: true
+  cache-path:
+    description: Newline-separated macOS build cache paths.
+    required: true
+  restore-keys:
+    description: Optional cache restore prefixes for resume behavior.
+    required: false
+    default: ''
+  bust_cache:
+    description: Skip restore and save this run as a fresh checkpoint.
+    required: false
+    default: 'false'
+  save-cache:
+    description: Save the setup cache immediately (disable when a later job step saves build outputs).
+    required: false
+    default: 'true'
+  setup-log:
+    description: Optional path to tee setup output.
+    required: false
+    default: ''
+  generate-project:
+    description: Generate project.yml with XcodeGen after installing dependencies.
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Restore macOS build cache
+      if: inputs.bust_cache != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.cache-path }}
+        key: ${{ inputs.cache-key }}
+        restore-keys: ${{ inputs.restore-keys }}
+    - name: Install dependencies and prepare Xcode project
+      shell: bash
+      env:
+        SETUP_LOG: ${{ inputs.setup-log }}
+        GENERATE_PROJECT: ${{ inputs.generate-project }}
+      run: |
+        set -euo pipefail
+        prepare() {
+          make setup
+          if [[ "$GENERATE_PROJECT" == "true" ]]; then
+            make generate
+          fi
+        }
+        if [[ -n "$SETUP_LOG" ]]; then
+          mkdir -p "$(dirname "$SETUP_LOG")"
+          prepare 2>&1 | tee "$SETUP_LOG"
+        else
+          prepare
+        fi
+    - name: Save macOS build checkpoint
+      if: always() && inputs.save-cache == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.cache-path }}
+        key: ${{ inputs.cache-key }}

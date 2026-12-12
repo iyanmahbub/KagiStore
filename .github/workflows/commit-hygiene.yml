@@ -28,7 +28,7 @@ on:
         required: true
         type: choice
         default: full-pipeline
-        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
       bump_version:
         description: Version bump selector (unused by commit hygiene)
         required: true
@@ -120,7 +120,7 @@ jobs:
           done < <(git rev-list "$range")
           exit "$failed"
   sanitize:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -134,9 +134,14 @@ jobs:
         shell: bash
         env:
           BRANCH: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          if [[ "$REF_TYPE" != branch ]]; then
+            echo "::notice title=Tag is read-only::Manual tag dispatch runs verification but does not rewrite or push commit history."
+            exit 0
+          fi
           subject="$(git show -s --format=%s "$SHA")"
           message="$(git show -s --format=%B "$SHA")"
           if ! grep -qiE '^[[:space:]]*Co-authored-by:' <<< "$message" && ! [[ "$subject" =~ \ \(\#[0-9]+\)$ ]]; then

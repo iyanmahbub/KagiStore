@@ -16,8 +16,8 @@ on:
         description: Action selector (manual repair requires an eligible failed push run)
         required: true
         type: choice
-        default: ai-repair-only
-        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
       bump_version:
         description: Version bump selector (unused by diagnostic repair)
         required: true
@@ -153,6 +153,5 @@ jobs:
           git push origin "HEAD:refs/heads/$BRANCH"
           gh workflow run ci-pipeline.yml --repo "$REPOSITORY" --ref "$BRANCH" \
             --field channel=auto --field action_mode=full-pipeline \
-            --field bump_version=none --field enable_ai_autofix=false \
-            --field bust_cache=false --field skip_tests=false --field deploy_website=false
+            --field bust_cache=false --field skip_tests=false
           echo "Repair committed and a full CI verification was queued for $(git rev-parse HEAD)."

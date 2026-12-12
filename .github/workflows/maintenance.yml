@@ -16,7 +16,7 @@ on:
         required: true
         type: choice
         default: full-pipeline
-        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only, ai-repair-only, disaster-recovery]
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
       bump_version:
         description: Version bump selector (unused by maintenance)
         required: true

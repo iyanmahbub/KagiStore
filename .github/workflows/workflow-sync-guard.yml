@@ -1,0 +1,63 @@
+name: Workflow Sync Guard
+
+on:
+  push:
+    branches: [develop, staging, main]
+    paths:
+      - '.github/workflows/*.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/*.yml'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel selector (unused by the sync guard)
+        required: true
+        type: choice
+        default: auto
+        options: [auto, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Action selector (unused by the sync guard)
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
+      skip_tests:
+        description: Skip tests (unused by the sync guard)
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Bypass build caches (unused by the sync guard)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-workflow-sync:
+    name: Verify workflow YAML is synchronized with main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Compare tracked workflow YAML with main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git diff --quiet origin/main...HEAD -- '.github/workflows/*.yml'; then
+            echo '::error title=Workflow files need syncing::Copy the changed .github/workflows/*.yml files to main before merging or publishing the workflow change.'
+            git diff --stat origin/main...HEAD -- '.github/workflows/*.yml'
+            exit 1
+          fi
+          echo 'Workflow YAML matches main.'
