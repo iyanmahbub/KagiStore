@@ -30,6 +30,16 @@ for formula in xcodegen swiftlint xz; do
   if [[ -d "${formula_prefix}/bin" ]]; then
     PATH="${formula_prefix}/bin:${PATH}"
   fi
+  if ! command -v "$formula" >/dev/null 2>&1; then
+    # A restored Homebrew Cellar cache can contain a formula directory without
+    # a complete/linkable installation. Reinstall only that missing tool once.
+    echo "Homebrew lists '$formula' but its executable is unavailable; reinstalling it."
+    brew reinstall "$formula"
+    formula_prefix="$(brew --prefix "$formula")"
+    if [[ -d "${formula_prefix}/bin" ]]; then
+      PATH="${formula_prefix}/bin:${PATH}"
+    fi
+  fi
 done
 export PATH
 for executable in xcodegen swiftlint xz; do
@@ -37,6 +47,7 @@ for executable in xcodegen swiftlint xz; do
     echo "Required build tool '$executable' is not available after Homebrew setup (prefix: ${brew_prefix})." >&2
     exit 1
   fi
+  echo "Verified build tool: $executable ($(command -v "$executable"))"
 done
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

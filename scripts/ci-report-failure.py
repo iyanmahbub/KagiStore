@@ -9,7 +9,7 @@ from pathlib import Path
 
 DIAGNOSTIC = re.compile(
     r"error:|fatal error|failed|failure|exception|traceback|not found|no such file|"
-    r"unable|undefined symbol|ld:|swiftc:|xcodebuild:|make: \*\*\*|brew install",
+    r"unable|not available|reinstalling it|undefined symbol|ld:|swiftc:|xcodebuild:|make: \*\*\*|brew install",
     re.IGNORECASE,
 )
 
