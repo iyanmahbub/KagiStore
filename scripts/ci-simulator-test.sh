@@ -78,7 +78,6 @@ log="$runner_temp/kagistore-simulator.log"
 result_bundle="$runner_temp/KagiStore-Simulator.xcresult"
 rm -rf "$result_bundle"
 echo "Running simulator tests on $device_id (timeout ${test_timeout}s)."
-xcrun simctl shutdown all || true
 if ! xcrun simctl boot "$device_id" 2>/dev/null; then
   booted="$(xcrun simctl list devices available --json | python3 -c '
 import json, sys

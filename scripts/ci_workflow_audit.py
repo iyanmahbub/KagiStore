@@ -213,8 +213,28 @@ def audit_workflows() -> list[str]:
         if "mkdir -p KagiStoreCore/.build" not in mac_jobs["core-test"] or "Ensure Core cache paths exist" not in mac_jobs["core-test"]:
             issues.append(".github/workflows/kagistore-ci.yml: Core cache paths must exist before cache/save")
         for name, block in mac_jobs.items():
-            if "github.run_id" not in block or "github.run_attempt" not in block:
-                issues.append(f".github/workflows/kagistore-ci.yml: {name} cache-save key must be unique per run attempt")
+            cache_lines = [line for line in block.splitlines() if "cache-key:" in line or re.match(r"^\s+key:", line)]
+            if not cache_lines or any("github.run_id" in line or "github.run_attempt" in line for line in cache_lines):
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} cache keys must be stable across repeated runs")
+            if not all("hashFiles(" in line for line in cache_lines):
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} cache keys must be derived from lockfile/config hashes")
+        detect_job = job_block(ci, "detect-changes")
+        if "fetch-depth: 0" not in detect_job or "git rev-list --count HEAD" not in detect_job or "ui_changed" not in detect_job:
+            issues.append(".github/workflows/kagistore-ci.yml: detect-changes must compute build_number and ui_changed once from full history")
+        if "fetch-depth: 1" not in "\n".join(mac_jobs.values()):
+            issues.append(".github/workflows/kagistore-ci.yml: macOS job checkouts must use shallow fetch-depth: 1")
+        for name in ("simulator-test", "build-ipa"):
+            if "/opt/homebrew/opt/xcodegen" not in mac_jobs[name] or "/opt/homebrew/opt/swiftlint" not in mac_jobs[name]:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must cache Homebrew XcodeGen and SwiftLint opt paths")
+            if "scripts/ci-preboot-simulator.sh" not in mac_jobs[name]:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must pre-boot an iPhone simulator before compilation")
+        sim_gate = mac_jobs["simulator-test"]
+        if "outputs.ui_changed" not in sim_gate or "action_mode == 'test-only'" not in sim_gate:
+            issues.append(".github/workflows/kagistore-ci.yml: simulator-test must be gated by ui_changed or explicit test-only mode")
+        if "needs.detect-changes.outputs.build_number" not in mac_jobs["build-ipa"]:
+            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must reuse the detected build number")
+        if "api.qrserver.com" not in mac_jobs["build-ipa"] or "artifact-url" not in mac_jobs["build-ipa"] or "120 * 1024 * 1024" not in mac_jobs["build-ipa"]:
+            issues.append(".github/workflows/kagistore-ci.yml: IPA summary must include QR download, artifact URL, and 120 MiB warning")
         if "default: test" not in input_block(event_block(ci, "workflow_dispatch"), "channel"):
             issues.append(".github/workflows/kagistore-ci.yml: manual and push builds must default to the Test channel")
         if "KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa" not in ci:
@@ -260,8 +280,21 @@ def audit_workflows() -> list[str]:
                 issues.append(f"{path.relative_to(ROOT)}: {action} must use the current Node 24-compatible pinned SHA {sha}")
 
     repair = WORKFLOW_DIR / "issueops-and-repair.yml"
-    if repair.is_file() and not re.search(r"workflows:\s*\['KagiStore CI'\]", event_block(repair.read_text(encoding="utf-8"), "workflow_run")):
-        issues.append(".github/workflows/issueops-and-repair.yml: workflow_run must target KagiStore CI")
+    if repair.is_file():
+        repair_text = repair.read_text(encoding="utf-8")
+        repair_job = job_block(repair_text, "repair-and-resume")
+        if not re.search(r"workflows:\s*\['KagiStore CI'\]", event_block(repair_text, "workflow_run")):
+            issues.append(".github/workflows/issueops-and-repair.yml: workflow_run must target KagiStore CI")
+        if "issues: write" not in repair_job or "gh issue create" not in repair_job or "gh issue edit" not in repair_job or "ci-failure" not in repair_job:
+            issues.append(".github/workflows/issueops-and-repair.yml: repeated signatures must open or update a ci-failure issue")
+        if "diagnostic_snippet" not in repair_job or "Failing job" not in repair_job or "HEAD_SHA" not in repair_job:
+            issues.append(".github/workflows/issueops-and-repair.yml: failure issue must include commit, job, and diagnostic excerpt")
+    for name in ("nightly-beta.yml", "stable-release.yml"):
+        release_text = (WORKFLOW_DIR / name).read_text(encoding="utf-8")
+        canary = job_block(release_text, "release")
+        for fragment in ("curl -fsSLI", "app-repo.json", "checksums.json", "releases/download/$TAG/$ARTIFACT"):
+            if fragment not in canary:
+                issues.append(f".github/workflows/{name}: post-release canary is missing {fragment!r}")
 
     simulator_script = ROOT / "scripts/ci-simulator-test.sh"
     if not simulator_script.is_file() or not re.search(r"\"xcrun\",\s*\"simctl\",\s*\"list\",\s*\"devices\",\s*\"available\"", simulator_script.read_text(encoding="utf-8")):
@@ -280,7 +313,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    print("Workflow audit passed: seven workflows retain dispatch/fast paths, Node 24 pins, parallel tests, and the pre-IPA simulator launch gate.")
+    print("Workflow audit passed: seven workflows retain safe dispatch paths, shallow parallel CI, stable build caches, release canaries, and the inline launch gate.")
     return 0
 
 

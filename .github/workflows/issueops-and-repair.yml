@@ -158,6 +158,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      issues: write
       models: read
     env:
       REPOSITORY: ${{ github.repository }}
@@ -222,6 +223,46 @@ jobs:
             previous_count="$(sed -n 's/^CI-Error-Count: //p' <<< "$previous_body" | head -n 1)"
             if [[ "$previous_signature" == "$signature" ]]; then
               echo "::warning title=Auto-repair paused::Identical diagnostic signature $signature repeated on consecutive verification runs ($previous_count to $error_count unique error lines)."
+              if command -v gh >/dev/null 2>&1; then
+                failed_job="$(gh run view "$RUN_ID" --repo "$REPOSITORY" --json jobs --jq '[.jobs[] | select(.conclusion == "failure") | .name][0] // "Unknown job"' 2>/dev/null || echo 'Unknown job')"
+                diagnostic_snippet="$(grep -Ei 'error:|fatal error:|::error|crashed|crash|terminated|test case .* failed|launch smoke failed' "$DIAGNOSTICS" | tail -n 24 | cut -c 1-240 || true)"
+                if [[ -z "$diagnostic_snippet" ]]; then
+                  diagnostic_snippet="$(tail -n 24 "$DIAGNOSTICS" | cut -c 1-240 || true)"
+                fi
+                issue_body="$RUNNER_TEMP/repeated-ci-failure-issue.md"
+                python3 - "$issue_body" "$HEAD_SHA" "$failed_job" "$RUN_ID" "$signature" "$diagnostic_snippet" "$REPOSITORY" <<'PYISSUE'
+          import sys
+          from pathlib import Path
+
+          destination = Path(sys.argv[1])
+          commit, job, run_id, signature, snippet, repository = sys.argv[2:]
+          destination.write_text(
+              "## Repeated CI failure paused auto-repair\n\n"
+              f"- Commit: `{commit}`\n"
+              f"- Failing job: {job}\n"
+              f"- Workflow run: https://github.com/{repository}/actions/runs/{run_id}\n"
+              f"- Diagnostic signature: `{signature}`\n\n"
+              "### Diagnostic / crash excerpt\n\n"
+              "```text\n" + snippet[-8000:] + "\n```\n",
+              encoding="utf-8",
+          )
+          PYISSUE
+                title="CI repeated failure: $failed_job (${HEAD_SHA:0:7})"
+                if ! gh label create ci-failure --repo "$REPOSITORY" --color F85149 \
+                  --description 'Unrecoverable repeated CI failure requiring maintainer review' >/dev/null 2>&1; then
+                  : # The label already exists, or repository policy prevents label creation.
+                fi
+                issue_number="$(gh issue list --repo "$REPOSITORY" --state open --label ci-failure --limit 1000 \
+                  --json number,body | jq -r --arg signature "$signature" \
+                  '[.[] | select(.body | contains($signature))][0].number // empty' || true)"
+                if [[ -n "$issue_number" ]]; then
+                  gh issue edit "$issue_number" --repo "$REPOSITORY" --title "$title" \
+                    --body-file "$issue_body" || echo "::warning title=Issue update failed::Could not update the existing ci-failure issue."
+                else
+                  gh issue create --repo "$REPOSITORY" --title "$title" --label ci-failure \
+                    --body-file "$issue_body" || echo "::warning title=Issue creation failed::Could not open a ci-failure issue."
+                fi
+              fi
               echo 'allowed=false' >> "$GITHUB_OUTPUT"
               exit 0
             fi

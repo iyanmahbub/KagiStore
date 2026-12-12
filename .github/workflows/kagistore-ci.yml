@@ -50,6 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
+      build_number: ${{ steps.paths.outputs.build_number }}
+      ui_changed: ${{ steps.paths.outputs.ui_changed }}
     steps:
       - name: Check out history for path comparison
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,18 +78,27 @@ jobs:
           fi
 
           docs_only=false
+          ui_changed=false
           if [[ -n "$changed_files" ]]; then
             docs_only=true
             while IFS= read -r path; do
               [[ -z "$path" ]] && continue
               case "$path" in
                 docs/*|*.md) ;;
-                *) docs_only=false; break ;;
+                *) docs_only=false ;;
+              esac
+              case "$path" in
+                KagiStore/*|KagiStoreWidgets/*|KagiStoreShare/*|KagiStoreTests/*|project.yml) ui_changed=true ;;
               esac
             done <<< "$changed_files"
           fi
-          printf 'docs_only=%s\n' "$docs_only" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only"
+          build_number="$(git rev-list --count HEAD)"
+          {
+            printf 'docs_only=%s\n' "$docs_only"
+            printf 'build_number=%s\n' "$build_number"
+            printf 'ui_changed=%s\n' "$ui_changed"
+          } >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only build_number=$build_number ui_changed=$ui_changed"
           if [[ -n "$changed_files" ]]; then
             printf '%s\n' "$changed_files"
           fi
@@ -105,15 +116,19 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Prepare macOS build tools and restore the Core cache
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: kagistore-core-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'KagiStoreCore/Sources/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          cache-key: kagistore-core-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved') }}
           restore-keys: kagistore-core-${{ runner.os }}-
           cache-path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/opt/swiftlint
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
           bust_cache: ${{ inputs.bust_cache || false }}
           save-cache: 'false'
           generate-project: 'false'
@@ -138,30 +153,42 @@ jobs:
           path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
-          key: kagistore-core-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'KagiStoreCore/Sources/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/opt/swiftlint
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
+          key: kagistore-core-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved') }}
 
   simulator-test:
     name: Simulator and UI tests
     needs: [detect-changes]
     if: >-
       needs.detect-changes.outputs.docs_only != 'true' &&
-      (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only' || inputs.action_mode == 'build-ipa-only') &&
-      (github.event_name != 'workflow_dispatch' || inputs.skip_tests != true || inputs.action_mode == 'build-ipa-only')
+      (needs.detect-changes.outputs.ui_changed == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.action_mode == 'test-only')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only') &&
+      (github.event_name != 'workflow_dispatch' || inputs.skip_tests != true || inputs.action_mode == 'test-only')
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+      - name: Pre-boot iPhone simulator in background
+        run: scripts/ci-preboot-simulator.sh "$RUNNER_TEMP/ci-preboot-simulator-id"
       - name: Prepare macOS build tools and restore the Simulator cache
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: kagistore-sim-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          cache-key: kagistore-sim-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**') }}
           restore-keys: kagistore-sim-${{ runner.os }}-
           cache-path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/opt/swiftlint
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
             build/DerivedData
           bust_cache: ${{ inputs.bust_cache || false }}
           save-cache: 'false'
@@ -181,8 +208,12 @@ jobs:
           path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/opt/swiftlint
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
             build/DerivedData
-          key: kagistore-sim-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: kagistore-sim-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**') }}
       - name: Upload simulator launch crash reports for repair inspection
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -212,15 +243,21 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+      - name: Pre-boot iPhone simulator for inline launch check
+        run: scripts/ci-preboot-simulator.sh "$RUNNER_TEMP/ci-preboot-simulator-id"
       - name: Prepare macOS build tools and restore the IPA cache
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: kagistore-ipa-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          cache-key: kagistore-ipa-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**') }}
           restore-keys: kagistore-ipa-${{ runner.os }}-
           cache-path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/opt/swiftlint
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
             build/DerivedData
           bust_cache: ${{ inputs.bust_cache || false }}
           save-cache: 'false'
@@ -252,10 +289,11 @@ jobs:
           python3 scripts/ci-preflight.py 2>&1 | tee "$RUNNER_TEMP/preflight.log"
       - name: Archive unsigned ${{ steps.channel.outputs.label }} app
         shell: bash
+        env:
+          BUILD_NUMBER: ${{ needs.detect-changes.outputs.build_number }}
         run: |
           set -euo pipefail
           mkdir -p build
-          build_number="$(git rev-list --count HEAD)"
           set -o pipefail
           xcodebuild archive \
             -project KagiStore.xcodeproj \
@@ -267,7 +305,7 @@ jobs:
             -jobs 2 \
             -parallelizeTargets \
             COMPILER_INDEX_STORE_ENABLE=NO \
-            CURRENT_PROJECT_VERSION="$build_number" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_IDENTITY='' \
@@ -292,12 +330,40 @@ jobs:
           scripts/package-ipa.sh "$archive" "$ipa" "$KAGISTORE_CHANNEL" 2>&1 | tee "$RUNNER_TEMP/package.log"
           scripts/ci-verify-ipa.sh "$ipa"
       - name: Upload unsigned ${{ steps.channel.outputs.label }} IPA artifact
+        id: ipa_upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa
           path: build/KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa
           if-no-files-found: error
           retention-days: 7
+      - name: Summarize IPA download and size
+        shell: bash
+        env:
+          CHANNEL: ${{ steps.channel.outputs.label }}
+          BUILD_NUMBER: ${{ needs.detect-changes.outputs.build_number }}
+          IPA_PATH: build/KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa
+          ARTIFACT_URL: ${{ steps.ipa_upload.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          bytes="$(stat -f '%z' "$IPA_PATH")"
+          mib="$(awk -v bytes="$bytes" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
+          sha256="$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')"
+          qr_data="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$ARTIFACT_URL")"
+          {
+            echo "## KagiStore $CHANNEL build $BUILD_NUMBER"
+            echo
+            echo "| Channel | Build | SHA-256 | IPA size |"
+            echo "|---|---:|---|---:|"
+            echo "| $CHANNEL | $BUILD_NUMBER | \`$sha256\` | ${mib} MiB (${bytes} bytes) |"
+            echo
+            echo "[Download IPA artifact]($ARTIFACT_URL)"
+            echo
+            echo "![Scan to open the IPA artifact](https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=$qr_data)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if (( bytes > 120 * 1024 * 1024 )); then
+            echo "::warning title=IPA exceeds 120 MiB::${mib} MiB IPA is larger than the 120 MiB bloat guard."
+          fi
       - name: Ensure IPA cache paths exist
         if: always()
         run: mkdir -p KagiStoreCore/.build "$HOME/Library/Caches/org.swift.swiftpm" build/DerivedData
@@ -309,8 +375,12 @@ jobs:
           path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/opt/swiftlint
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
             build/DerivedData
-          key: kagistore-ipa-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**', 'KagiStore/**/*.swift', 'KagiStoreWidgets/**/*.swift', 'KagiStoreShare/**/*.swift') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: kagistore-ipa-${{ runner.os }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**') }}
       - name: Add IPA failure diagnostics to the run summary
         if: failure()
         shell: bash

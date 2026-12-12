@@ -203,7 +203,6 @@ fi
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
 
 # Use one booted simulator so `simctl launch ... booted` is deterministic.
-xcrun simctl shutdown all || true
 if ! xcrun simctl boot "$device_id" 2> "$runner_temp/preipa-simulator-boot.log"; then
   if ! xcrun simctl list devices available --json | python3 -c '
 import json, sys

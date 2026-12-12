@@ -505,12 +505,17 @@ jobs:
         if: steps.deployment.outcome == 'success'
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          REPOSITORY: ${{ github.repository }}
           TAG: ${{ steps.identity.outputs.tag }}
           ARTIFACT: ${{ steps.identity.outputs.artifact }}
         shell: bash
         run: |
           set -euo pipefail
           base="${PAGE_URL%/}"
+          asset_url="https://github.com/$REPOSITORY/releases/download/$TAG/$ARTIFACT"
+          curl -fsSLI --retry 2 --retry-connrefused --retry-delay 2 "$asset_url" >/dev/null
+          curl -fsSLI --retry 2 --retry-connrefused --retry-delay 2 "$base/app-repo.json" >/dev/null
+          curl -fsSLI --retry 2 --retry-connrefused --retry-delay 2 "$base/checksums.json" >/dev/null
           expected_sha256="$(shasum -a 256 "build/$ARTIFACT" | awk '{print $1}')"
           curl --fail --silent --show-error --location --retry 2 --retry-connrefused --retry-delay 2 "$base/app-repo.json" -o "$RUNNER_TEMP/app-repo.json"
           curl --fail --silent --show-error --location --retry 2 --retry-connrefused --retry-delay 2 "$base/checksums.json" -o "$RUNNER_TEMP/checksums.json"
