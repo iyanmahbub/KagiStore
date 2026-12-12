@@ -38,6 +38,8 @@ PY
 )"
 
 log="$runner_temp/kagistore-simulator.log"
+result_bundle="$runner_temp/KagiStore-Simulator.xcresult"
+rm -rf "$result_bundle"
 echo "Running simulator tests on $device_id (timeout ${test_timeout}s)."
 if ! xcrun simctl boot "$device_id" 2>/dev/null; then
   booted="$(xcrun simctl list devices available --json | python3 -c '
@@ -65,6 +67,7 @@ if python3 "$project_root/scripts/ci-run-with-timeout.py" "$test_timeout" "$log"
     -configuration Test \
     -destination "platform=iOS Simulator,id=$device_id" \
     -derivedDataPath "$derived_data" \
+    -resultBundlePath "$result_bundle" \
     -jobs 2 \
     -parallel-testing-enabled NO \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" ARCHS=arm64; then
@@ -84,5 +87,13 @@ else
 fi
 
 xcrun simctl shutdown all || true
+if [[ -d "$result_bundle" ]]; then
+  xcrun xcresulttool get test-results summary --path "$result_bundle" --format json \
+    > "$runner_temp/simulator-test-summary.json" 2> "$runner_temp/simulator-test-summary-error.log" || true
+  if [[ -s "$runner_temp/simulator-test-summary.json" ]]; then
+    python3 "$project_root/scripts/ci-report-failure.py" \
+      'Simulator test result summary' "$runner_temp/simulator-test-summary.json"
+  fi
+fi
 python3 "$project_root/scripts/ci-report-failure.py" 'Simulator tests and deep-link smoke test failed' "$log"
 exit 1

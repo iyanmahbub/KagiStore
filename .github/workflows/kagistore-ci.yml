@@ -173,3 +173,12 @@ jobs:
               python3 scripts/ci-report-failure.py 'KagiStore CI failure' "$log"
             fi
           done
+
+      - name: Upload simulator test result bundle
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: KagiStore-Simulator-Results-${{ github.run_number }}
+          path: ${{ runner.temp }}/KagiStore-Simulator.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
