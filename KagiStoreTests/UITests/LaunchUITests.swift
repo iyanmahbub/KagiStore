@@ -106,7 +106,7 @@ final class LaunchUITests: XCTestCase {
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
         let button = app.tabBars.buttons[title]
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
-        button.tap()
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {

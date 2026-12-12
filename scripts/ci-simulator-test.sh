@@ -93,6 +93,9 @@ if [[ -d "$result_bundle" ]]; then
   if [[ -s "$runner_temp/simulator-test-summary.json" ]]; then
     python3 "$project_root/scripts/ci-report-failure.py" \
       'Simulator test result summary' "$runner_temp/simulator-test-summary.json"
+  elif [[ -s "$runner_temp/simulator-test-summary-error.log" ]]; then
+    python3 "$project_root/scripts/ci-report-failure.py" \
+      'Simulator test result summary export failed' "$runner_temp/simulator-test-summary-error.log"
   fi
 fi
 python3 "$project_root/scripts/ci-report-failure.py" 'Simulator tests and deep-link smoke test failed' "$log"

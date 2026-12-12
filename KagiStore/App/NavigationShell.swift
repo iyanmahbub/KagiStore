@@ -209,6 +209,9 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .onAppear {
                 tabBarScrollState.select(router.selection)
                 if effectiveReduceMotion { showLaunchTransition = false }
+                if isUITesting && ProcessInfo.processInfo.arguments.contains("--uitesting-settings") {
+                    container.tabs.settingsPresented = true
+                }
             }
             .onChange(of: reduceMotion) { _, enabled in
                 if enabled { showLaunchTransition = false }
