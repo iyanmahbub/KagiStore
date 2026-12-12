@@ -12,6 +12,10 @@ if ! command -v brew >/dev/null 2>&1; then
 fi
 
 export HOMEBREW_NO_AUTO_UPDATE="${HOMEBREW_NO_AUTO_UPDATE:-1}"
+# Use Homebrew's actual prefix rather than assuming Apple Silicon's /opt/homebrew;
+# this also handles runners where a formula is installed but not linked into PATH.
+brew_prefix="$(brew --prefix)"
+export PATH="${brew_prefix}/bin:${brew_prefix}/sbin:${PATH}"
 missing_formulas=()
 for formula in xcodegen swiftlint xz; do
   if ! brew list --versions "$formula" >/dev/null 2>&1; then
@@ -21,6 +25,19 @@ done
 if ((${#missing_formulas[@]})); then
   brew install "${missing_formulas[@]}"
 fi
+for formula in xcodegen swiftlint xz; do
+  formula_prefix="$(brew --prefix "$formula")"
+  if [[ -d "${formula_prefix}/bin" ]]; then
+    PATH="${formula_prefix}/bin:${PATH}"
+  fi
+done
+export PATH
+for executable in xcodegen swiftlint xz; do
+  if ! command -v "$executable" >/dev/null 2>&1; then
+    echo "Required build tool '$executable' is not available after Homebrew setup (prefix: ${brew_prefix})." >&2
+    exit 1
+  fi
+done
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENDOR_DIR="${ROOT_DIR}/Vendor"

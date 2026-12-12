@@ -22,7 +22,7 @@ final class AppleIDDeveloperCertificateRecoveryTests: XCTestCase {
 
         XCTAssertEqual(result, Data("new-certificate".utf8))
         let events = await recorder.events()
-        XCTAssertEqual(events, ["list", "submit-1", "list", "revoke-A1B2C3", "submit-2"])
+        XCTAssertEqual(events, ["submit-1", "list", "revoke-A1B2C3", "submit-2"])
     }
 
     func testCertificateWithLocallyHeldKeyIsNotRevoked() async throws {
