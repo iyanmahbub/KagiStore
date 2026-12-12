@@ -1,10 +1,10 @@
 # KagiStore GitHub Actions workflows
 
-The automation is consolidated into seven workflows. Each has a line-one display name, manual dispatch selectors, ref-scoped concurrency, and keeps its original operational jobs. Branch-triggered CI and PR workflows accept all branches; release tags remain explicit.
+The repository keeps seven separately scoped workflows. All have descriptive Actions UI names, ref-scoped concurrency, and `workflow_dispatch`; branch push and PR triggers accept any branch. Release publication remains guarded by tag or explicit full-pipeline dispatch rules.
 
 | File | Actions UI name | Responsibilities |
 |---|---|---|
-| `kagistore-ci.yml` | KagiStore CI | Path classification, security/metadata preflight, commit hygiene, workflow sync verification, optional brand regeneration, bounded lint/project auto-heal, SwiftPM and dynamic simulator tests, unsigned IPA artifact, and Pages validation/deployment. |
+| `kagistore-ci.yml` | KagiStore CI | One direct `macos-15` job: cache, setup, icon/project generation, SwiftLint, package and simulator tests, unsigned Dev archive/IPA, and artifact upload. |
 | `nightly-beta.yml` | Nightly & Beta Release | Guarded prerelease builds, checksums, release notes/feed generation, publishing, Pages overlay, and canary verification. Branch pushes are acknowledged but never publish. |
 | `stable-release.yml` | Stable Release | Guarded `vMAJOR.MINOR.PATCH` publishing, integrity metadata, and stable Pages overlay. Branch pushes are acknowledged but never publish. |
 | `qa-and-monitors.yml` | E2E QA & Anisette Monitor | iPhone/iPad E2E evidence and visual gallery on non-doc pushes or manual dispatch; scheduled endpoint discovery and manifest publishing. |
@@ -12,20 +12,18 @@ The automation is consolidated into seven workflows. Each has a line-one display
 | `issueops-and-repair.yml` | IssueOps & CI Repair | Authorized comment commands and bounded diagnostics/repair after eligible failed CI runs. |
 | `maintenance.yml` | Scheduled Maintenance | Weekly removal of unexpired workflow artifacts older than 14 days. |
 
-## CI behavior and dispatch
+## Direct CI pipeline
 
-`kagistore-ci.yml` classifies changes before selecting work. Docs/website-only changes run Linux JSON/site validation and attempt Pages deployment on any branch push; pull requests validate without publishing. They avoid macOS build jobs. For non-doc changes, every branch push runs lint/project auto-heal, KagiStoreCore tests, dynamic iOS simulator tests, and builds/uploads an unsigned `Dev` IPA. PRs receive tests/builds without write credentials. The simulator helper discovers available devices at runtime, and SwiftPM, DerivedData, and build checkpoints use the shared cache setup.
+`kagistore-ci.yml` runs the same linear build on every push branch, PR branch, or manual ref. It restores SwiftPM, `KagiStoreCore/.build`, and DerivedData caches; installs XcodeGen and SwiftLint; runs `make setup`; generates Dev icons and the Xcode project; auto-fixes and checks SwiftLint; runs `scripts/ci-preflight.py` and KagiStoreCore tests; runs the simulator helper that discovers an available iPhone UDID and executes `xcodebuild test` with retry/diagnostic support; archives with signing disabled and `arm64`; packages/verifies `KagiStore-Dev.ipa`; and uploads it as a seven-day artifact. The job has no dependency on a merge into `main`.
 
-The seven manual-dispatch forms share `channel` (`auto`, `test`, `dev`, `nightly`, `beta`, `rc`, `stable`), `action_mode`, `skip_tests`, and `bust_cache` selectors. Workflows retain additional task-specific controls such as version bumping, brand overrides, workflow-sync checks, and an optional PR number. Task-specific guards still apply: release publication remains tag/manual-full-pipeline guarded, repair is limited to eligible same-repository failures, and IssueOps is comment-authorized.
-
-The CI auto-heal job runs on every non-doc branch push, including the default branch. It runs `swiftlint --fix`, `make generate`, SwiftPM resolution, and preflight checks, then commits tracked repairs as `chore(ci): auto-fix lint and sync project [skip ci]`; downstream build/test jobs use its exact commit. Pull requests do not receive auto-commits. The separate bounded repair job uses trusted default-branch tooling, applies only safe Swift-source repairs, dispatches a fresh CI verification, and stops after two consecutive repair commits. Provider-assisted suggestions remain opt-in under repository policy and configured secrets.
+The dispatch UI retains shared `channel`, `action_mode`, `skip_tests`, and `bust_cache` fields. This direct CI workflow always runs the full test pipeline and emits a Dev IPA; the cache-bust field skips cache restoration. Other workflows retain task-specific selectors alongside the common controls.
 
 ## Releases and operational safety
 
 - Stable releases require a versioned `vMAJOR.MINOR.PATCH` tag reachable from `main`.
-- Prerelease publication uses the configured Nightly/Dev/Beta/RC tags; branch pushes alone never publish or create tags.
+- Prerelease publication uses matching Nightly/Dev/Beta/RC tags or guarded manual full-pipeline dispatch; branch pushes alone never publish or create tags.
 - Release jobs preserve checksum, release-note, OTA/feed, Pages-overlay, canary, and artifact telemetry behavior.
-- Actions are SHA-pinned with verified compatible v4/v5/v2 major comments. Build checkpoints remain keyed to source and dependency inputs; `bust_cache` requests a run-specific key.
-- `issueops-and-repair.yml` accepts `/build [auto|test|dev|nightly|beta|rc|stable]`, `/reset-cache`, `/repair`, and `/generate-tests` only from authorized `OWNER` or `COLLABORATOR` comment authors. AI-based advice is read-only and optional; generated code is never automatically applied.
+- Third-party Actions are pinned to verified SHAs with compatible v4/v5/v2 major comments. Build checkpoints remain keyed to source and dependency inputs.
+- `issueops-and-repair.yml` accepts `/build [auto|test|dev|nightly|beta|rc|stable]`, `/reset-cache`, `/repair`, and `/generate-tests` only from authorized `OWNER` or `COLLABORATOR` comment authors. Repair remains bounded and provider-assisted suggestions remain opt-in; generated code is not automatically applied.
 
-No workflow changes the repository's default branch. CI uses non-canceling side effects only within their existing guarded jobs; unrelated runs remain isolated by workflow/ref concurrency.
+No workflow changes the repository's default branch. Protected release and merge operations retain their task-specific eligibility checks.

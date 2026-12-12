@@ -22,7 +22,7 @@ WORKFLOW_NAMES = {
     "stable-release.yml": "Stable Release",
 }
 REQUIRED_JOBS = {
-    "kagistore-ci.yml": {"changes", "security-and-metadata", "preflight", "auto-heal", "core-test", "simulator-test", "build-ipa", "deploy-pages", "verify-attribution", "sanitize", "rebrand", "check-workflow-sync"},
+    "kagistore-ci.yml": {"build"},
     "nightly-beta.yml": {"unsupported-dispatch-mode", "branch-push-notice", "release"},
     "stable-release.yml": {"unsupported-dispatch-mode", "branch-push-notice", "release"},
     "qa-and-monitors.yml": {"simulator-e2e", "visual-gallery", "check-endpoints", "publish-site"},
@@ -164,14 +164,30 @@ def audit_workflows() -> list[str]:
     ci_path = WORKFLOW_DIR / "kagistore-ci.yml"
     if ci_path.is_file():
         ci = ci_path.read_text(encoding="utf-8")
-        for name in ("core-test", "simulator-test", "build-ipa"):
-            block = job_block(ci, name)
-            if re.search(r"github\.ref(?:_name)?\s*==?\s*['\"](?:main|refs/heads/main)['\"]|startsWith\(github\.ref,\s*['\"]refs/heads/arena/", block):
-                issues.append(f".github/workflows/kagistore-ci.yml:{name} contains a branch-specific skip guard")
-        if "channel=dev" not in ci and "channel=Dev" not in ci:
-            # The auto-channel resolver must explicitly select the Dev artifact for push refs.
-            if not re.search(r"EVENT_NAME.*push.*REF_TYPE|EVENT_NAME.*REF_TYPE", ci, re.DOTALL) or not re.search(r"channel=dev", ci):
-                issues.append(".github/workflows/kagistore-ci.yml: automatic branch pushes must resolve to the Dev IPA channel")
+        jobs_section = ci.split("jobs:\n", 1)[-1]
+        job_names = re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", jobs_section, re.MULTILINE)
+        if job_names != ["build"]:
+            issues.append(f".github/workflows/kagistore-ci.yml: expected one direct build job, found {job_names}")
+        build = job_block(ci, "build")
+        if not re.search(r"^    runs-on: macos-15\s*$", build, re.MULTILINE):
+            issues.append(".github/workflows/kagistore-ci.yml: build must run directly on macos-15")
+        if re.search(r"^    needs:|github\.ref(?:_name)?\s*==?\s*['\"](?:main|refs/heads/main)['\"]", build, re.MULTILINE):
+            issues.append(".github/workflows/kagistore-ci.yml: build must not have a branch or merge dependency")
+        required_steps = [
+            "actions/checkout@", "actions/cache@", "brew install xcodegen swiftlint", "make setup",
+            "scripts/generate-icons.sh", "xcodegen generate --spec project.yml", "swiftlint --fix",
+            "make lint", "swift test --package-path KagiStoreCore --parallel",
+            "scripts/ci-simulator-test.sh", "xcodebuild archive", "CODE_SIGNING_ALLOWED=NO",
+            "ARCHS=arm64", "scripts/package-ipa.sh", "actions/upload-artifact@",
+        ]
+        positions = [build.find(step) for step in required_steps]
+        if any(position < 0 for position in positions):
+            issues.append(".github/workflows/kagistore-ci.yml: one or more direct linear build steps are missing")
+        elif positions != sorted(positions):
+            issues.append(".github/workflows/kagistore-ci.yml: direct build steps are out of the required order")
+        for cache_path in ("KagiStoreCore/.build", "Library/Caches/org.swift.swiftpm", "build/DerivedData"):
+            if cache_path not in build:
+                issues.append(f".github/workflows/kagistore-ci.yml: cache path is missing: {cache_path}")
     for name in ("kagistore-ci.yml", "nightly-beta.yml", "stable-release.yml", "qa-and-monitors.yml"):
         path = WORKFLOW_DIR / name
         if path.is_file() and "actions/cache" not in path.read_text(encoding="utf-8"):
@@ -203,7 +219,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    print("Workflow audit passed: seven consolidated workflows retain required jobs, dispatch inputs, branch triggers, caches, and valid references.")
+    print("Workflow audit passed: seven workflows retain dispatch, branch filters, caches, valid references, and the single-job macos-15 CI pipeline.")
     return 0
 
 
