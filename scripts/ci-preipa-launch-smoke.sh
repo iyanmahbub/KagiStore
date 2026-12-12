@@ -7,6 +7,9 @@ if [[ $# -ne 2 ]]; then
 fi
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
 derived_data="$1"
+if [[ "$derived_data" != /* ]]; then
+  derived_data="$project_root/$derived_data"
+fi
 configuration="$2"
 runner_temp="${RUNNER_TEMP:-/tmp}"
 crash_reports="$runner_temp/preipa-launch-crash-reports"
@@ -152,7 +155,7 @@ if ! xcodebuild build \
   -jobs 2 \
   -parallelizeTargets \
   COMPILER_INDEX_STORE_ENABLE=NO \
-  CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="-" ARCHS=arm64 \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY='' ARCHS=arm64 \
   > "$build_log" 2>&1; then
   fail_with_diagnostics "Could not build the simulator app required for the launch check."
 fi
@@ -170,8 +173,28 @@ PYAPP
 if [[ -z "$app" ]]; then
   fail_with_diagnostics "xcodebuild succeeded but no iOS Simulator KagiStore.app was found in DerivedData."
 fi
-if ! /usr/bin/codesign --force --deep --sign - --timestamp=none "$app" \
-  > "$runner_temp/preipa-codesign.log" 2>&1; then
+simulator_entitlements="$runner_temp/preipa-simulator-entitlements.plist"
+python3 - "$simulator_entitlements" <<'PYENTITLEMENTS'
+import plistlib
+import sys
+from pathlib import Path
+
+# The smoke test needs no capabilities. In particular, omit device-only signing
+# entitlements and provisioning metadata that can invalidate a simulator launch.
+Path(sys.argv[1]).write_bytes(plistlib.dumps({}, fmt=plistlib.FMT_XML, sort_keys=True))
+PYENTITLEMENTS
+
+# Build unsigned above, then clear any signatures/provisioning data restored from
+# DerivedData before applying one clean ad-hoc simulator signature.
+while IFS= read -r -d '' code_bundle; do
+  /usr/bin/codesign --remove-signature "$code_bundle" >> "$runner_temp/preipa-codesign.log" 2>&1 || true
+done < <(find "$app" -type d \
+  \( -name '*.app' -o -name '*.appex' -o -name '*.framework' -o -name '*.xpc' \) -print0)
+find "$app" -type d -name _CodeSignature -prune -exec rm -rf {} +
+find "$app" -type f -name embedded.mobileprovision -delete
+if ! /usr/bin/codesign --force --deep --sign - \
+  --entitlements "$simulator_entitlements" --timestamp=none "$app" \
+  >> "$runner_temp/preipa-codesign.log" 2>&1; then
   fail_with_diagnostics "Could not apply an ad-hoc signature to the simulator-only app."
 fi
 if ! /usr/bin/codesign --verify --deep --strict "$app" >> "$runner_temp/preipa-codesign.log" 2>&1; then

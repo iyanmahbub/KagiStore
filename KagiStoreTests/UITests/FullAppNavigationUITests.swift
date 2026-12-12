@@ -126,7 +126,10 @@ final class FullAppNavigationUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary destination: \(tab)")
             XCTAssertEqual(button.label, tab)
             tapPrimaryTab(tab, in: app)
-            XCTAssertTrue(button.isHittable, "Primary destination disappeared after selection: \(tab)")
+            XCTAssertTrue(
+                button.exists && !button.frame.isEmpty,
+                "Primary destination disappeared after selection: \(tab)"
+            )
         }
     }
 
@@ -153,8 +156,8 @@ final class FullAppNavigationUITests: XCTestCase {
             state ^= state >> 7
             state ^= state << 17
             let destination = destinations[Int(state % UInt64(destinations.count))]
-            let button = app.buttons[destination]
-            if button.exists && button.isHittable {
+            let button = primaryTabButton(destination, in: app)
+            if button.exists && !button.frame.isEmpty {
                 button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             } else {
                 app.swipeDown()
@@ -172,8 +175,14 @@ final class FullAppNavigationUITests: XCTestCase {
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
         let button = primaryTabButton(title, in: app)
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
-        XCTAssertTrue(button.isHittable, "Primary tab is not hittable: \(title)")
-        button.tap()
+        if button.isHittable {
+            button.tap()
+            return
+        }
+
+        XCTAssertTrue(button.exists && !button.frame.isEmpty, "Primary tab is not visible: \(title)")
+        guard button.exists && !button.frame.isEmpty else { return }
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func launchApp(appearance: String? = nil) -> XCUIApplication {

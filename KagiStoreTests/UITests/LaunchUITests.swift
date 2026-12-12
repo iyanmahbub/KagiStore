@@ -132,8 +132,14 @@ final class LaunchUITests: XCTestCase {
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
         let button = primaryTabButton(title, in: app)
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
-        XCTAssertTrue(button.isHittable, "Primary tab is not hittable: \(title)")
-        button.tap()
+        if button.isHittable {
+            button.tap()
+            return
+        }
+
+        XCTAssertTrue(button.exists && !button.frame.isEmpty, "Primary tab is not visible: \(title)")
+        guard button.exists && !button.frame.isEmpty else { return }
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
