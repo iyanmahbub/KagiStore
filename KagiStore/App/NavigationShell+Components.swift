@@ -115,6 +115,7 @@ extension NavigationShell {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tab.title)
+                    .accessibilityIdentifier("primary-tab.\(tab.rawValue)")
                 }
             }
             .padding(6)

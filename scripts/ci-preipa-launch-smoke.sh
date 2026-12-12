@@ -65,7 +65,7 @@ fail_with_diagnostics() {
   capture_crashes
   if [[ -n "$device_id" ]]; then
     xcrun simctl spawn "$device_id" log show --last 1m --style compact \
-      --predicate 'process == "KagiStore" OR process == "SpringBoard" OR process == "amfid"' \
+      --predicate 'process CONTAINS[c] "KagiStore" OR process == "SpringBoard" OR process == "amfid" OR process == "installd" OR process == "runningboardd" OR process == "launchd"' \
       > "$runner_temp/preipa-simulator-unified.log" 2>&1 || true
   fi
   if ! compgen -G "$crash_reports/*.ips" > /dev/null; then

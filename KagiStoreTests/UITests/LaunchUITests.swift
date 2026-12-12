@@ -76,7 +76,7 @@ final class LaunchUITests: XCTestCase {
 
         let settings = launchApp(arguments: ["--uitesting-settings"])
         XCTAssertTrue(settings.navigationBars["Settings"].waitForExistence(timeout: 8))
-        settings.buttons["settings.group.storageBackupsAbout"].tap()
+        openStorageAndAboutSettings(in: settings)
         let liveLogsToggle = settings.switches["Show Live Logs During Install"]
         scrollTo(liveLogsToggle, in: settings)
         XCTAssertTrue(liveLogsToggle.waitForExistence(timeout: 5))
@@ -88,7 +88,7 @@ final class LaunchUITests: XCTestCase {
     func testSelfTestRunnerStreamsResultsAndCopiesReport() {
         let app = launchApp(arguments: ["--uitesting-settings"])
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
-        app.buttons["settings.group.storageBackupsAbout"].tap()
+        openStorageAndAboutSettings(in: app)
         let runButton = app.buttons["selfTest.run"]
         scrollTo(runButton, in: app)
         XCTAssertTrue(runButton.waitForExistence(timeout: 5))
@@ -110,9 +110,15 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(copyButton.waitForExistence(timeout: 10))
     }
 
+    private func openStorageAndAboutSettings(in app: XCUIApplication) {
+        let group = app.descendants(matching: .any)["settings.group.storageBackupsAbout"]
+        scrollTo(group, in: app)
+        XCTAssertTrue(group.waitForExistence(timeout: 8), "Missing Storage, Backups & About settings group")
+        group.tap()
+    }
+
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
-        let matches = app.buttons.matching(identifier: title).allElementsBoundByIndex
-        let button = matches.first(where: \.isHittable) ?? app.buttons[title].firstMatch
+        let button = app.buttons["primary-tab.\(title.lowercased())"]
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
         XCTAssertTrue(button.isHittable, "Primary tab is not hittable: \(title)")
         button.tap()
