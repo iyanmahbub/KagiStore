@@ -99,7 +99,7 @@ jobs:
           xcodebuild -version
 
       - name: Cache Xcode, Homebrew, and SwiftPM build data
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
@@ -138,7 +138,8 @@ jobs:
             -scheme KagiStore \
             -configuration Test \
             -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO \
+            -jobs 2 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
             2>&1 | tee "$RESULTS_ROOT/generic-ios-build.log"
           echo 'The KagiStore scheme builds the KagiStore app, KagiStoreShare, and KagiStoreWidgets; make core-test compiles and tests KagiStoreCore.'
 

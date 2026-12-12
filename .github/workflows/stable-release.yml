@@ -108,7 +108,7 @@ jobs:
         run: |
           git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
@@ -252,16 +252,19 @@ jobs:
             -scheme KagiStore \
             -configuration Release \
             -archivePath build/KagiStore.xcarchive \
+            -jobs 2 \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY='' \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES 2>&1 | tee -a "$log"
           CI=true KAGISTORE_CHANNEL=stable \
             scripts/package-ipa.sh build/KagiStore.xcarchive "build/${{ steps.identity.outputs.artifact }}" stable
           scripts/ci-verify-ipa.sh "build/${{ steps.identity.outputs.artifact }}"
       - name: Save stable build checkpoint
         if: always()
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm

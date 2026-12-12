@@ -135,6 +135,47 @@ def localization_check() -> list[str]:
     return issues
 
 
+def local_build_inputs_check() -> list[str]:
+    """Fail early if the checked-in SwiftPM binaries or zsign sources are incomplete."""
+    issues: list[str] = []
+    package_manifest = ROOT / "KagiStoreCore/Package.swift"
+    manifest_text = package_manifest.read_text(encoding="utf-8") if package_manifest.is_file() else ""
+    if '.package(path: "Dependencies/OpenSSL")' not in manifest_text:
+        issues.append("KagiStoreCore must resolve its OpenSSL package from the checked-in Dependencies directory.")
+    for relative in (
+        "KagiStoreCore/Sources/Standard/Native/swift/zsign.mm",
+        "KagiStoreCore/Sources/Standard/Native/swift/zsign.hpp",
+    ):
+        if not (ROOT / relative).is_file():
+            issues.append(f"Missing in-tree zsign source required by SwiftPM: {relative}")
+
+    openssl = ROOT / "KagiStoreCore/Dependencies/OpenSSL/Frameworks/OpenSSL.xcframework"
+    try:
+        import plistlib
+        with (openssl / "Info.plist").open("rb") as stream:
+            libraries = plistlib.load(stream)["AvailableLibraries"]
+        required = {("ios", None, "arm64"), ("ios", "simulator", "arm64"), ("macos", None, "arm64")}
+        present = set()
+        for library in libraries:
+            platform = library.get("SupportedPlatform")
+            variant = library.get("SupportedPlatformVariant")
+            for architecture in library.get("SupportedArchitectures", []):
+                present.add((platform, variant, architecture))
+            binary = openssl / library["LibraryIdentifier"] / library["BinaryPath"]
+            if not binary.is_file():
+                issues.append(f"OpenSSL XCFramework binary is missing: {binary.relative_to(ROOT)}")
+        missing = required - present
+        if missing:
+            issues.append(f"OpenSSL XCFramework is missing required CI slices: {sorted(missing)}")
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        issues.append(f"Could not validate the checked-in OpenSSL XCFramework: {error}")
+
+    # CI does not need private TLS identities or an extracted Vendor/ directory.
+    # ElleKit is optional to unsigned builds; setup-deps verifies its pinned archive
+    # when present and stages a non-secret marker if the optional archive is absent.
+    return issues
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--staged", action="store_true", help="Scan staged files only (for local hooks).")
@@ -145,6 +186,7 @@ def main() -> int:
         issues.extend(asset_check())
         issues.extend(plist_check())
         issues.extend(localization_check())
+        issues.extend(local_build_inputs_check())
     if issues:
         for issue in issues:
             print(f"ERROR: {issue}", file=sys.stderr)

@@ -124,9 +124,9 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the dependency table and 
 make setup        # prepare the repository's local build inputs
 make icons        # regenerate brand artwork
 make generate     # XcodeGen project from project.yml
-make core-test    # swift test against KagiStoreCore
-make test         # xcodebuild test on the simulator
-make ipa          # unsigned Dev archive + IPA packaging
+make core-test    # resolve local packages and run KagiStoreCore tests
+make test         # bounded xcodebuild tests on an installed iPhone simulator
+make ipa          # unsigned Dev archive + Payload/KagiStore.app IPA packaging
 make rebrand      # rewrite brand xcconfig + artwork
 ```
 

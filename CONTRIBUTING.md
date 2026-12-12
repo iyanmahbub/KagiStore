@@ -8,8 +8,8 @@ Use the Makefile as the canonical command interface:
 
 - `make setup` prepares repository dependencies.
 - `make generate` regenerates the Xcode project from `project.yml`.
-- `make core-test` runs the `KagiStoreCore` Swift package tests.
-- `make test` runs the `KagiStore` scheme on the iPhone 16 simulator.
+- `make core-test` resolves the checked-in local SwiftPM dependencies and runs `KagiStoreCore` tests with two parallel workers.
+- `make test` dynamically selects an available iPhone simulator and runs the `KagiStore` scheme with bounded test retries.
 - `make lint` runs SwiftLint in strict mode.
 
 The `KagiStore` scheme builds the app, `KagiStoreShare`, and `KagiStoreWidgets`; its test targets are `KagiStoreUnitTests` and `KagiStoreUITests`. Inspect `project.yml` and existing workflows before selecting targets, destinations, or Xcode versions. CI uses `macos-26` with Xcode 26. Install optional local fast checks with `scripts/install-git-hooks.sh`; hooks are repository-local convenience checks and can be bypassed, so CI remains authoritative.

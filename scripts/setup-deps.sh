@@ -11,7 +11,16 @@ if ! command -v brew >/dev/null 2>&1; then
   exit 1
 fi
 
-brew install xcodegen swiftlint xz
+export HOMEBREW_NO_AUTO_UPDATE="${HOMEBREW_NO_AUTO_UPDATE:-1}"
+missing_formulas=()
+for formula in xcodegen swiftlint xz; do
+  if ! brew list --versions "$formula" >/dev/null 2>&1; then
+    missing_formulas+=("$formula")
+  fi
+done
+if ((${#missing_formulas[@]})); then
+  brew install "${missing_formulas[@]}"
+fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENDOR_DIR="${ROOT_DIR}/Vendor"
@@ -66,36 +75,58 @@ else
   echo "No local HTTPS identity supplied; configure one before starting the OTA listener." >&2
 fi
 
-if [[ ! -d "${ELLEKIT_DIR}/CydiaSubstrate.framework" ]]; then
+if [[ ! -f "${ELLEKIT_DIR}/CydiaSubstrate.framework/CydiaSubstrate" ]]; then
   if [[ ! -f "${ELLEKIT_DEB_PATH}" ]]; then
-    echo "Vendored ElleKit package is missing: ${ELLEKIT_DEB_PATH}." >&2
-    exit 1
-  fi
-  TMP_DEB_DIR="$(mktemp -d)"
-  trap 'rm -rf "${TMP_DEB_DIR}"' EXIT
-  cp "${ELLEKIT_DEB_PATH}" "${TMP_DEB_DIR}/ellekit.deb"
-  actual_sha256="$(shasum -a 256 "${TMP_DEB_DIR}/ellekit.deb" | awk '{print $1}')"
-  if [[ "${actual_sha256}" != "${ELLEKIT_DEB_SHA256}" ]]; then
-    echo "ElleKit package SHA-256 mismatch: expected ${ELLEKIT_DEB_SHA256}, got ${actual_sha256}." >&2
-    exit 1
-  fi
-  (
-    cd "${TMP_DEB_DIR}"
-    ar -x ellekit.deb
-    mkdir -p unpacked
-    if [[ -f data.tar.xz ]]; then
-      tar -xJf data.tar.xz -C unpacked
-    elif [[ -f data.tar.gz ]]; then
-      tar -xzf data.tar.gz -C unpacked
-    elif [[ -f data.tar.bz2 ]]; then
-      tar -xjf data.tar.bz2 -C unpacked
+    if [[ "${CI:-false}" == "true" || "${CI:-false}" == "1" ]]; then
+      rm -rf "${ELLEKIT_DIR}"
+      mkdir -p "${ELLEKIT_DIR}"
+      printf '%s\n' 'CI stub: ElleKit is optional for unsigned builds and package tests.' > "${ELLEKIT_DIR}/CI-STUB.txt"
+      echo "::notice title=Optional ElleKit omitted::No local ElleKit archive was present; unsigned CI builds and SwiftPM tests do not require it."
+    else
+      echo "Vendored ElleKit package is missing: ${ELLEKIT_DEB_PATH}." >&2
+      exit 1
     fi
-  )
-  rm -rf "${ELLEKIT_DIR}"
-  mkdir -p "${ELLEKIT_DIR}"
-  if [[ -d "${TMP_DEB_DIR}/unpacked/var/jb/Library/Frameworks/CydiaSubstrate.framework" ]]; then
-    cp -R "${TMP_DEB_DIR}/unpacked/var/jb/Library/Frameworks/CydiaSubstrate.framework" "${ELLEKIT_DIR}/"
-  elif [[ -d "${TMP_DEB_DIR}/unpacked/Library/Frameworks/CydiaSubstrate.framework" ]]; then
-    cp -R "${TMP_DEB_DIR}/unpacked/Library/Frameworks/CydiaSubstrate.framework" "${ELLEKIT_DIR}/"
+  else
+    TMP_DEB_DIR="$(mktemp -d)"
+    trap 'rm -rf "${TMP_DEB_DIR}"' EXIT
+    cp "${ELLEKIT_DEB_PATH}" "${TMP_DEB_DIR}/ellekit.deb"
+    actual_sha256="$(shasum -a 256 "${TMP_DEB_DIR}/ellekit.deb" | awk '{print $1}')"
+    if [[ "${actual_sha256}" != "${ELLEKIT_DEB_SHA256}" ]]; then
+      echo "ElleKit package SHA-256 mismatch: expected ${ELLEKIT_DEB_SHA256}, got ${actual_sha256}." >&2
+      exit 1
+    fi
+    (
+      cd "${TMP_DEB_DIR}"
+      ar -x ellekit.deb
+      mkdir -p unpacked
+      if [[ -f data.tar.xz ]]; then
+        tar -xJf data.tar.xz -C unpacked
+      elif [[ -f data.tar.gz ]]; then
+        tar -xzf data.tar.gz -C unpacked
+      elif [[ -f data.tar.bz2 ]]; then
+        tar -xjf data.tar.bz2 -C unpacked
+      else
+        echo "ElleKit archive has no supported data tarball." >&2
+        exit 1
+      fi
+    )
+    rm -rf "${ELLEKIT_DIR}"
+    mkdir -p "${ELLEKIT_DIR}"
+    if [[ -d "${TMP_DEB_DIR}/unpacked/var/jb/Library/Frameworks/CydiaSubstrate.framework" ]]; then
+      cp -R "${TMP_DEB_DIR}/unpacked/var/jb/Library/Frameworks/CydiaSubstrate.framework" "${ELLEKIT_DIR}/"
+    elif [[ -d "${TMP_DEB_DIR}/unpacked/Library/Frameworks/CydiaSubstrate.framework" ]]; then
+      cp -R "${TMP_DEB_DIR}/unpacked/Library/Frameworks/CydiaSubstrate.framework" "${ELLEKIT_DIR}/"
+    fi
+    if [[ ! -f "${ELLEKIT_DIR}/CydiaSubstrate.framework/CydiaSubstrate" ]]; then
+      if [[ "${CI:-false}" == "true" || "${CI:-false}" == "1" ]]; then
+        rm -rf "${ELLEKIT_DIR}"
+        mkdir -p "${ELLEKIT_DIR}"
+        printf '%s\n' 'CI stub: framework missing from optional ElleKit archive.' > "${ELLEKIT_DIR}/CI-STUB.txt"
+        echo "::notice title=Optional ElleKit omitted::No framework was found in the pinned archive; unsigned builds and package tests do not require it."
+      else
+        echo "Pinned ElleKit archive did not contain CydiaSubstrate.framework." >&2
+        exit 1
+      fi
+    fi
   fi
 fi
