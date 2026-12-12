@@ -9,15 +9,15 @@ final class LaunchUITests: XCTestCase {
         for tab in ["Discover", "Library", "Home", "Certificates", "Search"] {
             XCTAssertTrue(app.buttons[tab].waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
         }
-        app.buttons["Library"].tap()
+        tapPrimaryTab("Library", in: app)
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
-        app.buttons["Certificates"].tap()
+        tapPrimaryTab("Certificates", in: app)
         XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
     }
 
     func testDiscoverStorefrontOpensProductPageOffline() {
         let app = launchApp()
-        app.buttons["Discover"].tap()
+        tapPrimaryTab("Discover", in: app)
         XCTAssertTrue(app.textFields["Search apps"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.navigationBars["Discover"].exists)
         let fixture = app.staticTexts["Fixture App"]
@@ -35,7 +35,7 @@ final class LaunchUITests: XCTestCase {
 
     func testSearchQueryAndFilterControlsRespond() {
         let app = launchApp()
-        app.buttons["Search"].tap()
+        tapPrimaryTab("Search", in: app)
         let searchField = app.searchFields.firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         searchField.tap()
@@ -48,7 +48,7 @@ final class LaunchUITests: XCTestCase {
 
     func testLibrarySigningSheetAndFileTransferSheetOpen() {
         let app = launchApp()
-        app.buttons["Library"].tap()
+        tapPrimaryTab("Library", in: app)
         let sign = app.buttons["Sign"].firstMatch
         XCTAssertTrue(sign.waitForExistence(timeout: 5))
         sign.tap()
@@ -62,7 +62,7 @@ final class LaunchUITests: XCTestCase {
 
     func testCertificatesHealthFixtureAndSettingsLiveLogToggle() {
         let app = launchApp()
-        app.buttons["Certificates"].tap()
+        tapPrimaryTab("Certificates", in: app)
         XCTAssertTrue(app.staticTexts["UI Test Identity"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Not verified yet"].exists)
 
@@ -100,6 +100,12 @@ final class LaunchUITests: XCTestCase {
         let copyButton = app.buttons["selfTest.copyReport"]
         scrollTo(copyButton, in: app)
         XCTAssertTrue(copyButton.waitForExistence(timeout: 10))
+    }
+
+    private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
+        let button = app.buttons[title]
+        XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {

@@ -19,12 +19,12 @@ final class FullAppNavigationUITests: XCTestCase {
             for tab in ["Discover", "Library", "Certificates", "Search"] {
                 let tabButton = app.buttons[tab]
                 XCTAssertTrue(tabButton.waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
-                tabButton.tap()
+                tapPrimaryTab(tab, in: app)
                 attachScreenshot(of: app, named: "\(appearance)-\(slug(tab))")
             }
 
             // Downloads is a real sheet reached from the Library action menu.
-            app.buttons["Library"].tap()
+            tapPrimaryTab("Library", in: app)
             app.buttons["More Library actions"].tap()
             let downloadsAction = app.buttons["Downloads"]
             XCTAssertTrue(downloadsAction.waitForExistence(timeout: 5))
@@ -34,7 +34,7 @@ final class FullAppNavigationUITests: XCTestCase {
             app.buttons["Done"].tap()
 
             // Settings is reached from the actual profile/settings toolbar control on Home.
-            app.buttons["Home"].tap()
+            tapPrimaryTab("Home", in: app)
             let settingsButton = app.buttons.matching(
                 NSPredicate(format: "label CONTAINS[c] %@", "Settings")
             ).firstMatch
@@ -79,7 +79,7 @@ final class FullAppNavigationUITests: XCTestCase {
 
     func testLibrarySigningAndClonePreflightStayRecoverableWithoutARealIdentity() {
         let app = launchApp()
-        app.buttons["Library"].tap()
+        tapPrimaryTab("Library", in: app)
         XCTAssertTrue(app.staticTexts["Library Fixture"].waitForExistence(timeout: 8))
 
         let signButton = app.buttons["Sign"].firstMatch
@@ -101,7 +101,7 @@ final class FullAppNavigationUITests: XCTestCase {
 
     func testOfflineFixtureSurvivesBackgroundForegroundAndFixtureReseed() {
         let app = launchApp()
-        app.buttons["Discover"].tap()
+        tapPrimaryTab("Discover", in: app)
         XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
 
         XCUIDevice.shared.press(.home)
@@ -111,7 +111,7 @@ final class FullAppNavigationUITests: XCTestCase {
 
         app.terminate()
         app.launch()
-        app.buttons["Discover"].tap()
+        tapPrimaryTab("Discover", in: app)
         XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
     }
 
@@ -120,7 +120,7 @@ final class FullAppNavigationUITests: XCTestCase {
         for tab in ["Home", "Discover", "Library", "Certificates", "Search"] {
             let button = app.buttons[tab]
             XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary destination: \(tab)")
-            button.tap()
+            tapPrimaryTab(tab, in: app)
             try app.performAccessibilityAudit()
         }
     }
@@ -129,7 +129,7 @@ final class FullAppNavigationUITests: XCTestCase {
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric(), XCTCPUMetric()]) {
             let app = launchApp()
             XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 10))
-            app.buttons["Discover"].tap()
+            tapPrimaryTab("Discover", in: app)
             XCTAssertTrue(app.textFields["Search apps"].waitForExistence(timeout: 8))
             app.terminate()
         }
@@ -149,7 +149,7 @@ final class FullAppNavigationUITests: XCTestCase {
             let destination = destinations[Int(state % UInt64(destinations.count))]
             let button = app.buttons[destination]
             if button.exists && button.isHittable {
-                button.tap()
+                button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             } else {
                 app.swipeDown()
             }
@@ -157,6 +157,12 @@ final class FullAppNavigationUITests: XCTestCase {
 
         XCTAssertEqual(app.state, .runningForeground, "Randomized navigation must not terminate KagiStore")
         XCTAssertTrue(app.navigationBars.firstMatch.exists)
+    }
+
+    private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
+        let button = app.buttons[title]
+        XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func launchApp(appearance: String? = nil) -> XCUIApplication {
