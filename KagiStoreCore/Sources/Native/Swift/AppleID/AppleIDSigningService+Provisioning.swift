@@ -175,7 +175,7 @@ extension AppleIDSigningService {
         )
     }
 
-    func createDeveloperCredentials(
+    private func createDeveloperCredentials(
         _ context: AppleIDAuthenticationContext,
         team: AppleIDDeveloperTeam,
         options: AppleIDDeveloperCredentialOptions

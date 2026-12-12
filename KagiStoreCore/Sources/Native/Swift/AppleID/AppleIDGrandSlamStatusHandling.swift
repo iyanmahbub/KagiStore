@@ -23,16 +23,19 @@ extension AppleGrandSlamResponse {
             ?? payload["errorCode"]
         let code = (rawCode as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             ?? (rawCode as? NSNumber)?.stringValue
-        let message = (status?["em"] as? String)
-            ?? (status?["error"] as? String)
-            ?? (response["em"] as? String)
-            ?? (response["Error"] as? String)
-            ?? (response["error"] as? String)
-            ?? (response["message"] as? String)
-            ?? (payload["em"] as? String)
-            ?? (payload["Error"] as? String)
-            ?? (payload["error"] as? String)
-            ?? (payload["message"] as? String)
+        let messageValues: [Any?] = [
+            status?["em"],
+            status?["error"],
+            response["em"],
+            response["Error"],
+            response["error"],
+            response["message"],
+            payload["em"],
+            payload["Error"],
+            payload["error"],
+            payload["message"]
+        ]
+        let message = messageValues.lazy.compactMap { $0 as? String }.first
         return GrandSlamStatusDetails(code: code, message: message)
     }
 
