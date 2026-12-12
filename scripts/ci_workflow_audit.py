@@ -98,6 +98,27 @@ def job_block(text: str, job_name: str) -> str:
     return "\n".join(lines[start:end])
 
 
+def project_target_block(text: str, target_name: str) -> str:
+    """Return one target mapping from the top-level XcodeGen targets section."""
+    lines = text.splitlines()
+    section_start = next((i for i, line in enumerate(lines) if line == "targets:"), None)
+    if section_start is None:
+        return ""
+    section_end = next(
+        (i for i in range(section_start + 1, len(lines)) if lines[i] and not lines[i][0].isspace()),
+        len(lines),
+    )
+    section = lines[section_start + 1 : section_end]
+    start = next((i for i, line in enumerate(section) if line == f"  {target_name}:"), None)
+    if start is None:
+        return ""
+    end = next(
+        (i for i in range(start + 1, len(section)) if re.match(r"^  [A-Za-z_][A-Za-z0-9_-]*:", section[i])),
+        len(section),
+    )
+    return "\n".join(section[start:end])
+
+
 def audit_workflows() -> list[str]:
     issues: list[str] = []
     workflows = sorted([*WORKFLOW_DIR.glob("*.yml"), *WORKFLOW_DIR.glob("*.yaml")])
@@ -402,8 +423,51 @@ def audit_workflows() -> list[str]:
         if path.is_file() and re.search(r"https://(?:github\.com|[A-Za-z0-9-]+\.github\.io)/", path.read_text(encoding="utf-8")):
             issues.append(f"{relative}: repository URLs must resolve from the app's Brand.xcconfig-backed Info.plist")
     project = ROOT / "project.yml"
-    if project.is_file() and re.search(r"^\s*bundleIdPrefix:\s*com\.", project.read_text(encoding="utf-8"), re.MULTILINE):
-        issues.append("project.yml: bundle identity must flow from config/Brand.xcconfig")
+    if project.is_file():
+        project_text = project.read_text(encoding="utf-8")
+        if re.search(r"^\s*bundleIdPrefix:\s*com\.", project_text, re.MULTILINE):
+            issues.append("project.yml: bundle identity must flow from config/Brand.xcconfig")
+        app_targets = {
+            "KagiStore": ("$(APP_BUNDLE_ID)", "KagiStore/Resources/KagiStore.entitlements"),
+            "KagiStoreWidgets": ("$(APP_BUNDLE_ID).widgets", "KagiStoreWidgets/KagiStoreWidgets.entitlements"),
+            "KagiStoreShare": ("$(APP_BUNDLE_ID).share", "KagiStoreShare/KagiStoreShare.entitlements"),
+        }
+        for name, (bundle_id, entitlements) in app_targets.items():
+            target = project_target_block(project_text, name)
+            if f"PRODUCT_BUNDLE_IDENTIFIER: {bundle_id}" not in target or f"CODE_SIGN_ENTITLEMENTS: {entitlements}" not in target:
+                issues.append(f"project.yml: {name} bundle ID and entitlements must remain channel-configured")
+            if "ENABLE_TESTING_SEARCH_PATHS: NO" not in target or "ENABLE_TESTABILITY: NO" not in target:
+                issues.append(f"project.yml: {name} must not use test-runner search paths or testability")
+            if "-enable-testing" in target:
+                issues.append(f"project.yml: -enable-testing must never be passed to {name}")
+        for name in ("KagiStoreUnitTests", "KagiStoreUITests"):
+            target = project_target_block(project_text, name)
+            test_config = re.search(r"(?ms)^      configs:\n        Test:\n(.*?)(?=^      [A-Za-z_][A-Za-z0-9_-]*:|\Z)", target)
+            if not test_config or "ENABLE_TESTING_SEARCH_PATHS: YES" not in test_config.group(1) or "ENABLE_TESTABILITY: YES" not in test_config.group(1):
+                issues.append(f"project.yml: {name} must be the only target class with Test testability enabled")
+        test_xcconfig = ROOT / "config/Test.xcconfig"
+        test_config_text = test_xcconfig.read_text(encoding="utf-8") if test_xcconfig.is_file() else ""
+        if "APP_DISPLAY_NAME = $(APP_BASE_DISPLAY_NAME) Test" not in test_config_text or "APP_BUNDLE_ID = $(BASE_BUNDLE_ID).test" not in test_config_text:
+            issues.append("config/Test.xcconfig: Test channel display name and side-by-side bundle ID must remain distinct")
+        if "ENABLE_TESTING_SEARCH_PATHS = NO" not in test_config_text or "ENABLE_TESTABILITY = NO" not in test_config_text:
+            issues.append("config/Test.xcconfig: test-runner search paths and testability must default off")
+        info = ROOT / "KagiStore/Resources/Info.plist"
+        if info.is_file() and "<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>" not in info.read_text(encoding="utf-8"):
+            issues.append("KagiStore/Resources/Info.plist: CFBundleIdentifier must follow PRODUCT_BUNDLE_IDENTIFIER")
+        for relative in (
+            "KagiStore/Resources/KagiStore.entitlements",
+            "KagiStoreWidgets/KagiStoreWidgets.entitlements",
+            "KagiStoreShare/KagiStoreShare.entitlements",
+        ):
+            path = ROOT / relative
+            if not path.is_file() or "$(APP_GROUP_IDENTIFIER)" not in path.read_text(encoding="utf-8"):
+                issues.append(f"{relative}: app and embedded extensions must share the channel-configured App Group")
+    verifier = ROOT / "scripts/ci-verify-ipa.sh"
+    if verifier.is_file():
+        verifier_text = verifier.read_text(encoding="utf-8")
+        for fragment in ("otool -L", "XCTest", "Testing", "$app/PlugIns", "AppGroupIdentifier"):
+            if fragment not in verifier_text:
+                issues.append(f"scripts/ci-verify-ipa.sh: IPA guard is missing {fragment!r}")
     return issues
 
 
