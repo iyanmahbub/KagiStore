@@ -36,12 +36,22 @@ private struct ReplacementSigningRequest {
 extension AppContainer {
     func scheduleExpiryReminders() async {
         let center = UNUserNotificationCenter.current()
-        let pending = await center.pendingNotificationRequests()
-        let oldIdentifiers = pending.map(\.identifier).filter { $0.hasPrefix("kagistore-expiry-") }
+        let pendingIdentifiers = await withCheckedContinuation {
+            (continuation: CheckedContinuation<[String], Never>) in
+            center.getPendingNotificationRequests { requests in
+                continuation.resume(returning: requests.map(\.identifier))
+            }
+        }
+        let oldIdentifiers = pendingIdentifiers.filter { $0.hasPrefix("kagistore-expiry-") }
         center.removePendingNotificationRequests(withIdentifiers: oldIdentifiers)
         guard UserDefaults.standard.bool(forKey: "expiryRemindersEnabled") else { return }
-        let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+        let authorizationStatus = await withCheckedContinuation {
+            (continuation: CheckedContinuation<UNAuthorizationStatus, Never>) in
+            center.getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
+        guard authorizationStatus == .authorized || authorizationStatus == .provisional else {
             return
         }
         let storedHours = UserDefaults.standard.integer(forKey: "expiryReminderHours")

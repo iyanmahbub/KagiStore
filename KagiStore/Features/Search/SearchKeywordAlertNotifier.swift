@@ -15,7 +15,8 @@ enum SearchKeywordAlertNotifier {
             .map(String.init)
             .filter { !$0.isEmpty } ?? []
         guard !terms.isEmpty, !apps.isEmpty else { return }
-        let authorizationStatus = await withCheckedContinuation { (continuation: CheckedContinuation<UNAuthorizationStatus, Never>) in
+        let authorizationStatus = await withCheckedContinuation {
+            (continuation: CheckedContinuation<UNAuthorizationStatus, Never>) in
             UNUserNotificationCenter.current().getNotificationSettings { settings in
                 continuation.resume(returning: settings.authorizationStatus)
             }
