@@ -63,6 +63,11 @@ fail_with_diagnostics() {
   local reason="$1"
   stop_console
   capture_crashes
+  if [[ -n "$device_id" ]]; then
+    xcrun simctl spawn "$device_id" log show --last 1m --style compact \
+      --predicate 'process == "KagiStore" OR process == "SpringBoard" OR process == "amfid"' \
+      > "$runner_temp/preipa-simulator-unified.log" 2>&1 || true
+  fi
   if ! compgen -G "$crash_reports/*.ips" > /dev/null; then
     # Simulator diagnostics may land shortly after SpringBoard has reported the exit.
     sleep 2
@@ -79,6 +84,12 @@ fail_with_diagnostics() {
   fi
   if [[ -s "$process_check_log" ]]; then
     python3 "$project_root/scripts/ci-report-failure.py" 'Pre-IPA simulator process checks' "$process_check_log"
+  fi
+  if [[ -s "$runner_temp/preipa-codesign.log" ]]; then
+    python3 "$project_root/scripts/ci-report-failure.py" 'Pre-IPA simulator app signature' "$runner_temp/preipa-codesign.log"
+  fi
+  if [[ -s "$runner_temp/preipa-simulator-unified.log" ]]; then
+    python3 "$project_root/scripts/ci-report-failure.py" 'Pre-IPA simulator system log' "$runner_temp/preipa-simulator-unified.log"
   fi
   if [[ -s "$build_log" ]]; then
     python3 "$project_root/scripts/ci-report-failure.py" 'Pre-IPA simulator build' "$build_log"
@@ -158,6 +169,13 @@ PYAPP
 )"
 if [[ -z "$app" ]]; then
   fail_with_diagnostics "xcodebuild succeeded but no iOS Simulator KagiStore.app was found in DerivedData."
+fi
+if ! /usr/bin/codesign --force --deep --sign - --timestamp=none "$app" \
+  > "$runner_temp/preipa-codesign.log" 2>&1; then
+  fail_with_diagnostics "Could not apply an ad-hoc signature to the simulator-only app."
+fi
+if ! /usr/bin/codesign --verify --deep --strict "$app" >> "$runner_temp/preipa-codesign.log" 2>&1; then
+  fail_with_diagnostics "The simulator-only app signature did not verify."
 fi
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
 

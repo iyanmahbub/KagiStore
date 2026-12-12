@@ -76,7 +76,7 @@ final class LaunchUITests: XCTestCase {
 
         let settings = launchApp(arguments: ["--uitesting-settings"])
         XCTAssertTrue(settings.navigationBars["Settings"].waitForExistence(timeout: 8))
-        settings.buttons["Storage, Backups & About"].tap()
+        settings.buttons["settings.group.storageBackupsAbout"].tap()
         let liveLogsToggle = settings.switches["Show Live Logs During Install"]
         scrollTo(liveLogsToggle, in: settings)
         XCTAssertTrue(liveLogsToggle.waitForExistence(timeout: 5))
@@ -88,7 +88,7 @@ final class LaunchUITests: XCTestCase {
     func testSelfTestRunnerStreamsResultsAndCopiesReport() {
         let app = launchApp(arguments: ["--uitesting-settings"])
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
-        app.buttons["Storage, Backups & About"].tap()
+        app.buttons["settings.group.storageBackupsAbout"].tap()
         let runButton = app.buttons["selfTest.run"]
         scrollTo(runButton, in: app)
         XCTAssertTrue(runButton.waitForExistence(timeout: 5))

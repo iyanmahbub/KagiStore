@@ -319,7 +319,8 @@ jobs:
           for log in "$RUNNER_TEMP/ipa-setup.log" "$RUNNER_TEMP/swiftlint.log" \
             "$RUNNER_TEMP/preflight.log" "$RUNNER_TEMP/archive.log" \
             "$RUNNER_TEMP/preipa-simulator-build.log" "$RUNNER_TEMP/preipa-launch-console.log" \
-            "$RUNNER_TEMP/preipa-process-check.log" "$RUNNER_TEMP/package.log"; do
+            "$RUNNER_TEMP/preipa-process-check.log" "$RUNNER_TEMP/preipa-codesign.log" \
+            "$RUNNER_TEMP/preipa-simulator-unified.log" "$RUNNER_TEMP/package.log"; do
             if [[ -f "$log" ]]; then
               python3 scripts/ci-report-failure.py 'IPA build failure' "$log"
             fi

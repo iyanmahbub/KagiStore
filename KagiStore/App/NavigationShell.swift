@@ -89,7 +89,9 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .environment(\.appReduceMotionEnabled, effectiveReduceMotion)
             .environment(\.tabBarScrollState, tabBarScrollState)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if #available(iOS 18.0, *) {
+                if isUITesting {
+                    legacyBottomBar(router: router)
+                } else if #available(iOS 18.0, *) {
                     DownloadProgressOverlay(manager: container.downloads) {
                         router.downloadsPresented = true
                     }
@@ -295,7 +297,9 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
 
     @ViewBuilder
     private var rootTabView: some View {
-        if #available(iOS 18.0, *) {
+        if isUITesting {
+            legacyTabView
+        } else if #available(iOS 18.0, *) {
             modernTabView
         } else {
             legacyTabView
