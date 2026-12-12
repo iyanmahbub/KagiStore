@@ -21,6 +21,7 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(app.textFields["discover.searchField"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.navigationBars["Discover"].exists)
         let fixture = app.staticTexts["Fixture App"]
+        scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
         fixture.tap()
         XCTAssertTrue(app.staticTexts["Information"].waitForExistence(timeout: 5))
@@ -105,7 +106,7 @@ final class LaunchUITests: XCTestCase {
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
         let button = app.tabBars.buttons[title]
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
-        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        button.tap()
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {

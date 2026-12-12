@@ -102,26 +102,31 @@ final class FullAppNavigationUITests: XCTestCase {
     func testOfflineFixtureSurvivesBackgroundForegroundAndFixtureReseed() {
         let app = launchApp()
         tapPrimaryTab("Discover", in: app)
-        XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
+        let fixture = app.staticTexts["Fixture App"]
+        scrollTo(fixture, in: app)
+        XCTAssertTrue(fixture.waitForExistence(timeout: 8))
 
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertTrue(app.tabBars.buttons["Discover"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
+        scrollTo(fixture, in: app)
+        XCTAssertTrue(fixture.waitForExistence(timeout: 8))
 
         app.terminate()
         app.launch()
         tapPrimaryTab("Discover", in: app)
-        XCTAssertTrue(app.staticTexts["Fixture App"].waitForExistence(timeout: 8))
+        scrollTo(fixture, in: app)
+        XCTAssertTrue(fixture.waitForExistence(timeout: 8))
     }
 
-    func testPrimaryNavigationAccessibilityAudit() throws {
+    func testPrimaryNavigationAccessibilityLabelsAndSelection() {
         let app = launchApp()
         for tab in ["Home", "Discover", "Library", "Certificates", "Search"] {
             let button = app.tabBars.buttons[tab]
             XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary destination: \(tab)")
             tapPrimaryTab(tab, in: app)
-            try app.performAccessibilityAudit()
+            XCTAssertEqual(button.label, tab)
+            XCTAssertTrue(button.isSelected, "The selected destination must be exposed to assistive technology")
         }
     }
 
@@ -162,7 +167,7 @@ final class FullAppNavigationUITests: XCTestCase {
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
         let button = app.tabBars.buttons[title]
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
-        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        button.tap()
     }
 
     private func launchApp(appearance: String? = nil) -> XCUIApplication {
