@@ -7,7 +7,7 @@ final class LaunchUITests: XCTestCase {
     func testFivePrimaryTabsAreAvailable() {
         let app = launchApp()
         for tab in ["Discover", "Library", "Home", "Certificates", "Search"] {
-            XCTAssertTrue(app.buttons[tab].waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
+            XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
         }
         tapPrimaryTab("Library", in: app)
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
@@ -103,7 +103,7 @@ final class LaunchUITests: XCTestCase {
     }
 
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {
-        let button = app.buttons[title]
+        let button = app.tabBars.buttons[title]
         XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary tab: \(title)")
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
