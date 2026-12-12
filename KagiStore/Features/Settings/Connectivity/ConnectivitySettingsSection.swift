@@ -102,7 +102,7 @@ struct ConnectivitySettingsSection: View {
     }
 
     @MainActor
-    private func testResolverConnection() async {
+    func testResolverConnection() async {
         guard let url = URL(string: serverURL),
               url.scheme?.lowercased() == "https",
               let host = url.host, !host.isEmpty else {

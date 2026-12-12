@@ -64,12 +64,9 @@ struct CertificatesView: View {
             let isHealthy = certificate.revocationStatus.isUsableForSigning
                 && (certificate.expirationDate.map { $0 > .now } ?? true)
             let tint: Color
-            if !isHealthy { tint = .red }
-            else if certificate.isAppleIDGenerated { tint = .cyan }
-            else if certificate.distributionKindRaw.localizedCaseInsensitiveContains("app") {
+            if !isHealthy { tint = .red } else if certificate.isAppleIDGenerated { tint = .cyan } else if certificate.distributionKindRaw.localizedCaseInsensitiveContains("app") {
                 tint = Color(red: 0.88, green: 0.69, blue: 0.31)
-            }
-            else { tint = .green }
+            } else { tint = .green }
             let signedCount = libraryApps.filter { $0.signedCertificateID == certificate.id }.count
             return VaultWalletIdentity(
                 id: "certificate:\(certificate.id.uuidString)",
