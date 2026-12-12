@@ -245,6 +245,10 @@ jobs:
         with:
           fetch-depth: 1
       - name: Pre-boot iPhone simulator for inline launch check
+        if: >-
+          needs.detect-changes.outputs.ui_changed != 'true' ||
+          (github.event_name == 'workflow_dispatch' &&
+           (inputs.action_mode == 'build-ipa-only' || inputs.skip_tests == true))
         run: scripts/ci-preboot-simulator.sh "$RUNNER_TEMP/ci-preboot-simulator-id"
       - name: Prepare macOS build tools and restore the IPA cache
         uses: ./.github/actions/prepare-macos-build
