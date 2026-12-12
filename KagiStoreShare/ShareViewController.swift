@@ -213,10 +213,14 @@ final class ShareViewController: UIViewController {
     // MARK: - Shared container
 
     private var sharedContainer: URL {
-        let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
-            ?? "group.com.kagistore.app"
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
-            ?? FileManager.default.temporaryDirectory
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String,
+              !group.isEmpty,
+              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
+            // Re-signers commonly remove App Group entitlements. Temporary storage keeps
+            // the share extension usable without assuming the original team's container.
+            return FileManager.default.temporaryDirectory
+        }
+        return container
     }
 
     /// Staged local file URLs are passed to the host app through a `file://` query value;

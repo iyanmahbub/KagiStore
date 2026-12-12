@@ -154,7 +154,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     permissions:
-      actions: write
+      actions: read
       contents: write
       models: read
     env:
@@ -169,6 +169,15 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: true
+      - name: Download simulator launch crash reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: KagiStore-Simulator-Crash-Reports-${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: ${{ runner.temp }}/simulator-crash-reports
       - name: Fetch diagnostics, fingerprint failure, and check stagnation
         id: diagnostics
         env:
@@ -184,6 +193,12 @@ jobs:
             echo "::warning title=Diagnostics unavailable::Failed run logs could not be fetched; no repair was attempted."
             echo 'allowed=false' >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          if [[ -d "$RUNNER_TEMP/simulator-crash-reports" ]]; then
+            while IFS= read -r -d '' crash_report; do
+              printf '\n\n=== Simulator crash report: %s ===\n' "$(basename "$crash_report")" >> "$DIAGNOSTICS"
+              cat "$crash_report" >> "$DIAGNOSTICS"
+            done < <(find "$RUNNER_TEMP/simulator-crash-reports" -type f -name '*.ips' -print0)
           fi
           fingerprint="$(python3 scripts/ci-repair-signature.py "$DIAGNOSTICS")"
           signature="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["signature"])' <<< "$fingerprint")"

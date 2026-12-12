@@ -10,6 +10,43 @@ derived_data="$1"
 runner_temp="${RUNNER_TEMP:-/tmp}"
 mkdir -p "$derived_data" "$runner_temp"
 test_timeout="${SIMULATOR_TEST_TIMEOUT_SECONDS:-900}"
+crash_reports="$runner_temp/kagistore-crash-reports"
+mkdir -p "$crash_reports"
+started_epoch="$(date +%s)"
+
+capture_crash_reports() {
+  python3 - "$crash_reports" "$started_epoch" "${device_id:-}" <<'PYCRASH'
+import shutil
+import sys
+from pathlib import Path
+
+output = Path(sys.argv[1])
+started = float(sys.argv[2])
+device_id = sys.argv[3]
+roots = [Path.home() / "Library/Logs/DiagnosticReports"]
+if device_id:
+    device_root = Path.home() / "Library/Developer/CoreSimulator/Devices" / device_id / "data"
+    roots.extend([
+        device_root / "Library/Logs/CrashReporter",
+        device_root / "Library/Logs/CrashReporter/Retired",
+    ])
+for root in roots:
+    if not root.is_dir():
+        continue
+    for report in root.rglob("*.ips"):
+        try:
+            if report.stat().st_mtime < started:
+                continue
+            destination = output / report.name
+            if destination.exists():
+                destination = output / f"{report.parent.parent.name}-{report.name}"
+            shutil.copy2(report, destination)
+            print(f"Captured simulator crash report: {destination}")
+        except OSError as error:
+            print(f"Could not capture {report}: {error}", file=sys.stderr)
+PYCRASH
+}
+trap capture_crash_reports EXIT
 
 # Prefer a booted simulator, otherwise select the newest available installed iPhone.
 device_id="$(python3 - <<'PY'
@@ -41,6 +78,7 @@ log="$runner_temp/kagistore-simulator.log"
 result_bundle="$runner_temp/KagiStore-Simulator.xcresult"
 rm -rf "$result_bundle"
 echo "Running simulator tests on $device_id (timeout ${test_timeout}s)."
+xcrun simctl shutdown all || true
 if ! xcrun simctl boot "$device_id" 2>/dev/null; then
   booted="$(xcrun simctl list devices available --json | python3 -c '
 import json, sys
@@ -76,14 +114,48 @@ if python3 "$project_root/scripts/ci-run-with-timeout.py" "$test_timeout" "$log"
   app="$(find "$derived_data/Build/Products" -type d -name KagiStore.app -print -quit 2>/dev/null || true)"
   if [[ -n "$app" ]]; then
     bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
-    if xcrun simctl install "$device_id" "$app" && \
-      xcrun simctl openurl "$device_id" kagistore:// && \
-      xcrun simctl get_app_container "$device_id" "$bundle_id" app >/dev/null; then
-      echo "Simulator tests and kagistore:// launch smoke check passed."
-      exit 0
+    if xcrun simctl install "$device_id" "$app"; then
+      launch_log="$runner_temp/simulator-launch-console.log"
+      xcrun simctl launch --console-pty booted "$bundle_id" > "$launch_log" 2>&1 &
+      launch_command_pid=$!
+      app_pid=""
+      for _ in $(seq 1 30); do
+        app_pid="$(python3 - "$launch_log" <<'PYPID'
+import re
+import sys
+from pathlib import Path
+text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+match = re.search(r":\s*(?:pid\s*)?(\d+)\s*$", text, re.IGNORECASE | re.MULTILINE)
+print(match.group(1) if match else "")
+PYPID
+)"
+        [[ -n "$app_pid" ]] && break
+        kill -0 "$launch_command_pid" 2>/dev/null || break
+        sleep 0.5
+      done
+      if [[ -n "$app_pid" ]]; then
+        # Start the survival interval only after simctl has reported a launched PID.
+        sleep 8
+        if xcrun simctl spawn booted launchctl list | awk -v pid="$app_pid" '$1 == pid { found=1 } END { exit !found }'; then
+          kill "$launch_command_pid" 2>/dev/null || true
+          wait "$launch_command_pid" 2>/dev/null || true
+          echo "Live simulator launch passed: $bundle_id (PID $app_pid remained alive for at least eight seconds)."
+          exit 0
+        fi
+        kill "$launch_command_pid" 2>/dev/null || true
+        wait "$launch_command_pid" 2>/dev/null || true
+        echo "Launched app PID $app_pid exited before the eight-second smoke check completed." >&2
+      else
+        kill "$launch_command_pid" 2>/dev/null || true
+        wait "$launch_command_pid" 2>/dev/null || true
+        echo "simctl launch did not report an app PID." >&2
+      fi
+      if [[ -s "$launch_log" ]]; then
+        python3 "$project_root/scripts/ci-report-failure.py" 'Simulator launch console output' "$launch_log"
+      fi
     fi
   fi
-  echo "Simulator tests passed but deep-link smoke verification failed." >&2
+  echo "Simulator tests passed but live app launch smoke verification failed." >&2
 else
   echo "Simulator tests failed on $device_id." >&2
 fi
@@ -100,5 +172,5 @@ if [[ -d "$result_bundle" ]]; then
       'Simulator test result summary export failed' "$runner_temp/simulator-test-summary-error.log"
   fi
 fi
-python3 "$project_root/scripts/ci-report-failure.py" 'Simulator tests and deep-link smoke test failed' "$log"
+python3 "$project_root/scripts/ci-report-failure.py" 'Simulator tests and live launch smoke test failed' "$log"
 exit 1

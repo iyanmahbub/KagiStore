@@ -386,6 +386,7 @@ public final class PersistenceController {
     public static let storeFileName = "KagiStore.store"
 
     public let container: ModelContainer
+    public let isInMemory: Bool
 
     public init(inMemory: Bool = false) throws {
         let schema = Schema([
@@ -398,11 +399,9 @@ public final class PersistenceController {
             StoredTweak.self,
             StoredSigningPreset.self
         ])
-        if !inMemory {
-            try Self.prepareApplicationSupportDirectory()
-        }
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
-        container = try ModelContainer(for: schema, configurations: [configuration])
+        let initialized = try Self.makeContainer(for: schema, inMemory: inMemory)
+        container = initialized.container
+        isInMemory = initialized.isInMemory
         Task {
             await DiagnosticLogger.shared.record(
                 domain: .database,
@@ -410,27 +409,53 @@ public final class PersistenceController {
                 stage: "ready",
                 severity: .info,
                 humanSummary: "Local metadata store initialized.",
-                state: ["inMemory": String(inMemory)]
+                state: ["inMemory": String(isInMemory)]
             )
         }
     }
 
-    private static func prepareApplicationSupportDirectory() throws {
+    private static func makeContainer(for schema: Schema, inMemory: Bool) throws -> (container: ModelContainer, isInMemory: Bool) {
+        if inMemory {
+            let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            return (try ModelContainer(for: schema, configurations: [configuration]), true)
+        }
+
         let fileManager = FileManager.default
         let appGroupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
-        let applicationSupportDirectory: URL
+        var directories: [URL] = []
         if let appGroupIdentifier,
            let groupContainer = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
-            applicationSupportDirectory = groupContainer
-                .appendingPathComponent("Library", isDirectory: true)
-                .appendingPathComponent("Application Support", isDirectory: true)
-        } else {
-            guard let directory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
-                return
-            }
-            applicationSupportDirectory = directory
+            directories.append(
+                groupContainer
+                    .appendingPathComponent("Library", isDirectory: true)
+                    .appendingPathComponent("Application Support", isDirectory: true)
+            )
         }
-        try fileManager.createDirectory(at: applicationSupportDirectory, withIntermediateDirectories: true)
+        if let localDirectory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+           !directories.contains(localDirectory) {
+            // App Group unavailable (for example after third-party re-signing): use the
+            // containing app's private Application Support directory instead.
+            directories.append(localDirectory)
+        }
+        if directories.isEmpty {
+            directories.append(fileManager.temporaryDirectory.appendingPathComponent("KagiStore", isDirectory: true))
+        }
+
+        for directory in directories {
+            do {
+                try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+                let storeURL = directory.appendingPathComponent(storeFileName)
+                let configuration = ModelConfiguration(schema: schema, url: storeURL)
+                return (try ModelContainer(for: schema, configurations: [configuration]), false)
+            } catch {
+                // Try the next writable location before falling back to volatile storage.
+                continue
+            }
+        }
+
+        // Storage failure must not prevent the main scene from launching.
+        let fallback = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        return (try ModelContainer(for: schema, configurations: [fallback]), true)
     }
 
     /// Fetches every model row of `type` from the main context.

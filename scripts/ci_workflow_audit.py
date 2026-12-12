@@ -174,8 +174,9 @@ def audit_workflows() -> list[str]:
         for name, block in mac_jobs.items():
             if not re.search(r"^    runs-on: macos-15\s*$", block, re.MULTILINE):
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must run directly on macos-15")
-            if not re.search(r"^    needs: \[detect-changes\]$", block, re.MULTILINE):
-                issues.append(f".github/workflows/kagistore-ci.yml: {name} must depend only on the lightweight path detector")
+            expected_needs = r"^    needs: \[detect-changes\]$" if name != "build-ipa" else r"^    needs: \[detect-changes, core-test, simulator-test\]$"
+            if not re.search(expected_needs, block, re.MULTILINE):
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} has incorrect job dependencies")
             if "uses: ./.github/actions/prepare-macos-build" not in block:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must use the shared macOS prepare action")
             if "save-cache: 'false'" not in block:
@@ -201,8 +202,9 @@ def audit_workflows() -> list[str]:
         for name in ("core-test", "simulator-test"):
             if "inputs.action_mode" not in mac_jobs[name] or "inputs.skip_tests" not in mac_jobs[name]:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must honor dispatch mode and test-skip inputs")
-        if "inputs.action_mode" not in mac_jobs["build-ipa"] or "inputs.skip_tests" not in mac_jobs["build-ipa"]:
-            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must honor dispatch mode and explicitly preserve packaging when tests are skipped")
+        build_gate = mac_jobs["build-ipa"]
+        if "inputs.action_mode" not in build_gate or "needs.core-test.result == 'success'" not in build_gate or "needs.simulator-test.result == 'success'" not in build_gate:
+            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must honor dispatch mode and require passing Core and simulator gates")
         if "default: test" not in input_block(event_block(ci, "workflow_dispatch"), "channel"):
             issues.append(".github/workflows/kagistore-ci.yml: manual and push builds must default to the Test channel")
         if "KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa" not in ci:
@@ -213,6 +215,9 @@ def audit_workflows() -> list[str]:
         simulator_text = simulator_script.read_text(encoding="utf-8") if simulator_script.is_file() else ""
         if "-parallelizeTargets" not in simulator_text or "COMPILER_INDEX_STORE_ENABLE=NO" not in simulator_text:
             issues.append("scripts/ci-simulator-test.sh: simulator xcodebuild must disable indexing and parallelize targets")
+        for launch_fragment in ("simctl launch --console-pty booted", "sleep 8", "launchctl list", "kagistore-crash-reports"):
+            if launch_fragment not in simulator_text:
+                issues.append(f"scripts/ci-simulator-test.sh: live launch gate is missing {launch_fragment!r}")
     for name in ("kagistore-ci.yml", "nightly-beta.yml", "stable-release.yml", "qa-and-monitors.yml"):
         path = WORKFLOW_DIR / name
         if path.is_file() and "actions/cache" not in path.read_text(encoding="utf-8"):
@@ -244,7 +249,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    print("Workflow audit passed: seven workflows retain dispatch, branch filters, valid references, and the independent three-job macos-15 CI pipeline.")
+    print("Workflow audit passed: seven workflows retain dispatch, branch filters, valid references, and the Core-plus-live-simulator-gated macos-15 IPA pipeline.")
     return 0
 
 

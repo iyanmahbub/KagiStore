@@ -21,7 +21,11 @@ public struct AppConfiguration {
         buildNumber = info["CFBundleVersion"] as? String ?? "1"
         bundleIdentifier = info["CFBundleIdentifier"] as? String ?? Bundle.main.bundleIdentifier ?? "com.kagistore.app"
         urlScheme = info["AppURLScheme"] as? String ?? "kagistore"
-        appGroupIdentifier = info["AppGroupIdentifier"] as? String
+        appGroupIdentifier = (info["AppGroupIdentifier"] as? String).flatMap { value in
+            let identifier = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !identifier.isEmpty, !identifier.contains("$(") else { return nil }
+            return identifier
+        }
         sslCertificateBaseURL = (info["SSLCertBaseURL"] as? String).flatMap { URL(string: $0) }
         anisetteServerURL = (info["AnisetteServerURL"] as? String).flatMap { URL(string: $0) }
     }
