@@ -185,6 +185,10 @@ extension AppleIDSigningService {
         )
         // `sk` came from this session's decrypted SPD; it is never loaded from Keychain.
         let tokenKey = GrandSlamAppTokenExchange.tokenDecryptionKey(sessionKey: material.sessionKey)
-        return try await xcodeDeveloperToken(from: response.payload, sessionKey: tokenKey)
+        return try await xcodeDeveloperToken(
+            from: response.payload,
+            sessionKey: tokenKey,
+            rootFields: response.rootFields
+        )
     }
 }

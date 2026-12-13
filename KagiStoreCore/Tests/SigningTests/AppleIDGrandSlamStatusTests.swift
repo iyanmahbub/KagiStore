@@ -17,7 +17,7 @@ final class AppleIDGrandSlamStatusTests: XCTestCase {
             XCTAssertEqual(error.grandSlamCode, "-22406")
             XCTAssertEqual(error.kind, .invalidCredentials)
             let description = error.localizedDescription
-            XCTAssertTrue(description.contains("GrandSlam -22406"))
+            XCTAssertTrue(description.contains("Apple code -22406"))
             XCTAssertTrue(description.contains("Your account information is incorrect."))
         } catch {
             XCTFail("Expected a structured Apple status error, got \(error).")

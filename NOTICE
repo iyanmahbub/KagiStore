@@ -18,3 +18,9 @@ KagiStore does not copy their source files.
   SignOs     https://github.com/ihateios/SignOs
   KorSign    https://github.com/korboybeats/KorSign
   RyukSign   https://github.com/faroukbmiled/RyukSign
+
+Two MIT-licensed projects were also read only to confirm the ASCII header of Apple's encrypted
+app-token envelope. KagiStore does not copy their source files.
+
+  isideload  https://github.com/nab138/isideload
+  BariStore  https://github.com/barismd/BariStore

@@ -195,4 +195,49 @@ final class AnisetteSnapshotCacheTests: XCTestCase {
         }
         await AnisetteSnapshotCache.shared.invalidate(serverURL: url)
     }
+
+    func testOnlyOneCallerPerServerGeneratesAtATime() async throws {
+        let cache = AnisetteSnapshotCache()
+        let url = try serverURL()
+        let otherURL = try serverURL("other.example.invalid")
+        let order = TurnOrder()
+
+        await cache.beginGeneration(for: url)
+        let waiter = Task {
+            await cache.beginGeneration(for: url)
+            await order.append("second-started")
+            await cache.endGeneration(for: url)
+        }
+        // A different server never waits for this one.
+        await cache.beginGeneration(for: otherURL)
+        await cache.endGeneration(for: otherURL)
+        try await Task.sleep(for: .milliseconds(80))
+        let beforeRelease = await order.events
+        XCTAssertEqual(beforeRelease, [])
+
+        await order.append("first-finished")
+        await cache.endGeneration(for: url)
+        await waiter.value
+
+        let events = await order.events
+        XCTAssertEqual(events, ["first-finished", "second-started"])
+    }
+
+    func testTheTurnIsFreeAgainWhenNobodyWaits() async throws {
+        let cache = AnisetteSnapshotCache()
+        let url = try serverURL()
+
+        await cache.beginGeneration(for: url)
+        await cache.endGeneration(for: url)
+        await cache.beginGeneration(for: url)
+        await cache.endGeneration(for: url)
+    }
+}
+
+private actor TurnOrder {
+    private(set) var events: [String] = []
+
+    func append(_ event: String) {
+        events.append(event)
+    }
 }

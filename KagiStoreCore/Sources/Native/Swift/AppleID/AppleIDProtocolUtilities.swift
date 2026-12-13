@@ -127,41 +127,9 @@ extension AppleIDSigningService {
         return buffer
     }
 
+    /// Opens an encrypted GrandSlam app-token blob with the session's `sk`; see ``GrandSlamTokenEnvelope``.
     static func aesGCMTokenDecrypt(blob: Data, key: Data) throws -> Data {
-        guard key.count == 32 else {
-            throw KagiError.unavailable("GrandSlam app-token decryption requires a 32-byte active session key.")
-        }
-        let headerLength = 3
-        let tagLength = 16
-        guard blob.count >= headerLength + 12 + tagLength else {
-            throw KagiError.unavailable("Encrypted GrandSlam app token is truncated.")
-        }
-        let aad = Data(blob.prefix(headerLength))
-        guard aad == Data([0x00, 0x00, 0x01]) || aad == Data([0x00, 0x00, 0x02]) else {
-            throw KagiError.unavailable("Encrypted GrandSlam app token has an unsupported envelope version.")
-        }
-        let tag = Data(blob.suffix(tagLength))
-        let ciphertextEnd = blob.count - tagLength
-        let symmetricKey = SymmetricKey(data: key)
-
-        // Apple's envelopes use a 16-byte nonce today; accept the standard 12-byte GCM nonce
-        // as well for versioned envelopes from newer servers.
-        var authenticationError: (any Error)?
-        for nonceLength in [16, 12] {
-            guard blob.count >= headerLength + nonceLength + tagLength else { continue }
-            let nonceStart = headerLength
-            let nonceEnd = nonceStart + nonceLength
-            let nonceBytes = Data(blob[nonceStart..<nonceEnd])
-            let ciphertext = Data(blob[nonceEnd..<ciphertextEnd])
-            do {
-                let nonce = try AES.GCM.Nonce(data: nonceBytes)
-                let sealedBox = try AES.GCM.SealedBox(nonce: nonce, ciphertext: ciphertext, tag: tag)
-                return try AES.GCM.open(sealedBox, using: symmetricKey, authenticating: aad)
-            } catch {
-                authenticationError = error
-            }
-        }
-        throw authenticationError ?? KagiError.unavailable("Encrypted GrandSlam app token is truncated.")
+        try GrandSlamTokenEnvelope(blob: blob).open(using: key)
     }
 
     static func readBIOData(_ bio: OpaquePointer) -> Data {

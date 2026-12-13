@@ -80,7 +80,7 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
     private func details(fallback: String) -> String {
         var parts: [String] = []
         if let httpStatusCode { parts.append("HTTP \(httpStatusCode)") }
-        if let grandSlamCode { parts.append("GrandSlam \(grandSlamCode)") }
+        if let grandSlamCode { parts.append("Apple code \(grandSlamCode)") }
         if let reason, !reason.isEmpty { parts.append(reason) }
         return parts.isEmpty ? fallback : "\(fallback) (\(parts.joined(separator: ": ")))."
     }

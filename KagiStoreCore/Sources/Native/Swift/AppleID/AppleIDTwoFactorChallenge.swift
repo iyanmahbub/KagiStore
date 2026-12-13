@@ -9,6 +9,8 @@ import Storage
 struct AppleGrandSlamResponse {
     let payload: [String: Any]
     let sessionHeaders: [String: String]
+    /// Field names (never values) at the root of Apple's reply, before `Response` was unwrapped.
+    let rootFields: [String]
 
     static func sessionHeaders(from response: HTTPURLResponse) -> [String: String] {
         let fields = response.allHeaderFields.reduce(into: [String: String]()) { result, entry in
@@ -401,7 +403,8 @@ extension AppleIDSigningService {
         )
         return AppleGrandSlamResponse(
             payload: responsePayload,
-            sessionHeaders: AppleGrandSlamResponse.sessionHeaders(from: response)
+            sessionHeaders: AppleGrandSlamResponse.sessionHeaders(from: response),
+            rootFields: GrandSlamResponseSummary.fieldNames(in: parsed)
         )
     }
 }

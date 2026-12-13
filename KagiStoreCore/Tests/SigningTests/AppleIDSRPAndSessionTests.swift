@@ -182,7 +182,7 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
             format: .xml,
             options: 0
         )
-        let aad = Data([0, 0, 1])
+        let aad = Data("XYZ".utf8)
         let nonceBytes = Data(repeating: 0x25, count: 16)
         let nonce = try AES.GCM.Nonce(data: nonceBytes)
         let sealed = try AES.GCM.seal(
@@ -198,7 +198,7 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
         XCTAssertEqual(appToken["token"] as? String, "verified-xcode-token")
     }
 
-    func testXcodeAppTokenResponseDecryptsVersionTwoEnvelopeWithTwelveByteNonce() throws {
+    func testXcodeAppTokenResponseDecryptsEnvelopeWithAnyHeaderAndTwelveByteNonce() throws {
         let key = Data(repeating: 0x5A, count: 32)
         let aad = Data([0x00, 0x00, 0x02])
         let nonceBytes = Data(repeating: 0x19, count: 12)
@@ -215,11 +215,16 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
         XCTAssertEqual(try AppleIDSigningService.aesGCMTokenDecrypt(blob: envelope, key: key), plaintext)
     }
 
-    func testXcodeAppTokenResponseRejectsUnsupportedEnvelopeVersion() {
-        let blob = Data([0x00, 0x00, 0x03]) + Data(repeating: 0, count: 32)
+    func testXcodeAppTokenResponseRejectsAnEnvelopeThatDoesNotAuthenticate() {
+        let blob = Data([0x00, 0x00, 0x03]) + Data(repeating: 0, count: 40)
         XCTAssertThrowsError(
             try AppleIDSigningService.aesGCMTokenDecrypt(blob: blob, key: Data(repeating: 1, count: 32))
-        )
+        ) { error in
+            XCTAssertEqual(
+                error as? GrandSlamTokenDecryptionError,
+                GrandSlamTokenDecryptionError.authenticationFailed(header: "00 00 03", byteCount: 43)
+            )
+        }
     }
 
     func testGrandSlamChallengeCapturesSessionHeadersCaseInsensitively() throws {

@@ -126,72 +126,26 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     /// User-Agent suffix the Developer Portal expects from the matching Anisette client.
     static let xcodeClientInfoVersion = "27.0 (27A5218g)"
     let certificateSigner: CertificateSigningService
+    /// Builds the generator for one machine-header generation from the request timeout.
+    let anisetteGeneratorFactory: @Sendable (TimeInterval) -> AnisetteGenerator
 
     public init(certificateSigner: CertificateSigningService = CertificateSigningService()) {
         self.certificateSigner = certificateSigner
+        anisetteGeneratorFactory = { AnisetteGenerator(requestTimeout: $0) }
+    }
+
+    /// Lets tests supply a generator with a recorded transport.
+    init(
+        certificateSigner: CertificateSigningService = CertificateSigningService(),
+        anisetteGeneratorFactory: @escaping @Sendable (TimeInterval) -> AnisetteGenerator
+    ) {
+        self.certificateSigner = certificateSigner
+        self.anisetteGeneratorFactory = anisetteGeneratorFactory
     }
 
     public func start() async throws {}
 
     // MARK: - 1. Anisette v3 Header Generation
-
-    /// Generates Anisette v3 headers through the shared ``AnisetteGenerator`` (with v1 JSON fallback).
-    ///
-    /// Back-to-back requests for the same server and provisioning record share one recent snapshot
-    /// (see ``AnisetteSnapshotCache``) unless `allowSnapshotReuse` is `false`, as it is for live probes.
-    public func generateAnisetteHeaders(
-        serverURL: URL = Self.defaultAnisetteURL,
-        existingRecord: AnisetteProvisioningRecord? = nil,
-        requestTimeout: TimeInterval = 30,
-        allowSnapshotReuse: Bool = true
-    ) async throws -> (bundle: AnisetteHeaderBundle, updatedRecord: AnisetteProvisioningRecord) {
-        if allowSnapshotReuse,
-           let cached = await AnisetteSnapshotCache.shared.recentSnapshot(
-               for: serverURL,
-               existingRecord: existingRecord
-           ) {
-            await recordAppleID(
-                operation: "anisette-headers",
-                stage: "snapshot-reused",
-                severity: .trace,
-                summary: "Reusing the current machine authentication snapshot.",
-                state: ["host": serverURL.host ?? "unknown"]
-            )
-            return (cached.bundle, cached.record)
-        }
-        await recordAppleID(
-            operation: "anisette-headers",
-            stage: "request-started",
-            severity: .trace,
-            summary: "Requesting machine authentication headers.",
-            state: ["host": serverURL.host ?? "unknown", "scheme": serverURL.scheme ?? "unknown"]
-        )
-        do {
-            let output = try await AnisetteGenerator(requestTimeout: requestTimeout).headers(
-                serverURL: serverURL,
-                existingRecord: existingRecord
-            )
-            await AnisetteSnapshotCache.shared.store(
-                (output.bundle, output.record),
-                for: serverURL,
-                existingRecord: existingRecord
-            )
-            await recordAppleID(
-                operation: "anisette-headers",
-                stage: "completed",
-                severity: .info,
-                summary: "Machine authentication headers were generated.",
-                state: [
-                    "host": serverURL.host ?? "unknown",
-                    "protocol": output.record.adiPBBase64 == nil ? "v1" : "v3"
-                ]
-            )
-            return (output.bundle, output.record)
-        } catch {
-            await recordAppleIDFailure("anisette-headers", stage: "request-failed", error: error)
-            throw error
-        }
-    }
 
     /// Performs a live request through the configured server and verifies usable machine headers.
     public func checkAnisetteServer(

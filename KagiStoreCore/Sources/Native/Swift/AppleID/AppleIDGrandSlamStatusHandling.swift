@@ -199,15 +199,21 @@ extension AppleIDSigningService {
         guard httpStatusCode.map({ !(200..<300).contains($0) }) == true
                 || (statusRejected && !isChallenge && !isContinuation) else { return }
 
+        let summary = GrandSlamResponseSummary(payload: payload)
+        let httpStatus = httpStatusCode.map { String($0) } ?? "none"
         await recordAppleID(
             operation: "grand-slam-\(requestOperation)",
             stage: "status-rejected",
             severity: .error,
-            summary: "Apple rejected a GrandSlam authentication request.",
+            summary: "Apple rejected a GrandSlam \(requestOperation) request (HTTP \(httpStatus)). "
+                + "\(summary.traceDescription).",
+            errorCode: details.code,
             state: [
                 "request": requestOperation,
-                "httpStatus": httpStatusCode.map(String.init) ?? "none",
-                "grandSlamCode": details.code ?? "none"
+                "httpStatus": httpStatus,
+                "grandSlamCode": details.code ?? "none",
+                "em": summary.message ?? "none",
+                "fields": GrandSlamResponseSummary.list(summary.fields)
             ]
         )
         throw AppleIDAuthenticationError(
@@ -217,64 +223,127 @@ extension AppleIDSigningService {
         )
     }
 
-    func xcodeDeveloperToken(from response: [String: Any], sessionKey: Data) async throws -> String {
+    /// Decrypts the `apptokens` response and returns the Xcode developer token. Every failure logs
+    /// Apple's own `ec`/`em` and the response field names, and the surfaced error ends with
+    /// `(Apple code <ec>: <em or reason>)` so the real cause is never hidden behind a generic message.
+    func xcodeDeveloperToken(
+        from response: [String: Any],
+        sessionKey: Data,
+        rootFields: [String]? = nil
+    ) async throws -> String {
         try await validateGrandSlamResponse(response, requestOperation: "apptokens")
         let tokenResponse = (response["Response"] as? [String: Any]) ?? response
-        let encryptedToken = (tokenResponse["et"] as? Data)
-            ?? (tokenResponse["et"] as? String).flatMap {
-                Data(base64Encoded: $0, options: .ignoreUnknownCharacters)
-            }
-        guard let encryptedToken else {
-            await recordTokenResponseFailure(stage: "encrypted-token-missing", sessionKey: sessionKey, tokenSize: 0)
-            throw KagiError.unavailable("Apple did not return an encrypted Xcode developer token. Sign in again.")
-        }
-        guard sessionKey.count == 32, encryptedToken.count > 35 else {
-            await recordTokenResponseFailure(
-                stage: "decryption-parameters-invalid",
-                sessionKey: sessionKey,
-                tokenSize: encryptedToken.count
+        let encrypted = AppleGrandSlamResponse.binaryValue(tokenResponse["et"])
+        let context = TokenResponseContext(
+            summary: GrandSlamResponseSummary(payload: response, rootFields: rootFields),
+            keyByteCount: sessionKey.count,
+            blobByteCount: encrypted?.count ?? 0
+        )
+        guard let encryptedToken = encrypted else {
+            let kind = GrandSlamResponseSummary.kind(of: tokenResponse["et"])
+            throw await rejectTokenResponse(
+                stage: "encrypted-token-missing",
+                message: "Apple did not return an encrypted Xcode developer token. Sign in again.",
+                reason: "the response has no usable encrypted token (et is \(kind))",
+                context: context
             )
-            throw KagiError.unavailable("Apple returned invalid token decryption parameters. Sign in again.")
         }
+        let decrypted = try await openTokenEnvelope(encryptedToken, sessionKey: sessionKey, context: context)
+        return try await developerToken(fromDecrypted: decrypted, context: context)
+    }
 
-        let decrypted: Data
+    private func openTokenEnvelope(
+        _ encryptedToken: Data,
+        sessionKey: Data,
+        context: TokenResponseContext
+    ) async throws -> Data {
         do {
-            decrypted = try Self.aesGCMTokenDecrypt(blob: encryptedToken, key: sessionKey)
-        } catch {
-            await recordTokenResponseFailure(
-                stage: "token-authentication-failed",
-                sessionKey: sessionKey,
-                tokenSize: encryptedToken.count
-            )
-            throw KagiError.unavailable(
-                "Apple's Xcode developer token did not match the active login session. Sign in again."
+            return try Self.aesGCMTokenDecrypt(blob: encryptedToken, key: sessionKey)
+        } catch let failure as GrandSlamTokenDecryptionError {
+            let parameters = failure.isParameterFailure
+            throw await rejectTokenResponse(
+                stage: parameters ? "decryption-parameters-invalid" : "token-authentication-failed",
+                message: parameters
+                    ? "Apple returned invalid token decryption parameters. Sign in again."
+                    : "Apple's Xcode developer token did not match the active login session. Sign in again.",
+                reason: failure.reason,
+                context: context
             )
         }
-        let payload = try Self.parseApplePlistOrJSON(decrypted)
-        guard let tokenContainer = payload["t"] as? [String: Any],
-              let tokenGroup = tokenContainer[GrandSlamAppTokenExchange.appIdentifier] as? [String: Any],
-              let token = tokenGroup["token"] as? String,
-              !token.isEmpty else {
-            await recordTokenResponseFailure(
-                stage: "decrypted-token-missing",
-                sessionKey: sessionKey,
-                tokenSize: encryptedToken.count
+    }
+
+    private func developerToken(
+        fromDecrypted decrypted: Data,
+        context: TokenResponseContext
+    ) async throws -> String {
+        let payload: [String: Any]
+        do {
+            payload = try Self.parseApplePlistOrJSON(decrypted)
+        } catch {
+            throw await rejectTokenResponse(
+                stage: "decrypted-payload-unreadable",
+                message: "Apple's decrypted Xcode developer token response could not be read. Sign in again.",
+                reason: "the decrypted payload is neither a property list nor JSON (\(decrypted.count) bytes)",
+                context: context
             )
-            throw KagiError.unavailable("Apple's decrypted response did not contain the Xcode developer token.")
+        }
+        let groups = payload["t"] as? [String: Any]
+        guard let group = groups?[GrandSlamAppTokenExchange.appIdentifier] as? [String: Any],
+              let token = group["token"] as? String,
+              !token.isEmpty else {
+            let decryptedSummary = GrandSlamResponseSummary(payload: payload)
+            var failureContext = context
+            if decryptedSummary.code != nil || decryptedSummary.message != nil {
+                failureContext.summary = decryptedSummary
+            }
+            let present = GrandSlamResponseSummary.list(decryptedSummary.fields)
+            let tokenGroups = GrandSlamResponseSummary.list(
+                groups.map { GrandSlamResponseSummary.fieldNames(in: $0) } ?? []
+            )
+            let decryptedStatus = AppleGrandSlamResponse.textValue(payload["status-code"])
+                .map { "; status-code \($0)" } ?? ""
+            throw await rejectTokenResponse(
+                stage: "decrypted-token-missing",
+                message: "Apple's decrypted response did not contain the Xcode developer token.",
+                reason: "the decrypted payload has no token for \(GrandSlamAppTokenExchange.appIdentifier) "
+                    + "(decrypted fields: \(present); token groups: \(tokenGroups)\(decryptedStatus))",
+                context: failureContext
+            )
         }
         return token
     }
 
-    private func recordTokenResponseFailure(stage: String, sessionKey: Data, tokenSize: Int) async {
+    /// Logs why the token response was rejected and returns the error to throw.
+    private func rejectTokenResponse(
+        stage: String,
+        message: String,
+        reason: String,
+        context: TokenResponseContext
+    ) async -> KagiError {
+        let summary = context.summary
         await recordAppleID(
             operation: "xcode-token-exchange",
             stage: stage,
             severity: .error,
-            summary: "Apple's Xcode developer token response could not be validated.",
+            summary: "Apple's Xcode developer token response could not be validated: \(reason). "
+                + "\(summary.traceDescription).",
+            errorCode: summary.code,
             state: [
-                "sessionKeyByteCount": String(sessionKey.count),
-                "encryptedTokenByteCount": String(tokenSize)
+                "ec": summary.code ?? "none",
+                "em": summary.message ?? "none",
+                "fields": GrandSlamResponseSummary.list(summary.fields),
+                "responseFields": GrandSlamResponseSummary.list(summary.nestedFields),
+                "keyByteCount": String(context.keyByteCount),
+                "encryptedBlobByteCount": String(context.blobByteCount)
             ]
         )
+        return KagiError.unavailable("\(message) (\(summary.appleStatus(reason: reason)))")
     }
+}
+
+/// What a token-response failure report needs besides the failure itself.
+private struct TokenResponseContext {
+    var summary: GrandSlamResponseSummary
+    let keyByteCount: Int
+    let blobByteCount: Int
 }

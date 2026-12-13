@@ -22,6 +22,8 @@ public actor AnisetteSnapshotCache {
 
     private let lifetime: TimeInterval
     private var entries: [String: Entry] = [:]
+    private var generating: Set<String> = []
+    private var waiters: [String: [CheckedContinuation<Void, Never>]] = [:]
 
     public init(lifetime: TimeInterval = 25) {
         self.lifetime = max(1, lifetime)
@@ -56,6 +58,33 @@ public actor AnisetteSnapshotCache {
             record: snapshot.record,
             storedAt: now
         )
+    }
+
+    /// Takes the turn to generate headers for `serverURL`. A caller that arrives while another one is
+    /// generating for the same server waits here instead of fetching a second identity, then finds the
+    /// first caller's snapshot with ``recentSnapshot(for:existingRecord:now:)``.
+    /// Whoever returns from this call must call ``endGeneration(for:)`` exactly once.
+    func beginGeneration(for serverURL: URL) async {
+        let key = serverURL.absoluteString
+        guard generating.contains(key) else {
+            generating.insert(key)
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters[key, default: []].append(continuation)
+        }
+    }
+
+    /// Hands the turn to the next waiting caller, or frees it when nobody waits.
+    func endGeneration(for serverURL: URL) {
+        let key = serverURL.absoluteString
+        guard var queue = waiters[key], !queue.isEmpty else {
+            generating.remove(key)
+            return
+        }
+        let next = queue.removeFirst()
+        waiters[key] = queue.isEmpty ? nil : queue
+        next.resume()
     }
 
     public func invalidate(serverURL: URL) {

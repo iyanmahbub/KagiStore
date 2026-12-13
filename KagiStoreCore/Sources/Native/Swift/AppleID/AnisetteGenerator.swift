@@ -250,10 +250,20 @@ public struct AnisetteGenerator: Sendable {
     }
     // swiftlint:enable function_body_length
 
-    private static func endpointCategory(_ path: String) -> String {
+    /// Names the step of a header generation that a request belongs to. One generation makes two
+    /// requests (the server's client info, then its machine headers) and the live console prints
+    /// only the summary text, so every step carries its own name.
+    static func routeLabel(_ path: String) -> String {
         let normalized = path.lowercased()
+        if normalized.hasSuffix("/v3/client_info") { return "client-info" }
+        if normalized.hasSuffix("/v3/get_headers") { return "get-headers" }
         if normalized.contains("/v3/") { return "v3" }
-        if normalized.contains("provision") { return "provisioning" }
+        if normalized.hasSuffix("/lookup") { return "provisioning-lookup" }
+        if normalized.contains("provision") {
+            if normalized.contains("start") { return "provisioning-start" }
+            if normalized.contains("finish") { return "provisioning-finish" }
+            return "provisioning"
+        }
         return "legacy"
     }
 
@@ -274,13 +284,15 @@ public struct AnisetteGenerator: Sendable {
             request.setValue(value, forHTTPHeaderField: name)
         }
         request.httpBody = body
+        let route = Self.routeLabel(url.path)
+        let host = url.host ?? "unknown"
         await DiagnosticLogger.shared.record(
             domain: .network,
             operation: "anisette-request",
             stage: "started",
             severity: .trace,
-            humanSummary: "Anisette service request started.",
-            state: ["host": url.host ?? "unknown", "route": Self.endpointCategory(url.path), "method": method]
+            humanSummary: "Anisette \(route) request started (\(method)).",
+            state: ["host": host, "route": route, "method": method]
         )
         do {
             let (data, response) = try await transport(request)
@@ -290,10 +302,10 @@ public struct AnisetteGenerator: Sendable {
                 stage: "http-response",
                 severity: (200..<300).contains(response.statusCode) ? .trace : .warning,
                 errorCode: (200..<300).contains(response.statusCode) ? nil : String(response.statusCode),
-                humanSummary: "Anisette service returned an HTTP response.",
+                humanSummary: "Anisette \(route) request returned HTTP \(response.statusCode).",
                 state: [
-                    "host": url.host ?? "unknown",
-                    "route": Self.endpointCategory(url.path),
+                    "host": host,
+                    "route": route,
                     "httpStatus": String(response.statusCode),
                     "byteCount": String(data.count)
                 ]
@@ -307,9 +319,9 @@ public struct AnisetteGenerator: Sendable {
                 stage: "transport-failed",
                 severity: .error,
                 errorCode: "\(nsError.domain):\(nsError.code)",
-                humanSummary: "Anisette service request failed.",
+                humanSummary: "Anisette \(route) request failed.",
                 technicalDetail: error.localizedDescription,
-                state: ["host": url.host ?? "unknown", "route": Self.endpointCategory(url.path), "method": method]
+                state: ["host": host, "route": route, "method": method]
             )
             throw error
         }
