@@ -130,6 +130,23 @@ make ipa          # unsigned Dev archive + Payload/KagiStore.app IPA packaging
 make rebrand      # rewrite brand xcconfig + artwork
 ```
 
+## Continuous integration
+
+`.github/workflows/kagistore-ci.yml` runs on every push and pull request. Alongside the Core and
+simulator tests, its `macos-15` IPA job archives the app for generic iOS arm64, verifies the package,
+and uploads an **unsigned** IPA as a workflow artifact.
+
+- **Test IPAs are uploaded by default.** Unless a manual run picks another channel, the channel is
+  `test` and the artifact is named `KagiStore-Test-Build-<run_number>.ipa`. The other channels
+  (`dev`, `nightly`, `beta`, `rc`, `stable`) use the same pattern with their own label, for example
+  `KagiStore-Beta-Build-<run_number>.ipa`.
+- Each upload is kept for 7 days, and the weekly maintenance workflow removes any workflow artifact
+  older than 14 days.
+- Manual runs choose the channel and an action: `full-pipeline`, `test-only`, `build-ipa-only`, or
+  `deploy-site-only`. The IPA is built for `full-pipeline` and `build-ipa-only`.
+- Documentation-only changes skip the IPA build.
+- The IPA is unsigned. Sign it on device with the in-app signer before installing.
+
 ## Privacy
 
 KagiStore performs repository caching, package downloads, and credential storage locally. It does not include analytics or telemetry. Apple ID signing uses the selected HTTPS Anisette server for machine and provisioning metadata; choose an endpoint you trust or configure one you operate. Signing credentials remain in the device Keychain.

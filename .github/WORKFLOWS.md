@@ -14,7 +14,7 @@ The repository keeps exactly seven focused workflows. All use descriptive Action
 
 ## CI pipeline
 
-`kagistore-ci.yml` computes `build_number`, `docs_only`, and `ui_changed` once in the Ubuntu `detect-changes` job. The Core test, conditional simulator/UI test, and pure device-IPA jobs then run independently in parallel. The IPA job archives for generic iOS arm64, packages and verifies the `.ipa`, uploads it, and writes a summary containing the build number, SHA-256, artifact link, scannable QR code, and a 120 MiB warning guard. The default channel is Test. Cache keys derive from source and dependency inputs, without run-specific ID or attempt suffixes.
+`kagistore-ci.yml` computes `build_number`, `docs_only`, and `ui_changed` once in the Ubuntu `detect-changes` job. The Core test, conditional simulator/UI test, and pure device-IPA jobs then run independently in parallel. The IPA job archives for generic iOS arm64, packages and verifies the `.ipa`, uploads it, and writes a summary containing the build number, SHA-256, artifact link, scannable QR code, and a 120 MiB warning guard. The default channel is Test, so the uploaded artifact is `KagiStore-Test-Build-<run_number>.ipa` unless a manual run selects another channel. Cache keys derive from source and dependency inputs, without run-specific ID or attempt suffixes.
 
 The simulator suite runs for UI-related changes or an explicit `test-only` dispatch. A manual cache-bust skips cache restoration; `skip_tests` affects the parallel test jobs without making the IPA job depend on them. Release workflows retain their own test gates. CI does not depend on a merge into `main`.
 
