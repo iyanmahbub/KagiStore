@@ -5,17 +5,22 @@ import Foundation
 
 struct GrandSlamAppTokenExchange {
     static let appIdentifier = "com.apple.gs.xcode.auth"
-    static let developerClientInfo =
-        "<Mac15,7> <macOS;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
-    static let developerUserAgent = "akd/1.0 CFNetwork/808.1.4"
 
-    /// Uses an Xcode-capable client identity while preserving the exact session Anisette headers.
+    /// Returns the login session's own Anisette snapshot for the token exchange and Developer Services.
+    ///
+    /// Apple checks the machine headers against the `X-Mme-Client-Info` and `User-Agent` that the
+    /// Anisette server reported with them, so both travel with the snapshot instead of being swapped
+    /// for a fixed client identity. Only blank values fall back to the generator defaults.
     static func developerServiceAnisette(from sessionSnapshot: AnisetteHeaderBundle) -> AnisetteHeaderBundle {
         AnisetteHeaderBundle(
-            clientInfo: developerClientInfo,
-            userAgent: developerUserAgent,
+            clientInfo: nonBlank(sessionSnapshot.clientInfo) ?? AnisetteGenerator.fallbackClientInfo,
+            userAgent: nonBlank(sessionSnapshot.userAgent) ?? AnisetteGenerator.fallbackUserAgent,
             headers: sessionSnapshot.headers
         )
+    }
+
+    private static func nonBlank(_ value: String) -> String? {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
     }
 
     static func serviceURL(from urlBag: [String: String]) -> URL? {

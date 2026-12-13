@@ -76,14 +76,12 @@ final class AppleIDXcodeDeveloperTokenTests: XCTestCase {
             sessionHeaders: [:]
         )
 
-        XCTAssertEqual(developerProfile.headers, machineHeaders)
-        XCTAssertEqual(developerProfile.clientInfo, GrandSlamAppTokenExchange.developerClientInfo)
-        XCTAssertEqual(developerProfile.userAgent, GrandSlamAppTokenExchange.developerUserAgent)
+        XCTAssertEqual(developerProfile, snapshot, "The token exchange must reuse the session snapshot unchanged.")
         for (name, value) in machineHeaders {
             XCTAssertEqual(headers[name], value, "The session Anisette field \(name) must not change.")
         }
-        XCTAssertEqual(headers["X-MMe-Client-Info"], GrandSlamAppTokenExchange.developerClientInfo)
-        XCTAssertEqual(headers["User-Agent"], GrandSlamAppTokenExchange.developerUserAgent)
+        XCTAssertEqual(headers["X-MMe-Client-Info"], "original-client-info")
+        XCTAssertEqual(headers["User-Agent"], "original-user-agent")
         XCTAssertEqual(headers["X-Apple-App-Info"], "com.apple.gs.xcode.auth")
 
         let portalHeaders = GrandSlamAppTokenExchange.developerPortalHeaders(
@@ -93,9 +91,25 @@ final class AppleIDXcodeDeveloperTokenTests: XCTestCase {
         )
         XCTAssertEqual(portalHeaders["X-Apple-I-Identity-Id"], "AbC-123")
         XCTAssertEqual(portalHeaders["X-Apple-GS-Token"], "opaque-token+/==")
+        XCTAssertEqual(portalHeaders["X-MMe-Client-Info"], "original-client-info")
+        XCTAssertEqual(portalHeaders["User-Agent"], "original-user-agent")
         for (name, value) in machineHeaders {
             XCTAssertEqual(portalHeaders[name], value, "The session Anisette field \(name) must not change.")
         }
+    }
+
+    func testBlankClientMetadataFallsBackToTheGeneratorDefaults() {
+        let snapshot = AnisetteHeaderBundle(
+            clientInfo: "  ",
+            userAgent: "",
+            headers: ["X-Apple-I-MD": "one-time-password"]
+        )
+
+        let developerProfile = GrandSlamAppTokenExchange.developerServiceAnisette(from: snapshot)
+
+        XCTAssertEqual(developerProfile.clientInfo, AnisetteGenerator.fallbackClientInfo)
+        XCTAssertEqual(developerProfile.userAgent, AnisetteGenerator.fallbackUserAgent)
+        XCTAssertEqual(developerProfile.headers, snapshot.headers)
     }
 
     func testSessionADSIDDropsOuterWhitespaceWithoutChangingCase() throws {
