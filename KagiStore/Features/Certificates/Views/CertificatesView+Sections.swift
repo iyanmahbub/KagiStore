@@ -44,14 +44,20 @@ extension CertificatesView {
         }
     }
 
-    @MainActor
-    private func postRevocationNotification(for names: String) async {
-        let center = UNUserNotificationCenter.current()
-        let authorizationStatus: UNAuthorizationStatus = await withCheckedContinuation { continuation in
-            center.getNotificationSettings { settings in
+    private nonisolated static func notificationAuthorizationStatus(
+        from center: UNUserNotificationCenter
+    ) async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            center.getNotificationSettings { @Sendable settings in
                 continuation.resume(returning: settings.authorizationStatus)
             }
         }
+    }
+
+    @MainActor
+    private func postRevocationNotification(for names: String) async {
+        let center = UNUserNotificationCenter.current()
+        let authorizationStatus = await Self.notificationAuthorizationStatus(from: center)
         guard authorizationStatus == .authorized || authorizationStatus == .provisional else { return }
         let content = UNMutableNotificationContent()
         content.title = "Signing identity revoked"
@@ -62,7 +68,11 @@ extension CertificatesView {
             content: content,
             trigger: nil
         )
-        try? await center.add(request)
+        await withCheckedContinuation { continuation in
+            center.add(request) { @Sendable _ in
+                continuation.resume()
+            }
+        }
     }
 
     @MainActor

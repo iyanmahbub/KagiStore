@@ -44,6 +44,16 @@ enum DiscoverUpdateNotifications {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
     }
 
+    private nonisolated static func notificationAuthorizationStatus(
+        from center: UNUserNotificationCenter
+    ) async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            center.getNotificationSettings { @Sendable settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
+    }
+
     private static func baseBundleIdentifier(_ value: String) -> String {
         let base = value.components(separatedBy: ".clone.").first ?? value
         return base.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -51,11 +61,7 @@ enum DiscoverUpdateNotifications {
 
     static func schedule(appName: String, bundleIdentifier: String, version: String) async -> Bool {
         let center = UNUserNotificationCenter.current()
-        let authorizationStatus: UNAuthorizationStatus = await withCheckedContinuation { continuation in
-            center.getNotificationSettings { settings in
-                continuation.resume(returning: settings.authorizationStatus)
-            }
-        }
+        let authorizationStatus = await notificationAuthorizationStatus(from: center)
         guard authorizationStatus == .authorized || authorizationStatus == .provisional else {
             return false
         }
@@ -66,11 +72,10 @@ enum DiscoverUpdateNotifications {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
         let identifier = "discover-update-\(bundleIdentifier)"
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-        do {
-            try await center.add(request)
-            return true
-        } catch {
-            return false
+        return await withCheckedContinuation { continuation in
+            center.add(request) { @Sendable error in
+                continuation.resume(returning: error == nil)
+            }
         }
     }
 }

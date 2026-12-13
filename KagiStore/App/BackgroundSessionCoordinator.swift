@@ -47,10 +47,10 @@ final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate {
         observer = NotificationCenter.default.addObserver(
             forName: .backgroundDownloadSessionDidFinishEvents,
             object: nil,
-            queue: .main
+            queue: nil
         ) { [weak self] note in
             guard let identifier = note.object as? String else { return }
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 self?.backgroundSessionDidFinishEvents(for: identifier)
             }
         }

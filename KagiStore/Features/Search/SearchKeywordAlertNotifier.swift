@@ -8,6 +8,16 @@ import UserNotifications
 enum SearchKeywordAlertNotifier {
     static let storageKey = "search.keywordAlerts"
 
+    private nonisolated static func notificationAuthorizationStatus(
+        from center: UNUserNotificationCenter
+    ) async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            center.getNotificationSettings { @Sendable settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
+    }
+
     @MainActor
     static func notifyForNewApps(_ apps: [StoredDiscoverApp]) async {
         let terms = UserDefaults.standard.string(forKey: storageKey)?
@@ -15,11 +25,9 @@ enum SearchKeywordAlertNotifier {
             .map(String.init)
             .filter { !$0.isEmpty } ?? []
         guard !terms.isEmpty, !apps.isEmpty else { return }
-        let authorizationStatus: UNAuthorizationStatus = await withCheckedContinuation { continuation in
-            UNUserNotificationCenter.current().getNotificationSettings { settings in
-                continuation.resume(returning: settings.authorizationStatus)
-            }
-        }
+        let authorizationStatus = await notificationAuthorizationStatus(
+            from: UNUserNotificationCenter.current()
+        )
         guard authorizationStatus == .authorized || authorizationStatus == .provisional else {
             return
         }
@@ -40,6 +48,10 @@ enum SearchKeywordAlertNotifier {
             content: content,
             trigger: nil
         )
-        try? await UNUserNotificationCenter.current().add(request)
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().add(request) { @Sendable _ in
+                continuation.resume()
+            }
+        }
     }
 }

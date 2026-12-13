@@ -34,21 +34,21 @@ private struct ReplacementSigningRequest {
 }
 
 extension AppContainer {
-    private func pendingNotificationIdentifiers(
+    nonisolated private func pendingNotificationIdentifiers(
         from center: UNUserNotificationCenter
     ) async -> [String] {
         await withCheckedContinuation { continuation in
-            center.getPendingNotificationRequests { requests in
+            center.getPendingNotificationRequests { @Sendable requests in
                 continuation.resume(returning: requests.map(\.identifier))
             }
         }
     }
 
-    private func notificationAuthorizationStatus(
+    nonisolated private func notificationAuthorizationStatus(
         from center: UNUserNotificationCenter
     ) async -> UNAuthorizationStatus {
         await withCheckedContinuation { continuation in
-            center.getNotificationSettings { settings in
+            center.getNotificationSettings { @Sendable settings in
                 continuation.resume(returning: settings.authorizationStatus)
             }
         }
@@ -56,7 +56,7 @@ extension AppContainer {
 
     private func addExpiryReminder(_ request: UNNotificationRequest) async {
         await withCheckedContinuation { continuation in
-            UNUserNotificationCenter.current().add(request) { _ in
+            UNUserNotificationCenter.current().add(request) { @Sendable _ in
                 continuation.resume()
             }
         }
