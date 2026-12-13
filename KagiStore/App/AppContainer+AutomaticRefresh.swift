@@ -160,7 +160,7 @@ extension AppContainer {
         )
     }
 
-    private func credentials(
+    func credentials(
         for accounts: [StoredAppleIDAccount],
         at now: Date
     ) async throws -> AppleIDDeveloperCredentials? {
@@ -333,46 +333,27 @@ extension AppContainer {
 
     private func signWithHealthyCertificate(
         _ request: ReplacementSigningRequest
-    ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?)? {
+    ) async throws -> HeadlessSigningOutcome? {
+        let currentCertificateID = request.app.signedCertificateID
         guard request.certificateRevoked,
-              let replacement = request.healthyCertificates.first(where: { $0.id != request.app.signedCertificateID }),
-              let p12Data = try await vault.data(for: CertificateVaultKeys.p12(replacement.id)),
-              let passwordData = try await vault.data(for: CertificateVaultKeys.password(replacement.id)),
-              let profileData = try await vault.data(for: CertificateVaultKeys.provision(replacement.id)) else {
+              let replacement = request.healthyCertificates.first(where: { $0.id != currentCertificateID }) else {
             return nil
         }
-        let artifact = try await certificateSigner.signIPA(
+        return try await signHeadless(
             archiveURL: request.sourceArchive,
-            p12Data: p12Data,
-            p12Password: String(data: passwordData, encoding: .utf8) ?? "",
-            mobileProvisionData: profileData,
-            configuration: request.configuration,
-            hostOSVersion: UIDevice.current.systemVersion,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
-            revocationStatus: replacement.revocationStatus,
-            outputDirectory: signedArchivesDirectory
+            certificate: replacement,
+            configuration: request.configuration
         )
-        return (artifact, replacement.id)
     }
 
     private func signWithAppleID(
         _ request: ReplacementSigningRequest
-    ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?)? {
+    ) async throws -> HeadlessSigningOutcome? {
         guard let credentials = request.accountCredentials else { return nil }
-        let anisetteServerURL = credentials.summary.anisetteServerURL
-        let existingRecord = await AnisetteRecordVault.load(serverURL: anisetteServerURL, vault: vault)
-        let result = try await appleIDSigner.signIPAWithAppleIDAndRecord(
+        return try await signHeadless(
             archiveURL: request.sourceArchive,
             credentials: credentials,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID") ?? "",
-            deviceName: UIDevice.current.name,
-            configuration: request.configuration,
-            hostOSVersion: UIDevice.current.systemVersion,
-            existingAnisetteRecord: existingRecord,
-            requestTimeout: anisetteRequestTimeout,
-            outputDirectory: signedArchivesDirectory
+            configuration: request.configuration
         )
-        try await AnisetteRecordVault.save(result.anisetteRecord, serverURL: anisetteServerURL, vault: vault)
-        return (result.artifact, nil)
     }
 }
