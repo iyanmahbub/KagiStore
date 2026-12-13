@@ -214,6 +214,15 @@ private enum AutomationSettingsSearchCatalog {
             keywords: "automatic signing renewal refresh schedule background expiration"
         ),
         SettingsSearchEntry(
+            id: "automation.signing-rules",
+            title: "Signing rules",
+            detail: "Auto Sign new imports, install after signing, and delete archives after signing or installing.",
+            group: .notificationsAutomation,
+            anchor: "automation.signing-rules",
+            symbol: "signature",
+            keywords: "auto sign install after signing delete cleanup archive ipa automatic rules"
+        ),
+        SettingsSearchEntry(
             id: "automation.queues",
             title: "Updates and download queues",
             detail: "Open installed-app update policies and the managed download queue.",

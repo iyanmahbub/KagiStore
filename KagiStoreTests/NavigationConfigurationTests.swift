@@ -129,6 +129,10 @@ final class NavigationConfigurationTests: XCTestCase {
             SettingsSearchIndex.search("reset preferences", group: .storageBackupsAbout)
                 .contains(where: { $0.id == "about.reset" })
         )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("delete after installing", group: .notificationsAutomation)
+                .contains(where: { $0.id == "automation.signing-rules" })
+        )
     }
 
     func testInvalidPersistedConfigurationKeepsHomeReachable() throws {

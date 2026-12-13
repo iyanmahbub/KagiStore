@@ -143,6 +143,7 @@ struct SettingsGroupDetailView: View {
 
         case .notificationsAutomation:
             AutomationSettingsSection(container: container)
+            SigningAutomationSettingsSection()
             AutomationPreferenceSettingsSection(container: container)
             NotificationPreferencesSection(container: container)
 
