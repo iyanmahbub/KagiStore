@@ -73,7 +73,7 @@ extension AppleIDSignInSheet {
         case 0: "Auto · iloader"
         case 1: "jkcoxson · Mac"
         case 2: "SideStore · Mac"
-        default: "Server \\(index + 1)"
+        default: "Server \(index + 1)"
         }
     }
 

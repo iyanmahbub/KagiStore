@@ -91,7 +91,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                     try UITestFixtures.seed(modelContext)
                     uiTestFixtureStatus = UITestFixtures.status(in: modelContext)
                 } catch {
-                    uiTestFixtureStatus = "UI Test Fixtures Failed: \\(error.localizedDescription)"
+                    uiTestFixtureStatus = "UI Test Fixtures Failed: \(error.localizedDescription)"
                 }
             }
     }

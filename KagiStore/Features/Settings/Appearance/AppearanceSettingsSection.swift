@@ -144,7 +144,7 @@ struct AppearanceSettingsSection: View {
             .shadow(color: preset.accent.opacity(isSelected ? 0.26 : 0.12), radius: 8, y: 4)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\\(preset.title) theme, \\(preset.subtitle)")
+        .accessibilityLabel("\(preset.title) theme, \(preset.subtitle)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

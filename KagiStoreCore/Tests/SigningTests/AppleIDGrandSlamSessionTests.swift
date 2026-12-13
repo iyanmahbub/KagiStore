@@ -166,7 +166,7 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
             XCTAssertFalse(error.localizedDescription.contains(privateText))
             XCTAssertTrue(error.localizedDescription.contains("Anisette"))
         } catch {
-            XCTFail("Expected a structured Apple status error, got \\(error).")
+            XCTFail("Expected a structured Apple status error, got \(error).")
         }
     }
 
