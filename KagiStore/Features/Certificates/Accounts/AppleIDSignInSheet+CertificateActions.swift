@@ -69,6 +69,17 @@ extension AppleIDSignInSheet {
 
     @MainActor
     func preparePKCS12Export() async {
+        do {
+            try await DeviceOwnerAuthentication.require(
+                reason: "Authenticate to export the private signing certificate (.p12)."
+            )
+        } catch DeviceOwnerAuthentication.Failure.cancelled {
+            return
+        } catch {
+            errorMessage = error.localizedDescription
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            return
+        }
         guard let account = appleIDAccounts.first(where: { $0.teamIdentifier == signedInTeamIdentifier }),
               let data = try? await container.vault.data(for: CertificateVaultKeys.appleIDCredentials(account.id)),
               let credentials = try? JSONDecoder().decode(AppleIDDeveloperCredentials.self, from: data) else {

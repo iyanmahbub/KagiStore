@@ -3,7 +3,6 @@
 import CryptoKit
 import Foundation
 import KagiFoundation
-import LocalAuthentication
 import Signing
 import Storage
 import SwiftData
@@ -291,28 +290,16 @@ struct CertificateDetailView: View {
 
     @MainActor
     private func authenticateAndExportP12() async {
-        let authContext = LAContext()
-        var authError: NSError?
-        let reason = "Authenticate to export the private signing certificate (.p12)."
-
-        let authenticated: Bool
-        if authContext.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) {
-            do {
-                authenticated = try await authContext.evaluatePolicy(
-                    .deviceOwnerAuthentication,
-                    localizedReason: reason
-                )
-            } catch {
-                statusAlertMessage = error.localizedDescription
-                return
-            }
-        } else {
-            statusAlertMessage = authError?.localizedDescription
-                ?? "Biometric or passcode authentication is required to export .p12 credentials."
+        do {
+            try await DeviceOwnerAuthentication.require(
+                reason: "Authenticate to export the private signing certificate (.p12)."
+            )
+        } catch DeviceOwnerAuthentication.Failure.cancelled {
+            return
+        } catch {
+            statusAlertMessage = error.localizedDescription
             return
         }
-
-        guard authenticated else { return }
         guard let p12Data = try? await container.vault.data(for: CertificateVaultKeys.p12(certificate.id)) else {
             statusAlertMessage = "Could not retrieve .p12 archive from Keychain Vault."
             return
