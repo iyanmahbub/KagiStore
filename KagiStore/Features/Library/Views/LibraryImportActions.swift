@@ -85,13 +85,16 @@ extension LibraryView {
     /// and lets the user pause, resume, or cancel the copy.
     @MainActor
     private func stageSelection(from url: URL) async throws -> URL {
-        let controller = LibraryImportController(
-            source: url,
-            directory: try SecurityScopedFileCopier.applicationSupportDirectory()
-        )
+        let directory = try SecurityScopedFileCopier.applicationSupportDirectory()
+        let controller = LibraryImportController(source: url, directory: directory)
         activeImports.append(controller)
         defer { activeImports.removeAll { $0.id == controller.id } }
-        return try await controller.run()
+        do {
+            return try await controller.run()
+        } catch SecurityScopedFileCopier.CopyError.notRegularFile {
+            // Tweak bundles and other packages are folders, so they are copied whole instead of in chunks.
+            return try SecurityScopedFileCopier.copy(from: url, to: directory)
+        }
     }
 
     @MainActor
