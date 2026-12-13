@@ -30,7 +30,9 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     }
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var uiTestFixtureStatus: String?
     @Environment(\.layoutDirection) private var systemLayoutDirection
     @Namespace var tabSelection
     @State private var showingDebug = false
@@ -76,6 +78,22 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
 
     var body: some View {
         overlayShell
+            .overlay(alignment: .topLeading) {
+                if let uiTestFixtureStatus {
+                    Text(uiTestFixtureStatus)
+                        .font(.system(size: 1))
+                        .accessibilityIdentifier("ui-test-fixtures-ready")
+                }
+            }
+            .task {
+                guard isUITesting else { return }
+                do {
+                    try UITestFixtures.seed(modelContext)
+                    uiTestFixtureStatus = UITestFixtures.status(in: modelContext)
+                } catch {
+                    uiTestFixtureStatus = "UI Test Fixtures Failed: \\(error.localizedDescription)"
+                }
+            }
     }
 
     @ViewBuilder

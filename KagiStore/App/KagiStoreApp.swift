@@ -12,16 +12,15 @@ struct KagiStoreApp: App {
     @UIApplicationDelegateAdaptor(BackgroundSessionCoordinator.self) private var appDelegate
     private let container: AppContainer?
     private let startupError: String?
-
     init() {
         let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
         if isUITesting { UITestFixtures.resetPreferences() }
         do {
             let persistence = try PersistenceController(inMemory: isUITesting)
-            let appContainer = AppContainer(persistence: persistence)
             if isUITesting {
-                UITestFixtures.seed(persistence.container.mainContext)
+                try UITestFixtures.seed(persistence.container.mainContext)
             }
+            let appContainer = AppContainer(persistence: persistence)
             container = appContainer
             startupError = nil
         } catch {
@@ -52,6 +51,7 @@ struct KagiStoreApp: App {
             if let container {
                 NavigationShell(container: container)
                     .modelContainer(container.persistence.container)
+                    .environment(\.modelContext, container.persistence.container.mainContext)
                     .onOpenURL { url in
                         Task { await container.handleIncomingURL(url) }
                     }
@@ -59,7 +59,9 @@ struct KagiStoreApp: App {
                         container.handleSpotlightActivity(activity)
                     }
                     .task {
-                        guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else { return }
+                        if ProcessInfo.processInfo.arguments.contains("--uitesting") {
+                            return
+                        }
                         container.migratePersistedAnisetteEndpoints()
                         container.clipboardWatcher.start()
                         appDelegate.register(downloadManager: container.downloads)

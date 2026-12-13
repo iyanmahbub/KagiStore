@@ -24,8 +24,12 @@ private struct OpenKagiStoreSearchIntent: AppIntent {
     static let openAppWhenRun = true
 
     func perform() async throws -> some IntentResult {
-        let groupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
-        if let groupIdentifier, let defaults = UserDefaults(suiteName: groupIdentifier) {
+        let groupIdentifier = (Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let groupIdentifier,
+           !groupIdentifier.isEmpty,
+           !groupIdentifier.contains("$("),
+           let defaults = UserDefaults(suiteName: groupIdentifier) {
             defaults.set("search", forKey: "pendingControlCenterDestination")
         }
         return .result()

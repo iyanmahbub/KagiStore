@@ -3,11 +3,11 @@
 import Foundation
 
 /// Finds a PKCS#12 password only in deliberately named text sidecars or README-style files.
-enum CertificateArchivePasswordDiscovery {
+public enum CertificateArchivePasswordDiscovery {
     private static let maximumSidecarBytes = 64 * 1_024
     private static let maximumPasswordLength = 256
 
-    static func discover(in files: [URL]) -> String? {
+    public static func discover(in files: [URL]) -> String? {
         let candidates = files
             .filter { ["txt", "md", "text"].contains($0.pathExtension.lowercased()) }
             .sorted { priority(for: $0) < priority(for: $1) }

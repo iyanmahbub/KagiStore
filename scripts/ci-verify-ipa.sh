@@ -16,6 +16,10 @@ info="$app/Info.plist"
 [[ -f "$info" ]] || { echo "IPA is missing KagiStore.app/Info.plist." >&2; exit 1; }
 plutil -lint "$info"
 executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$info")"
+[[ "$executable" == "KagiStore" ]] || {
+  echo "Unexpected IPA executable name: $executable (expected KagiStore)." >&2
+  exit 1
+}
 binary="$app/$executable"
 [[ -f "$binary" ]] || { echo "IPA executable is missing: $executable" >&2; exit 1; }
 architectures="$(lipo -archs "$binary")"
@@ -67,8 +71,12 @@ for extension, suffix in (("KagiStoreWidgets.appex", ".widgets"), ("KagiStoreSha
             f"{extension} bundle identifier mismatch: "
             f"{extension_info.get('CFBundleIdentifier')!r} != {expected_identifier!r}"
         )
-    if not app_group or extension_info.get("AppGroupIdentifier") != app_group:
-        raise SystemExit(f"{extension} App Group metadata does not match the containing app.")
+    extension_group = extension_info.get("AppGroupIdentifier")
+    if app_group:
+        if extension_group != app_group:
+            raise SystemExit(f"{extension} App Group metadata does not match the containing app.")
+    elif extension_group not in (None, ""):
+        raise SystemExit(f"{extension} requests an App Group while the containing app has none.")
 print("IPA payload metadata and embedded extension identities are valid.")
 PY
 printf 'IPA smoke test passed: %s (architectures: %s)\n' "$ipa" "$architectures"

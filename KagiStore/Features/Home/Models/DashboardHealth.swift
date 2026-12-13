@@ -5,30 +5,47 @@ import KagiFoundation
 import Storage
 
 /// Aggregate signing health computed from the certificate store.
-struct DashboardHealth: Sendable, Equatable {
-    struct CertificateState: Sendable, Equatable, Identifiable {
-        let id: UUID
-        let name: String
-        let expirationDate: Date?
-        let status: String
-        let isAppleIDManaged: Bool
+public struct DashboardHealth: Sendable, Equatable {
+    public struct CertificateState: Sendable, Equatable, Identifiable {
+        public let id: UUID
+        public let name: String
+        public let expirationDate: Date?
+        public let status: String
+        public let isAppleIDManaged: Bool
 
-        var daysRemaining: Int? {
+        public var daysRemaining: Int? {
             guard let expirationDate else { return nil }
             return max(0, Int(ceil(expirationDate.timeIntervalSince(.now) / 86_400)))
         }
-        var isRevoked: Bool { status.localizedCaseInsensitiveContains("revoked") }
-        var isExpiringSoon: Bool { (daysRemaining ?? .max) <= 7 && !isRevoked }
+        public var isRevoked: Bool { status.localizedCaseInsensitiveContains("revoked") }
+        public var isExpiringSoon: Bool { (daysRemaining ?? .max) <= 7 && !isRevoked }
 
+        public init(
+            id: UUID,
+            name: String,
+            expirationDate: Date?,
+            status: String,
+            isAppleIDManaged: Bool
+        ) {
+            self.id = id
+            self.name = name
+            self.expirationDate = expirationDate
+            self.status = status
+            self.isAppleIDManaged = isAppleIDManaged
+        }
     }
 
-    var certificates: [CertificateState] = []
+    public var certificates: [CertificateState] = []
 
-    var expiringSoonCount: Int { certificates.filter(\.isExpiringSoon).count }
-    var revokedCount: Int { certificates.filter(\.isRevoked).count }
-    var hasAppleIDCertificate: Bool { certificates.contains(where: \.isAppleIDManaged) }
+    public init(certificates: [CertificateState] = []) {
+        self.certificates = certificates
+    }
 
-    static func urgentApps(
+    public var expiringSoonCount: Int { certificates.filter(\.isExpiringSoon).count }
+    public var revokedCount: Int { certificates.filter(\.isRevoked).count }
+    public var hasAppleIDCertificate: Bool { certificates.contains(where: \.isAppleIDManaged) }
+
+    public static func urgentApps(
         _ apps: [StoredLibraryApp],
         certificates: [StoredCertificate],
         asOf date: Date
@@ -48,7 +65,7 @@ struct DashboardHealth: Sendable, Equatable {
         return HomeExpiringApps.filter(candidates, revokedCertificateIDs: revokedIDs, asOf: date)
     }
 
-    func urgentCertificates(asOf date: Date) -> [CertificateState] {
+    public func urgentCertificates(asOf date: Date) -> [CertificateState] {
         let expirationCutoff = date.addingTimeInterval(48 * 60 * 60)
         return certificates
             .filter { $0.isRevoked || ($0.expirationDate.map { $0 <= expirationCutoff } ?? false) }
@@ -58,7 +75,7 @@ struct DashboardHealth: Sendable, Equatable {
             }
     }
 
-    var headline: String {
+    public var headline: String {
         if certificates.isEmpty { return "Import a signing certificate to unlock signing." }
         if revokedCount > 0 {
             return "\(revokedCount) certificate\(revokedCount == 1 ? " is" : "s are") revoked. "
@@ -72,7 +89,7 @@ struct DashboardHealth: Sendable, Equatable {
     }
 
     /// Earliest expiring certificate, used by the widget bridge.
-    var nextExpiration: CertificateState? {
+    public var nextExpiration: CertificateState? {
         certificates
             .filter { !$0.isRevoked }
             .min { ($0.expirationDate ?? .distantFuture) < ($1.expirationDate ?? .distantFuture) }

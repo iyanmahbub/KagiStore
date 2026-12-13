@@ -1,7 +1,8 @@
 #include "Base.xcconfig"
 APP_DISPLAY_NAME = $(APP_BASE_DISPLAY_NAME) Test
 APP_BUNDLE_ID = $(BASE_BUNDLE_ID).test
-APP_GROUP_IDENTIFIER = group.$(APP_BUNDLE_ID)
+// Test IPA is intended for re-signing; it must not request an unprovisioned App Group.
+APP_GROUP_IDENTIFIER =
 KAGISTORE_CHANNEL = test
 KAGISTORE_CHANNEL_RIBBON = NO
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG TEST

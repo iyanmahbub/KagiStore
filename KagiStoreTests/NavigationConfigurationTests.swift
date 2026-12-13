@@ -2,7 +2,7 @@
 
 import Foundation
 import XCTest
-@testable import KagiStore
+import KagiStore
 
 @MainActor
 final class NavigationConfigurationTests: XCTestCase {

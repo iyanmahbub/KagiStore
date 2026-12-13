@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import plistlib
 import re
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -462,6 +463,35 @@ def audit_workflows() -> list[str]:
             path = ROOT / relative
             if not path.is_file() or "$(APP_GROUP_IDENTIFIER)" not in path.read_text(encoding="utf-8"):
                 issues.append(f"{relative}: app and embedded extensions must share the channel-configured App Group")
+        test_entitlements = {
+            "KagiStore": "KagiStore/Resources/KagiStore-Test.entitlements",
+            "KagiStoreWidgets": "KagiStoreWidgets/KagiStoreWidgets-Test.entitlements",
+            "KagiStoreShare": "KagiStoreShare/KagiStoreShare-Test.entitlements",
+        }
+        for name, entitlement_path in test_entitlements.items():
+            target = project_target_block(project_text, name)
+            test_config = re.search(
+                r"(?ms)^      configs:\n        Test:\n(.*?)(?=^      [A-Za-z_][A-Za-z0-9_-]*:|\Z)",
+                target,
+            )
+            if not test_config or f"CODE_SIGN_ENTITLEMENTS: {entitlement_path}" not in test_config.group(1):
+                issues.append(f"project.yml: {name} Test config must use its entitlement-free Test plist")
+            elif (
+                "ENABLE_TESTING_SEARCH_PATHS: NO" not in test_config.group(1)
+                or "ENABLE_TESTABILITY: NO" not in test_config.group(1)
+                or "-enable-testing" in test_config.group(1)
+            ):
+                issues.append(f"project.yml: {name} Test config must exclude test-runner settings")
+            path = ROOT / entitlement_path
+            try:
+                entitlements = plistlib.loads(path.read_bytes())
+            except (OSError, plistlib.InvalidFileException):
+                issues.append(f"{entitlement_path}: Test entitlements must be a valid plist")
+                continue
+            if entitlements:
+                issues.append(f"{entitlement_path}: Test IPA must not request restricted entitlements")
+        if not re.search(r"(?m)^APP_GROUP_IDENTIFIER\s*=\s*$", test_config_text):
+            issues.append("config/Test.xcconfig: Test IPA must not advertise an unprovisioned App Group")
     verifier = ROOT / "scripts/ci-verify-ipa.sh"
     if verifier.is_file():
         verifier_text = verifier.read_text(encoding="utf-8")

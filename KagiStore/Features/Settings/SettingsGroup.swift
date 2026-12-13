@@ -2,14 +2,14 @@
 
 import SwiftUI
 
-enum SettingsGroup: String, CaseIterable, Identifiable, Hashable, Sendable {
+public enum SettingsGroup: String, CaseIterable, Identifiable, Hashable, Sendable {
     case coreConnectivity
     case generalAppearance
     case notificationsAutomation
     case privacySecurity
     case storageBackupsAbout
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
     var title: String {
         switch self {

@@ -27,7 +27,7 @@ struct SigningActivity: Identifiable, Equatable, Sendable {
 
 /// Owns application-scoped dependencies and coordinates automation entry points.
 @MainActor @Observable
-final class AppContainer {
+public final class AppContainer {
     static let certificateHealthStorageKey = CertificateHealthSummary.storageKey
     nonisolated static let maximumIncomingCredentialFileSize = Int64(URLSchemeRouter.maximumCertificateFileSize)
 
@@ -35,7 +35,7 @@ final class AppContainer {
     let vault: KeychainVault
     let logger: KagiLogger
     let diagnostics: DiagnosticLogger
-    let tabs: TabRouter
+    public let tabs: TabRouter
     let downloads: DownloadManager
     let configuration: AppConfiguration
     let ocspChecker: OCSPRevocationChecker
@@ -81,7 +81,7 @@ final class AppContainer {
 
     // Dependency construction stays grouped to make the container's startup wiring explicit.
     // swiftlint:disable:next function_body_length
-    init(
+    public init(
         persistence: PersistenceController,
         vault: KeychainVault = KeychainVault(),
         tabs: TabRouter = TabRouter(),
@@ -248,7 +248,7 @@ final class AppContainer {
 
     /// Consumes a one-shot navigation request written by a Control Center control.
     func consumeControlCenterNavigationRequest() {
-        guard let groupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String,
+        guard let groupIdentifier = configuration.appGroupIdentifier,
               let defaults = UserDefaults(suiteName: groupIdentifier),
               let destination = defaults.string(forKey: "pendingControlCenterDestination") else {
             return

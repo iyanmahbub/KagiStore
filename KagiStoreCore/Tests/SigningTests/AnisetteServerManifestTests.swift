@@ -31,18 +31,22 @@ final class AnisetteServerManifestTests: XCTestCase {
                 ]
             ]
         ])
-        let generator = AnisetteGenerator(transport: { request in
-            guard let url = request.url,
-                  let response = HTTPURLResponse(
-                      url: url,
-                      statusCode: 200,
-                      httpVersion: nil,
-                      headerFields: nil
-                  ) else {
-                throw URLError(.badURL)
-            }
-            return (manifest, response)
-        })
+        let manifestURL = try XCTUnwrap(URL(string: "https://example.test/anisette-servers.json"))
+        let generator = AnisetteGenerator(
+            transport: { request in
+                guard let url = request.url,
+                      let response = HTTPURLResponse(
+                          url: url,
+                          statusCode: 200,
+                          httpVersion: nil,
+                          headerFields: nil
+                      ) else {
+                    throw URLError(.badURL)
+                }
+                return (manifest, response)
+            },
+            manifestURL: manifestURL
+        )
 
         let candidates = await generator.rankedServerCandidates(forSelection: "auto")
 

@@ -8,18 +8,20 @@ extension AnisetteGenerator {
         let fallback = AnisetteServerCatalog.candidateURLs(forSelection: selection)
         let normalizedSelection = selection.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard ["", "auto", "default"].contains(normalizedSelection),
-              let manifestURL = Self.serverManifestURL else {
+              let manifestURL = endpointManifestURL else {
             return fallback
         }
 
         let cache = AnisetteEndpointManifestCache.shared
-        if let cached = await cache.value(now: .now) {
+        if usesDefaultTransport, let cached = await cache.value(now: .now) {
             return Self.merging(cached, with: fallback)
         }
         guard let liveCandidates = await fetchManifestCandidates(from: manifestURL) else {
             return fallback
         }
-        await cache.store(liveCandidates, now: .now)
+        if usesDefaultTransport {
+            await cache.store(liveCandidates, now: .now)
+        }
         return Self.merging(liveCandidates, with: fallback)
     }
 

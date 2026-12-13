@@ -4,8 +4,8 @@ import Foundation
 import SwiftUI
 
 /// Searchable, first-party descriptions for settings that have a real control or destination.
-struct SettingsSearchEntry: Identifiable, Hashable, Sendable {
-    let id: String
+public struct SettingsSearchEntry: Identifiable, Hashable, Sendable {
+    public let id: String
     let title: String
     let detail: String
     let group: SettingsGroup
@@ -352,7 +352,7 @@ private enum StorageSettingsSearchCatalog {
     ]
 }
 
-enum SettingsSearchIndex {
+public enum SettingsSearchIndex {
     private static let entries: [SettingsSearchEntry] = [
         CoreSettingsSearchCatalog.entries,
         GeneralSettingsSearchCatalog.entries,
@@ -361,7 +361,7 @@ enum SettingsSearchIndex {
         StorageSettingsSearchCatalog.entries
     ].flatMap { $0 }
 
-    static func search(_ query: String, group: SettingsGroup? = nil) -> [SettingsSearchEntry] {
+    public static func search(_ query: String, group: SettingsGroup? = nil) -> [SettingsSearchEntry] {
         let tokens = Self.normalize(query).split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !tokens.isEmpty else {
             return entries.filter { group == nil || $0.group == group }

@@ -13,6 +13,7 @@ test_timeout="${SIMULATOR_TEST_TIMEOUT_SECONDS:-900}"
 crash_reports="$runner_temp/kagistore-crash-reports"
 mkdir -p "$crash_reports"
 started_epoch="$(date +%s)"
+phase="initializing simulator test runner"
 
 capture_crash_reports() {
   python3 - "$crash_reports" "$started_epoch" "${device_id:-}" <<'PYCRASH'
@@ -46,18 +47,37 @@ for root in roots:
             print(f"Could not capture {report}: {error}", file=sys.stderr)
 PYCRASH
 }
-trap capture_crash_reports EXIT
+report_test_failure() {
+  local status=$?
+  if ((status != 0)); then
+    printf '::error title=Simulator test failure phase::%s (exit status %s)\n' "$phase" "$status"
+  fi
+  capture_crash_reports
+  return "$status"
+}
+trap report_test_failure EXIT
 
 # Prefer a booted simulator, otherwise select the newest available installed iPhone.
-device_id="$(python3 - <<'PY'
+phase="selecting an available iPhone simulator"
+device_id="$(python3 - "$runner_temp/ci-preboot-simulator-id" <<'PY'
 import json
 import re
 import subprocess
+import sys
+from pathlib import Path
 
 listing = json.loads(subprocess.check_output(
     ["xcrun", "simctl", "list", "devices", "available", "--json"], text=True
 ))
 choices = []
+preboot_id_file = Path(sys.argv[1])
+if preboot_id_file.is_file():
+    preboot_id = preboot_id_file.read_text(encoding="utf-8").strip()
+    for devices in listing.get("devices", {}).values():
+        for device in devices:
+            if device.get("udid") == preboot_id and device.get("isAvailable"):
+                print(preboot_id)
+                raise SystemExit(0)
 for runtime, devices in listing.get("devices", {}).items():
     if "iOS" not in runtime:
         continue
@@ -78,25 +98,43 @@ log="$runner_temp/kagistore-simulator.log"
 result_bundle="$runner_temp/KagiStore-Simulator.xcresult"
 rm -rf "$result_bundle"
 echo "Running simulator tests on $device_id (timeout ${test_timeout}s)."
-if ! xcrun simctl boot "$device_id" 2>/dev/null; then
-  booted="$(xcrun simctl list devices available --json | python3 -c '
+simulator_state() {
+  xcrun simctl list devices available --json | python3 -c '
 import json, sys
 listing = json.load(sys.stdin)
-print(any(d.get("udid") == sys.argv[1] and d.get("state") in {"Booted", "Booting"}
-          for devices in listing.get("devices", {}).values() for d in devices))
-' "$device_id")"
-  if [[ "$booted" != true ]]; then
-    echo "Could not boot selected simulator: $device_id" >&2
-    exit 1
+for devices in listing.get("devices", {}).values():
+    for device in devices:
+        if device.get("udid") == sys.argv[1]:
+            print(device.get("state", "Unknown"))
+            raise SystemExit(0)
+print("Unknown")
+' "$1"
+}
+
+phase="checking selected simulator state"
+state="$(simulator_state "$device_id")"
+if [[ "$state" == Booted || "$state" == Booting ]]; then
+  echo "Reusing simulator $device_id (state: $state)."
+else
+  phase="booting selected simulator"
+  boot_log="$runner_temp/simulator-boot.log"
+  if ! xcrun simctl boot "$device_id" > "$boot_log" 2>&1; then
+    state="$(simulator_state "$device_id")"
+    if [[ "$state" != Booted && "$state" != Booting ]]; then
+      scripts/ci-report-failure.py 'Simulator boot failed' "$boot_log"
+      exit 1
+    fi
   fi
 fi
 
+phase="waiting for simulator boot completion"
 if ! python3 "$project_root/scripts/ci-run-with-timeout.py" 180 "$runner_temp/simulator-bootstatus.log" \
   xcrun simctl bootstatus "$device_id" -b; then
   python3 "$project_root/scripts/ci-report-failure.py" 'Simulator boot failed' "$runner_temp/simulator-bootstatus.log"
   exit 1
 fi
 
+phase="building and running simulator test suite"
 if python3 "$project_root/scripts/ci-run-with-timeout.py" "$test_timeout" "$log" \
   xcodebuild test \
     -project "$project_root/KagiStore.xcodeproj" \
@@ -110,6 +148,7 @@ if python3 "$project_root/scripts/ci-run-with-timeout.py" "$test_timeout" "$log"
     -parallel-testing-enabled NO \
     COMPILER_INDEX_STORE_ENABLE=NO \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" ARCHS=arm64; then
+  phase="installing and launching built app"
   app="$(find "$derived_data/Build/Products" -type d -name KagiStore.app -print -quit 2>/dev/null || true)"
   if [[ -n "$app" ]]; then
     bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"

@@ -213,8 +213,10 @@ final class ShareViewController: UIViewController {
     // MARK: - Shared container
 
     private var sharedContainer: URL {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String,
+        guard let group = (Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
               !group.isEmpty,
+              !group.contains("$("),
               let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
             // Re-signers commonly remove App Group entitlements. Temporary storage keeps
             // the share extension usable without assuming the original team's container.

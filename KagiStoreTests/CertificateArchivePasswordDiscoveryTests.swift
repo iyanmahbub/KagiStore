@@ -3,7 +3,7 @@
 import Foundation
 import KagiStoreArchives
 import XCTest
-@testable import KagiStore
+import KagiStore
 
 final class CertificateArchivePasswordDiscoveryTests: XCTestCase {
     func testFindsP12PasswordFromNamedSidecar() throws {

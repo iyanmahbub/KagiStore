@@ -51,13 +51,18 @@ public struct AnisetteGenerator: Sendable {
     let transport: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     private let provisioningSocket: any AnisetteProvisioningSocket
     private let requestTimeout: TimeInterval
+    let endpointManifestURL: URL?
+    let usesDefaultTransport: Bool
 
     public init(
         requestTimeout: TimeInterval = 30,
-        transport: (@Sendable (URLRequest) async throws -> (Data, HTTPURLResponse))? = nil
+        transport: (@Sendable (URLRequest) async throws -> (Data, HTTPURLResponse))? = nil,
+        manifestURL: URL? = nil
     ) {
         let boundedTimeout = max(1, requestTimeout)
         self.requestTimeout = boundedTimeout
+        endpointManifestURL = manifestURL ?? Self.serverManifestURL
+        usesDefaultTransport = transport == nil
         self.transport = transport ?? { request in
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse else {
@@ -71,9 +76,12 @@ public struct AnisetteGenerator: Sendable {
     init(
         requestTimeout: TimeInterval = 30,
         transport: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse),
-        provisioningSocket: any AnisetteProvisioningSocket
+        provisioningSocket: any AnisetteProvisioningSocket,
+        manifestURL: URL? = nil
     ) {
         self.requestTimeout = max(1, requestTimeout)
+        endpointManifestURL = manifestURL ?? Self.serverManifestURL
+        usesDefaultTransport = false
         self.transport = transport
         self.provisioningSocket = provisioningSocket
     }

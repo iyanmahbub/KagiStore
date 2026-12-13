@@ -5,15 +5,15 @@ import KagiStoreNetwork
 import SwiftUI
 
 /// Primary acquisition affordance with a spring transition into live transfer progress.
-struct OneViewInstallButton: View {
-    enum Stage: Equatable {
+public struct OneViewInstallButton: View {
+    public enum Stage: Equatable {
         case available
         case downloading(progress: Double?, detail: String, speed: String?, eta: String?)
         case completed
         case failed(String)
         case unavailable(String)
 
-        init(download: ManagedDownload?) {
+        public init(download: ManagedDownload?) {
             guard let download else {
                 self = .available
                 return
@@ -96,7 +96,7 @@ struct OneViewInstallButton: View {
 
     @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
-    var body: some View {
+    public var body: some View {
         Group {
             switch stage {
             case .downloading(let progress, let detail, let speed, let eta):

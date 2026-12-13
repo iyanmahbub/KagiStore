@@ -12,10 +12,8 @@ final class LaunchUITests: XCTestCase {
         tapPrimaryTab("Library", in: app)
         XCTAssertTrue(app.staticTexts["Library Fixture"].waitForExistence(timeout: 8))
         tapPrimaryTab("Certificates", in: app)
-        let identity = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "UI Test Identity")
-        ).firstMatch
-        XCTAssertTrue(identity.waitForExistence(timeout: 8))
+        let identity = app.buttons["vault.identity.certificate:3DF16AE5-4C9E-4E1C-BF71-5A3F0164AA6A"]
+        XCTAssertTrue(identity.waitForExistence(timeout: 15))
     }
 
     func testDiscoverStorefrontOpensProductPageOffline() {
@@ -60,7 +58,7 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Sign Library Fixture"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
 
-        app.buttons["More Library actions"].tap()
+        app.descendants(matching: .any)["library.more-actions"].tap()
         app.buttons["LAN / WebDAV Transfer"].tap()
         XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 5))
     }
@@ -68,10 +66,8 @@ final class LaunchUITests: XCTestCase {
     func testCertificatesHealthFixtureAndSettingsLiveLogToggle() {
         let app = launchApp()
         tapPrimaryTab("Certificates", in: app)
-        let identity = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "UI Test Identity")
-        ).firstMatch
-        XCTAssertTrue(identity.waitForExistence(timeout: 8))
+        let identity = app.buttons["vault.identity.certificate:3DF16AE5-4C9E-4E1C-BF71-5A3F0164AA6A"]
+        XCTAssertTrue(identity.waitForExistence(timeout: 15))
         XCTAssertTrue(identity.label.localizedCaseInsensitiveContains("Active"))
 
         let settings = launchApp(arguments: ["--uitesting-settings"])
@@ -153,6 +149,9 @@ final class LaunchUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting"] + arguments
         app.launch()
+        let fixtureStatus = app.staticTexts["ui-test-fixtures-ready"]
+        XCTAssertTrue(fixtureStatus.waitForExistence(timeout: 15))
+        XCTAssertEqual(fixtureStatus.label, "UI Test Fixtures Ready 1/1/1/1")
         return app
     }
 }

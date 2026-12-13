@@ -34,8 +34,12 @@ private struct CertificateHealthProvider: TimelineProvider {
     }
 
     private func loadSummary() -> CertificateHealthSummary? {
-        let groupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
-        guard let defaults = groupIdentifier.flatMap({ UserDefaults(suiteName: $0) }),
+        let groupIdentifier = (Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let groupIdentifier,
+              !groupIdentifier.isEmpty,
+              !groupIdentifier.contains("$("),
+              let defaults = UserDefaults(suiteName: groupIdentifier),
               let data = defaults.data(forKey: CertificateHealthSummary.storageKey) else { return nil }
         return try? JSONDecoder().decode(CertificateHealthSummary.self, from: data)
     }

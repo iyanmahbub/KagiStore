@@ -4,7 +4,7 @@ import Foundation
 import Storage
 import SwiftData
 import XCTest
-@testable import KagiStore
+import KagiStore
 
 @MainActor
 final class FoundationTests: XCTestCase {

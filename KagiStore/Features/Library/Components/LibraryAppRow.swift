@@ -98,6 +98,7 @@ struct LibraryAppRow: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .accessibilityIdentifier("library-app.sign.\(app.bundleIdentifier)")
 
             Menu {
                 Button("Create batch clones…", systemImage: "plus.square.on.square") {

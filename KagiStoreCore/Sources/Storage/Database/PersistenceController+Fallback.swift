@@ -14,9 +14,12 @@ extension PersistenceController {
         }
 
         let fileManager = FileManager.default
-        let appGroupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
+        let appGroupIdentifier = (Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         var directories: [URL] = []
         if let appGroupIdentifier,
+           !appGroupIdentifier.isEmpty,
+           !appGroupIdentifier.contains("$("),
            let groupContainer = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
             directories.append(
                 groupContainer

@@ -243,6 +243,7 @@ struct WalletIdentityCard: View {
         }
         .onChange(of: isActive) { _, active in active ? motion.start() : motion.stop() }
         .onDisappear { motion.stop() }
+        .accessibilityIdentifier("vault.identity.\(identity.id)")
         .accessibilityAction(named: Text("Show identity details"), onExpand)
     }
 }

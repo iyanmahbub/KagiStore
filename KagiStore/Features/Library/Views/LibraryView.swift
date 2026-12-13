@@ -191,6 +191,7 @@ struct LibraryView: View {
                             .frame(width: 34, height: 34)
                     }
                     .accessibilityLabel("More Library actions")
+                    .accessibilityIdentifier("library.more-actions")
                     if floatingActionRawValue != FloatingActionDestination.settings.rawValue {
                         ProfileAvatarButton {
                             container.tabs.settingsPresented = true

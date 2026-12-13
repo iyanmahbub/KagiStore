@@ -50,12 +50,22 @@ runs:
         prepare() {
           make setup
           if [[ "$GENERATE_PROJECT" == "true" ]]; then
+            # setup-deps.sh prepends formula bins only in its subprocess; expose
+            # the resolved XcodeGen binary to the following make invocation too.
+            xcodegen_prefix="$(brew --prefix xcodegen)"
+            export PATH="${xcodegen_prefix}/bin:${PATH}"
             make generate
           fi
         }
         if [[ -n "$SETUP_LOG" ]]; then
           mkdir -p "$(dirname "$SETUP_LOG")"
-          prepare 2>&1 | tee "$SETUP_LOG"
+          if prepare 2>&1 | tee "$SETUP_LOG"; then
+            :
+          else
+            setup_status=${PIPESTATUS[0]}
+            scripts/ci-annotate-log-tail.sh "macOS setup diagnostic" "$SETUP_LOG" 20
+            exit "$setup_status"
+          fi
         else
           prepare
         fi

@@ -68,8 +68,12 @@ jobs:
           set -euo pipefail
           changed_files=''
           if [[ "$EVENT_NAME" == push ]]; then
-            if [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]]; then
+            if [[ -n "$BEFORE_SHA" && ! "$BEFORE_SHA" =~ ^0+$ ]] \
+              && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
               changed_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")"
+            elif git cat-file -e "${GITHUB_SHA}^" 2>/dev/null; then
+              # A force-push may leave the event's before SHA unreachable after checkout.
+              changed_files="$(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA")"
             else
               changed_files="$(git diff-tree --root --no-commit-id --name-only -r "$GITHUB_SHA")"
             fi
@@ -140,8 +144,25 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          swift test --package-path KagiStoreCore --parallel --num-workers 2 --jobs 2 \
-            2>&1 | tee "$RUNNER_TEMP/core-test.log"
+          if swift test --package-path KagiStoreCore --parallel --num-workers 2 --jobs 2 \
+            2>&1 | tee "$RUNNER_TEMP/core-test.log"; then
+            :
+          else
+            test_status=${PIPESTATUS[0]}
+            scripts/ci-annotate-log-tail.sh "Core test diagnostic" "$RUNNER_TEMP/core-test.log" 20
+            exit "$test_status"
+          fi
+      - name: Upload Core test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KagiStore-Core-Test-Logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/core-test.log
+            ${{ runner.temp }}/core-setup.log
+            ${{ runner.temp }}/preflight.log
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Ensure Core cache paths exist
         if: always()
         run: mkdir -p KagiStoreCore/.build "$HOME/Library/Caches/org.swift.swiftpm"
@@ -165,7 +186,7 @@ jobs:
     if: >-
       needs.detect-changes.outputs.docs_only != 'true' &&
       (needs.detect-changes.outputs.ui_changed == 'true' ||
-       (github.event_name == 'workflow_dispatch' && inputs.action_mode == 'test-only')) &&
+       (github.event_name == 'workflow_dispatch' && (inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only'))) &&
       (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only') &&
       (github.event_name != 'workflow_dispatch' || inputs.skip_tests != true || inputs.action_mode == 'test-only')
     runs-on: macos-15
@@ -197,6 +218,46 @@ jobs:
         run: scripts/generate-icons.sh
       - name: Run simulator and UI tests
         run: scripts/ci-simulator-test.sh "$DERIVED_DATA"
+      - name: Annotate Simulator failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for log_file in \
+            "$RUNNER_TEMP/simulator-setup.log" \
+            "$RUNNER_TEMP/simulator-preboot.log" \
+            "$RUNNER_TEMP/simulator-boot.log" \
+            "$RUNNER_TEMP/simulator-bootstatus.log" \
+            "$RUNNER_TEMP/kagistore-simulator.log" \
+            "$RUNNER_TEMP/simulator-launch-console.log" \
+            "$RUNNER_TEMP/simulator-test-summary-error.log"; do
+            if [[ -s "$log_file" ]]; then
+              scripts/ci-annotate-log-tail.sh "Simulator diagnostic: $(basename "$log_file")" "$log_file" 20
+            fi
+          done
+          result_bundle="$RUNNER_TEMP/KagiStore-Simulator.xcresult"
+          if [[ -d "$result_bundle" ]]; then
+            summary_file="$RUNNER_TEMP/simulator-test-summary.json"
+            if xcrun xcresulttool get test-results summary --path "$result_bundle" --format json > "$summary_file"; then
+              python3 -m json.tool "$summary_file" > "$RUNNER_TEMP/simulator-test-summary.pretty.json"
+              scripts/ci-annotate-log-tail.sh "Simulator result summary" "$RUNNER_TEMP/simulator-test-summary.pretty.json" 30
+            fi
+          fi
+      - name: Upload Simulator diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KagiStore-Simulator-Debug-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/simulator-setup.log
+            ${{ runner.temp }}/simulator-preboot.log
+            ${{ runner.temp }}/simulator-boot.log
+            ${{ runner.temp }}/simulator-bootstatus.log
+            ${{ runner.temp }}/kagistore-simulator.log
+            ${{ runner.temp }}/simulator-launch-console.log
+            ${{ runner.temp }}/KagiStore-Simulator.xcresult
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Ensure Simulator cache paths exist
         if: always()
         run: mkdir -p KagiStoreCore/.build "$HOME/Library/Caches/org.swift.swiftpm" build/DerivedData

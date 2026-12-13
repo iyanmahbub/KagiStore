@@ -3,7 +3,7 @@
 import KagiStoreNetwork
 import Storage
 import XCTest
-@testable import KagiStore
+import KagiStore
 
 /// Renders the shell entry points and asserts each domain view builds with live state.
 ///

@@ -5,7 +5,7 @@ import Foundation
 
 /// Registers a background refresh task and keeps its next opportunity scheduled.
 @MainActor
-final class AutoRefreshScheduler {
+public final class AutoRefreshScheduler {
     static let enabledPreferenceKey = "autoRefreshEnabled"
     static let renewalWindowPreferenceKey = "autoRefreshWindowDays"
     static let intervalPreferenceKey = "autoRefreshIntervalHours"
@@ -21,7 +21,7 @@ final class AutoRefreshScheduler {
         return renewalWindow(days: days)
     }
 
-    static func renewalWindow(days: Int) -> TimeInterval {
+    public static func renewalWindow(days: Int) -> TimeInterval {
         TimeInterval(min(max(days, 1), 30)) * 24 * secondsPerHour
     }
 

@@ -4,13 +4,13 @@ import Foundation
 import KagiStoreArchives
 import Storage
 
-struct ExtractedCertificateFiles: Sendable {
-    let p12: [URL]
-    let profiles: [URL]
-    let discoveredPassword: String?
+public struct ExtractedCertificateFiles: Sendable {
+    public let p12: [URL]
+    public let profiles: [URL]
+    public let discoveredPassword: String?
 }
 
-func extractCertificateFiles(from archiveURL: URL, into extractionRoot: URL) async throws -> ExtractedCertificateFiles {
+public func extractCertificateFiles(from archiveURL: URL, into extractionRoot: URL) async throws -> ExtractedCertificateFiles {
     try await Task.detached(priority: .userInitiated) {
         let maximumArchiveSize = AppContainer.maximumIncomingCredentialFileSize
         let stagedArchive = try SecurityScopedFileCopier.copy(

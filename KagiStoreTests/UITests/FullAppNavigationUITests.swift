@@ -25,7 +25,9 @@ final class FullAppNavigationUITests: XCTestCase {
 
             // Downloads is a real sheet reached from the Library action menu.
             tapPrimaryTab("Library", in: app)
-            app.buttons["More Library actions"].tap()
+            let libraryActions = app.descendants(matching: .any)["library.more-actions"]
+            XCTAssertTrue(libraryActions.waitForExistence(timeout: 8))
+            libraryActions.tap()
             let downloadsAction = app.buttons["Downloads"]
             XCTAssertTrue(downloadsAction.waitForExistence(timeout: 5))
             downloadsAction.tap()
@@ -82,8 +84,8 @@ final class FullAppNavigationUITests: XCTestCase {
         tapPrimaryTab("Library", in: app)
         XCTAssertTrue(app.staticTexts["Library Fixture"].waitForExistence(timeout: 8))
 
-        let signButton = app.buttons["Sign"].firstMatch
-        XCTAssertTrue(signButton.waitForExistence(timeout: 5))
+        let signButton = app.buttons["library-app.sign.com.kagistore.libraryfixture"]
+        XCTAssertTrue(signButton.waitForExistence(timeout: 8))
         signButton.tap()
         XCTAssertTrue(app.navigationBars["Sign Library Fixture"].waitForExistence(timeout: 8))
         attachScreenshot(of: app, named: "signing-preflight-without-credential-fixture")
@@ -113,10 +115,14 @@ final class FullAppNavigationUITests: XCTestCase {
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
 
         app.terminate()
+        app.launchArguments = ["--uitesting"]
         app.launch()
+        let fixtureStatus = app.staticTexts["ui-test-fixtures-ready"]
+        XCTAssertTrue(fixtureStatus.waitForExistence(timeout: 15))
+        XCTAssertEqual(fixtureStatus.label, "UI Test Fixtures Ready 1/1/1/1")
         tapPrimaryTab("Discover", in: app)
         scrollTo(fixture, in: app)
-        XCTAssertTrue(fixture.waitForExistence(timeout: 8))
+        XCTAssertTrue(fixture.waitForExistence(timeout: 20))
     }
 
     func testPrimaryNavigationAccessibilityLabelsAndDestinations() {
@@ -193,6 +199,9 @@ final class FullAppNavigationUITests: XCTestCase {
             app.launchArguments += ["-appearanceStyle", appearance]
         }
         app.launch()
+        let fixtureStatus = app.staticTexts["ui-test-fixtures-ready"]
+        XCTAssertTrue(fixtureStatus.waitForExistence(timeout: 15))
+        XCTAssertEqual(fixtureStatus.label, "UI Test Fixtures Ready 1/1/1/1")
         return app
     }
 
