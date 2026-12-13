@@ -50,6 +50,8 @@ Dependencies flow in one direction only:
 
 Settings exposes Auto, Core, Native, and Standard. `Native` supports Free Apple ID authentication, device registration, and development-profile provisioning. Its Anisette v3 generator requests machine headers and provisioning state from a configured Anisette service, and its Apple authentication flow uses GrandSlam SRP-6a. The resulting application signature is produced by the shared Zsign-backed certificate signer. `Standard` uses that Zsign backend with an imported `.p12` identity and `.mobileprovision` profile.
 
+A Free Apple ID sign-in uses one Anisette v3 snapshot per login session. The snapshot holds `X-Apple-I-MD`, `X-Apple-I-MD-M`, `X-Apple-I-MD-RINFO`, `X-Apple-I-MD-LU`, `X-Mme-Device-Id`, and the server's own `X-Mme-Client-Info` and `User-Agent`. Every GrandSlam, app-token, and developer-portal request replays it unchanged, so Apple sees one consistent device. `AnisetteSnapshotCache` keeps a snapshot for 25 seconds per server URL so back-to-back operations never fetch twice, and drops it when Apple or the server rejects the machine headers. GrandSlam failures keep Apple's exact `ec` code and `em` message. Only machine-header and endpoint failures (for example `-80045`, `-80046`, `-45061`, or an unclassified server rejection) move on to the next Anisette server; wrong passwords, wrong codes, locked accounts, and rate limits are shown immediately. After two-factor verification the session is re-established once on the same snapshot and falls back to the verified challenge session, so the user is never asked for a second code. Exporting a certificate as `.p12` requires Face ID, Touch ID, or the device passcode.
+
 `CoreCodeSigner` is active as an IPA orchestration boundary. It accepts the signing request and delegates the full validation, customization, extension, bundle-signing, and repacking pipeline to `CertificateSigningService` as its internal Standard fallback. It is not an independent cryptographic signer; the C CMS and inspection primitives remain separate lower-level capabilities. Auto includes Core when an imported certificate identity is available, followed by Native and Standard according to available identities and fallback settings. Core-to-Standard routing is covered by package integration tests and a Settings activation self-test; actual certificate cryptography remains the responsibility of the Zsign-backed Standard implementation.
 
 The Native C core uses Apple CommonCrypto and Security APIs for SHA-256 and detached CMS operations, inspects Mach-O and ZIP/ZIP64 data, and provides `CNativeHookRuntime` imported-symbol rebinding for the current process and images loaded later by dyld. A SayoHook implementation is not vendored. Separately, selected tweak injection can add an app-local ElleKit-compatible loader; this is not system-wide hooking.
@@ -77,12 +79,12 @@ iOS 17.4+ Remote Pairing (`RPPairing` / `CDTunnel`) remains **Not Yet Supported 
 | `Games` | Pairing records, JIT sessions, app-container handoff |
 | `Search` | Cross-corpus search over catalog, library, tweak vault; Spotlight handoff |
 | `Sources` | Repository management, combined news, refresh pipeline |
-| `Library` | Signing, batch clone creation, isolated virtual-container profiles, expiry badges |
-| `Downloads` | Transfer queue with speed/ETA and Live Activity mirroring |
+| `Library` | Signing, batch clone creation, pausable imports, Auto Sign rules, isolated virtual-container profiles, expiry badges |
+| `Downloads` | Transfer queue with speed/ETA, Live Activity mirroring, and the floating progress capsule |
 | `Updates` | Version comparison, skip/hold policy, batch updates |
 | `Studio` | Tweak vault, IPA modifier, binary inspector, local GPX route preview |
 | `Files` | LAN transfer, local HTTPS manifest/certificate tooling, storage maintenance |
-| `Certificates` | Accounts, profile-authorized entitlements, extensions, connectivity, health |
+| `Certificates` | Accounts, profile-authorized entitlements, extensions, connectivity, health, device-owner-gated `.p12` export |
 | `Settings` | Adaptive accent/icon presets, about, automation, backup, diagnostics, security, signing |
 
 Feature folders contain no README files; this guide and `CONTRIBUTING.md` are the reference. The root shell exposes five primary tabs: `Discover`, `Library`, `Home`, `Certificates`, and `Search`. Settings and Downloads are app-wide presentations, while other domains remain reachable from their owning screens and Settings. Spotlight stores only app names, bundle identifiers, versions, and origin labels, then routes an activity into Library-scoped Search.
@@ -94,6 +96,16 @@ Feature folders contain no README files; this guide and `CONTRIBUTING.md` are th
 `VirtualContainerProfileStore` persists profile metadata under Application Support. The default profile resolves to the legacy `Documents/VirtualSandbox` directory to preserve existing guests; additional profiles use UUID-named roots below `VirtualSandbox/Profiles/`. Each profile also has a distinct Keychain service namespace, so its cleanup cannot delete the app's primary credentials. The UI routes guest imports, removals, and launch requests through the selected profile's `AppContainerRuntime`.
 
 `AppCloner` validates a 1–20 batch plan, stages every IPA under a temporary output directory, and moves results into place only after all clones succeed. Existing output files are never overwritten; generated archives are unsigned and must be signed before install. `GPXRouteSimulator` parses local GPX coordinates and interpolates by route distance for an in-app MapKit preview; it does not inject Core Location updates or spoof the device location.
+
+## Import and signing automation
+
+`ChunkedFileImportSession` (Storage) copies a picked file into app storage in 1 MiB chunks through file coordination, so a Library import can pause, resume, and cancel. A resumed copy restarts from zero when the source changed, and a cancelled copy removes its partial file. Folders and tweak bundles are not regular files, so the app copies those whole with `SecurityScopedFileCopier`.
+
+`SigningAutomationRules` reads four toggles from `UserDefaults`, all off by default: Auto Sign, Install After Signing, Delete After Signing, and Delete After Installing. `SigningAutomationPlanner` turns them into ordered actions for three stages: imported, signed, and installed. Auto Sign is skipped for FairPlay-encrypted archives and when no usable certificate or Free Apple ID exists. `AppContainer+SigningAutomation` runs the actions with the same saved defaults the Signing sheet starts from, and one `MainActorSerialGate` keeps jobs from overlapping, so imports sign one at a time. `ImportedArchiveLedger` records every archive the rules have seen. A file that outlives its deleted Library entry is therefore never signed twice, and switching Auto Sign on never signs older imports.
+
+Deletion is limited by `ArchiveCleanupPolicy`. Only files strictly inside the imported-archives, signed-archives, and finished-downloads directories can be removed; the last one comes from `DownloadManager.finishedDownloadsDirectory`. Sibling-prefix lookalikes, `..` escapes, and symbolic links that leave an owned directory are rejected, so a file picked from Files is never deleted. Delete After Signing removes the unsigned archive and folds the signed result into that Library entry with `StoredLibraryApp.adoptSignedResult(of:)`. Delete After Installing removes the signed archive and clears the entry's `archiveURL`. With both rules on, no archive is left to renew from, so background renewal cannot re-sign the app and Settings warns about it. Otherwise `LibraryRenewalSource` picks the archive that renewal re-signs: the pristine source when it still exists, or else the previous signed archive, which already contains its tweaks and clone suffix.
+
+New archives enter the rules when they are added to the Library. File imports run immediately. Finished downloads and Share-sheet files are picked up when the Library screen is shown. The floating progress capsule follows an install through its Downloading, Signing, and Installing steps.
 
 ## Concurrency
 
