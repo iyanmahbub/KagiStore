@@ -91,6 +91,19 @@ extension AppContainer {
     func installSignedIPA(at url: URL, bundleIdentifier: String, displayName: String) async throws {
         let activityID = beginSigningActivity(name: displayName, phase: .installing)
         defer { endSigningActivity(activityID) }
+        await logger.record(.installationStarted)
+        do {
+            try await installOverTunnel(at: url, bundleIdentifier: bundleIdentifier)
+            await logger.record(.installationCompleted)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            await logger.record(.installationFailed)
+            throw error
+        }
+    }
+
+    private func installOverTunnel(at url: URL, bundleIdentifier: String) async throws {
         guard let pairingRecord = try await pairingFileStore.latestRecord() else {
             throw KagiError.unavailable(
                 "The signed IPA was saved. Classic Lockdown pairing (.plist/.mobiledevicepairing) over 10.7.0.1 "
