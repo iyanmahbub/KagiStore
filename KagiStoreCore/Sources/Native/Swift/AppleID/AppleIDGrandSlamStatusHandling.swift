@@ -147,7 +147,12 @@ extension AppleIDSigningService {
 
     func xcodeDeveloperToken(from response: [String: Any], sessionKey: Data) async throws -> String {
         try await validateGrandSlamResponse(response, requestOperation: "apptokens")
-        guard let encryptedToken = response["et"] as? Data else {
+        let tokenResponse = (response["Response"] as? [String: Any]) ?? response
+        let encryptedToken = (tokenResponse["et"] as? Data)
+            ?? (tokenResponse["et"] as? String).flatMap {
+                Data(base64Encoded: $0, options: .ignoreUnknownCharacters)
+            }
+        guard let encryptedToken else {
             await recordTokenResponseFailure(stage: "encrypted-token-missing", sessionKey: sessionKey, tokenSize: 0)
             throw KagiError.unavailable("Apple did not return an encrypted Xcode developer token. Sign in again.")
         }

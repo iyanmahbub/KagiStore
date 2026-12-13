@@ -115,14 +115,12 @@ extension AppleIDSigningService {
         // Anisette machine headers are a one-time snapshot for this authentication session.
         // Re-generating them between SRP, 2FA, and app-token exchange can invalidate Apple's
         // session-bound Anisette values and cause the token's GCM authentication to fail.
-        let refreshAnisette = Self.singleSessionAnisetteProvider(anisetteBundle)
         let tokens = try await performGrandSlamSRP(
             email: normalizedEmail,
             password: request.password,
             gsServiceURL: serviceURL,
             urlBag: urlBag,
             anisette: anisetteBundle,
-            refreshAnisette: refreshAnisette,
             verificationCodeProvider: request.verificationCodeProvider,
             progressHandler: request.progressHandler
         )

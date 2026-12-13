@@ -9,7 +9,6 @@ import OpenSSL
 import Security
 import Storage
 
-public typealias AppleIDAnisetteRefreshProvider = @Sendable () async throws -> AnisetteHeaderBundle
 public typealias AppleIDAnisetteRecordHandler = @Sendable (AnisetteProvisioningRecord) async throws -> Void
 
 /// Generated Anisette v3 headers and client metadata for Apple GrandSlam and Developer Portal requests.
@@ -22,10 +21,6 @@ public struct AnisetteHeaderBundle: Codable, Equatable, Sendable {
         self.clientInfo = clientInfo
         self.userAgent = userAgent
         self.headers = headers
-    }
-
-    func refreshed(using latest: Self) -> Self {
-        Self(clientInfo: clientInfo, userAgent: userAgent, headers: latest.headers)
     }
 }
 
@@ -127,13 +122,6 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     }()
 
     public static let maximumWeeklyAppIDs = 10
-
-    /// Supplies the same one-time Anisette headers throughout a single GrandSlam session.
-    static func singleSessionAnisetteProvider(
-        _ snapshot: AnisetteHeaderBundle
-    ) -> AppleIDAnisetteRefreshProvider {
-        { snapshot }
-    }
 
     /// User-Agent suffix the Developer Portal expects from the matching Anisette client.
     static let xcodeClientInfoVersion = "27.0 (27A5218g)"

@@ -165,16 +165,11 @@ extension AppleIDSigningService {
         payload["requestId"] = requestID
 
         let xmlBody = try PropertyListSerialization.data(fromPropertyList: payload, format: .xml, options: 0)
-        var headers = anisette.headers
-        headers["Content-Type"] = "text/x-xml-plist"
-        headers["Accept"] = "text/x-xml-plist"
-        headers["User-Agent"] = anisette.userAgent
-        headers["X-MMe-Client-Info"] = anisette.clientInfo
-        headers["X-Xcode-Version"] = Self.xcodeClientInfoVersion
-        headers["X-Apple-App-Info"] = "com.apple.gs.xcode.auth"
-        headers["X-Apple-I-Identity-Id"] = adsid
-        headers["X-Apple-GS-Token"] = xcodeToken
-        headers["Accept-Language"] = "en-us"
+        let headers = GrandSlamAppTokenExchange.developerPortalHeaders(
+            anisette: anisette,
+            adsid: adsid,
+            xcodeToken: xcodeToken
+        )
 
         await DiagnosticLogger.shared.record(
             domain: .network,

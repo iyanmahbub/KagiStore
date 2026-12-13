@@ -81,27 +81,6 @@ final class AppleIDGrandSlamSessionTests: XCTestCase {
         XCTAssertEqual(merged["Cookie"], "adsid=verified")
     }
 
-    func testGrandSlamSessionReusesTheExactAnisetteSnapshot() async throws {
-        let snapshot = AnisetteHeaderBundle(
-            clientInfo: "server-client-info",
-            userAgent: "server-user-agent",
-            headers: [
-                "X-Apple-I-MD": "otp-once",
-                "X-Apple-I-MD-M": "machine-data",
-                "X-Apple-I-MD-RINFO": "17106176",
-                "X-Mme-Device-Id": "device-id"
-            ]
-        )
-        let refreshProvider = AppleIDSigningService.singleSessionAnisetteProvider(snapshot)
-
-        let srpSnapshot = try await refreshProvider()
-        let developerTokenSnapshot = try await refreshProvider()
-
-        XCTAssertEqual(srpSnapshot, snapshot)
-        XCTAssertEqual(developerTokenSnapshot, snapshot)
-        XCTAssertEqual(developerTokenSnapshot.headers, srpSnapshot.headers)
-    }
-
     func testGrandSlamAppTokenChecksumUsesSessionKeyAndProtocolTranscriptOnce() {
         let key = Data(repeating: 0x42, count: 32)
         let adsid = "12345678"

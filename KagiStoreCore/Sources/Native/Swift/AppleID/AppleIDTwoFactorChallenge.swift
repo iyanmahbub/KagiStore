@@ -110,7 +110,6 @@ private struct TwoFactorCodeSubmission {
     let submitURL: URL
     let sessionHeaders: [String: String]
     let anisette: AnisetteHeaderBundle
-    let refreshAnisette: AppleIDAnisetteRefreshProvider
 }
 
 extension AppleIDSigningService {
@@ -215,11 +214,10 @@ extension AppleIDSigningService {
     private func submitVerificationCode(_ submission: TwoFactorCodeSubmission) async throws -> [String: String] {
         let code = submission.code
         let sessionHeaders = submission.sessionHeaders
-        var headers = try await refreshedHeaders(
+        var headers = Self.twoFactorHeaders(
             identityToken: submission.identityToken,
             sessionHeaders: sessionHeaders,
-            anisette: submission.anisette,
-            refreshAnisette: submission.refreshAnisette
+            anisette: submission.anisette
         )
         if submission.sentViaSMS {
             headers["Content-Type"] = "application/json"
@@ -252,13 +250,11 @@ extension AppleIDSigningService {
         )
     }
 
-    private func refreshedHeaders(
+    private static func twoFactorHeaders(
         identityToken: String,
         sessionHeaders: [String: String],
-        anisette initialAnisette: AnisetteHeaderBundle,
-        refreshAnisette: AppleIDAnisetteRefreshProvider
-    ) async throws -> [String: String] {
-        let anisette = initialAnisette.refreshed(using: try await refreshAnisette())
+        anisette: AnisetteHeaderBundle
+    ) -> [String: String] {
         var headers = anisette.headers
         headers["User-Agent"] = anisette.userAgent
         headers["X-MMe-Client-Info"] = anisette.clientInfo
@@ -291,7 +287,6 @@ extension AppleIDSigningService {
         sentViaSMS: Bool,
         urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
-        refreshAnisette: @escaping AppleIDAnisetteRefreshProvider,
         sessionHeaders: [String: String] = [:],
         codeProvider: AppleIDVerificationCodeProvider
     ) async throws -> [String: String] {
@@ -321,8 +316,7 @@ extension AppleIDSigningService {
             identityToken: identityToken,
             submitURL: submitURL,
             sessionHeaders: currentSessionHeaders,
-            anisette: anisette,
-            refreshAnisette: refreshAnisette
+            anisette: anisette
         )
         currentSessionHeaders = try await submitVerificationCode(codeSubmission)
         await recordChallengeStatus("verified", sentViaSMS: sentViaSMS)

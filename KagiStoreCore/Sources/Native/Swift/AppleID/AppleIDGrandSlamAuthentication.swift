@@ -67,10 +67,13 @@ extension AppleIDSigningService {
     }
 
     static func grandSlamSessionMaterial(from payload: [String: Any]) throws -> GrandSlamSessionMaterial {
-        guard let adsid = (payload["adsid"] as? String)
+        guard let rawADSID = (payload["adsid"] as? String)
                 ?? (payload["dsid"] as? String)
-                ?? (payload["gsid"] as? String),
-              !adsid.isEmpty,
+                ?? (payload["gsid"] as? String) else {
+            throw KagiError.unavailable("Decrypted Apple session data is incomplete or invalid. Sign in again.")
+        }
+        let adsid = GrandSlamAppTokenExchange.normalizedADSID(rawADSID)
+        guard !adsid.isEmpty,
               let idmsToken = (payload["GsIdmsToken"] as? String) ?? (payload["idmsToken"] as? String),
               !idmsToken.isEmpty,
               let sessionKey = payload["sk"] as? Data, sessionKey.count == 32,
@@ -97,7 +100,6 @@ extension AppleIDSigningService {
         gsServiceURL: URL,
         urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
-        refreshAnisette: @escaping AppleIDAnisetteRefreshProvider,
         verificationCodeProvider: AppleIDVerificationCodeProvider,
         progressHandler: AppleIDSignInProgressHandler? = nil,
         initialSessionHeaders: [String: String] = [:]
@@ -287,7 +289,6 @@ extension AppleIDSigningService {
                 sentViaSMS: authStatus == "secondaryAuth",
                 urlBag: urlBag,
                 anisette: anisette,
-                refreshAnisette: refreshAnisette,
                 sessionHeaders: sessionHeaders,
                 codeProvider: verificationCodeProvider
             )
@@ -341,7 +342,7 @@ extension AppleIDSigningService {
         do {
             // Use the exact Anisette snapshot that created the SRP session. Re-fetching OTPs
             // midway through GrandSlam makes the app-token request disagree with that session.
-            let appTokenAnisette = anisette
+            let appTokenAnisette = GrandSlamAppTokenExchange.developerServiceAnisette(from: anisette)
             var appTokenClientParameters = cpd
             for (name, value) in appTokenAnisette.headers { appTokenClientParameters[name] = value }
             let appTokensReq: [String: Any] = [
