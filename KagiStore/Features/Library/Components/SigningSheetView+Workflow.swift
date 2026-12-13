@@ -166,16 +166,20 @@ extension SigningSheetView {
             container.endSigningActivity(signingActivityID)
         }
         do {
-            let artifact = try await signAndPersist(sourceArchive: sourceArchive)
-            if installAfterSign {
-                try await installSignedArtifact(artifact)
-            }
+            let signed = try await signAndPersist(sourceArchive: sourceArchive)
+            try await container.completeSigning(
+                signed: signed.record,
+                artifact: signed.artifact,
+                sourceArchive: sourceArchive,
+                installRequested: installAfterSign,
+                in: modelContext
+            )
             await container.diagnostics.record(
                 domain: .library,
                 operation: "signing-workflow",
                 stage: "completed",
                 severity: .info,
-                engineUsed: artifact.signedViaAppleID ? "Native" : "Standard",
+                engineUsed: signed.artifact.signedViaAppleID ? "Native" : "Standard",
                 humanSummary: "Signing completed and the artifact was saved."
             )
             AppHaptics.completion()
@@ -183,22 +187,6 @@ extension SigningSheetView {
         } catch {
             await reportSigningFailure(error)
         }
-    }
-
-    private func installSignedArtifact(_ artifact: SignedArchiveArtifact) async throws {
-        guard let pairingRecord = try await container.pairingFileStore.latestRecord() else {
-            throw KagiError.unavailable(
-                "The signed IPA was saved. Classic Lockdown pairing (.plist/.mobiledevicepairing) over 10.7.0.1 "
-                    + "is Supported; iOS 17.4+ Remote Pairing (RPPairing/CDTunnel) is Not Yet Supported (Planned). "
-                    + "Import a classic pairing record before using Express Sign & Install."
-            )
-        }
-        let installer = AFCTunnelInstaller(transport: AFCDeviceTransport())
-        try await installer.installIPA(
-            at: artifact.signedIPAURL,
-            pairingData: pairingRecord.data,
-            bundleIdentifier: artifact.bundleIdentifier
-        )
     }
 
     @MainActor
@@ -223,7 +211,9 @@ extension SigningSheetView {
     }
 
     @MainActor
-    private func signAndPersist(sourceArchive: URL) async throws -> SignedArchiveArtifact {
+    private func signAndPersist(
+        sourceArchive: URL
+    ) async throws -> (artifact: SignedArchiveArtifact, record: StoredLibraryApp) {
         let staged = try await stageExtensionProfiles()
         defer { removeStagedExtensionProfiles(staged) }
         var configuration = makeConfiguration()
@@ -245,12 +235,12 @@ extension SigningSheetView {
         if outcome.artifact.signedViaAppleID {
             await refreshAppleIDUsageIfNeeded()
         }
-        try await persistSignedApp(
+        let record = try await persistSignedApp(
             outcome,
             sourceArchive: sourceArchive,
             configuration: configuration
         )
-        return outcome.artifact
+        return (outcome.artifact, record)
     }
 
     @MainActor
@@ -285,7 +275,7 @@ extension SigningSheetView {
         _ outcome: (artifact: SignedArchiveArtifact, certificateID: UUID?),
         sourceArchive: URL,
         configuration: SigningConfiguration
-    ) async throws {
+    ) async throws -> StoredLibraryApp {
         let signedRecord = StoredLibraryApp(
             name: outcome.artifact.displayName,
             bundleIdentifier: outcome.artifact.bundleIdentifier,
@@ -329,6 +319,7 @@ extension SigningSheetView {
             throw error
         }
         await container.indexLibraryForSpotlight()
+        return signedRecord
     }
 
     /// Snapshots the sheet's options into the value type the signers consume.
