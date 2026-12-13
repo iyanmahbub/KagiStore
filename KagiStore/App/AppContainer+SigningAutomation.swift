@@ -178,8 +178,15 @@ extension AppContainer {
     /// The Signing sheet's saved defaults, because no one is there to choose options.
     private func automaticSigningConfiguration(for app: StoredLibraryApp) -> SigningConfiguration {
         let defaults = UserDefaults.standard
+        let affixCharacters = CharacterSet(charactersIn: ". ")
+        let affixes = ["defaultBundleIDPrefix", "defaultBundleIDSuffix"].map {
+            (defaults.string(forKey: $0) ?? "").trimmingCharacters(in: affixCharacters)
+        }
+        let bundleIdentifier = [affixes[0], app.bundleIdentifier, affixes[1]]
+            .filter { !$0.isEmpty }
+            .joined(separator: ".")
         return SigningConfiguration(
-            customBundleIdentifier: app.bundleIdentifier,
+            customBundleIdentifier: bundleIdentifier,
             customDisplayName: app.name,
             customVersion: app.version,
             enableFilesAccess: defaults.bool(forKey: "defaultEnableFilesAccess"),
