@@ -78,7 +78,11 @@ extension AppContainer {
         var installed = false
         var libraryChanged = false
         if installRequested || afterSigning.contains(.install) {
-            try await installSignedIPA(at: artifact.signedIPAURL, bundleIdentifier: artifact.bundleIdentifier)
+            try await installSignedIPA(
+                at: artifact.signedIPAURL,
+                bundleIdentifier: artifact.bundleIdentifier,
+                displayName: artifact.displayName
+            )
             installed = true
             notes.append("Installed on this device.")
         }

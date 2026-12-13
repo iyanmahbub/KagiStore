@@ -110,10 +110,10 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 if isUITesting {
                     EmptyView()
                 } else if #available(iOS 18.0, *) {
-                    DownloadProgressOverlay(manager: container.downloads) {
+                    DownloadProgressOverlay(manager: container.downloads, activities: container.signingTasks) {
                         router.downloadsPresented = true
                     }
-                    .padding(.bottom, container.downloads.activeCount > 0 ? 6 : 0)
+                    .padding(.bottom, container.activeWorkCount > 0 ? 6 : 0)
                 } else {
                     legacyBottomBar(router: router)
                 }
@@ -390,10 +390,10 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
 
     private func legacyBottomBar(router: TabRouter) -> some View {
         VStack(spacing: tabBarScrollState.isVisible ? 8 : 0) {
-            DownloadProgressOverlay(manager: container.downloads) {
+            DownloadProgressOverlay(manager: container.downloads, activities: container.signingTasks) {
                 router.downloadsPresented = true
             }
-            .animation(effectiveReduceMotion ? nil : .snappy, value: container.downloads.activeCount)
+            .animation(effectiveReduceMotion ? nil : .snappy, value: container.activeWorkCount)
             if tabBarScrollState.isVisible {
                 floatingTabBar
                     .transition(effectiveReduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))

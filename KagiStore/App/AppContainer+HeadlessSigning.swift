@@ -87,7 +87,10 @@ extension AppContainer {
     }
 
     /// Installs a signed archive over the Lockdown tunnel with the newest pairing record.
-    func installSignedIPA(at url: URL, bundleIdentifier: String) async throws {
+    /// The floating progress capsule shows the install while it runs.
+    func installSignedIPA(at url: URL, bundleIdentifier: String, displayName: String) async throws {
+        let activityID = beginSigningActivity(name: displayName, phase: .installing)
+        defer { endSigningActivity(activityID) }
         guard let pairingRecord = try await pairingFileStore.latestRecord() else {
             throw KagiError.unavailable(
                 "The signed IPA was saved. Classic Lockdown pairing (.plist/.mobiledevicepairing) over 10.7.0.1 "

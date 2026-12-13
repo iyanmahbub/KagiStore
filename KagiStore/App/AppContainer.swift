@@ -14,14 +14,22 @@ import UIKit
 import WidgetKit
 
 struct SigningActivity: Identifiable, Equatable, Sendable {
+    /// Which step of the install flow the work is in, shown by the floating progress capsule.
+    enum Phase: Equatable, Sendable {
+        case signing
+        case installing
+    }
+
     let id: UUID
     let name: String
     let startedAt: Date
+    let phase: Phase
 
-    init(id: UUID = UUID(), name: String, startedAt: Date) {
+    init(id: UUID = UUID(), name: String, startedAt: Date, phase: Phase = .signing) {
         self.id = id
         self.name = name
         self.startedAt = startedAt
+        self.phase = phase
     }
 }
 
@@ -69,8 +77,8 @@ public final class AppContainer {
     var activeWorkCount: Int { downloads.activeCount + activeSigningOperations }
 
     @discardableResult
-    func beginSigningActivity(name: String) -> UUID {
-        let activity = SigningActivity(name: name, startedAt: .now)
+    func beginSigningActivity(name: String, phase: SigningActivity.Phase = .signing) -> UUID {
+        let activity = SigningActivity(name: name, startedAt: .now, phase: phase)
         signingTasks.insert(activity, at: 0)
         activeSigningOperations += 1
         return activity.id

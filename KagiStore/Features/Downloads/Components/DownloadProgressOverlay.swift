@@ -7,9 +7,11 @@ import SwiftUI
 /// Floating download bar shown above the tab bar on every screen while transfers are active.
 ///
 /// Tapping it jumps to the Downloads console, so a long install does not require hunting
-/// through tabs. It hides itself when the queue is idle and honours Reduce Motion.
+/// through tabs. Once downloads finish it carries on with the signing and installing steps.
+/// It hides itself when everything is idle and honours Reduce Motion.
 struct DownloadProgressOverlay: View {
     @Bindable var manager: DownloadManager
+    var activities: [SigningActivity] = []
     var onOpenDownloads: () -> Void
 
     @Environment(\.appReduceMotionEnabled) private var reduceMotion
@@ -64,6 +66,8 @@ struct DownloadProgressOverlay: View {
             .accessibilityHint("Opens the downloads console")
             .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
             .modifier(ProgressBubbleGlow(reduceMotion: reduceMotion))
+        } else {
+            SigningActivityCapsule(activities: activities, reduceMotion: reduceMotion)
         }
     }
 }
