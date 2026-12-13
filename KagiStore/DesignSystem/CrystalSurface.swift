@@ -7,9 +7,43 @@ struct CrystalSurface: ViewModifier {
     var cornerRadius: CGFloat = 18
     var tint: Color = AppTheme.accent
     @AppStorage("glassSurfaceIntensity") private var surfaceIntensity = 55.0
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// One point stays pixel-aligned on 2x and 3x displays, which keeps the glass rim crisp.
+    private static let rimWidth: CGFloat = 1
 
     private var tintOpacity: Double {
         min(max(surfaceIntensity, 0), 100) / 100 * 0.2
+    }
+
+    /// Specular rim: a bright leading edge that cools into the theme tint on the far corner.
+    private var rimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                Gradient.Stop(color: .white.opacity(rimOpacity(dark: 0.58, light: 0.90)), location: 0),
+                Gradient.Stop(color: tint.opacity(rimOpacity(dark: 0.30, light: 0.34)), location: 0.4),
+                Gradient.Stop(color: .white.opacity(rimOpacity(dark: 0.10, light: 0.34)), location: 0.62),
+                Gradient.Stop(color: tint.opacity(rimOpacity(dark: 0.46, light: 0.46)), location: 1)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// A faint hairline just inside the rim that gives the glass its bevelled depth.
+    private var innerLipGradient: LinearGradient {
+        LinearGradient(
+            colors: [.white.opacity(rimOpacity(dark: 0.16, light: 0.30)), .clear, tint.opacity(0.08)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// Light surfaces need stronger highlights to stay visible, and Increase Contrast boosts both.
+    private func rimOpacity(dark: Double, light: Double) -> Double {
+        let base = colorScheme == .dark ? dark : light
+        return min(base * (contrast == .increased ? 1.4 : 1), 1)
     }
 
     func body(content: Content) -> some View {
@@ -33,21 +67,19 @@ struct CrystalSurface: ViewModifier {
                 .allowsHitTesting(false)
             }
             .overlay {
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.48),
-                            tint.opacity(0.20),
-                            Color.white.opacity(0.06),
-                            tint.opacity(0.28)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.5
-                )
-                .allowsHitTesting(false)
+                glassRim(in: shape)
             }
+    }
+
+    /// Drawn inside the shape's bounds, so the border never changes the surface's layout.
+    private func glassRim(in shape: RoundedRectangle) -> some View {
+        ZStack {
+            shape.strokeBorder(rimGradient, lineWidth: Self.rimWidth)
+            RoundedRectangle(cornerRadius: max(cornerRadius - Self.rimWidth, 0), style: .continuous)
+                .strokeBorder(innerLipGradient, lineWidth: 0.5)
+                .padding(Self.rimWidth)
+        }
+        .allowsHitTesting(false)
     }
 }
 
