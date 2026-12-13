@@ -64,7 +64,7 @@ public final class AppContainer {
     private(set) var activeSigningOperations = 0
     private(set) var signingTasks: [SigningActivity] = []
     /// Serializes Auto Sign jobs so two imports never sign or contact Apple at the same time.
-    let signingAutomationGate = SigningAutomationGate()
+    let signingAutomationGate = MainActorSerialGate()
 
     var activeWorkCount: Int { downloads.activeCount + activeSigningOperations }
 

@@ -18,31 +18,6 @@ struct HeadlessSigningIdentities {
     var isEmpty: Bool { certificates.isEmpty && credentials == nil }
 }
 
-/// Lets only one automation job run at a time, so two imports never sign or contact Apple together.
-@MainActor
-final class SigningAutomationGate {
-    private var isBusy = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func acquire() async {
-        guard isBusy else {
-            isBusy = true
-            return
-        }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            waiters.append(continuation)
-        }
-    }
-
-    func release() {
-        guard !waiters.isEmpty else {
-            isBusy = false
-            return
-        }
-        waiters.removeFirst().resume()
-    }
-}
-
 extension AppContainer {
     /// Signs with one stored certificate. Returns `nil` when its key material is missing from the Keychain.
     func signHeadless(
