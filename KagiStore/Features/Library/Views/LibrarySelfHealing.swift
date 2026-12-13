@@ -48,15 +48,17 @@ extension LibraryView {
     ) async -> Int {
         var healedCount = 0
         for target in affectedSignedApps {
-            guard let sourceArchive = target.originalArchiveURL ?? target.archiveURL,
-                  FileManager.default.fileExists(atPath: sourceArchive.path) else { continue }
+            guard let source = target.renewalSource() else { continue }
             do {
                 guard let outcome = try await resign(
                     target,
-                    sourceArchive: sourceArchive,
+                    source: source,
                     healthyCert: healthyCert,
                     fallbackAppleID: fallbackAppleID
                 ) else { continue }
+                if source.isPreviouslySigned, source.archive != outcome.artifact.signedIPAURL {
+                    try? FileManager.default.removeItem(at: source.archive)
+                }
                 target.archiveURL = outcome.artifact.signedIPAURL
                 target.signedCertificateID = outcome.certificateID
                 target.signingIdentityName = outcome.artifact.signingIdentityName
@@ -76,11 +78,16 @@ extension LibraryView {
     /// Returns `nil` when neither identity has usable credentials in the Keychain.
     func resign(
         _ target: StoredLibraryApp,
-        sourceArchive: URL,
+        source: LibraryRenewalSource,
         healthyCert: StoredCertificate?,
         fallbackAppleID: StoredAppleIDAccount?
     ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?)? {
-        let configuration = signingConfiguration(for: target, fallbackCertificate: healthyCert)
+        let configuration = signingConfiguration(
+            for: target,
+            source: source,
+            fallbackCertificate: healthyCert
+        )
+        let sourceArchive = source.archive
         let hostOSVersion = UIDevice.current.systemVersion
         if let certificateResult = try await signWithCertificate(
             healthyCert,
@@ -100,12 +107,14 @@ extension LibraryView {
 
     func signingConfiguration(
         for target: StoredLibraryApp,
+        source: LibraryRenewalSource,
         fallbackCertificate: StoredCertificate?
     ) -> SigningConfiguration {
         let targetCertificate = target.signedCertificateID.flatMap { certificateID in
             certificates.first { $0.id == certificateID }
         } ?? fallbackCertificate
-        let preservedTweaks = tweaks
+        // A previously signed archive already contains its tweaks and clone suffix, so neither is added again.
+        let preservedTweaks = source.isPreviouslySigned ? [] : tweaks
             .filter {
                 target.injectedTweakNames.contains($0.fileURL.lastPathComponent)
                     || target.injectedTweakNames.contains($0.name)
@@ -117,7 +126,7 @@ extension LibraryView {
             customVersion: target.version,
             customEntitlementsXML: target.customEntitlementsXML,
             selectedAppGroups: targetCertificate?.appGroups,
-            slimmingOptions: IPASlimmingOptions(cloneSuffix: target.cloneSuffix),
+            slimmingOptions: IPASlimmingOptions(cloneSuffix: source.isPreviouslySigned ? nil : target.cloneSuffix),
             tweaks: preservedTweaks
         )
     }

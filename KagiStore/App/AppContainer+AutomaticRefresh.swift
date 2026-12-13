@@ -25,12 +25,14 @@ private struct ExpiryNotification {
 
 private struct ReplacementSigningRequest {
     let app: StoredLibraryApp
-    let sourceArchive: URL
+    let source: LibraryRenewalSource
     let certificateRevoked: Bool
     let healthyCertificates: [StoredCertificate]
     let accountCredentials: AppleIDDeveloperCredentials?
     let configuration: SigningConfiguration
     let now: Date
+
+    var sourceArchive: URL { source.archive }
 }
 
 extension AppContainer {
@@ -241,11 +243,10 @@ extension AppContainer {
         let selfHealRevokedApps = UserDefaults.standard.object(forKey: "selfHealRevokedApps") as? Bool ?? true
         let shouldRenew = keepAppsSigned
             && (profileExpiresSoon || (selfHealRevokedApps && certificateRevoked))
-        guard shouldRenew,
-              let sourceArchive = app.originalArchiveURL ?? app.archiveURL,
-              FileManager.default.fileExists(atPath: sourceArchive.path) else { return nil }
+        guard shouldRenew, let source = app.renewalSource() else { return nil }
 
-        let preservedTweaks = context.tweaks
+        // A previously signed archive already contains its tweaks and clone suffix, so neither is added again.
+        let preservedTweaks = source.isPreviouslySigned ? [] : context.tweaks
             .filter {
                 app.injectedTweakNames.contains($0.name)
                     || app.injectedTweakNames.contains($0.fileURL.lastPathComponent)
@@ -260,12 +261,12 @@ extension AppContainer {
             customVersion: app.version,
             customEntitlementsXML: app.customEntitlementsXML,
             selectedAppGroups: targetCertificate?.appGroups,
-            slimmingOptions: IPASlimmingOptions(cloneSuffix: app.cloneSuffix),
+            slimmingOptions: IPASlimmingOptions(cloneSuffix: source.isPreviouslySigned ? nil : app.cloneSuffix),
             tweaks: preservedTweaks
         )
         return ReplacementSigningRequest(
             app: app,
-            sourceArchive: sourceArchive,
+            source: source,
             certificateRevoked: certificateRevoked,
             healthyCertificates: context.healthyCertificates,
             accountCredentials: context.accountCredentials,
@@ -280,7 +281,7 @@ extension AppContainer {
             guard let outcome = try await signReplacement(request) else { return false }
             generatedArchiveURL = outcome.artifact.signedIPAURL
             try Task.checkCancellation()
-            update(request.app, with: outcome, sourceArchive: request.sourceArchive, at: request.now)
+            update(request.app, with: outcome, replacing: request.source, at: request.now)
             generatedArchiveURL = nil
             return true
         } catch is CancellationError {
@@ -297,13 +298,14 @@ extension AppContainer {
     private func update(
         _ app: StoredLibraryApp,
         with outcome: (artifact: SignedArchiveArtifact, certificateID: UUID?),
-        sourceArchive: URL,
+        replacing source: LibraryRenewalSource,
         at date: Date
     ) {
         let previousArchiveURL = app.archiveURL
         app.archiveURL = outcome.artifact.signedIPAURL
+        // The pristine source is kept; a previously signed archive is superseded by the new one.
         if let previousArchiveURL,
-           previousArchiveURL != sourceArchive,
+           source.isPreviouslySigned || previousArchiveURL != source.archive,
            previousArchiveURL != outcome.artifact.signedIPAURL {
             try? FileManager.default.removeItem(at: previousArchiveURL)
         }
