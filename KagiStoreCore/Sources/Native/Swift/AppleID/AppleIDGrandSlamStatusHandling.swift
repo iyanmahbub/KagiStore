@@ -9,6 +9,21 @@ struct GrandSlamStatusDetails {
 }
 
 extension AppleGrandSlamResponse {
+    /// Text identifiers arrive as strings, but some servers send numeric `dsid` values.
+    static func textValue(_ value: Any?) -> String? {
+        if let text = value as? String { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let number = value as? NSNumber { return number.stringValue }
+        return nil
+    }
+
+    /// Binary fields arrive as plist `<data>`; JSON-style responses carry base64 text instead.
+    static func binaryValue(_ value: Any?) -> Data? {
+        if let data = value as? Data { return data }
+        guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else { return nil }
+        return Data(base64Encoded: text, options: .ignoreUnknownCharacters)
+    }
+
     static func statusDetails(in payload: [String: Any]) -> GrandSlamStatusDetails {
         let response = (payload["Response"] as? [String: Any]) ?? payload
         let status = (response["Status"] as? [String: Any])
@@ -93,7 +108,8 @@ extension AppleIDSigningService {
     }
 
     func encryptedGrandSlamSessionPayload(from response: [String: Any]) async throws -> Data {
-        guard let payload = response["spd"] as? Data,
+        let candidate = AppleGrandSlamResponse.binaryValue(response["spd"])
+        guard let payload = candidate,
               payload.count >= 16,
               payload.count.isMultiple(of: 16) else {
             await recordAppleID(
@@ -101,7 +117,7 @@ extension AppleIDSigningService {
                 stage: "session-payload-invalid",
                 severity: .error,
                 summary: "Apple did not return a valid encrypted sign-in session payload.",
-                state: ["payloadByteCount": String((response["spd"] as? Data)?.count ?? 0)]
+                state: ["payloadByteCount": String(candidate?.count ?? 0)]
             )
             throw KagiError.unavailable(
                 "Apple did not return valid encrypted sign-in session data. Start a new sign-in."

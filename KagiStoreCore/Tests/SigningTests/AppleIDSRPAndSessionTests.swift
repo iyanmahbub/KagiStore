@@ -77,6 +77,85 @@ final class AppleIDSRPAndSessionTests: XCTestCase {
         XCTAssertThrowsError(try AppleIDSigningService.grandSlamSessionMaterial(from: ["gsid": "missing-key"]))
     }
 
+    func testSessionMaterialAcceptsNumericAccountIdentifiersAndBase64BinaryFields() throws {
+        let key = Data(repeating: 0x61, count: 32)
+        let cookie = Data("session-cookie".utf8)
+
+        let parsed = try AppleIDSigningService.grandSlamSessionMaterial(from: [
+            "dsid": NSNumber(value: 123_456_789_012),
+            "GsIdmsToken": "idms-token",
+            "sk": key.base64EncodedString(),
+            "c": cookie.base64EncodedString()
+        ])
+
+        XCTAssertEqual(parsed.adsid, "123456789012")
+        XCTAssertEqual(parsed.sessionKey, key)
+        XCTAssertEqual(parsed.sessionCookie, cookie)
+    }
+
+    func testSessionMaterialSkipsBlankIdentifiersInFavorOfTheNextCandidate() throws {
+        let parsed = try AppleIDSigningService.grandSlamSessionMaterial(from: [
+            "adsid": "   ",
+            "dsid": " 42 ",
+            "GsIdmsToken": "",
+            "idmsToken": "idms-token",
+            "sk": Data(repeating: 0x62, count: 32),
+            "c": Data("cookie".utf8)
+        ])
+
+        XCTAssertEqual(parsed.adsid, "42")
+        XCTAssertEqual(parsed.idmsToken, "idms-token")
+    }
+
+    func testSessionMaterialRejectsUnsafeOrWrongSizedValues() {
+        let valid: [String: Any] = [
+            "adsid": "12345",
+            "GsIdmsToken": "idms-token",
+            "sk": Data(repeating: 0x63, count: 32),
+            "c": Data("cookie".utf8)
+        ]
+        let invalidVariants: [(String, Any)] = [
+            ("adsid", "123 45"),
+            ("adsid", "123\r\nX-Injected: 1"),
+            ("sk", Data(repeating: 0x63, count: 31)),
+            ("sk", Data(repeating: 0x63, count: 31).base64EncodedString()),
+            ("sk", "not base64 at all!"),
+            ("c", Data()),
+            ("GsIdmsToken", "")
+        ]
+
+        XCTAssertNoThrow(try AppleIDSigningService.grandSlamSessionMaterial(from: valid))
+        for (field, value) in invalidVariants {
+            var payload = valid
+            payload[field] = value
+            XCTAssertThrowsError(
+                try AppleIDSigningService.grandSlamSessionMaterial(from: payload),
+                "\(field) must be validated before it is used for the token exchange."
+            )
+        }
+    }
+
+    func testEncryptedSessionPayloadAcceptsDataOrBase64TextOfWholeAESBlocks() async throws {
+        let service = AppleIDSigningService()
+        let blocks = Data(repeating: 0x07, count: 32)
+
+        let fromData = try await service.encryptedGrandSlamSessionPayload(from: ["spd": blocks])
+        let fromText = try await service.encryptedGrandSlamSessionPayload(
+            from: ["spd": blocks.base64EncodedString()]
+        )
+
+        XCTAssertEqual(fromData, blocks)
+        XCTAssertEqual(fromText, blocks)
+        for invalid in [Data(repeating: 0x07, count: 24), Data(repeating: 0x07, count: 8), Data()] {
+            do {
+                _ = try await service.encryptedGrandSlamSessionPayload(from: ["spd": invalid])
+                XCTFail("A payload that is not whole AES blocks must be rejected.")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("encrypted sign-in session"))
+            }
+        }
+    }
+
     func testSPDPayloadUsesAppleExtraDataHMACLabels() {
         let srpKey = Data(repeating: 0x33, count: 32)
         let material = GrandSlamAppTokenExchange.sessionPayloadDecryptionMaterial(srpKey: srpKey)

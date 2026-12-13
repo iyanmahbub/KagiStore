@@ -47,6 +47,13 @@ struct GrandSlamAppTokenExchange {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The account identifier is sent as an HTTP header value, so it must be non-empty and free of
+    /// whitespace and control characters.
+    static func isHeaderSafeIdentifier(_ value: String) -> Bool {
+        !value.isEmpty
+            && value.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.union(.controlCharacters)) == nil
+    }
+
     static func developerPortalHeaders(
         anisette sessionSnapshot: AnisetteHeaderBundle,
         adsid: String,

@@ -66,19 +66,21 @@ extension AppleIDSigningService {
         let sessionCookie: Data
     }
 
+    /// Validates a decrypted SPD: a header-safe account identifier (string or numeric), the IDMS token,
+    /// the 32-byte session key and the session cookie (plist data or base64 text).
     static func grandSlamSessionMaterial(from payload: [String: Any]) throws -> GrandSlamSessionMaterial {
-        guard let rawADSID = (payload["adsid"] as? String)
-                ?? (payload["dsid"] as? String)
-                ?? (payload["gsid"] as? String) else {
-            throw KagiError.unavailable("Decrypted Apple session data is incomplete or invalid. Sign in again.")
-        }
-        let adsid = GrandSlamAppTokenExchange.normalizedADSID(rawADSID)
-        guard !adsid.isEmpty,
-              let idmsToken = (payload["GsIdmsToken"] as? String) ?? (payload["idmsToken"] as? String),
-              !idmsToken.isEmpty,
-              let sessionKey = payload["sk"] as? Data, sessionKey.count == 32,
-              let sessionCookie = payload["c"] as? Data, !sessionCookie.isEmpty else {
-            throw KagiError.unavailable("Decrypted Apple session data is incomplete or invalid. Sign in again.")
+        let invalid = KagiError.unavailable("Decrypted Apple session data is incomplete or invalid. Sign in again.")
+        let adsid = ["adsid", "dsid", "gsid"].lazy
+            .compactMap { AppleGrandSlamResponse.textValue(payload[$0]) }
+            .first { !$0.isEmpty }
+        let idmsToken = ["GsIdmsToken", "idmsToken"].lazy
+            .compactMap { AppleGrandSlamResponse.textValue(payload[$0]) }
+            .first { !$0.isEmpty }
+        guard let adsid, GrandSlamAppTokenExchange.isHeaderSafeIdentifier(adsid),
+              let idmsToken,
+              let sessionKey = AppleGrandSlamResponse.binaryValue(payload["sk"]), sessionKey.count == 32,
+              let sessionCookie = AppleGrandSlamResponse.binaryValue(payload["c"]), !sessionCookie.isEmpty else {
+            throw invalid
         }
         return GrandSlamSessionMaterial(
             adsid: adsid,
