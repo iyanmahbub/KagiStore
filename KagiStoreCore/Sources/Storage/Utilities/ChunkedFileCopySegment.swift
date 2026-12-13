@@ -153,8 +153,17 @@ enum ChunkedFileCopySegment {
         }
     }
 
+    /// Returns a URL for the same path with no cached resource values.
+    ///
+    /// A URL object caches the values it has read, and every segment reuses the same URLs. A cached size
+    /// would hide a source that was replaced while the import was paused, so the copy would resume at a
+    /// stale offset instead of starting over.
+    private static func uncached(_ url: URL) -> URL {
+        URL(fileURLWithPath: url.path)
+    }
+
     private static func inspect(_ url: URL, maximumSize: Int64?) throws -> ChunkedSourceIdentity {
-        let values = try url.resourceValues(forKeys: [
+        let values = try uncached(url).resourceValues(forKeys: [
             .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey
         ])
         guard values.isSymbolicLink != true, values.isRegularFile == true else {
@@ -170,7 +179,8 @@ enum ChunkedFileCopySegment {
         for request: ChunkedCopySegmentRequest,
         identity: ChunkedSourceIdentity
     ) -> Int64 {
-        let partialSize = Int64((try? request.temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        let partialValues = try? uncached(request.temporary).resourceValues(forKeys: [.fileSizeKey])
+        let partialSize = Int64(partialValues?.fileSize ?? 0)
         guard request.startOffset > 0,
               request.identity == identity,
               request.startOffset <= identity.size,

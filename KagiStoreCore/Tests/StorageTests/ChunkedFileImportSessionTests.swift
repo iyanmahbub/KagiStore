@@ -101,6 +101,30 @@ final class ChunkedFileImportSessionTests: XCTestCase {
         XCTAssertEqual(recorder.copiedBytes.last, Int64(replacement.count))
     }
 
+    func testEveryResumeContinuesFromTheSavedOffset() async throws {
+        let root = try temporaryDirectory()
+        let payload = Self.payload(byteCount: 2 * 1024 * 1024 + 29)
+        let source = try write(payload, named: "PausedTwice.ipa", in: root)
+        let staged = root.appendingPathComponent("staged", isDirectory: true)
+        let recorder = ImportRecorder(pausesAfter: [256 * 1024, 1024 * 1024])
+        let session = makeSession(source: source, staged: staged, recorder: recorder)
+        recorder.attach(session)
+        let task = Task { try await session.run() }
+
+        try await waitUntil("the first pause") { recorder.states == [.running, .paused] }
+        session.resume()
+        try await waitUntil("the second pause") { recorder.states == [.running, .paused, .running, .paused] }
+        session.resume()
+        let destination = try await task.value
+
+        XCTAssertEqual(try Data(contentsOf: destination), payload)
+        XCTAssertEqual(
+            recorder.copiedBytes,
+            recorder.copiedBytes.sorted(),
+            "A resumed copy of an unchanged source must never start over from zero."
+        )
+    }
+
     func testRejectsOversizedSourcesWithoutLeavingStagingFiles() async throws {
         let root = try temporaryDirectory()
         let source = try write(Data(repeating: 0x5A, count: 32), named: "Oversized.ipa", in: root)
@@ -218,11 +242,15 @@ private final class ImportRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var copied: [Int64] = []
     private var observedStates: [FileImportState] = []
-    private var pauseThreshold: Int64?
+    private var pauseThresholds: [Int64]
     private var session: ChunkedFileImportSession?
 
     init(pauseAfter threshold: Int64? = nil) {
-        pauseThreshold = threshold
+        pauseThresholds = threshold.map { [$0] } ?? []
+    }
+
+    init(pausesAfter thresholds: [Int64]) {
+        pauseThresholds = thresholds
     }
 
     func attach(_ session: ChunkedFileImportSession) {
@@ -232,8 +260,8 @@ private final class ImportRecorder: @unchecked Sendable {
     func record(progress: FileImportProgress) {
         let target: ChunkedFileImportSession? = withLock {
             copied.append(progress.bytesCopied)
-            guard let threshold = pauseThreshold, progress.bytesCopied >= threshold else { return nil }
-            pauseThreshold = nil
+            guard let threshold = pauseThresholds.first, progress.bytesCopied >= threshold else { return nil }
+            pauseThresholds.removeFirst()
             return session
         }
         target?.pause()
