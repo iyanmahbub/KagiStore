@@ -1,9 +1,14 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
+import Storage
 
-/// Concrete ``AFCTunnelTransport`` backed by the device's Lockdown services.
+/// Concrete ``AFCTunnelTransport`` backed by classic Lockdown pairing records.
+///
+/// This implementation does not negotiate the iOS Remote Pairing (RPPairing) control channel,
+/// TLS-PSK, or CDTunnel. Remote Pairing records are rejected explicitly until a platform tunnel
+/// provider is available; they are never treated as classic Lockdown credentials.
 ///
 /// The tunnel lifecycle is: Lockdown `StartSession` → `StartService(AFC)` to stage the IPA at
 /// `/PublicStaging` → `StartService(com.apple.mobile.installation_proxy)` and an
@@ -22,47 +27,52 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
     }
 
     private var connection: LockdownConnection?
-    private var afc: LockdownConnection?
+    var afc: LockdownConnection?
     private var installation: LockdownConnection?
+    private var misagent: LockdownConnection?
     private var sessionID: String = ""
+    private var tlsCredentials: LockdownTLSCredentials?
+    var afcPacketNumber: UInt64 = 0
 
     public init() {}
 
     // MARK: - AFCTunnelTransport
 
     public func connect(host: String, pairingRecord: PairingFileRecord) async throws {
-        let record = try Self.lockdownFields(from: pairingRecord)
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-connect",
+            stage: "socket-started",
+            severity: .trace,
+            humanSummary: "Opening the authorized device tunnel.",
+            state: ["host": host, "port": "62078"]
+        )
+        let record = try LockdownTLSCredentials.validated(from: pairingRecord)
         let connection = LockdownConnection(host: host)
         try await connection.start()
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-connect",
+            stage: "socket-ready",
+            severity: .info,
+            humanSummary: "Device tunnel socket handshake completed.",
+            state: ["host": host, "port": "62078"]
+        )
 
-        try await connection.send([
-            Key.label: "KagiStore",
-            Key.request: "QueryType",
-            Key.hostID: record.hostID
-        ])
-        let type = try await connection.receiveMessage()
-        guard (type["Type"] as? String) == "com.apple.mobile.lockdown" else {
-            throw LockdownCodec.LockdownError.deviceError("The tunnel did not answer as a Lockdown service.")
-        }
-
-        try await connection.send([
-            Key.label: "KagiStore",
-            Key.request: "StartSession",
-            Key.hostID: record.hostID,
-            Key.systemBUID: record.systemBUID
-        ])
-        let session = try await connection.receiveMessage()
-        if let error = session["Error"] as? String {
-            throw LockdownCodec.LockdownError.deviceError(error)
-        }
-        guard let id = session[Key.sessionID] as? String else {
-            throw LockdownCodec.LockdownError.notPaired
-        }
-        sessionID = id
+        try await validateLockdownService(connection, hostID: record.hostID)
+        sessionID = try await startSession(on: connection, record: record)
+        tlsCredentials = record
 
         afc = try await startService(named: "com.apple.afc", over: connection)
         installation = try await startService(named: "com.apple.mobile.installation_proxy", over: connection)
         self.connection = connection
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-connect",
+            stage: "services-ready",
+            severity: .info,
+            humanSummary: "Authorized tunnel services are ready for transfer and installation."
+        )
     }
 
     /// The tunnel is a strict request/response channel: a background ping would interleave
@@ -72,49 +82,65 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
 
     public func uploadIPA(from localURL: URL, to remotePath: String) async throws {
         guard let afc else { throw LockdownCodec.LockdownError.serviceUnavailable("AFC") }
-        guard let payload = try? Data(contentsOf: localURL, options: .mappedIfSafe) else {
+        guard localURL.isFileURL,
+              let fileSize = (try? localURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+              fileSize >= 0,
+              let input = try? FileHandle(forReadingFrom: localURL) else {
             throw KagiError.invalidInput("The IPA could not be read from disk.")
         }
-        // AFC `FileOpen` flags: O_RDWR(2) | O_CREAT(0x200) | O_TRUNC(0x400) = 0x602.
-        try await afc.send([
-            "Command": "FileOpen",
-            "Path": remotePath,
-            "Flags": 0x0602
-        ])
-        let opened = try await afc.receiveMessage()
-        if let error = opened["Error"] as? String {
-            throw LockdownCodec.LockdownError.deviceError("AFC FileOpen failed: \(error)")
-        }
-        guard let handle = opened["Handle"] as? UInt64 ?? (opened["Handle"] as? NSNumber)?.uint64Value else {
-            throw LockdownCodec.LockdownError.deviceError("AFC did not return a file handle.")
-        }
+        defer { try? input.close() }
+        let handle = try await openRemoteFile(at: remotePath, over: afc)
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-upload",
+            stage: "started",
+            severity: .info,
+            humanSummary: "Transferring the archive through the authorized device tunnel.",
+            state: ["byteCount": String(fileSize)]
+        )
+        try await write(input, fileSize: fileSize, to: handle, over: afc)
+        try await closeRemoteFile(handle, over: afc)
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-upload",
+            stage: "completed",
+            severity: .info,
+            humanSummary: "Device tunnel archive transfer completed.",
+            state: ["bytesTransferred": String(fileSize)]
+        )
+    }
 
-        let chunkSize = 1 * 1_024 * 1_024
-        var offset = 0
-        while offset < payload.count {
-            let end = min(offset + chunkSize, payload.count)
-            let chunk = payload.subdata(in: offset..<end)
-            try await afc.send([
-                "Command": "FileWrite",
-                "Handle": handle,
-                "Data": chunk,
-                "DataSize": UInt64(chunk.count)
-            ])
-            let written = try await afc.receiveMessage()
-            if let error = written["Error"] as? String {
-                throw LockdownCodec.LockdownError.deviceError("AFC FileWrite failed: \(error)")
-            }
-            offset = end
-        }
+    public func makeDirectory(at path: String) async throws {
+        guard let afc else { throw LockdownCodec.LockdownError.serviceUnavailable("AFC") }
+        let response = try await sendAFC(
+            .makeDirectory,
+            payload: AFCPacketCodec.nullTerminatedString(path),
+            over: afc
+        )
+        try validateAFCStatus(response, operation: "MakeDir")
+    }
 
-        try await afc.send(["Command": "FileClose", "Handle": handle])
-        let closed = try await afc.receiveMessage()
-        if let error = closed["Error"] as? String {
-            throw LockdownCodec.LockdownError.deviceError("AFC FileClose failed: \(error)")
+    public func readDirectory(at path: String) async throws -> [String] {
+        guard let afc else { throw LockdownCodec.LockdownError.serviceUnavailable("AFC") }
+        let response = try await sendAFC(
+            .readDirectory,
+            payload: AFCPacketCodec.nullTerminatedString(path),
+            over: afc
+        )
+        guard response.operation == AFCPacketOperation.data.rawValue else {
+            throw LockdownCodec.LockdownError.malformedMessage
         }
+        return response.payload.split(separator: 0).compactMap { String(data: Data($0), encoding: .utf8) }
     }
 
     public func install(remotePath: String, bundleIdentifier: String) async throws {
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-install",
+            stage: "started",
+            severity: .info,
+            humanSummary: "Submitting the staged application for installation."
+        )
         guard installation != nil else {
             throw LockdownCodec.LockdownError.serviceUnavailable("installation_proxy")
         }
@@ -131,26 +157,57 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
                 response["ErrorDescription"] as? String ?? "Install failed: \(error)"
             )
         }
+        await DiagnosticLogger.shared.record(
+            domain: .games,
+            operation: "device-tunnel-install",
+            stage: "completed",
+            severity: .info,
+            humanSummary: "Device accepted the installation request."
+        )
     }
 
     public func removeItem(at remotePath: String) async throws {
         guard let afc else { return }
-        try await afc.send(["Command": "FileRemovePath", "Path": remotePath])
-        _ = try await afc.receiveMessage()
+        let response = try await sendAFC(
+            .removePath,
+            payload: AFCPacketCodec.nullTerminatedString(remotePath),
+            over: afc
+        )
+        try validateAFCStatus(response, operation: "RemovePath")
     }
 
     public func renewProvisioningProfile(bundleIdentifier: String, profileData: Data) async throws {
-        guard installation != nil else {
-            throw LockdownCodec.LockdownError.serviceUnavailable("installation_proxy")
+        guard !bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !profileData.isEmpty,
+              profileData.count <= 32 * 1_024 * 1_024 else {
+            throw KagiError.invalidInput("Profile renewal needs a bundle identifier and a profile up to 32 MiB.")
         }
-        let encoded = profileData.base64EncodedString()
-        let response = try await sendInstallation([
-            "Command": "InstallProvisioningProfile",
-            "ProvisioningProfile": encoded,
-            "ClientOptions": ["CFBundleIdentifier": bundleIdentifier]
+        guard let connection else {
+            throw LockdownCodec.LockdownError.serviceUnavailable("Lockdown")
+        }
+        if misagent == nil {
+            misagent = try await startService(named: "com.apple.misagent", over: connection)
+        }
+        guard let misagent else {
+            throw LockdownCodec.LockdownError.serviceUnavailable("misagent")
+        }
+        try await misagent.send([
+            "MessageType": "Install",
+            "Profile": profileData,
+            "ProfileType": "Provisioning"
         ])
+        let response = try await misagent.receiveMessage()
         if let error = response["Error"] as? String {
             throw LockdownCodec.LockdownError.deviceError("Profile renewal failed: \(error)")
+        }
+        let status = (response["Status"] as? NSNumber)?.intValue
+            ?? (response["Status"] as? Int)
+        guard status == 0 else {
+            let statusDescription = status.map { String($0) } ?? "missing"
+            throw LockdownCodec.LockdownError.deviceError(
+                "The device rejected the replacement provisioning profile "
+                    + "(misagent status \(statusDescription))."
+            )
         }
     }
 
@@ -160,18 +217,24 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         }
         await afc?.close()
         await installation?.close()
+        await misagent?.close()
         await connection?.close()
         afc = nil
         installation = nil
+        misagent = nil
         connection = nil
         sessionID = ""
+        tlsCredentials = nil
+        afcPacketNumber = 0
     }
 
     // MARK: - Private
 
-    /// Asks Lockdown for a service socket, then performs a plain `StartService` handshake on it.
-    private func startService(named name: String,
-                              over connection: LockdownConnection) async throws -> LockdownConnection {
+    /// Starts a Lockdown service and upgrades its socket when `EnableServiceSSL` is set.
+    private func startService(
+        named name: String,
+        over connection: LockdownConnection
+    ) async throws -> LockdownConnection {
         try await connection.send([
             Key.label: "KagiStore",
             Key.request: "StartService",
@@ -185,20 +248,31 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
             throw LockdownCodec.LockdownError.serviceUnavailable(name)
         }
         let deviceHost = (response["ServiceAddress"] as? String) ?? "10.7.0.1"
-        let serviceConnection = LockdownConnection(host: deviceHost, port: port)
+        let requiresSSL = LockdownCodec.serviceRequiresSSL(response["EnableServiceSSL"])
+        let serviceConnection: LockdownConnection
+        if requiresSSL {
+            guard let tlsCredentials else { throw LockdownCodec.LockdownError.notPaired }
+            serviceConnection = try LockdownConnection(
+                host: deviceHost,
+                port: port,
+                tlsCredentials: tlsCredentials
+            )
+        } else {
+            serviceConnection = LockdownConnection(host: deviceHost, port: port)
+        }
         try await serviceConnection.start()
         return serviceConnection
     }
 
     /// Sends an `installation_proxy` command and waits for its terminal `Complete`/`Error` status.
-    private func sendInstallation(_ command: [String: Any]) async throws -> [String: Any] {
+    private func sendInstallation(_ command: sending [String: Any]) async throws -> LockdownMessage {
         guard let installation else {
             throw LockdownCodec.LockdownError.serviceUnavailable("installation_proxy")
         }
         try await installation.send(command)
         while true {
             let message = try await installation.receiveMessage()
-            if let error = message["Error"] as? String {
+            if message["Error"] is String {
                 return message // caller decides whether the error is fatal
             }
             if let status = message["Status"] as? String {
@@ -210,25 +284,36 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         }
     }
 
-    private struct LockdownFields {
-        let hostID: String
-        let systemBUID: String
+    private func validateLockdownService(_ connection: LockdownConnection, hostID: String) async throws {
+        try await connection.send([
+            Key.label: "KagiStore",
+            Key.request: "QueryType",
+            Key.hostID: hostID
+        ])
+        let response = try await connection.receiveMessage()
+        guard (response["Type"] as? String) == "com.apple.mobile.lockdown" else {
+            throw LockdownCodec.LockdownError.deviceError("The tunnel did not answer as a Lockdown service.")
+        }
     }
 
-    private static func lockdownFields(from record: PairingFileRecord) throws -> LockdownFields {
-        guard record.format == .lockdown,
-              let root = try? PropertyListSerialization.propertyList(from: record.data, options: [], format: nil),
-              let dictionary = root as? [String: Any] else {
+    private func startSession(
+        on connection: LockdownConnection,
+        record: LockdownTLSCredentials
+    ) async throws -> String {
+        try await connection.send([
+            Key.label: "KagiStore",
+            Key.request: "StartSession",
+            Key.hostID: record.hostID,
+            Key.systemBUID: record.systemBUID
+        ])
+        let response = try await connection.receiveMessage()
+        if let error = response["Error"] as? String {
+            throw LockdownCodec.LockdownError.deviceError(error)
+        }
+        guard let id = response[Key.sessionID] as? String else {
             throw LockdownCodec.LockdownError.notPaired
         }
-        // Some exports nest the record under a `Lockdown`/`Pairing` key.
-        let fields = (dictionary["Lockdown"] as? [String: Any])
-            ?? (dictionary["Pairing"] as? [String: Any])
-            ?? dictionary
-        guard let hostID = fields["HostID"] as? String,
-              let systemBUID = fields["SystemBUID"] as? String else {
-            throw LockdownCodec.LockdownError.notPaired
-        }
-        return LockdownFields(hostID: hostID, systemBUID: systemBUID)
+        return id
     }
+
 }

@@ -3,4 +3,4 @@ IPHONEOS_DEPLOYMENT_TARGET = 17.0
 SWIFT_VERSION = 6.0
 SWIFT_STRICT_CONCURRENCY = complete
 SSL_CERT_BASE_URL = https://certs.example.invalid
-ANISETTE_SERVER_URL = https://anisette.example.invalid
+ANISETTE_SERVER_URL = https://ani.iloader.app

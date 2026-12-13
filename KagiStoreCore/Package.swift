@@ -12,23 +12,31 @@ let strictConcurrency: [SwiftSetting] = [
 
 let package = Package(
     name: "KagiStoreCore",
-    platforms: [.iOS(.v17)],
+    platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "KagiStoreDomain", targets: ["KagiStoreDomain"]),
+        .library(name: "KagiFoundation", targets: ["KagiFoundation"]),
+        .library(name: "CoreSigner", targets: ["CoreSigner"]),
         .library(name: "CZstd", targets: ["CZstd"]),
-        .library(name: "Archives", targets: ["Archives"]),
-        .library(name: "MachO", targets: ["MachO"]),
+        .library(name: "Archives", targets: ["KagiStoreArchives"]),
+        .library(name: "KagiStoreMachO", targets: ["KagiStoreMachO"]),
         .library(name: "Signing", targets: ["Signing"]),
-        .library(name: "Network", targets: ["Network"]),
+        .library(name: "KagiStoreNetwork", targets: ["KagiStoreNetwork"]),
         .library(name: "Storage", targets: ["Storage"])
     ],
     dependencies: [
-        .package(url: "https://github.com/faroukbmiled/zsign.git", branch: "package")
+        // A locally vendored XCFramework keeps signing builds self-contained and reproducible.
+        .package(path: "Dependencies/OpenSSL")
     ],
     targets: [
         .target(
-            name: "KagiStoreDomain",
-            path: "Sources/Domain"
+            name: "KagiFoundation",
+            path: "Sources/KagiFoundation"
+        ),
+        .target(
+            name: "CoreSigner",
+            dependencies: ["KagiFoundation", "Signing"],
+            path: "Sources/Core",
+            swiftSettings: strictConcurrency
         ),
         .target(
             name: "CZstd",
@@ -38,24 +46,90 @@ let package = Package(
                 .headerSearchPath("include")
             ]
         ),
+        // Keep Compression's Swift overlay out of the module graph to avoid its Foundation cycle.
+        .target(
+            name: "CCompression",
+            path: "Sources/CCompression",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedLibrary("compression")
+            ]
+        ),
+        .target(
+            name: "CPKCS12Fallback",
+            dependencies: [.product(name: "OpenSSL", package: "OpenSSL")],
+            path: "Sources/CPKCS12Fallback",
+            publicHeadersPath: "include"
+        ),
+        .target(
+            name: "CZsignEngineNative",
+            dependencies: [
+                .product(name: "OpenSSL", package: "OpenSSL")
+            ],
+            path: "Sources/Standard/Native",
+            sources: [
+                "src/archo.cpp",
+                "src/bundle.cpp",
+                "src/macho.cpp",
+                "src/openssl.cpp",
+                "src/signing.cpp",
+                "src/common/base64.cpp",
+                "src/common/fs.cpp",
+                "src/common/json.cpp",
+                "src/common/log.cpp",
+                "src/common/sha.cpp",
+                "src/common/timer.cpp",
+                "src/common/util.cpp",
+                "swift/utils.mm",
+                "swift/zsign.mm"
+            ],
+            publicHeadersPath: "src/include",
+            cxxSettings: [
+                .headerSearchPath("src"),
+                .headerSearchPath("src/common"),
+                .unsafeFlags(["-std=c++17"])
+            ],
+            linkerSettings: [
+                .linkedFramework("Foundation"),
+                .linkedFramework("OpenSSL")
+            ]
+        ),
+        .target(
+            name: "CZsignEngine",
+            dependencies: ["CZsignEngineNative"],
+            path: "Sources/Standard/Swift",
+            swiftSettings: strictConcurrency
+        ),
+        .target(
+            name: "CNativeSigner",
+            path: "Sources/Native/CCore",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("Security")
+            ]
+        ),
         .target(
             name: "Storage",
-            dependencies: ["KagiStoreDomain"],
+            dependencies: ["KagiFoundation"],
             path: "Sources/Storage",
             swiftSettings: strictConcurrency
         ),
+        // Keep the module name package-qualified to avoid collisions with SDK modules.
         .target(
-            name: "Archives",
-            dependencies: ["KagiStoreDomain"],
+            name: "KagiStoreArchives",
+            dependencies: ["CCompression", "KagiFoundation"],
             path: "Sources/Archives",
             swiftSettings: strictConcurrency
         ),
+        // Keep the module name package-qualified to avoid collisions with SDK modules.
         .target(
-            name: "MachO",
+            name: "KagiStoreMachO",
             dependencies: [
-                "Archives",
+                "KagiStoreArchives",
+                "CCompression",
                 "CZstd",
-                "KagiStoreDomain",
+                "KagiFoundation",
                 "Storage"
             ],
             path: "Sources/MachO",
@@ -64,54 +138,69 @@ let package = Package(
         .target(
             name: "Signing",
             dependencies: [
-                "Archives",
-                "MachO",
-                "KagiStoreDomain",
+                "KagiStoreArchives",
+                "KagiStoreMachO",
+                "KagiFoundation",
                 "Storage",
-                .product(name: "Zsign", package: "zsign")
+                "CZsignEngine",
+                "CNativeSigner",
+                "CPKCS12Fallback",
+                .product(name: "OpenSSL", package: "OpenSSL")
             ],
-            path: "Sources/Signing",
+            path: "Sources/Native",
+            exclude: ["CCore"],
             swiftSettings: strictConcurrency
         ),
+        // Keep Apple's `Network` framework unambiguous inside this package target.
         .target(
-            name: "Network",
+            name: "KagiStoreNetwork",
             dependencies: [
-                "Archives",
-                "MachO",
+                "KagiStoreArchives",
+                "KagiStoreMachO",
                 "Signing",
-                "KagiStoreDomain",
+                "KagiFoundation",
                 "Storage"
             ],
             path: "Sources/Network",
+            resources: [.process("Resources")],
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "ArchivesTests",
-            dependencies: ["Archives"],
+            dependencies: ["KagiStoreArchives", "KagiStoreMachO", "CCompression"],
             path: "Tests/ArchivesTests",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "StorageTests",
-            dependencies: ["Storage", "KagiStoreDomain"],
+            dependencies: ["Storage", "Signing", "KagiFoundation"],
             path: "Tests/StorageTests",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "MachOTests",
-            dependencies: ["MachO", "KagiStoreDomain", "Storage"],
+            dependencies: ["KagiStoreMachO", "KagiStoreArchives", "KagiFoundation", "Storage"],
             path: "Tests/MachOTests",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "SigningTests",
-            dependencies: ["Signing", "MachO", "Archives", "KagiStoreDomain", "Storage"],
+            dependencies: ["Signing", "KagiStoreMachO", "KagiStoreArchives", "KagiFoundation", "Storage"],
             path: "Tests/SigningTests",
+            resources: [.process("Fixtures")],
+            swiftSettings: strictConcurrency
+        ),
+        .testTarget(
+            name: "CoreSignerTests",
+            dependencies: ["CoreSigner", "Signing", "KagiStoreArchives", "KagiFoundation"],
+            path: "Tests/CoreSignerTests",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "NetworkTests",
-            dependencies: ["Network", "Archives", "Signing", "MachO", "KagiStoreDomain", "Storage"],
+            dependencies: [
+                "KagiStoreNetwork", "KagiStoreArchives", "Signing", "KagiStoreMachO", "KagiFoundation", "Storage"
+            ],
             path: "Tests/NetworkTests",
             swiftSettings: strictConcurrency
         )

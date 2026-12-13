@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import MachO
+import KagiFoundation
+import KagiStoreMachO
 import Signing
 import Storage
 import SwiftData

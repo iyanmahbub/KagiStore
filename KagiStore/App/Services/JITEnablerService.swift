@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import Network
+import KagiFoundation
+import KagiStoreNetwork
 
 /// Sequences debugserver startup and process-control entitlement over an authorized pairing tunnel.
 struct JITEnablerService: Sendable {

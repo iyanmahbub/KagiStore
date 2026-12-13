@@ -18,6 +18,8 @@ Vendor/
 
 # Generated
 RELEASE_NOTES.md
+/docs/website/releases/
+/docs/website/manifests/
 .DS_Store
 
 # Assistant / editor artifacts

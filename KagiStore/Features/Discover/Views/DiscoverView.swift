@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import Network
+import KagiStoreNetwork
+import Signing
 import Storage
 import SwiftData
 import SwiftUI
@@ -10,182 +10,319 @@ import SwiftUI
 /// Discover domain entry point.
 public enum DiscoverFeature {}
 
-/// The repository storefront, its source tools, and the combined news feed.
+/// iOS storefront, editorial feed, source tools, and persistent collection shelves.
 struct DiscoverView: View {
     let container: AppContainer
-    @Environment(\.modelContext) private var modelContext
-    @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
-    @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var cachedApps: [StoredDiscoverApp]
-    @Query(sort: \StoredRepoNews.date, order: .reverse) private var cachedNews: [StoredRepoNews]
-    @State private var searchText = ""
-    @State private var showingAddSource = false
-    @State private var selectedApp: GroupedAppListing?
-    @State private var isRefreshing = false
-    @State private var refreshMessage: String?
+    @Environment(\.modelContext) var modelContext
+    @Environment(\.appReduceMotionEnabled) private var reduceMotionEnabled
+    @Query(sort: \StoredRepoSource.name) var sources: [StoredRepoSource]
+    @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) var cachedApps: [StoredDiscoverApp]
+    @Query(sort: \StoredRepoNews.date, order: .reverse) var cachedNews: [StoredRepoNews]
+    @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var libraryApps: [StoredLibraryApp]
 
-    private var appGroups: [GroupedAppListing] {
-        let packages = cachedApps.map {
-            AppPackage(id: $0.id,
-                       name: $0.name,
-                       bundleIdentifier: $0.bundleIdentifier,
-                       version: $0.version,
-                       downloadURL: $0.downloadURL,
-                       sourceID: $0.sourceID)
+    @State var selectedCategory: DiscoverCategory = .all
+    @State var selectedSourceID: UUID?
+    @State var searchQuery = ""
+    @State var isRefreshing = false
+    @State var refreshMessage: String?
+    @State var activePresentation: DiscoverPresentation?
+    @State var showingLargeDownloadConfirmation = false
+    @State var pendingLargePackages: [AppPackage] = []
+    @State var pendingDownloadFollowUp: URL?
+    @State var pendingSandboxDownloadURL: URL?
+    @State var pendingSandboxDownloadID: UUID?
+    @State var sandboxedBundleIdentifiers: Set<String> = []
+    @State var cellularMonitor = CellularDownloadMonitor()
+    @AppStorage(DiscoverPreferenceStore.watchlistKey) var watchlistStorage = ""
+    @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
+    @AppStorage(DiscoverPreferenceStore.recentlyViewedKey) var recentlyViewedStorage = ""
+    @AppStorage("discover.deferredWiFiPackages.v1") var wifiDeferredStorage = ""
+
+    var wifiDeferredPackages: [AppPackage] {
+        get {
+            guard let data = Data(base64Encoded: wifiDeferredStorage),
+                  let packages = try? JSONDecoder().decode([AppPackage].self, from: data) else {
+                return []
+            }
+            return packages
         }
-        return SourceFeedParser().groupAppsByBundleID(packages).filter { group in
-            searchText.isEmpty || group.apps.first?
-                .name.localizedCaseInsensitiveContains(searchText) == true || group.bundleIdentifier.localizedCaseInsensitiveContains(searchText)
+        nonmutating set {
+            guard let data = try? JSONEncoder().encode(newValue) else { return }
+            wifiDeferredStorage = data.base64EncodedString()
         }
     }
 
+    var activeModal: DiscoverModal? {
+        get {
+            guard let current = activePresentation, case .modal(let modal) = current else { return nil }
+            return modal
+        }
+        nonmutating set {
+            if let newValue {
+                activePresentation = .modal(newValue)
+            } else if let current = activePresentation, case .modal = current {
+                activePresentation = nil
+            }
+        }
+    }
+
+    var selectedApp: GroupedAppListing? {
+        get {
+            guard let current = activePresentation, case .appDetail(let listing) = current else { return nil }
+            return listing
+        }
+        nonmutating set {
+            if let newValue {
+                activePresentation = .appDetail(newValue)
+            } else if let current = activePresentation, case .appDetail = current {
+                activePresentation = nil
+            }
+        }
+    }
+
+    var selectedAppBinding: Binding<GroupedAppListing?> {
+        Binding(get: { selectedApp }, set: { selectedApp = $0 })
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                featuredSection
-                appSection(title: "New & Updated", apps: Array(appGroups.prefix(8)))
-                appSection(title: "Recently Added", apps: Array(appGroups.suffix(8).reversed()))
-                categorySection
-                NewsFeedView(items: cachedNews)
-                SourceListView(sources: sources, onRefresh: refreshSources)
-            }
-            .padding(.vertical)
+        storefrontContent
+        .tracksTabBarScroll(for: .discover)
+        .background(AppTheme.backgroundGradient.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
+        .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: searchQuery)
+        .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: selectedCategory)
+        .sheet(item: $activePresentation, onDismiss: refreshSandboxedBundleIdentifiers) { presentation in
+            sheetContent(for: presentation)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("Discover")
-        .searchable(text: $searchText, prompt: "Apps, sources, and bundles")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showingAddSource = true } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("Add repository source")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { Task { await refreshSources() } } label: {
-                    if isRefreshing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
-                }
-                .disabled(isRefreshing || sources.isEmpty)
-                .accessibilityLabel("Refresh repository sources")
-            }
-        }
-        .sheet(isPresented: $showingAddSource) {
-            AddSourceSheet { name, url in
-                modelContext.insert(StoredRepoSource(name: name, url: url))
-                Task { await refreshSources() }
-            }
-        }
-        .sheet(item: $selectedApp) { app in
-            NavigationStack { AppDetailView(listing: app, manager: container.downloads) }
-        }
-        .task { seedCuratedSourcesIfNeeded() }
         .refreshable { await refreshSources() }
-        .alert("Repository refresh", isPresented: Binding(
+        .task {
+            seedCuratedSourcesIfNeeded()
+            refreshSandboxedBundleIdentifiers()
+            consumeSandboxImportRequest()
+        }
+        .onChange(of: container.tabs.sandboxImportURL) { _, _ in
+            consumeSandboxImportRequest()
+        }
+        .onAppear { cellularMonitor.start() }
+        .onChange(of: cellularMonitor.isUsingWiFi) { _, isUsingWiFi in
+            if isUsingWiFi { enqueueWiFiDeferredPackages() }
+        }
+        .onChange(of: container.downloads.downloads) { _, downloads in
+            handlePendingSandboxDownload(downloads)
+        }
+        .onChange(of: activePresentation?.id) { _, _ in
+            guard let activePresentation, case .appDetail(let listing) = activePresentation else { return }
+            recordRecentlyViewed(listing)
+        }
+        .confirmationDialog(
+            cellularMonitor.isConnected
+                ? "Download on Cellular or Queue for Wi-Fi?"
+                : "No Internet Connection",
+            isPresented: $showingLargeDownloadConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(cellularMonitor.isConnected ? "Download on Cellular" : "Download When Connected") {
+                enqueuePackages(pendingLargePackages)
+            }
+            Button("Queue for Wi-Fi") { deferPendingPackagesForWiFi() }
+            Button("Cancel", role: .cancel) {
+                pendingLargePackages = []
+                pendingDownloadFollowUp = nil
+                pendingSandboxDownloadURL = nil
+                pendingSandboxDownloadID = nil
+            }
+        } message: {
+            Text(cellularMonitor.isConnected
+                ? "At least one selected package is over 200 MB."
+                : "The download will wait for a network connection.")
+        }
+        .alert("Discover", isPresented: Binding(
             get: { refreshMessage != nil },
             set: { if !$0 { refreshMessage = nil } }
         )) {
             Button("OK", role: .cancel) { refreshMessage = nil }
-        } message: { Text(refreshMessage ?? "") }
+        } message: {
+            Text(verbatim: refreshMessage ?? "")
+        }
     }
 
-    private var featuredSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Featured").font(.title2.bold()).padding(.horizontal)
-            if !appGroups.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(Array(appGroups.prefix(5))) { featured in
-                            Button { selectedApp = featured } label: {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.white)
-                                    Text(featured.apps.first?.name ?? featured.bundleIdentifier).font(.title.bold())
-                                    Text(featured.availabilityDescription)
-                                        .font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                                }
-                                .foregroundStyle(.white)
-                                .frame(width: 290, minHeight: 150, alignment: .leading)
-                                .padding(20)
-                                .background(LinearGradient(colors: [.indigo, .blue, .teal], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                                           in: RoundedRectangle(cornerRadius: 24))
-                            }
-                            .buttonStyle(.plain)
+    private var storefrontContent: some View {
+        ScrollView {
+            TabBarScrollMarker()
+            VStack(alignment: .leading, spacing: 26) {
+                storefrontHeader
+                if appGroups.isEmpty {
+                    storefrontEmptyState
+                }
+                if !watchlistListings.isEmpty {
+                    DiscoverAppShelf(
+                        title: "Watchlist",
+                        listings: watchlistListings,
+                        sources: sources,
+                        manager: container.downloads,
+                        onRequestDownload: { requestDownloads([$0]) },
+                        selection: selectedAppBinding
+                    )
+                }
+                if !updateAlertListings.isEmpty {
+                    DiscoverAppShelf(
+                        title: "Update Alerts",
+                        listings: updateAlertListings,
+                        sources: sources,
+                        manager: container.downloads,
+                        onRequestDownload: { requestDownloads([$0]) },
+                        selection: selectedAppBinding
+                    )
+                }
+                if !recentlyViewedListings.isEmpty {
+                    DiscoverAppShelf(
+                        title: "Recently Viewed",
+                        listings: recentlyViewedListings,
+                        sources: sources,
+                        manager: container.downloads,
+                        onRequestDownload: { requestDownloads([$0]) },
+                        selection: selectedAppBinding
+                    )
+                }
+                DiscoverEditorialSection(
+                    items: uniqueNews,
+                    listings: allAppGroups,
+                    container: container,
+                    manager: container.downloads,
+                    usesCellular: cellularMonitor.isUsingCellular,
+                    onRequestDownloads: requestDownloads
+                )
+                DiscoverHeroCarousel(
+                    listings: Array(appGroups.prefix(5)),
+                    sources: sources,
+                    manager: container.downloads,
+                    onRequestDownload: { requestDownloads([$0]) },
+                    selection: selectedAppBinding
+                )
+                DiscoverFiltersBar(
+                    sources: discoverSources,
+                    updateCount: updateBundleIdentifiers.count,
+                    category: $selectedCategory,
+                    sourceID: $selectedSourceID
+                )
+                DiscoverRankedCharts(
+                    listings: appGroups,
+                    sources: sources,
+                    libraryApps: libraryApps,
+                    sandboxedBundleIdentifiers: sandboxedBundleIdentifiers,
+                    manager: container.downloads,
+                    onRequestDownload: { requestDownloads([$0]) },
+                    onSignWithTweaks: { signFromChart($0, withTweaks: true) },
+                    onCloneSideBySide: { signFromChart($0, withTweaks: false, clone: true) },
+                    onInstallToSandbox: installToSandbox,
+                    onOpenSandbox: { openVirtualSandbox(with: nil) },
+                    isWatchlisted: isWatchlisted,
+                    toggleWatchlist: toggleWatchlist,
+                    hasUpdateAlert: hasUpdateAlert,
+                    toggleUpdateAlert: toggleUpdateAlert,
+                    selection: selectedAppBinding
+                )
+                DiscoverAppListingSection(
+                    title: selectedCategory == .updates ? "Available Updates" : "New & Updated",
+                    apps: Array(appGroups.prefix(8)),
+                    sources: sources,
+                    manager: container.downloads,
+                    onRequestDownload: { requestDownloads([$0]) },
+                    selection: selectedAppBinding
+                )
+                if !recentlyAddedListings.isEmpty {
+                    DiscoverAppListingSection(
+                        title: "Recently Added",
+                        apps: recentlyAddedListings,
+                        sources: sources,
+                        manager: container.downloads,
+                        onRequestDownload: { requestDownloads([$0]) },
+                        selection: selectedAppBinding
+                    )
+                }
+                SourceListView(
+                    sources: sources,
+                    container: container,
+                    onRefresh: refreshSources,
+                    onRequestDownloads: { requestDownloads($0) }
+                )
+            }
+            .padding(.vertical, 16)
+        }
+    }
+
+    func consumeSandboxImportRequest() {
+        guard let archiveURL = container.tabs.sandboxImportURL else { return }
+        container.tabs.sandboxImportURL = nil
+        activePresentation = .virtualSandbox(archiveURL)
+    }
+
+    @ViewBuilder
+    func sheetContent(for presentation: DiscoverPresentation) -> some View {
+        switch presentation {
+        case .modal(let modal):
+            modalContent(for: modal)
+        case .appDetail(let listing):
+            NavigationStack {
+                AppDetailView(
+                    listing: listing,
+                    container: container,
+                    manager: container.downloads,
+                    relatedListings: allAppGroups,
+                    usesCellular: cellularMonitor.isUsingCellular,
+                    requestDownload: { package in requestDownloads([package]) }
+                )
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        case .signing(let app, let startsWithAppCloner, let startsWithTweaks):
+            SigningSheetView(
+                app: app,
+                container: container,
+                startsWithAppCloner: startsWithAppCloner,
+                startsWithTweaks: startsWithTweaks
+            )
+            .presentationDragIndicator(.visible)
+        case .virtualSandbox(let archiveURL):
+            NavigationStack {
+                VirtualContainerListView(container: container, initialArchiveURL: archiveURL)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { activePresentation = nil }
                         }
                     }
-                    .padding(.horizontal)
-                }
-            } else {
-                ContentUnavailableView("Your storefront starts here",
-                                       systemImage: "sparkles.rectangle.stack",
-                                       description: Text("Add a repository to discover apps, updates, and release news."))
-                    .padding(.horizontal)
             }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
     }
+}
 
-    private func appSection(title: String, apps: [GroupedAppListing]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(title).font(.title2.bold())
-                Spacer()
-                if !apps.isEmpty { Text("\(apps.count)").font(.caption).foregroundStyle(.secondary) }
-            }
-            .padding(.horizontal)
-            if apps.isEmpty {
-                Text("Apps from your repositories will appear here.")
-                    .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(apps) { app in
-                            Button { selectedApp = app } label: { AppStoreCard(listing: app) }
-                                .buttonStyle(.plain)
-                        }
-                    }.padding(.horizontal)
-                }
-            }
-        }
-    }
+enum DiscoverModal: String, Identifiable {
+    case sources
+    case addSource
+    case scanner
+    case resolveLink
+    case watchlist
+    case updateAlerts
 
-    private var categorySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Browse Categories").font(.title2.bold()).padding(.horizontal)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    categoryPill("Productivity", symbol: "checklist")
-                    categoryPill("Utilities", symbol: "wrench.and.screwdriver")
-                    categoryPill("Entertainment", symbol: "play.rectangle")
-                    categoryPill("Games", symbol: "gamecontroller")
-                }.padding(.horizontal)
-            }
-        }
-    }
+    var id: String { rawValue }
+}
 
-    private func categoryPill(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol).font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.background, in: Capsule())
-    }
+enum DiscoverPresentation: Identifiable {
+    case modal(DiscoverModal)
+    case appDetail(GroupedAppListing)
+    case signing(StoredLibraryApp, startsWithAppCloner: Bool, startsWithTweaks: Bool)
+    case virtualSandbox(URL?)
 
-    @MainActor
-    private func refreshSources() async {
-        guard !isRefreshing else { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
-        let outcome = await SourceRefreshCoordinator().refresh(
-            sources: sources,
-            cachedApps: cachedApps,
-            cachedNews: cachedNews,
-            context: modelContext
-        )
-        refreshMessage = outcome.message
-    }
-
-    @MainActor
-    private func seedCuratedSourcesIfNeeded() {
-        guard sources.isEmpty, let url = Bundle.main.url(forResource: "CuratedRepos", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let catalog = try? JSONDecoder().decode(CuratedRepositoryCatalog.self, from: data) else { return }
-        for entry in catalog.repos {
-            if let url = URL(string: entry.url) {
-                modelContext.insert(StoredRepoSource(name: entry.name, url: url, isFavorite: entry.pinned))
-            }
+    var id: String {
+        switch self {
+        case .modal(let modal): "modal-\(modal.id)"
+        case .appDetail(let listing): "app-\(listing.id)"
+        case .signing(let app, let startsWithAppCloner, let startsWithTweaks):
+            "sign-\(app.id.uuidString)-\(startsWithAppCloner)-\(startsWithTweaks)"
+        case .virtualSandbox(let archiveURL): "sandbox-\(archiveURL?.absoluteString ?? "browse")"
         }
     }
 }

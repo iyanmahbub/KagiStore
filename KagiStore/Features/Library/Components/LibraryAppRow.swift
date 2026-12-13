@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import MachO
+import KagiFoundation
+import KagiStoreMachO
 import Signing
 import Storage
 import SwiftData
@@ -15,13 +15,13 @@ struct LibraryAppRow: View {
     let availableUpdateVersion: String?
     let certificateRevoked: Bool
     let onSignTap: () -> Void
+    let onCloneTap: () -> Void
+    let onFastRenewTap: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 12)
-                .fill(LinearGradient(colors: [.blue.opacity(0.85), .indigo.opacity(0.85)],
-                                                                                   startPoint: .topLeading,
-                                                                                   endPoint: .bottomTrailing))
+                .fill(AppTheme.crystalGradient)
                 .frame(width: 46, height: 46)
                 .overlay {
                     Image(systemName: app.originKind == "signed" ? "checkmark.seal.fill" : "app.badge.fill")
@@ -51,9 +51,20 @@ struct LibraryAppRow: View {
                 HStack(spacing: 6) {
                     Text(app.originKind.capitalized)
                         .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.14), in: Capsule())
+
+                    if let cloneSuffix = app.cloneSuffix {
+                        Text("Clone · \(cloneSuffix)")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.purple.opacity(0.14), in: Capsule())
+                            .foregroundStyle(.purple)
+                    }
 
                     if app.isFairPlayEncrypted {
                         Text("FairPlay Encrypted")
@@ -71,20 +82,43 @@ struct LibraryAppRow: View {
                             .padding(.vertical, 2)
                             .background(.red.opacity(0.15), in: Capsule())
                             .foregroundStyle(.red)
-                    } else if let exp = app.expirationDate {
-                        ExpiryStatusPill(expirationDate: exp)
                     }
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 4)
+
+            if let expirationDate = app.expirationDate {
+                ExpiryStatusPill(expirationDate: expirationDate)
+                    .fixedSize()
+            }
 
             Button(app.originKind == "signed" ? "Re-Sign" : "Sign") {
                 onSignTap()
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .accessibilityIdentifier("library-app.sign.\(app.bundleIdentifier)")
+
+            Menu {
+                Button("Create batch clones…", systemImage: "plus.square.on.square") {
+                    onCloneTap()
+                }
+                .disabled(app.archiveURL == nil && app.originalArchiveURL == nil)
+                if app.originKind == "signed" && app.signedViaAppleID {
+                    Button("Renew profile on device", systemImage: "arrow.clockwise") {
+                        onFastRenewTap()
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel("More app actions")
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 6)
+        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
     }
 }

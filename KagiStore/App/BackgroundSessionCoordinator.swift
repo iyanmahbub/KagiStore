@@ -1,8 +1,9 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 import UIKit
+import UserNotifications
 
 /// Re-attaches the background download session after iOS relaunches the app to deliver
 /// transfer events, and forwards those events to the live ``DownloadManager``.
@@ -11,11 +12,30 @@ import UIKit
 /// instead of the normal launch path whenever a background transfer finishes while the app
 /// is suspended. Without this class those transfers complete into a void and the queue
 /// stays stuck on "Downloading".
+private final class ForegroundNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .badge])
+    }
+}
+
 @MainActor
 final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate {
+    private let notificationDelegate = ForegroundNotificationDelegate()
     private var completionHandlers: [String: () -> Void] = [:]
     private weak var downloadManager: DownloadManager?
     private var observer: (any NSObjectProtocol)?
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = notificationDelegate
+        return true
+    }
 
     func register(downloadManager: DownloadManager) {
         self.downloadManager = downloadManager
@@ -27,10 +47,10 @@ final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate {
         observer = NotificationCenter.default.addObserver(
             forName: .backgroundDownloadSessionDidFinishEvents,
             object: nil,
-            queue: .main
+            queue: nil
         ) { [weak self] note in
             guard let identifier = note.object as? String else { return }
-            MainActor.assumeIsolated {
+            Task { @MainActor [weak self] in
                 self?.backgroundSessionDidFinishEvents(for: identifier)
             }
         }

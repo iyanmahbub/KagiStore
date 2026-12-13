@@ -1,0 +1,116 @@
+name: Scheduled Maintenance
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+on:
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Build or release channel
+        required: true
+        type: choice
+        default: auto
+        options: [auto, test, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Execution mode (workflow-specific safety checks remain in force)
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
+      bump_version:
+        description: Version bump selector (unused by maintenance)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions where supported; no code is applied
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector (unused by maintenance)
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (unused by maintenance)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by maintenance)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prune-artifacts:
+    permissions:
+      actions: write
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Remove workflow artifacts older than 14 days
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --jq '.artifacts[] | [.id, .created_at, .expired] | @tsv' \
+            "repos/$REPOSITORY/actions/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.tsv"
+          python3 - "$RUNNER_TEMP/artifacts.tsv" "$RUNNER_TEMP/stale-artifacts.txt" <<'PY'
+          import sys
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+
+          source, destination = map(Path, sys.argv[1:])
+          cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+          stale = []
+          if source.exists():
+              for row in source.read_text(encoding="utf-8").splitlines():
+                  fields = row.split("\t")
+                  if len(fields) < 3:
+                      continue
+                  artifact_id, created_at, expired = fields[:3]
+                  if expired.lower() == "true":
+                      continue  # GitHub expires these automatically under the configured retention.
+                  try:
+                      created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+                  except ValueError:
+                      continue
+                  if created < cutoff:
+                      stale.append(artifact_id)
+          destination.write_text("\n".join(stale) + ("\n" if stale else ""), encoding="utf-8")
+          print(f"Found {len(stale)} unexpired artifact(s) older than 14 days.")
+          PY
+
+          deleted=0
+          failed=0
+          while IFS= read -r artifact_id; do
+            [[ -n "$artifact_id" ]] || continue
+            if gh api --silent --method DELETE "repos/$REPOSITORY/actions/artifacts/$artifact_id"; then
+              deleted=$((deleted + 1))
+            else
+              echo "::warning title=Artifact cleanup skipped::Could not delete artifact id $artifact_id (it may already have expired)."
+              failed=$((failed + 1))
+            fi
+          done < "$RUNNER_TEMP/stale-artifacts.txt"
+          {
+            echo '# Weekly artifact retention cleanup'
+            echo
+            echo "- Deleted artifacts older than 14 days: **$deleted**"
+            echo "- Already removed or failed deletion: **$failed**"
+          } >> "$GITHUB_STEP_SUMMARY"

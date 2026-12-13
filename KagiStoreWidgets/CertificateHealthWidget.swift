@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import KagiStoreDomain
+import KagiFoundation
 import SwiftUI
 import WidgetKit
 
@@ -34,8 +34,12 @@ private struct CertificateHealthProvider: TimelineProvider {
     }
 
     private func loadSummary() -> CertificateHealthSummary? {
-        let groupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
-        guard let defaults = groupIdentifier.flatMap({ UserDefaults(suiteName: $0) }),
+        let groupIdentifier = (Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let groupIdentifier,
+              !groupIdentifier.isEmpty,
+              !groupIdentifier.contains("$("),
+              let defaults = UserDefaults(suiteName: groupIdentifier),
               let data = defaults.data(forKey: CertificateHealthSummary.storageKey) else { return nil }
         return try? JSONDecoder().decode(CertificateHealthSummary.self, from: data)
     }
@@ -130,9 +134,9 @@ private struct CertificateHealthWidgetView: View {
         guard let summary else { return "questionmark.circle" }
         if daysRemaining == 0 { return "xmark.circle.fill" }
         switch summary.revocationStatus {
-        case .valid: "checkmark.circle.fill"
-        case .revoked: "xmark.circle.fill"
-        case .unknown, .checkFailed: "questionmark.circle"
+        case .valid: return "checkmark.circle.fill"
+        case .revoked: return "xmark.circle.fill"
+        case .unknown, .checkFailed: return "questionmark.circle"
         }
     }
 
@@ -140,9 +144,9 @@ private struct CertificateHealthWidgetView: View {
         guard let summary else { return .secondary }
         if daysRemaining == 0 { return .red }
         switch summary.revocationStatus {
-        case .valid: .green
-        case .revoked: .red
-        case .unknown, .checkFailed: .orange
+        case .valid: return .green
+        case .revoked: return .red
+        case .unknown, .checkFailed: return .orange
         }
     }
 }

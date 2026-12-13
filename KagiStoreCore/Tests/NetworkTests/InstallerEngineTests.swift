@@ -1,9 +1,10 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CryptoKit
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import XCTest
-@testable import Network
+@testable import KagiStoreNetwork
 
 final class PairingAndInstallationTests: XCTestCase {
     func testManifestIncludesPackageAndMetadataAssets() throws {
@@ -28,10 +29,13 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertTrue(assets.contains { $0["kind"] == "software-package" && $0["url"] == ipaURL.absoluteString })
     }
 
-    func testManifestRejectsNonHTTPSAssets() throws {
+    func testManifestRejectsNonHTTPSAssetsAndCredentialBearingURLs() throws {
         let metadata = LocalInstallManifestMetadata(bundleIdentifier: "example.application", displayName: "Example", version: "1")
         let fileURL = URL(fileURLWithPath: "/tmp/app.ipa")
+        let credentialURL = try XCTUnwrap(URL(string: "https://user:secret@example.test/app.ipa"))
         XCTAssertThrowsError(try LocalInstallManifest.propertyList(metadata: metadata, ipaURL: fileURL))
+        XCTAssertThrowsError(try LocalInstallManifest.propertyList(metadata: metadata, ipaURL: credentialURL))
+        XCTAssertThrowsError(try LocalInstallManifest.installationURL(for: credentialURL))
     }
 
     func testBuildsItmsServicesInstallationURLForHTTPSManifest() throws {
@@ -56,6 +60,31 @@ final class PairingAndInstallationTests: XCTestCase {
         )
     }
 
+    func testInstallerUsesExplicitExternalManifestFallbackWithoutStagingIPA() async throws {
+        let installer = LocalHTTPSInstaller()
+        let manifestURL = try XCTUnwrap(URL(string: "https://cdn.example.test/manifest.plist"))
+        let missingIPA = URL(fileURLWithPath: "/not-present/signed.ipa")
+        let session = try await installer.start(
+            ipaURL: missingIPA,
+            metadata: LocalInstallManifestMetadata(
+                bundleIdentifier: "example.application",
+                displayName: "Example",
+                version: "1.0"
+            ),
+            advertisedHost: "localhost",
+            customEntitlementsAvailable: false,
+            externalManifestURL: manifestURL
+        )
+
+        XCTAssertNil(session.serverURL)
+        XCTAssertEqual(session.manifestURL, manifestURL)
+        let state = await installer.currentState()
+        XCTAssertEqual(state, .externalManifest(
+            manifestURL: manifestURL,
+            installationURL: session.installationURL
+        ))
+    }
+
     func testValidatesLockdownPairingFile() throws {
         let pairing: [String: Any] = [
             "HostID": "host-id",
@@ -72,19 +101,43 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(record.data, data)
     }
 
-    func testValidatesRemotePairingFile() throws {
+    func testClassicPairingRecordExtractsUniqueDeviceIDAndUDIDAliases() throws {
+        for (key, expected) in [
+            ("UniqueDeviceID", "12345678-0123456789ABCDEF"),
+            ("UDID", "12345678-0123456789ABCDEF")
+        ] {
+            let pairing: [String: Any] = [
+                "HostID": "host-id",
+                "SystemBUID": "system-id",
+                "HostCertificate": Data([1]),
+                "HostPrivateKey": Data([2]),
+                key: expected
+            ]
+            let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+            XCTAssertEqual(try PairingFileValidator.validate(data).deviceIdentifier, expected)
+        }
+    }
+
+    func testValidatesAndExtractsRemotePairingIdentity() throws {
+        let key = Curve25519.Signing.PrivateKey()
         let pairing: [String: Any] = [
-            "public_key": Data(repeating: 1, count: 32),
-            "private_key": Data(repeating: 2, count: 32),
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
             "identifier": "host-identifier",
             "alt_irk": Data(repeating: 3, count: 16),
             "peer_udid": "device-identifier"
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
         let record = try PairingFileValidator.validate(data)
+        let identity = try PairingFileValidator.remotePairingIdentity(from: record)
 
         XCTAssertEqual(record.format, .remotePairing)
         XCTAssertEqual(record.deviceIdentifier, "device-identifier")
+        XCTAssertEqual(identity.identifier, "host-identifier")
+        XCTAssertEqual(identity.publicKey, key.publicKey.rawRepresentation)
+        XCTAssertEqual(identity.privateKey, key.rawRepresentation)
+        XCTAssertEqual(identity.altIRK, Data(repeating: 3, count: 16))
+        XCTAssertEqual(identity.peerUDID, "device-identifier")
     }
 
     func testRejectsMalformedPairingRecord() throws {
@@ -93,12 +146,79 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertThrowsError(try PairingFileValidator.validate(data))
     }
 
+    func testClassicAFCTransportRejectsRemotePairingWithoutOpeningAConnection() async throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pairing: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "host-identifier"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+
+        do {
+            try await AFCDeviceTransport().connect(host: "127.0.0.1", pairingRecord: record)
+            XCTFail("A Remote Pairing record must not be treated as a classic Lockdown record.")
+        } catch let error as LockdownCodec.LockdownError {
+            XCTAssertEqual(error, .unsupportedPairingFormat)
+        }
+    }
+
+    func testClassicJITTransportExplainsMissingRemotePairingProvider() async throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pairing: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "host-identifier"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+
+        do {
+            try await LockdownJITTransport().startDebugServer(
+                bundleIdentifier: "com.example.app",
+                pairingRecord: record,
+                host: "127.0.0.1"
+            )
+            XCTFail("The classic JIT transport cannot run a Remote Pairing record.")
+        } catch let error as LockdownJITTransport.JITTransportError {
+            XCTAssertEqual(error, .remotePairingUnavailable)
+        }
+    }
+
+    func testRemotePairingRecordAllowsOptionalAltIRK() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pairing: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "host-identifier"
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        let record = try PairingFileValidator.validate(data)
+        let identity = try PairingFileValidator.remotePairingIdentity(from: record)
+
+        XCTAssertEqual(record.format, .remotePairing)
+        XCTAssertNil(identity.altIRK)
+    }
+
     func testRejectsMalformedRemotePairingKeyMaterial() throws {
         let pairing: [String: Any] = [
             "public_key": Data([1, 2]),
             "private_key": Data(repeating: 2, count: 32),
             "identifier": "host-identifier",
             "alt_irk": Data(repeating: 3, count: 16)
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
+        XCTAssertThrowsError(try PairingFileValidator.validate(data))
+    }
+
+    func testRejectsMalformedOptionalRemotePairingAltIRK() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pairing: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "host-identifier",
+            "alt_irk": Data([1, 2, 3])
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: pairing, format: .xml, options: 0)
         XCTAssertThrowsError(try PairingFileValidator.validate(data))
@@ -124,6 +244,37 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(record.data, data)
     }
 
+    func testProfileServicePostExtractsUDIDFromNestedApplePayload() throws {
+        let plist: [String: Any] = [
+            "REQUEST_TYPE": "GetProfile",
+            "DEVICE_ATTRIBUTES": ["UDID": "00000000-1111111122222222"]
+        ]
+        let body = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        XCTAssertEqual(UDIDEnrollmentPayloadParser.udid(from: body), "00000000-1111111122222222")
+    }
+
+    func testProfileServicePostRejectsMissingOrMalformedUDID() throws {
+        let missing = try PropertyListSerialization.data(
+            fromPropertyList: ["DEVICE_ATTRIBUTES": ["PRODUCT": "iPhone"]], format: .xml, options: 0
+        )
+        let malformed = try PropertyListSerialization.data(
+            fromPropertyList: ["UDID": "not-a-device-id"], format: .xml, options: 0
+        )
+        XCTAssertNil(UDIDEnrollmentPayloadParser.udid(from: missing))
+        XCTAssertNil(UDIDEnrollmentPayloadParser.udid(from: malformed))
+    }
+
+    func testRoutesValidatedUDIDCallbackAndRejectsMalformedValues() throws {
+        let router = URLSchemeRouter(applicationScheme: "kagistore")
+        let callback = try XCTUnwrap(URL(string: "kagistore://udid?value=000081300011223344556677"))
+        XCTAssertEqual(router.route(for: callback), .captureUDID("00008130-0011223344556677"))
+
+        let malformed = try XCTUnwrap(URL(string: "kagistore://udid?value=not-a-udid"))
+        XCTAssertNil(router.route(for: malformed))
+        let missing = try XCTUnwrap(URL(string: "kagistore://udid"))
+        XCTAssertNil(router.route(for: missing))
+    }
+
     func testRoutesKagiStoreInstallAndPairingLinks() throws {
         let router = URLSchemeRouter(applicationScheme: "kagistore")
         let installURL = try XCTUnwrap(URL(string: "kagistore://install?url=https%3A%2F%2Fexample.test%2Fapp.ipa"))
@@ -134,11 +285,13 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(router.route(for: pairingURL), .importPairingFile(Data("pairing".utf8)))
     }
 
-    func testRoutesLocalPairingFileImport() throws {
+    func testRoutesLocalPairingAndTIPAImports() throws {
         let router = URLSchemeRouter(applicationScheme: "kagistore")
         let pairingURL = URL(fileURLWithPath: "/tmp/device.rppairing")
+        let tipaURL = URL(fileURLWithPath: "/tmp/app.tipa")
 
         XCTAssertEqual(router.route(for: pairingURL), .importPairingFileFromURL(pairingURL))
+        XCTAssertEqual(router.route(for: tipaURL), .installIPA(tipaURL))
     }
 
     func testBoundsInlineCredentialPayloadBeforeDecoding() {
@@ -155,5 +308,17 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(components.scheme, "livecontainer2")
         XCTAssertEqual(components.host, "install")
         XCTAssertEqual(components.queryItems?.first(where: { $0.name == "url" })?.value, archiveURL.absoluteString)
+    }
+
+    func testJITlessContainerLaunchOmitsTheJITRequest() throws {
+        let launchURL = try AppContainerBridge.launchURL(
+            bundleIdentifier: "com.example.tool",
+            requiresJIT: false,
+            variant: .third
+        )
+        let components = try XCTUnwrap(URLComponents(url: launchURL, resolvingAgainstBaseURL: false))
+
+        XCTAssertEqual(components.queryItems?.first(where: { $0.name == "bundle-name" })?.value, "com.example.tool")
+        XCTAssertNil(components.queryItems?.first(where: { $0.name == "jit" }))
     }
 }

@@ -5,10 +5,30 @@ import Foundation
 
 /// Registers a background refresh task and keeps its next opportunity scheduled.
 @MainActor
-final class AutoRefreshScheduler {
+public final class AutoRefreshScheduler {
     static let enabledPreferenceKey = "autoRefreshEnabled"
-    static let renewalWindow: TimeInterval = 7 * 24 * 60 * 60
-    private static let earliestRetryInterval: TimeInterval = 24 * 60 * 60
+    static let renewalWindowPreferenceKey = "autoRefreshWindowDays"
+    static let intervalPreferenceKey = "autoRefreshIntervalHours"
+    static let lastRefreshPreferenceKey = "autoRefreshLastRefreshedAt"
+    static let defaultRenewalWindowDays = 7
+    static let defaultIntervalHours = 24
+    private static let secondsPerHour: TimeInterval = 60 * 60
+    private static var registeredTaskIdentifiers = Set<String>()
+
+    static var renewalWindow: TimeInterval {
+        let days = UserDefaults.standard.object(forKey: renewalWindowPreferenceKey) as? Int
+            ?? defaultRenewalWindowDays
+        return renewalWindow(days: days)
+    }
+
+    public static func renewalWindow(days: Int) -> TimeInterval {
+        TimeInterval(min(max(days, 1), 30)) * 24 * secondsPerHour
+    }
+
+    private var requestedRefreshInterval: TimeInterval {
+        let hours = defaults.object(forKey: Self.intervalPreferenceKey) as? Int ?? Self.defaultIntervalHours
+        return TimeInterval(min(max(hours, 6), 48)) * Self.secondsPerHour
+    }
 
     private let identifier: String
     private let defaults: UserDefaults
@@ -22,7 +42,11 @@ final class AutoRefreshScheduler {
         self.identifier = identifier
         self.defaults = defaults
         self.refreshOperation = refreshOperation
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { [weak self] task in
+        guard Self.registeredTaskIdentifiers.insert(identifier).inserted else { return }
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: identifier,
+            using: nil
+        ) { [weak self] task in
             guard let refreshTask = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
                 return
@@ -34,12 +58,18 @@ final class AutoRefreshScheduler {
     }
 
     var isEnabled: Bool {
-        defaults.object(forKey: Self.enabledPreferenceKey) as? Bool ?? true
+        let refreshEnabled = defaults.object(forKey: Self.enabledPreferenceKey) as? Bool ?? true
+        let keepSigned = defaults.object(forKey: "keepAppsSigned") as? Bool ?? true
+        return refreshEnabled && keepSigned
     }
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.enabledPreferenceKey)
-        if enabled {
+        updateSchedulingState()
+    }
+
+    func updateSchedulingState() {
+        if isEnabled {
             schedule()
         } else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
@@ -54,7 +84,7 @@ final class AutoRefreshScheduler {
     func schedule() {
         guard isEnabled else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: Self.earliestRetryInterval)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: requestedRefreshInterval)
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
@@ -64,6 +94,7 @@ final class AutoRefreshScheduler {
 
     func refreshNow() async throws {
         try await refreshOperation()
+        defaults.set(Date().timeIntervalSince1970, forKey: Self.lastRefreshPreferenceKey)
         if isEnabled { schedule() }
     }
 
@@ -77,6 +108,7 @@ final class AutoRefreshScheduler {
         }
         do {
             try await refreshTask.value
+            defaults.set(Date().timeIntervalSince1970, forKey: Self.lastRefreshPreferenceKey)
             task.setTaskCompleted(success: true)
         } catch {
             task.setTaskCompleted(success: false)

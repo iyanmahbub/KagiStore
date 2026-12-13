@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Storage
 import SwiftData
 import SwiftUI
@@ -13,4 +13,5 @@ struct CuratedRepository: Decodable {
     let name: String
     let url: String
     let pinned: Bool
+    let verifiedOfficial: Bool?
 }

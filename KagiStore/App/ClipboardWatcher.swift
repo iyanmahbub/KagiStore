@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 import Observation
 import UIKit
 
@@ -16,12 +16,14 @@ final class ClipboardWatcher {
     enum Payload: Equatable, Sendable {
         case repositoryFeed(URL)
         case ipaArchive(URL)
+        case appStoreListing(URL)
         case pairingFile(Data)
 
         var title: String {
             switch self {
             case .repositoryFeed: "Add repository"
             case .ipaArchive: "Download IPA"
+            case .appStoreListing: "Open App Store listing"
             case .pairingFile: "Import pairing file"
             }
         }
@@ -29,6 +31,7 @@ final class ClipboardWatcher {
             switch self {
             case .repositoryFeed: "antenna.radiowaves.left.and.right"
             case .ipaArchive: "arrow.down.circle"
+            case .appStoreListing: "bag"
             case .pairingFile: "doc.badge.arrow.up"
             }
         }
@@ -66,7 +69,11 @@ final class ClipboardWatcher {
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.enabledKey)
-        enabled ? start() : stop()
+        if enabled {
+            start()
+        } else {
+            stop()
+        }
     }
 
     func start() {
@@ -104,7 +111,7 @@ final class ClipboardWatcher {
             propose(payload)
         } else if pasteboard.hasURLs, let url = pasteboard.url, let payload = classify(url.absoluteString) {
             propose(payload)
-        } else if pasteboard.hasItems,
+        } else if pasteboard.contains(pasteboardTypes: [UTTypeSymbols.remotePairing]),
                   let data = pasteboard.data(forPasteboardType: UTTypeSymbols.remotePairing) {
             propose(.pairingFile(data))
         }
@@ -118,21 +125,17 @@ final class ClipboardWatcher {
 
     /// Conservative classification: only URLs with a known shape become suggestions.
     func classify(_ raw: String) -> Payload? {
-        // Pairing records are large base64 blobs; never auto-classify them from text.
-        guard raw.count < 2_048, let url = URL(string: raw), let scheme = url.scheme?.lowercased() else { return nil }
-        guard scheme == "https" || scheme == "http" else { return nil }
-        let pathExtension = url.pathExtension.lowercased()
-        if pathExtension == "ipa" { return .ipaArchive(url) }
-        if url.host?.lowercased() == "github.com" { return .repositoryFeed(url) }
-        if pathExtension == "json" || pathExtension.isEmpty {
-            return .repositoryFeed(url)
+        guard let kind = ClipboardURLClassifier.classify(raw) else { return nil }
+        return switch kind {
+        case .applicationArchive(let url): .ipaArchive(url)
+        case .repositoryFeed(let url): .repositoryFeed(url)
+        case .appStoreListing(let url): .appStoreListing(url)
         }
-        return nil
     }
 
     private static func cacheKey(for payload: Payload) -> String {
         switch payload {
-        case .repositoryFeed(let url), .ipaArchive(let url): url.absoluteString
+        case .repositoryFeed(let url), .ipaArchive(let url), .appStoreListing(let url): url.absoluteString
         case .pairingFile: "pairing"
         }
     }

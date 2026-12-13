@@ -1,10 +1,12 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import Network
+import KagiFoundation
+import KagiStoreNetwork
+import Signing
 import Storage
 import SwiftData
+import WidgetKit
 
 /// Automation entry points, URL-route execution, and local import handling.
 ///
@@ -37,96 +39,196 @@ extension AppContainer {
                 from: fileURL,
                 maximumSize: Int64(PairingFileValidator.maximumFileSize)
             )
-            _ = try await pairingFileStore.importFile(data, suggestedName: fileURL.deletingPathExtension().lastPathComponent)
+            _ = try await pairingFileStore.importFile(
+                data,
+                suggestedName: fileURL.deletingPathExtension().lastPathComponent
+            )
+            tabs.selectImportDestination(.certificates)
             return "Pairing file imported."
         }
     }
 
     func perform(_ route: StoreURLRoute) async throws -> String {
         switch route {
+        case .installIPA, .addSource, .importPairingFile, .importPairingFileFromURL,
+             .importArchiveFromURL, .importTweakFromURL, .enableJIT:
+            return try await performDeviceRoute(route)
+        case .importCertificate, .importCertificateFromURL, .importProvision, .importProvisionFromURL, .captureUDID:
+            return try await performCredentialRoute(route)
+        }
+    }
+
+    private func performDeviceRoute(_ route: StoreURLRoute) async throws -> String {
+        switch route {
         case .installIPA(let url):
-            if url.isFileURL {
-                return try await importLocalIPA(at: url)
-            }
-            guard url.scheme?.lowercased() == "https" else {
-                throw KagiError.invalidInput("IPA downloads must use HTTPS.")
-            }
-            _ = downloads.enqueue(name: url.deletingPathExtension().lastPathComponent, from: url, fileName: url.lastPathComponent)
-            return "The IPA download was added to the import queue."
+            return try await performInstallRoute(url)
         case .addSource(let url):
-            guard url.scheme?.lowercased() == "https" else {
-                throw KagiError.invalidInput("Repository URLs must use HTTPS.")
-            }
-            let source = StoredRepoSource(name: url.host ?? url.lastPathComponent, url: url)
-            persistence.container.mainContext.insert(source)
-            try persistence.container.mainContext.save()
-            return "Repository added."
+            return try await addSourceRoute(url)
         case .importPairingFile(let data):
             _ = try await pairingFileStore.importFile(data)
+            tabs.selectImportDestination(.certificates)
             return "Pairing file imported."
         case .importPairingFileFromURL(let url):
-            let data = try await readIncomingData(
-                from: url,
-                maximumSize: Int64(PairingFileValidator.maximumFileSize)
-            )
-            _ = try await pairingFileStore.importFile(data)
-            return "Pairing file imported."
+            return try await importPairingFileRoute(url)
+        case .importArchiveFromURL(let url):
+            return try await importArchiveRoute(url)
+        case .importTweakFromURL(let url):
+            return try await importTweakRoute(url)
+        case .enableJIT(let bundleIdentifier):
+            return try await performAutomation(.enableJIT(bundleIdentifier))
+        default:
+            throw KagiError.invalidInput("The route is not a device operation.")
+        }
+    }
+
+    private func performCredentialRoute(_ route: StoreURLRoute) async throws -> String {
+        switch route {
         case .importCertificate(let data):
             return try await saveIncomingCertificate(data)
         case .importCertificateFromURL(let url):
             let data = try await readIncomingData(from: url, maximumSize: Self.maximumIncomingCredentialFileSize)
             return try await saveIncomingCertificate(data)
-        case .enableJIT(let bundleIdentifier):
-            return try await performAutomation(.enableJIT(bundleIdentifier))
+        case .importProvision(let data):
+            return try await saveIncomingProvision(data)
+        case .importProvisionFromURL(let url):
+            let data = try await readIncomingData(from: url, maximumSize: Self.maximumIncomingCredentialFileSize)
+            return try await saveIncomingProvision(data)
+        case .captureUDID(let udid):
+            return try await captureDeviceUDID(udid)
+        default:
+            throw KagiError.invalidInput("The route is not a credential operation.")
         }
+    }
+
+    private func performInstallRoute(_ url: URL) async throws -> String {
+        if url.isFileURL { return try await importLocalIPA(at: url) }
+        guard url.scheme?.lowercased() == "https" else {
+            throw KagiError.invalidInput("IPA downloads must use HTTPS.")
+        }
+        _ = downloads.enqueue(
+            name: url.deletingPathExtension().lastPathComponent,
+            from: url,
+            fileName: url.lastPathComponent
+        )
+        return "The IPA download was added to the import queue."
+    }
+
+    private func addSourceRoute(_ url: URL) async throws -> String {
+        guard url.scheme?.lowercased() == "https" else {
+            throw KagiError.invalidInput("Repository URLs must use HTTPS.")
+        }
+        let source = StoredRepoSource(name: url.host ?? url.lastPathComponent, url: url)
+        persistence.container.mainContext.insert(source)
+        try persistence.container.mainContext.save()
+        return "Repository added."
+    }
+
+    private func importPairingFileRoute(_ url: URL) async throws -> String {
+        let data = try await readIncomingData(
+            from: url,
+            maximumSize: Int64(PairingFileValidator.maximumFileSize)
+        )
+        _ = try await pairingFileStore.importFile(data)
+        tabs.selectImportDestination(.certificates)
+        return "Pairing file imported."
+    }
+
+    private func captureDeviceUDID(_ udid: String) async throws -> String {
+        guard UDIDMatcher.isSupportedUDID(udid) else {
+            throw KagiError.invalidInput("The UDID callback did not contain a valid device identifier.")
+        }
+        try await vault.save(Data(udid.utf8), for: CertificateVaultKeys.deviceUDID)
+        UserDefaults.standard.set(udid, forKey: "deviceUDID")
+        return "Device UDID verified and saved securely."
+    }
+
+    @MainActor
+    func populateDeviceUDIDFromPairingRecordIfMissing() async -> String? {
+        if let current = UserDefaults.standard.string(forKey: "deviceUDID"),
+           let normalized = UDIDMatcher.normalizeUDID(current), UDIDMatcher.isSupportedUDID(normalized) {
+            return normalized
+        }
+        guard let urls = try? await pairingFileStore.records() else { return nil }
+        let newestFirst = urls.sorted {
+            let lhs = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            let rhs = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            return lhs > rhs
+        }
+        for url in newestFirst {
+            guard let record = try? await pairingFileStore.readRecord(from: url),
+                  let candidate = record.deviceIdentifier,
+                  let normalized = UDIDMatcher.normalizeUDID(candidate),
+                  UDIDMatcher.isSupportedUDID(normalized) else { continue }
+            do {
+                try await vault.save(Data(normalized.utf8), for: CertificateVaultKeys.deviceUDID)
+                UserDefaults.standard.set(normalized, forKey: "deviceUDID")
+                return normalized
+            } catch {
+                return nil
+            }
+        }
+        return nil
     }
 
     /// Copies an IPA handed over by the Share extension into the library's import folder.
     func importLocalIPA(at url: URL) async throws -> String {
-        guard url.pathExtension.lowercased() == "ipa" else {
-            throw KagiError.invalidInput("Share an .ipa file to import it.")
+        guard ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else {
+            throw KagiError.invalidInput("Share an .ipa or .tipa file to import it.")
         }
-        let didStartAccess = url.startAccessingSecurityScopedResource()
-        defer { if didStartAccess { url.stopAccessingSecurityScopedResource() } }
-        let destination = uniqueImportDestination(named: url.lastPathComponent)
+        let directory = try SecurityScopedFileCopier.applicationSupportDirectory()
+        let staged: URL
         do {
-            try FileManager.default.copyItem(at: url, to: destination)
+            staged = try await ChunkedFileImportSession(source: url, directory: directory).run()
+        } catch SecurityScopedFileCopier.CopyError.notRegularFile {
+            staged = try SecurityScopedFileCopier.copy(from: url, to: directory)
+        }
+        let destination = uniqueImportDestination(named: staged.lastPathComponent)
+        do {
+            try FileManager.default.moveItem(at: staged, to: destination)
         } catch {
-            throw KagiError.storage("The shared IPA could not be copied into KagiStore: \(error.localizedDescription)")
+            try? FileManager.default.removeItem(at: staged)
+            throw KagiError.storage(
+                "The shared IPA could not be moved into the Library inbox: \(error.localizedDescription)"
+            )
         }
+        tabs.selectImportDestination(.library)
         return "Imported \(destination.lastPathComponent) into the library import folder."
-    }
-
-    func uniqueImportDestination(named fileName: String) -> URL {
-        let directory = importedArchivesDirectory
-        let safeName = URL(fileURLWithPath: fileName).lastPathComponent
-        let candidate = directory.appendingPathComponent(safeName)
-        guard !FileManager.default.fileExists(atPath: candidate.path) else {
-            let stem = candidate.deletingPathExtension().lastPathComponent
-            return directory.appendingPathComponent("\(stem)-\(UUID().uuidString.prefix(8)).ipa")
-        }
-        return candidate
     }
 
     nonisolated func readIncomingData(from url: URL, maximumSize: Int64) async throws -> Data {
         guard maximumSize > 0 else { throw KagiError.invalidInput("The file size limit is invalid.") }
         if url.isFileURL {
-            let didStartAccess = url.startAccessingSecurityScopedResource()
-            defer {
-                if didStartAccess { url.stopAccessingSecurityScopedResource() }
-            }
-            do {
-                return try BoundedFileReader.read(from: url, maximumSize: maximumSize)
-            } catch BoundedFileReader.ReadError.emptyFile {
-                throw KagiError.invalidInput("The selected credential file is empty.")
-            } catch BoundedFileReader.ReadError.exceedsMaximumSize {
-                throw KagiError.invalidInput("The selected credential file exceeds the allowed size limit.")
-            }
+            return try readLocalCredentialData(from: url, maximumSize: maximumSize)
         }
+        try validateRemoteCredentialURL(url)
+        return try await downloadRemoteCredentialData(from: url, maximumSize: maximumSize)
+    }
+
+    private nonisolated func readLocalCredentialData(from url: URL, maximumSize: Int64) throws -> Data {
+        let staged = try SecurityScopedFileCopier.copy(
+            from: url,
+            to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+            maximumSize: maximumSize
+        )
+        defer { try? FileManager.default.removeItem(at: staged) }
+        do {
+            return try BoundedFileReader.read(from: staged, maximumSize: maximumSize)
+        } catch BoundedFileReader.ReadError.emptyFile {
+            throw KagiError.invalidInput("The selected credential file is empty.")
+        } catch BoundedFileReader.ReadError.exceedsMaximumSize {
+            throw KagiError.invalidInput("The selected credential file exceeds the allowed size limit.")
+        }
+    }
+
+    private nonisolated func validateRemoteCredentialURL(_ url: URL) throws {
         guard url.scheme?.lowercased() == "https", url.host != nil else {
             throw KagiError.invalidInput("Credential downloads must use HTTPS.")
         }
+    }
 
+    private nonisolated func downloadRemoteCredentialData(from url: URL, maximumSize: Int64) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.httpMethod = "GET"
         request.httpShouldHandleCookies = false
@@ -141,16 +243,10 @@ extension AppContainer {
         )
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200..<300).contains(httpResponse.statusCode),
-              httpResponse.url?.scheme?.lowercased() == "https",
-              httpResponse.url?.host != nil else {
-            throw KagiError.unavailable("The remote file could not be downloaded over HTTPS.")
-        }
-        let expectedContentLength = httpResponse.expectedContentLength
-        guard expectedContentLength <= maximumSize || expectedContentLength < 0 else {
-            throw KagiError.invalidInput("The remote credential file exceeds the allowed size limit.")
-        }
+        let expectedContentLength = try expectedCredentialContentLength(
+            from: response,
+            maximumSize: maximumSize
+        )
 
         var data = Data()
         if expectedContentLength > 0, let expectedCapacity = Int(exactly: expectedContentLength) {
@@ -167,18 +263,21 @@ extension AppContainer {
         return data
     }
 
-    func saveIncomingCertificate(_ data: Data) async throws -> String {
-        guard !data.isEmpty else { throw KagiError.invalidInput("The certificate file is empty.") }
-        guard Int64(data.count) <= Self.maximumIncomingCredentialFileSize else {
-            throw KagiError.invalidInput("The certificate file exceeds the 32 MiB limit.")
+    private nonisolated func expectedCredentialContentLength(
+        from response: URLResponse,
+        maximumSize: Int64
+    ) throws -> Int64 {
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode),
+              httpResponse.url?.scheme?.lowercased() == "https",
+              httpResponse.url?.host != nil else {
+            throw KagiError.unavailable("The remote file could not be downloaded over HTTPS.")
         }
-        let directory = documentsDirectory.appendingPathComponent("IncomingCertificates", isDirectory: true)
-        let destination = directory.appendingPathComponent("Certificate-\(UUID().uuidString).p12")
-        try await Task.detached(priority: .utility) {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: destination, options: [.atomic, .completeFileProtection])
-        }.value
-        return "Certificate file saved for review in \(destination.lastPathComponent). Add a matching profile in Certificates."
+        let expectedContentLength = httpResponse.expectedContentLength
+        guard expectedContentLength <= maximumSize || expectedContentLength < 0 else {
+            throw KagiError.invalidInput("The remote credential file exceeds the allowed size limit.")
+        }
+        return expectedContentLength
     }
 
     func publishCertificateHealth(from certificates: [StoredCertificate]) {

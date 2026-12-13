@@ -25,6 +25,21 @@ public struct MachODependencyReport: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Platform and OS version declared by one Mach-O slice's build load command.
+public struct MachOBuildMetadata: Codable, Equatable, Hashable, Sendable {
+    public let architecture: String
+    public let platform: String
+    public let minimumOSVersion: String
+    public let sdkVersion: String?
+
+    public init(architecture: String, platform: String, minimumOSVersion: String, sdkVersion: String?) {
+        self.architecture = architecture
+        self.platform = platform
+        self.minimumOSVersion = minimumOSVersion
+        self.sdkVersion = sdkVersion
+    }
+}
+
 /// Candidate tweak artifact discovered inside an imported `.ipa` archive.
 public struct ExtractedTweakArtifact: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var id: UUID

@@ -1,9 +1,9 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import XCTest
-@testable import MachO
+@testable import KagiStoreMachO
 
 final class FairPlayInspectorTests: XCTestCase {
     func testReportsEncryptedSlicesAndSummary() throws {
@@ -26,18 +26,46 @@ final class FairPlayInspectorTests: XCTestCase {
         XCTAssertThrowsError(try FairPlayInspector().inspect(data: Data(repeating: 0, count: 128)))
     }
 
+    func testReadsBuildVersionMinimumOSAndSDK() throws {
+        let report = try TweakDependencyInspector().inspectBuildMetadata(
+            machOData: Self.makeBuildVersionSlice()
+        )
+        XCTAssertEqual(report.first?.architecture, "arm64")
+        XCTAssertEqual(report.first?.platform, "iOS")
+        XCTAssertEqual(report.first?.minimumOSVersion, "17.2")
+        XCTAssertEqual(report.first?.sdkVersion, "18.0")
+    }
+
     func testAssertDecryptedPropagatesEncryption() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiFairPlay-\(UUID().uuidString).app", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let info = ["CFBundleExecutable": "Example"]
+        let infoData = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try infoData.write(to: directory.appendingPathComponent("Info.plist"))
         try Self.makeThin64(cryptID: 1).write(to: directory.appendingPathComponent("Example"))
 
         XCTAssertThrowsError(try FairPlayInspector().assertDecrypted(appBundleURL: directory)) { error in
-            guard case FairPlayInspector.EncryptionDetected = error else {
+            guard error is FairPlayInspector.EncryptionDetected else {
                 return XCTFail("Expected EncryptionDetected, got \(error)")
             }
         }
+    }
+
+    private static func makeBuildVersionSlice() -> Data {
+        var bytes = [UInt8](repeating: 0, count: 56)
+        writeU32(&bytes, 0, 0xFEEDFACF)
+        writeU32(&bytes, 4, 0x0100000C)
+        writeU32(&bytes, 12, 2)
+        writeU32(&bytes, 16, 1)
+        writeU32(&bytes, 20, 24)
+        writeU32(&bytes, 32, 0x00000032)
+        writeU32(&bytes, 36, 24)
+        writeU32(&bytes, 40, 2)
+        writeU32(&bytes, 44, 0x00110200)
+        writeU32(&bytes, 48, 0x00120000)
+        return Data(bytes)
     }
 
     static func makeThin64(cryptID: UInt32) -> Data {
@@ -67,7 +95,7 @@ final class FairPlayInspectorTests: XCTestCase {
     }
 }
 
-final class VirtualSandboxLoaderTests: XCTestCase {
+final class AppContainerRuntimeTests: XCTestCase {
     private func makeSandboxRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiSandboxTest-\(UUID().uuidString)", isDirectory: true)
@@ -95,7 +123,7 @@ final class VirtualSandboxLoaderTests: XCTestCase {
     func testInstallRecordsGuestAndReportsCapacity() throws {
         let root = try makeSandboxRoot()
         let bundle = try makeGuestBundle(in: root, bundleIdentifier: "com.example.guest", name: "Guest")
-        let loader = VirtualSandboxLoader(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
+        let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
 
         let guest = try loader.install(appBundleURL: bundle)
         XCTAssertEqual(guest.bundleIdentifier, "com.example.guest")
@@ -116,14 +144,14 @@ final class VirtualSandboxLoaderTests: XCTestCase {
         let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
         try data.write(to: bundle.appendingPathComponent("Info.plist"))
 
-        let loader = VirtualSandboxLoader(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
+        let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
         XCTAssertThrowsError(try loader.install(appBundleURL: bundle))
     }
 
     func testCloneSuffixRewritesBundleIdentifier() throws {
         let root = try makeSandboxRoot()
         let bundle = try makeGuestBundle(in: root, bundleIdentifier: "com.example.guest", name: "Guest")
-        let loader = VirtualSandboxLoader(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
+        let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
 
         let guest = try loader.install(appBundleURL: bundle, cloneSuffix: "work")
         XCTAssertEqual(guest.clonedBundleIdentifier, "com.example.guest.clone.work")
@@ -133,10 +161,10 @@ final class VirtualSandboxLoaderTests: XCTestCase {
     func testRemoveGuestDeletesContainer() throws {
         let root = try makeSandboxRoot()
         let bundle = try makeGuestBundle(in: root, bundleIdentifier: "com.example.removable", name: "Removable")
-        let loader = VirtualSandboxLoader(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
+        let loader = AppContainerRuntime(rootDirectory: root.appendingPathComponent("Sandbox", isDirectory: true))
         let guest = try loader.install(appBundleURL: bundle)
 
-        XCTAssertEqual(try loader.guests().count, 1)
+        XCTAssertEqual(loader.guests().count, 1)
         try loader.removeGuest(id: guest.id)
         XCTAssertTrue(loader.guests().isEmpty)
     }

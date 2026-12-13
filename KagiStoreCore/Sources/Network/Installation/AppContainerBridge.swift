@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreMachO
 
 /// App-container hosts an installed package can be handed to, each with its registered URL scheme.
 ///
@@ -41,6 +42,21 @@ public enum AppContainerBridge {
         case invalidURL
         case invalidBundleIdentifier
         case invalidPayload
+        case runtimeNotReady
+    }
+
+    /// Creates the host handoff from a validated app-container runtime descriptor.
+    public static func launchURL(
+        for runtime: AppContainerRuntime.LaunchDescriptor,
+        requiresJIT: Bool,
+        variant: AppContainerHost = .primary
+    ) throws -> URL {
+        guard runtime.isReady else { throw BridgeError.runtimeNotReady }
+        return try launchURL(
+            bundleIdentifier: runtime.bundleIdentifier,
+            requiresJIT: requiresJIT,
+            variant: variant
+        )
     }
 
     public static func handoffURL(
@@ -61,16 +77,26 @@ public enum AppContainerBridge {
         bundleIdentifier: String,
         variant: AppContainerHost = .primary
     ) throws -> URL {
+        try launchURL(bundleIdentifier: bundleIdentifier, requiresJIT: true, variant: variant)
+    }
+
+    /// Builds a normal-launch URL when JIT is disabled, or an explicit JIT request when enabled.
+    public static func launchURL(
+        bundleIdentifier: String,
+        requiresJIT: Bool,
+        variant: AppContainerHost = .primary
+    ) throws -> URL {
         guard isValidBundleIdentifier(bundleIdentifier) else {
             throw BridgeError.invalidBundleIdentifier
         }
+        var queryItems = [URLQueryItem(name: "bundle-name", value: bundleIdentifier)]
+        if requiresJIT {
+            queryItems.append(URLQueryItem(name: "jit", value: "true"))
+        }
         return try makeURL(
             scheme: variant.scheme,
-            host: "livecontainer-launch",  // external contract
-            queryItems: [
-                URLQueryItem(name: "bundle-name", value: bundleIdentifier),
-                URLQueryItem(name: "jit", value: "true")
-            ]
+            host: "livecontainer-launch",  // external URL contract
+            queryItems: queryItems
         )
     }
 

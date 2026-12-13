@@ -1,8 +1,9 @@
 // Copyright (c) KagiStore. All rights reserved.
+// This feature's single view composes tweak management, extraction, and local container workflows.
 
 import Foundation
-import KagiStoreDomain
-import MachO
+import KagiFoundation
+import KagiStoreMachO
 import Storage
 import SwiftData
 import SwiftUI
@@ -10,8 +11,9 @@ import UniformTypeIdentifiers
 
 /// Entry namespace for the Studio feature: tweak vault, IPA modifier, and inspector flows.
 public enum StudioFeature {}
-/// Tweak Vault manager with per-tweak toggles, `.deb`/`.dylib`/`.framework`/`.bundle`/`.appex` import, and IPA Tweak Extractor flow.
-struct StudioView: View {
+/// Tweak Vault manager with per-tweak toggles and imports for `.deb`, `.dylib`, `.framework`, `.bundle`, and `.appex`.
+/// It also includes the IPA Tweak Extractor flow.
+struct StudioView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \StoredTweak.importedAt, order: .reverse) private var tweaks: [StoredTweak]
@@ -19,6 +21,7 @@ struct StudioView: View {
     @State private var showingImportPicker = false
     @State private var showingExtractorSheet = false
     @State private var alertMessage: String?
+    @State private var isIndexingTransferredTweaks = false
 
     private var filteredTweaks: [StoredTweak] {
         guard !searchText.isEmpty else { return tweaks }
@@ -30,6 +33,8 @@ struct StudioView: View {
 
     var body: some View {
         List {
+            workbenchSection
+
             Section {
                 Button {
                     showingExtractorSheet = true
@@ -57,7 +62,8 @@ struct StudioView: View {
                 if filteredTweaks.isEmpty {
                     StatusCardView(
                         title: "No tweaks in Vault",
-                        detail: "Import .deb, .dylib, .framework, .bundle, or .appex tweaks, or extract them from an .ipa."
+                        detail: "Import .deb, .dylib, .framework, .bundle, or .appex tweaks, "
+                            + "or extract them from an .ipa."
                     )
                 } else {
                     ForEach(filteredTweaks) { tweak in
@@ -73,7 +79,7 @@ struct StudioView: View {
                 }
             }
         }
-        .navigationTitle("Tweaks")
+        .navigationTitle("App Studio")
         .searchable(text: $searchText, prompt: "Filter tweaks by name or type")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -94,6 +100,7 @@ struct StudioView: View {
                 .accessibilityLabel("Add or extract tweaks")
             }
         }
+        .onAppear(perform: indexTransferredTweaks)
         .fileImporter(
             isPresented: $showingImportPicker,
             allowedContentTypes: [.item, .data],
@@ -114,13 +121,121 @@ struct StudioView: View {
         }
     }
 
+    private var workbenchSection: some View {
+        Section("Workbench") {
+            NavigationLink {
+                IPAStudioView()
+            } label: {
+                workflowLabel(
+                    title: "IPA Studio",
+                    detail: "Inspect app metadata, size, profiles, and archive diffs",
+                    symbol: "doc.zipper"
+                )
+            }
+            NavigationLink {
+                BinaryInspectorView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Binary Inspector",
+                    detail: "FairPlay, archive integrity, and Mach-O links",
+                    symbol: "cpu"
+                )
+            }
+            NavigationLink {
+                LibraryView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Signing & Cloning",
+                    detail: "Preflight, patch options, and side-by-side installs",
+                    symbol: "signature"
+                )
+            }
+            NavigationLink {
+                GamesView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Pairing & JIT",
+                    detail: "Device sessions and app-container handoff",
+                    symbol: "bolt.horizontal.circle"
+                )
+            }
+            NavigationLink {
+                URLSchemeTesterView()
+            } label: {
+                workflowLabel(
+                    title: "URL Scheme Lab",
+                    detail: "Test a trusted link or installed app scheme",
+                    symbol: "arrow.up.right.square"
+                )
+            }
+            NavigationLink {
+                GPXLocationSimulatorView()
+            } label: {
+                workflowLabel(
+                    title: "Route Simulator",
+                    detail: "Preview GPX routes and location playback",
+                    symbol: "point.topleft.down.curvedto.point.bottomright.up"
+                )
+            }
+            NavigationLink {
+                FilesView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Transfer Workspace",
+                    detail: "Wi-Fi, WebDAV, and local file exchange",
+                    symbol: "wifi.router"
+                )
+            }
+            NavigationLink {
+                VirtualContainerListView(container: container)
+            } label: {
+                workflowLabel(
+                    title: "Virtual Containers",
+                    detail: "Profiles, launch mode, and isolated app data",
+                    symbol: "shippingbox"
+                )
+            }
+            Button {
+                container.tabs.settingsPresented = true
+            } label: {
+                workflowLabel(
+                    title: "Diagnostics & Logs",
+                    detail: "Redacted reports and runtime logs",
+                    symbol: "stethoscope"
+                )
+            }
+        }
+    }
+
+    private func workflowLabel(title: String, detail: String, symbol: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(.tint)
+        }
+        .padding(.vertical, 3)
+    }
+
     @MainActor
     private func importTweaks(_ result: Result<[URL], any Error>) {
         guard case .success(let urls) = result else { return }
         var importedCount = 0
         for url in urls {
             do {
-                let item = try container.tweakService.importTweak(from: url, intoVaultDirectory: container.tweakVaultDirectory)
+                let staged = try SecurityScopedFileCopier.copy(
+                    from: url,
+                    to: try SecurityScopedFileCopier.applicationSupportDirectory()
+                )
+                defer { try? FileManager.default.removeItem(at: staged) }
+                let item = try container.tweakService.importTweak(
+                    from: staged,
+                    intoVaultDirectory: container.tweakVaultDirectory
+                )
                 let report = try? container.tweakService.inspectDependencies(for: item)
                 let attrs = try? FileManager.default.attributesOfItem(atPath: item.fileURL.path)
                 let byteSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
@@ -143,6 +258,74 @@ struct StudioView: View {
         }
         if importedCount > 0 {
             try? modelContext.save()
+        }
+    }
+
+    @MainActor
+    // swiftlint:disable:next function_body_length
+    private func indexTransferredTweaks() {
+        guard !isIndexingTransferredTweaks else { return }
+        isIndexingTransferredTweaks = true
+        Task {
+            defer { isIndexingTransferredTweaks = false }
+            let fileManager = FileManager.default
+            let knownPaths = Set(tweaks.map { $0.fileURL.standardizedFileURL.path })
+            let supportedKinds: Set<String> = ["deb", "dylib", "framework", "bundle", "appex"]
+            let urls = (try? fileManager.contentsOfDirectory(
+                at: container.tweakVaultDirectory,
+                includingPropertiesForKeys: [
+                    .isDirectoryKey,
+                    .isRegularFileKey,
+                    .isSymbolicLinkKey,
+                    .fileSizeKey
+                ],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            let service = container.tweakService
+            var insertedCount = 0
+
+            for url in urls {
+                let fileURL = url.standardizedFileURL
+                let fileExtension = url.pathExtension.lowercased()
+                guard supportedKinds.contains(fileExtension),
+                      !knownPaths.contains(fileURL.path),
+                      let values = try? url.resourceValues(forKeys: [
+                          .isDirectoryKey,
+                          .isRegularFileKey,
+                          .isSymbolicLinkKey,
+                          .fileSizeKey
+                      ]),
+                      values.isSymbolicLink != true else {
+                    continue
+                }
+                let isBundle = ["framework", "bundle", "appex"].contains(fileExtension)
+                guard isBundle ? values.isDirectory == true : values.isRegularFile == true else { continue }
+
+                let item = TweakItem(
+                    name: url.deletingPathExtension().lastPathComponent,
+                    fileURL: fileURL,
+                    isEnabled: true
+                )
+                let report = try? await Task.detached(priority: .utility) {
+                    try service.inspectDependencies(for: item)
+                }.value
+                let stored = StoredTweak(
+                    id: item.id,
+                    name: item.name,
+                    fileURL: fileURL,
+                    isEnabled: true,
+                    kindRaw: fileExtension,
+                    sizeBytes: Int64(values.fileSize ?? 0),
+                    architectures: report?.architectures ?? [],
+                    dependencies: report?.linkedLibraries ?? [],
+                    requiresSubstrateLoader: report?.requiresSubstrateLoader ?? false
+                )
+                modelContext.insert(stored)
+                insertedCount += 1
+            }
+            if insertedCount > 0 {
+                try? modelContext.save()
+            }
         }
     }
 

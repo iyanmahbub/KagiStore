@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 
 // MARK: - Mach-O Slice Parsing
 
@@ -12,6 +12,30 @@ extension TweakDependencyInspector {
         var linkedLibraries: [String]
         var rpaths: [String]
         var isEncrypted: Bool
+        var platform: UInt32?
+        var minimumOSVersion: String?
+        var sdkVersion: String?
+
+        var platformName: String {
+            switch platform ?? 2 {
+            case 1: "macOS"
+            case 2: "iOS"
+            case 3: "tvOS"
+            case 4: "watchOS"
+            case 5: "bridgeOS"
+            case 6: "Mac Catalyst"
+            case 7: "iOS Simulator"
+            case 8: "tvOS Simulator"
+            case 9: "watchOS Simulator"
+            case 10: "DriverKit"
+            case 11: "visionOS"
+            case 12: "visionOS Simulator"
+            case 13: "Firmware"
+            case 14: "SEPOS"
+            case 15: "Rosetta"
+            default: "Platform \(platform ?? 0)"
+            }
+        }
     }
 
     static func sliceRanges(in data: Data) throws -> [Range<Int>] {
@@ -115,70 +139,195 @@ extension TweakDependencyInspector {
         header: MachOHeader,
         architecture: String
     ) throws -> SliceSummary {
-        var installName: String?
-        var linked: [String] = []
-        var rpaths: [String] = []
-        var encrypted = false
-
+        var summary = SliceSummary(
+            architecture: architecture,
+            installName: nil,
+            linkedLibraries: [],
+            rpaths: [],
+            isEncrypted: false,
+            platform: nil,
+            minimumOSVersion: nil,
+            sdkVersion: nil
+        )
         var cursor = header.headerSize
         let commandsEnd = header.headerSize + header.commandBytes
         for _ in 0..<header.commandCount {
             guard cursor + 8 <= commandsEnd else {
                 throw KagiError.invalidInput("Truncated Mach-O load command.")
             }
-            let cmd = header.read(cursor)
-            let cmdsize = Int(header.read(cursor + 4))
-            guard cmdsize >= 8, cursor + cmdsize <= commandsEnd else {
+            let command = header.read(cursor)
+            let commandSize = Int(header.read(cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= commandsEnd else {
                 throw KagiError.invalidInput("Invalid Mach-O load command size.")
             }
-
-            switch cmd {
-            case lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib:
-                if cmdsize >= 24,
-                   let str = readCString(
-                       bytes,
-                       commandOffset: cursor,
-                       commandSize: cmdsize,
-                       stringOffset: Int(header.read(cursor + 8))
-                   ) {
-                    linked.append(str)
-                }
-            case lcIdDylib:
-                if cmdsize >= 24 {
-                    installName = readCString(
-                        bytes,
-                        commandOffset: cursor,
-                        commandSize: cmdsize,
-                        stringOffset: Int(header.read(cursor + 8))
-                    )
-                }
-            case lcRpath:
-                if cmdsize >= 12,
-                   let str = readCString(
-                       bytes,
-                       commandOffset: cursor,
-                       commandSize: cmdsize,
-                       stringOffset: Int(header.read(cursor + 8))
-                   ) {
-                    rpaths.append(str)
-                }
-            case lcEncryptionInfo, lcEncryptionInfo64:
-                if cmdsize >= 20, header.read(cursor + 16) != 0 {
-                    encrypted = true
-                }
-            default:
-                break
-            }
-
-            cursor += cmdsize
+            let loadCommand = LoadCommandContext(
+                command: command,
+                header: header,
+                offset: cursor,
+                commandSize: commandSize
+            )
+            processLoadCommand(loadCommand, summary: &summary)
+            cursor += commandSize
         }
+        return summary
+    }
 
-        return SliceSummary(
-            architecture: architecture,
-            installName: installName,
-            linkedLibraries: linked,
-            rpaths: rpaths,
-            isEncrypted: encrypted
+    private struct LoadCommandContext {
+        let command: UInt32
+        let header: MachOHeader
+        let offset: Int
+        let commandSize: Int
+    }
+
+    private static func processLoadCommand(
+        _ loadCommand: LoadCommandContext,
+        summary: inout SliceSummary
+    ) {
+        let bytes = loadCommand.header.bytes
+        let header = loadCommand.header
+        let offset = loadCommand.offset
+        let commandSize = loadCommand.commandSize
+        if updateLegacyPlatform(loadCommand, summary: &summary) {
+            return
+        }
+        if loadCommand.command == lcBuildVersion, commandSize >= 24 {
+            summary.platform = header.read(offset + 8)
+            summary.minimumOSVersion = readableVersion(header.read(offset + 12))
+            summary.sdkVersion = readableVersion(header.read(offset + 16))
+            return
+        }
+        switch loadCommand.command {
+        case lcLoadDylib, lcLoadWeakDylib, lcReexportDylib, lcLazyLoadDylib, lcLoadUpwardDylib:
+            appendLinkedLibrary(
+                bytes: bytes,
+                header: header,
+                offset: offset,
+                commandSize: commandSize,
+                summary: &summary
+            )
+        case lcIdDylib:
+            updateInstallName(
+                bytes: bytes,
+                header: header,
+                offset: offset,
+                commandSize: commandSize,
+                summary: &summary
+            )
+        case lcRpath:
+            appendRpath(
+                bytes: bytes,
+                header: header,
+                offset: offset,
+                commandSize: commandSize,
+                summary: &summary
+            )
+        case lcEncryptionInfo, lcEncryptionInfo64:
+            updateEncryptionFlag(header: header, offset: offset, commandSize: commandSize, summary: &summary)
+        default:
+            break
+        }
+    }
+
+    private static func updateLegacyPlatform(
+        _ loadCommand: LoadCommandContext,
+        summary: inout SliceSummary
+    ) -> Bool {
+        guard loadCommand.commandSize >= 16 else { return false }
+        let platform: UInt32
+        switch loadCommand.command {
+        case lcVersionMinMacOSX: platform = 1
+        case lcVersionMinIPhoneOS: platform = 2
+        case lcVersionMinTVOS: platform = 3
+        case lcVersionMinWatchOS: platform = 4
+        default: return false
+        }
+        summary.platform = platform
+        summary.minimumOSVersion = readableVersion(loadCommand.header.read(loadCommand.offset + 8))
+        summary.sdkVersion = readableVersion(loadCommand.header.read(loadCommand.offset + 12))
+        return true
+    }
+
+    private static func readableVersion(_ packedVersion: UInt32) -> String {
+        let major = (packedVersion >> 16) & 0xFFFF
+        let minor = (packedVersion >> 8) & 0xFF
+        let patch = packedVersion & 0xFF
+        return patch == 0 ? "\(major).\(minor)" : "\(major).\(minor).\(patch)"
+    }
+
+    private static func appendLinkedLibrary(
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        guard let path = loadCommandString(
+            bytes: bytes,
+            header: header,
+            offset: offset,
+            commandSize: commandSize,
+            minimumSize: 24
+        ) else { return }
+        summary.linkedLibraries.append(path)
+    }
+
+    private static func updateInstallName(
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        guard commandSize >= 24 else { return }
+        summary.installName = loadCommandString(
+            bytes: bytes,
+            header: header,
+            offset: offset,
+            commandSize: commandSize,
+            minimumSize: 24
+        )
+    }
+
+    private static func appendRpath(
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        guard let path = loadCommandString(
+            bytes: bytes,
+            header: header,
+            offset: offset,
+            commandSize: commandSize,
+            minimumSize: 12
+        ) else { return }
+        summary.rpaths.append(path)
+    }
+
+    private static func updateEncryptionFlag(
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        summary: inout SliceSummary
+    ) {
+        guard commandSize >= 20, header.read(offset + 16) != 0 else { return }
+        summary.isEncrypted = true
+    }
+
+    private static func loadCommandString(
+        bytes: [UInt8],
+        header: MachOHeader,
+        offset: Int,
+        commandSize: Int,
+        minimumSize: Int
+    ) -> String? {
+        guard commandSize >= minimumSize else { return nil }
+        return readCString(
+            bytes,
+            commandOffset: offset,
+            commandSize: commandSize,
+            stringOffset: Int(header.read(offset + 8))
         )
     }
 

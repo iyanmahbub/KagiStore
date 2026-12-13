@@ -1,0 +1,326 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreNetwork
+import Signing
+import Storage
+import SwiftUI
+
+extension DiscoverView {
+    var storefrontHeader: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()).uppercased())
+                        .font(.caption.weight(.bold))
+                        .tracking(1.4)
+                        .foregroundStyle(.secondary)
+                    Text("Discover")
+                        .font(.system(size: 38, weight: .bold, design: .rounded))
+                        .tracking(-1.2)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Spacer(minLength: 10)
+                activeQueuePill
+                addMenu
+                DiscoverIdentityMenu(onOpenCertificates: openIdentitySettings)
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Games, utilities, apps…", text: $searchQuery)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .accessibilityLabel("Search apps")
+                    .accessibilityIdentifier("discover.searchField")
+                if !searchQuery.isEmpty {
+                    Button("Clear search", systemImage: "xmark.circle.fill") {
+                        searchQuery = ""
+                    }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .font(.body)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08))
+            }
+        }
+        .padding(.horizontal)
+        .padding(.top, 14)
+    }
+
+    var storefrontEmptyState: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ContentUnavailableView(
+                searchQuery.isEmpty ? "Your next favorite app" : "No matching apps",
+                systemImage: searchQuery.isEmpty ? "sparkles" : "magnifyingglass",
+                description: Text(searchQuery.isEmpty
+                    ? "Add a repository to fill your personalized storefront."
+                    : "Try another name, category, or bundle identifier.")
+            )
+            if searchQuery.isEmpty {
+                HStack(spacing: 12) {
+                    ForEach(0..<3, id: \.self) { index in
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(.quaternary)
+                            .frame(height: 108)
+                            .overlay {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    SkeletonShimmerView(cornerRadius: 11)
+                                        .frame(width: 44, height: 44)
+                                    SkeletonShimmerView(cornerRadius: 4)
+                                        .frame(width: 70, height: 8)
+                                    SkeletonShimmerView(cornerRadius: 4)
+                                        .frame(width: 44, height: 6)
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                .padding(12)
+                            }
+                            .opacity(1 - Double(index) * 0.13)
+                            .offset(y: index == 1 ? 8 : 0)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            Button("Add a repository", systemImage: "plus") { activeModal = .addSource }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal)
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    var activeQueuePill: some View {
+        Group {
+            if container.activeWorkCount > 0 {
+                Button {
+                    container.tabs.downloadsPresented = true
+                } label: {
+                    HStack(spacing: 8) {
+                        ZStack {
+                            Circle()
+                                .stroke(Color.accentColor.opacity(0.2), lineWidth: 2)
+                            if container.downloads.activeCount > 0 {
+                                Circle()
+                                    .trim(from: 0, to: min(1, max(0.04, container.downloads.aggregateProgress)))
+                                    .stroke(
+                                        Color.accentColor,
+                                        style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                                    )
+                                    .rotationEffect(.degrees(-90))
+                                    .animation(.smooth(duration: 0.35), value: container.downloads.aggregateProgress)
+                            } else {
+                                Circle()
+                                    .trim(from: 0, to: 0.78)
+                                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                                    .modifier(QueueRingMotion())
+                            }
+                            let isSigningOnly = container.activeSigningOperations > 0
+                                && container.downloads.activeCount == 0
+                            Image(systemName: isSigningOnly ? "signature" : "arrow.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.tint)
+                        }
+                        .frame(width: 22, height: 22)
+                        Text("\(container.activeWorkCount)")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 36)
+                    .background(.thinMaterial, in: Capsule())
+                    .overlay { Capsule().strokeBorder(Color.accentColor.opacity(0.16)) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    "Active queue, \(container.activeWorkCount) task\(container.activeWorkCount == 1 ? "" : "s")"
+                )
+                .accessibilityHint("Opens downloads and signing activity")
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: container.activeWorkCount > 0)
+    }
+
+    var addMenu: some View {
+        Menu {
+            Button("Add Repository URL", systemImage: "link") { activeModal = .addSource }
+            Button("Scan QR Source", systemImage: "qrcode.viewfinder") { activeModal = .scanner }
+            Button("Paste App Store / IPA Link", systemImage: "doc.on.clipboard") { activeModal = .resolveLink }
+            Divider()
+            Button("Watchlist", systemImage: "bookmark") { activeModal = .watchlist }
+            Button("Update Alerts", systemImage: "bell") { activeModal = .updateAlerts }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 36, height: 36)
+                .background(.thinMaterial, in: Circle())
+        }
+        .accessibilityLabel("Add repository or open saved lists")
+    }
+
+    var discoverSources: [StoredRepoSource] {
+        sources.filter { $0.isHiddenFromDiscover != true }
+    }
+
+    var allAppGroups: [GroupedAppListing] {
+        let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
+        let visibleApps = cachedApps.filter { !hiddenSourceIDs.contains($0.sourceID) }
+        return SourceFeedParser().groupAppsByBundleID(visibleApps.map(\.storefrontPackage))
+    }
+
+    var appGroups: [GroupedAppListing] {
+        let updates = updateBundleIdentifiers
+        let selectedSource = selectedSourceID.flatMap { selectedID in
+            discoverSources.contains(where: { $0.id == selectedID }) ? selectedID : nil
+        }
+        return allAppGroups.compactMap { group in
+            let packages = selectedSource.map { sourceID in
+                group.apps.filter { $0.sourceID == sourceID }
+            } ?? group.apps
+            guard let titlePackage = packages.first else { return nil }
+            let title = titlePackage.name
+            let matchesCategory = selectedCategory == .updates
+                ? updates.contains(group.bundleIdentifier)
+                : selectedCategory.matches(
+                    name: title,
+                    bundleIdentifier: group.bundleIdentifier,
+                    declaredCategory: titlePackage.category
+                )
+            guard matchesCategory else { return nil }
+            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !query.isEmpty {
+                let matchesQuery = title.localizedCaseInsensitiveContains(query)
+                    || group.bundleIdentifier.localizedCaseInsensitiveContains(query)
+                    || (titlePackage.developerName?.localizedCaseInsensitiveContains(query) ?? false)
+                guard matchesQuery else { return nil }
+            }
+            return GroupedAppListing(bundleIdentifier: group.bundleIdentifier, apps: packages)
+        }
+        .sorted {
+            let leftDate = latestDates[normalizedBundleIdentifier($0.bundleIdentifier)] ?? .distantPast
+            let rightDate = latestDates[normalizedBundleIdentifier($1.bundleIdentifier)] ?? .distantPast
+            if leftDate != rightDate { return leftDate > rightDate }
+            return $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending
+        }
+    }
+
+    var updateBundleIdentifiers: Set<String> {
+        let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
+        let selectedSource = selectedSourceID.flatMap { selectedID in
+            discoverSources.contains(where: { $0.id == selectedID }) ? selectedID : nil
+        }
+        let candidates = cachedApps.filter { app in
+            !hiddenSourceIDs.contains(app.sourceID)
+                && (selectedSource.map { app.sourceID == $0 } ?? true)
+        }
+        return Set(libraryApps.compactMap { libraryApp in
+            let baseID = baseBundleIdentifier(libraryApp.bundleIdentifier)
+            let hasUpdate = candidates.contains { candidate in
+                normalizedBundleIdentifier(candidate.bundleIdentifier) == baseID
+                    && PreSignValidator.compareVersions(libraryApp.version, isLessThan: candidate.version)
+            }
+            return hasUpdate ? baseID : nil
+        })
+    }
+
+    var uniqueNews: [StoredRepoNews] {
+        let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
+        return RepoNewsDeduplicator.unique(cachedNews.filter { !hiddenSourceIDs.contains($0.sourceID) })
+    }
+
+    var watchlistListings: [GroupedAppListing] {
+        listings(with: DiscoverPreferenceStore.identifiers(from: watchlistStorage))
+    }
+
+    var updateAlertListings: [GroupedAppListing] {
+        listings(with: DiscoverPreferenceStore.identifiers(from: alertsStorage))
+    }
+
+    var recentlyViewedListings: [GroupedAppListing] {
+        listings(with: DiscoverPreferenceStore.identifiers(from: recentlyViewedStorage))
+    }
+
+    var recentlyAddedListings: [GroupedAppListing] {
+        Array(appGroups.dropFirst(8).prefix(8))
+    }
+
+    func isWatchlisted(_ identifier: String) -> Bool {
+        DiscoverPreferenceStore.identifiers(from: watchlistStorage).contains(normalizedBundleIdentifier(identifier))
+    }
+
+    func hasUpdateAlert(_ identifier: String) -> Bool {
+        DiscoverPreferenceStore.identifiers(from: alertsStorage).contains(normalizedBundleIdentifier(identifier))
+    }
+
+    func toggleWatchlist(_ identifier: String) {
+        watchlistStorage = toggled(identifier, in: watchlistStorage)
+    }
+
+    func toggleUpdateAlert(_ identifier: String) {
+        if hasUpdateAlert(identifier) {
+            alertsStorage = toggled(identifier, in: alertsStorage)
+            return
+        }
+        Task { @MainActor in
+            await DiscoverUpdateNotifications.requestAuthorization()
+            alertsStorage = toggled(identifier, in: alertsStorage)
+            await DiscoverUpdateNotifications.checkForUpdates(
+                libraryApps: libraryApps,
+                cachedApps: cachedApps,
+                storedIdentifiers: alertsStorage
+            )
+        }
+    }
+
+    private var latestDates: [String: Date] {
+        Dictionary(grouping: cachedApps, by: { normalizedBundleIdentifier($0.bundleIdentifier) })
+            .mapValues { $0.map(\.updatedAt).max() ?? .distantPast }
+    }
+
+    private func listings(with identifiers: [String]) -> [GroupedAppListing] {
+        let index = Dictionary(uniqueKeysWithValues: allAppGroups.map { ($0.bundleIdentifier, $0) })
+        return identifiers.compactMap { index[normalizedBundleIdentifier($0)] }
+    }
+
+    private func normalizedBundleIdentifier(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private func baseBundleIdentifier(_ value: String) -> String {
+        normalizedBundleIdentifier(value.components(separatedBy: ".clone.").first ?? value)
+    }
+
+    private func toggled(_ identifier: String, in storedValue: String) -> String {
+        var identifiers = DiscoverPreferenceStore.identifiers(from: storedValue)
+        let normalized = normalizedBundleIdentifier(identifier)
+        if identifiers.contains(normalized) {
+            identifiers.removeAll { $0 == normalized }
+        } else {
+            identifiers.insert(normalized, at: 0)
+        }
+        return DiscoverPreferenceStore.encodedIdentifiers(identifiers)
+    }
+}
+
+private struct QueueRingMotion: ViewModifier {
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            content.phaseAnimator([0.0, 1.0]) { ring, phase in
+                ring.rotationEffect(.degrees(phase * 360))
+            } animation: { _ in
+                .linear(duration: 1.15)
+            }
+        }
+    }
+}

@@ -1,10 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+#if os(iOS)
 import ActivityKit
 import Foundation
 
 /// Shared payload rendered by download Live Activities.
-public struct DownloadActivityAttributes: ActivityAttributes {
+public struct DownloadActivityAttributes: ActivityAttributes, Sendable {
     public struct ContentState: Codable, Hashable, Sendable {
         public let progress: Double
         public let status: String
@@ -23,3 +24,4 @@ public struct DownloadActivityAttributes: ActivityAttributes {
         self.downloadID = downloadID
     }
 }
+#endif

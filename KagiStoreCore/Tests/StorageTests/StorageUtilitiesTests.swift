@@ -1,7 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
+import Signing
 import XCTest
 @testable import Storage
 

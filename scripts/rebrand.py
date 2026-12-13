@@ -26,9 +26,10 @@ OLD_BUNDLE = "com.kagistore"
 
 # Files whose contents are owned by Git attributes; never rewrite binary blobs.
 TEXT_SUFFIXES = {
-    ".swift", ".h", ".c", ".m", ".md", ".yml", ".yaml", ".json", ".plist",
-    ".xcconfig", ".entitlements", ".sh", ".py", ".html", ".css", ".js",
-    ".txt", ".pbxproj", ".resolved", ".gitignore", ".gitattributes", ".editorconfig",
+    ".swift", ".h", ".hpp", ".hh", ".c", ".cc", ".cpp", ".cxx", ".m", ".mm",
+    ".md", ".yml", ".yaml", ".json", ".plist", ".xcconfig", ".entitlements",
+    ".sh", ".py", ".html", ".css", ".js", ".txt", ".pbxproj", ".resolved",
+    ".gitignore", ".gitattributes", ".editorconfig",
 }
 SKIP_DIRS = {".git", ".build", "build", "DerivedData", "node_modules", "__pycache__", ".swiftpm"}
 # Scripts are executing while this runs; rewriting them mid-flight corrupts the
@@ -54,6 +55,7 @@ def validate(name: str, user: str, bundle_prefix: str) -> None:
 def derive_replacements(name: str, user: str, bundle_prefix: str, author: str) -> list[tuple[str, str]]:
     """Ordered longest-first so shorter tokens never corrupt longer ones."""
     lower = name.lower()
+    upper_snake = re.sub(r"(?<!^)(?=[A-Z])", "_", name).upper()
     return [
         # --- strongest, most specific identifiers first ------------------
         (f"{OLD}Core", f"{name}Core"),
@@ -61,6 +63,12 @@ def derive_replacements(name: str, user: str, bundle_prefix: str, author: str) -
         (f"{OLD}Share", f"{name}Share"),
         (f"{OLD}Tests", f"{name}Tests"),
         (OLD_BUNDLE, bundle_prefix),
+        (f"{OLD_STEM.upper()}_STORE", upper_snake),
+        (OLD_LOWER.upper(), name.upper()),
+        (f"{OLD_STEM.upper()}_", f"{upper_snake}_"),
+        (OLD_STEM.upper(), name.upper()),
+        (f"{OLD_STEM}_", f"{lower}_"),
+        (OLD_STEM, lower),
         # Environment variables and identifiers written in SCREAMING_SNAKE_CASE.
         (f"{OLD_LOWER.upper()}_TLS_CHAIN_FILE", f"{lower.upper()}_TLS_CHAIN_FILE"),
         (f"{OLD_LOWER.upper()}_TLS_CERT_FILE", f"{lower.upper()}_TLS_CERT_FILE"),
@@ -80,7 +88,9 @@ def derive_replacements(name: str, user: str, bundle_prefix: str, author: str) -
         ("KagiError", f"{name}Error"),
         ("KagiLogger", f"{name}Logger"),
         ("KagiLogging", f"{name}Logging"),
-        # C symbols in the bundled zstd decoder and the loopback host-name label.
+        # C symbols in the native signer, bundled decoder, and loopback host-name label.
+        (f"{OLD_STEM.upper()}_NATIVE", f"{name.upper()}_NATIVE"),
+        (f"{OLD_STEM}_native_", f"{lower}_native_"),
         (f"{OLD_STEM}_zstd_decompress", f"{lower}_zstd_decompress"),
         (f"{OLD_STEM}_buf_", f"{lower}_buf_"),
         (f'"{OLD_STEM}-', f'"{lower}-'),
@@ -107,7 +117,9 @@ def is_text(path: Path) -> bool:
 def rewrite_contents(root: Path, pairs: list[tuple[str, str]], author: str, name: str) -> int:
     touched = 0
     skipped = 0
-    header_re = re.compile(r"(?m)^(\s*)// Copyright \(c\) .*?\. All rights reserved\.$")
+    project_header_re = re.compile(
+        rf"(?m)^([ \t]*)// Copyright \(c\) {re.escape(OLD)}\. All rights reserved\.$"
+    )
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
@@ -122,11 +134,20 @@ def rewrite_contents(root: Path, pairs: list[tuple[str, str]], author: str, name
             original = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        text = original
+        text = project_header_re.sub(
+            lambda match: f"{match.group(1)}// Copyright (c) {author}. All rights reserved.",
+            original,
+        )
         for old, new in pairs:
             text = text.replace(old, new)
-        if path.suffix == ".swift" or path.name == "Package.swift":
-            text = header_re.sub(lambda m: f"{m.group(1)}// Copyright (c) {name}. All rights reserved.", text)
+        if path.name == ".swiftlint.yml":
+            header = f"// Copyright (c) {author}. All rights reserved."
+            quoted_header = json.dumps(header)
+            text = re.sub(
+                r"(?m)^(\s*required_string:\s*).*$",
+                lambda match: f"{match.group(1)}{quoted_header}",
+                text,
+            )
         if text != original:
             path.write_text(text, encoding="utf-8")
             touched += 1
@@ -137,9 +158,18 @@ def rewrite_contents(root: Path, pairs: list[tuple[str, str]], author: str, name
 
 def rename_paths(root: Path, name: str) -> None:
     """Deepest-first so parent renames do not invalidate child paths."""
-    targets = [p for p in root.rglob("*") if p.name.startswith("Kagi")]
+    lower = name.lower()
+    upper = name.upper()
+    upper_snake = re.sub(r"(?<!^)(?=[A-Z])", "_", name).upper()
+    targets = [p for p in root.rglob("*") if re.search(r"kagi", p.name, re.IGNORECASE)]
     for path in sorted(targets, key=lambda p: len(p.parts), reverse=True):
-        new_name = path.name.replace("KagiStore", name, 1).replace("Kagi", name, 1)
+        new_name = path.name
+        for old, replacement in (
+            ("KagiStore", name), ("kagistore", lower), ("KAGISTORE", upper),
+            ("Kagi", name), ("kagi", lower), ("KAGI_STORE", upper_snake),
+            ("KAGI", upper),
+        ):
+            new_name = new_name.replace(old, replacement)
         if path.name == path.parent.name:
             continue
         dest = path.with_name(new_name)
