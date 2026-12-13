@@ -145,7 +145,7 @@ and uploads an **unsigned** IPA as a workflow artifact.
 - Manual runs choose the channel and an action: `full-pipeline`, `test-only`, `build-ipa-only`, or
   `deploy-site-only`. The IPA is built for `full-pipeline` and `build-ipa-only`.
 - Documentation-only changes skip the IPA build.
-- The IPA is unsigned. Sign it on device with the in-app signer before installing.
+- The IPA is unsigned. Sign and install it with your own signing tool before running it on a device.
 
 ## Privacy
 
