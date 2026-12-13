@@ -177,10 +177,10 @@ extension AppContainer {
         guard ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else {
             throw KagiError.invalidInput("Share an .ipa or .tipa file to import it.")
         }
-        let staged = try SecurityScopedFileCopier.copy(
-            from: url,
-            to: try SecurityScopedFileCopier.applicationSupportDirectory()
-        )
+        let staged = try await ChunkedFileImportSession(
+            source: url,
+            directory: try SecurityScopedFileCopier.applicationSupportDirectory()
+        ).run()
         let destination = uniqueImportDestination(named: staged.lastPathComponent)
         do {
             try FileManager.default.moveItem(at: staged, to: destination)

@@ -10,7 +10,7 @@ import UIKit
 extension LibraryView {
     @MainActor
     func ingestCompletedDownloads() {
-        var didInsert = false
+        var ingested: [StoredLibraryApp] = []
         for item in container.downloads.downloads where item.status == .completed {
             guard let localURL = item.localURL,
                   ["ipa", "tipa"].contains(localURL.pathExtension.lowercased()),
@@ -18,14 +18,13 @@ extension LibraryView {
                 continue
             }
             if let imported = try? inspectAndCreateLibraryRecord(from: localURL, originKind: "downloaded") {
-                upsertImportedApp(imported)
+                ingested.append(upsertImportedApp(imported))
                 try? modelContext.save()
-                didInsert = true
             }
         }
-        if didInsert {
-            Task { await container.indexLibraryForSpotlight() }
-        }
+        guard !ingested.isEmpty else { return }
+        Task { await container.indexLibraryForSpotlight() }
+        runImportAutomation(for: ingested)
     }
 
     @MainActor
@@ -40,7 +39,7 @@ extension LibraryView {
             includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
             options: [.skipsHiddenFiles]
         )) ?? []
-        var didInsert = false
+        var ingested: [StoredLibraryApp] = []
 
         for url in urls where ["ipa", "tipa"].contains(url.pathExtension.lowercased()) {
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
@@ -51,16 +50,16 @@ extension LibraryView {
             }
             do {
                 let imported = try inspectAndCreateLibraryRecord(from: url, originKind: "imported")
-                upsertImportedApp(imported)
-                didInsert = true
+                ingested.append(upsertImportedApp(imported))
             } catch {
                 continue
             }
         }
 
-        guard didInsert else { return }
+        guard !ingested.isEmpty else { return }
         try? modelContext.save()
         Task { await container.indexLibraryForSpotlight() }
+        runImportAutomation(for: ingested)
     }
 
     @MainActor
@@ -72,11 +71,9 @@ extension LibraryView {
     func importIPA(from url: URL) {
         Task {
             do {
-                let staged = try SecurityScopedFileCopier.copy(
-                    from: url,
-                    to: try SecurityScopedFileCopier.applicationSupportDirectory()
-                )
-                importStagedIPA(staged)
+                importStagedIPA(try await stageSelection(from: url))
+            } catch is CancellationError {
+                return
             } catch {
                 statusMessage = "Could not stage the selected app archive. Download it in Files and retry. "
                     + error.localizedDescription
@@ -84,13 +81,23 @@ extension LibraryView {
         }
     }
 
+    /// Copies a picked file into app storage in chunks. A card in the Library shows the progress
+    /// and lets the user pause, resume, or cancel the copy.
+    @MainActor
+    private func stageSelection(from url: URL) async throws -> URL {
+        let controller = LibraryImportController(
+            source: url,
+            directory: try SecurityScopedFileCopier.applicationSupportDirectory()
+        )
+        activeImports.append(controller)
+        defer { activeImports.removeAll { $0.id == controller.id } }
+        return try await controller.run()
+    }
+
     @MainActor
     private func stageAndImportSelection(from url: URL) async {
         do {
-            let staged = try SecurityScopedFileCopier.copy(
-                from: url,
-                to: try SecurityScopedFileCopier.applicationSupportDirectory()
-            )
+            let staged = try await stageSelection(from: url)
             switch staged.pathExtension.lowercased() {
             case "ipa", "tipa": importStagedIPA(staged)
             case "zip": await classifyZIPImport(staged)
@@ -98,6 +105,8 @@ extension LibraryView {
                 let destination = try moveStagedFileToInbox(staged)
                 statusMessage = "Imported \(destination.lastPathComponent) to the Library inbox."
             }
+        } catch is CancellationError {
+            return
         } catch {
             statusMessage = "Could not import this file. Download it in Files and retry. \(error.localizedDescription)"
         }
@@ -149,10 +158,11 @@ extension LibraryView {
         do {
             try FileManager.default.moveItem(at: staged, to: destination)
             let record = try inspectAndCreateLibraryRecord(from: destination, originKind: "imported")
-            upsertImportedApp(record)
+            let stored = upsertImportedApp(record)
             try modelContext.save()
             Task { await container.indexLibraryForSpotlight() }
             statusMessage = "App imported to your Library."
+            runImportAutomation(for: [stored])
         } catch {
             try? FileManager.default.removeItem(at: staged)
             try? FileManager.default.removeItem(at: destination)
@@ -178,12 +188,13 @@ extension LibraryView {
     }
 
     @MainActor
-    private func upsertImportedApp(_ imported: StoredLibraryApp) {
+    @discardableResult
+    private func upsertImportedApp(_ imported: StoredLibraryApp) -> StoredLibraryApp {
         guard let existing = apps.first(where: {
             $0.bundleIdentifier.caseInsensitiveCompare(imported.bundleIdentifier) == .orderedSame
         }) else {
             modelContext.insert(imported)
-            return
+            return imported
         }
         let oldURLs = Set([existing.archiveURL, existing.originalArchiveURL].compactMap { $0?.standardizedFileURL })
         existing.name = imported.name
@@ -206,6 +217,20 @@ extension LibraryView {
             if oldURL.path.hasPrefix(container.importedArchivesDirectory.standardizedFileURL.path)
                 || oldURL.path.hasPrefix(container.signedArchivesDirectory.standardizedFileURL.path) {
                 try? FileManager.default.removeItem(at: oldURL)
+            }
+        }
+        return existing
+    }
+
+    /// Runs the Auto Sign rule for apps that were just added, one at a time, and shows the outcome.
+    @MainActor
+    private func runImportAutomation(for imported: [StoredLibraryApp]) {
+        guard SigningAutomationRules.stored().autoSign, !imported.isEmpty else { return }
+        Task {
+            for app in imported {
+                if let message = await container.applyImportRules(to: app, in: modelContext) {
+                    statusMessage = message
+                }
             }
         }
     }

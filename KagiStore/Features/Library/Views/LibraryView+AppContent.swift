@@ -19,6 +19,10 @@ extension LibraryView {
                 importedCount: apps.filter { $0.originKind == "imported" }.count
             )
             categoryFilterBar
+            ForEach(activeImports) { importJob in
+                LibraryImportProgressRow(controller: importJob)
+                    .listRowBackground(Color.clear)
+            }
             if selectedFilter == .container {
                 Section {
                     NavigationLink {

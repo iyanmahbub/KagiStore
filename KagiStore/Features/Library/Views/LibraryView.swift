@@ -47,6 +47,7 @@ struct LibraryView: View {
     private var floatingActionRawValue = FloatingActionDestination.search.rawValue
     @State var isSelfHealing = false
     @State var statusMessage: String?
+    @State var activeImports: [LibraryImportController] = []
 
     enum LibraryMode: String, CaseIterable, Identifiable {
         case apps = "Apps"
