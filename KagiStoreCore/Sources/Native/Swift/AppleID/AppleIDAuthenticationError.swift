@@ -9,6 +9,8 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
         case invalidCredentials
         case invalidVerificationCode
         case twoFactorRequired
+        case accountLocked
+        case rateLimited
         case anisetteRejected
         case serverRejected
     }
@@ -26,11 +28,15 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
         switch Int(grandSlamCode ?? "") {
         case .some(-22406):
             kind = .invalidCredentials
-        case .some(-21669):
+        case .some(-21669), .some(-22421):
             kind = .invalidVerificationCode
         case .some(-20101):
             kind = .twoFactorRequired
-        case .some(-27952), .some(-80045):
+        case .some(-20209), .some(-20751):
+            kind = .accountLocked
+        case .some(-22410), .some(-22411), .some(-21668), .some(-20102):
+            kind = .rateLimited
+        case .some(-27952), .some(-80045), .some(-80046), .some(-45061):
             kind = .anisetteRejected
         default:
             kind = (grandSlamCode?.localizedCaseInsensitiveContains("bad_request") == true
@@ -41,10 +47,11 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
     }
 
     /// Only endpoint/header rejection is eligible for trying another configured Anisette server.
-    /// Invalid credentials and a genuine 2FA challenge are always presented immediately.
+    /// Invalid credentials, a locked account, rate limiting and a genuine 2FA challenge are
+    /// always presented immediately: another server cannot change the outcome.
     public var shouldFailoverAnisetteServer: Bool {
         switch kind {
-        case .invalidCredentials, .invalidVerificationCode, .twoFactorRequired:
+        case .invalidCredentials, .invalidVerificationCode, .twoFactorRequired, .accountLocked, .rateLimited:
             false
         case .anisetteRejected, .serverRejected:
             true
@@ -59,6 +66,10 @@ public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equat
             details(fallback: "The Apple verification code was rejected.")
         case .twoFactorRequired:
             details(fallback: "Apple ID requires two-factor verification. Start a new sign-in to refresh the session.")
+        case .accountLocked:
+            details(fallback: "This Apple ID is locked. Unlock it at iforgot.apple.com, then sign in again.")
+        case .rateLimited:
+            details(fallback: "Apple is limiting sign-in attempts. Wait a few minutes before trying again.")
         case .anisetteRejected:
             details(fallback: "The Anisette server rejected the authentication request.")
         case .serverRejected:

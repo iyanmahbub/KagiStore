@@ -64,13 +64,56 @@ extension AppleGrandSlamResponse {
     static func safeStatusReason(for code: String?) -> String {
         switch code {
         case "-22406": "Apple rejected the active Apple ID credentials or session. Sign in again."
-        case "-21669": "Apple rejected the verification code. Request a new code and try again."
+        case "-21669", "-22421": "Apple rejected the verification code. Request a new code and try again."
         case "-20101": "Apple requires additional account verification. Sign in again to continue."
+        case "-20209", "-20751": "Apple reports that this Apple ID is locked. Unlock it, then sign in again."
+        case "-22410", "-22411", "-21668", "-20102":
+            "Apple is limiting sign-in attempts right now. Wait a few minutes and try again."
+        case "-45061":
+            "The Anisette server has no provisioned machine for this device. Reset Anisette or choose another server."
         case "-80045", "-80046", "-27952":
             "Apple rejected the Anisette machine identity. Choose a Mac-based server and retry."
         case "bad_request": "Apple rejected the request. Check the Anisette server and try again."
         default: "Apple rejected the GrandSlam request. Sign in again and retry."
         }
+    }
+
+    /// Plain-language reason followed by Apple's own `em` text when it is safe to display.
+    /// The exact `ec` value travels separately in ``AppleIDAuthenticationError/grandSlamCode``.
+    static func rejectionReason(code: String?, message: String?) -> String {
+        let reason = safeStatusReason(for: code)
+        guard let message = sanitizedServerMessage(message) else { return reason }
+        return "\(reason) Apple said: \"\(message)\""
+    }
+
+    /// Makes Apple's `em` text safe to show and log: control characters collapse to spaces,
+    /// token-like, numeric-identifier and e-mail words are redacted, and the result is length-capped.
+    /// Returns `nil` when nothing readable remains.
+    static func sanitizedServerMessage(_ message: String?, limit: Int = 160) -> String? {
+        guard let message else { return nil }
+        let spaced = message.unicodeScalars
+            .map { CharacterSet.controlCharacters.contains($0) ? " " : String($0) }
+            .joined()
+        let text = spaced
+            .split(whereSeparator: { $0.isWhitespace })
+            .map { redactingSensitiveWord(String($0)) }
+            .joined(separator: " ")
+        let readable = text
+            .replacingOccurrences(of: redactionMarker, with: "")
+            .trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespaces))
+        guard !readable.isEmpty else { return nil }
+        guard text.count > limit else { return text }
+        return String(text.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…"
+    }
+
+    private static let redactionMarker = "[redacted]"
+
+    private static func redactingSensitiveWord(_ word: String) -> String {
+        let core = word.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?()\"'"))
+        let isIdentifier = core.count >= 9 && core.allSatisfy { $0.isNumber }
+        let isSensitive = core.contains("@") || core.count >= 24 || isIdentifier
+        guard isSensitive, !core.isEmpty else { return word }
+        return word.replacingOccurrences(of: core, with: redactionMarker)
     }
 }
 
@@ -142,7 +185,6 @@ extension AppleIDSigningService {
         guard httpStatusCode.map({ !(200..<300).contains($0) }) == true
                 || (statusRejected && !isChallenge && !isContinuation) else { return }
 
-        let statusCode = details.code ?? httpStatusCode.map(String.init)
         await recordAppleID(
             operation: "grand-slam-\(requestOperation)",
             stage: "status-rejected",
@@ -156,8 +198,8 @@ extension AppleIDSigningService {
         )
         throw AppleIDAuthenticationError(
             httpStatusCode: httpStatusCode,
-            grandSlamCode: statusCode,
-            reason: AppleGrandSlamResponse.safeStatusReason(for: details.code)
+            grandSlamCode: details.code,
+            reason: AppleGrandSlamResponse.rejectionReason(code: details.code, message: details.message)
         )
     }
 
