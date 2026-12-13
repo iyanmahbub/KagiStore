@@ -18,19 +18,21 @@ final class MainActorSerialGateTests: XCTestCase {
         let gate = MainActorSerialGate()
         let counters = Counters()
 
-        await withTaskGroup(of: Void.self) { group in
-            for index in 0..<6 {
-                group.addTask { @MainActor in
-                    await gate.acquire()
-                    counters.holders += 1
-                    counters.peak = max(counters.peak, counters.holders)
-                    counters.order.append(index)
-                    await Task.yield()
-                    counters.holders -= 1
-                    counters.finished += 1
-                    gate.release()
-                }
-            }
+        var jobs: [Task<Void, Never>] = []
+        for index in 0..<6 {
+            jobs.append(Task { @MainActor in
+                await gate.acquire()
+                counters.holders += 1
+                counters.peak = max(counters.peak, counters.holders)
+                counters.order.append(index)
+                await Task.yield()
+                counters.holders -= 1
+                counters.finished += 1
+                gate.release()
+            })
+        }
+        for job in jobs {
+            await job.value
         }
 
         XCTAssertEqual(counters.peak, 1)
