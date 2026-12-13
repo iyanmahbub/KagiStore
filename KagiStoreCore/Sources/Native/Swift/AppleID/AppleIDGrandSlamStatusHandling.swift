@@ -86,6 +86,20 @@ extension AppleGrandSlamResponse {
         return "\(reason) Apple said: \"\(message)\""
     }
 
+    /// Apple's own status for a rejected verification-code submission, ready to append to an error.
+    /// Reads the JSON `service_errors` list (SMS endpoint) or a plist/JSON status (trusted-device endpoint).
+    static func verificationRejectionDetails(body: Data, httpStatusCode: Int) -> String {
+        let payload = (try? AnisetteGenerator.propertyList(from: body)) ?? [:]
+        let serviceError = ((payload["service_errors"] ?? payload["serviceErrors"]) as? [[String: Any]])?.first
+        let details = statusDetails(in: payload)
+        let code = textValue(serviceError?["code"]) ?? details.code
+        let message = (serviceError?["message"] as? String) ?? details.message
+        var parts = ["HTTP \(httpStatusCode)"]
+        if let code, !code.isEmpty { parts.append("code \(code)") }
+        if let readable = sanitizedServerMessage(message) { parts.append(readable) }
+        return parts.joined(separator: ": ")
+    }
+
     /// Makes Apple's `em` text safe to show and log: control characters collapse to spaces,
     /// token-like, numeric-identifier and e-mail words are redacted, and the result is length-capped.
     /// Returns `nil` when nothing readable remains.

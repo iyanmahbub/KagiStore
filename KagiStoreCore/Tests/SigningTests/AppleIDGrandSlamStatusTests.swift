@@ -121,4 +121,51 @@ final class AppleIDGrandSlamStatusTests: XCTestCase {
             XCTAssertNotEqual(AppleGrandSlamResponse.safeStatusReason(for: code), generic, "ec \(code)")
         }
     }
+
+    func testRejectedVerificationCodeReportsTheSMSServiceError() throws {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "service_errors": [["code": "-21669", "message": "Incorrect verification code."]],
+            "hasError": true
+        ] as [String: Any])
+
+        let details = AppleGrandSlamResponse.verificationRejectionDetails(body: body, httpStatusCode: 400)
+
+        XCTAssertEqual(details, "HTTP 400: code -21669: Incorrect verification code.")
+    }
+
+    func testRejectedVerificationCodeReportsAPropertyListStatus() throws {
+        let body = try PropertyListSerialization.data(
+            fromPropertyList: ["ec": -21669, "em": "Incorrect verification code."] as [String: Any],
+            format: .xml,
+            options: 0
+        )
+
+        let details = AppleGrandSlamResponse.verificationRejectionDetails(body: body, httpStatusCode: 401)
+
+        XCTAssertEqual(details, "HTTP 401: code -21669: Incorrect verification code.")
+    }
+
+    func testRejectedVerificationCodeFallsBackToTheHTTPStatusAndHidesSensitiveText() {
+        XCTAssertEqual(
+            AppleGrandSlamResponse.verificationRejectionDetails(body: Data(), httpStatusCode: 503),
+            "HTTP 503"
+        )
+
+        let body = Data("{\"message\":\"person@example.com was rejected\"}".utf8)
+        let details = AppleGrandSlamResponse.verificationRejectionDetails(body: body, httpStatusCode: 403)
+
+        XCTAssertFalse(details.contains("person@example.com"))
+        XCTAssertTrue(details.hasPrefix("HTTP 403"))
+        XCTAssertTrue(details.contains("was rejected"))
+    }
+
+    func testRejectedCodeMessageKeepsTheUserFacingSummaryFirst() {
+        let message = AppleIDSigningService.rejectedCodeMessage(
+            "Incorrect SMS verification code.",
+            body: Data(),
+            statusCode: 400
+        )
+
+        XCTAssertEqual(message, "Incorrect SMS verification code. (HTTP 400)")
+    }
 }

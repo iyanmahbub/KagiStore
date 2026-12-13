@@ -224,14 +224,18 @@ extension AppleIDSigningService {
             let body = try JSONSerialization.data(
                 withJSONObject: ["securityCode": ["code": code], "mode": "sms"]
             )
-            let (_, response) = try await Self.httpRequest(
+            let (data, response) = try await Self.httpRequest(
                 url: submission.submitURL,
                 method: "POST",
                 headers: headers,
                 body: body
             )
             guard (200..<300).contains(response.statusCode) else {
-                throw KagiError.invalidInput("Incorrect SMS verification code.")
+                throw KagiError.invalidInput(Self.rejectedCodeMessage(
+                    "Incorrect SMS verification code.",
+                    body: data,
+                    statusCode: response.statusCode
+                ))
             }
             return AppleGrandSlamResponse.merging(
                 sessionHeaders,
@@ -240,14 +244,23 @@ extension AppleIDSigningService {
         }
         headers["X-Apple-HB-Token"] = Data("\(submission.adsid):\(code)".utf8).base64EncodedString()
         headers["Security-Code"] = code
-        let (_, response) = try await Self.httpRequest(url: submission.submitURL, method: "GET", headers: headers)
+        let (data, response) = try await Self.httpRequest(url: submission.submitURL, method: "GET", headers: headers)
         guard (200..<300).contains(response.statusCode) else {
-            throw KagiError.invalidInput("Incorrect two-factor verification code.")
+            throw KagiError.invalidInput(Self.rejectedCodeMessage(
+                "Incorrect two-factor verification code.",
+                body: data,
+                statusCode: response.statusCode
+            ))
         }
         return AppleGrandSlamResponse.merging(
             sessionHeaders,
             with: AppleGrandSlamResponse.sessionHeaders(from: response)
         )
+    }
+
+    static func rejectedCodeMessage(_ summary: String, body: Data, statusCode: Int) -> String {
+        let details = AppleGrandSlamResponse.verificationRejectionDetails(body: body, httpStatusCode: statusCode)
+        return "\(summary) (\(details))"
     }
 
     private static func twoFactorHeaders(
