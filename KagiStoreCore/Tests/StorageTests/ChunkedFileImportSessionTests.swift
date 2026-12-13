@@ -106,14 +106,15 @@ final class ChunkedFileImportSessionTests: XCTestCase {
         let payload = Self.payload(byteCount: 2 * 1024 * 1024 + 29)
         let source = try write(payload, named: "PausedTwice.ipa", in: root)
         let staged = root.appendingPathComponent("staged", isDirectory: true)
-        let recorder = ImportRecorder(pausesAfter: [256 * 1024, 1024 * 1024])
+        let pauseOffsets: [Int64] = [262_144, 1_048_576]
+        let recorder = ImportRecorder(pausesAfter: pauseOffsets)
         let session = makeSession(source: source, staged: staged, recorder: recorder)
         recorder.attach(session)
         let task = Task { try await session.run() }
 
-        try await waitUntil("the first pause") { recorder.states == [.running, .paused] }
+        try await waitUntil("the first pause") { recorder.pauseCount == 1 }
         session.resume()
-        try await waitUntil("the second pause") { recorder.states == [.running, .paused, .running, .paused] }
+        try await waitUntil("the second pause") { recorder.pauseCount == 2 }
         session.resume()
         let destination = try await task.value
 
@@ -236,8 +237,8 @@ final class ChunkedFileImportSessionTests: XCTestCase {
     }
 }
 
-/// Collects callbacks from the copy worker and can request one pause from inside a progress callback,
-/// which makes the pause point exact instead of timing dependent.
+/// Collects callbacks from the copy worker and can request pauses from inside a progress callback,
+/// which makes each pause point exact instead of timing dependent.
 private final class ImportRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var copied: [Int64] = []
@@ -273,6 +274,9 @@ private final class ImportRecorder: @unchecked Sendable {
 
     var copiedBytes: [Int64] { withLock { copied } }
     var states: [FileImportState] { withLock { observedStates } }
+
+    /// Counts pauses instead of comparing state lists, so a wait cannot match an earlier pause.
+    var pauseCount: Int { withLock { observedStates.filter { $0 == .paused }.count } }
 
     private func withLock<Value>(_ body: () -> Value) -> Value {
         lock.lock()
