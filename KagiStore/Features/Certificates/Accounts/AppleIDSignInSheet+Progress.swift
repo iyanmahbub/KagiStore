@@ -4,23 +4,33 @@ import Signing
 import SwiftUI
 
 extension AppleIDSignInSheet {
+    /// The progress card stays out of the layout while the form is idle, so the credentials show first.
+    @ViewBuilder
     var signInProgressSection: some View {
-        Section {
-            AppleIDSignInProgressView(
-                progress: signInProgress,
-                statusText: signInStage,
-                onRetry: { Task { await signIn() } }
-            )
+        if showsSignInProgress {
+            Section {
+                AppleIDSignInProgressView(
+                    progress: signInProgress,
+                    statusText: signInStage,
+                    onRetry: { Task { await signIn() } }
+                )
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+            }
         }
     }
 
-    var hasSignInProgress: Bool {
-        signInProgress.statuses.contains { $0 != .pending }
+    /// Reveals the card when a sign-in starts or when any stage completes or fails.
+    var showsSignInProgress: Bool {
+        isSigningIn || signInProgress.hasActivity
+    }
+
+    var signInAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.42, dampingFraction: 0.78)
     }
 
     @MainActor
     func applySignInProgress(_ event: AppleIDSignInProgressEvent) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.42, dampingFraction: 0.78)) {
+        withAnimation(signInAnimation) {
             switch event {
             case .reset:
                 signInProgress.reset()
@@ -41,7 +51,7 @@ extension AppleIDSignInSheet {
 
     @MainActor
     func failSignInProgress(_ message: String) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.42, dampingFraction: 0.78)) {
+        withAnimation(signInAnimation) {
             _ = signInProgress.failActiveStage(message: message)
         }
     }
@@ -64,7 +74,7 @@ private struct AppleIDSignInProgressView: View {
                     .font(.caption.monospacedDigit().weight(.semibold))
                     .contentTransition(reduceMotion ? .opacity : .numericText())
             }
-            ProgressView(value: Double(progress.completedCount), total: 6)
+            ProgressView(value: Double(progress.completedCount), total: Double(AppleIDSignInStage.allCases.count))
                 .tint(AppTheme.accent)
                 .animation(animation, value: progress.completedCount)
             Text(statusText)

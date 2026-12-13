@@ -77,6 +77,10 @@ public struct AppleIDSignInProgress: Equatable, Sendable {
     public var isComplete: Bool { completedCount == AppleIDSignInStage.allCases.count }
     public var hasFailure: Bool { statuses.contains(.failed) }
 
+    /// `false` while every stage is still pending, so an idle sign-in form can hide its progress card
+    /// and reveal it only once a stage starts, completes, or fails.
+    public var hasActivity: Bool { statuses.contains { $0 != .pending } }
+
     public func status(for stage: AppleIDSignInStage) -> AppleIDSignInStageStatus {
         statuses[stage.rawValue]
     }

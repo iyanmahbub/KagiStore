@@ -52,4 +52,35 @@ final class AppleIDSignInProgressTests: XCTestCase {
         XCTAssertTrue(progress.complete(.twoFactorSecurityCheck))
         XCTAssertTrue(progress.start(.developerSessionAuthorization))
     }
+
+    func testIdleProgressHasNoActivityUntilAStageStarts() {
+        var progress = AppleIDSignInProgress()
+        XCTAssertFalse(progress.hasActivity)
+
+        XCTAssertTrue(progress.start(.deviceIdentityVerification))
+        XCTAssertTrue(progress.hasActivity)
+    }
+
+    func testFailureBeforeAnyStageStartsStillRevealsTheProgressCard() {
+        var progress = AppleIDSignInProgress()
+
+        progress.failActiveStage(message: "Invalid server URL.")
+
+        XCTAssertTrue(progress.hasFailure)
+        XCTAssertTrue(progress.hasActivity)
+    }
+
+    func testResetReturnsToAnIdleCardAndFinishedProgressStaysVisible() {
+        var progress = AppleIDSignInProgress()
+        for stage in AppleIDSignInStage.allCases {
+            progress.start(stage)
+            progress.complete(stage)
+        }
+        XCTAssertTrue(progress.isComplete)
+        XCTAssertTrue(progress.hasActivity)
+
+        progress.reset()
+
+        XCTAssertFalse(progress.hasActivity)
+    }
 }

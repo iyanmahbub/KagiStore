@@ -13,9 +13,6 @@ extension AppleIDSignInSheet {
     var body: some View {
         NavigationStack {
             Form {
-                if isSigningIn || hasSignInProgress {
-                    signInProgressSection
-                }
                 if currentStep == 3 {
                     AppleIDSignedInTeamSection(
                         teamName: signedInTeamName ?? "Developer Team",
@@ -27,6 +24,7 @@ extension AppleIDSignInSheet {
                         onExportCertificate: { Task { await preparePKCS12Export() } },
                         onStartUDIDEnrollment: { Task { await startUDIDEnrollment() } }
                     )
+                    signInProgressSection
                 } else {
                     Section {
                         VStack(alignment: .leading, spacing: 12) {
@@ -65,6 +63,7 @@ extension AppleIDSignInSheet {
                     } header: { Text("Apple Developer Account") } footer: {
                         Text("Your password is used only to authenticate with Apple and is never saved.")
                     }
+                    signInProgressSection
                     certificateReplacementSection
 
                     Section {
@@ -162,6 +161,7 @@ extension AppleIDSignInSheet {
                     }
                 }
             }
+            .animation(signInAnimation, value: showsSignInProgress)
             .navigationTitle("Free Apple ID")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
