@@ -136,11 +136,29 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
     // MARK: - 1. Anisette v3 Header Generation
 
     /// Generates Anisette v3 headers through the shared ``AnisetteGenerator`` (with v1 JSON fallback).
+    ///
+    /// Back-to-back requests for the same server and provisioning record share one recent snapshot
+    /// (see ``AnisetteSnapshotCache``) unless `allowSnapshotReuse` is `false`, as it is for live probes.
     public func generateAnisetteHeaders(
         serverURL: URL = Self.defaultAnisetteURL,
         existingRecord: AnisetteProvisioningRecord? = nil,
-        requestTimeout: TimeInterval = 30
+        requestTimeout: TimeInterval = 30,
+        allowSnapshotReuse: Bool = true
     ) async throws -> (bundle: AnisetteHeaderBundle, updatedRecord: AnisetteProvisioningRecord) {
+        if allowSnapshotReuse,
+           let cached = await AnisetteSnapshotCache.shared.recentSnapshot(
+               for: serverURL,
+               existingRecord: existingRecord
+           ) {
+            await recordAppleID(
+                operation: "anisette-headers",
+                stage: "snapshot-reused",
+                severity: .trace,
+                summary: "Reusing the current machine authentication snapshot.",
+                state: ["host": serverURL.host ?? "unknown"]
+            )
+            return (cached.bundle, cached.record)
+        }
         await recordAppleID(
             operation: "anisette-headers",
             stage: "request-started",
@@ -151,6 +169,11 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         do {
             let output = try await AnisetteGenerator(requestTimeout: requestTimeout).headers(
                 serverURL: serverURL,
+                existingRecord: existingRecord
+            )
+            await AnisetteSnapshotCache.shared.store(
+                (output.bundle, output.record),
+                for: serverURL,
                 existingRecord: existingRecord
             )
             await recordAppleID(
@@ -179,7 +202,8 @@ public struct AppleIDSigningService: SigningEngine.Service, Sendable {
         let output = try await generateAnisetteHeaders(
             serverURL: serverURL,
             existingRecord: existingRecord,
-            requestTimeout: requestTimeout
+            requestTimeout: requestTimeout,
+            allowSnapshotReuse: false
         )
         let hasHeaders = output.bundle.headers["X-Apple-I-MD"] != nil
             && output.bundle.headers["X-Apple-I-MD-M"] != nil
