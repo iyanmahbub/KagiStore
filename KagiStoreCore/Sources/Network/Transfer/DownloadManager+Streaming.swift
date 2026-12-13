@@ -187,6 +187,12 @@ extension DownloadManager {
         return base
     }
 
+    /// Folder that receives finished downloads. KagiStore created every file inside it, so the
+    /// cleanup rules may delete them.
+    public var finishedDownloadsDirectory: URL? {
+        try? importsDirectory()
+    }
+
     func uniqueDestination(in directory: URL, name: String) -> URL {
         let safeName = URL(fileURLWithPath: name).lastPathComponent
         let candidate = directory.appendingPathComponent(safeName)
