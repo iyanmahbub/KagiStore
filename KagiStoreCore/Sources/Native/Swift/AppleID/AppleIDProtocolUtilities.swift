@@ -144,8 +144,8 @@ extension AppleIDSigningService {
         let ciphertextEnd = blob.count - tagLength
         let symmetricKey = SymmetricKey(data: key)
 
-        // Apple/Odysseus and SayoSign envelopes use a 16-byte nonce today; accept the
-        // standard 12-byte GCM nonce as well for versioned envelopes from newer servers.
+        // Apple's envelopes use a 16-byte nonce today; accept the standard 12-byte GCM nonce
+        // as well for versioned envelopes from newer servers.
         var authenticationError: (any Error)?
         for nonceLength in [16, 12] {
             guard blob.count >= headerLength + nonceLength + tagLength else { continue }
