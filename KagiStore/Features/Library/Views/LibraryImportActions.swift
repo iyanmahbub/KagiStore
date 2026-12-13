@@ -226,11 +226,16 @@ extension LibraryView {
     }
 
     /// Runs the Auto Sign rule for apps that were just added, one at a time, and shows the outcome.
+    ///
+    /// Every archive is recorded, even with Auto Sign off. Switching the rule on later then never signs older
+    /// imports, and a file that outlived its deleted Library entry is not signed again when it is picked up.
     @MainActor
     private func runImportAutomation(for imported: [StoredLibraryApp]) {
-        guard SigningAutomationRules.stored().autoSign, !imported.isEmpty else { return }
+        let ledger = ImportedArchiveLedger()
+        let fresh = imported.filter { app in app.archiveURL.map { ledger.claim($0) } ?? false }
+        guard SigningAutomationRules.stored().autoSign, !fresh.isEmpty else { return }
         Task {
-            for app in imported {
+            for app in fresh {
                 if let message = await container.applyImportRules(to: app, in: modelContext) {
                     statusMessage = message
                 }
