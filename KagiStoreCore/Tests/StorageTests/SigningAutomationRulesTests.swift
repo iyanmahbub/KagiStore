@@ -203,7 +203,7 @@ final class SigningAutomationRulesTests: XCTestCase {
 
     private func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KagiRulesTest-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AutomationRulesTest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url

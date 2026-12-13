@@ -7,7 +7,7 @@ import SwiftData
 
 /// Runs the Auto Sign, Install After Signing, Delete After Signing and Delete After Installing rules.
 extension AppContainer {
-    /// Directories whose archives KagiStore created itself. The cleanup rules never touch anything else,
+    /// Directories whose archives the app created itself. The cleanup rules never touch anything else,
     /// so a file the user picked from Files is safe even after it was imported.
     var automationOwnedArchiveDirectories: [URL] {
         [importedArchivesDirectory, signedArchivesDirectory, downloads.finishedDownloadsDirectory]
@@ -225,7 +225,7 @@ extension AppContainer {
         return record
     }
 
-    /// Deletes an unsigned archive that KagiStore owns and folds the signed result into the entry that used it,
+    /// Deletes an unsigned archive that the app owns and folds the signed result into the entry that used it,
     /// so the Library keeps one entry and a sheet that is still open never loses its model.
     private func discardSourceArchive(
         _ archive: URL,
@@ -262,7 +262,7 @@ extension AppContainer {
         return true
     }
 
-    /// Deletes a signed archive that KagiStore owns. Library entries keep their signing details and expiry.
+    /// Deletes a signed archive that the app owns. Library entries keep their signing details and expiry.
     private func discardSignedArchive(_ archive: URL, in modelContext: ModelContext) -> Bool {
         guard !ArchiveCleanupPolicy.removable([archive], within: automationOwnedArchiveDirectories).isEmpty else {
             return false

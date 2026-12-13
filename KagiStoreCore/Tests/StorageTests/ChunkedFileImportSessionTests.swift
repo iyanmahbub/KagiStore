@@ -194,7 +194,7 @@ final class ChunkedFileImportSessionTests: XCTestCase {
 
     private func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KagiChunkedImportTest-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("ChunkedImportTest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url

@@ -26,7 +26,7 @@ struct SigningAutomationSettingsSection: View {
             Text(
                 "Auto Sign signs new imports with your default certificate or Free Apple ID. "
                     + "Install After Signing sends the signed app to this device over the pairing tunnel. "
-                    + "Delete After Signing removes the unsigned archive KagiStore holds. "
+                    + "Delete After Signing removes the unsigned archive the app keeps. "
                     + "Delete After Installing removes the signed archive. "
                     + "Files you picked from Files are never deleted."
             )

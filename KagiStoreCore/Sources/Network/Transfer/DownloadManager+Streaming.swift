@@ -187,7 +187,7 @@ extension DownloadManager {
         return base
     }
 
-    /// Folder that receives finished downloads. KagiStore created every file inside it, so the
+    /// Folder that receives finished downloads. The app created every file inside it, so the
     /// cleanup rules may delete them.
     public var finishedDownloadsDirectory: URL? {
         try? importsDirectory()
