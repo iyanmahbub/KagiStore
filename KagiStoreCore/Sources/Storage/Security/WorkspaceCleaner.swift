@@ -2,8 +2,16 @@
 
 import Foundation
 
+/// Prevents user-triggered space reclamation while signing or installation jobs are active.
+public enum FreeSpaceCleanupPolicy {
+    public static func mayRun(activeSigningOperationCount: Int) -> Bool {
+        activeSigningOperationCount == 0
+    }
+}
+
 /// Periodic cleaner for staged archives, inspection scratch space, and abandoned temporary files.
-public struct WorkspaceCleaner: Sendable {
+/// Its immutable settings and `FileManager` operations are safe to use across actors.
+public struct WorkspaceCleaner: @unchecked Sendable {
     /// Subdirectories of `tmp/` owned by KagiStore inspection and staging flows.
     public static let ownedTemporaryPrefixes = [
         "KagiInspect-",
@@ -13,6 +21,16 @@ public struct WorkspaceCleaner: Sendable {
         "KagiVaultExport-",
         "KagiStore-"
     ]
+
+    public struct TemporaryWorkspaceMetrics: Sendable, Equatable {
+        public let itemCount: Int
+        public let byteCount: Int64
+
+        public init(itemCount: Int, byteCount: Int64) {
+            self.itemCount = itemCount
+            self.byteCount = byteCount
+        }
+    }
 
     public struct Report: Sendable, Equatable {
         public var removedCount: Int
@@ -45,8 +63,29 @@ public struct WorkspaceCleaner: Sendable {
         self.minimumAge = minimumAge
     }
 
-    /// Deletes aged KagiStore scratch entries from the system temporary directory.
-    public func cleanTemporaryWorkspace(now: Date = .now) -> Report {
+    /// Measures KagiStore-owned scratch items without changing the temporary workspace.
+    public func temporaryWorkspaceMetrics(now: Date = .now) -> TemporaryWorkspaceMetrics {
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: temporaryDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return TemporaryWorkspaceMetrics(itemCount: 0, byteCount: 0)
+        }
+        let owned = entries.filter { entry in
+            guard Self.ownedTemporaryPrefixes.contains(where: { entry.lastPathComponent.hasPrefix($0) }) else {
+                return false
+            }
+            let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+            return now.timeIntervalSince(modified) >= minimumAge
+        }
+        let total = owned.reduce(Int64(0)) { $0 + Self.byteCount(at: $1, fileManager: fileManager) }
+        return TemporaryWorkspaceMetrics(itemCount: owned.count, byteCount: total)
+    }
+
+    /// Deletes aged KagiStore scratch entries, retaining any directory that contains active work.
+    public func cleanTemporaryWorkspace(now: Date = .now, protecting activeFiles: Set<URL> = []) -> Report {
         var report = Report()
         guard let entries = try? fileManager.contentsOfDirectory(
             at: temporaryDirectory,
@@ -55,9 +94,11 @@ public struct WorkspaceCleaner: Sendable {
         ) else {
             return report
         }
+        let protectedPaths = activeFiles.map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
         for entry in entries {
             let name = entry.lastPathComponent
-            guard Self.ownedTemporaryPrefixes.contains(where: { name.hasPrefix($0) }) else { continue }
+            guard Self.ownedTemporaryPrefixes.contains(where: { name.hasPrefix($0) }),
+                  !Self.containsProtectedPath(entry, protectedPaths: protectedPaths) else { continue }
             let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
             if let modified = values?.contentModificationDate, now.timeIntervalSince(modified) < minimumAge {
                 continue
@@ -97,6 +138,13 @@ public struct WorkspaceCleaner: Sendable {
             }
         }
         return report
+    }
+
+    private static func containsProtectedPath(_ entry: URL, protectedPaths: [String]) -> Bool {
+        let entryPath = entry.standardizedFileURL.resolvingSymlinksInPath().path
+        return protectedPaths.contains { path in
+            path == entryPath || path.hasPrefix(entryPath + "/")
+        }
     }
 
     static func byteCount(at url: URL, fileManager: FileManager) -> Int64 {

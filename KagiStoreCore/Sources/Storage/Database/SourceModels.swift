@@ -8,6 +8,7 @@ public struct RepoNewsItem: Codable, Identifiable, Hashable, Sendable {
     public var title: String
     public var date: Date?
     public var appBundleIdentifier: String?
+    public var appBundleIdentifiers: [String]?
     public var sourceID: UUID
     public var sourceName: String
     public var url: URL?
@@ -17,6 +18,7 @@ public struct RepoNewsItem: Codable, Identifiable, Hashable, Sendable {
                 title: String,
                 date: Date? = nil,
                 appBundleIdentifier: String? = nil,
+                appBundleIdentifiers: [String]? = nil,
                 sourceID: UUID,
                 sourceName: String,
                 url: URL? = nil,
@@ -25,6 +27,7 @@ public struct RepoNewsItem: Codable, Identifiable, Hashable, Sendable {
         self.title = title
         self.date = date
         self.appBundleIdentifier = appBundleIdentifier
+        self.appBundleIdentifiers = appBundleIdentifiers
         self.sourceID = sourceID
         self.sourceName = sourceName
         self.url = url
@@ -38,7 +41,7 @@ public struct GroupedAppListing: Codable, Identifiable, Hashable, Sendable {
     public var apps: [AppPackage]
     public var id: String { bundleIdentifier }
     public var sourceCount: Int { Set(apps.compactMap(\.sourceID)).count }
-    public var availabilityDescription: String { "available from \(sourceCount) sources" }
+    public var availabilityDescription: String { "Available from \(sourceCount) sources" }
 
     public init(bundleIdentifier: String, apps: [AppPackage]) {
         self.bundleIdentifier = bundleIdentifier
