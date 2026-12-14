@@ -22,6 +22,17 @@ final class NavigationConfigurationTests: XCTestCase {
         XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 1)
     }
 
+    func testExistingNavigationPreferencesHideNewOptionalTabsDuringMigration() throws {
+        let defaults = try makeDefaults()
+        defaults.set(1, forKey: "primaryNavigationSchemaVersion")
+        defaults.set("", forKey: "hiddenPrimaryTabs")
+
+        let router = TabRouter(defaults: defaults)
+
+        XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
+        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 2)
+    }
+
     func testConfiguredLaunchTabAndSearchDestinationAreRestored() throws {
         let defaults = try makeDefaults()
         defaults.set(AppTab.search.rawValue, forKey: "defaultLaunchTab")

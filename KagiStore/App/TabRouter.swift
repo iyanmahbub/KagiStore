@@ -56,10 +56,12 @@ enum FloatingActionDestination: String, CaseIterable, Identifiable {
 /// Owns primary-tab order, visibility, pinning, and app-wide presentations.
 @MainActor @Observable
 public final class TabRouter {
-    /// The tab bar stays focused on the five primary destinations; utilities are opened from Home.
-    public static let primaryTabs: [AppTab] = [.discover, .library, .home, .certificates, .search]
+    /// Orderable destinations; Studio and Updates are optional and start hidden.
+    public static let primaryTabs: [AppTab] = [.discover, .library, .home, .certificates, .search, .studio, .updates]
     /// First-run and reset layout keeps the original five destinations visible.
     public static let defaultVisible: [AppTab] = [.discover, .library, .home, .certificates, .search]
+    private static let newlyIntroducedOptionalTabs: Set<AppTab> = [.studio, .updates]
+    private static let navigationSchemaVersion = 2
     private static let defaultHiddenTabs = Set(primaryTabs.filter { !defaultVisible.contains($0) })
 
     public private(set) var tabOrder: [AppTab]
@@ -116,6 +118,9 @@ public final class TabRouter {
         if storedSchemaVersion == 0 {
             decodedHiddenTabs.formUnion(Self.defaultHiddenTabs)
         }
+        if storedSchemaVersion < Self.navigationSchemaVersion {
+            decodedHiddenTabs.formUnion(Self.newlyIntroducedOptionalTabs)
+        }
         if decodedHiddenTabs.count == Self.primaryTabs.count {
             decodedHiddenTabs.remove(.home)
         }
@@ -136,8 +141,8 @@ public final class TabRouter {
         hiddenTabs = decodedHiddenTabs
         pinnedTabs = decodedPinnedTabs
         selection = initialSelection
-        if storedSchemaVersion == 0 {
-            defaults.set(1, forKey: schemaVersionKey)
+        if storedSchemaVersion < Self.navigationSchemaVersion {
+            defaults.set(Self.navigationSchemaVersion, forKey: schemaVersionKey)
             persistTabSet(hiddenTabs, key: hiddenStorageKey)
         }
     }
