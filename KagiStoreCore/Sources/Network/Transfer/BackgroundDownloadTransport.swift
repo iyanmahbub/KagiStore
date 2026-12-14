@@ -47,7 +47,9 @@ public final class BackgroundDownloadTransport: NSObject, @unchecked Sendable {
     private var handler: (@Sendable (Event) -> Void)?
 
     public init(
-        configuration: URLSessionConfiguration = .background(withIdentifier: BackgroundDownloadTransport.sessionIdentifier),
+        configuration: URLSessionConfiguration = .background(
+            withIdentifier: BackgroundDownloadTransport.sessionIdentifier
+        ),
         stagingDirectory: URL,
         fileManager: FileManager = .default
     ) {
@@ -137,7 +139,10 @@ public final class BackgroundDownloadTransport: NSObject, @unchecked Sendable {
             return destinations[id] ?? stagingDirectory.appendingPathComponent(temporaryURL.lastPathComponent)
         }
         do {
-            try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fileManager.createDirectory(
+                at: destination.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
             if fileManager.fileExists(atPath: destination.path) {
                 try fileManager.removeItem(at: destination)
             }
@@ -162,11 +167,24 @@ public final class BackgroundDownloadTransport: NSObject, @unchecked Sendable {
     }
 }
 
-extension BackgroundDownloadTransport: URLSessionDownloadDelegate {
+extension BackgroundDownloadTransport: URLSessionDownloadDelegate, URLSessionTaskDelegate {
+    public nonisolated func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(RedirectHeaderPolicy.applying(to: request, from: response.url))
+    }
+
     public nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         // `UIKit` lives above this module, so the app observes this notification to release
         // the snapshot completion handler iOS handed it at relaunch.
-        NotificationCenter.default.post(name: .backgroundDownloadSessionDidFinishEvents, object: session.configuration.identifier)
+        NotificationCenter.default.post(
+            name: .backgroundDownloadSessionDidFinishEvents,
+            object: session.configuration.identifier
+        )
     }
 
     public nonisolated func urlSession(

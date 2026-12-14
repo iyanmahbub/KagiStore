@@ -1,37 +1,68 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Signing
 import Storage
 
+private enum AppUpdatePolicyCodingKeys: String, CodingKey {
+    case skippedVersion, isHeld, isIgnored, pinnedSourceIDs, includesBetaVersions, updatedAt
+
+    static let codingType: Self.Type = Self.self
+}
+
 /// Compares installed library versions against cached repository feeds while honoring
 /// per-app update policy (skip a version, hold the app entirely).
-public struct AppUpdateTracker: Sendable {
+public struct AppUpdateTracker {
     /// Persisted per-app update policy.
     public struct Policy: Codable, Equatable, Sendable {
         /// Version the user chose to skip; nil means no skip.
         public var skippedVersion: String?
         public var isHeld: Bool
+        public var isIgnored: Bool
+        public var pinnedSourceIDs: Set<UUID>
+        public var includesBetaVersions: Bool
         public var updatedAt: Date
 
-        public init(skippedVersion: String? = nil, isHeld: Bool = false, updatedAt: Date = .now) {
+        public init(
+            skippedVersion: String? = nil,
+            isHeld: Bool = false,
+            isIgnored: Bool = false,
+            pinnedSourceIDs: Set<UUID> = [],
+            includesBetaVersions: Bool = true,
+            updatedAt: Date = .now
+        ) {
             self.skippedVersion = skippedVersion
             self.isHeld = isHeld
+            self.isIgnored = isIgnored
+            self.pinnedSourceIDs = pinnedSourceIDs
+            self.includesBetaVersions = includesBetaVersions
             self.updatedAt = updatedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: AppUpdatePolicyCodingKeys.codingType)
+            skippedVersion = try values.decodeIfPresent(String.self, forKey: .skippedVersion)
+            isHeld = try values.decodeIfPresent(Bool.self, forKey: .isHeld) ?? false
+            isIgnored = try values.decodeIfPresent(Bool.self, forKey: .isIgnored) ?? false
+            pinnedSourceIDs = try values.decodeIfPresent(Set<UUID>.self, forKey: .pinnedSourceIDs) ?? []
+            includesBetaVersions = try values.decodeIfPresent(Bool.self, forKey: .includesBetaVersions) ?? true
+            updatedAt = try values.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .now
         }
 
         public static let none = Policy()
     }
 
     /// One installed app paired with the newest feed listing and its decision.
-    public struct Entry: Identifiable, Sendable, Equatable {
+    public struct Entry: Identifiable, Equatable {
         public var id: UUID { installed.id }
         public let installed: StoredLibraryApp
         public let available: AppPackage?
         public let sourceName: String?
         public let policy: Policy
         public let decision: Decision
+        /// Other matching repositories, useful when a preferred source is pinned.
+        public let alternativeSources: [String]
         /// When the matching feed row was last refreshed, for staleness hints.
         public let latestRelease: Date?
     }
@@ -42,10 +73,11 @@ public struct AppUpdateTracker: Sendable {
         case updateAvailable
         case skipped
         case held
+        case ignored
     }
 
     /// Roll-up shown by the Updates screen and the app icon badge.
-    public struct Summary: Sendable, Equatable {
+    public struct Summary: Equatable {
         public var entries: [Entry]
 
         public var actionable: [Entry] { entries.filter { $0.decision == .updateAvailable } }
@@ -78,19 +110,38 @@ public struct AppUpdateTracker: Sendable {
     ) -> Summary {
         let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
         let entries = installed.map { app -> Entry in
-            let baseBundleID = Self.baseBundleIdentifier(for: app)
-            let candidates = catalog.filter { $0.bundleIdentifier == baseBundleID }
-            let newest = candidates.max { lhs, rhs in
+            let baseBundleID = Self.baseBundleIdentifier(for: app).lowercased()
+            let policy = self.policy(for: app.id)
+            let candidates = catalog.filter { item in
+                item.bundleIdentifier.lowercased() == baseBundleID
+                    && (policy.includesBetaVersions || !Self.isPrereleaseVersion(item.version))
+            }
+            let rankedCandidates = policy.pinnedSourceIDs.isEmpty
+                ? candidates
+                : candidates.filter { policy.pinnedSourceIDs.contains($0.sourceID) }
+            let newest = rankedCandidates.max { lhs, rhs in
                 PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version)
             }
-            let policy = self.policy(for: app.id)
+            let candidateSourceNames = Array(Set(candidates.compactMap { sourceNames[$0.sourceID] }))
+                .sorted()
             let availablePackage = newest.map {
                 AppPackage(id: $0.id,
                            name: $0.name,
                            bundleIdentifier: $0.bundleIdentifier,
                            version: $0.version,
                            downloadURL: $0.downloadURL,
-                           sourceID: $0.sourceID)
+                           iconURL: $0.iconURL,
+                           sourceID: $0.sourceID,
+                           subtitle: $0.subtitle,
+                           developerName: $0.developerName,
+                           appDescription: $0.appDescription,
+                           releaseNotes: $0.releaseNotes,
+                           releaseDate: $0.releaseDate,
+                           minimumOSVersion: $0.minimumOSVersion,
+                           fileSizeBytes: $0.fileSizeBytes,
+                           sha256: $0.sha256,
+                           isTweaked: $0.isTweaked,
+                           isFreeAccountCompatible: $0.isFreeAccountCompatible)
             }
             let decision = self.decision(installedVersion: app.version, available: availablePackage, policy: policy)
             return Entry(
@@ -98,7 +149,8 @@ public struct AppUpdateTracker: Sendable {
                 available: availablePackage,
                 sourceName: availablePackage?.sourceID.flatMap { sourceNames[$0] },
                 policy: policy,
-                decision: decision,
+                decision: policy.isIgnored && decision == .updateAvailable ? .ignored : decision,
+                alternativeSources: candidateSourceNames,
                 latestRelease: newest?.updatedAt
             )
         }
@@ -127,6 +179,14 @@ public struct AppUpdateTracker: Sendable {
         save(current, for: appID)
     }
 
+    /// Selects whether prerelease releases are eligible when comparing a source catalog.
+    public func setBetaTrackEnabled(_ enabled: Bool, for appID: UUID) {
+        var current = policy(for: appID)
+        current.includesBetaVersions = enabled
+        current.updatedAt = .now
+        save(current, for: appID)
+    }
+
     /// Holds all updates for an app until the hold is released.
     public func setHeld(_ held: Bool, for appID: UUID) {
         var current = policy(for: appID)
@@ -135,7 +195,23 @@ public struct AppUpdateTracker: Sendable {
         save(current, for: appID)
     }
 
-    /// Clears skip and hold flags after an update is installed.
+    /// Marks an app ignored in the update center without removing its installed record.
+    public func setIgnored(_ ignored: Bool, for appID: UUID) {
+        var current = policy(for: appID)
+        current.isIgnored = ignored
+        current.updatedAt = .now
+        save(current, for: appID)
+    }
+
+    /// Pins updates to a set of repositories. An empty set restores automatic selection.
+    public func setPinnedSources(_ sourceIDs: Set<UUID>, for appID: UUID) {
+        var current = policy(for: appID)
+        current.pinnedSourceIDs = sourceIDs
+        current.updatedAt = .now
+        save(current, for: appID)
+    }
+
+    /// Clears skip, hold, ignore, and source preferences for an app.
     public func clearPolicy(for appID: UUID) {
         defaults.removeObject(forKey: policyPrefix + appID.uuidString)
     }
@@ -161,6 +237,13 @@ public struct AppUpdateTracker: Sendable {
     /// Clone suffixes (`com.example.app.clone.work`) still match their origin feed entry.
     public static func baseBundleIdentifier(for app: StoredLibraryApp) -> String {
         app.bundleIdentifier.components(separatedBy: ".clone.").first ?? app.bundleIdentifier
+    }
+
+    private static func isPrereleaseVersion(_ version: String) -> Bool {
+        let normalized = version.lowercased()
+        return ["beta", "alpha", "rc", "nightly", "dev"].contains { marker in
+            normalized.contains(marker)
+        }
     }
 
     private func save(_ policy: Policy, for appID: UUID) {

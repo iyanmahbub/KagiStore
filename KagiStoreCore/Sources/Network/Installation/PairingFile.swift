@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import CryptoKit
 import Foundation
 import Storage
 
@@ -9,16 +10,65 @@ public enum PairingFileFormat: String, Codable, Sendable {
     case remotePairing
 }
 
+/// Device identity fields that may be embedded alongside a pairing record.
+public struct PairingDeviceMetadata: Sendable, Equatable {
+    public let udid: String?
+    public let name: String?
+    public let model: String?
+    public let operatingSystemVersion: String?
+
+    public init(udid: String?, name: String?, model: String?, operatingSystemVersion: String?) {
+        self.udid = udid
+        self.name = name
+        self.model = model
+        self.operatingSystemVersion = operatingSystemVersion
+    }
+}
+
 /// A validated pairing file. The payload contains private pairing material and must be handled as a secret.
 public struct PairingFileRecord: Sendable, Equatable {
     public let format: PairingFileFormat
     public let data: Data
     public let deviceIdentifier: String?
+    public let deviceMetadata: PairingDeviceMetadata?
 
-    public init(format: PairingFileFormat, data: Data, deviceIdentifier: String?) {
+    public init(
+        format: PairingFileFormat,
+        data: Data,
+        deviceIdentifier: String?,
+        deviceMetadata: PairingDeviceMetadata? = nil
+    ) {
         self.format = format
         self.data = data
         self.deviceIdentifier = deviceIdentifier
+        self.deviceMetadata = deviceMetadata
+    }
+}
+
+/// Validated Ed25519 credentials and identity fields from a Remote Pairing record.
+/// Treat `privateKey` and `altIRK` as secret pairing material.
+public struct RemotePairingIdentity: Sendable, Equatable {
+    public let identifier: String
+    public let publicKey: Data
+    public let privateKey: Data
+    public let altIRK: Data?
+    public let peerUDID: String?
+    public let servicePort: UInt16?
+
+    public init(
+        identifier: String,
+        publicKey: Data,
+        privateKey: Data,
+        altIRK: Data?,
+        peerUDID: String?,
+        servicePort: UInt16? = nil
+    ) {
+        self.identifier = identifier
+        self.publicKey = publicKey
+        self.privateKey = privateKey
+        self.altIRK = altIRK
+        self.peerUDID = peerUDID
+        self.servicePort = servicePort
     }
 }
 
@@ -58,48 +108,61 @@ public enum PairingFileValidator {
                   hasNonEmptyValue(for: "HostPrivateKey", in: lockdown) else {
                 throw ValidationError.missingRequiredFields
             }
+            let metadata = deviceMetadata(in: lockdown)
             return PairingFileRecord(
                 format: .lockdown,
                 data: data,
-                deviceIdentifier: stringValue(for: "DeviceID", in: lockdown)
+                deviceIdentifier: metadata?.udid,
+                deviceMetadata: metadata
             )
         }
 
         if let remotePairing = remotePairingDictionary(in: dictionary) {
-            if hasRemotePairingIdentity(in: remotePairing) {
-                guard hasNonEmptyValue(for: "identifier", in: remotePairing),
-                      dataValue(for: "private_key", in: remotePairing)?.count == 32,
-                      dataValue(for: "public_key", in: remotePairing)?.count == 32,
-                      dataValue(for: "alt_irk", in: remotePairing)?.count == 16 else {
-                    throw ValidationError.missingRequiredFields
-                }
-                return PairingFileRecord(
-                    format: .remotePairing,
-                    data: data,
-                    deviceIdentifier: stringValue(for: "peer_udid", in: remotePairing)
-                        ?? stringValue(for: "identifier", in: remotePairing)
-                )
-            }
-
-            let hasIdentity = ["PairingID", "HostID", "HostIdentifier", "DeviceID", "RemotePairingID"]
-                .contains { hasNonEmptyValue(for: $0, in: remotePairing) }
-            let hasKeyMaterial = ["HostPrivateKey",
-                "HostCertificate",
-                "DevicePrivateKey",
-                "DeviceCertificate",
-                "EscrowBag",
-                "PairingData",
-                "RemotePairingData"]
-                .contains { hasNonEmptyValue(for: $0, in: remotePairing) }
-            guard hasIdentity, hasKeyMaterial else {
+            guard let identity = parseRemotePairingIdentity(in: remotePairing) else {
                 throw ValidationError.missingRequiredFields
             }
-            let deviceIdentifier = stringValue(for: "DeviceID", in: remotePairing)
-                ?? stringValue(for: "PairingID", in: remotePairing)
-            return PairingFileRecord(format: .remotePairing, data: data, deviceIdentifier: deviceIdentifier)
+            let metadata = deviceMetadata(in: remotePairing, fallbackUDID: identity.peerUDID)
+            return PairingFileRecord(
+                format: .remotePairing,
+                data: data,
+                deviceIdentifier: identity.peerUDID,
+                deviceMetadata: metadata
+            )
         }
 
         throw ValidationError.unsupportedFormat
+    }
+
+    /// Returns the validated Remote Pairing key material without exposing it in logs or descriptions.
+    public static func remotePairingIdentity(from record: PairingFileRecord) throws -> RemotePairingIdentity {
+        guard record.format == .remotePairing else { throw ValidationError.unsupportedFormat }
+        _ = try validate(record.data)
+        guard let root = try? PropertyListSerialization.propertyList(from: record.data, options: [], format: nil),
+              let dictionary = root as? [String: Any],
+              let remotePairing = remotePairingDictionary(in: dictionary),
+              let identity = parseRemotePairingIdentity(in: remotePairing) else {
+            throw ValidationError.missingRequiredFields
+        }
+        return identity
+    }
+
+    private static func deviceMetadata(
+        in dictionary: [String: Any],
+        fallbackUDID: String? = nil
+    ) -> PairingDeviceMetadata? {
+        let metadata = PairingDeviceMetadata(
+            udid: stringValue(for: ["UniqueDeviceID", "UDID", "DeviceID", "peer_udid"], in: dictionary)
+                ?? fallbackUDID,
+            name: stringValue(for: ["DeviceName", "Name", "device_name"], in: dictionary),
+            model: stringValue(for: ["ProductType", "Model", "DeviceModel", "device_model"], in: dictionary),
+            operatingSystemVersion: stringValue(
+                for: ["ProductVersion", "iOSVersion", "OSVersion", "os_version", "peer_os_version", "targetOSVersion", "SystemVersion"],
+                in: dictionary
+            )
+        )
+        guard metadata.udid != nil || metadata.name != nil || metadata.model != nil
+            || metadata.operatingSystemVersion != nil else { return nil }
+        return metadata
     }
 
     private static func lockdownDictionary(in dictionary: [String: Any]) -> [String: Any]? {
@@ -131,7 +194,44 @@ public enum PairingFileValidator {
     }
 
     private static func hasRemotePairingIdentity(in dictionary: [String: Any]) -> Bool {
-        ["identifier", "public_key", "private_key", "alt_irk"].allSatisfy { dictionary[$0] != nil }
+        ["identifier", "public_key", "private_key"].allSatisfy { dictionary[$0] != nil }
+    }
+
+    private static func parseRemotePairingIdentity(in dictionary: [String: Any]) -> RemotePairingIdentity? {
+        guard let identifier = stringValue(for: "identifier", in: dictionary),
+              let publicKey = dataValue(for: "public_key", in: dictionary),
+              let privateKey = dataValue(for: "private_key", in: dictionary),
+              publicKey.count == 32,
+              privateKey.count == 32 else {
+            return nil
+        }
+        let altIRK: Data?
+        if dictionary["alt_irk"] == nil {
+            altIRK = nil
+        } else {
+            guard let value = dataValue(for: "alt_irk", in: dictionary), value.count == 16 else { return nil }
+            altIRK = value
+        }
+        guard let signingKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey),
+              signingKey.publicKey.rawRepresentation == publicKey else {
+            return nil
+        }
+        return RemotePairingIdentity(
+            identifier: identifier,
+            publicKey: publicKey,
+            privateKey: privateKey,
+            altIRK: altIRK,
+            peerUDID: stringValue(for: ["peer_udid", "UniqueDeviceID", "UDID"], in: dictionary),
+            servicePort: portValue(for: ["servicePort", "service_port", "remotePairingPort"], in: dictionary)
+        )
+    }
+
+    private static func portValue(for keys: [String], in dictionary: [String: Any]) -> UInt16? {
+        for key in keys {
+            let value = (dictionary[key] as? NSNumber)?.intValue ?? (dictionary[key] as? Int)
+            if let value, (1...Int(UInt16.max)).contains(value) { return UInt16(value) }
+        }
+        return nil
     }
 
     private static func dataValue(for key: String, in dictionary: [String: Any]) -> Data? {
@@ -150,9 +250,18 @@ public enum PairingFileValidator {
     }
 
     private static func stringValue(for key: String, in dictionary: [String: Any]) -> String? {
-        guard let value = dictionary[key] as? String,
-              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return value
+        stringValue(for: [key], in: dictionary)
+    }
+
+    private static func stringValue(for keys: [String], in dictionary: [String: Any]) -> String? {
+        for key in keys {
+            if let value = dictionary.first(where: { $0.key.caseInsensitiveCompare(key) == .orderedSame })?.value
+                as? String,
+               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return value
+            }
+        }
+        return nil
     }
 }
 
@@ -209,12 +318,10 @@ public actor PairingFileStore {
     public func latestRecord() throws -> PairingFileRecord? {
         let fileURLs = try records()
         let latestURL = fileURLs.max { lhs, rhs in
-            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?
-                                                   ?
-                                                   .distantPast
-            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?
-                                                   ?
-                                                   .distantPast
+            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
             return lhsDate < rhsDate
         }
         guard let latestURL else { return nil }

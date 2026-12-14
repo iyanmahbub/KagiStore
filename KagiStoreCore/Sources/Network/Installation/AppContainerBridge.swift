@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreMachO
 
 /// App-container hosts an installed package can be handed to, each with its registered URL scheme.
 ///
@@ -41,6 +42,21 @@ public enum AppContainerBridge {
         case invalidURL
         case invalidBundleIdentifier
         case invalidPayload
+        case runtimeNotReady
+    }
+
+    /// Creates the host handoff from a validated app-container runtime descriptor.
+    public static func launchURL(
+        for runtime: AppContainerRuntime.LaunchDescriptor,
+        requiresJIT: Bool,
+        variant: AppContainerHost = .primary
+    ) throws -> URL {
+        guard runtime.isReady else { throw BridgeError.runtimeNotReady }
+        return try launchURL(
+            bundleIdentifier: runtime.bundleIdentifier,
+            requiresJIT: requiresJIT,
+            variant: variant
+        )
     }
 
     public static func handoffURL(
@@ -59,18 +75,43 @@ public enum AppContainerBridge {
 
     public static func jitLaunchURL(
         bundleIdentifier: String,
+        scriptSource: String? = nil,
+        variant: AppContainerHost = .primary
+    ) throws -> URL {
+        try launchURL(
+            bundleIdentifier: bundleIdentifier,
+            requiresJIT: true,
+            scriptSource: scriptSource,
+            variant: variant
+        )
+    }
+
+    /// Builds a normal-launch URL when JIT is disabled, or an explicit JIT request when enabled.
+    public static func launchURL(
+        bundleIdentifier: String,
+        requiresJIT: Bool,
+        scriptSource: String? = nil,
         variant: AppContainerHost = .primary
     ) throws -> URL {
         guard isValidBundleIdentifier(bundleIdentifier) else {
             throw BridgeError.invalidBundleIdentifier
         }
+        var queryItems = [URLQueryItem(name: "bundle-name", value: bundleIdentifier)]
+        if requiresJIT {
+            queryItems.append(URLQueryItem(name: "jit", value: "true"))
+            if let scriptSource {
+                let scriptData = Data(scriptSource.utf8)
+                guard !scriptSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      scriptData.count <= 12 * 1_024 else {
+                    throw BridgeError.invalidPayload
+                }
+                queryItems.append(URLQueryItem(name: "jit-script", value: base64URL(scriptData)))
+            }
+        }
         return try makeURL(
             scheme: variant.scheme,
-            host: "livecontainer-launch",  // external contract
-            queryItems: [
-                URLQueryItem(name: "bundle-name", value: bundleIdentifier),
-                URLQueryItem(name: "jit", value: "true")
-            ]
+            host: "livecontainer-launch",  // external URL contract
+            queryItems: queryItems
         )
     }
 
@@ -91,6 +132,22 @@ public enum AppContainerBridge {
             scheme: destination.scheme,
             host: "certificate",
             queryItems: [URLQueryItem(name: "data", value: encoded)]
+        )
+    }
+
+    /// Builds an app-configured, password-bearing certificate route for a direct installation handoff.
+    public static func certificateHandoffURL(data: Data, password: String, applicationScheme: String) throws -> URL {
+        guard !data.isEmpty, !password.isEmpty,
+              !applicationScheme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw BridgeError.invalidPayload
+        }
+        return try makeURL(
+            scheme: applicationScheme,
+            host: "certificate",
+            queryItems: [
+                URLQueryItem(name: "data", value: base64URL(data)),
+                URLQueryItem(name: "password", value: password)
+            ]
         )
     }
 

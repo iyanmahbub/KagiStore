@@ -27,7 +27,12 @@ public enum WebDAVResponseBuilder {
         if isDirectory.boolValue, depth == 1 {
             let children = try fileManager.contentsOfDirectory(
                 at: requestedURL,
-                includingPropertiesForKeys: [.isSymbolicLinkKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
+                includingPropertiesForKeys: [
+                    .isSymbolicLinkKey,
+                    .isDirectoryKey,
+                    .fileSizeKey,
+                    .contentModificationDateKey
+                ],
                 options: [.skipsHiddenFiles]
             )
             for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
@@ -41,7 +46,8 @@ public enum WebDAVResponseBuilder {
         let responses = try resources.map { resource in
             try responseElement(for: resource, root: root)
         }.joined()
-        return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:multistatus xmlns:d=\"DAV:\">\(responses)</d:multistatus>"
+        return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+            + "<d:multistatus xmlns:d=\"DAV:\">\(responses)</d:multistatus>"
     }
 
     private static func responseElement(for url: URL, root: URL) throws -> String {
@@ -49,13 +55,17 @@ public enum WebDAVResponseBuilder {
         guard resolvedURL.path == root.path || resolvedURL.path.hasPrefix(root.path + "/") else {
             throw ResponseError.invalidPath
         }
-        let values = try resolvedURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
+        let values = try resolvedURL.resourceValues(forKeys: [
+            .isDirectoryKey,
+            .fileSizeKey,
+            .contentModificationDateKey
+        ])
         let isDirectory = values.isDirectory == true
         let relative: String
-        if url.path == root.path {
+        if resolvedURL.path == root.path {
             relative = ""
-        } else if url.path.hasPrefix(root.path + "/") {
-            relative = String(url.path.dropFirst(root.path.count + 1))
+        } else if resolvedURL.path.hasPrefix(root.path + "/") {
+            relative = String(resolvedURL.path.dropFirst(root.path.count + 1))
         } else {
             throw ResponseError.invalidPath
         }
