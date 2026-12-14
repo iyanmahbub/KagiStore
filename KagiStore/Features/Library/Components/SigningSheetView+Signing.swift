@@ -119,9 +119,9 @@ extension SigningSheetView {
         return switch urlError.code {
         case .timedOut, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost,
              .notConnectedToInternet, .dnsLookupFailed, .resourceUnavailable:
-            return true
+            true
         default:
-            return false
+            false
         }
     }
 
