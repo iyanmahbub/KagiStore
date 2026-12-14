@@ -3,6 +3,14 @@
 import BackgroundTasks
 import Foundation
 
+private final class BackgroundRefreshTaskBox: @unchecked Sendable {
+    let task: BGAppRefreshTask
+
+    init(_ task: BGAppRefreshTask) {
+        self.task = task
+    }
+}
+
 /// Registers a background refresh task and keeps its next opportunity scheduled.
 @MainActor
 public final class AutoRefreshScheduler {
@@ -51,8 +59,9 @@ public final class AutoRefreshScheduler {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor [weak self] in
-                await self?.handle(refreshTask)
+            let refreshTaskBox = BackgroundRefreshTaskBox(refreshTask)
+            Task { @MainActor [weak self, refreshTaskBox] in
+                await self?.handle(refreshTaskBox.task)
             }
         }
     }
