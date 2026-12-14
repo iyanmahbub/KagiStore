@@ -304,7 +304,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         isRenewingAll = true
         defer { isRenewingAll = false }
         do {
-            try await container.performAutomaticRefresh()
+            _ = try await container.performAutomaticRefresh()
             await reload()
             statusMessage = "Renew All finished. Eligible apps were refreshed with available healthy identities."
         } catch {
@@ -487,7 +487,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         isSelfHealing = true
         defer { isSelfHealing = false }
         do {
-            try await container.performAutomaticRefresh()
+            _ = try await container.performAutomaticRefresh()
             await reload()
             statusMessage = "Eligible apps were re-signed and certificate health was refreshed."
         } catch {

@@ -235,7 +235,7 @@ struct HomePinnedAppsSection: View {
     @MainActor
     private func renewEligibleApps() async {
         do {
-            try await container.performAutomaticRefresh()
+            _ = try await container.performAutomaticRefresh()
             statusMessage = "Eligible signed apps were checked for renewal."
         } catch {
             statusMessage = error.localizedDescription

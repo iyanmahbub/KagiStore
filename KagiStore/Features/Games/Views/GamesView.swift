@@ -62,8 +62,10 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     var body: some View {
         List {
             if let spotlight = gameListings.first {
-                Section("Today Spotlight") {
+                Section {
                     spotlightCard(spotlight)
+                } header: {
+                    Text("Today Spotlight")
                 }
             }
             gameFilterSection
@@ -137,9 +139,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     private var gameListings: [GroupedAppListing] {
         GamesCatalogResolver.resolve(
             packages: cachedApps.filter { app in
-                app.sourceID.map { sourceID in
-                    sources.contains { $0.id == sourceID && $0.isHiddenFromDiscover != true }
-                } == true
+                sources.contains { $0.id == app.sourceID && $0.isHiddenFromDiscover != true }
             }.map(\.storefrontPackage),
             filters: selectedGameFilters,
             category: selectedGameCategory
@@ -159,7 +159,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     }
 
     private var gameFilterSection: some View {
-        Section("Browse & Filter") {
+        Section {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
                     ForEach(GameBrowseCategory.allCases) { category in
@@ -199,6 +199,8 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                 }
             }
             .contentMargins(.horizontal, 4)
+        } header: {
+            Text("Browse & Filter")
         }
     }
 
@@ -217,7 +219,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     }
 
     private var gameChartsSection: some View {
-        Section("Charts") {
+        Section {
             if gameListings.isEmpty {
                 ContentUnavailableView(
                     "No games in your sources",
@@ -244,6 +246,8 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
                 .frame(height: 340)
             }
+        } header: {
+            Text("Charts")
         }
     }
 
