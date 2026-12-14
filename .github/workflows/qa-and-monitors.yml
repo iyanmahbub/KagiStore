@@ -1,0 +1,759 @@
+name: E2E QA & Anisette Monitor
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+on:
+  schedule:
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Build or release channel
+        required: true
+        type: choice
+        default: auto
+        options: [auto, test, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Execution mode (workflow-specific safety checks remain in force)
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
+      bump_version:
+        description: Version bump selector (unused by E2E evidence runs)
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions where supported; no code is applied
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (E2E workflow only runs tests)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by E2E evidence runs)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator-e2e:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    name: ${{ matrix.family }} · build, test, and record
+    runs-on: macos-26
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iPhone, iPad]
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      DEVICE_FAMILY: ${{ matrix.family }}
+      RESULTS_ROOT: ${{ github.workspace }}/qa-results/${{ matrix.family }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer_dir=""
+          for xcode_app in /Applications/Xcode_26*.app; do
+            if [[ -d "$xcode_app/Contents/Developer" ]]; then
+              developer_dir="$xcode_app/Contents/Developer"
+              break
+            fi
+          done
+          if [[ -z "$developer_dir" ]]; then
+            current="$(xcode-select -p)"
+            version="$(xcodebuild -version | sed -n '1p')"
+            if [[ "$version" != *"Xcode 26"* ]]; then
+              echo "::error title=Xcode 26 unavailable::The macos-26 runner does not have Xcode 26 selected or installed."
+              exit 1
+            fi
+            developer_dir="$current"
+          fi
+          sudo xcode-select --switch "$developer_dir"
+          xcodebuild -version
+
+      - name: Restore Xcode and SwiftPM cache, then generate project
+        uses: ./.github/actions/prepare-macos-build
+        with:
+          cache-key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}
+          cache-path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
+            /opt/homebrew/Cellar/xz
+            ~/Library/Developer/Xcode/DerivedData
+            KagiStoreCore/.build
+            .build
+            Vendor/ElleKit/
+          restore-keys: ${{ runner.os }}-tier2-xcode26-
+          bust_cache: ${{ inputs.bust_cache }}
+          setup-log: ${{ runner.temp }}/e2e-setup.log
+          save-cache: 'false'
+
+      - name: Build KagiStoreCore package and run package tests
+        run: make core-test
+
+      - name: Build app, Share extension, and Widgets extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULTS_ROOT"
+          xcodebuild build \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration Test \
+            -destination 'generic/platform=iOS' \
+            -jobs 2 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+            2>&1 | tee "$RESULTS_ROOT/generic-ios-build.log"
+          echo 'The KagiStore scheme builds the KagiStore app, KagiStoreShare, and KagiStoreWidgets; make core-test compiles and tests KagiStoreCore.'
+
+      - name: Select and boot a simulator for the matrix family
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          simulator_id="$(python3 - "$DEVICE_FAMILY" "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          family = sys.argv[1].lower()
+          output = Path(sys.argv[2])
+          listing = subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "--json"], text=True
+          )
+          devices_by_runtime = json.loads(listing).get("devices", {})
+          choices = []
+          for runtime, devices in devices_by_runtime.items():
+              if "ios" not in runtime.lower():
+                  continue
+              for device in devices:
+                  if not device.get("isAvailable", True):
+                      continue
+                  name = device.get("name", "")
+                  if name.lower().startswith(family):
+                      choices.append((runtime, name, device["udid"]))
+          if not choices:
+              raise SystemExit(f"No available {family} simulator was found in the selected Xcode runtime.")
+          # Prefer a current-generation device name while remaining compatible with runner image updates.
+          runtime, name, udid = sorted(choices, key=lambda item: item[1], reverse=True)[0]
+          with output.open("a", encoding="utf-8") as stream:
+              stream.write(f"udid={udid}\nname={name}\nruntime={runtime}\n")
+          print(udid)
+          print(f"Selected {name} ({runtime}, {udid}).", file=sys.stderr)
+          PY
+          )"
+          if ! xcrun simctl list devices | grep -F "$simulator_id" | grep -q '(Booted)'; then
+            xcrun simctl boot "$simulator_id"
+          fi
+          xcrun simctl bootstatus "$simulator_id" -b
+          mkdir -p "$RESULTS_ROOT/screenshots" "$RESULTS_ROOT/crashes"
+
+      - name: Run the KagiStore test scheme with coverage and simulator video
+        id: xcode-tests
+        shell: bash
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
+          RESULT_BUNDLE: ${{ github.workspace }}/qa-results/${{ matrix.family }}/KagiStore-${{ matrix.family }}.xcresult
+          VIDEO_PATH: ${{ github.workspace }}/qa-results/${{ matrix.family }}/${{ matrix.family }}.mp4
+          TEST_LOG: ${{ github.workspace }}/qa-results/${{ matrix.family }}/xcodebuild-test.log
+        run: |
+          set -euo pipefail
+          rm -rf "$RESULT_BUNDLE" "$VIDEO_PATH"
+          mkdir -p "$(dirname "$RESULT_BUNDLE")"
+          xcrun simctl io "$SIMULATOR_ID" recordVideo --codec=h264 "$VIDEO_PATH" \
+            > "$RESULTS_ROOT/record-video.log" 2>&1 &
+          video_pid=$!
+          sleep 2
+          if ! kill -0 "$video_pid" 2>/dev/null; then
+            cat "$RESULTS_ROOT/record-video.log" || true
+            echo "::error title=Simulator video recording failed::simctl recordVideo exited before tests started."
+            exit 1
+          fi
+
+          set +e
+          xcodebuild test \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration Test \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -resultBundlePath "$RESULT_BUNDLE" \
+            -enableCodeCoverage YES \
+            -retry-tests-on-failure \
+            -test-iterations 2 \
+            -parallel-testing-enabled NO \
+            ARCHS=arm64 \
+            2>&1 | tee "$TEST_LOG"
+          test_status=${PIPESTATUS[0]}
+          set -e
+
+          if kill -0 "$video_pid" 2>/dev/null; then
+            kill -INT "$video_pid" 2>/dev/null || true
+          fi
+          wait "$video_pid" 2>/dev/null || true
+          if [[ ! -s "$VIDEO_PATH" ]]; then
+            echo "::warning title=Simulator video missing::xcrun did not produce a non-empty MP4 recording."
+          fi
+          exit "$test_status"
+
+      - name: Export XCTest screenshots and calculate coverage
+        if: always()
+        shell: bash
+        env:
+          RESULT_BUNDLE: ${{ github.workspace }}/qa-results/${{ matrix.family }}/KagiStore-${{ matrix.family }}.xcresult
+          SCREENSHOT_DIR: ${{ github.workspace }}/qa-results/${{ matrix.family }}/screenshots
+          DEVICE_NAME: ${{ steps.simulator.outputs.name || matrix.family }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$SCREENSHOT_DIR"
+          if [[ ! -d "$RESULT_BUNDLE" ]]; then
+            echo "No xcresult bundle exists; screenshot export and coverage are unavailable." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! xcrun xcresulttool export attachments --path "$RESULT_BUNDLE" --output-path "$SCREENSHOT_DIR" \
+            > "$RESULTS_ROOT/attachment-export.log" 2>&1; then
+            echo "::warning title=Screenshot export incomplete::See attachment-export.log and the retained xcresult artifact."
+            cat "$RESULTS_ROOT/attachment-export.log" || true
+          fi
+          if xcrun xccov view --report --json "$RESULT_BUNDLE" > "$RESULTS_ROOT/coverage.json" 2> "$RESULTS_ROOT/xccov.log"; then
+            DEVICE_NAME="$DEVICE_NAME" python3 - "$RESULTS_ROOT/coverage.json" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          summary = Path(sys.argv[2])
+          covered = report.get("coveredLines")
+          executable = report.get("executableLines")
+          ratio = report.get("lineCoverage")
+          if ratio is None and isinstance(covered, (int, float)) and isinstance(executable, (int, float)) and executable:
+              ratio = covered / executable
+          if isinstance(ratio, (int, float)):
+              percentage = ratio * 100 if ratio <= 1 else ratio
+              line = f"| {os.environ['DEVICE_NAME']} | {covered if covered is not None else '—'} | {executable if executable is not None else '—'} | {percentage:.2f}% |"
+          else:
+              line = f"| {os.environ['DEVICE_NAME']} | unavailable | unavailable | unavailable |"
+          with summary.open("a", encoding="utf-8") as stream:
+              stream.write("\n### XCTest code coverage\n\n| Simulator | Covered lines | Executable lines | Line coverage |\n|---|---:|---:|---:|\n")
+              stream.write(line + "\n")
+          print(line)
+          PY
+          else
+            echo "Coverage report unavailable; see xccov.log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Collect crash reports and summarize report headers
+        if: always()
+        shell: bash
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
+          CRASH_DIR: ${{ github.workspace }}/qa-results/${{ matrix.family }}/crashes
+        run: |
+          python3 - "$SIMULATOR_ID" "$CRASH_DIR" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          import shutil
+          import sys
+          from pathlib import Path
+
+          simulator_id, destination, summary_path = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+          destination.mkdir(parents=True, exist_ok=True)
+          roots = [
+              Path.home() / "Library/Logs/DiagnosticReports",
+              Path.home() / "Library/Developer/CoreSimulator/Devices" / simulator_id
+              / "data/Library/Logs/CrashReporter",
+          ]
+          reports = set()
+          for root in roots:
+              if root.is_dir():
+                  reports.update(root.rglob("*.crash"))
+                  reports.update(root.rglob("*.ips"))
+
+          def ips_header(report: Path) -> list[str]:
+              try:
+                  lines = report.read_text(encoding="utf-8", errors="replace")[:512_000].splitlines()
+              except OSError as error:
+                  return [f"Could not read report header: {type(error).__name__}"]
+              fields = (
+                  "app_name", "app_version", "bundleID", "bug_type", "os_version", "platform",
+                  "procName", "procPath", "parentProc", "timestamp", "exception", "termination",
+              )
+              for line in lines[:8]:
+                  try:
+                      payload = json.loads(line)
+                  except json.JSONDecodeError:
+                      continue
+                  if not isinstance(payload, dict):
+                      continue
+                  header = []
+                  for key in fields:
+                      value = payload.get(key)
+                      if isinstance(value, (str, int, float)):
+                          header.append(f"{key}: {value}")
+                      elif isinstance(value, dict):
+                          compact = ", ".join(
+                              f"{subkey}={subvalue}"
+                              for subkey, subvalue in value.items()
+                              if isinstance(subvalue, (str, int, float))
+                          )
+                          if compact:
+                              header.append(f"{key}: {compact}")
+                  if header:
+                      return header[:16]
+              return [line[:240] for line in lines[:8] if line.strip()][:8]
+
+          def crash_header(report: Path) -> list[str]:
+              wanted = (
+                  "Process:", "Path:", "Identifier:", "Version:", "Code Type:", "Parent Process:",
+                  "Date/Time:", "OS Version:", "Exception Type:", "Exception Codes:",
+                  "Termination Reason:", "Triggered by Thread:",
+              )
+              try:
+                  lines = report.read_text(encoding="utf-8", errors="replace")[:128_000].splitlines()
+              except OSError as error:
+                  return [f"Could not read report header: {type(error).__name__}"]
+              header = [line.strip()[:240] for line in lines if line.strip().startswith(wanted)]
+              return header[:16] or [line.strip()[:240] for line in lines[:12] if line.strip()]
+
+          summary = ["### Simulator crash report headers"]
+          copied = 0
+          for report in sorted(reports, key=lambda item: str(item)):
+              target = destination / f"{copied:03d}-{report.name}"
+              try:
+                  shutil.copy2(report, target)
+              except OSError as error:
+                  print(f"Could not copy {report.name}: {type(error).__name__}")
+              header = ips_header(report) if report.suffix.lower() == ".ips" else crash_header(report)
+              summary.extend([f"#### `{report.name}`", "```text", *[line.replace("```", "''' ") for line in header], "```"])
+              copied += 1
+          if not reports:
+              summary.append("No `.ips` or `.crash` reports were found for this simulator run.")
+          with summary_path.open("a", encoding="utf-8") as stream:
+              stream.write("\n".join(summary) + "\n")
+          print(f"Collected {copied} `.ips`/`.crash` report(s) and summarized their headers.")
+          PY
+
+      - name: Ensure simulator cache paths exist
+        if: always()
+        run: mkdir -p "$HOME/Library/Caches/org.swift.swiftpm" "$HOME/Library/Caches/Homebrew" "$HOME/Library/Developer/Xcode/DerivedData" /opt/homebrew/Cellar/xcodegen /opt/homebrew/Cellar/swiftlint /opt/homebrew/Cellar/xz KagiStoreCore/.build .build Vendor/ElleKit
+      - name: Save simulator build checkpoint
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Caches/Homebrew
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
+            /opt/homebrew/Cellar/xz
+            ~/Library/Developer/Xcode/DerivedData
+            KagiStoreCore/.build
+            .build
+            Vendor/ElleKit/
+          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}
+
+      - name: Upload simulator QA evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results-${{ github.run_id }}-${{ matrix.family }}
+          path: qa-results/${{ matrix.family }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+  visual-gallery:
+    permissions:
+      contents: read
+    name: Build combined Light/Dark device gallery
+    if: always() && github.event_name != 'schedule'
+    needs: [simulator-e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download iPhone and iPad QA evidence
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-results-${{ github.run_id }}-*
+          path: downloaded-results
+          merge-multiple: false
+
+      - name: Generate side-by-side visual screenshot gallery
+        shell: bash
+        run: |
+          python3 - downloaded-results visual-gallery <<'PY'
+          import html
+          import json
+          import re
+          import shutil
+          import sys
+          from collections import defaultdict
+          from pathlib import Path
+
+          source_root = Path(sys.argv[1])
+          gallery_root = Path(sys.argv[2])
+          image_root = gallery_root / "screenshots"
+          image_root.mkdir(parents=True, exist_ok=True)
+          labels = {}
+          for manifest in source_root.rglob("manifest.json"):
+              try:
+                  document = json.loads(manifest.read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError):
+                  continue
+              def visit(value):
+                  if isinstance(value, dict):
+                      filename = value.get("exportedFileName") or value.get("filename")
+                      label = value.get("suggestedHumanReadableName") or value.get("name")
+                      if isinstance(filename, str) and isinstance(label, str):
+                          labels[filename] = label
+                      for child in value.values():
+                          visit(child)
+                  elif isinstance(value, list):
+                      for child in value:
+                          visit(child)
+              visit(document)
+
+          gallery = defaultdict(dict)
+          other_images = []
+          copies = 0
+          for image in source_root.rglob("*"):
+              if not image.is_file() or image.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+                  continue
+              artifact = next((parent.name for parent in image.parents if parent.name.startswith("e2e-results-")), "unknown")
+              family = "iPad" if "ipad" in artifact.lower() else "iPhone" if "iphone" in artifact.lower() else "Unknown"
+              label = labels.get(image.name, image.stem)
+              match = re.search(r"\b(light|dark)[-_ ]([a-z0-9][a-z0-9-]*)", label.lower())
+              copies += 1
+              target_name = f"{family.lower()}-{copies:04d}-{image.name}"
+              target = image_root / target_name
+              try:
+                  shutil.copy2(image, target)
+              except OSError as error:
+                  print(f"Could not stage {image}: {error}")
+                  continue
+              relative = f"screenshots/{target_name}"
+              if match:
+                  theme, screen = match.group(1), match.group(2).strip("-")
+                  gallery[screen][(family, theme)] = relative
+              else:
+                  other_images.append((label, family, relative))
+
+          dimensions = [("iPhone", "light"), ("iPhone", "dark"), ("iPad", "light"), ("iPad", "dark")]
+          cards = []
+          for screen, images in sorted(gallery.items()):
+              cells = []
+              for family, theme in dimensions:
+                  relative = images.get((family, theme))
+                  if relative:
+                      cells.append(
+                          f'<figure><figcaption>{html.escape(family)} · {theme.title()}</figcaption>'
+                          f'<a href="{html.escape(relative)}"><img loading="lazy" src="{html.escape(relative)}" '
+                          f'alt="{html.escape(family)} {theme} {screen}"></a></figure>'
+                      )
+                  else:
+                      cells.append(f'<figure class="missing"><figcaption>{family} · {theme.title()}</figcaption><p>No screenshot</p></figure>')
+              cards.append(f'<section><h2>{html.escape(screen.replace("-", " ").title())}</h2><div class="grid">{"".join(cells)}</div></section>')
+          extras = "".join(
+              f'<figure><figcaption>{html.escape(family)} · {html.escape(label)}</figcaption>'
+              f'<a href="{html.escape(path)}"><img loading="lazy" src="{html.escape(path)}" alt="{html.escape(label)}"></a></figure>'
+              for label, family, path in other_images
+          )
+          if extras:
+              cards.append(f'<section><h2>Additional XCTest screenshots</h2><div class="grid">{extras}</div></section>')
+          if not cards:
+              cards.append('<p>No screenshots were exported. Download the matching .xcresult artifact for XCTest attachments.</p>')
+          page = """<!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>KagiStore E2E Visual Gallery</title><style>
+          :root{color-scheme:light dark;font:16px system-ui,sans-serif}body{margin:0;padding:2rem;background:#111827;color:#f9fafb}
+          h1{margin-top:0}section{margin:2rem 0;padding:1rem;border:1px solid #475569;border-radius:1rem}
+          .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}figure{margin:0}figcaption{padding:.5rem 0;font-weight:600}
+          img{display:block;width:100%;height:auto;max-height:80vh;object-fit:contain;background:#0b1220;border-radius:.5rem}
+          .missing{display:grid;align-content:start;color:#94a3b8;border:1px dashed #64748b;padding:.5rem;border-radius:.5rem}
+          @media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.grid{grid-template-columns:1fr}}
+          </style></head><body><h1>KagiStore · Light/Dark · iPhone/iPad</h1>
+          <p>Generated from retained XCTest attachments. Each feature is compared across appearance and simulator family.</p>
+          """ + "\n".join(cards) + "\n</body></html>"
+          (gallery_root / "index.html").write_text(page, encoding="utf-8")
+          print(f"Created {gallery_root / 'index.html'} with {copies} exported screenshot(s).")
+          PY
+
+      - name: Upload combined visual gallery
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-visual-gallery-${{ github.run_id }}
+          path: visual-gallery/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize evidence availability
+        if: always()
+        run: |
+          echo 'The per-device artifacts contain the `.xcresult` bundles, MP4 recordings, exported screenshots, coverage reports, logs, and collected `.crash` files.' >> "$GITHUB_STEP_SUMMARY"
+
+  check-endpoints:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Probe endpoints and update the live manifest
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      manifest_changed: ${{ steps.manifest.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check configured Mac Anisette v3 endpoints
+        id: health
+        shell: bash
+        env:
+          HEALTH_RESULTS_PATH: ${{ runner.temp }}/anisette-health.json
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          endpoints = [
+              "https://ani.iloader.app",
+              "https://mac-ani.jkcoxson.com",
+              "https://new.ani.sidestore.io",
+          ]
+          rows = []
+          for base_url in endpoints:
+              url = base_url.rstrip("/") + "/v3/client_info"
+              started = time.monotonic()
+              status = "DOWN"
+              detail = "request failed"
+              http_status = None
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={"Accept": "application/json", "User-Agent": "KagiStore-Anisette-Health/1.0"},
+                  )
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      http_status = response.status
+                      payload = json.loads(response.read(256_000).decode("utf-8"))
+                      elapsed_ms = round((time.monotonic() - started) * 1000)
+                      if (
+                          response.status == 200
+                          and isinstance(payload, dict)
+                          and isinstance(payload.get("client_info"), str)
+                          and payload["client_info"].strip()
+                          and isinstance(payload.get("user_agent"), str)
+                          and payload["user_agent"].strip()
+                      ):
+                          status = "UP"
+                          detail = f"HTTP {response.status}; {elapsed_ms} ms; v3 client info valid"
+                      else:
+                          detail = f"HTTP {response.status}; {elapsed_ms} ms; invalid v3 client-info payload"
+              except urllib.error.HTTPError as error:
+                  http_status = error.code
+                  elapsed_ms = round((time.monotonic() - started) * 1000)
+                  detail = f"HTTP {error.code}; {elapsed_ms} ms"
+              except Exception as error:
+                  elapsed_ms = round((time.monotonic() - started) * 1000)
+                  detail = f"{type(error).__name__}; {elapsed_ms} ms"
+              rows.append({
+                  "url": base_url,
+                  "status": status,
+                  "httpStatus": http_status,
+                  "latencyMs": elapsed_ms,
+                  "detail": detail,
+                  "protocolVersion": "v3",
+              })
+
+          checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+          result_path = Path(os.environ["HEALTH_RESULTS_PATH"])
+          result_path.write_text(
+              json.dumps({"checkedAtUtc": checked_at, "endpoints": rows}, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          summary = ["# Anisette v3 endpoint health", "", "| Endpoint | Status | Response |", "|---|---|---|"]
+          summary.extend(
+              f"| `{row['url']}` | **{row['status']}** | {row['detail']} |" for row in rows
+          )
+          summary.append("")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+              stream.write("\n".join(summary) + "\n")
+          all_down = all(row["status"] != "UP" for row in rows)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              stream.write(f"all_down={'true' if all_down else 'false'}\n")
+          if all_down:
+              print("::error title=Anisette endpoints unavailable::All configured Mac v3 endpoints failed health checks.")
+              raise SystemExit(1)
+          print(f"Anisette health checks passed for {sum(row['status'] == 'UP' for row in rows)} of {len(rows)} endpoints.")
+          PY
+
+      - name: Generate live server manifest from verified endpoints
+        id: manifest
+        if: steps.health.outputs.all_down != 'true'
+        shell: bash
+        env:
+          HEALTH_RESULTS_PATH: ${{ runner.temp }}/anisette-health.json
+        run: |
+          python3 - "$HEALTH_RESULTS_PATH" docs/website/anisette-servers.json "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          source_path, destination, output_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+          results = json.loads(source_path.read_text(encoding="utf-8"))
+          catalog = {
+              "https://ani.iloader.app",
+              "https://mac-ani.jkcoxson.com",
+              "https://new.ani.sidestore.io",
+          }
+          healthy = [
+              endpoint for endpoint in results["endpoints"]
+              if endpoint.get("status") == "UP"
+              and endpoint.get("protocolVersion") == "v3"
+              and endpoint.get("url") in catalog
+          ]
+          healthy.sort(key=lambda endpoint: endpoint["latencyMs"])
+          servers = [
+              {
+                  "rank": rank,
+                  "url": endpoint["url"],
+                  "protocolVersion": "v3",
+                  "latencyMs": endpoint["latencyMs"],
+              }
+              for rank, endpoint in enumerate(healthy, start=1)
+          ]
+          manifest = {
+              "schemaVersion": 1,
+              "service": "Mac Anisette v3",
+              "lastCheckedUtc": results["checkedAtUtc"],
+              "servers": servers,
+          }
+          serialized = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          current = destination.read_text(encoding="utf-8") if destination.exists() else None
+          changed = current != serialized
+          if changed:
+              destination.write_text(serialized, encoding="utf-8")
+          with output_path.open("a", encoding="utf-8") as stream:
+              stream.write(f"changed={'true' if changed else 'false'}\n")
+          print(f"Manifest lists {len(servers)} healthy endpoint(s); changed={changed}.")
+          PY
+
+      - name: Commit updated Anisette server rankings
+        id: commit-manifest
+        if: steps.manifest.outputs.changed == 'true'
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/website/anisette-servers.json
+          git commit -m "chore(anisette): refresh server rankings"
+          git push origin "HEAD:$TARGET_BRANCH"
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Alert Telegram when all endpoints are down
+        if: always() && steps.health.outputs.all_down == 'true'
+        shell: bash
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ACTIONS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not token or not chat_id:
+              print("Telegram alert skipped: secrets are not configured.")
+              raise SystemExit(0)
+          text = (
+              "ALERT: All KagiStore Mac Anisette v3 endpoints are unreachable.\n"
+              + os.environ.get("ACTIONS_URL", "")
+          )
+          payload = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  print(f"Telegram alert sent (HTTP {response.status}).")
+          except Exception as error:
+              print(f"Telegram alert failed safely: {type(error).__name__}")
+          PY
+
+  publish-site:
+    name: Publish updated server manifest
+    needs: [check-endpoints]
+    if: needs.check-endpoints.outputs.manifest_changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+      - id: configure_pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        continue-on-error: true
+      - name: Report disabled GitHub Pages
+        if: steps.configure_pages.outcome != 'success'
+        run: echo "::warning title=GitHub Pages is disabled::Enable Pages with GitHub Actions as the publishing source to deploy the server manifest."
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: steps.configure_pages.outcome == 'success'
+        with:
+          path: docs/website
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        if: steps.configure_pages.outcome == 'success'

@@ -1,0 +1,1030 @@
+#!/usr/bin/env python3
+"""Fast, deterministic repository checks used by CI and the optional local hooks."""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import struct
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CREDENTIAL_SUFFIXES = {".p12", ".pfx", ".key", ".mobileprovision", ".provisionprofile"}
+TEXT_SUFFIXES = {
+    ".swift", ".py", ".js", ".ts", ".sh", ".yml", ".yaml", ".xcconfig",
+    ".plist", ".json", ".xml", ".h", ".c", ".m", ".mm", ".cpp", ".md",
+    ".txt", ".pem", ".env", ".conf", ".ini", ".cfg", ".toml", ".properties",
+}
+SECRET_PATTERNS = [
+    ("private-key PEM block", re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+    ("OpenAI-style API key", re.compile(rb"\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{24,}\b")),
+    ("Google API key", re.compile(rb"\bAIza[0-9A-Za-z_-]{30,}\b")),
+    ("GitHub token", re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
+    ("Slack token", re.compile(rb"\bxox[baprs]-[A-Za-z0-9-]{20,}\b")),
+    ("AWS access key", re.compile(rb"\bAKIA[0-9A-Z]{16}\b")),
+    ("Telegram bot token", re.compile(rb"\b[0-9]{8,}:[A-Za-z0-9_-]{30,}\b")),
+]
+
+
+def tracked_paths(staged: bool) -> list[Path]:
+    command = ["git", "diff", "--cached", "--name-only", "-z"] if staged else [
+        "git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"
+    ]
+    raw = subprocess.check_output(command, cwd=ROOT)
+    return [ROOT / item.decode("utf-8", "surrogateescape") for item in raw.split(b"\0") if item]
+
+
+def security_check(paths: list[Path]) -> list[str]:
+    issues: list[str] = []
+    for path in paths:
+        relative = path.relative_to(ROOT).as_posix()
+        if relative.startswith(("KagiStoreCore/Tests/", "KagiStoreTests/")) or "Fixtures" in path.parts:
+            continue
+        if path.suffix.lower() in CREDENTIAL_SUFFIXES:
+            ignored = subprocess.run(
+                ["git", "check-ignore", "-q", "--", relative], cwd=ROOT, check=False
+            ).returncode == 0
+            if not ignored:
+                issues.append(f"Unignored credential or signing identity file: {relative}")
+            continue
+        if not path.is_file() or (path.suffix.lower() not in TEXT_SUFFIXES and not path.name.startswith(".env")):
+            continue
+        try:
+            data = path.read_bytes()
+        except OSError:
+            continue
+        if b"\0" in data[:4096]:
+            continue
+        for label, pattern in SECRET_PATTERNS:
+            if pattern.search(data):
+                issues.append(f"Possible {label} in {relative}")
+    return issues
+
+
+def sendable_callback_check(report_paths: list[Path] | None = None) -> list[str]:
+    """Reject bare closure variables passed to @MainActor @Sendable callbacks.
+
+    Callback declarations are indexed across both Swift modules, while findings are limited
+    to changed source files so untouched legacy call sites do not block unrelated work.
+    """
+    issues: list[str] = []
+    target_roots = (ROOT / "KagiStore", ROOT / "KagiStoreCore")
+    changed = set(report_paths) if report_paths is not None else None
+    function_declaration = re.compile(r"\b(?:func\s+[A-Za-z_]\w*|init)\s*\(")
+    callback_parameter = re.compile(
+        r"(?:^|,)\s*(?:([A-Za-z_]\w*)\s+)?([A-Za-z_]\w*)\s*:\s*"
+        r"(?:@escaping\s+)?\(*\s*(?:@MainActor\s+@Sendable|@Sendable\s+@MainActor)\b"
+    )
+    sources: list[tuple[Path, str]] = []
+    callback_labels: set[str] = set()
+    for root in target_roots:
+        for path in sorted(root.rglob("*.swift")):
+            try:
+                source = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            code = swift_code_without_comments_or_strings(source)
+            sources.append((path, code))
+            for declaration in function_declaration.finditer(code):
+                opening = declaration.end() - 1
+                depth = 0
+                for closing in range(opening, len(code)):
+                    if code[closing] == "(":
+                        depth += 1
+                    elif code[closing] == ")":
+                        depth -= 1
+                        if depth == 0:
+                            break
+                else:
+                    continue
+                parameters = code[opening + 1:closing]
+                for parameter in callback_parameter.finditer(parameters):
+                    label = parameter.group(1) or parameter.group(2)
+                    if label != "_":
+                        callback_labels.add(label)
+
+    for path, code in sources:
+        if changed is not None and path not in changed:
+            continue
+        for label in callback_labels:
+            argument = re.compile(
+                rf"\b{re.escape(label)}\s*:\s*([A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*)\b"
+            )
+            for match in argument.finditer(code):
+                expression = match.group(1)
+                variable = expression.rsplit(".", 1)[-1].strip()
+                sendable_declaration = re.compile(
+                    rf"\b(?:let|var)\s+{re.escape(variable)}\s*:\s*[^=;]*@Sendable[^=;]*="
+                    rf"|\b{re.escape(variable)}\s*:\s*(?:@escaping\s+)?"
+                    rf"(?:@MainActor\s+@Sendable|@Sendable\s+@MainActor)\b"
+                )
+                if sendable_declaration.search(code[:match.start()]) is None:
+                    line = code.count("\n", 0, match.start()) + 1
+                    issues.append(
+                        f"Swift 6 rule 2: bare non-@Sendable callback value '{expression}' passed for "
+                        f"'{label}' in {path.relative_to(ROOT)}:{line}; explicitly type it @Sendable."
+                    )
+    return issues
+
+
+def changed_swift_paths(staged: bool) -> list[Path]:
+    """Return changed Swift files, including the last commit for pre-push runs."""
+    commands: list[list[str]] = []
+    if staged:
+        commands.append(["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"])
+    else:
+        commands.append(["git", "diff", "HEAD", "--name-only", "-z", "--diff-filter=ACMR"])
+        try:
+            subprocess.run(
+                ["git", "rev-parse", "--verify", "HEAD^"],
+                cwd=ROOT,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            commands.append([
+                "git", "diff", "HEAD^", "HEAD", "--name-only", "-z", "--diff-filter=ACMR"
+            ])
+        except subprocess.CalledProcessError:
+            pass
+        commands.append(["git", "ls-files", "--others", "--exclude-standard", "-z"])
+
+    paths: set[Path] = set()
+    for command in commands:
+        raw = subprocess.check_output(command, cwd=ROOT)
+        for item in raw.split(b"\0"):
+            if not item:
+                continue
+            relative = Path(item.decode("utf-8", "surrogateescape"))
+            if relative.suffix.lower() != ".swift" or not relative.parts:
+                continue
+            if relative.parts[0] not in {"KagiStore", "KagiStoreCore"}:
+                continue
+            absolute = ROOT / relative
+            if absolute.is_file():
+                paths.add(absolute)
+    return sorted(paths)
+
+
+def swift_code_without_comments_or_strings(source: str) -> str:
+    """Mask Swift comments and string literals without changing offsets or newlines."""
+    chars = list(source)
+    length = len(source)
+    index = 0
+
+    def blank(start: int, end: int) -> None:
+        for position in range(start, end):
+            if chars[position] != "\n":
+                chars[position] = " "
+
+    while index < length:
+        if source.startswith("//", index):
+            end = source.find("\n", index)
+            end = length if end < 0 else end
+            blank(index, end)
+            index = end
+            continue
+        if source.startswith("/*", index):
+            start = index
+            depth = 1
+            index += 2
+            while index < length and depth:
+                if source.startswith("/*", index):
+                    depth += 1
+                    index += 2
+                elif source.startswith("*/", index):
+                    depth -= 1
+                    index += 2
+                else:
+                    index += 1
+            blank(start, index)
+            continue
+
+        quote_start = index
+        hashes = 0
+        while quote_start < length and source[quote_start] == "#":
+            hashes += 1
+            quote_start += 1
+        if quote_start < length and source[quote_start] == '"':
+            triple = source.startswith('"""', quote_start)
+            delimiter = '"""' if triple else '"'
+            start = index
+            cursor = quote_start + len(delimiter)
+            closing = delimiter + ("#" * hashes)
+            while cursor < length:
+                if source.startswith(closing, cursor):
+                    cursor += len(closing)
+                    break
+                if source[cursor] == "\\":
+                    if hashes:
+                        escape_prefix = "\\" + ("#" * hashes)
+                        if source.startswith(escape_prefix, cursor):
+                            cursor += len(escape_prefix)
+                            if cursor < length:
+                                cursor += 1
+                            continue
+                    else:
+                        cursor += 2
+                        continue
+                cursor += 1
+            blank(start, min(cursor, length))
+            index = min(cursor, length)
+            continue
+        index += 1
+    return "".join(chars)
+
+
+def swift_matching_brace(code: str, opening: int) -> int | None:
+    if opening < 0 or opening >= len(code) or code[opening] != "{":
+        return None
+    depth = 0
+    for index in range(opening, len(code)):
+        if code[index] == "{":
+            depth += 1
+        elif code[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+
+def swift_view_property_complexity_warnings() -> list[str]:
+    """Warn when SwiftUI bodies or result-builder view properties grow too large."""
+    declaration = re.compile(
+        r"(?P<attributes>(?:@[A-Za-z_]\w*(?:\([^()\n]*\))?\s*)*)"
+        r"(?:(?:public|private|fileprivate|internal|package|static|final|nonisolated|override|lazy)\s+)*"
+        r"var\s+(?P<name>[A-Za-z_]\w*)\s*:\s*(?:some\s+)?View\b[^{};]*\{"
+    )
+    warnings: list[str] = []
+    for root_name in ("KagiStore", "KagiStoreCore"):
+        root = ROOT / root_name
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.swift")):
+            try:
+                source = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            code = swift_code_without_comments_or_strings(source)
+            for match in declaration.finditer(code):
+                if match.group("name") != "body" and "@ViewBuilder" not in match.group("attributes"):
+                    continue
+                opening = match.end() - 1
+                closing = swift_matching_brace(code, opening)
+                if closing is None:
+                    continue
+                line_count = swift_line_number(code, closing) - swift_line_number(code, opening) + 1
+                if line_count > 120:
+                    warnings.append(
+                        f"{path.relative_to(ROOT)}:{swift_line_number(code, match.start())}: "
+                        f"SwiftUI property '{match.group('name')}' spans {line_count} lines (>120); "
+                        "split it into focused @ViewBuilder subviews (aim for <=60 lines)."
+                    )
+    return warnings
+
+
+def swift_function_bodies(code: str) -> list[tuple[int, int, int, bool, str]]:
+    """Find function bodies and report whether their declaration is async."""
+    declarations = re.compile(r"\b(?:func\s+[A-Za-z_]\w*|init|deinit)\b")
+    bodies: list[tuple[int, int, int, bool, str]] = []
+    for match in declarations.finditer(code):
+        cursor = match.end()
+        parentheses = 0
+        brackets = 0
+        opening: int | None = None
+        while cursor < len(code):
+            char = code[cursor]
+            if char == "(":
+                parentheses += 1
+            elif char == ")":
+                parentheses = max(0, parentheses - 1)
+            elif char == "[":
+                brackets += 1
+            elif char == "]":
+                brackets = max(0, brackets - 1)
+            elif char == "{" and parentheses == 0 and brackets == 0:
+                opening = cursor
+                break
+            elif char == ";" and parentheses == 0 and brackets == 0:
+                break
+            cursor += 1
+        if opening is None:
+            continue
+        closing = swift_matching_brace(code, opening)
+        if closing is None:
+            continue
+        signature = code[match.start():opening]
+        bodies.append((match.start(), opening, closing, bool(re.search(r"\basync\b", signature)), signature))
+    return bodies
+
+
+def swift_braced_calls(code: str, call_pattern: str) -> list[tuple[int, int, int]]:
+    calls: list[tuple[int, int, int]] = []
+    for match in re.finditer(call_pattern, code):
+        opening = code.find("{", match.end(), min(len(code), match.end() + 400))
+        if opening < 0:
+            continue
+        closing = swift_matching_brace(code, opening)
+        if closing is not None:
+            calls.append((match.start(), opening, closing))
+    return calls
+
+
+def swift_line_number(code: str, offset: int) -> int:
+    return code.count("\n", 0, offset) + 1
+
+
+def swift_type_scopes(code: str) -> list[tuple[int, int, str, str, bool]]:
+    """Return (open, close, kind, name, main-actor-isolated) type scopes."""
+    scopes: list[tuple[int, int, str, str, bool]] = []
+    declaration = re.compile(r"\b(actor|class|struct|enum|extension)\s+([A-Za-z_]\w*)")
+    for match in declaration.finditer(code):
+        opening = code.find("{", match.end())
+        if opening < 0:
+            continue
+        closing = swift_matching_brace(code, opening)
+        if closing is None:
+            continue
+        previous_boundary = max(code.rfind("}", 0, match.start()), code.rfind(";", 0, match.start()))
+        header_prefix = code[previous_boundary + 1:match.start()]
+        header_end = code.find("{", match.end())
+        header = code[match.start():header_end]
+        is_main_actor = match.group(1) == "actor" or "@MainActor" in header_prefix
+        scopes.append((opening, closing, match.group(1), match.group(2), is_main_actor))
+    return scopes
+
+
+def check_pasteboard_detection_callbacks() -> list[str]:
+    """Require UIKit pasteboard detection to use the isolated Sendable callback bridge."""
+    issues: list[str] = []
+    call_pattern = re.compile(r"\bdetectPatterns\s*\(")
+    for path in tracked_paths(False):
+        if path.suffix.lower() != ".swift":
+            continue
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        code = swift_code_without_comments_or_strings(source)
+        functions = swift_function_bodies(code)
+        type_scopes = swift_type_scopes(code)
+        has_safe_callback_factory = False
+        for function in functions:
+            name_match = re.search(r"\bfunc\s+([A-Za-z_]\w*)", function[4])
+            declaration_line = code[code.rfind("\n", 0, function[0]) + 1:function[0]]
+            owner_types = [scope for scope in type_scopes if scope[0] < function[0] < scope[1]]
+            if (
+                name_match is not None
+                and name_match.group(1) == "make"
+                and re.search(r"\bstatic\s*$", declaration_line)
+                and "@Sendable" in function[4]
+                and any(scope[3] == "ClipboardPatternCompletion" and not scope[4] for scope in owner_types)
+            ):
+                has_safe_callback_factory = True
+        for match in call_pattern.finditer(code):
+            enclosing = [function for function in functions if function[1] < match.start() < function[2]]
+            enclosing.sort(key=lambda function: function[2] - function[1])
+            signature = enclosing[0][4] if enclosing else ""
+            name_match = re.search(r"\bfunc\s+([A-Za-z_]\w*)", signature)
+            helper_body = code[enclosing[0][1] + 1:enclosing[0][2]] if enclosing else ""
+            routed_through_helper = (
+                name_match is not None
+                and name_match.group(1) == "detectProbableWebURL"
+                and "ClipboardPatternCompletion.make" in helper_body
+                and has_safe_callback_factory
+            )
+            if not routed_through_helper:
+                issues.append(
+                    f"UIKit pasteboard detection callback in {path.relative_to(ROOT)}:"
+                    f"{swift_line_number(code, match.start())} must be routed through "
+                    "ClipboardPatternDetector.detectProbableWebURL and its nonisolated @Sendable callback."
+                )
+    return issues
+
+
+def check_swift6_concurrency_guards(staged: bool = False) -> list[str]:
+    """Run the ten focused Swift 6/ExistentialAny guards on changed Swift sources.
+
+    Scope-limited inspection avoids retroactively linting untouched legacy code. The existing
+    Sendable callback guard remains repository-wide because its narrow syntax check is stable.
+    """
+    issues: list[str] = []
+    paths = changed_swift_paths(staged)
+    sources: dict[Path, tuple[str, str]] = {}
+    for path in paths:
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        sources[path] = (raw, swift_code_without_comments_or_strings(raw))
+
+    # Collect SwiftData model names for the Task.detached capture check.
+    all_model_types: set[str] = set()
+    for base in (ROOT / "KagiStore", ROOT / "KagiStoreCore"):
+        for swift_path in base.rglob("*.swift"):
+            try:
+                code = swift_code_without_comments_or_strings(swift_path.read_text(encoding="utf-8"))
+            except OSError:
+                continue
+            all_model_types.update(re.findall(r"@Model\s+(?:(?:final|public|internal|private)\s+)*class\s+([A-Za-z_]\w*)", code))
+
+    # Rule 2: index declarations repository-wide, but report only changed files.
+    issues.extend(sendable_callback_check(paths))
+
+    for path, (_, code) in sources.items():
+        relative = path.relative_to(ROOT).as_posix()
+        functions = swift_function_bodies(code)
+
+        # Rule 1: Foundation enumerators are non-Sendable and their iterator cannot be advanced
+        # from async contexts. Keep enumeration inside an ordinary synchronous helper.
+        for start, opening, closing, is_async, _ in functions:
+            if not is_async:
+                continue
+            body = code[opening + 1:closing]
+            direct_enumerator = re.search(
+                r"\.\s*enumerator\s*\(|\bDirectoryEnumerator\b",
+                body,
+            )
+            enumerator_names = {
+                match.group(1)
+                for match in re.finditer(
+                    r"\b(?:let|var)\s+([A-Za-z_]\w*)\s*=\s*[^\n;]*\.\s*enumerator\s*\(",
+                    body,
+                )
+            }
+            loop_over_enumerator = any(
+                re.search(rf"\bfor\b[^{{}};]{{0,240}}\bin\s+{re.escape(name)}\b", body)
+                for name in enumerator_names
+            )
+            if direct_enumerator or loop_over_enumerator:
+                issues.append(
+                    f"Swift 6 rule 1: DirectoryEnumerator used in async function "
+                    f"{relative}:{swift_line_number(code, start)}; move iteration into a synchronous helper."
+                )
+
+        # Rule 3: XCTest teardown closures must capture Sendable snapshots, not mutable Foundation services.
+        service_declaration = re.compile(
+            r"\b(?:let|var)\s+([A-Za-z_]\w*)\s*(?::\s*(?:UserDefaults|FileManager))?\s*=\s*"
+            r"(?:UserDefaults\s*\.\s*standard|FileManager\s*\.\s*default|UserDefaults\s*\(|FileManager\s*\()"
+        )
+        for call_start, opening, closing in swift_braced_calls(code, r"\baddTeardownBlock\b"):
+            body = code[opening + 1:closing]
+            owner = [scope for scope in functions if scope[1] < call_start < scope[2]]
+            scope_start = min(owner, key=lambda scope: scope[2] - scope[1])[1] if owner else 0
+            service_variables = {
+                match.group(1)
+                for match in service_declaration.finditer(code[scope_start:call_start])
+            }
+            captured = [name for name in service_variables if re.search(rf"\b{re.escape(name)}\b", body)]
+            if captured:
+                issues.append(
+                    f"Swift 6 rule 3: addTeardownBlock captures non-Sendable service variable(s) "
+                    f"{', '.join(sorted(captured))} in {relative}:{swift_line_number(code, call_start)}; "
+                    "capture Sendable values such as strings or URLs instead."
+                )
+
+        # Rule 4: the two CSSearchableIndex completion-handler overloads are unsafe on MainActor.
+        type_scopes = swift_type_scopes(code)
+        searchable_call = re.compile(
+            r"CSSearchableIndex\s*\.\s*default\s*\(\s*\)\s*\.\s*"
+            r"(indexSearchableItems|deleteSearchableItems)\s*\("
+        )
+        for match in searchable_call.finditer(code):
+            actor_context = any(
+                scope[0] < match.start() < scope[1] and scope[4]
+                for scope in type_scopes
+            )
+            for function_start, function_open, function_close, _, _ in functions:
+                if function_open < match.start() < function_close:
+                    containing_type = [
+                        scope for scope in type_scopes
+                        if scope[0] < function_start < scope[1]
+                    ]
+                    actor_context = actor_context or any(scope[4] for scope in containing_type)
+                    boundary = max(
+                        code.rfind("}", 0, function_start),
+                        code.rfind(";", 0, function_start),
+                        code.rfind("\n\n", 0, function_start),
+                    )
+                    actor_context = actor_context or "@MainActor" in code[boundary + 1:function_start]
+                    break
+            if not actor_context:
+                continue
+            opening = match.end() - 1
+            depth = 0
+            closing = opening
+            for closing in range(opening, len(code)):
+                if code[closing] == "(":
+                    depth += 1
+                elif code[closing] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+            arguments = code[opening + 1:closing]
+            if re.search(r"\bcompletionHandler\s*:", arguments):
+                issues.append(
+                    f"Swift 6 rule 4: CSSearchableIndex {match.group(1)} uses a completion handler "
+                    f"in {relative}:{swift_line_number(code, match.start())}; use its async overload."
+                )
+
+        # Rule 5: blocking lock operations cannot suspend safely in an async function.
+        for start, opening, closing, is_async, _ in functions:
+            if not is_async:
+                continue
+            body = code[opening + 1:closing]
+            if re.search(r"\b[A-Za-z_]\w*\s*\.\s*(?:lock|unlock)\s*\(\s*\)|\bos_unfair_lock_(?:lock|unlock)\s*\(", body):
+                issues.append(
+                    f"Swift 6 rule 5: synchronous lock operation in async function "
+                    f"{relative}:{swift_line_number(code, start)}; use an actor or async-safe primitive."
+                )
+
+        # Rule 6: top-level mutable globals require explicit actor isolation or an unsafe opt-out.
+        depth = 0
+        pending_main_actor = False
+        for line_number, line in enumerate(code.splitlines(), 1):
+            line_start_depth = depth
+            stripped = line.strip()
+            if line_start_depth == 0:
+                if "@MainActor" in stripped and not re.search(r"\b(?:class|struct|enum|func|var|let)\b", stripped):
+                    pending_main_actor = True
+                if re.match(r"^(?:(?:public|private|fileprivate|internal|package|lazy|static)\s+)*var\s+[A-Za-z_]\w*\b", stripped):
+                    if "@MainActor" not in stripped and "nonisolated(unsafe)" not in stripped and not pending_main_actor:
+                        issues.append(
+                            f"Swift 6 rule 6: unisolated top-level mutable var in {relative}:{line_number}."
+                        )
+                    pending_main_actor = False
+                elif stripped and not stripped.startswith("@"):
+                    pending_main_actor = False
+            depth += line.count("{") - line.count("}")
+            depth = max(0, depth)
+
+        # Rule 7: detached tasks may carry only Sendable snapshots, not SwiftData @Model values.
+        model_declarations: dict[str, int] = {}
+        for model_type in all_model_types:
+            declaration_patterns = (
+                rf"\b(?:let|var)\s+([A-Za-z_]\w*)\s*:\s*(?:any\s+)?{re.escape(model_type)}\b",
+                rf"\b(?:let|var)\s+([A-Za-z_]\w*)\s*=\s*{re.escape(model_type)}\s*\(",
+            )
+            for pattern in declaration_patterns:
+                for match in re.finditer(pattern, code):
+                    model_declarations[match.group(1)] = match.start()
+        detached_calls = swift_braced_calls(code, r"\bTask\s*\.\s*detached\b")
+        for variable, declaration_offset in model_declarations.items():
+            for _, opening, closing in detached_calls:
+                body = code[opening + 1:closing]
+                if re.search(rf"\b{re.escape(variable)}\b", body):
+                    issues.append(
+                        f"Swift 6 rule 7: detached task captures @Model value '{variable}' "
+                        f"in {relative}:{swift_line_number(code, declaration_offset)}; capture a Sendable snapshot or PersistentIdentifier."
+                    )
+                    break
+
+        # Rule 8 and rule 10 share type-scope information.
+        type_scopes = swift_type_scopes(code)
+        for opening, closing, kind, name, is_main_actor in type_scopes:
+            if not is_main_actor:
+                continue
+            header_start = max(code.rfind("}", 0, opening), code.rfind(";", 0, opening)) + 1
+            header = code[header_start:opening]
+            if re.search(r"\b(?:Equatable|Hashable)\b", header):
+                body = code[opening + 1:closing]
+                for requirement, pattern in (
+                    ("Equatable", r"\bstatic\s+func\s+==\s*\("),
+                    ("Hashable", r"\bfunc\s+hash\s*\(\s*into\b[^)]*:")
+                ):
+                    if requirement not in header and not (requirement == "Equatable" and "Hashable" in header):
+                        continue
+                    for method in re.finditer(pattern, body):
+                        declaration_line = body[body.rfind("\n", 0, method.start()) + 1:method.start()]
+                        if "nonisolated" not in declaration_line:
+                            issues.append(
+                                f"Swift 6 rule 8: @MainActor {name} {requirement} witness needs nonisolated "
+                                f"in {relative}:{swift_line_number(code, opening + 1 + method.start())}."
+                            )
+
+        # Rule 9: Swift 6 ExistentialAny requires explicit 'any' for Decoder and Encoder.
+        for match in re.finditer(
+            r"\b(?:init\s*\(\s*from\s+[A-Za-z_]\w*\s*:|func\s+encode\s*\(\s*to\s+[A-Za-z_]\w*\s*:)\s*"
+            r"(?:Swift\s*\.\s*)?(Decoder|Encoder)\b",
+            code,
+        ):
+            before = code[max(0, match.start() - 16):match.start()]
+            if not re.search(r"\bany\s+$", before):
+                issues.append(
+                    f"Swift 6 rule 9: bare {match.group(1)} existential in {relative}:"
+                    f"{swift_line_number(code, match.start())}; spell it 'any {match.group(1)}'."
+                )
+
+        # Rule 10: mutable static properties on non-actor types need explicit isolation.
+        for match in re.finditer(r"\bstatic\s+var\s+([A-Za-z_]\w*)", code):
+            line_end = code.find("\n", match.start())
+            declaration_line = code[match.start():line_end if line_end >= 0 else len(code)]
+            if "{" in declaration_line and "=" not in declaration_line:
+                continue
+            if line_end >= 0 and "=" not in declaration_line:
+                following = code[line_end + 1:]
+                next_line = next((line.strip() for line in following.splitlines() if line.strip()), "")
+                if next_line.startswith("{"):
+                    continue
+            containing = [scope for scope in type_scopes if scope[0] < match.start() < scope[1]]
+            containing.sort(key=lambda scope: scope[1] - scope[0])
+            isolated_type = bool(containing and (containing[0][2] == "actor" or containing[0][4]))
+            line_start = code.rfind("\n", 0, match.start()) + 1
+            previous_start = code.rfind("\n", 0, max(0, line_start - 1)) + 1
+            property_prefix = code[previous_start:match.start()]
+            if not isolated_type and "@MainActor" not in property_prefix and "nonisolated(unsafe)" not in property_prefix:
+                issues.append(
+                    f"Swift 6 rule 10: mutable static var '{match.group(1)}' lacks isolation "
+                    f"in {relative}:{swift_line_number(code, match.start())}."
+                )
+
+    return issues
+
+
+def changed_text_paths(staged: bool = False) -> list[Path]:
+    """Find changed text files for deterministic, scope-limited hygiene fixes."""
+    commands: list[list[str]] = []
+    if staged:
+        commands.append(["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"])
+    else:
+        commands.append(["git", "diff", "HEAD", "--name-only", "-z", "--diff-filter=ACMR"])
+        try:
+            subprocess.run(
+                ["git", "rev-parse", "--verify", "HEAD^"], cwd=ROOT, check=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            commands.append(["git", "diff", "HEAD^", "HEAD", "--name-only", "-z", "--diff-filter=ACMR"])
+        except subprocess.CalledProcessError:
+            pass
+        commands.append(["git", "ls-files", "--others", "--exclude-standard", "-z"])
+
+    paths: set[Path] = set()
+    for command in commands:
+        for item in subprocess.check_output(command, cwd=ROOT).split(b"\0"):
+            if not item:
+                continue
+            relative = Path(item.decode("utf-8", "surrogateescape"))
+            absolute = ROOT / relative
+            if relative.suffix.lower() in TEXT_SUFFIXES and absolute.is_file():
+                paths.add(absolute)
+    return sorted(paths)
+
+
+def apply_swift_preflight_fixes(staged: bool = False) -> list[str]:
+    """Apply whitespace and unambiguous missing-import fixes only."""
+    changed: set[str] = set()
+    foundation_symbols = re.compile(
+        r"\b(?:URL|URLComponents|URLRequest|URLSession|URLCache|Data|Date|UUID|FileManager|"
+        r"UserDefaults|ProcessInfo|Bundle|JSONEncoder|JSONDecoder|JSONSerialization|"
+        r"ISO8601DateFormatter|Calendar|TimeZone|Locale|NotificationCenter|Notification|"
+        r"NSError|NSLock|NSCache|CharacterSet|NSRegularExpression|FileHandle|RunLoop|Timer|"
+        r"DispatchQueue)\b"
+    )
+    swiftui_symbols = re.compile(
+        r"@(?:State|Binding|Environment|AppStorage|SceneStorage)\b|"
+        r"\b(?:View|Color|VStack|HStack|ZStack|Text|Button|Image|Label|Spacer|Group|"
+        r"ForEach|ScrollView|NavigationStack|NavigationSplitView|ToolbarItem|Observable|"
+        r"GeometryReader|Form|Section|List|Toggle|Slider|Picker|ProgressView|AnyView|Font)\b"
+    )
+
+    for path in changed_swift_paths(staged):
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        code = swift_code_without_comments_or_strings(source)
+        imports = set(re.findall(r"^\s*import\s+(\w+)\b", code, flags=re.MULTILINE))
+        required: list[str] = []
+        if "SwiftUI" not in imports and "UIKit" not in imports and swiftui_symbols.search(code):
+            required.append("SwiftUI")
+        if "Foundation" not in imports and "UIKit" not in imports and foundation_symbols.search(code):
+            required.append("Foundation")
+        # A conditional import placement is ambiguous; leave such files for a human edit.
+        import_matches = list(re.finditer(r"^\s*import\b", source, flags=re.MULTILINE))
+        if required and import_matches and "#if" in source[:import_matches[-1].start()]:
+            required = []
+        if required:
+            lines = source.splitlines(keepends=True)
+            import_lines = [index for index, line in enumerate(lines) if re.match(r"^\s*import\b", line)]
+            if import_lines:
+                insert_at = import_lines[-1] + 1
+            else:
+                insert_at = 0
+                while insert_at < len(lines) and (
+                    lines[insert_at].startswith("//") or not lines[insert_at].strip()
+                ):
+                    insert_at += 1
+                if insert_at == 0 and lines and lines[0].startswith("#!"):
+                    insert_at = 1
+            insertion = "".join(f"import {module}\n" for module in required)
+            lines.insert(insert_at, insertion)
+            source = "".join(lines)
+            changed.add(path.relative_to(ROOT).as_posix())
+        normalized_lines = [line.rstrip("\r\n").rstrip(" \t") for line in source.splitlines()]
+        updated = "\n".join(normalized_lines) + ("\n" if source or normalized_lines else "")
+        if updated != source:
+            path.write_text(updated, encoding="utf-8", newline="\n")
+            changed.add(path.relative_to(ROOT).as_posix())
+
+    for path in changed_text_paths(staged):
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        normalized_lines = [line.rstrip("\r\n").rstrip(" \t") for line in source.splitlines()]
+        updated = "\n".join(normalized_lines) + ("\n" if source or normalized_lines else "")
+        if updated != source:
+            path.write_text(updated, encoding="utf-8", newline="\n")
+            changed.add(path.relative_to(ROOT).as_posix())
+    return sorted(changed)
+
+
+def check_cross_file_symbol_guards(staged: bool = False) -> list[str]:
+    """Catch changed cross-file writes to private(set) members and stale enum cases."""
+    roots = (ROOT / "KagiStore", ROOT / "KagiStoreCore")
+    changed = set(changed_swift_paths(staged))
+    if not changed:
+        return []
+
+    sources: dict[Path, str] = {}
+    for root in roots:
+        for path in root.rglob("*.swift"):
+            try:
+                sources[path] = swift_code_without_comments_or_strings(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                continue
+
+    issues: list[str] = []
+    setters: dict[str, set[tuple[Path, str | None]]] = {}
+    setter_declaration = re.compile(r"\bprivate\s*\(\s*set\s*\)\s*var\s+([A-Za-z_]\w*)\b")
+    type_scopes_by_path = {path: swift_type_scopes(code) for path, code in sources.items()}
+    for path, code in sources.items():
+        for match in setter_declaration.finditer(code):
+            containing = [scope for scope in type_scopes_by_path[path] if scope[0] < match.start() < scope[1]]
+            containing.sort(key=lambda scope: scope[1] - scope[0])
+            owner_type = containing[0][3] if containing else None
+            setters.setdefault(match.group(1), set()).add((path, owner_type))
+
+    setter_paths_that_changed = {
+        owner_path
+        for owners in setters.values()
+        for owner_path, _ in owners
+        if owner_path in changed
+    }
+    for path in (changed | setter_paths_that_changed):
+        code = sources.get(path)
+        if code is None:
+            continue
+        variable_types: dict[str, str] = {}
+        variable_patterns = (
+            r"\b(?:let|var)\s+([A-Za-z_]\w*)\s*:\s*(?:any\s+|some\s+)?([A-Za-z_]\w*)\b",
+            r"\b([A-Za-z_]\w*)\s*:\s*(?:inout\s+)?(?:any\s+|some\s+)?([A-Za-z_]\w*)\b",
+            r"\b(?:let|var)\s+([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\s*\(",
+        )
+        for pattern in variable_patterns:
+            variable_types.update((match.group(1), match.group(2)) for match in re.finditer(pattern, code))
+
+        mutation_pattern = re.compile(
+            r"(?P<receiver>[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*)\s*\.\s*"
+            r"(?P<property>[A-Za-z_]\w*)\s*(?:=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=)"
+        )
+        for match in mutation_pattern.finditer(code):
+            property_name = match.group("property")
+            owners = setters.get(property_name, set())
+            external_owners = [(owner_path, owner_type) for owner_path, owner_type in owners if owner_path != path]
+            if not external_owners:
+                continue
+            receiver = re.sub(r"\s+", "", match.group("receiver"))
+            receiver_root = receiver.split(".", 1)[0]
+            receiver_type = variable_types.get(receiver_root)
+            if receiver_root == "self":
+                containing = [scope for scope in type_scopes_by_path[path] if scope[0] < match.start() < scope[1]]
+                containing.sort(key=lambda scope: scope[1] - scope[0])
+                receiver_type = containing[0][3] if containing else None
+            known_owner_types = {owner_type for _, owner_type in owners if owner_type}
+            matching_owners = [
+                (owner_path, owner_type)
+                for owner_path, owner_type in external_owners
+                if (receiver_type and receiver_type == owner_type)
+                or (receiver_root == owner_type)
+                or (not receiver_type and len(known_owner_types) == 1)
+            ]
+            for owner_path, _ in matching_owners:
+                issues.append(
+                    f"Cross-file mutation of private(set) property '{property_name}' in "
+                    f"{path.relative_to(ROOT).as_posix()}:{swift_line_number(code, match.start())}; "
+                    f"setter is declared in {owner_path.relative_to(ROOT).as_posix()}."
+                )
+
+    enum_cases: dict[str, tuple[set[str], set[Path]]] = {}
+    enum_members: dict[str, set[str]] = {}
+    for path, code in sources.items():
+        for opening, closing, kind, enum_name, _ in swift_type_scopes(code):
+            if kind != "enum":
+                continue
+            cases, owners = enum_cases.get(enum_name, (set(), set()))
+            body = code[opening + 1:closing]
+            header_start = max(code.rfind("}", 0, opening), code.rfind(";", 0, opening)) + 1
+            header = code[header_start:opening]
+            members = enum_members.setdefault(enum_name, set())
+            members.update(re.findall(r"\b(?:static\s+)?(?:func|var|let)\s+([A-Za-z_]\w*)", body))
+            if "CaseIterable" in header:
+                members.add("allCases")
+            for declaration in re.finditer(r"\bcase\s+([^\n;]+)", body):
+                before_case = body[:declaration.start()]
+                if before_case.count("{") != before_case.count("}"):
+                    continue
+                group = declaration.group(1)
+                depth = 0
+                start = 0
+                segments: list[str] = []
+                for index, char in enumerate(group):
+                    if char == "(":
+                        depth += 1
+                    elif char == ")":
+                        depth = max(0, depth - 1)
+                    elif char == "," and depth == 0:
+                        segments.append(group[start:index])
+                        start = index + 1
+                segments.append(group[start:])
+                for segment in segments:
+                    case_match = re.match(r"\s*([A-Za-z_]\w*)", segment)
+                    if case_match:
+                        cases.add(case_match.group(1))
+            if cases:
+                owners.add(path)
+                enum_cases[enum_name] = (cases, owners)
+
+    for enum_name, (cases, owners) in enum_cases.items():
+        scan_paths = set(sources) if owners & changed else changed
+        reference = re.compile(rf"\b{re.escape(enum_name)}\s*\.\s*([A-Za-z_]\w*)\b")
+        for path in scan_paths:
+            code = sources.get(path)
+            if code is None:
+                continue
+            for match in reference.finditer(code):
+                case_name = match.group(1)
+                if case_name == "self":
+                    continue
+                if case_name not in cases and case_name not in enum_members.get(enum_name, set()):
+                    issues.append(
+                        f"Unknown {enum_name} case '{case_name}' referenced in "
+                        f"{path.relative_to(ROOT).as_posix()}:{swift_line_number(code, match.start())}."
+                    )
+    return issues
+
+
+def asset_check() -> list[str]:
+
+    issues: list[str] = []
+    catalogs = ROOT / "KagiStore/Resources/Assets.xcassets"
+    contents_files = sorted(catalogs.rglob("Contents.json"))
+    if not contents_files:
+        return ["No Contents.json files found under the main asset catalog."]
+    for contents in contents_files:
+        try:
+            data = json.loads(contents.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            issues.append(f"Invalid asset catalog JSON {contents.relative_to(ROOT)}: {error}")
+            continue
+        for image in data.get("images", []):
+            filename = image.get("filename")
+            if filename and not (contents.parent / filename).is_file():
+                issues.append(f"Missing asset {filename!r} referenced by {contents.relative_to(ROOT)}")
+    icon = catalogs / "AppIcon.appiconset/icon-1024.png"
+    if not icon.is_file():
+        issues.append("Primary 1024-point AppIcon source is missing.")
+    else:
+        try:
+            header = icon.read_bytes()[:24]
+            if header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1024, 1024):
+                issues.append("Primary AppIcon source is not a valid 1024x1024 PNG.")
+        except OSError as error:
+            issues.append(f"Could not read primary AppIcon source: {error}")
+    return issues
+
+
+def plist_check() -> list[str]:
+    issues: list[str] = []
+    info = ROOT / "KagiStore/Resources/Info.plist"
+    try:
+        import plistlib
+        with info.open("rb") as stream:
+            document = plistlib.load(stream)
+        schemes = {
+            scheme
+            for entry in document.get("CFBundleURLTypes", [])
+            for scheme in entry.get("CFBundleURLSchemes", [])
+        }
+        if "$(URL_SCHEME)" not in schemes:
+            issues.append("Info.plist does not declare the generated URL_SCHEME placeholder.")
+    except Exception as error:  # plistlib reports several format-specific exceptions
+        issues.append(f"Invalid app Info.plist: {error}")
+    for entitlement in sorted(ROOT.glob("KagiStore*/**/*.entitlements")):
+        try:
+            import plistlib
+            with entitlement.open("rb") as stream:
+                plistlib.load(stream)
+        except Exception as error:
+            issues.append(f"Invalid entitlements plist {entitlement.relative_to(ROOT)}: {error}")
+    for privacy in sorted(ROOT.rglob("PrivacyInfo.xcprivacy")):
+        try:
+            import plistlib
+            with privacy.open("rb") as stream:
+                plistlib.load(stream)
+        except Exception as error:
+            issues.append(f"Invalid privacy manifest {privacy.relative_to(ROOT)}: {error}")
+    return issues
+
+
+def localization_check() -> list[str]:
+    issues: list[str] = []
+    for folder in sorted(ROOT.rglob("*.lproj")):
+        if not folder.is_dir():
+            continue
+        if not list(folder.glob("*.strings")) and not list(folder.glob("*.stringsdict")):
+            issues.append(f"Localization directory has no strings resources: {folder.relative_to(ROOT)}")
+    return issues
+
+
+def local_build_inputs_check() -> list[str]:
+    """Fail early if the checked-in SwiftPM binaries or zsign sources are incomplete."""
+    issues: list[str] = []
+    package_manifest = ROOT / "KagiStoreCore/Package.swift"
+    manifest_text = package_manifest.read_text(encoding="utf-8") if package_manifest.is_file() else ""
+    if '.package(path: "Dependencies/OpenSSL")' not in manifest_text:
+        issues.append("KagiStoreCore must resolve its OpenSSL package from the checked-in Dependencies directory.")
+    for relative in (
+        "KagiStoreCore/Sources/Standard/Native/swift/zsign.mm",
+        "KagiStoreCore/Sources/Standard/Native/swift/zsign.hpp",
+    ):
+        if not (ROOT / relative).is_file():
+            issues.append(f"Missing in-tree zsign source required by SwiftPM: {relative}")
+
+    openssl = ROOT / "KagiStoreCore/Dependencies/OpenSSL/Frameworks/OpenSSL.xcframework"
+    try:
+        import plistlib
+        with (openssl / "Info.plist").open("rb") as stream:
+            libraries = plistlib.load(stream)["AvailableLibraries"]
+        required = {("ios", None, "arm64"), ("ios", "simulator", "arm64"), ("macos", None, "arm64")}
+        present = set()
+        for library in libraries:
+            platform = library.get("SupportedPlatform")
+            variant = library.get("SupportedPlatformVariant")
+            for architecture in library.get("SupportedArchitectures", []):
+                present.add((platform, variant, architecture))
+            binary = openssl / library["LibraryIdentifier"] / library["BinaryPath"]
+            if not binary.is_file():
+                issues.append(f"OpenSSL XCFramework binary is missing: {binary.relative_to(ROOT)}")
+        missing = required - present
+        if missing:
+            issues.append(f"OpenSSL XCFramework is missing required CI slices: {sorted(missing)}")
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        issues.append(f"Could not validate the checked-in OpenSSL XCFramework: {error}")
+
+    # CI does not need private TLS identities or an extracted Vendor/ directory.
+    # ElleKit is optional to unsigned builds; setup-deps verifies its pinned archive
+    # when present and stages a non-secret marker if the optional archive is absent.
+    return issues
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--staged", action="store_true", help="Scan staged files only (for local hooks).")
+    parser.add_argument("--fix", action="store_true", help="Apply safe deterministic Swift and whitespace fixes before checks.")
+    args = parser.parse_args()
+    fixed_paths = apply_swift_preflight_fixes(args.staged) if args.fix else []
+    if fixed_paths:
+        for path in fixed_paths:
+            print(f"Applied deterministic preflight fixes: {path}")
+    paths = tracked_paths(args.staged)
+    complexity_warnings = swift_view_property_complexity_warnings()
+    issues = security_check(paths)
+    issues.extend(check_pasteboard_detection_callbacks())
+    issues.extend(check_swift6_concurrency_guards(args.staged))
+    issues.extend(check_cross_file_symbol_guards(args.staged))
+    if not args.staged:
+        website = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/verify-website.py")],
+            cwd=ROOT, text=True, capture_output=True, check=False,
+        )
+        if website.returncode:
+            issues.extend(line.removeprefix("ERROR: ") for line in website.stderr.splitlines() if line)
+        issues.extend(asset_check())
+        issues.extend(plist_check())
+        issues.extend(localization_check())
+        issues.extend(local_build_inputs_check())
+    for warning in complexity_warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    if issues:
+        for issue in issues:
+            print(f"ERROR: {issue}", file=sys.stderr)
+        return 1
+    print(f"CI preflight passed ({len(paths)} tracked/untracked candidate paths checked).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

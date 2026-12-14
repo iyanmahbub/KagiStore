@@ -19,11 +19,34 @@ opt_in_rules:
   - empty_count
   - explicit_init
   - fatal_error_message
+  - file_header
   - first_where
   - force_unwrapping
   - implicitly_unwrapped_optional
   - sorted_imports
   - unneeded_parentheses_in_closure_argument
+
+# Swift 6 language mode and complete strict-concurrency checking are enforced by SwiftPM/Xcode.
+# `make lint` adds strict static checks for unsafe constructs and modular body sizes.
+force_cast:
+  severity: warning
+
+force_try:
+  severity: warning
+
+force_unwrapping:
+  severity: warning
+
+custom_rules:
+  no_swiftui_in_core:
+    name: "No SwiftUI or UIKit in Core"
+    regex: '^\s*import\s+(?:SwiftUI|UIKit)\b'
+    message: "KagiStoreCore/Sources must remain UI-framework agnostic."
+    severity: error
+    included:
+      - 'KagiStoreCore/Sources/.*\.swift$'
+    excluded:
+      - 'KagiStoreCore/Tests/.*\.swift$'
 
 disabled_rules:
   - trailing_whitespace
@@ -41,8 +64,8 @@ type_body_length:
   error: 450
 
 function_body_length:
-  warning: 50
-  error: 80
+  warning: 60
+  error: 100
 
 identifier_name:
   min_length:

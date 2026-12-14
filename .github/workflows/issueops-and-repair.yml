@@ -1,0 +1,401 @@
+name: IssueOps & CI Repair
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: ['KagiStore CI']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Build or release channel
+        required: true
+        type: choice
+        default: auto
+        options: [auto, test, dev, nightly, beta, rc, stable]
+      action_mode:
+        description: Execution mode (workflow-specific safety checks remain in force)
+        required: true
+        type: choice
+        default: full-pipeline
+        options: [full-pipeline, test-only, build-ipa-only, deploy-site-only]
+      bump_version:
+        description: Version bump selector
+        required: true
+        type: choice
+        default: none
+        options: [none, patch, minor, major]
+      enable_ai_autofix:
+        description: Allow read-only AI suggestions when the model endpoint and token are configured
+        required: true
+        type: boolean
+        default: false
+      bust_cache:
+        description: Cache-busting selector
+        required: true
+        type: boolean
+        default: false
+      skip_tests:
+        description: Skip tests (unused by IssueOps)
+        required: true
+        type: boolean
+        default: false
+      deploy_website:
+        description: Deploy Pages (unused by IssueOps)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manual-dispatch-help:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Explain comment-driven operation
+        run: echo "::notice title=IssueOps is comment-driven::Use an authorized /build, /reset-cache, /repair, or /generate-tests command in an issue or pull-request comment. This manual run made no changes."
+
+  issue-command:
+    if: github.event_name == 'issue_comment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Authorize and dispatch allowlisted command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          AUTHOR: ${{ github.event.comment.user.login }}
+          ASSOCIATION: ${{ github.event.comment.author_association }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          GITHUB_MODELS_ENDPOINT: ${{ vars.GITHUB_MODELS_ENDPOINT }}
+          GITHUB_MODELS_MODEL: ${{ vars.GITHUB_MODELS_MODEL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$ASSOCIATION" != OWNER && "$ASSOCIATION" != COLLABORATOR ]]; then
+            echo "Ignoring IssueOps command from untrusted association: $ASSOCIATION"
+            exit 0
+          fi
+          command="$(printf '%s\n' "$COMMENT_BODY" | sed -nE 's/^[[:space:]]*\/(build|reset-cache|repair|generate-tests)([[:space:]].*)?[[:space:]]*$/\1\2/p' | head -n 1 | xargs || true)"
+          [[ -n "$command" ]] || exit 0
+          verb="${command%% *}"
+          reply=""
+          case "$verb" in
+            build)
+              channel="${command#build}"
+              channel="${channel# }"
+              channel="${channel:-auto}"
+              case "$channel" in auto|test|dev|nightly|beta|rc|stable) ;; *) reply="Build not dispatched: channel must be auto, test, dev, nightly, beta, rc, or stable." ;; esac
+              if [[ -z "$reply" ]]; then
+                gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
+                  --field channel="$channel" --field action_mode=build-ipa-only \
+                  --field bust_cache=false --field skip_tests=true
+                reply="Build queued for channel '$channel' on the default branch. This IssueOps command does not build arbitrary PR-head code."
+              fi
+              ;;
+            reset-cache)
+              gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$DEFAULT_BRANCH" \
+                --field channel=auto --field action_mode=full-pipeline \
+                --field bust_cache=true --field skip_tests=false
+              reply="A cache-busted full CI run was queued on the default branch."
+              ;;
+            repair|generate-tests)
+              export ISSUEOPS_MODE="$verb"
+              reply="$(python3 scripts/issueops-ai-suggest.py)"
+              ;;
+          esac
+          if [[ -n "$reply" ]]; then
+            gh api "repos/$REPOSITORY/issues/$ISSUE_NUMBER/comments" \
+              --method POST -f body="$reply" >/dev/null
+          fi
+
+  manual-mode-guard:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Require an eligible failed internal CI run
+        run: |
+          echo "::error title=Manual repair requires diagnostics::This workflow only repairs eligible failed same-repository push runs. Use an authorized IssueOps /repair for read-only triage; no source changes were made."
+          exit 1
+
+  commit-hygiene:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      (github.event.workflow_run.conclusion == 'success' ||
+       github.event.workflow_run.conclusion == 'failure') &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch != '' &&
+      github.event.workflow_run.head_branch != 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Amend invalid latest commit and safely update its branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+          branch_sha="$(git rev-parse "refs/remotes/origin/$BRANCH")"
+          if [[ "$branch_sha" != "$HEAD_SHA" ]]; then
+            echo "::notice title=Commit hygiene skipped::The branch advanced after the CI run."
+            exit 0
+          fi
+          git switch -C "$BRANCH" "$HEAD_SHA"
+          python3 scripts/commit-hygiene.py
+          if [[ "$(git rev-parse HEAD)" == "$HEAD_SHA" ]]; then
+            echo "Latest commit already meets the required message format."
+            exit 0
+          fi
+          git push --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin "HEAD:refs/heads/$BRANCH"
+          gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$BRANCH" \
+            --field channel=auto --field action_mode=full-pipeline \
+            --field bust_cache=false --field skip_tests=false
+
+  repair-and-resume:
+    needs: commit-hygiene
+    if: >-
+      always() &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      (github.event.workflow_run.event == 'push' ||
+       github.event.workflow_run.event == 'pull_request' ||
+       github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      models: read
+    env:
+      REPOSITORY: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # Always execute repair tooling from the trusted default-branch checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Stop repeated repair before downloading artifacts
+        id: repair-loop-guard
+        shell: bash
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
+            git fetch origin "$HEAD_SHA" || {
+              echo "::notice title=Repair guard unavailable::The failed commit is not fetchable; diagnostics will decide whether repair is safe."
+              echo 'already_failed=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            }
+          fi
+          subject="$(git log -1 --format=%s "$HEAD_SHA")"
+          if [[ "$subject" == 'fix(ci): repair failed build' ]]; then
+            echo "::warning title=Auto-repair paused::The latest commit is already a repair attempt; collecting only the repeated-failure report."
+            echo 'already_failed=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'already_failed=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download simulator launch crash reports
+        if: steps.repair-loop-guard.outputs.already_failed != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: KagiStore-Simulator-Crash-Reports-${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: ${{ runner.temp }}/simulator-crash-reports
+      - name: Download pre-IPA launch crash reports
+        if: steps.repair-loop-guard.outputs.already_failed != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: KagiStore-PreIPA-Launch-Crash-Reports-${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: ${{ runner.temp }}/preipa-crash-reports
+      - name: Fetch diagnostics, fingerprint failure, and check stagnation
+        id: diagnostics
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_TREE: ${{ runner.temp }}/repair-source
+          DIAGNOSTICS: ${{ runner.temp }}/failed-run.log
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$BRANCH"
+          git cat-file -e "$HEAD_SHA^{commit}" || git fetch origin "$HEAD_SHA"
+          if ! gh run view "$RUN_ID" --repo "$REPOSITORY" --log > "$DIAGNOSTICS"; then
+            echo "::warning title=Diagnostics unavailable::Failed run logs could not be fetched; no repair was attempted."
+            echo 'allowed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for report_directory in "$RUNNER_TEMP/simulator-crash-reports" "$RUNNER_TEMP/preipa-crash-reports"; do
+            [[ -d "$report_directory" ]] || continue
+            while IFS= read -r -d '' crash_report; do
+              printf '\n\n=== Simulator crash report: %s ===\n' "$(basename "$crash_report")" >> "$DIAGNOSTICS"
+              cat "$crash_report" >> "$DIAGNOSTICS"
+            done < <(find "$report_directory" -type f -name '*.ips' -print0)
+          done
+          fingerprint="$(python3 scripts/ci-repair-signature.py "$DIAGNOSTICS")"
+          signature="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["signature"])' <<< "$fingerprint")"
+          previous_subject="$(git log -1 --format=%s "$HEAD_SHA")"
+          if [[ "$previous_subject" == 'fix(ci): repair failed build' ]]; then
+              echo "::warning title=Auto-repair paused::The latest commit was an automated repair and CI still fails with diagnostic signature $signature."
+              if command -v gh >/dev/null 2>&1; then
+                failed_job="$(gh run view "$RUN_ID" --repo "$REPOSITORY" --json jobs --jq '[.jobs[] | select(.conclusion == "failure") | .name][0] // "Unknown job"' 2>/dev/null || echo 'Unknown job')"
+                diagnostic_snippet="$(grep -Ei 'error:|fatal error:|::error|crashed|crash|terminated|test case .* failed|launch smoke failed' "$DIAGNOSTICS" | tail -n 24 | cut -c 1-240 || true)"
+                if [[ -z "$diagnostic_snippet" ]]; then
+                  diagnostic_snippet="$(tail -n 24 "$DIAGNOSTICS" | cut -c 1-240 || true)"
+                fi
+                issue_body="$RUNNER_TEMP/repeated-ci-failure-issue.md"
+                python3 - "$issue_body" "$HEAD_SHA" "$failed_job" "$RUN_ID" "$signature" "$diagnostic_snippet" "$REPOSITORY" <<'PYISSUE'
+          import sys
+          from pathlib import Path
+
+          destination = Path(sys.argv[1])
+          commit, job, run_id, signature, snippet, repository = sys.argv[2:]
+          destination.write_text(
+              "## Repeated CI failure paused auto-repair\n\n"
+              f"- Commit: `{commit}`\n"
+              f"- Failing job: {job}\n"
+              f"- Workflow run: https://github.com/{repository}/actions/runs/{run_id}\n"
+              f"- Diagnostic signature: `{signature}`\n\n"
+              "### Diagnostic / crash excerpt\n\n"
+              "```text\n" + snippet[-8000:] + "\n```\n",
+              encoding="utf-8",
+          )
+          PYISSUE
+                title="CI repeated failure: $failed_job (${HEAD_SHA:0:7})"
+                if ! gh label create ci-failure --repo "$REPOSITORY" --color F85149 \
+                  --description 'Unrecoverable repeated CI failure requiring maintainer review' >/dev/null 2>&1; then
+                  : # The label already exists, or repository policy prevents label creation.
+                fi
+                issue_number="$(gh issue list --repo "$REPOSITORY" --state open --label ci-failure --limit 1000 \
+                  --json number,body | jq -r --arg signature "$signature" \
+                  '[.[] | select(.body | contains($signature))][0].number // empty' || true)"
+                if [[ -n "$issue_number" ]]; then
+                  gh issue edit "$issue_number" --repo "$REPOSITORY" --title "$title" \
+                    --body-file "$issue_body" || echo "::warning title=Issue update failed::Could not update the existing ci-failure issue."
+                else
+                  gh issue create --repo "$REPOSITORY" --title "$title" --label ci-failure \
+                    --body-file "$issue_body" || echo "::warning title=Issue creation failed::Could not open a ci-failure issue."
+                fi
+              fi
+              echo 'allowed=false' >> "$GITHUB_OUTPUT"
+              exit 0
+          fi
+          branch_sha="$(git ls-remote origin "refs/heads/$BRANCH" | awk 'NR == 1 { print $1 }')"
+          if [[ "$branch_sha" != "$HEAD_SHA" ]]; then
+            echo "::notice title=Repair skipped::The branch advanced after this failed run; its newer commit will be verified independently."
+            echo 'allowed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git worktree add --detach "$SOURCE_TREE" "$HEAD_SHA"
+          mkdir -p "$SOURCE_TREE/scripts"
+          cp scripts/ci-autofix.py "$SOURCE_TREE/scripts/ci-autofix.py"
+          python3 - "$DIAGNOSTICS" "$SOURCE_TREE/build_error.log" <<'PYLOG'
+          import sys
+          from pathlib import Path
+
+          source = Path(sys.argv[1])
+          destination = Path(sys.argv[2])
+          lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
+          normalized = [line.split("\t", 2)[-1] if "\t" in line else line for line in lines]
+          destination.write_text("\n".join(normalized) + "\n", encoding="utf-8")
+          PYLOG
+          echo "signature=$signature" >> "$GITHUB_OUTPUT"
+          echo 'allowed=true' >> "$GITHUB_OUTPUT"
+      - name: Run deterministic preflight and opt-in AI repair passes
+        if: steps.diagnostics.outputs.allowed == 'true'
+        working-directory: ${{ runner.temp }}/repair-source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_MODELS_TOKEN: ${{ github.token }}
+          GITHUB_MODELS_ENDPOINT: ${{ vars.GITHUB_MODELS_ENDPOINT }}
+          GITHUB_MODELS_MODEL: ${{ vars.GITHUB_MODELS_MODEL }}
+          GEMINI_API_KEY: ${{ vars.ENABLE_CI_AI_REPAIR == 'true' && secrets.GEMINI_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ vars.ENABLE_CI_AI_REPAIR == 'true' && secrets.OPENAI_API_KEY || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/ci-preflight.py --fix
+          python3 scripts/ci-autofix.py build_error.log
+      - name: Commit repair and dispatch cached branch verification
+        if: steps.diagnostics.outputs.allowed == 'true'
+        working-directory: ${{ runner.temp }}/repair-source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH" "$HEAD_SHA"
+          git add -u -- '*.swift' project.yml
+          if git diff --cached --quiet; then
+            echo "No source diff was produced; recording a concise repair marker so a repeated failure pauses automation."
+            git commit --allow-empty -m "fix(ci): repair failed build"
+          else
+            git commit -m "fix(ci): repair failed build"
+          fi
+          branch_sha="$(git ls-remote origin "refs/heads/$BRANCH" | awk 'NR == 1 { print $1 }')"
+          if [[ "$branch_sha" != "$HEAD_SHA" ]]; then
+            echo "::notice title=Repair push skipped::The branch advanced while repair was running; no non-fast-forward update was attempted."
+            exit 0
+          fi
+          git push origin "HEAD:refs/heads/$BRANCH"
+          # GITHUB_TOKEN pushes do not start push workflows; dispatch explicitly to resume CI with its cache restore keys.
+          gh workflow run kagistore-ci.yml --repo "$REPOSITORY" --ref "$BRANCH" \
+            --field channel=auto --field action_mode=full-pipeline \
+            --field bust_cache=false --field skip_tests=false
+          echo "Repair pushed and a full verification was queued for $(git rev-parse HEAD)."
