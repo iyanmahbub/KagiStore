@@ -8,5 +8,8 @@ struct KagiStoreWidgetsBundle: WidgetBundle {
     var body: some Widget {
         CertificateHealthWidget()
         DownloadLiveActivity()
+        if #available(iOSApplicationExtension 18.0, *) {
+            KagiStoreSearchControl()
+        }
     }
 }

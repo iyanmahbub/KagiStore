@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import KagiStoreDomain
+import KagiFoundation
 import SwiftUI
 import WidgetKit
 
@@ -13,7 +13,7 @@ struct CertificateHealthWidget: Widget {
                 .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Certificate Health")
-        .description("Remaining certificate validity and the latest revocation status.")
+        .description("OCSP certificate health, certificate expiry, and the earliest-expiring sideloaded app.")
         .supportedFamilies([.systemSmall, .accessoryInline, .accessoryCircular, .accessoryRectangular])
     }
 }
@@ -34,8 +34,12 @@ private struct CertificateHealthProvider: TimelineProvider {
     }
 
     private func loadSummary() -> CertificateHealthSummary? {
-        let groupIdentifier = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
-        guard let defaults = groupIdentifier.flatMap({ UserDefaults(suiteName: $0) }),
+        let groupIdentifier = (Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let groupIdentifier,
+              !groupIdentifier.isEmpty,
+              !groupIdentifier.contains("$("),
+              let defaults = UserDefaults(suiteName: groupIdentifier),
               let data = defaults.data(forKey: CertificateHealthSummary.storageKey) else { return nil }
         return try? JSONDecoder().decode(CertificateHealthSummary.self, from: data)
     }
@@ -52,6 +56,17 @@ private struct CertificateHealthWidgetView: View {
 
     private var daysRemaining: Int? {
         summary?.daysRemaining()
+    }
+
+    private var appExpiryText: String? {
+        guard let summary, let days = summary.earliestSideloadedAppDaysRemaining() else { return nil }
+        return "\(summary.earliestSideloadedAppName ?? "Sideloaded app") · \(days)d"
+    }
+
+    private var liveOCSPText: String {
+        guard let summary else { return "OCSP · Unknown" }
+        let checked = summary.ocspCheckedAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "not checked"
+        return "OCSP · \(summary.revocationStatus.displayTitle) · \(checked)"
     }
 
     private var statusText: String {
@@ -91,9 +106,16 @@ private struct CertificateHealthWidgetView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Label(statusText, systemImage: statusSymbol)
+            Label(liveOCSPText, systemImage: statusSymbol)
                 .font(.caption2)
                 .foregroundStyle(statusColor)
+                .lineLimit(1)
+            if let appExpiryText {
+                Label(appExpiryText, systemImage: "app.badge.clock")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
         .padding(4)
     }
@@ -115,24 +137,28 @@ private struct CertificateHealthWidgetView: View {
                 .lineLimit(1)
             Text(daysRemaining.map { "\($0) days remaining" } ?? "Expiry unavailable")
                 .font(.caption)
-            Label(statusText, systemImage: statusSymbol)
+            Label(liveOCSPText, systemImage: statusSymbol)
                 .font(.caption2)
                 .foregroundStyle(statusColor)
+            if let appExpiryText {
+                Text(appExpiryText).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
     }
 
     private var inlineLabel: String {
-        guard let daysRemaining else { return "Certificate status unknown" }
-        return "\(daysRemaining) days · \(statusText)"
+        let appStatus = appExpiryText.map { " · \($0)" } ?? ""
+        guard let daysRemaining else { return "OCSP \(statusText)\(appStatus)" }
+        return "Cert \(daysRemaining)d · OCSP \(statusText)\(appStatus)"
     }
 
     private var statusSymbol: String {
         guard let summary else { return "questionmark.circle" }
         if daysRemaining == 0 { return "xmark.circle.fill" }
         switch summary.revocationStatus {
-        case .valid: "checkmark.circle.fill"
-        case .revoked: "xmark.circle.fill"
-        case .unknown, .checkFailed: "questionmark.circle"
+        case .valid: return "checkmark.circle.fill"
+        case .revoked: return "xmark.circle.fill"
+        case .unknown, .checkFailed: return "questionmark.circle"
         }
     }
 
@@ -140,9 +166,9 @@ private struct CertificateHealthWidgetView: View {
         guard let summary else { return .secondary }
         if daysRemaining == 0 { return .red }
         switch summary.revocationStatus {
-        case .valid: .green
-        case .revoked: .red
-        case .unknown, .checkFailed: .orange
+        case .valid: return .green
+        case .revoked: return .red
+        case .unknown, .checkFailed: return .orange
         }
     }
 }

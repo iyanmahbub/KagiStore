@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Network
+import CryptoKit
+import KagiStoreNetwork
 import Storage
 import UIKit
 import UniformTypeIdentifiers
@@ -11,12 +12,23 @@ final class ShareViewController: UIViewController {
     private enum SharedPayload {
         case repository(URL)
         case ipa(URL)
+        case archive(URL)
+        case tweak(URL)
+        case credential(URL, route: String)
         case pairing(Data, suggestedName: String)
         case unsupported
+
+        var isUnsupported: Bool {
+            if case .unsupported = self { return true }
+            return false
+        }
     }
 
     private let statusLabel = UILabel()
     private let activity = UIActivityIndicatorView(style: .large)
+    private let confirmButton = UIButton(type: .system)
+    private let cancelButton = UIButton(type: .system)
+    private var pendingPayload: SharedPayload?
     private var processed = false
 
     override func viewDidLoad() {
@@ -43,9 +55,17 @@ final class ShareViewController: UIViewController {
 
         activity.startAnimating()
 
-        let stack = UIStackView(arrangedSubviews: [activity, statusLabel])
+        confirmButton.setTitle("Continue to KagiStore", for: .normal)
+        confirmButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+        confirmButton.addTarget(self, action: #selector(confirmImport), for: .touchUpInside)
+        confirmButton.isHidden = true
+        cancelButton.setTitle("Cancel", for: .normal)
+        cancelButton.addTarget(self, action: #selector(cancelImport), for: .touchUpInside)
+        cancelButton.isHidden = true
+
+        let stack = UIStackView(arrangedSubviews: [activity, statusLabel, confirmButton, cancelButton])
         stack.axis = .vertical
-        stack.spacing = 16
+        stack.spacing = 12
         stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
@@ -79,53 +99,186 @@ final class ShareViewController: UIViewController {
 
         do {
             let payload = try await firstSupportedPayload(in: attachments)
-            switch payload {
-            case .repository(let url):
-                try openHostApp(with: "source", query: [URLQueryItem(name: "url", value: url.absoluteString)])
-                finish(with: "Opening KagiStore to add the repository…")
-            case .ipa(let fileURL):
-                let staged = try copyIntoSharedContainer(fileURL, preferredName: fileURL.lastPathComponent)
-                try openHostApp(with: "install", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
-                finish(with: "Handing the IPA to KagiStore…")
-            case .pairing(let data, let suggestedName):
-                let staged = try writeSharedData(data, preferredName: suggestedName)
-                try openHostApp(with: "pairingfile", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
-                finish(with: "Handing the pairing record to KagiStore…")
-            case .unsupported:
-                finish(with: "Share a repository link, an .ipa, or a pairing file.", isError: true)
+            guard !payload.isUnsupported else {
+                finish(with: "Share a repository link, an .ipa, .p12, .mobileprovision, or pairing file.", isError: true)
+                return
             }
+            pendingPayload = payload
+            activity.stopAnimating()
+            statusLabel.text = try previewText(for: payload)
+            statusLabel.textColor = .label
+            confirmButton.isHidden = false
+            cancelButton.isHidden = false
         } catch {
             finish(with: error.localizedDescription, isError: true)
         }
     }
 
+    @objc private func confirmImport() {
+        guard let payload = pendingPayload else { return }
+        pendingPayload = nil
+        confirmButton.isHidden = true
+        cancelButton.isHidden = true
+        activity.startAnimating()
+        Task {
+            do {
+                finish(with: try handoff(payload))
+            } catch {
+                finish(with: error.localizedDescription, isError: true)
+            }
+        }
+    }
+
+    @objc private func cancelImport() {
+        pendingPayload = nil
+        extensionContext?.cancelRequest(withError: NSError(
+            domain: "KagiStoreShare",
+            code: 3,
+            userInfo: [NSLocalizedDescriptionKey: "Import cancelled by the user."]
+        ))
+    }
+
+    private func previewText(for payload: SharedPayload) throws -> String {
+        let title: String
+        let fileURL: URL?
+        switch payload {
+        case .repository(let url): title = "Repository URL"; fileURL = nil
+            return "Review import · Repository URL\n\(url.lastPathComponent.isEmpty ? (url.host ?? url.absoluteString) : url.lastPathComponent)\nSize: available after download\nSHA-256: unavailable until downloaded\n\n\(url.absoluteString)"
+        case .ipa(let url): title = "IPA"; fileURL = url
+        case .archive(let url): title = "Archive"; fileURL = url
+        case .tweak(let url): title = "Tweak"; fileURL = url
+        case .credential(let url, _): title = "Signing file"; fileURL = url
+        case .pairing(_, let name): title = "Pairing record"; fileURL = nil
+            return "Review import\n\(name).rppairing\n\(ByteCountFormatter.string(fromByteCount: Int64(try pairingPayloadSize(payload)), countStyle: .file))\nSHA-256: \(try payloadDigest(payload))"
+        case .unsupported: return "Unsupported item"
+        }
+        guard let fileURL else { return "Review import\n\(title)" }
+        guard fileURL.isFileURL else {
+            return "Review import · \(title)\n\(fileURL.lastPathComponent)\nSize: available after download\nSHA-256: unavailable until downloaded\n\n\(fileURL.absoluteString)"
+        }
+        let hasSecurityScope = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if hasSecurityScope { fileURL.stopAccessingSecurityScopedResource() }
+        }
+        let values = try fileURL.resourceValues(forKeys: [.fileSizeKey])
+        let byteCount = Int64(values.fileSize ?? 0)
+        return "Review import · \(title)\n\(fileURL.lastPathComponent)\n\(ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file))\nSHA-256: \(try fileDigest(fileURL))"
+    }
+
+    private func pairingPayloadSize(_ payload: SharedPayload) throws -> Int {
+        guard case .pairing(let data, _) = payload else { return 0 }
+        return data.count
+    }
+
+    private func payloadDigest(_ payload: SharedPayload) throws -> String {
+        guard case .pairing(let data, _) = payload else { return "Unavailable" }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func fileDigest(_ url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func handoff(_ payload: SharedPayload) throws -> String {
+        switch payload {
+        case .repository(let url):
+            try openHostApp(with: "source", query: [URLQueryItem(name: "url", value: url.absoluteString)])
+            return "Opening KagiStore to add the repository…"
+        case .ipa(let source):
+            let staged = source.isFileURL
+                ? try copyIntoSharedContainer(source, preferredName: source.lastPathComponent)
+                : source
+            try openHostApp(with: "install", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
+            return source.isFileURL
+                ? "Handing the shared IPA to KagiStore…"
+                : "Opening KagiStore to download the shared IPA…"
+        case .archive(let source):
+            return try handoffFile(source, route: "archive", message: "Opening KagiStore to inspect the ZIP archive…")
+        case .tweak(let source):
+            return try handoffFile(source, route: "tweak", message: "Opening KagiStore to import the tweak…")
+        case .credential(let source, let route):
+            return try handoffFile(source, route: route, message: "Opening KagiStore to import the credential…")
+        case .pairing(let data, let suggestedName):
+            let staged = try writeSharedData(data, preferredName: suggestedName)
+            try openHostApp(with: "pairingfile", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
+            return "Handing the pairing record to KagiStore…"
+        case .unsupported:
+            return "Share a repository link, an .ipa, or a pairing file."
+        }
+    }
+
+    private func handoffFile(_ source: URL, route: String, message: String) throws -> String {
+        let staged = source.isFileURL
+            ? try copyIntoSharedContainer(source, preferredName: source.lastPathComponent)
+            : source
+        try openHostApp(with: route, query: [URLQueryItem(name: "url", value: staged.absoluteString)])
+        return message
+    }
+
     private func firstSupportedPayload(in attachments: [NSItemProvider]) async throws -> SharedPayload {
         for provider in attachments {
             if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-                if let url = try await loadURL(from: provider), let payload = classify(url) {
-                    return payload
+                if let url = try await loadURL(from: provider) {
+                    if let payload = classify(url) { return payload }
+                    if let payload = try pairingPayload(from: url) { return payload }
                 }
             }
             if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 if let fileURL = try await loadFileURL(from: provider) {
                     if let payload = classify(fileURL) { return payload }
-                    if fileURL.pathExtension.lowercased() == "plist" || fileURL.pathExtension.lowercased() == "rppairing" {
-                        let data = try BoundedFileReader.read(from: fileURL, maximumSize: Int64(PairingFileValidator.maximumFileSize))
-                        return .pairing(data, suggestedName: fileURL.deletingPathExtension().lastPathComponent)
-                    }
+                    if let payload = try pairingPayload(from: fileURL) { return payload }
                 }
             }
         }
         return .unsupported
     }
 
+    private func pairingPayload(from url: URL) throws -> SharedPayload? {
+        guard url.isFileURL,
+              ["plist", "rppairing", "mobiledevicepairing"].contains(url.pathExtension.lowercased()) else {
+            return nil
+        }
+        let maximumSize = Int64(PairingFileValidator.maximumFileSize)
+        let staged = try SecurityScopedFileCopier.copy(
+            from: url,
+            to: sharedContainer.appendingPathComponent("ShareInbox", isDirectory: true),
+            maximumSize: maximumSize
+        )
+        defer { try? FileManager.default.removeItem(at: staged) }
+        let data = try BoundedFileReader.read(from: staged, maximumSize: maximumSize)
+        return .pairing(data, suggestedName: url.deletingPathExtension().lastPathComponent)
+    }
+
     private func classify(_ url: URL) -> SharedPayload? {
-        guard url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http" else { return nil }
+        if url.isFileURL { return classifyLocalFile(url) }
+        guard ["https", "http"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return classifyRemoteURL(url)
+    }
+
+    private func classifyLocalFile(_ url: URL) -> SharedPayload? {
         switch url.pathExtension.lowercased() {
-        case "ipa": return .ipa(url)
-        case "json": return .repository(url)
-        default:
-            return url.host?.lowercased() == "github.com" ? .repository(url) : nil
+        case "ipa", "tipa": .ipa(url)
+        case "zip": .archive(url)
+        case "deb", "dylib", "framework", "bundle", "appex": .tweak(url)
+        case "p12", "pfx": .credential(url, route: "certificate")
+        case "mobileprovision": .credential(url, route: "provision")
+        default: nil
+        }
+    }
+
+    private func classifyRemoteURL(_ url: URL) -> SharedPayload? {
+        switch url.pathExtension.lowercased() {
+        case "ipa", "tipa": .ipa(url)
+        case "p12", "pfx": .credential(url, route: "certificate")
+        case "mobileprovision": .credential(url, route: "provision")
+        case "json": .repository(url)
+        default: url.host?.lowercased() == "github.com" ? .repository(url) : nil
         }
     }
 
@@ -158,26 +311,30 @@ final class ShareViewController: UIViewController {
     // MARK: - Shared container
 
     private var sharedContainer: URL {
-        let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
-            ?? "group.com.kagistore.app"
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
-            ?? FileManager.default.temporaryDirectory
+        guard let group = (Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !group.isEmpty,
+              !group.contains("$("),
+              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
+            // Re-signers commonly remove App Group entitlements. Temporary storage keeps
+            // the share extension usable without assuming the original team's container.
+            return FileManager.default.temporaryDirectory
+        }
+        return container
     }
 
-    /// File URLs are passed to the host app through the `file://` query value, which the
-    /// router maps to `.importPairingFileFromURL` / an IPA import.
+    /// Staged local file URLs are passed to the host app through a `file://` query value;
+    /// remote IPA links stay HTTPS so the host can enqueue them as downloads.
     private func copyIntoSharedContainer(_ source: URL, preferredName: String) throws -> URL {
         let inbox = sharedContainer.appendingPathComponent("ShareInbox", isDirectory: true)
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         let safeName = URL(fileURLWithPath: preferredName).lastPathComponent
-        let destination = inbox.appendingPathComponent("\(UUID().uuidString.prefix(8))-\(safeName)")
-        let didAccess = source.startAccessingSecurityScopedResource()
-        defer { if didAccess { source.stopAccessingSecurityScopedResource() } }
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
-        }
-        try FileManager.default.copyItem(at: source, to: destination)
-        return destination
+        return try SecurityScopedFileCopier.copy(
+            from: source,
+            to: inbox,
+            preferredName: safeName,
+            maximumSize: 8_589_934_592
+        )
     }
 
     private func writeSharedData(_ data: Data, preferredName: String) throws -> URL {
@@ -199,7 +356,11 @@ final class ShareViewController: UIViewController {
         components.host = route
         components.queryItems = query
         guard let url = components.url else {
-            throw NSError(domain: "KagiStoreShare", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unable to build the KagiStore handoff URL."])
+            throw NSError(
+                domain: "KagiStoreShare",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Unable to build the KagiStore handoff URL."]
+            )
         }
         var responder: UIResponder? = self
         while let current = responder {

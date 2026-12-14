@@ -4,6 +4,8 @@
 <dict>
   <key>CFBundleDisplayName</key>
   <string>$(APP_DISPLAY_NAME) Widgets</string>
+  <key>AppGroupIdentifier</key>
+  <string>$(APP_GROUP_IDENTIFIER)</string>
   <key>CFBundleShortVersionString</key>
   <string>$(MARKETING_VERSION)</string>
   <key>CFBundleVersion</key>
