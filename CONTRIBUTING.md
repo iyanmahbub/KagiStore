@@ -59,7 +59,7 @@ Maintain GPL-3.0 compatibility across modules. Keep `LICENSE`, `NOTICE`, `KagiSt
 
 ## Commits and review
 
-Use a brief, imperative Conventional Commit subject. Accepted prefixes are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`, and `revert`; an optional lowercase scope is welcome. Install the local message hook with `git config core.hooksPath .githooks`. It removes attribution trailers and normalizes commit subjects and missing summaries from changed paths. Keep commits focused; history rewrites require explicit repository-owner approval.
+Use a brief, imperative Conventional Commit subject. Accepted prefixes are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`, and `revert`; an optional lowercase scope is welcome. Install the local hooks with `git config core.hooksPath .githooks`. The pre-commit hook runs the safe Swift preflight autofixes on staged Swift files and re-stages those files; the commit-message hook removes attribution trailers and normalizes commit subjects and missing summaries from changed paths. Keep commits focused; history rewrites require explicit repository-owner approval.
 
 Pull requests should explain user-visible and operational impact, name the behavior that changed, and report verification accurately. Update architecture or user documentation when a boundary or workflow changes. Do not claim simulator, device, server, or live-service behavior was tested unless it was exercised.
 

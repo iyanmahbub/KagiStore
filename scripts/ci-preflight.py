@@ -168,6 +168,56 @@ def changed_swift_paths(staged: bool) -> list[Path]:
     return sorted(paths)
 
 
+def autofix_swift_paths(staged: bool = False) -> list[Path]:
+    """Collect changed Swift files across app, package, widget, share, and test targets."""
+    commands: list[list[str]] = []
+    if staged:
+        commands.append(["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"])
+    else:
+        commands.append(["git", "diff", "HEAD", "--name-only", "-z", "--diff-filter=ACMR"])
+        try:
+            subprocess.run(
+                ["git", "rev-parse", "--verify", "HEAD^"], cwd=ROOT, check=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            commands.append(["git", "diff", "HEAD^", "HEAD", "--name-only", "-z", "--diff-filter=ACMR"])
+        except subprocess.CalledProcessError:
+            pass
+        commands.append(["git", "ls-files", "--others", "--exclude-standard", "-z"])
+    paths: set[Path] = set()
+    for command in commands:
+        for item in subprocess.check_output(command, cwd=ROOT).split(b"\0"):
+            if not item:
+                continue
+            relative = Path(item.decode("utf-8", "surrogateescape"))
+            absolute = ROOT / relative
+            if relative.suffix.lower() == ".swift" and absolute.is_file():
+                paths.add(absolute)
+    return sorted(paths)
+
+
+def static_guard_swift_paths(staged: bool = False) -> list[Path]:
+    """Use worktree changes locally, or the last commit after checkout in CI."""
+    if staged:
+        return autofix_swift_paths(staged=True)
+    changed_raw = subprocess.check_output(
+        ["git", "diff", "HEAD", "--name-only", "-z", "--diff-filter=ACMR"], cwd=ROOT
+    )
+    untracked_raw = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=ROOT
+    )
+    worktree_items = [item for item in (*changed_raw.split(b"\0"), *untracked_raw.split(b"\0")) if item]
+    if worktree_items:
+        paths: set[Path] = set()
+        for item in worktree_items:
+            relative = Path(item.decode("utf-8", "surrogateescape"))
+            absolute = ROOT / relative
+            if relative.suffix.lower() == ".swift" and absolute.is_file():
+                paths.add(absolute)
+        return sorted(paths)
+    return autofix_swift_paths(staged=False)
+
+
 def swift_code_without_comments_or_strings(source: str) -> str:
     """Mask Swift comments and string literals without changing offsets or newlines."""
     chars = list(source)
@@ -248,6 +298,355 @@ def swift_matching_brace(code: str, opening: int) -> int | None:
             if depth == 0:
                 return index
     return None
+
+
+def swift_matching_delimiter(code: str, opening: int, left: str = "(", right: str = ")") -> int | None:
+    """Find a matching delimiter in comment/string-masked Swift without rewriting braces."""
+    if opening < 0 or opening >= len(code) or code[opening] != left:
+        return None
+    depth = 0
+    for index in range(opening, len(code)):
+        if code[index] == left:
+            depth += 1
+        elif code[index] == right:
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+
+def swift_top_level_arguments(code: str, opening: int, closing: int) -> list[tuple[int, int]]:
+    """Return argument spans split on commas outside nested delimiters."""
+    spans: list[tuple[int, int]] = []
+    start = opening + 1
+    stack: list[str] = []
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    for index in range(opening + 1, closing):
+        char = code[index]
+        if char in pairs:
+            stack.append(pairs[char])
+        elif stack and char == stack[-1]:
+            stack.pop()
+        elif char == "," and not stack:
+            spans.append((start, index))
+            start = index + 1
+    if start < closing or spans:
+        spans.append((start, closing))
+    return spans
+
+
+def normalize_trailing_whitespace(source: str) -> str:
+    """Trim line-end spaces and trailing blank lines, retaining one final newline."""
+    lines = [line.rstrip("\r\n").rstrip(" \t") for line in source.splitlines()]
+    while lines and not lines[-1]:
+        lines.pop()
+    return "\n".join(lines) + ("\n" if source or lines else "")
+
+
+def _swift_import_insert(source: str, required: list[str]) -> str:
+    if not required:
+        return source
+    import_matches = list(re.finditer(r"^\s*import\b", source, flags=re.MULTILINE))
+    if import_matches and "#if" in source[:import_matches[-1].start()]:
+        return source
+    lines = source.splitlines(keepends=True)
+    import_lines = [index for index, line in enumerate(lines) if re.match(r"^\s*import\b", line)]
+    if import_lines:
+        insert_at = import_lines[-1] + 1
+    else:
+        insert_at = 0
+        while insert_at < len(lines) and (lines[insert_at].startswith("//") or not lines[insert_at].strip()):
+            insert_at += 1
+        if insert_at == 0 and lines and lines[0].startswith("#!"):
+            insert_at = 1
+    lines.insert(insert_at, "".join(f"import {module}\n" for module in required))
+    return "".join(lines)
+
+
+def _swift_try_is_handled(body: str) -> bool:
+    """Return true when every throwing try is inside a do/catch or XCTest throws assertion."""
+    ignored: list[tuple[int, int]] = []
+    for match in re.finditer(r"\bdo\s*\{", body):
+        opening = body.find("{", match.start(), match.end())
+        closing = swift_matching_brace(body, opening)
+        if closing is None:
+            continue
+        if re.match(r"\s*catch\b", body[closing + 1:]):
+            ignored.append((opening + 1, closing))
+
+    assertion = re.compile(r"\bXCTAssertThrows\w*\b")
+    for match in assertion.finditer(body):
+        cursor = match.end()
+        while cursor < len(body) and body[cursor].isspace():
+            cursor += 1
+        if cursor < len(body) and body[cursor] == "(":
+            closing = swift_matching_delimiter(body, cursor)
+            if closing is not None:
+                ignored.append((cursor + 1, closing))
+                cursor = closing + 1
+                while cursor < len(body) and body[cursor].isspace():
+                    cursor += 1
+        if cursor < len(body) and body[cursor] == "{":
+            closing = swift_matching_brace(body, cursor)
+            if closing is not None:
+                ignored.append((cursor + 1, closing))
+
+    throwing_tries = re.finditer(r"\btry\b\s+(?![?!])", body)
+    return all(any(start <= match.start() < end for start, end in ignored) for match in throwing_tries)
+
+
+def _add_throws_to_tests(source: str) -> str:
+    code = swift_code_without_comments_or_strings(source)
+    insertions: list[tuple[int, str]] = []
+    for start, opening, closing, _, signature in swift_function_bodies(code):
+        name = re.search(r"\bfunc\s+(test\w*)\b", signature)
+        if name is None or re.search(r"\b(?:throws|rethrows)\b", signature):
+            continue
+        body = code[opening + 1:closing]
+        if _swift_try_is_handled(body):
+            continue
+        if not re.search(r"\btry\b\s+(?![?!])", body):
+            continue
+        async_effect = re.search(r"\basync\b", signature)
+        if async_effect:
+            insertions.append((start + async_effect.end(), " throws"))
+            continue
+        parameter_open = code.find("(", start, opening)
+        parameter_close = swift_matching_delimiter(code, parameter_open)
+        if parameter_close is not None:
+            insertions.append((parameter_close + 1, " throws"))
+    for offset, text in reversed(insertions):
+        source = source[:offset] + text + source[offset:]
+    return source
+
+
+def _normalize_unsafe_certificate_casts(source: str) -> str:
+    code = swift_code_without_comments_or_strings(source)
+    replacements: list[tuple[int, int]] = []
+    for match in re.finditer(r"\bunsafeBitCast\s*\(", code):
+        opening = code.find("(", match.start(), match.end())
+        closing = swift_matching_delimiter(code, opening)
+        if closing is None:
+            continue
+        arguments = swift_top_level_arguments(code, opening, closing)
+        if len(arguments) != 2:
+            continue
+        target_start, target_end = arguments[1]
+        target = code[target_start:target_end]
+        if re.fullmatch(r"\s*to\s*:\s*SecCertificate\s*\.\s*self\s*", target):
+            name = re.match(r"unsafeBitCast", code[match.start():])
+            if name:
+                replacements.append((match.start(), match.start() + name.end()))
+    for start, end in reversed(replacements):
+        source = source[:start] + "unsafeDowncast" + source[end:]
+    return source
+
+
+def _add_existential_any(source: str) -> str:
+    code = swift_code_without_comments_or_strings(source)
+    replacements: list[tuple[int, int, str]] = []
+    property_pattern = re.compile(
+        r"(?m)^(\s*(?:(?:@[A-Za-z_]\w*(?:\([^()\n]*\))?|"
+        r"public|private|fileprivate|internal|package|static|class|final|lazy|weak|unowned|nonisolated|override|"
+        r"(?:private|fileprivate)\s*\(\s*set\s*\))\s+)*"
+        r"(?:var|let)\s+[A-Za-z_]\w*\s*:\s*)(Decoder|Encoder)(?![A-Za-z0-9_?.])"
+    )
+    for match in property_pattern.finditer(code):
+        replacements.append((match.start(2), match.end(2), "any " + match.group(2)))
+
+    for start, opening, _, _, _ in swift_function_bodies(code):
+        parameter_open = code.find("(", start, opening)
+        parameter_close = swift_matching_delimiter(code, parameter_open)
+        if parameter_close is None:
+            continue
+        for match in re.finditer(r":\s*(Decoder|Encoder)(?![A-Za-z0-9_?.])", code[parameter_open + 1:parameter_close]):
+            type_start = parameter_open + 1 + match.start(1)
+            type_end = parameter_open + 1 + match.end(1)
+            replacements.append((type_start, type_end, "any " + match.group(1)))
+
+    for start, end, replacement in sorted(set(replacements), reverse=True):
+        source = source[:start] + replacement + source[end:]
+    return source
+
+
+def fix_swift_source(relative_path: str, source: str) -> str:
+    """Apply conservative, idempotent Swift 6 fixes without changing brace structure."""
+    code = swift_code_without_comments_or_strings(source)
+    imports = set(re.findall(r"^\s*import\s+(\w+)\b", code, flags=re.MULTILINE))
+    foundation_symbols = re.compile(
+        r"\b(?:URL|URLComponents|URLRequest|URLSession|URLCache|Data|Date|UUID|FileManager|"
+        r"UserDefaults|ProcessInfo|Bundle|JSONEncoder|JSONDecoder|JSONSerialization|"
+        r"ISO8601DateFormatter|Calendar|TimeZone|Locale|NotificationCenter|Notification|"
+        r"NSError|NSNumber|NSObject|NSLock|NSCache|CharacterSet|NSRegularExpression|FileHandle|RunLoop|Timer|"
+        r"DateFormatter|URLQueryItem|OperationQueue|DispatchTime|DispatchQueue)\b"
+    )
+    swiftui_symbols = re.compile(
+        r"@(?:State|StateObject|Binding|ObservedObject|Environment|EnvironmentObject|AppStorage|"
+        r"SceneStorage|FocusState|GestureState)\b|"
+        r"\b(?:View|Color|VStack|HStack|ZStack|Text|TextField|Button|Image|Label|Spacer|Group|"
+        r"ForEach|ScrollView|NavigationStack|NavigationSplitView|NavigationLink|ToolbarItem|"
+        r"Observable|GeometryReader|Form|Section|List|Toggle|Slider|Picker|ProgressView|AnyView|"
+        r"Font|Menu|TabView|DisclosureGroup|LazyVGrid|LazyVStack|ViewThatFits|Canvas|Shape|"
+        r"RoundedRectangle|Circle|Link|ShareLink|ControlGroup)\b"
+    )
+    required: list[str] = []
+    if "SwiftUI" not in imports and swiftui_symbols.search(code):
+        required.append("SwiftUI")
+    if "Foundation" not in imports and foundation_symbols.search(code):
+        required.append("Foundation")
+    if "Storage" not in imports and re.search(r"\bAppPackage\b", code):
+        required.append("Storage")
+    if "Signing" not in imports and re.search(r"\bPreSignValidator\b", code):
+        required.append("Signing")
+    source = _swift_import_insert(source, required)
+    source = _add_throws_to_tests(source)
+    source = _normalize_unsafe_certificate_casts(source)
+    source = _add_existential_any(source)
+    return normalize_trailing_whitespace(source)
+
+
+def _is_string_literal_argument(argument: str) -> bool:
+    return re.match(r"\s*(?:#+)?(?:\"|\"\"\")", argument) is not None
+
+
+def check_section_initializer_source(path: Path, source: str) -> list[str]:
+    code = swift_code_without_comments_or_strings(source)
+    issues: list[str] = []
+    for match in re.finditer(r"\bSection\s*\(", code):
+        opening = code.find("(", match.start(), match.end())
+        closing = swift_matching_delimiter(code, opening)
+        if closing is None:
+            continue
+        arguments = swift_top_level_arguments(code, opening, closing)
+        if not arguments:
+            continue
+        first_start, first_end = arguments[0]
+        if not _is_string_literal_argument(source[first_start:first_end]):
+            continue
+        tail = closing + 1
+        while tail < len(code) and code[tail].isspace():
+            tail += 1
+        if tail >= len(code) or code[tail] != "{":
+            continue
+        if re.search(r"\bheader\s*:", code[opening + 1:closing]):
+            continue
+        issues.append(
+            f"SwiftUI Section shorthand in {path.as_posix()}:{swift_line_number(code, match.start())}; "
+            "use Section { ... } header: { Text(\"...\") }."
+        )
+    return issues
+
+
+def check_spotlight_callback_source(path: Path, source: str) -> list[str]:
+    code = swift_code_without_comments_or_strings(source)
+    functions = swift_function_bodies(code)
+    issues: list[str] = []
+    calls = re.compile(r"\b(indexSearchableItems|deleteSearchableItems)\s*\(")
+    for match in calls.finditer(code):
+        opening = code.find("(", match.start(), match.end())
+        closing = swift_matching_delimiter(code, opening)
+        if closing is None:
+            continue
+        arguments = code[opening + 1:closing]
+        callback_open: int | None = None
+        named_handler = re.search(r"\bcompletionHandler\s*:\s*", arguments)
+        if named_handler:
+            callback_open = code.find("{", opening + 1 + named_handler.end(), closing)
+        else:
+            cursor = closing + 1
+            while cursor < len(code) and code[cursor].isspace():
+                cursor += 1
+            if cursor < len(code) and code[cursor] == "{":
+                callback_open = cursor
+        if callback_open is None or callback_open < 0:
+            continue
+
+        annotated_callback = "@Sendable" in code[callback_open:min(len(code), callback_open + 160)]
+        nonisolated_function = False
+        for function_start, function_open, function_close, _, signature in functions:
+            if not (function_open < match.start() < function_close):
+                continue
+            line_start = code.rfind("\n", 0, function_start) + 1
+            modifier_prefix = code[line_start:function_start]
+            nonisolated_function = bool(
+                re.search(r"\bnonisolated\b", signature)
+                or re.search(r"\bnonisolated\b", modifier_prefix)
+            )
+            break
+        if not annotated_callback and not nonisolated_function:
+            issues.append(
+                f"CoreSpotlight completion callback in {path.as_posix()}:{swift_line_number(code, match.start())} "
+                "must be inside a nonisolated helper or explicitly @Sendable callback."
+            )
+    return issues
+
+
+def _swift_nonvoid_return(signature: str) -> bool:
+    parentheses = 0
+    brackets = 0
+    arrows: list[int] = []
+    index = 0
+    while index < len(signature) - 1:
+        char = signature[index]
+        if char == "(":
+            parentheses += 1
+        elif char == ")":
+            parentheses = max(0, parentheses - 1)
+        elif char == "[":
+            brackets += 1
+        elif char == "]":
+            brackets = max(0, brackets - 1)
+        elif signature.startswith("->", index) and parentheses == 0 and brackets == 0:
+            arrows.append(index)
+            index += 1
+        index += 1
+    if not arrows:
+        return False
+    return_type = signature[arrows[-1] + 2:].strip()
+    return re.fullmatch(r"(?:Void|\(\s*\))", return_type) is None
+
+
+def check_bare_switch_return_source(path: Path, source: str) -> list[str]:
+    code = swift_code_without_comments_or_strings(source)
+    issues: list[str] = []
+    for start, opening, closing, _, signature in swift_function_bodies(code):
+        if not _swift_nonvoid_return(signature):
+            continue
+        body = code[opening + 1:closing]
+        for match in re.finditer(r"\bswitch\b", body):
+            switch_open = body.find("{", match.end())
+            if switch_open < 0:
+                continue
+            switch_close = swift_matching_brace(body, switch_open)
+            if switch_close is None or body[switch_close + 1:].strip():
+                continue
+            prefix = body[:match.start()]
+            # Only inspect a top-level final switch, and only when another statement precedes it.
+            if prefix.count("{") != prefix.count("}") or not prefix.strip():
+                continue
+            if re.search(r"\breturn\s*$", prefix):
+                continue
+            issues.append(
+                f"Non-Void function ending in a bare switch in {path.as_posix()}:"
+                f"{swift_line_number(code, opening + 1 + match.start())}; add an explicit return."
+            )
+            break
+    return issues
+
+
+def check_swift_static_guards(paths: list[Path]) -> list[str]:
+    """Read-only checks for ambiguous SwiftUI sections, Spotlight callbacks, and switch returns."""
+    issues: list[str] = []
+    for path in paths:
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        relative = path.relative_to(ROOT)
+        issues.extend(check_section_initializer_source(relative, source))
+        issues.extend(check_spotlight_callback_source(relative, source))
+        issues.extend(check_bare_switch_return_source(relative, source))
+    return issues
 
 
 def swift_view_property_complexity_warnings() -> list[str]:
@@ -673,71 +1072,28 @@ def changed_text_paths(staged: bool = False) -> list[Path]:
 
 
 def apply_swift_preflight_fixes(staged: bool = False) -> list[str]:
-    """Apply whitespace and unambiguous missing-import fixes only."""
+    """Apply safe, idempotent source fixes; no rewrite changes Swift brace structure."""
     changed: set[str] = set()
-    foundation_symbols = re.compile(
-        r"\b(?:URL|URLComponents|URLRequest|URLSession|URLCache|Data|Date|UUID|FileManager|"
-        r"UserDefaults|ProcessInfo|Bundle|JSONEncoder|JSONDecoder|JSONSerialization|"
-        r"ISO8601DateFormatter|Calendar|TimeZone|Locale|NotificationCenter|Notification|"
-        r"NSError|NSLock|NSCache|CharacterSet|NSRegularExpression|FileHandle|RunLoop|Timer|"
-        r"DispatchQueue)\b"
-    )
-    swiftui_symbols = re.compile(
-        r"@(?:State|Binding|Environment|AppStorage|SceneStorage)\b|"
-        r"\b(?:View|Color|VStack|HStack|ZStack|Text|Button|Image|Label|Spacer|Group|"
-        r"ForEach|ScrollView|NavigationStack|NavigationSplitView|ToolbarItem|Observable|"
-        r"GeometryReader|Form|Section|List|Toggle|Slider|Picker|ProgressView|AnyView|Font)\b"
-    )
-
-    for path in changed_swift_paths(staged):
+    for path in autofix_swift_paths(staged):
         try:
             source = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        code = swift_code_without_comments_or_strings(source)
-        imports = set(re.findall(r"^\s*import\s+(\w+)\b", code, flags=re.MULTILINE))
-        required: list[str] = []
-        if "SwiftUI" not in imports and "UIKit" not in imports and swiftui_symbols.search(code):
-            required.append("SwiftUI")
-        if "Foundation" not in imports and "UIKit" not in imports and foundation_symbols.search(code):
-            required.append("Foundation")
-        # A conditional import placement is ambiguous; leave such files for a human edit.
-        import_matches = list(re.finditer(r"^\s*import\b", source, flags=re.MULTILINE))
-        if required and import_matches and "#if" in source[:import_matches[-1].start()]:
-            required = []
-        if required:
-            lines = source.splitlines(keepends=True)
-            import_lines = [index for index, line in enumerate(lines) if re.match(r"^\s*import\b", line)]
-            if import_lines:
-                insert_at = import_lines[-1] + 1
-            else:
-                insert_at = 0
-                while insert_at < len(lines) and (
-                    lines[insert_at].startswith("//") or not lines[insert_at].strip()
-                ):
-                    insert_at += 1
-                if insert_at == 0 and lines and lines[0].startswith("#!"):
-                    insert_at = 1
-            insertion = "".join(f"import {module}\n" for module in required)
-            lines.insert(insert_at, insertion)
-            source = "".join(lines)
-            changed.add(path.relative_to(ROOT).as_posix())
-        normalized_lines = [line.rstrip("\r\n").rstrip(" \t") for line in source.splitlines()]
-        updated = "\n".join(normalized_lines) + ("\n" if source or normalized_lines else "")
+        updated = fix_swift_source(path.relative_to(ROOT).as_posix(), source)
         if updated != source:
             path.write_text(updated, encoding="utf-8", newline="\n")
             changed.add(path.relative_to(ROOT).as_posix())
 
-    for path in changed_text_paths(staged):
-        try:
-            source = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        normalized_lines = [line.rstrip("\r\n").rstrip(" \t") for line in source.splitlines()]
-        updated = "\n".join(normalized_lines) + ("\n" if source or normalized_lines else "")
-        if updated != source:
-            path.write_text(updated, encoding="utf-8", newline="\n")
-            changed.add(path.relative_to(ROOT).as_posix())
+    if not staged:
+        for path in changed_text_paths(staged=False):
+            try:
+                source = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            updated = normalize_trailing_whitespace(source)
+            if updated != source:
+                path.write_text(updated, encoding="utf-8", newline="\n")
+                changed.add(path.relative_to(ROOT).as_posix())
     return sorted(changed)
 
 
@@ -1002,6 +1358,7 @@ def main() -> int:
     paths = tracked_paths(args.staged)
     complexity_warnings = swift_view_property_complexity_warnings()
     issues = security_check(paths)
+    issues.extend(check_swift_static_guards(static_guard_swift_paths(args.staged)))
     issues.extend(check_pasteboard_detection_callbacks())
     issues.extend(check_swift6_concurrency_guards(args.staged))
     issues.extend(check_cross_file_symbol_guards(args.staged))
@@ -1018,7 +1375,7 @@ def main() -> int:
         issues.extend(local_build_inputs_check())
     for warning in complexity_warnings:
         print(f"WARNING: {warning}", file=sys.stderr)
-    if issues:
+    if issues or complexity_warnings:
         for issue in issues:
             print(f"ERROR: {issue}", file=sys.stderr)
         return 1

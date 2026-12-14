@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+# Avoid staging unrelated working-tree edits in a Swift file that also has staged changes.
+python3 - <<'PY'
+import subprocess
+import sys
+
+root = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
+staged = set(filter(None, subprocess.check_output(
+    ["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR", "--", "*.swift"],
+    cwd=root,
+).decode().split("\0")))
+if not staged:
+    raise SystemExit(0)
+unstaged = set(filter(None, subprocess.check_output(
+    ["git", "diff", "--name-only", "-z", "--diff-filter=ACMR", "--", "*.swift"],
+    cwd=root,
+).decode().split("\0")))
+conflicts = sorted(staged & unstaged)
+if conflicts:
+    print(
+        "Pre-commit autofix stopped: staged Swift files also contain unstaged edits; "
+        "stage or temporarily set aside those edits first: " + ", ".join(conflicts),
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+PY
+
+staged_swift="$(git diff --cached --name-only --diff-filter=ACMR -- '*.swift')"
+[ -n "$staged_swift" ] || exit 0
+
+set +e
+python3 scripts/ci-preflight.py --staged --fix
+preflight_status=$?
+set -e
+
+# Re-stage just the staged Swift paths after safe fixes, even when a guard blocks commit.
+git diff --cached --name-only -z --diff-filter=ACMR -- '*.swift' | xargs -0 git add --
+exit "$preflight_status"

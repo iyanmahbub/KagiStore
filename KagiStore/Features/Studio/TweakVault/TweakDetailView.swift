@@ -15,6 +15,10 @@ struct TweakDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var liveReport: MachODependencyReport?
 
+    private var dependencyCount: Int {
+        liveReport?.linkedLibraries.count ?? tweak.dependencies.count
+    }
+
     var body: some View {
         List {
             Section {
@@ -24,7 +28,6 @@ struct TweakDetailView: View {
                     LabeledContent("Size",
                                    value: ByteCountFormatter.string(fromByteCount: tweak.sizeBytes, countStyle: .file))
                 }
-                let dependencyCount = liveReport?.linkedLibraries.count ?? tweak.dependencies.count
                 Label(
                     dependencyCount == 0 ? "No dynamic dependencies detected" : "\(dependencyCount) dynamic dependencies",
                     systemImage: dependencyCount == 0 ? "checkmark.circle" : "point.3.connected.trianglepath.dotted"
@@ -42,7 +45,7 @@ struct TweakDetailView: View {
                 Text("Overview")
             }
 
-            Section("Loader & Architectures") {
+            Section {
                 let archs = liveReport?.architectures ?? tweak.architectures
                 LabeledContent("Architectures",
                                value: archs.isEmpty ? "Universal / Resource" : archs.joined(separator: ", "))
@@ -58,10 +61,12 @@ struct TweakDetailView: View {
                     LabeledContent("Install Name", value: installName)
                         .font(.caption)
                 }
+            } header: {
+                Text("Loader & Architectures")
             }
 
             let linked = liveReport?.linkedLibraries ?? tweak.dependencies
-            Section("Mach-O LC_LOAD_DYLIB Dependencies (\(linked.count))") {
+            Section {
                 if linked.isEmpty {
                     Text("No dynamic library load commands detected.")
                         .font(.subheadline)
@@ -80,13 +85,17 @@ struct TweakDetailView: View {
                         }
                     }
                 }
+            } header: {
+                Text("Mach-O LC_LOAD_DYLIB Dependencies (\(linked.count))")
             }
 
             if let rpaths = liveReport?.rpaths, !rpaths.isEmpty {
-                Section("Runpath Search Paths (LC_RPATH)") {
+                Section {
                     ForEach(rpaths, id: \.self) { rp in
                         Text(rp).font(.caption.monospaced())
                     }
+                } header: {
+                    Text("Runpath Search Paths (LC_RPATH)")
                 }
             }
         }
