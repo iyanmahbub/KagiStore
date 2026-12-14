@@ -13,21 +13,35 @@ public struct CertificateHealthSummary: Codable, Equatable, Sendable {
     public let expirationDate: Date?
     public let revocationStatus: RevocationStatus
     public let updatedAt: Date
+    public let earliestSideloadedAppName: String?
+    public let earliestSideloadedAppExpiration: Date?
+    public let ocspCheckedAt: Date?
 
     public init(
         certificateName: String,
         expirationDate: Date?,
         revocationStatus: RevocationStatus,
-        updatedAt: Date = .now
+        updatedAt: Date = .now,
+        earliestSideloadedAppName: String? = nil,
+        earliestSideloadedAppExpiration: Date? = nil,
+        ocspCheckedAt: Date? = nil
     ) {
         self.certificateName = certificateName
         self.expirationDate = expirationDate
         self.revocationStatus = revocationStatus
         self.updatedAt = updatedAt
+        self.earliestSideloadedAppName = earliestSideloadedAppName
+        self.earliestSideloadedAppExpiration = earliestSideloadedAppExpiration
+        self.ocspCheckedAt = ocspCheckedAt
     }
 
     public func daysRemaining(referenceDate: Date = .now) -> Int? {
         guard let expirationDate else { return nil }
         return max(0, Int(ceil(expirationDate.timeIntervalSince(referenceDate) / 86_400)))
+    }
+
+    public func earliestSideloadedAppDaysRemaining(referenceDate: Date = .now) -> Int? {
+        guard let earliestSideloadedAppExpiration else { return nil }
+        return max(0, Int(ceil(earliestSideloadedAppExpiration.timeIntervalSince(referenceDate) / 86_400)))
     }
 }
