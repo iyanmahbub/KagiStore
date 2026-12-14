@@ -2,7 +2,7 @@
 
 import Storage
 import XCTest
-@testable import KagiStore
+import KagiStore
 
 final class AppConfigurationTests: XCTestCase {
     func testResolvesBundleIdentityAndVersion() {

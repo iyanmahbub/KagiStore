@@ -3,7 +3,7 @@
 import Foundation
 import Storage
 import XCTest
-@testable import KagiStoreDomain
+@testable import KagiFoundation
 
 final class DomainModelTests: XCTestCase {
     func testErrorIncludesRecovery() {

@@ -1,10 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
+import KagiStoreArchives
 import Storage
 import XCTest
-@testable import MachO
+@testable import KagiStoreMachO
 
 final class MachOEngineTests: XCTestCase {
     func testMachOInspectionInjectionAndJailbreakPathRewriting() throws {
@@ -87,13 +88,37 @@ final class MachOEngineTests: XCTestCase {
 
         let service = TweakLibraryService(substrateFrameworkSourceURL: ellekitFramework)
         let tweakItem = TweakItem(name: "DemoTweak", fileURL: debFileURL, isEnabled: true)
-        let injectedNames = try service.inject([tweakItem], intoAppBundle: appDir)
+        let injectedNames = try service.injectIntoAppBundle([tweakItem], at: appDir)
         XCTAssertEqual(injectedNames, ["DemoTweak.dylib"])
         XCTAssertTrue(fm.fileExists(atPath: appDir.appendingPathComponent("Frameworks/CydiaSubstrate.framework/CydiaSubstrate").path))
 
         let hostReport = try TweakDependencyInspector().inspect(binaryURL: appDir.appendingPathComponent("Host"))
         XCTAssertTrue(hostReport.linkedLibraries.contains("@rpath/CydiaSubstrate.framework/CydiaSubstrate"))
         XCTAssertTrue(hostReport.linkedLibraries.contains("@rpath/DemoTweak.dylib"))
+    }
+
+    func testInjectionFailsWhenRequiredRpathCannotBeAdded() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("KagiRpathFailure-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let appURL = root.appendingPathComponent("Host.app", isDirectory: true)
+        try fileManager.createDirectory(at: appURL, withIntermediateDirectories: true)
+        let info: [String: Any] = ["CFBundleIdentifier": "com.example.host", "CFBundleExecutable": "Host"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: appURL.appendingPathComponent("Info.plist"))
+        try Self.makeMachOWithExistingLoadAndLimitedHeaderPadding("@rpath/a.dylib")
+            .write(to: appURL.appendingPathComponent("Host"))
+
+        let tweakURL = root.appendingPathComponent("a.dylib")
+        try Self.makeMachODylibWithLoadCommand(installName: nil, linkedPath: "/usr/lib/libSystem.B.dylib")
+            .write(to: tweakURL)
+        let tweak = TweakItem(name: "A", fileURL: tweakURL, isEnabled: true)
+
+        XCTAssertThrowsError(try TweakLibraryService().injectIntoAppBundle([tweak], at: appURL)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Insufficient Mach-O header padding to add LC_RPATH"))
+        }
     }
 
     func testIPATweakExtractorExtractsEmbeddedDylibsIntoVault() throws {
@@ -127,6 +152,31 @@ final class MachOEngineTests: XCTestCase {
     }
 
     // MARK: - Binary Fixture Builders
+
+    private static func makeMachOWithExistingLoadAndLimitedHeaderPadding(_ installPath: String) -> Data {
+        let segmentCommandSize = 152
+        let loadCommand = buildDylibLC(cmd: 0x0C, path: installPath)
+        let sizeofCommands = segmentCommandSize + loadCommand.count
+        let firstSectionOffset = 32 + sizeofCommands + 32
+        var bytes = [UInt8](repeating: 0, count: 4096)
+        writeU32(&bytes, 0, 0xFEEDFACF)
+        writeU32(&bytes, 4, 0x0100000C)
+        writeU32(&bytes, 8, 0)
+        writeU32(&bytes, 12, 2)
+        writeU32(&bytes, 16, 2)
+        writeU32(&bytes, 20, UInt32(sizeofCommands))
+
+        writeU32(&bytes, 32, 0x19) // LC_SEGMENT_64
+        writeU32(&bytes, 36, UInt32(segmentCommandSize))
+        writeU32(&bytes, 64, 4096) // vmsize
+        writeU32(&bytes, 80, 4096) // filesize
+        writeU32(&bytes, 96, 1) // nsects
+        writeU32(&bytes, 144, 16) // section size
+        writeU32(&bytes, 152, UInt32(firstSectionOffset)) // section file offset
+        let loadCommandStart = 32 + segmentCommandSize
+        bytes.replaceSubrange(loadCommandStart..<(32 + sizeofCommands), with: loadCommand)
+        return Data(bytes)
+    }
 
     private static func makeMachODylibWithLoadCommand(installName: String?, linkedPath: String) -> Data {
         var bytes = [UInt8](repeating: 0, count: 4096)
@@ -200,7 +250,7 @@ final class MachOEngineTests: XCTestCase {
 
     private static func wrapInRawZstdFrame(_ payload: Data) -> Data {
         var out = Data()
-        var magic: UInt32 = 0xFD2FB528.littleEndian
+        var magic = UInt32(0xFD2FB528).littleEndian
         withUnsafeBytes(of: &magic) { out.append(contentsOf: $0) }
         out.append(0xA0) // single_segment=1, fcs_flag=2 (4-byte FCS)
         var fcs = UInt32(payload.count).littleEndian

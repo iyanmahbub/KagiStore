@@ -1,0 +1,154 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import XCTest
+import KagiStore
+
+@MainActor
+final class NavigationConfigurationTests: XCTestCase {
+    func testFreshConfigurationStartsOnHome() throws {
+        let router = TabRouter(defaults: try makeDefaults())
+
+        XCTAssertEqual(router.selection, .home)
+    }
+
+    func testLegacyNavigationPreferencesKeepNewOptionalTabsHidden() throws {
+        let defaults = try makeDefaults()
+        defaults.set("", forKey: "hiddenPrimaryTabs")
+
+        let router = TabRouter(defaults: defaults)
+
+        XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
+        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 1)
+    }
+
+    func testConfiguredLaunchTabAndSearchDestinationAreRestored() throws {
+        let defaults = try makeDefaults()
+        defaults.set(AppTab.search.rawValue, forKey: "defaultLaunchTab")
+
+        let router = TabRouter(defaults: defaults)
+
+        XCTAssertEqual(router.selection, .search)
+        XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
+    }
+
+    func testPinnedTabsLeadAndHiddenSelectionMovesToVisibleDestination() throws {
+        let router = TabRouter(defaults: try makeDefaults())
+        router.select(.library)
+        router.setVisible(false, for: .library)
+        router.setPinned(true, for: .certificates)
+
+        XCTAssertNotEqual(router.selection, .library)
+        XCTAssertFalse(router.visibleTabs.contains(.library))
+        XCTAssertEqual(router.visibleTabs.first, .certificates)
+        XCTAssertEqual(router.visibleTabs.last, .search)
+    }
+
+    func testHiddenSearchFallsBackToPresentation() throws {
+        let router = TabRouter(defaults: try makeDefaults())
+        router.setVisible(false, for: .search)
+
+        router.openSearch()
+
+        XCTAssertTrue(router.searchPresented)
+        XCTAssertNotEqual(router.selection, .search)
+    }
+
+    func testImportRequestSelectsLibraryAndIsConsumedOnce() throws {
+        let router = TabRouter(defaults: try makeDefaults())
+        router.setVisible(false, for: .library)
+
+        router.requestLibraryImport()
+
+        XCTAssertEqual(router.selection, .library)
+        XCTAssertTrue(router.visibleTabs.contains(.library))
+        XCTAssertTrue(router.consumeLibraryImportRequest())
+        XCTAssertFalse(router.consumeLibraryImportRequest())
+    }
+
+    func testTabsCanBeReorderedAndResetToHomeDefaults() throws {
+        let router = TabRouter(defaults: try makeDefaults())
+        router.move(.discover, by: 1)
+        router.setPinned(true, for: .certificates)
+        router.setVisible(false, for: .library)
+        router.select(.discover)
+
+        XCTAssertEqual(router.visibleTabs.first, .certificates)
+        router.resetNavigation()
+
+        XCTAssertEqual(router.selection, .home)
+        XCTAssertEqual(router.tabOrder, TabRouter.primaryTabs)
+        XCTAssertEqual(router.visibleTabs, TabRouter.defaultVisible)
+        XCTAssertEqual(router.hiddenTabs, Set(TabRouter.primaryTabs).subtracting(TabRouter.defaultVisible))
+        XCTAssertTrue(router.pinnedTabs.isEmpty)
+    }
+
+    func testOptionalTabsCanBeShownAndSearchCanBeDragReordered() throws {
+        let defaults = try makeDefaults()
+        let router = TabRouter(defaults: defaults)
+
+        XCTAssertFalse(router.visibleTabs.contains(.studio))
+        XCTAssertFalse(router.visibleTabs.contains(.updates))
+        router.setVisible(true, for: .studio)
+        router.setVisible(true, for: .updates)
+        router.move(fromOffsets: IndexSet(integer: 4), toOffset: 1)
+
+        XCTAssertEqual(router.tabOrder[1], .search)
+        XCTAssertTrue(router.visibleTabs.contains(.studio))
+        XCTAssertTrue(router.visibleTabs.contains(.updates))
+
+        let restored = TabRouter(defaults: defaults)
+        XCTAssertEqual(restored.tabOrder, router.tabOrder)
+        XCTAssertTrue(restored.visibleTabs.contains(.studio))
+        XCTAssertTrue(restored.visibleTabs.contains(.updates))
+    }
+
+    func testSettingsSearchIndexCoversEveryGroupAndNestedControls() throws {
+        XCTAssertEqual(SettingsGroup.allCases.count, 5)
+        XCTAssertTrue(
+            SettingsSearchIndex.search("anisette verify save", group: .coreConnectivity)
+                .contains(where: { $0.id == "core.anisette" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("drag reorder studio", group: .generalAppearance)
+                .contains(where: { $0.id == "general.tabs" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("encrypted backup restore", group: .storageBackupsAbout)
+                .contains(where: { $0.id == "backup.vault" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("OCSP frequency", group: .coreConnectivity)
+                .contains(where: { $0.id == "core.signing-policies" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("privacy-safe markdown export", group: .storageBackupsAbout)
+                .contains(where: { $0.id == "diagnostics.export" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("reset preferences", group: .storageBackupsAbout)
+                .contains(where: { $0.id == "about.reset" })
+        )
+        XCTAssertTrue(
+            SettingsSearchIndex.search("delete after installing", group: .notificationsAutomation)
+                .contains(where: { $0.id == "automation.signing-rules" })
+        )
+    }
+
+    func testInvalidPersistedConfigurationKeepsHomeReachable() throws {
+        let defaults = try makeDefaults()
+        defaults.set(TabRouter.primaryTabs.map(\.rawValue).joined(separator: ","), forKey: "hiddenPrimaryTabs")
+
+        let router = TabRouter(defaults: defaults)
+
+        XCTAssertEqual(router.visibleTabs, [.home])
+        XCTAssertEqual(router.selection, .home)
+    }
+
+    private func makeDefaults() throws -> UserDefaults {
+        let suiteName = "KagiStore.NavigationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defaults.removePersistentDomain(forName: suiteName)
+        return defaults
+    }
+}

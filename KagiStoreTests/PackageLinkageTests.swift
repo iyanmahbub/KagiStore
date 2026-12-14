@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import MachO
+import KagiFoundation
+import KagiStoreMachO
 import Signing
 import Storage
 import XCTest
@@ -37,7 +37,9 @@ final class PackageLinkageTests: XCTestCase {
             "com.example.app.clone.2"
         )
         XCTAssertEqual(
-            TweakLibraryService.rewriteJailbreakDylibPath("/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate"),
+            TweakLibraryService.rewriteJailbreakDylibPath(
+                "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate"
+            ),
             "@rpath/CydiaSubstrate.framework/CydiaSubstrate"
         )
     }
