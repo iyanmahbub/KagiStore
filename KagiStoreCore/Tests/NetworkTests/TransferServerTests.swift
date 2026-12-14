@@ -255,7 +255,7 @@ final class WebDAVTransferTests: XCTestCase {
         XCTAssertTrue(portal.contains("href=\"/%3Csvg%20onload%3D%22alert%281%29%22%3E%26bad.ipa\""))
     }
 
-    func testTransferPathGuardRejectsTraversalAndEscapes() {
+    func testTransferPathGuardRejectsTraversalAndEscapes() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("KagiStore-Guard-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -27,7 +27,7 @@ final class AppleIDAppIDInventoryTests: XCTestCase {
         XCTAssertTrue(result[0].isUnused)
     }
 
-    func testWeeklyQuotaTracksRollingCreationsInsteadOfActiveInventoryCount() {
+    func testWeeklyQuotaTracksRollingCreationsInsteadOfActiveInventoryCount() throws {
         let suiteName = "AppleIDQuotaTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
