@@ -732,7 +732,6 @@ entries = [
     ("ipad", "40x40", "1x", 40), ("ipad", "40x40", "2x", 80),
     ("ipad", "76x76", "1x", 76), ("ipad", "76x76", "2x", 152),
     ("ipad", "83.5x83.5", "2x", 167),
-    ("ios-marketing", "1024x1024", "1x", 1024),
 ]
 contents = {
     "images": [{"filename": f"icon-{pixels}.png", "idiom": idiom, "scale": scale, "size": size}
@@ -740,19 +739,23 @@ contents = {
     "info": {"author": "xcode", "version": 1},
 }
 contents["images"].append({
-    "appearances": [{"appearance": "luminosity", "value": "dark"}],
-    "filename": "icon-dark-1024.png",
-    "idiom": "ios-marketing",
-    "scale": "1x",
+    "filename": "icon-1024.png",
+    "idiom": "universal",
+    "platform": "ios",
     "size": "1024x1024",
 })
-contents["images"].append({
-    "appearances": [{"appearance": "luminosity", "value": "tinted"}],
-    "filename": "icon-tinted-1024.png",
-    "idiom": "ios-marketing",
-    "scale": "1x",
-    "size": "1024x1024",
-})
+for appearance, filename in (
+    ("dark", "icon-dark-1024.png"),
+    ("clear", "icon-clear-1024.png"),
+    ("tinted", "icon-tinted-1024.png"),
+):
+    contents["images"].append({
+        "appearances": [{"appearance": "luminosity", "value": appearance}],
+        "filename": filename,
+        "idiom": "universal",
+        "platform": "ios",
+        "size": "1024x1024",
+    })
 Path(icon_dir, "Contents.json").write_text(json.dumps(contents, indent=2) + "\n")
 print(f"Rendered brand assets for {display_name!r}: default, dark, clear, and tinted "
       f"icons, {len(sizes)} app icon sizes, favicon, and banner")

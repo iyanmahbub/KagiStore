@@ -123,9 +123,9 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the dependency table and 
 
 ## Requirements
 
-- macOS 15+
-- Xcode 26+
-- iOS 17.0+
+- macOS for local development; CI uses GitHub Actions' `xcode-27` arm64 runner image (macOS 27)
+- Xcode 27.1 or newer for CI parity
+- iOS 17.0+ deployment target (Liquid Glass enhancements are availability-guarded for iOS 26.0+)
 
 ## Building
 
@@ -142,7 +142,7 @@ make rebrand      # rewrite brand xcconfig + artwork
 ## Continuous integration
 
 `.github/workflows/kagistore-ci.yml` runs on every push and pull request. Alongside the Core and
-simulator tests, its `macos-15` IPA job archives the app for generic iOS arm64, verifies the package,
+simulator tests, its `xcode-27` IPA job archives the app for generic iOS arm64, verifies the package,
 and uploads an **unsigned** IPA as a workflow artifact.
 
 - **Test IPAs are uploaded by default.** Unless a manual run picks another channel, the channel is

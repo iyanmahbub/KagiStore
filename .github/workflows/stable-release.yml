@@ -59,7 +59,7 @@ jobs:
     concurrency:
       group: pages
       cancel-in-progress: false
-    runs-on: macos-26
+    runs-on: xcode-27
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     environment:
@@ -99,7 +99,7 @@ jobs:
       - name: Restore macOS cache and install build dependencies
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
+          cache-key: ${{ runner.os }}-stable-xcode27-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
           cache-path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
@@ -111,7 +111,7 @@ jobs:
             KagiStoreCore/.build
             Vendor/ElleKit/
             build/KagiStore.xcarchive
-          restore-keys: ${{ runner.os }}-stable-xcode26-
+          restore-keys: ${{ runner.os }}-stable-xcode27-
           bust_cache: ${{ inputs.bust_cache }}
           generate-project: 'false'
           save-cache: 'false'
@@ -269,7 +269,7 @@ jobs:
             ~/Library/Developer/Xcode/DerivedData
             KagiStoreCore/.build
             build/KagiStore.xcarchive
-          key: ${{ runner.os }}-stable-xcode26-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
+          key: ${{ runner.os }}-stable-xcode27-${{ hashFiles('**/Package.resolved', '**/Package.swift', 'project.yml', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cc', '**/*.cpp', '**/*.hpp') }}
       - name: Generate emoji-free release notes
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}

@@ -53,11 +53,7 @@ struct SigningActivityCapsule: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background {
-                if #available(iOS 26.0, *) {
-                    Capsule().fill(.clear).crystalGlass(in: Capsule())
-                } else {
-                    Capsule().fill(.regularMaterial)
-                }
+                Capsule().fill(.clear).crystalGlass(in: Capsule())
             }
             .overlay { Capsule().strokeBorder(Color.primary.opacity(0.1)) }
             .shadow(color: .black.opacity(0.12), radius: 12, y: 4)

@@ -1,4 +1,5 @@
 name: KagiStore
+# CI builds on GitHub Actions xcode-27 (macOS 27 arm64, default Xcode 27.1); keep iOS deployment at 17.0.
 options:
   deploymentTarget:
     iOS: "17.0"

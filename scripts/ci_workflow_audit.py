@@ -213,11 +213,15 @@ def audit_workflows() -> list[str]:
                 issues.append(f".github/workflows/kagistore-ci.yml: preflight-hygiene is missing {fragment!r}")
 
         mac_jobs = {name: job_block(ci, name) for name in ("core-test", "simulator-test", "build-ipa")}
+        expected_needs = {
+            "core-test": r"^    needs: \[detect-changes, preflight-hygiene\]$",
+            "simulator-test": r"^    needs: \[detect-changes, preflight-hygiene, core-test\]$",
+            "build-ipa": r"^    needs: \[detect-changes, preflight-hygiene, core-test\]$",
+        }
         for name, block in mac_jobs.items():
-            if not re.search(r"^    runs-on: macos-15\s*$", block, re.MULTILINE):
-                issues.append(f".github/workflows/kagistore-ci.yml: {name} must run directly on macos-15")
-            expected_needs = r"^    needs: \[detect-changes, preflight-hygiene\]$"
-            if not re.search(expected_needs, block, re.MULTILINE):
+            if not re.search(r"^    runs-on: xcode-27\s*$", block, re.MULTILINE):
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must run directly on xcode-27")
+            if not re.search(expected_needs[name], block, re.MULTILINE):
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} has incorrect job dependencies")
             if "uses: ./.github/actions/prepare-macos-build" not in block:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must use the shared macOS prepare action")
@@ -231,6 +235,9 @@ def audit_workflows() -> list[str]:
         for name, prefix in cache_prefixes.items():
             if f"cache-key: {prefix}" not in mac_jobs[name] or f"key: {prefix}" not in mac_jobs[name]:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must use its isolated {prefix} cache key")
+            cache_lines = [line for line in mac_jobs[name].splitlines() if prefix in line]
+            if not cache_lines or any("-xcode27-" not in line for line in cache_lines):
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} cache and restore keys must be scoped to xcode-27")
 
         required_fragments = {
             "core-test": ["swift test --package-path KagiStoreCore --jobs 2"],
@@ -251,8 +258,12 @@ def audit_workflows() -> list[str]:
         if "inputs.skip_tests" not in mac_jobs["simulator-test"]:
             issues.append(".github/workflows/kagistore-ci.yml: simulator-test must honor the test-skip input")
         build_gate = mac_jobs["build-ipa"]
-        if "inputs.action_mode" not in build_gate or "needs.core-test" in build_gate or "needs.simulator-test" in build_gate:
-            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must stay independent of both full test jobs")
+        if (
+            "inputs.action_mode" not in build_gate
+            or "needs.core-test.result == 'success'" not in build_gate
+            or "needs.simulator-test" in build_gate
+        ):
+            issues.append(".github/workflows/kagistore-ci.yml: build-ipa must retain its Core-test gate and remain independent of simulator tests")
         if "mkdir -p KagiStoreCore/.build" not in mac_jobs["core-test"] or "Ensure Core cache paths exist" not in mac_jobs["core-test"]:
             issues.append(".github/workflows/kagistore-ci.yml: Core cache paths must exist before cache/save")
         for name, block in mac_jobs.items():
@@ -272,7 +283,7 @@ def audit_workflows() -> list[str]:
         if "scripts/ci-preboot-simulator.sh" not in mac_jobs["simulator-test"]:
             issues.append(".github/workflows/kagistore-ci.yml: simulator-test must pre-boot an iPhone simulator before compilation")
         sim_gate = mac_jobs["simulator-test"]
-        for fragment in ("github.event_name == 'workflow_dispatch'", "inputs.skip_tests != true"):
+        for fragment in ("github.event_name != 'workflow_dispatch'", "inputs.skip_tests != true"):
             if fragment not in sim_gate:
                 issues.append(f".github/workflows/kagistore-ci.yml: simulator-test is missing its manual/test-skip gate {fragment!r}")
         if "action_mode == 'test-only'" not in sim_gate:

@@ -4,6 +4,8 @@ KagiStore is an iOS 17+ SwiftUI application written in Swift 6 with complete str
 
 ## Development workflow
 
+GitHub Actions macOS builds and simulator checks use the `xcode-27` arm64 runner image (macOS 27, default Xcode 27.1). The project continues to target iOS 17.0; iOS 26 Liquid Glass APIs must remain behind availability checks with a usable earlier-iOS fallback.
+
 Use the Makefile as the supported local interface:
 
 - `make setup` installs repository development dependencies.

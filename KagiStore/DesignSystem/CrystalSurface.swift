@@ -213,14 +213,7 @@ struct ThemeAmbientGlow: View {
     var body: some View {
         bloom
             .overlay {
-                if #available(iOS 26.0, *) {
-                    Circle().fill(.clear).crystalGlass(in: Circle()).opacity(0.24)
-                } else {
-                    Circle()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Circle().fill(tint.opacity(0.08)))
-                        .opacity(0.32)
-                }
+                Circle().fill(.clear).crystalGlass(in: Circle()).opacity(0.24)
             }
             .blur(radius: 20)
             .offset(x: isShifted && !reduceMotion ? 9 : -7, y: isShifted && !reduceMotion ? 4 : -3)

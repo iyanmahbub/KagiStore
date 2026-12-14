@@ -21,12 +21,6 @@ struct LibraryToolbarIconButton: View {
 
 struct LibraryToolbarCapsuleSurface: View {
     var body: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                Capsule().fill(.clear).crystalGlass(in: Capsule())
-            } else {
-                Capsule().fill(.regularMaterial)
-            }
-        }
+        Capsule().fill(.clear).crystalGlass(in: Capsule())
     }
 }

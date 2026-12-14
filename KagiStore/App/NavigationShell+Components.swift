@@ -3,6 +3,7 @@
 import LocalAuthentication
 import SwiftUI
 import UIKit
+import Foundation
 
 extension NavigationShell {
     var isUITesting: Bool {
@@ -177,11 +178,7 @@ extension NavigationShell {
         }
         .buttonStyle(.plain)
         .background {
-            if #available(iOS 26.0, *) {
-                Circle().fill(.clear).crystalGlass(in: Circle())
-            } else {
-                Circle().fill(.regularMaterial)
-            }
+            Circle().fill(.clear).crystalGlass(in: Circle())
         }
         .overlay { Circle().strokeBorder(Color.primary.opacity(0.08)) }
         .accessibilityLabel(label)

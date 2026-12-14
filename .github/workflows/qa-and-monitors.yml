@@ -59,7 +59,7 @@ jobs:
     permissions:
       contents: read
     name: ${{ matrix.family }} · build, test, and record
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -75,33 +75,21 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Select Xcode 26
+      - name: Verify Xcode 27 runner toolchain
         shell: bash
         run: |
           set -euo pipefail
-          developer_dir=""
-          for xcode_app in /Applications/Xcode_26*.app; do
-            if [[ -d "$xcode_app/Contents/Developer" ]]; then
-              developer_dir="$xcode_app/Contents/Developer"
-              break
-            fi
-          done
-          if [[ -z "$developer_dir" ]]; then
-            current="$(xcode-select -p)"
-            version="$(xcodebuild -version | sed -n '1p')"
-            if [[ "$version" != *"Xcode 26"* ]]; then
-              echo "::error title=Xcode 26 unavailable::The macos-26 runner does not have Xcode 26 selected or installed."
-              exit 1
-            fi
-            developer_dir="$current"
+          version="$(xcodebuild -version | sed -n '1p')"
+          if [[ "$version" != *"Xcode 27."* ]]; then
+            echo "::error title=Xcode 27 unavailable::The xcode-27 runner should select its Xcode 27 toolchain by default."
+            exit 1
           fi
-          sudo xcode-select --switch "$developer_dir"
           xcodebuild -version
 
       - name: Restore Xcode and SwiftPM cache, then generate project
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}
+          cache-key: ${{ runner.os }}-tier2-xcode27-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}
           cache-path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/Caches/Homebrew
@@ -112,7 +100,7 @@ jobs:
             KagiStoreCore/.build
             .build
             Vendor/ElleKit/
-          restore-keys: ${{ runner.os }}-tier2-xcode26-
+          restore-keys: ${{ runner.os }}-tier2-xcode27-
           bust_cache: ${{ inputs.bust_cache }}
           setup-log: ${{ runner.temp }}/e2e-setup.log
           save-cache: 'false'
@@ -380,7 +368,7 @@ jobs:
             KagiStoreCore/.build
             .build
             Vendor/ElleKit/
-          key: ${{ runner.os }}-tier2-xcode26-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}
+          key: ${{ runner.os }}-tier2-xcode27-${{ hashFiles('project.yml', '**/Package.resolved', '**/Package.swift', '**/*.swift', '**/*.c', '**/*.h', '**/*.m', '**/*.mm', '**/*.cpp') }}-${{ matrix.family }}
 
       - name: Upload simulator QA evidence
         if: always()

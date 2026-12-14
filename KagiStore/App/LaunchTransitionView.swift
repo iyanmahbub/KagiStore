@@ -1,19 +1,28 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import SwiftUI
+import UIKit
 
 /// Brief cold-launch reveal that yields immediately when Reduce Motion is enabled.
 struct LaunchTransitionView: View {
     let onComplete: () -> Void
 
     @Environment(\.appReduceMotionEnabled) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var isRevealed = false
     @State private var shimmerOffset: CGFloat = -150
 
     var body: some View {
         ZStack {
             Rectangle()
-                .fill(.ultraThinMaterial)
+                .fill(reduceTransparency ? Color(uiColor: .systemBackground) : Color.clear)
+                .background {
+                    if reduceTransparency {
+                        Color(uiColor: .systemBackground)
+                    } else {
+                        Rectangle().fill(.ultraThinMaterial)
+                    }
+                }
                 .ignoresSafeArea()
 
             VStack(spacing: 12) {
@@ -38,11 +47,9 @@ struct LaunchTransitionView: View {
                         }
                     }
                     .overlay {
-                        if #available(iOS 26.0, *) {
-                            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                .fill(.clear)
-                                .crystalGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                        }
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(.clear)
+                            .crystalGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                     }
                     .scaleEffect(isRevealed ? 1 : 0.84)
                     .opacity(isRevealed ? 1 : 0.72)
@@ -55,14 +62,9 @@ struct LaunchTransitionView: View {
             }
             .padding(28)
             .background {
-                if #available(iOS 26.0, *) {
-                    RoundedRectangle(cornerRadius: 34, style: .continuous)
-                        .fill(.clear)
-                        .crystalGlass(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-                } else {
-                    RoundedRectangle(cornerRadius: 34, style: .continuous)
-                        .fill(.regularMaterial)
-                }
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                    .fill(.clear)
+                    .crystalGlass(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 34, style: .continuous)

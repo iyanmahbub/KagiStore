@@ -57,7 +57,7 @@ report_test_failure() {
 }
 trap report_test_failure EXIT
 
-# Prefer a booted simulator, otherwise select the newest available installed iPhone.
+# Prefer the newest available iOS runtime; pre-boot and boot state break same-runtime ties.
 phase="selecting an available iPhone simulator"
 device_id="$(python3 - "$runner_temp/ci-preboot-simulator-id" <<'PY'
 import json
@@ -71,13 +71,7 @@ listing = json.loads(subprocess.check_output(
 ))
 choices = []
 preboot_id_file = Path(sys.argv[1])
-if preboot_id_file.is_file():
-    preboot_id = preboot_id_file.read_text(encoding="utf-8").strip()
-    for devices in listing.get("devices", {}).values():
-        for device in devices:
-            if device.get("udid") == preboot_id and device.get("isAvailable"):
-                print(preboot_id)
-                raise SystemExit(0)
+preboot_id = preboot_id_file.read_text(encoding="utf-8").strip() if preboot_id_file.is_file() else ""
 for runtime, devices in listing.get("devices", {}).items():
     if "iOS" not in runtime:
         continue
@@ -85,12 +79,18 @@ for runtime, devices in listing.get("devices", {}).items():
     version = tuple(int(part or 0) for part in version_match.groups()) if version_match else (0, 0, 0)
     for device in devices:
         if device.get("isAvailable") and device.get("name", "").startswith("iPhone"):
-            choices.append((device.get("state") == "Booted", version, device["name"], device["udid"]))
+            choices.append((
+                version,
+                device.get("udid") == preboot_id,
+                device.get("state") in {"Booted", "Booting"},
+                device["name"],
+                device["udid"],
+            ))
 if not choices:
     raise SystemExit("No available iOS iPhone simulator runtime/device was found.")
-# Stable tie-breaking makes runner selection reproducible.
-choices.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-print(choices[0][3])
+# The newest installed iOS runtime wins; existing pre-boot state only breaks same-runtime ties.
+choices.sort(key=lambda item: (item[0], item[1], item[2], item[3]), reverse=True)
+print(choices[0][4])
 PY
 )"
 

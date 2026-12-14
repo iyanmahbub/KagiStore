@@ -16,24 +16,60 @@ typedef int	vm_prot_t;
 /*
  *	Machine types known by all.
  */
+#ifndef CPU_TYPE_ANY
 #define CPU_TYPE_ANY				 -1
+#endif
+#ifndef CPU_TYPE_VAX
 #define CPU_TYPE_VAX				 1
+#endif
+#ifndef CPU_TYPE_MC680x0
 #define	CPU_TYPE_MC680x0			 6
+#endif
+#ifndef CPU_TYPE_X86
 #define	CPU_TYPE_X86				 7
+#endif
+#ifndef CPU_TYPE_I386
 #define CPU_TYPE_I386				CPU_TYPE_X86		/* compatibility */
+#endif
+#ifndef CPU_TYPE_MIPS
 #define CPU_TYPE_MIPS				 8
+#endif
+#ifndef CPU_TYPE_MC98000
 #define CPU_TYPE_MC98000			 10
+#endif
+#ifndef CPU_TYPE_HPPA
 #define CPU_TYPE_HPPA       		 11
+#endif
+#ifndef CPU_TYPE_ARM
 #define CPU_TYPE_ARM				 12
+#endif
+#ifndef CPU_TYPE_MC88000
 #define CPU_TYPE_MC88000			 13
+#endif
+#ifndef CPU_TYPE_SPARC
 #define CPU_TYPE_SPARC				 14
+#endif
+#ifndef CPU_TYPE_I860
 #define CPU_TYPE_I860				 15
+#endif
+#ifndef CPU_TYPE_ALPHA
 #define CPU_TYPE_ALPHA				 16
+#endif
+#ifndef CPU_TYPE_POWERPC
 #define CPU_TYPE_POWERPC			 18
+#endif
+#ifndef CPU_TYPE_X86_64
 #define CPU_TYPE_X86_64				(CPU_TYPE_X86 | CPU_ARCH_ABI64)
+#endif
+#ifndef CPU_TYPE_ARM64
 #define CPU_TYPE_ARM64  			(CPU_TYPE_ARM | CPU_ARCH_ABI64)
+#endif
+#ifndef CPU_TYPE_ARM64_32
 #define CPU_TYPE_ARM64_32   		(CPU_TYPE_ARM | CPU_ARCH_ABI64_32)
+#endif
+#ifndef CPU_TYPE_POWERPC64
 #define CPU_TYPE_POWERPC64			(CPU_TYPE_POWERPC | CPU_ARCH_ABI64)
+#endif
 
 /*
  *	Machine subtypes (these are defined here, instead of in a machine
@@ -44,8 +80,12 @@ typedef int	vm_prot_t;
 /*
  * Capability bits used in the definition of cpu_subtype.
  */
+#ifndef CPU_SUBTYPE_MASK
 #define CPU_SUBTYPE_MASK	0xff000000	/* mask for feature flags */
+#endif
+#ifndef CPU_SUBTYPE_LIB64
 #define CPU_SUBTYPE_LIB64	0x80000000	/* 64 bit libraries */
+#endif
 
 /*
  *	Object files that are hand-crafted to run on any
@@ -58,75 +98,183 @@ typedef int	vm_prot_t;
  *	It is the responsibility of the implementor to make sure the
  *	software handles unsupported implementations elegantly.
  */
+#ifndef CPU_SUBTYPE_MULTIPLE
 #define	CPU_SUBTYPE_MULTIPLE			 -1
+#endif
+#ifndef CPU_SUBTYPE_LITTLE_ENDIAN
 #define CPU_SUBTYPE_LITTLE_ENDIAN		 0
+#endif
+#ifndef CPU_SUBTYPE_BIG_ENDIAN
 #define CPU_SUBTYPE_BIG_ENDIAN			 1
+#endif
 
 /*
  *	I386 subtypes
  */
 
+#ifndef CPU_SUBTYPE_INTEL
 #define CPU_SUBTYPE_INTEL(f, m)			((f) + ((m) << 4))
+#endif
 
+#ifndef CPU_SUBTYPE_I386_ALL
 #define	CPU_SUBTYPE_I386_ALL			CPU_SUBTYPE_INTEL(3, 0)
+#endif
+#ifndef CPU_SUBTYPE_386
 #define CPU_SUBTYPE_386					CPU_SUBTYPE_INTEL(3, 0)
+#endif
+#ifndef CPU_SUBTYPE_486
 #define CPU_SUBTYPE_486					CPU_SUBTYPE_INTEL(4, 0)
+#endif
+#ifndef CPU_SUBTYPE_486SX
 #define CPU_SUBTYPE_486SX				CPU_SUBTYPE_INTEL(4, 8)	// 8 << 4 = 128
+#endif
+#ifndef CPU_SUBTYPE_586
 #define CPU_SUBTYPE_586					CPU_SUBTYPE_INTEL(5, 0)
+#endif
+#ifndef CPU_SUBTYPE_PENT
 #define CPU_SUBTYPE_PENT				CPU_SUBTYPE_INTEL(5, 0)
+#endif
+#ifndef CPU_SUBTYPE_PENTPRO
 #define CPU_SUBTYPE_PENTPRO				CPU_SUBTYPE_INTEL(6, 1)
+#endif
+#ifndef CPU_SUBTYPE_PENTII_M3
 #define CPU_SUBTYPE_PENTII_M3			CPU_SUBTYPE_INTEL(6, 3)
+#endif
+#ifndef CPU_SUBTYPE_PENTII_M5
 #define CPU_SUBTYPE_PENTII_M5			CPU_SUBTYPE_INTEL(6, 5)
+#endif
+#ifndef CPU_SUBTYPE_CELERON
 #define CPU_SUBTYPE_CELERON				CPU_SUBTYPE_INTEL(7, 6)
+#endif
+#ifndef CPU_SUBTYPE_CELERON_MOBILE
 #define CPU_SUBTYPE_CELERON_MOBILE		CPU_SUBTYPE_INTEL(7, 7)
+#endif
+#ifndef CPU_SUBTYPE_PENTIUM_3
 #define CPU_SUBTYPE_PENTIUM_3			CPU_SUBTYPE_INTEL(8, 0)
+#endif
+#ifndef CPU_SUBTYPE_PENTIUM_3_M
 #define CPU_SUBTYPE_PENTIUM_3_M			CPU_SUBTYPE_INTEL(8, 1)
+#endif
+#ifndef CPU_SUBTYPE_PENTIUM_3_XEON
 #define CPU_SUBTYPE_PENTIUM_3_XEON		CPU_SUBTYPE_INTEL(8, 2)
+#endif
+#ifndef CPU_SUBTYPE_PENTIUM_M
 #define CPU_SUBTYPE_PENTIUM_M			CPU_SUBTYPE_INTEL(9, 0)
+#endif
+#ifndef CPU_SUBTYPE_PENTIUM_4
 #define CPU_SUBTYPE_PENTIUM_4			CPU_SUBTYPE_INTEL(10, 0)
+#endif
+#ifndef CPU_SUBTYPE_PENTIUM_4_M
 #define CPU_SUBTYPE_PENTIUM_4_M			CPU_SUBTYPE_INTEL(10, 1)
+#endif
+#ifndef CPU_SUBTYPE_ITANIUM
 #define CPU_SUBTYPE_ITANIUM				CPU_SUBTYPE_INTEL(11, 0)
+#endif
+#ifndef CPU_SUBTYPE_ITANIUM_2
 #define CPU_SUBTYPE_ITANIUM_2			CPU_SUBTYPE_INTEL(11, 1)
+#endif
+#ifndef CPU_SUBTYPE_XEON
 #define CPU_SUBTYPE_XEON				CPU_SUBTYPE_INTEL(12, 0)
+#endif
+#ifndef CPU_SUBTYPE_XEON_MP
 #define CPU_SUBTYPE_XEON_MP				CPU_SUBTYPE_INTEL(12, 1)
+#endif
 
+#ifndef CPU_SUBTYPE_INTEL_FAMILY
 #define CPU_SUBTYPE_INTEL_FAMILY(x)	((x) & 15)
+#endif
+#ifndef CPU_SUBTYPE_INTEL_FAMILY_MAX
 #define CPU_SUBTYPE_INTEL_FAMILY_MAX	15
+#endif
 
+#ifndef CPU_SUBTYPE_INTEL_MODEL
 #define CPU_SUBTYPE_INTEL_MODEL(x)	((x) >> 4)
+#endif
+#ifndef CPU_SUBTYPE_INTEL_MODEL_ALL
 #define CPU_SUBTYPE_INTEL_MODEL_ALL	0
+#endif
 
 /*
  *	X86 subtypes.
  */
 
+#ifndef CPU_SUBTYPE_X86_ALL
 #define CPU_SUBTYPE_X86_ALL			3
+#endif
+#ifndef CPU_SUBTYPE_X86_64_ALL
 #define CPU_SUBTYPE_X86_64_ALL		3
+#endif
+#ifndef CPU_SUBTYPE_X86_ARCH1
 #define CPU_SUBTYPE_X86_ARCH1		4
+#endif
+#ifndef CPU_SUBTYPE_X86_64_H
 #define	CPU_SUBTYPE_X86_64_H  		8
+#endif
 
+#ifndef CPU_SUBTYPE_ARM_ALL
 #define CPU_SUBTYPE_ARM_ALL 		0
+#endif
+#ifndef CPU_SUBTYPE_ARM_A500_ARCH
 #define CPU_SUBTYPE_ARM_A500_ARCH 	1
+#endif
+#ifndef CPU_SUBTYPE_ARM_A500
 #define CPU_SUBTYPE_ARM_A500 		2
+#endif
+#ifndef CPU_SUBTYPE_ARM_A440
 #define CPU_SUBTYPE_ARM_A440 		3
+#endif
+#ifndef CPU_SUBTYPE_ARM_M4
 #define CPU_SUBTYPE_ARM_M4 			4
+#endif
+#ifndef CPU_SUBTYPE_ARM_V4T
 #define CPU_SUBTYPE_ARM_V4T 		5
+#endif
+#ifndef CPU_SUBTYPE_ARM_V6
 #define CPU_SUBTYPE_ARM_V6 			6
+#endif
+#ifndef CPU_SUBTYPE_ARM_V5
 #define CPU_SUBTYPE_ARM_V5 			7
+#endif
+#ifndef CPU_SUBTYPE_ARM_V5TEJ
 #define CPU_SUBTYPE_ARM_V5TEJ 		7
+#endif
+#ifndef CPU_SUBTYPE_ARM_XSCALE
 #define CPU_SUBTYPE_ARM_XSCALE 		8
+#endif
+#ifndef CPU_SUBTYPE_ARM_V7
 #define CPU_SUBTYPE_ARM_V7 			9
+#endif
+#ifndef CPU_SUBTYPE_ARM_V7S
 #define CPU_SUBTYPE_ARM_V7S 		11
+#endif
+#ifndef CPU_SUBTYPE_ARM_V7K
 #define CPU_SUBTYPE_ARM_V7K 		12
+#endif
+#ifndef CPU_SUBTYPE_ARM_V8
 #define CPU_SUBTYPE_ARM_V8 			13
+#endif
+#ifndef CPU_SUBTYPE_ARM_V6M
 #define CPU_SUBTYPE_ARM_V6M 		14
+#endif
+#ifndef CPU_SUBTYPE_ARM_V7M
 #define CPU_SUBTYPE_ARM_V7M 		15
+#endif
+#ifndef CPU_SUBTYPE_ARM_V7EM
 #define CPU_SUBTYPE_ARM_V7EM 		16
+#endif
 
+#ifndef CPU_SUBTYPE_ARM64_ALL
 #define CPU_SUBTYPE_ARM64_ALL 		0
+#endif
+#ifndef CPU_SUBTYPE_ARM64_V8
 #define CPU_SUBTYPE_ARM64_V8 		1
+#endif
+#ifndef CPU_SUBTYPE_ARM64E
 #define CPU_SUBTYPE_ARM64E 			2
+#endif
+#ifndef CPU_SUBTYPE_ARM64_32_V8
 #define CPU_SUBTYPE_ARM64_32_V8		1
+#endif
 
 
 #define FAT_MAGIC 		0xcafebabe

@@ -26,9 +26,11 @@ for runtime, devices in listing.get("devices", {}).items():
     version = tuple(int(value or 0) for value in match.groups()) if match else (0, 0, 0)
     for device in devices:
         if device.get("isAvailable") and device.get("name", "").startswith("iPhone"):
-            choices.append((device.get("state") == "Booted", version, device["name"], device["udid"]))
+            booted = device.get("state") in {"Booted", "Booting"}
+            choices.append((version, booted, device["name"], device["udid"]))
 if not choices:
     raise SystemExit("No available iPhone simulator found for background pre-boot.")
+# Runtime version outranks boot state, ensuring the newest installed iOS SDK is selected.
 choices.sort(key=lambda entry: (entry[0], entry[1], entry[2]), reverse=True)
 print(choices[0][3])
 PY
