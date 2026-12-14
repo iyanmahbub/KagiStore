@@ -5,6 +5,7 @@
 import Foundation
 import KagiStoreMachO
 import KagiStoreNetwork
+import Signing
 import Storage
 import SwiftData
 import SwiftUI

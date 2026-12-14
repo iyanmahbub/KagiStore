@@ -2,6 +2,7 @@
 
 import KagiFoundation
 import KagiStoreNetwork
+import Storage
 import SwiftUI
 
 /// Installation paths available from Discover's app acquisition controls.
