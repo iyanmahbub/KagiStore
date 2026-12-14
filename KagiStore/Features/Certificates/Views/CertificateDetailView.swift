@@ -222,7 +222,7 @@ struct CertificateDetailView: View {
                         systemImage: capability.1 ? "checkmark.circle.fill" : "minus.circle"
                     )
                     .font(.caption2)
-                    .foregroundStyle(capability.1 ? .green : .secondary)
+                    .foregroundStyle(capability.1 ? Color.green : Color.secondary)
                     .padding(.vertical, 3)
                 }
             }

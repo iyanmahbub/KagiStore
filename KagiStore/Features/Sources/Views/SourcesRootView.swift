@@ -225,7 +225,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
                 Text(source.name).font(.subheadline.weight(.medium))
                 Text(trustLabel(for: source))
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(source.isVerifiedOfficial == true ? .green : .secondary)
+                    .foregroundStyle(source.isVerifiedOfficial == true ? Color.green : Color.secondary)
                 if source.isFavorite {
                     Image(systemName: "star.fill")
                         .font(.caption2)

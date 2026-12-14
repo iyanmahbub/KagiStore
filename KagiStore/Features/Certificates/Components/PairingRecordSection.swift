@@ -28,7 +28,7 @@ struct PairingRecordSection: View {
                 Spacer()
                 Text(tunnelAvailable ? "Available" : "Unavailable")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(tunnelAvailable ? .green : .secondary)
+                    .foregroundStyle(tunnelAvailable ? Color.green : Color.secondary)
                 Button {
                     Task { await checkTunnel() }
                 } label: {
@@ -100,7 +100,7 @@ struct PairingRecordSection: View {
                 Spacer(minLength: 0)
             }
             .font(.caption2)
-            .foregroundStyle(item.matchesDevice ? .green : .secondary)
+            .foregroundStyle(item.matchesDevice ? Color.green : Color.secondary)
             if let metadata = item.deviceMetadata {
                 pairingMetadata(metadata)
             }
@@ -135,7 +135,7 @@ struct PairingRecordSection: View {
             if let connectionDiagnostic {
                 Text(connectionDiagnostic)
                     .font(.caption2)
-                    .foregroundStyle(connectionDiagnostic.localizedCaseInsensitiveContains("established") ? .green : .secondary)
+                    .foregroundStyle(connectionDiagnostic.localizedCaseInsensitiveContains("established") ? Color.green : Color.secondary)
                     .textSelection(.enabled)
             }
         }

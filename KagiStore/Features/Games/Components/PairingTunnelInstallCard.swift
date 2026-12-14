@@ -36,7 +36,7 @@ struct PairingTunnelInstallCard: View {
             if let state {
                 Text(Self.description(for: state))
                     .font(.footnote)
-                    .foregroundStyle(state == .completed ? Color.green : .secondary)
+                    .foregroundStyle(state == .completed ? Color.green : Color.secondary)
             } else {
                 Text(
                     """

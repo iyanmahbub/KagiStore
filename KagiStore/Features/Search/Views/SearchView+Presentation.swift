@@ -25,7 +25,7 @@ extension SearchView {
                 }
             } icon: {
                 Image(systemName: connectivity.isConnected ? "dot.radiowaves.left.and.right" : "internaldrive")
-                    .foregroundStyle(connectivity.isConnected ? .green : .secondary)
+                    .foregroundStyle(connectivity.isConnected ? Color.green : Color.secondary)
             }
         }
         .listRowSeparator(.hidden)

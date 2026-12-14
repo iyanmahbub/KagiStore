@@ -17,7 +17,7 @@ struct TweakDetailView: View {
 
     var body: some View {
         List {
-            Section("Overview") {
+            Section {
                 LabeledContent("Name", value: tweak.name)
                 LabeledContent("Type", value: ".\(tweak.kindRaw)")
                 if tweak.sizeBytes > 0 {
@@ -30,7 +30,7 @@ struct TweakDetailView: View {
                     systemImage: dependencyCount == 0 ? "checkmark.circle" : "point.3.connected.trianglepath.dotted"
                 )
                 .font(.footnote)
-                .foregroundStyle(dependencyCount == 0 ? .secondary : .orange)
+                .foregroundStyle(dependencyCount == 0 ? Color.secondary : Color.orange)
                 Toggle("Enabled by Default", isOn: Binding(
                     get: { tweak.isEnabled },
                     set: { newValue in
@@ -38,6 +38,8 @@ struct TweakDetailView: View {
                         try? modelContext.save()
                     }
                 ))
+            } header: {
+                Text("Overview")
             }
 
             Section("Loader & Architectures") {
@@ -50,7 +52,7 @@ struct TweakDetailView: View {
                     Spacer()
                     Text(needsLoader ? "Auto-Injected" : "Not Required")
                         .font(.subheadline)
-                        .foregroundStyle(needsLoader ? .purple : .secondary)
+                        .foregroundStyle(needsLoader ? Color.purple : Color.secondary)
                 }
                 if let installName = liveReport?.installName {
                     LabeledContent("Install Name", value: installName)

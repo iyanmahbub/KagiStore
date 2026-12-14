@@ -43,7 +43,7 @@ struct BinaryInspectorView: View {
                             Text(slice.architecture).font(.subheadline.weight(.medium))
                             Text(slice.isEncrypted ? "cryptid \(slice.cryptID) · encrypted" : "cryptid 0 · decrypted")
                                 .font(.caption)
-                                .foregroundStyle(slice.isEncrypted ? .orange : .secondary)
+                                .foregroundStyle(slice.isEncrypted ? Color.orange : Color.secondary)
                         }
                     }
                 }

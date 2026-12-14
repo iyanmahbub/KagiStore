@@ -236,7 +236,7 @@ struct ImportCertificateSheet: View {
                     ? "checkmark.circle.fill"
                     : state == false ? "xmark.circle.fill" : "circle.dashed"
             )
-                .foregroundStyle(state == true ? .green : state == false ? .orange : .secondary)
+                .foregroundStyle(state == true ? Color.green : state == false ? Color.orange : Color.secondary)
             Text(title).font(.caption.weight(.medium))
             Spacer()
             Text(state == nil ? "Waiting for files" : state == true ? "Verified" : "Review")
