@@ -37,7 +37,7 @@ private final class WalletMotionModel: ObservableObject {
     func start() {
         guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
         manager.deviceMotionUpdateInterval = 1.0 / 60.0
-        manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+        manager.startDeviceMotionUpdates(to: .main) { @Sendable [weak self] motion, _ in
             guard let motion else { return }
             let pitch = min(8, max(-8, motion.attitude.pitch * 7))
             let roll = min(8, max(-8, motion.attitude.roll * 7))

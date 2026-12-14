@@ -77,7 +77,7 @@ final class BackgroundSessionCoordinator: NSObject, UIApplicationDelegate {
             forName: .backgroundDownloadSessionDidFinishEvents,
             object: nil,
             queue: nil
-        ) { [weak self] note in
+        ) { @Sendable [weak self] note in
             guard let identifier = note.object as? String else { return }
             Task { @MainActor [weak self] in
                 self?.backgroundSessionDidFinishEvents(for: identifier)

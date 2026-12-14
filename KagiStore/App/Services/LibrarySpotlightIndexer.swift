@@ -50,18 +50,43 @@ enum LibrarySpotlightIndexer {
             return item
         }
         do {
-            try await CSSearchableIndex.default().indexSearchableItems(items)
+            try await indexSearchableItems(items)
         } catch {
             // Spotlight indexing is best-effort; sideloaded builds must not fail imports
             // when CoreSpotlight rejects or throttles an indexing request.
         }
     }
 
+    /// Keeps CoreSpotlight completion callbacks independent of the caller's actor context.
+    private nonisolated static func indexSearchableItems(_ items: [CSSearchableItem]) async throws {
+        let index = CSSearchableIndex.default()
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            index.indexSearchableItems(items) { @Sendable error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: ())
+                }
+            }
+        }
+    }
+
+    private nonisolated static func deleteSearchableItems(withDomainIdentifiers identifiers: [String]) async throws {
+        let index = CSSearchableIndex.default()
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            index.deleteSearchableItems(withDomainIdentifiers: identifiers) { @Sendable error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: ())
+                }
+            }
+        }
+    }
+
     nonisolated static func clearAll() async {
         do {
-            try await CSSearchableIndex.default().deleteSearchableItems(
-                withDomainIdentifiers: [domainIdentifier]
-            )
+            try await deleteSearchableItems(withDomainIdentifiers: [domainIdentifier])
         } catch {
             // A later disabled-state refresh retries this cleanup.
         }
@@ -73,7 +98,16 @@ enum LibrarySpotlightIndexer {
 
     private nonisolated static func deleteItems(withIdentifiers identifiers: [String]) async {
         do {
-            try await CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: identifiers)
+            let index = CSSearchableIndex.default()
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                index.deleteSearchableItems(withIdentifiers: identifiers) { @Sendable error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: ())
+                    }
+                }
+            }
         } catch {
             // Index cleanup can be retried during the next full rebuild.
         }

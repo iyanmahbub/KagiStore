@@ -17,14 +17,14 @@ final class LoopbackTunnelLifecycle {
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
+        ) { @Sendable [weak self] _ in
             Task { @MainActor in self?.didEnterBackground() }
         })
         observers.append(center.addObserver(
             forName: UIApplication.willEnterForegroundNotification,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
+        ) { @Sendable [weak self] _ in
             Task { @MainActor in self?.willEnterForeground() }
         })
         if UserDefaults.standard.bool(forKey: "loopbackTunnel.enabled") {
@@ -37,7 +37,7 @@ final class LoopbackTunnelLifecycle {
               backgroundTaskID == .invalid else { return }
         backgroundTaskID = UIApplication.shared.beginBackgroundTask(
             withName: "Local Loopback Tunnel"
-        ) { [weak self] in
+        ) { @Sendable [weak self] in
             Task { @MainActor in self?.stopAfterBackgroundTime() }
         }
         if backgroundTaskID == .invalid {

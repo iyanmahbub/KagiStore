@@ -287,6 +287,6 @@ public enum AppTheme {
         guard UIApplication.shared.supportsAlternateIcons else { return }
         let iconName = preset.alternateIconName
         guard UIApplication.shared.alternateIconName != iconName else { return }
-        UIApplication.shared.setAlternateIconName(iconName) { _ in }
+        UIApplication.shared.setAlternateIconName(iconName) { @Sendable _ in }
     }
 }

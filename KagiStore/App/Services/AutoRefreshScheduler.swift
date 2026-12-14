@@ -46,7 +46,7 @@ public final class AutoRefreshScheduler {
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: identifier,
             using: nil
-        ) { [weak self] task in
+        ) { @Sendable [weak self] task in
             guard let refreshTask = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
                 return
@@ -103,7 +103,7 @@ public final class AutoRefreshScheduler {
         let refreshTask = Task { @MainActor [refreshOperation] in
             try await refreshOperation()
         }
-        task.expirationHandler = {
+        task.expirationHandler = { @Sendable in
             refreshTask.cancel()
         }
         do {

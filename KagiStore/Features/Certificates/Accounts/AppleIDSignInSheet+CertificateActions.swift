@@ -54,8 +54,8 @@ extension AppleIDSignInSheet {
         let holder = UDIDEnrollmentBackgroundTask()
         udidEnrollmentServer = server
         udidEnrollmentBackgroundTask = holder
-        let backgroundID = UIApplication.shared.beginBackgroundTask(withName: "KagiStore UDID enrollment") {
-            Task {
+        let backgroundID = UIApplication.shared.beginBackgroundTask(withName: "KagiStore UDID enrollment") { @Sendable in
+            Task { @MainActor in
                 await server.stop()
                 let identifier = holder.take()
                 guard identifier != .invalid else { return }
