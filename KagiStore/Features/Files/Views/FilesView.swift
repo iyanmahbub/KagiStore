@@ -201,7 +201,7 @@ struct FilesView: View {
     }
 
     private var workspaceSection: some View {
-        Section("Workspace Browser") {
+        Section {
             NavigationLink {
                 LibraryFilesBrowserView(
                     container: container,
@@ -214,11 +214,13 @@ struct FilesView: View {
             Text("Downloads, archives, signing assets, backups, pairing files, and selected folders.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        } header: {
+            Text("Workspace Browser")
         }
     }
 
     private var transferSection: some View {
-        Section("Wi-Fi Transfer") {
+        Section {
             Picker("Save uploads to", selection: $transferUploadDestinationRawValue) {
                 ForEach(TransferUploadDestination.allCases) { destination in
                     Text(destination.title).tag(destination.rawValue)
@@ -284,6 +286,8 @@ struct FilesView: View {
                         .foregroundStyle(.orange)
                 }
             }
+        } header: {
+            Text("Wi-Fi Transfer")
         }
     }
 
@@ -313,22 +317,26 @@ struct FilesView: View {
 
     @ViewBuilder
     private var storageSection: some View {
-        Section("Received Files") {
+        Section {
             NavigationLink {
                 TransferHistoryView(container: container)
             } label: {
                 Label("Browse transferred files", systemImage: "tray.full")
             }
+        } header: {
+            Text("Received Files")
         }
         let archivedApps = libraryApps.filter { $0.deactivatedDataArchiveURL != nil }
         if !archivedApps.isEmpty {
-            Section("App data snapshots") {
+            Section {
                 ForEach(archivedApps) { app in
                     AppDataSnapshotVerificationRow(app: app)
                 }
+            } header: {
+                Text("App data snapshots")
             }
         }
-        Section("Storage Cleaner") {
+        Section {
             LabeledContent("Cached files", value: "\(cacheMetrics.cachedFileCount)")
             LabeledContent(
                 "Cache size",
@@ -348,8 +356,10 @@ struct FilesView: View {
                 let report = WorkspaceCleaner().cleanInspectionArtifacts(in: container.importedArchivesDirectory)
                 refreshStorageMetrics()
                 let reclaimed = ByteCountFormatter.string(fromByteCount: report.reclaimedBytes, countStyle: .file)
-        statusMessage = "Removed \(report.removedCount) aged artifacts (\(reclaimed))."
+                statusMessage = "Removed \(report.removedCount) aged artifacts (\(reclaimed))."
             }
+        } header: {
+            Text("Storage Cleaner")
         }
     }
 }

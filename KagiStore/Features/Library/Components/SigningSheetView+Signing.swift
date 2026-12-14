@@ -116,7 +116,7 @@ extension SigningSheetView {
 
     private func isTransientNetworkFailure(_ error: any Error) -> Bool {
         guard let urlError = error as? URLError else { return false }
-        switch urlError.code {
+        return switch urlError.code {
         case .timedOut, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost,
              .notConnectedToInternet, .dnsLookupFailed, .resourceUnavailable:
             return true

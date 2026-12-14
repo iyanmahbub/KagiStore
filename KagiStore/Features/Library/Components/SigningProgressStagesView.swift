@@ -2,6 +2,7 @@
 
 import Storage
 import SwiftUI
+import Foundation
 
 @MainActor
 private enum SigningProgressStatus: Equatable {
@@ -45,7 +46,7 @@ struct SigningProgressStagesView: View {
     @State private var events: [DiagnosticEvent] = []
 
     var body: some View {
-        Section("Signing & Install") {
+        Section {
             ForEach(rows) { row in
                 Label(row.title, systemImage: row.status.symbol)
                     .foregroundStyle(row.status.color)
@@ -56,6 +57,8 @@ struct SigningProgressStagesView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(.red)
             }
+        } header: {
+            Text("Signing & Install")
         }
         .task(id: startedAt) {
             events = []
