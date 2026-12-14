@@ -26,7 +26,7 @@ extension LibraryView {
         for bundleIdentifier in Set(apps.map(\.bundleIdentifier)) {
             do {
                 guard let script = try await store.assignedScript(for: bundleIdentifier),
-                      script.record.fileName.pathExtension.lowercased() == "js" else { continue }
+                      URL(fileURLWithPath: script.record.fileName).pathExtension.lowercased() == "js" else { continue }
                 assigned.insert(bundleIdentifier)
             } catch {
                 continue

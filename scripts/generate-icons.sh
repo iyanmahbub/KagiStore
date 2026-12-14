@@ -740,13 +740,20 @@ contents = {
 }
 contents["images"].append({
     "filename": "icon-1024.png",
+    "idiom": "ios-marketing",
+    "scale": "1x",
+    "size": "1024x1024",
+})
+# The clear artwork is the universal default app icon; Xcode applies the clear
+# appearance as a system rendering mode rather than accepting a "clear" luminosity value.
+contents["images"].append({
+    "filename": "icon-clear-1024.png",
     "idiom": "universal",
     "platform": "ios",
     "size": "1024x1024",
 })
 for appearance, filename in (
     ("dark", "icon-dark-1024.png"),
-    ("clear", "icon-clear-1024.png"),
     ("tinted", "icon-tinted-1024.png"),
 ):
     contents["images"].append({

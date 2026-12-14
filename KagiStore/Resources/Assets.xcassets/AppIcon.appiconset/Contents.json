@@ -104,6 +104,12 @@
     },
     {
       "filename": "icon-1024.png",
+      "idiom": "ios-marketing",
+      "scale": "1x",
+      "size": "1024x1024"
+    },
+    {
+      "filename": "icon-clear-1024.png",
       "idiom": "universal",
       "platform": "ios",
       "size": "1024x1024"
@@ -116,18 +122,6 @@
         }
       ],
       "filename": "icon-dark-1024.png",
-      "idiom": "universal",
-      "platform": "ios",
-      "size": "1024x1024"
-    },
-    {
-      "appearances": [
-        {
-          "appearance": "luminosity",
-          "value": "clear"
-        }
-      ],
-      "filename": "icon-clear-1024.png",
       "idiom": "universal",
       "platform": "ios",
       "size": "1024x1024"
