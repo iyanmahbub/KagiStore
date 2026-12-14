@@ -57,8 +57,7 @@ struct DiscoverShelfPreferencesSheet: View {
         Binding(
             get: { !hidden.contains(shelf) },
             set: { isVisible in
-                if isVisible { hidden.remove(shelf) }
-                else { hidden.insert(shelf) }
+                if isVisible { hidden.remove(shelf) } else { hidden.insert(shelf) }
             }
         )
     }

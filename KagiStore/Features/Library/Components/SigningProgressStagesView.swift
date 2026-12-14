@@ -40,7 +40,7 @@ private struct SigningProgressRow: Identifiable {
 struct SigningProgressStagesView: View {
     let logger: DiagnosticLogger
     let startedAt: Date
-    var onRetry: (() -> Void)? = nil
+    var onRetry: (() -> Void)?
 
     @State private var events: [DiagnosticEvent] = []
 

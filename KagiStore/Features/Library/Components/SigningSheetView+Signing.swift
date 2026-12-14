@@ -82,7 +82,7 @@ extension SigningSheetView {
                              .revokedCertificateBlocked,
                              .revocationConfirmationRequired:
                             coreRevokedCurrentCertificate = true
-                        case .liveRevocationCheckFailed(_):
+                        case .liveRevocationCheckFailed:
                             break
                         }
                     }

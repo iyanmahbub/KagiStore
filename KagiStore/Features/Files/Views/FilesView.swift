@@ -354,7 +354,6 @@ struct FilesView: View {
     }
 }
 
-
 private struct AppDataSnapshotVerificationRow: View {
     let app: StoredLibraryApp
     @State private var result: String?

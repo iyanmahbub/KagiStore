@@ -149,7 +149,7 @@ public struct SignedArchiveAuditor: Sendable {
     ) throws -> Report {
         let resolvedURL = LibraryArchiveURLResolver.resolve(archiveURL) ?? archiveURL.standardizedFileURL
         let path = resolvedURL.path
-        var fileSize: Int? = nil
+        var fileSize: Int?
         do {
             guard resolvedURL.isFileURL else {
                 throw AuditError.invalidArchive("Not a local file URL: \(resolvedURL.absoluteString)")

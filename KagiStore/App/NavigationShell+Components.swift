@@ -1,9 +1,9 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import LocalAuthentication
 import SwiftUI
 import UIKit
-import Foundation
 
 extension NavigationShell {
     var isUITesting: Bool {

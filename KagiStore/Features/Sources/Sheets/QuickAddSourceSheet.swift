@@ -170,8 +170,7 @@ struct QuickAddSourceSheet: View {
         Binding(
             get: { selectedCuratedURLs.contains(repo.url) },
             set: { isSelected in
-                if isSelected { selectedCuratedURLs.insert(repo.url) }
-                else { selectedCuratedURLs.remove(repo.url) }
+                if isSelected { selectedCuratedURLs.insert(repo.url) } else { selectedCuratedURLs.remove(repo.url) }
             }
         )
     }
