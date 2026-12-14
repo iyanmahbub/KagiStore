@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
+import KagiFoundation
 import Storage
 import SwiftData
 import SwiftUI
@@ -12,7 +12,10 @@ struct NewsFeedView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Latest News").font(.title2.bold()).padding(.horizontal)
             if items.isEmpty {
-                Text("Release notes from all your sources appear here.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal)
+                Text("Release notes from all your sources appear here.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
             } else {
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 4) {

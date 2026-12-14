@@ -1,19 +1,22 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 import SwiftUI
 
-/// One transfer row with progress, speed, ETA, and lifecycle controls.
+/// Transfer row with package artwork, byte progress, throughput, ETA, and queue controls.
 struct DownloadRow: View {
     let download: ManagedDownload
     var onPause: () -> Void
     var onResume: () -> Void
     var onCancel: () -> Void
+    var onDownloadAnyway: () -> Void
 
     private var statusColor: Color {
         switch download.status {
         case .queued: .secondary
+        case .wifiDeferred: .orange
+        case .signingOnly: .purple
         case .downloading: .blue
         case .paused: .orange
         case .completed: .green
@@ -23,18 +26,19 @@ struct DownloadRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                packageIcon
+                VStack(alignment: .leading, spacing: 3) {
                     Text(download.name)
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
-                    Text(download.fileName)
+                    Text(download.status == .wifiDeferred ? "Waiting for Wi-Fi" : download.fileName)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Text(download.status.rawValue.capitalized)
+                Text(statusTitle)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(statusColor)
             }
@@ -45,17 +49,25 @@ struct DownloadRow: View {
                         .tint(statusColor)
                 } else {
                     ProgressView()
-                        .progressViewStyle(.linear)
+                        .tint(statusColor)
                 }
-                if download.status == .downloading {
-                    Text(download.statusLine)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
+                Text(download.statusLine)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
             } else if let message = download.errorMessage {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                let guidance = InstallErrorMapper.map(rawCode: message)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(guidance.reason)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    Text(guidance.nextStep)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text("Code: \(guidance.rawCode)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.tertiary)
+                        .textSelection(.enabled)
+                }
             } else if download.status == .completed {
                 Text("Saved to \(download.localURL?.lastPathComponent ?? download.fileName)")
                     .font(.caption)
@@ -63,28 +75,114 @@ struct DownloadRow: View {
             }
 
             HStack(spacing: 12) {
+                byteSummary
+                Spacer(minLength: 0)
                 switch download.status {
                 case .downloading:
                     Button("Pause", systemImage: "pause.fill", action: onPause)
+                    Button("Cancel", systemImage: "xmark", role: .destructive, action: onCancel)
                 case .paused:
                     Button("Resume", systemImage: "play.fill", action: onResume)
+                    Button("Cancel", systemImage: "xmark", role: .destructive, action: onCancel)
+                case .wifiDeferred:
+                    Button("Download Anyway on Cellular", action: onDownloadAnyway)
+                    Button("Cancel", systemImage: "xmark", role: .destructive, action: onCancel)
                 case .queued:
-                    Button("Remove", systemImage: "xmark", role: .destructive, action: onCancel)
-                case .completed, .failed:
+                    Button("Cancel", systemImage: "xmark", role: .destructive, action: onCancel)
+                case .signingOnly:
+                    EmptyView()
+                case .completed:
                     Button("Remove", systemImage: "trash", role: .destructive, action: onCancel)
-                }
-                Spacer(minLength: 0)
-                if download.bytesReceived > 0 {
-                    Text(ByteCountFormatter.string(fromByteCount: download.bytesReceived, countStyle: .file))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                case .failed:
+                    Button("Retry", systemImage: "arrow.clockwise", action: onResume)
+                    Button("Remove", systemImage: "trash", role: .destructive, action: onCancel)
                 }
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .labelStyle(.titleAndIcon)
         }
-        .padding(.vertical, 2)
+        .padding(12)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var packageIcon: some View {
+        if let iconURL = download.iconURL {
+            AsyncImage(url: iconURL) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Image(systemName: "app.dashed")
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 42, height: 42)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay {
+                if isTransferActive { TransferProgressRing(progress: download.progress) }
+            }
+        } else {
+            Image(systemName: "arrow.down.app")
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .frame(width: 42, height: 42)
+                .background(.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    if isTransferActive { TransferProgressRing(progress: download.progress) }
+                }
+        }
+    }
+
+    private var isTransferActive: Bool {
+        download.status == .queued || download.status == .downloading
+    }
+
+    private var byteSummary: some View {
+        Group {
+            if let totalBytes = download.totalBytes, totalBytes > 0 {
+                Text("\(formatted(download.bytesReceived)) / \(formatted(totalBytes))")
+            } else if download.bytesReceived > 0 {
+                Text(formatted(download.bytesReceived))
+            }
+        }
+        .font(.caption2.monospacedDigit())
+        .foregroundStyle(.secondary)
+    }
+
+    private var statusTitle: String {
+        switch download.status {
+        case .queued: "Queued"
+        case .wifiDeferred: "Wi-Fi queued"
+        case .signingOnly: "Signing"
+        case .downloading: "Downloading"
+        case .paused: "Paused"
+        case .completed: "Completed"
+        case .failed: "Failed"
+        }
+    }
+
+    private func formatted(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+/// Small transfer glyph echoing the floating download bubble's arrow and circular progress.
+private struct TransferProgressRing: View {
+    let progress: Double?
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.14), lineWidth: 2)
+            Circle()
+                .trim(from: 0, to: min(1, max(0.035, progress ?? 0.035)))
+                .stroke(.tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: "arrow.down")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.tint)
+        }
+        .padding(2)
+        .frame(width: 42, height: 42)
+        .accessibilityHidden(true)
     }
 }

@@ -1,40 +1,38 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 import Observation
 import UIKit
 
-/// Watches the pasteboard for repository JSON or IPA URLs copied outside the app.
-///
-/// iOS shows its own paste notification on read, so the watcher only inspects the
-/// advertised pasteboard types first and never reads the payload until the user taps
-/// the surfaced suggestion.
+/// Detects likely web URLs without reading their contents until the user chooses to use them.
 @MainActor @Observable
 final class ClipboardWatcher {
-    /// The kind of actionable payload detected on the pasteboard.
     enum Payload: Equatable, Sendable {
+        case pendingWebURL
         case repositoryFeed(URL)
         case ipaArchive(URL)
-        case pairingFile(Data)
+        case appStoreListing(URL)
 
         var title: String {
             switch self {
+            case .pendingWebURL: "Review Clipboard Link"
             case .repositoryFeed: "Add repository"
             case .ipaArchive: "Download IPA"
-            case .pairingFile: "Import pairing file"
+            case .appStoreListing: "Open App Store listing"
             }
         }
+
         var symbol: String {
             switch self {
+            case .pendingWebURL: "doc.on.clipboard"
             case .repositoryFeed: "antenna.radiowaves.left.and.right"
             case .ipaArchive: "arrow.down.circle"
-            case .pairingFile: "doc.badge.arrow.up"
+            case .appStoreListing: "bag"
             }
         }
     }
 
-    /// Detection result offered as a banner action.
     struct Suggestion: Equatable, Identifiable {
         let id = UUID()
         let payload: Payload
@@ -48,7 +46,6 @@ final class ClipboardWatcher {
     private let defaults: UserDefaults
     private var pollTask: Task<Void, Never>?
     private var lastChangeCount: Int
-    /// Suppresses re-suggesting the same URL for a while after dismissal.
     private var dismissalWindow: [String: Date] = [:]
     private let pollInterval: Duration = .seconds(2)
 
@@ -66,7 +63,11 @@ final class ClipboardWatcher {
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.enabledKey)
-        enabled ? start() : stop()
+        if enabled {
+            start()
+        } else {
+            stop()
+        }
     }
 
     func start() {
@@ -76,7 +77,7 @@ final class ClipboardWatcher {
             while !Task.isCancelled {
                 try? await Task.sleep(for: self?.pollInterval ?? .seconds(2))
                 guard let self, !Task.isCancelled else { return }
-                self.poll()
+                await self.poll()
             }
         }
     }
@@ -94,20 +95,23 @@ final class ClipboardWatcher {
         suggestion = nil
     }
 
-    /// Inspects typed pasteboard values without reading arbitrary text.
-    func poll() {
+    /// Uses UIKit's privacy-preserving pattern detector. This never reads clipboard text.
+    func poll() async {
         guard isEnabled, pasteboard.changeCount != lastChangeCount else { return }
         lastChangeCount = pasteboard.changeCount
+        guard await ClipboardPatternDetector.detectProbableWebURL(in: pasteboard) else { return }
+        propose(.pendingWebURL)
+    }
 
-        if pasteboard.hasStrings, let string = pasteboard.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-           let payload = classify(string) {
-            propose(payload)
-        } else if pasteboard.hasURLs, let url = pasteboard.url, let payload = classify(url.absoluteString) {
-            propose(payload)
-        } else if pasteboard.hasItems,
-                  let data = pasteboard.data(forPasteboardType: UTTypeSymbols.remotePairing) {
-            propose(.pairingFile(data))
+    /// Reads the URL only after the user explicitly taps the suggestion.
+    func readSuggestedURL(for requested: Suggestion) -> Payload? {
+        guard suggestion?.id == requested.id,
+              requested.payload == .pendingWebURL,
+              let raw = pasteboard.string,
+              let payload = classify(raw.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return nil
         }
+        return payload
     }
 
     private func propose(_ payload: Payload) {
@@ -116,29 +120,19 @@ final class ClipboardWatcher {
         suggestion = Suggestion(payload: payload, detectedAt: .now)
     }
 
-    /// Conservative classification: only URLs with a known shape become suggestions.
     func classify(_ raw: String) -> Payload? {
-        // Pairing records are large base64 blobs; never auto-classify them from text.
-        guard raw.count < 2_048, let url = URL(string: raw), let scheme = url.scheme?.lowercased() else { return nil }
-        guard scheme == "https" || scheme == "http" else { return nil }
-        let pathExtension = url.pathExtension.lowercased()
-        if pathExtension == "ipa" { return .ipaArchive(url) }
-        if url.host?.lowercased() == "github.com" { return .repositoryFeed(url) }
-        if pathExtension == "json" || pathExtension.isEmpty {
-            return .repositoryFeed(url)
+        guard let kind = ClipboardURLClassifier.classify(raw) else { return nil }
+        return switch kind {
+        case .applicationArchive(let url): .ipaArchive(url)
+        case .repositoryFeed(let url): .repositoryFeed(url)
+        case .appStoreListing(let url): .appStoreListing(url)
         }
-        return nil
     }
 
     private static func cacheKey(for payload: Payload) -> String {
         switch payload {
-        case .repositoryFeed(let url), .ipaArchive(let url): url.absoluteString
-        case .pairingFile: "pairing"
+        case .pendingWebURL: "pending-web-url"
+        case .repositoryFeed(let url), .ipaArchive(let url), .appStoreListing(let url): url.absoluteString
         }
     }
-}
-
-/// Pasteboard type identifiers used by pairing-file handoff.
-private enum UTTypeSymbols {
-    static let remotePairing = "com.apple.mobiledevice.pairing-record"
 }

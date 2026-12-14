@@ -29,6 +29,20 @@ public enum StoreShortcuts {
                 requiresAppOpen: true
             ),
             Descriptor(
+                id: "check-repository-updates",
+                title: "Check Repository Updates",
+                summary: "Refresh configured repositories and update the local catalog.",
+                symbol: "arrow.clockwise",
+                requiresAppOpen: true
+            ),
+            Descriptor(
+                id: "renew-expiring-profiles",
+                title: "Renew Expiring Profiles",
+                summary: "Re-sign eligible apps before their provisioning profiles expire.",
+                symbol: "arrow.clockwise.circle",
+                requiresAppOpen: true
+            ),
+            Descriptor(
                 id: "install-ipa",
                 title: "Import IPA from URL",
                 summary: "Queue an HTTPS IPA download into the library import folder.",
@@ -43,9 +57,9 @@ public enum StoreShortcuts {
                 requiresAppOpen: true
             ),
             Descriptor(
-                id: "check-certificates",
-                title: "Check Certificate Health",
-                summary: "Refresh expiry and OCSP revocation data for every stored certificate.",
+                id: "list-certificate-health",
+                title: "List Certificate Health",
+                summary: "Refresh and list expiry and OCSP revocation data for stored certificates.",
                 symbol: "checkmark.seal",
                 requiresAppOpen: true
             ),

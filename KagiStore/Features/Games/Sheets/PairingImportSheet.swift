@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Network
+import KagiStoreNetwork
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -21,10 +21,7 @@ struct PairingImportSheet: View {
                 }
                 Section {
                     Text("""
-                    A pairing record authorizes the \(AFCTunnelInstaller.defaultHost) device tunnel
-                    used for silent installation and JIT debugging. It is validated against
-                    \(PairingFileValidator.maximumFileSize / 1_024) KiB before import and stored with
-                    file protection.
+                    Classic Lockdown and Remote Pairing records are validated and stored securely. The selected record determines the session protocol; Remote Pairing requires iOS 17.4 or later and opens device services through the local tunnel at \(AFCTunnelInstaller.defaultHost). Records are limited to \(PairingFileValidator.maximumFileSize / 1_024) KiB.
                     """
                     )
                         .font(.footnote)

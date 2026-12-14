@@ -1,159 +1,226 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import Network
+import KagiFoundation
+import KagiStoreNetwork
 import Storage
 import SwiftData
 import SwiftUI
+import UIKit
 
-/// Search domain entry point.
-public enum SearchFeature {
-    /// Which corpus the query runs against.
-    public enum Scope: String, CaseIterable, Identifiable {
-        case catalog, library, tweaks
-
-        public var id: String { rawValue }
-        public var title: String {
-            switch self {
-            case .catalog: "Catalog"
-            case .library: "Library"
-            case .tweaks: "Tweaks"
-            }
-        }
-        public var symbol: String {
-            switch self {
-            case .catalog: "safari"
-            case .library: "square.stack"
-            case .tweaks: "slider.horizontal.3"
-            }
-        }
-    }
-
-    /// A single ranked result with enough context to navigate.
-    public struct Result: Identifiable, Hashable {
-        public enum Kind: String, Hashable {
-            case catalogApp, libraryApp, tweak
-        }
-
-        public let id: String
-        public let kind: Kind
-        public let title: String
-        public let subtitle: String
-        public let bundleIdentifier: String?
-        public let version: String?
-
-        public init(id: String, kind: Kind, title: String, subtitle: String, bundleIdentifier: String? = nil, version: String? = nil) {
-            self.id = id
-            self.kind = kind
-            self.title = title
-            self.subtitle = subtitle
-            self.bundleIdentifier = bundleIdentifier
-            self.version = version
-        }
-
-        var symbol: String {
-            switch kind {
-            case .catalogApp: "safari"
-            case .libraryApp: "square.stack"
-            case .tweak: "slider.horizontal.3"
-            }
-        }
-    }
-}
-
-/// Cross-corpus search over cached catalog entries, the library, and the tweak vault.
+/// Unified local search across Discover, Library, tweaks, identities, and Settings.
 struct SearchView: View {
     let container: AppContainer
+    @Environment(\.modelContext) var modelContext
 
-    @Query(sort: \StoredDiscoverApp.name) private var cachedApps: [StoredDiscoverApp]
-    @Query(sort: \StoredLibraryApp.name) private var libraryApps: [StoredLibraryApp]
-    @Query(sort: \StoredTweak.name) private var tweaks: [StoredTweak]
+    @Query(sort: \StoredRepoSource.name) var sources: [StoredRepoSource]
+    @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) var cachedApps: [StoredDiscoverApp]
+    @Query(sort: \StoredLibraryApp.name) var libraryApps: [StoredLibraryApp]
+    @Query(sort: \StoredTweak.name) var tweaks: [StoredTweak]
+    @Query(sort: \StoredRepoNews.date, order: .reverse) var cachedNews: [StoredRepoNews]
+    @Query(sort: \StoredCertificate.name) var certificates: [StoredCertificate]
+    @Query(sort: \StoredAppleIDAccount.appleIDEmail) var accounts: [StoredAppleIDAccount]
 
-    @State private var query = ""
-    @State private var scope: SearchFeature.Scope = .catalog
+    @State var query = ""
+    @State var scope: SearchFeature.Scope = .all
+    @State var appToSign: StoredLibraryApp?
+    @State var signingWithTweaks = false
+    @State var signingAsClone = false
+    @State var searchIsPresented = false
+    @State var newsSectionExpanded = false
+    @State var universalMatches: [UniversalSearchResult] = []
+    @State var universalSearchEngine = UniversalSearchEngine()
+    @State var filters = UniversalSearchFilters()
+    @State var connectivity = CellularDownloadMonitor()
+    @State var showingCellularConfirmation = false
+    @State var pendingPackage: AppPackage?
+    @AppStorage("discover.deferredWiFiPackages.v1") var wifiDeferredStorage = ""
+    @State var releaseLookup: RepositoryRelease?
+    @State var isResolvingRelease = false
+    @State var intentError: String?
+    @State var intentResolver = SearchIntentResolver()
+    @State var releaseResolver = RepositoryReleaseResolver()
+    @AppStorage("searchRecentQueries") var recentQueriesStorage = ""
+    @AppStorage("search.keywordAlerts") var keywordAlertsStorage = ""
+    @AppStorage(DiscoverPreferenceStore.alertsKey) var updateAlertsStorage = ""
 
-    private var normalizedQuery: String {
+    var normalizedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    var results: [SearchFeature.Result] {
-        guard normalizedQuery.count >= 1 else { return [] }
-        switch scope {
-        case .catalog:
-            return cachedApps.compactMap { app in
-                guard matches(app.name) || matches(app.bundleIdentifier) else { return nil }
-                return SearchFeature.Result(
-                    id: app.id.uuidString,
-                    kind: .catalogApp,
-                    title: app.name,
-                    subtitle: app.bundleIdentifier,
-                    bundleIdentifier: app.bundleIdentifier,
-                    version: app.version
-                )
-            }
-        case .library:
-            return libraryApps.compactMap { app in
-                guard matches(app.name) || matches(app.bundleIdentifier) else { return nil }
-                return SearchFeature.Result(
-                    id: app.id.uuidString,
-                    kind: .libraryApp,
-                    title: app.name,
-                    subtitle: "\(app.bundleIdentifier) · \(app.originKind)",
-                    bundleIdentifier: app.bundleIdentifier,
-                    version: app.version
-                )
-            }
-        case .tweaks:
-            return tweaks.compactMap { tweak in
-                guard matches(tweak.name) || matches(tweak.kindRaw) else { return nil }
-                return SearchFeature.Result(
-                    id: tweak.id.uuidString,
-                    kind: .tweak,
-                    title: tweak.name,
-                    subtitle: tweak.kindRaw.capitalized,
-                    version: tweak.architectures.first
-                )
-            }
+    var recentQueries: [String] {
+        recentQueriesStorage
+            .split(separator: "\n")
+            .map(String.init)
+            .filter { !$0.isEmpty }
+    }
+
+    var searchDocuments: [UniversalSearchDocument] {
+        UniversalSearchIndexBuilder.documents(
+            apps: cachedApps,
+            library: libraryApps,
+            tweaks: tweaks,
+            news: cachedNews,
+            sources: sources
+        )
+    }
+
+    var activeFilters: UniversalSearchFilters {
+        var value = filters
+        value.scope = switch scope {
+        case .library: .library
+        case .tweaks: .tweaks
+        case .news: .news
+        case .storeApps: .catalog
+        case .all, .identities, .settings: .all
         }
+        return value
+    }
+
+    var searchTaskKey: String {
+        let catalogRevision = cachedApps.map { "\($0.id.uuidString):\($0.updatedAt.timeIntervalSince1970)" }
+            .joined(separator: ",")
+        let libraryRevision = libraryApps.map { $0.id.uuidString }.joined(separator: ",")
+        let tweakRevision = tweaks.map { $0.id.uuidString }.joined(separator: ",")
+        let newsRevision = cachedNews.map(\.id).joined(separator: ",")
+        let sourceRevision = sources.map { "\($0.id.uuidString):\($0.isFavorite):\($0.isVerifiedOfficial ?? false)" }
+            .joined(separator: ",")
+        return [normalizedQuery, scope.rawValue, String(filters.hashValue), catalogRevision,
+                libraryRevision, tweakRevision, newsRevision, sourceRevision].joined(separator: "|")
+    }
+
+    var results: [SearchFeature.Result] {
+        let indexed = universalMatches.map(searchResult(from:))
+        let local = SearchIndex(
+            sources: sources,
+            cachedApps: cachedApps,
+            libraryApps: libraryApps,
+            tweaks: tweaks,
+            certificates: certificates,
+            accounts: accounts,
+            query: normalizedQuery,
+            scope: scope
+        ).results.filter { [.certificate, .account, .setting].contains($0.kind) }
+        return (indexed + local).sorted { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        }
+    }
+
+    var searchIntent: SearchIntent {
+        intentResolver.resolve(normalizedQuery)
     }
 
     var body: some View {
         List {
-            Section {
-                Picker("Scope", selection: $scope) {
-                    ForEach(SearchFeature.Scope.allCases) { item in
-                        Label(item.title, systemImage: item.symbol).tag(item)
-                    }
-                }
-                .pickerStyle(.segmented)
+            scopePicker
+            cacheStatus
+            if !normalizedQuery.isEmpty {
+                searchFilters
+                intentActionCard
             }
-
             if normalizedQuery.isEmpty {
-                Section {
-                    ContentUnavailableView(
-                        "Search KagiStore",
-                        systemImage: "magnifyingglass",
-                        description: Text("Find apps in your sources, apps already in your library, and tweaks in the vault.")
-                    )
-                }
+                emptySearchContent
             } else if results.isEmpty {
                 Section {
                     ContentUnavailableView.search(text: normalizedQuery)
+                    Button("Save Keyword Alert", systemImage: "bell.badge") {
+                        saveKeywordAlert(normalizedQuery)
+                    }
                 }
             } else {
-                Section("\(results.count) result\(results.count == 1 ? "" : "s")") {
-                    ForEach(results) { result in
-                        SearchResultRow(result: result)
+                let appResults = results.filter { $0.kind != .news }
+                let newsResults = results.filter { $0.kind == .news }
+                if !appResults.isEmpty {
+                    Section("\(appResults.count) result\(appResults.count == 1 ? "" : "s")") {
+                        ForEach(appResults) { result in
+                            searchResultRow(result)
+                        }
+                    }
+                }
+                if !newsResults.isEmpty {
+                    Section("News & Releases", isExpanded: $newsSectionExpanded) {
+                        ForEach(newsResults) { result in
+                            searchResultRow(result)
+                        }
                     }
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background { AppTheme.canvasBackground.ignoresSafeArea() }
         .navigationTitle("Search")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Apps, bundles, tweaks")
+        .searchable(
+            text: $query,
+            isPresented: $searchIsPresented,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Apps, sources, Library, tweaks, and news"
+        )
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .onSubmit(of: .search, recordSearch)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 10) {
+                    Menu {
+                    if !normalizedQuery.isEmpty {
+                        Button("Save Recent Search", systemImage: "clock") { recordSearch() }
+                        Button("Save Keyword Alert", systemImage: "bell.badge") {
+                            saveKeywordAlert(normalizedQuery)
+                        }
+                        Button("Clear Search", systemImage: "xmark.circle") { query = "" }
+                    }
+                    if !recentQueries.isEmpty {
+                        Button("Clear Recent Searches", systemImage: "trash", role: .destructive) {
+                            recentQueriesStorage = ""
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                    .accessibilityLabel("Search actions")
+                    ProfileAvatarButton { container.tabs.settingsPresented = true }
+                }
+            }
+        }
+        .sheet(item: $appToSign) { app in
+            SigningSheetView(
+                app: app,
+                container: container,
+                startsWithAppCloner: signingAsClone,
+                startsWithTweaks: signingWithTweaks
+            )
+        }
+        .alert("Large Download", isPresented: $showingCellularConfirmation) {
+            Button("Download on Cellular", role: .destructive) { confirmPackageDownload() }
+            Button("Wait for Wi-Fi") { deferPackageUntilWiFi() }
+            Button("Cancel", role: .cancel) { pendingPackage = nil }
+        } message: {
+            Text("This package is larger than 200 MB. You can download now or wait for Wi-Fi.")
+        }
+        .task(id: searchTaskKey) {
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            await refreshUniversalSearch()
+        }
+        .onAppear {
+            connectivity.start()
+            if container.tabs.selection == .search || container.tabs.searchPresented {
+                searchIsPresented = true
+            }
+            applyPendingSearchQuery()
+        }
+        .onDisappear { connectivity.stop() }
+        .onChange(of: connectivity.isUsingWiFi) { _, isOnWiFi in
+            if isOnWiFi { enqueueWiFiDeferredPackage() }
+        }
+        .onChange(of: container.tabs.selection) { _, selectedTab in
+            if selectedTab == .search { searchIsPresented = true }
+        }
+        .onChange(of: container.tabs.searchQuery) { _, _ in
+            applyPendingSearchQuery()
+        }
     }
 
-    private func matches(_ value: String) -> Bool {
-        value.localizedCaseInsensitiveContains(normalizedQuery)
-    }
 }

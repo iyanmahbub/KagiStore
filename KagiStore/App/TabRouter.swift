@@ -2,13 +2,16 @@
 
 import Foundation
 import Observation
+import SwiftUI
 
-/// Available sections of the application shell, one per feature domain.
-enum AppTab: String, CaseIterable, Identifiable {
+/// Destinations available in the app's primary navigation and utility sheets.
+public enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
     case home, discover, search, library, games, studio, certificates, files, downloads, updates, sources, settings
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
-    var symbol: String {
+
+    public var id: String { rawValue }
+    public var title: String { rawValue.capitalized }
+
+    public var symbol: String {
         switch self {
         case .home: "house"
         case .discover: "safari"
@@ -24,56 +27,246 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .settings: "gearshape"
         }
     }
-
-    /// Tabs shown on first launch; everything else stays opt-in via Settings.
-    static let defaultVisible: [AppTab] = [
-        .home, .discover, .library, .games, .studio, .certificates, .files, .settings
-    ]
 }
 
-/// Persists the visible tabs while keeping Settings reachable.
+enum FloatingActionDestination: String, CaseIterable, Identifiable {
+    case search
+    case settings
+    case studio
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .search: "Search"
+        case .settings: "Settings"
+        case .studio: "Studio"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .search: "magnifyingglass"
+        case .settings: "gearshape"
+        case .studio: "slider.horizontal.3"
+        }
+    }
+}
+
+/// Owns primary-tab order, visibility, pinning, and app-wide presentations.
 @MainActor @Observable
-final class TabRouter {
-    var selection: AppTab = .home
-    var visibleTabs: [AppTab] {
+public final class TabRouter {
+    /// The tab bar stays focused on the five primary destinations; utilities are opened from Home.
+    public static let primaryTabs: [AppTab] = [.discover, .library, .home, .certificates, .search]
+    /// First-run and reset layout keeps the original five destinations visible.
+    public static let defaultVisible: [AppTab] = [.discover, .library, .home, .certificates, .search]
+    private static let defaultHiddenTabs = Set(primaryTabs.filter { !defaultVisible.contains($0) })
+
+    public private(set) var tabOrder: [AppTab]
+    public private(set) var hiddenTabs: Set<AppTab>
+    public private(set) var pinnedTabs: Set<AppTab>
+
+    public var selection: AppTab {
         didSet {
-            defaults.set(visibleTabs.map(\.rawValue), forKey: storageKey)
-            if !visibleTabs.contains(selection) { selection = .settings }
+            guard visibleTabs.contains(selection) else {
+                selection = visibleTabs.first ?? .home
+                return
+            }
+            defaults.set(selection.rawValue, forKey: selectionStorageKey)
         }
     }
-    private let defaults: UserDefaults
-    private let storageKey = "visibleTabs"
 
-    init(defaults: UserDefaults = .standard) {
+    public var searchPresented = false
+    var searchQuery = ""
+    var settingsPresented = false
+    var studioPresented = false
+    var downloadsPresented = false
+    var commandPalettePresented = false
+    var libraryImportRequested = false
+    var certificateBundleImportURL: URL?
+    var sandboxImportURL: URL?
+
+    /// Pinned destinations lead the ordered visible list; all other rows retain drag order.
+    public var visibleTabs: [AppTab] {
+        let visible = tabOrder.filter { !hiddenTabs.contains($0) }
+        let pinned = visible.filter { pinnedTabs.contains($0) }
+        let unpinned = visible.filter { !pinnedTabs.contains($0) }
+        return pinned + unpinned
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    private let selectionStorageKey = "selectedPrimaryTab"
+    private let orderStorageKey = "primaryTabOrder"
+    private let hiddenStorageKey = "hiddenPrimaryTabs"
+    private let pinnedStorageKey = "pinnedPrimaryTabs"
+    private let schemaVersionKey = "primaryNavigationSchemaVersion"
+
+    public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let values = defaults.stringArray(forKey: storageKey) {
-            let chosen = Set(values.compactMap(AppTab.init(rawValue:)))
-            let ordered = AppTab.allCases.filter { chosen.contains($0) }
-            visibleTabs = ordered.contains(.settings) ? ordered : ordered + [.settings]
+        defaults.register(defaults: ["defaultLaunchTab": AppTab.home.rawValue])
+        let decodedOrder = Self.decodeTabs(
+            defaults.string(forKey: "primaryTabOrder"),
+            fallback: Self.primaryTabs
+        )
+        let storedSchemaVersion = defaults.integer(forKey: schemaVersionKey)
+        var decodedHiddenTabs = Self.defaultHiddenTabs
+        if defaults.string(forKey: hiddenStorageKey) != nil {
+            decodedHiddenTabs = Self.decodeTabSet(defaults.string(forKey: hiddenStorageKey))
+        }
+        if storedSchemaVersion == 0 {
+            decodedHiddenTabs.formUnion(Self.defaultHiddenTabs)
+        }
+        if decodedHiddenTabs.count == Self.primaryTabs.count {
+            decodedHiddenTabs.remove(.home)
+        }
+        let decodedPinnedTabs = Self.decodeTabSet(defaults.string(forKey: pinnedStorageKey))
+        let visibleTabs = Self.primaryTabs.filter { !decodedHiddenTabs.contains($0) }
+        let configuredDefault = defaults.string(forKey: "defaultLaunchTab").flatMap { AppTab(rawValue: $0) }
+        let storedSelection = defaults.string(forKey: "selectedPrimaryTab").flatMap { AppTab(rawValue: $0) }
+        let initialSelection: AppTab
+        if let configuredDefault, visibleTabs.contains(configuredDefault) {
+            initialSelection = configuredDefault
+        } else if let storedSelection, visibleTabs.contains(storedSelection) {
+            initialSelection = storedSelection
         } else {
-            visibleTabs = AppTab.defaultVisible
+            initialSelection = visibleTabs.first ?? .home
         }
-        selection = visibleTabs.first ?? .settings
+
+        tabOrder = decodedOrder
+        hiddenTabs = decodedHiddenTabs
+        pinnedTabs = decodedPinnedTabs
+        selection = initialSelection
+        if storedSchemaVersion == 0 {
+            defaults.set(1, forKey: schemaVersionKey)
+            persistTabSet(hiddenTabs, key: hiddenStorageKey)
+        }
     }
 
-    func setVisible(_ tab: AppTab, _ visible: Bool) {
-        guard tab != .settings else { return }
-        var selected = Set(visibleTabs)
-        if visible { selected.insert(tab) } else { selected.remove(tab) }
-        selected.insert(.settings)
-        visibleTabs = AppTab.allCases.filter { selected.contains($0) }
+    public func select(_ tab: AppTab) {
+        guard visibleTabs.contains(tab) else { return }
+        selection = tab
     }
 
-    func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
-        var reordered = visibleTabs
-        let validOffsets = offsets.filter(reordered.indices.contains).sorted()
-        let movedTabs = validOffsets.map { reordered[$0] }
-        for index in validOffsets.reversed() {
-            reordered.remove(at: index)
+    public func openSearch() {
+        if visibleTabs.contains(.search) {
+            select(.search)
+        } else {
+            searchPresented = true
         }
-        let adjustedDestination = destination - validOffsets.filter { $0 < destination }.count
-        let insertionIndex = min(max(adjustedDestination, 0), reordered.count)
-        reordered.insert(contentsOf: movedTabs, at: insertionIndex)
-        visibleTabs = reordered
+    }
+
+    func requestSandboxImport(_ url: URL) {
+        sandboxImportURL = url
+    }
+
+    public func requestLibraryImport() {
+        if !visibleTabs.contains(.library) {
+            setVisible(true, for: .library)
+        }
+        libraryImportRequested = true
+        select(.library)
+    }
+
+    public func consumeLibraryImportRequest() -> Bool {
+        guard libraryImportRequested else { return false }
+        libraryImportRequested = false
+        return true
+    }
+
+    func requestCertificateBundleImport(_ url: URL) {
+        certificateBundleImportURL = url
+        selectImportDestination(.certificates)
+    }
+
+    func selectImportDestination(_ tab: AppTab) {
+        if !visibleTabs.contains(tab) { setVisible(true, for: tab) }
+        select(tab)
+    }
+
+    func consumeCertificateBundleImport() -> URL? {
+        defer { certificateBundleImportURL = nil }
+        return certificateBundleImportURL
+    }
+
+    public func setVisible(_ isVisible: Bool, for tab: AppTab) {
+        guard Self.primaryTabs.contains(tab) else { return }
+        if isVisible {
+            hiddenTabs.remove(tab)
+        } else {
+            guard visibleTabs.count > 1 else { return }
+            hiddenTabs.insert(tab)
+            if selection == tab {
+                selection = visibleTabs.first ?? .home
+            }
+        }
+        persistTabSet(hiddenTabs, key: hiddenStorageKey)
+        if defaults.string(forKey: "defaultLaunchTab") == tab.rawValue, !isVisible {
+            defaults.set((visibleTabs.first ?? .home).rawValue, forKey: "defaultLaunchTab")
+        }
+    }
+
+    public func setPinned(_ isPinned: Bool, for tab: AppTab) {
+        guard Self.primaryTabs.contains(tab), tab != .search else { return }
+        if isPinned {
+            pinnedTabs.insert(tab)
+        } else {
+            pinnedTabs.remove(tab)
+        }
+        persistTabSet(pinnedTabs, key: pinnedStorageKey)
+    }
+
+    public func move(_ tab: AppTab, by offset: Int) {
+        guard let index = tabOrder.firstIndex(of: tab) else { return }
+        let destination = min(max(index + offset, 0), tabOrder.count - 1)
+        guard destination != index else { return }
+        var updated = tabOrder
+        updated.remove(at: index)
+        updated.insert(tab, at: destination)
+        persistOrder(updated)
+    }
+
+    /// Applies SwiftUI List's drag-reorder offsets, including the Search destination.
+    public func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var updated = tabOrder
+        updated.move(fromOffsets: source, toOffset: destination)
+        guard updated != tabOrder else { return }
+        persistOrder(updated)
+    }
+
+    public func resetNavigation() {
+        tabOrder = Self.primaryTabs
+        hiddenTabs = Self.defaultHiddenTabs
+        pinnedTabs = []
+        selection = .home
+        defaults.set(tabOrder.map(\.rawValue).joined(separator: ","), forKey: orderStorageKey)
+        persistTabSet(hiddenTabs, key: hiddenStorageKey)
+        defaults.set("", forKey: pinnedStorageKey)
+        defaults.set(AppTab.home.rawValue, forKey: "defaultLaunchTab")
+    }
+
+    private func persistOrder(_ tabs: [AppTab]) {
+        tabOrder = tabs
+        defaults.set(tabOrder.map(\.rawValue).joined(separator: ","), forKey: orderStorageKey)
+    }
+
+    private func persistTabSet(_ tabs: Set<AppTab>, key: String) {
+        let orderedValues = Self.primaryTabs.filter { tabs.contains($0) }.map(\.rawValue)
+        defaults.set(orderedValues.joined(separator: ","), forKey: key)
+    }
+
+    private static func decodeTabs(_ value: String?, fallback: [AppTab]) -> [AppTab] {
+        guard let value else { return fallback }
+        let decoded = value.split(separator: ",").compactMap { AppTab(rawValue: String($0)) }
+        let uniqueDecoded = decoded.reduce(into: [AppTab]()) { result, tab in
+            if Self.primaryTabs.contains(tab), !result.contains(tab) {
+                result.append(tab)
+            }
+        }
+        return uniqueDecoded + Self.primaryTabs.filter { !uniqueDecoded.contains($0) }
+    }
+
+    private static func decodeTabSet(_ value: String?) -> Set<AppTab> {
+        Set(value?.split(separator: ",").compactMap { AppTab(rawValue: String($0)) } ?? [])
+            .intersection(Set(primaryTabs))
     }
 }

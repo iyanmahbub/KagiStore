@@ -1,59 +1,179 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Foundation
-import KagiStoreDomain
-import Network
+import KagiStoreNetwork
 import Storage
 import SwiftData
 import SwiftUI
 
+/// Rich product page with source/version selection and an acquisition path into the Library.
 struct AppDetailView: View {
     let listing: GroupedAppListing
+    let container: AppContainer
     @Bindable var manager: DownloadManager
-    @Environment(\.dismiss) private var dismiss
-    @Query private var sources: [StoredRepoSource]
-    @State private var selectedVersion: AppPackage?
+    var relatedListings: [GroupedAppListing] = []
+    var usesCellular = false
+    var requestDownload: ((AppPackage) -> Void)?
 
-    private var current: AppPackage { selectedVersion ?? listing.apps.first ?? AppPackage(name: listing.bundleIdentifier,
-                                                                                          bundleIdentifier: listing.bundleIdentifier,
-                                                                                          version: "Unknown") }
+    @Environment(\.dismiss) var dismiss
+    @Query(sort: \StoredRepoSource.name) var sources: [StoredRepoSource]
+    @Query(sort: \StoredDiscoverApp.name) var cachedApps: [StoredDiscoverApp]
+    @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var libraryApps: [StoredLibraryApp]
+    @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) var accounts: [StoredAppleIDAccount]
+    @State var selectedVersion: AppPackage?
+    @State var selectedVariant: AppPackageVariant = .all
+    @State var showingCloneGuidance = false
+    @State var showingCellularConfirmation = false
+    @State var pendingCellularPackage: AppPackage?
+    @State var wifiDeferredPackage: AppPackage?
+    @State var cellularMonitor = CellularDownloadMonitor()
+    @State var isDescriptionExpanded = false
+    @State var isShowingVersionHistory = false
+    @State var previewScreenshot: ScreenshotPreview?
+    @AppStorage(DiscoverPreferenceStore.watchlistKey) var watchlistStorage = ""
+    @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
+    @AppStorage(DiscoverPreferenceStore.recentlyViewedKey) var recentlyViewedStorage = ""
+
+    var current: AppPackage {
+        selectedVersion ?? visiblePackages.first ?? listing.apps.first ?? AppPackage(
+            name: listing.bundleIdentifier,
+            bundleIdentifier: listing.bundleIdentifier,
+            version: "Unknown"
+        )
+    }
+
+    var visiblePackages: [AppPackage] {
+        switch selectedVariant {
+        case .all:
+            listing.apps
+        case .stock:
+            listing.apps.filter { $0.isTweaked == false }
+        case .tweaked:
+            listing.apps.filter { $0.isTweaked == true }
+        }
+    }
+
+    var supportsVariantSelection: Bool {
+        listing.apps.contains { $0.isTweaked == false } && listing.apps.contains { $0.isTweaked == true }
+    }
+
+    var currentDownload: ManagedDownload? {
+        guard let url = current.downloadURL, !url.isFileURL else { return nil }
+        return manager.downloads.first { $0.remoteURL == url }
+    }
+
+    var installStage: OneViewInstallButton.Stage {
+        guard current.downloadURL?.isFileURL != true else {
+            return .unavailable("This archive is already in your Library.")
+        }
+        guard current.downloadURL != nil else {
+            return .unavailable("No downloadable IPA is available from this source.")
+        }
+        return OneViewInstallButton.Stage(download: currentDownload)
+    }
+
+    var allCatalogListings: [GroupedAppListing] {
+        let cachedListings = SourceFeedParser().groupAppsByBundleID(cachedApps.map(\.storefrontPackage))
+        return cachedListings.isEmpty ? relatedListings : cachedListings
+    }
 
     var body: some View {
-        Form {
-            Section {
-                Label(current.name, systemImage: "app.fill").font(.title2.bold())
-                Text(current.bundleIdentifier).font(.caption).foregroundStyle(.secondary)
-                Text("Version \(current.version)")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                hero
+                acquisitionActions
+                signingAndQuickActions
+                sourceAndVariantSelection
+                AppMetadataStrip(package: current, sourceCount: listing.sourceCount)
+                trustAndCompatibilityBadges
+                descriptionSection
+                screenshotSection
+                releaseNotesSection
+                capabilitiesSection
+                privacySection
+                informationSection
+                developerShelf
+                similarAppsShelf
             }
-            if listing.apps.count > 1 {
-                Section("Available from \(listing.sourceCount) sources") {
-                    Picker("Source version", selection: $selectedVersion) {
-                        ForEach(listing.apps) { app in
-                            Text("\(app.version) · \(sourceLabel(app))").tag(Optional(app))
-                        }
+            .padding(.vertical, 16)
+        }
+        .background(AppTheme.backgroundGradient.ignoresSafeArea())
+        .navigationTitle("App Details")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Done") { dismiss() }
+            }
+        }
+        .toolbar(.visible, for: .navigationBar)
+        .sheet(isPresented: $isShowingVersionHistory) {
+            versionHistorySheet
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(item: $previewScreenshot) { preview in
+            NavigationStack {
+                AsyncImage(url: preview.url) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .background(.black)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { previewScreenshot = nil }
+                            .tint(.white)
                     }
                 }
             }
-            Section {
-                Button {
-                    if let url = current.downloadURL { manager.enqueue(name: current.name, from: url) }
-                } label: {
-                    Label("Download IPA", systemImage: "arrow.down.circle.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(current.downloadURL == nil)
+            .preferredColorScheme(.dark)
+        }
+        .alert("Clone this app", isPresented: $showingCloneGuidance) {
+            Button("Open Library") {
+                container.tabs.select(.library)
+                dismiss()
             }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("After the archive is in your Library, open signing options and enable App Cloner.")
         }
-        .navigationTitle("App Details")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
-        .onAppear { selectedVersion = listing.apps.first }
+        .confirmationDialog(
+            cellularMonitor.isConnected
+                ? "Download on Cellular or Queue for Wi-Fi?"
+                : "No Internet Connection",
+            isPresented: $showingCellularConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(cellularMonitor.isConnected ? "Download on Cellular" : "Download When Connected") {
+                queuePendingCellularPackage()
+            }
+            Button("Queue for Wi-Fi") { deferPendingPackageForWiFi() }
+            Button("Cancel", role: .cancel) { pendingCellularPackage = nil }
+        } message: {
+            Text(cellularMonitor.isConnected
+                ? "This package is over 200 MB."
+                : "The download will wait for a network connection.")
+        }
+        .onAppear {
+            selectedVersion = listing.apps.first
+            recordRecentlyViewed()
+            cellularMonitor.start()
+        }
+        .onChange(of: selectedVariant) { _, _ in selectedVersion = visiblePackages.first }
+        .onChange(of: cellularMonitor.isUsingWiFi) { _, isUsingWiFi in
+            if isUsingWiFi { enqueueWiFiDeferredPackage() }
+        }
     }
+}
 
-    private func sourceLabel(_ app: AppPackage) -> String {
-        guard let id = app.sourceID, let source = sources.first(where: { $0.id == id }) else {
-            return "Repository"
-        }
-        return source.name
-    }
+struct ScreenshotPreview: Identifiable, Sendable {
+    let id = UUID()
+    let url: URL
+}
+
+enum AppPackageVariant: String, CaseIterable, Identifiable, Sendable {
+    case all, stock, tweaked
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
 }

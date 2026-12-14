@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import MachO
+import KagiFoundation
+import KagiStoreMachO
 import Storage
 import SwiftData
 import SwiftUI
@@ -24,6 +24,13 @@ struct TweakDetailView: View {
                     LabeledContent("Size",
                                    value: ByteCountFormatter.string(fromByteCount: tweak.sizeBytes, countStyle: .file))
                 }
+                let dependencyCount = liveReport?.linkedLibraries.count ?? tweak.dependencies.count
+                Label(
+                    dependencyCount == 0 ? "No dynamic dependencies detected" : "\(dependencyCount) dynamic dependencies",
+                    systemImage: dependencyCount == 0 ? "checkmark.circle" : "point.3.connected.trianglepath.dotted"
+                )
+                .font(.footnote)
+                .foregroundStyle(dependencyCount == 0 ? .secondary : .orange)
                 Toggle("Enabled by Default", isOn: Binding(
                     get: { tweak.isEnabled },
                     set: { newValue in

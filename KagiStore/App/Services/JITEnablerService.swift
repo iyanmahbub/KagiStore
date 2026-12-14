@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import KagiStoreDomain
-import Network
+import KagiFoundation
+import KagiStoreNetwork
 
 /// Sequences debugserver startup and process-control entitlement over an authorized pairing tunnel.
 struct JITEnablerService: Sendable {
@@ -30,7 +30,15 @@ struct JITEnablerService: Sendable {
     }
 
     /// Builds the app-container launch URL that carries the `jit` flag once a session exists.
-    func launchURL(bundleIdentifier: String, variant: AppContainerHost = .primary) throws -> URL {
-        try AppContainerBridge.jitLaunchURL(bundleIdentifier: bundleIdentifier, variant: variant)
+    func launchURL(
+        bundleIdentifier: String,
+        scriptSource: String? = nil,
+        variant: AppContainerHost = .primary
+    ) throws -> URL {
+        try AppContainerBridge.jitLaunchURL(
+            bundleIdentifier: bundleIdentifier,
+            scriptSource: scriptSource,
+            variant: variant
+        )
     }
 }

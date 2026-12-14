@@ -22,7 +22,8 @@ struct HomeOnboardingSheet: View {
             id: 0,
             symbol: "square.stack.3d.up.fill",
             title: "Add a source",
-            body: "Sources are AltStore-compatible repository JSON feeds. Add one from Discover, then pull to refresh the catalog."
+            body: "Sources are AltStore-compatible repository JSON feeds. Add one from Discover, "
+                + "then pull to refresh the catalog."
         ),
         Page(
             id: 1,
@@ -37,7 +38,8 @@ struct HomeOnboardingSheet: View {
             id: 2,
             symbol: "signature",
             title: "Sign and install",
-            body: "Pick an IPA in Library, choose the certificate, inject tweaks from Studio, then install over the local HTTPS handoff."
+            body: "Pick an IPA in Library, choose the certificate, "
+                + "inject tweaks from Studio, then install over the local HTTPS handoff."
         )
     ]
 
