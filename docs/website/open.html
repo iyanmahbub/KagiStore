@@ -16,6 +16,19 @@
     <p class="eyebrow">Installation handoff</p>
     <h1>One moment.<br><span>Opening the app.</span></h1>
     <p class="hero-copy" id="handoff-status">Resolving the latest secure package link.</p>
+    <section id="credential-handoff" hidden aria-labelledby="credential-handoff-title">
+      <h2 id="credential-handoff-title">Transfer signing records</h2>
+      <p>Select the pairing record and password-protected handoff certificate created during on-device signing. Each file is sent directly to the app using its configured URL scheme.</p>
+      <label for="pairing-file">Pairing record</label>
+      <input id="pairing-file" type="file" accept=".plist,.rppairing,.mobiledevicepairing">
+      <button class="button button-primary" id="send-pairing" type="button">Import pairing record</button>
+      <label for="certificate-file">handoff_certificate.p12</label>
+      <input id="certificate-file" type="file" accept=".p12,.pfx">
+      <label for="certificate-password">Certificate password</label>
+      <input id="certificate-password" type="password" autocomplete="off">
+      <button class="button button-primary" id="send-certificate" type="button">Import certificate</button>
+      <p class="quiet-note">The files are encoded into app links and are not uploaded to this website. Keep each file under 48 KB for reliable mobile URL handoff.</p>
+    </section>
     <div class="hero-actions">
       <a class="button button-primary" href="./" id="return-link">Return to the project page</a>
     </div>

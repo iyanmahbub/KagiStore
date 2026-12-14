@@ -15,6 +15,8 @@
     <nav aria-label="Main navigation">
       <a href="#features">Features</a>
       <a href="#compatibility">Compatibility</a>
+      <a href="verify-ipa.html">Verify IPA</a>
+      <a href="loopback.html">Local Loopback Tunnel</a>
       <a id="repository-link" href="#repository">Repository</a>
     </nav>
   </header>
@@ -51,7 +53,7 @@
       <div class="route-content is-hidden" id="shell-route" role="tabpanel" aria-labelledby="route-shell" hidden>
         <div>
           <h3>Start from a-Shell mini</h3>
-          <p>Copy the command into a-Shell mini. It finds the latest IPA from this site’s repository and opens the handoff page.</p>
+          <p>Copy the command into a-Shell mini. It downloads the latest IPA and opens the app handoff. After signing and installation, return to the transfer page to import the generated pairing record and handoff_certificate.p12.</p>
         </div>
         <div class="command-box">
           <code id="shell-command">Loading the repository address…</code>
@@ -72,6 +74,7 @@
         <article class="feature-card"><span class="feature-number">02</span><h3>Sign &amp; organize</h3><p>Manage signing identities, provisioning, app copies and local archives on device.</p></article>
         <article class="feature-card"><span class="feature-number">03</span><h3>Transfer privately</h3><p>Move packages over your local network with a browser upload page and WebDAV.</p></article>
         <article class="feature-card"><span class="feature-number">04</span><h3>Automate</h3><p>Use Shortcuts, certificate checks and a seven-day renewal window for eligible apps.</p></article>
+        <article class="feature-card"><span class="feature-number">05</span><h3>Track App ID quota</h3><p>Review active identifiers, unused slots, expiration dates and secure password-protected certificate handoffs.</p></article>
       </div>
     </section>
 
@@ -86,7 +89,7 @@
           <thead><tr><th scope="col">iOS version</th><th scope="col">Recommended route</th><th scope="col">Notes</th></tr></thead>
           <tbody>
             <tr><th scope="row">iOS 17.0+</th><td>KagiStore app</td><td>Follow the signing and trust requirements for the selected package.</td></tr>
-            <tr><th scope="row">iOS 17.4–26+</th><td>Pairing-file import</td><td>Lockdown and Remote Pairing records can be imported; AFC device-service installation depends on a configured tunnel provider.</td></tr>
+            <tr><th scope="row">iOS 17.4–26+</th><td>Pairing-selected service sessions</td><td>Classic Lockdown records use Lockdown. Remote Pairing records establish a pair-verified CDTunnel and open AFC, installation_proxy, and misagent service channels through the local 10.7.0.1 route.</td></tr>
             <tr><th scope="row">All supported versions</th><td>Local HTTPS or external manifest</td><td>HTTPS installation requires a trusted certificate and a reachable host. Device policies may restrict installation.</td></tr>
           </tbody>
         </table>

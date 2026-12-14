@@ -8,6 +8,7 @@
   let ipaAsset = null;
   let brand = { name: document.title, bundleIdentifier: "", urlScheme: "" };
   let feedTemplate = { apps: [] };
+  let checksumManifest = null;
 
   function repositoryFromLocation() {
     const segments = window.location.pathname.split("/").filter(Boolean);
@@ -72,13 +73,14 @@
     repository = await resolveRepository();
     if (!repository) return;
     const repositoryEndpoint = `https://api.github.com/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}`;
-    const [releaseResult, brandResult, releaseConfigResult, templateResult] = await Promise.allSettled([
+    const [releaseResult, brandResult, releaseConfigResult, templateResult, checksumResult] = await Promise.allSettled([
       fetch(`${repositoryEndpoint}/releases/latest`, {
         headers: { Accept: "application/vnd.github+json" }
       }),
       fetchRepositoryFile("config/Brand.xcconfig"),
       fetchRepositoryFile("config/Release.xcconfig"),
-      fetch(new URL("app-repo.json", baseURL))
+      fetch(new URL("app-repo.json", baseURL)),
+      fetch(new URL("checksums.json", baseURL), { cache: "no-cache" })
     ]);
 
     if (releaseResult.status === "fulfilled" && releaseResult.value.ok) {
@@ -96,6 +98,9 @@
     };
     if (templateResult.status === "fulfilled" && templateResult.value.ok) {
       try { feedTemplate = await templateResult.value.json(); } catch { feedTemplate = { apps: [] }; }
+    }
+    if (checksumResult.status === "fulfilled" && checksumResult.value.ok) {
+      try { checksumManifest = await checksumResult.value.json(); } catch { checksumManifest = null; }
     }
     renderRepository();
   }
@@ -163,11 +168,60 @@
     }
   }
 
+  function findPublishedRelease(asset) {
+    if (!asset || !Array.isArray(checksumManifest?.releases)) return null;
+    return checksumManifest.releases.find((item) =>
+      item?.name === asset.name && Number(item.size) === Number(asset.size)
+    ) || null;
+  }
+
+  function findPublishedChecksum(asset) {
+    const match = findPublishedRelease(asset);
+    return typeof match?.sha256 === "string" && /^[a-f0-9]{64}$/i.test(match.sha256)
+      ? match.sha256.toLowerCase()
+      : "";
+  }
+
+  function releaseChannel(tag, prerelease) {
+    const value = String(tag || "").toLowerCase();
+    if (value === "nightly" || value.startsWith("nightly-")) return "nightly";
+    if (value === "dev" || value.startsWith("dev-")) return "dev";
+    if (value === "beta" || value.startsWith("beta-") || /-beta(?:[.-]|$)/.test(value)) return "beta";
+    if (value === "rc" || value.startsWith("rc-") || /-rc(?:[.-]|$)/.test(value)) return "rc";
+    return prerelease ? "beta" : "stable";
+  }
+
   function makeFeed() {
     if (!repository || !release || !ipaAsset || !brand.bundleIdentifier) return null;
-    const version = String(release.tag_name || "").replace(/^v/i, "") || "0";
+    const tag = String(release.tag_name || "");
+    const version = tag.replace(/^v/i, "") || "0";
     const iconURL = new URL("assets/favicon.png", baseURL).href;
+    const templateApp = feedTemplate.apps?.find((entry) =>
+      entry?.bundleIdentifier === brand.bundleIdentifier
+    ) || feedTemplate.apps?.[0] || {};
+    const publishedVersions = Array.isArray(templateApp.versions) ? templateApp.versions : [];
+    const checksumRecord = findPublishedRelease(ipaAsset) || {};
+    const currentRelease = {
+      ...checksumRecord,
+      version,
+      date: release.published_at,
+      tag,
+      name: ipaAsset.name,
+      channel: checksumRecord.channel || releaseChannel(tag, release.prerelease),
+      downloadURL: ipaAsset.browser_download_url,
+      manifestURL: checksumRecord.manifestURL || undefined,
+      size: ipaAsset.size,
+      sha256: findPublishedChecksum(ipaAsset),
+      bundleIdentifier: checksumRecord.bundleIdentifier || brand.bundleIdentifier,
+      releaseNotes: release.body || checksumRecord.releaseNotes || "",
+      releaseNotesURL: checksumRecord.releaseNotesURL || release.html_url || ""
+    };
+    const versions = [
+      currentRelease,
+      ...publishedVersions.filter((entry) => entry?.tag !== tag || entry?.name !== ipaAsset.name)
+    ];
     const app = {
+      ...templateApp,
       name: brand.name,
       bundleIdentifier: brand.bundleIdentifier,
       developerName: repository.owner,
@@ -175,13 +229,16 @@
       localizedDescription: "Discover app sources, sign local IPA packages and manage certificates on device.",
       iconURL,
       tintColor: "#007AFF",
-      versions: [{
-        version,
-        date: release.published_at,
-        downloadURL: ipaAsset.browser_download_url,
-        size: ipaAsset.size,
-        localizedDescription: release.body || ""
-      }]
+      version,
+      buildNumber: currentRelease.buildNumber || templateApp.buildNumber,
+      downloadURL: currentRelease.downloadURL,
+      manifestURL: currentRelease.manifestURL,
+      sha256: currentRelease.sha256,
+      size: currentRelease.size,
+      channel: currentRelease.channel,
+      releaseNotes: currentRelease.releaseNotes,
+      releaseNotesURL: currentRelease.releaseNotesURL,
+      versions
     };
     return {
       ...feedTemplate,
@@ -229,6 +286,13 @@
 
   async function setupOpenHandoff() {
     const status = byId("handoff-status");
+    const transferMode = new URLSearchParams(window.location.search).get("transfer") === "1";
+    if (transferMode) {
+      const transferForm = byId("credential-handoff");
+      if (transferForm) transferForm.hidden = false;
+      setupCredentialTransfer(status);
+      return;
+    }
     const supplied = new URLSearchParams(window.location.search).get("url");
     let ipaURL = supplied;
     if (!ipaURL && repository) {
@@ -247,6 +311,52 @@
     const handoff = `${brand.urlScheme}://install?url=${encodeURIComponent(parsedURL.href)}`;
     if (status) status.textContent = "Opening the app handoff…";
     window.location.replace(handoff);
+  }
+
+  function setupCredentialTransfer(status) {
+    const pairingButton = byId("send-pairing");
+    const certificateButton = byId("send-certificate");
+    const pairingInput = byId("pairing-file");
+    const certificateInput = byId("certificate-file");
+    const passwordInput = byId("certificate-password");
+    const maximumBytes = 48 * 1024;
+    const encodeFile = async (file) => {
+      if (!file || file.size === 0 || file.size > maximumBytes) {
+        throw new Error("Choose a non-empty file smaller than 48 KB for reliable URL-scheme transfer.");
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      return window.btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+    };
+    pairingButton?.addEventListener("click", async () => {
+      try {
+        if (!brand.urlScheme) throw new Error("The configured app URL scheme could not be resolved.");
+        const file = pairingInput?.files?.[0];
+        const data = await encodeFile(file);
+        const query = new URLSearchParams({ data });
+        window.location.href = `${brand.urlScheme}://pairingFile?${query.toString()}`;
+        if (status) status.textContent = "Pairing record sent to the app. Return here to transfer the certificate.";
+      } catch (error) {
+        if (status) status.textContent = error instanceof Error ? error.message : "Could not prepare the pairing record.";
+      }
+    });
+    certificateButton?.addEventListener("click", async () => {
+      try {
+        if (!brand.urlScheme) throw new Error("The configured app URL scheme could not be resolved.");
+        const file = certificateInput?.files?.[0];
+        const password = passwordInput?.value || "";
+        if (!password) throw new Error("Enter the certificate password before importing.");
+        const data = await encodeFile(file);
+        const query = new URLSearchParams({ data, password });
+        window.location.href = `${brand.urlScheme}://certificate?${query.toString()}`;
+        if (status) status.textContent = "Certificate sent to the app.";
+      } catch (error) {
+        if (status) status.textContent = error instanceof Error ? error.message : "Could not prepare the certificate.";
+      }
+    });
   }
 
   function formatDate(value) {

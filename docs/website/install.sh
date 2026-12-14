@@ -52,10 +52,11 @@ curl -fL --silent --show-error "$ipa_url" -o "$destination" || fail "The IPA dow
 printf 'Downloaded the latest IPA to %s\n' "$destination"
 
 handoff_query=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.urlencode({"url":sys.argv[1]}))' "$ipa_url")
-handoff_url="${KAGISTORE_SITE_URL%/}/open.html?$handoff_query"
+handoff_url="${KAGISTORE_SITE_URL%/}/open.html?$handoff_query&transfer=1"
 if command -v open >/dev/null 2>&1; then
   open "$handoff_url" || true
 else
   printf 'Open this handoff in Safari: %s\n' "$handoff_url"
 fi
-printf '%s\n' 'The handoff requires the app and a compatible signing or installation method.'
+printf '%s\n' 'After on-device signing/installation, return to the handoff page and select the generated pairing record and handoff_certificate.p12 from Files or a-Shell Documents.'
+printf '%s\n' 'The page transfers them through the app’s configured pairingFile and certificate URL routes; enter the certificate password when prompted.'
