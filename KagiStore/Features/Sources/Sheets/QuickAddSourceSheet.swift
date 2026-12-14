@@ -55,7 +55,9 @@ struct QuickAddSourceSheet: View {
                         .disabled(!canAdd)
                 }
             }
-            .task(perform: loadCuratedRepos)
+            .task {
+                loadCuratedRepos()
+            }
         }
         .sheet(isPresented: $showingScanner) {
             SourceQRScannerSheet { value in
