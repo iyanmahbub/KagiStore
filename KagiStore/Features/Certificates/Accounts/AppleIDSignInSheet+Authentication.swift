@@ -38,7 +38,7 @@ extension AppleIDSignInSheet {
         cooldownUntil = nil
         defer { isSigningIn = false }
         guard let serverURL = anisetteServerURLFromInput() else {
-            let message = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
+            let message = "Enter an HTTPS Anisette URL or a private-LAN HTTP URL with a valid host and no query or fragment."
             errorMessage = message
             failSignInProgress(message)
             return

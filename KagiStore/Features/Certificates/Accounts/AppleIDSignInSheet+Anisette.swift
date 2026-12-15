@@ -32,7 +32,7 @@ extension AppleIDSignInSheet {
         defer { isCheckingServer = false }
 
         guard let serverURL = anisetteServerURLFromInput() else {
-            serverHealthError = "Enter an HTTPS Anisette server URL with a valid host and no query or fragment."
+            serverHealthError = "Enter an HTTPS Anisette URL or a private-LAN HTTP URL with a valid host and no query or fragment."
             return
         }
         let existingRecord = await AnisetteRecordVault.load(
@@ -79,7 +79,7 @@ extension AppleIDSignInSheet {
 
     func anisetteServerTitle(for server: String) -> String {
         guard let index = AnisetteServerCatalog.serverURLStrings.firstIndex(of: server) else {
-            return "Custom HTTPS server"
+            return "Custom server"
         }
         return anisetteServerTitle(at: index)
     }

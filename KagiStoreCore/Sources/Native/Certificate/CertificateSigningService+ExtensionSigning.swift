@@ -28,16 +28,24 @@ extension CertificateSigningService {
         for folder in ["PlugIns", "Extensions"] {
             let directory = appBundleURL.appendingPathComponent(folder, isDirectory: true)
             guard fileManager.fileExists(atPath: directory.path),
-                  let items = try? fileManager.contentsOfDirectory(
+                  let enumerator = fileManager.enumerator(
                     at: directory,
-                    includingPropertiesForKeys: nil,
+                    includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                     options: [.skipsHiddenFiles]
                   ) else {
                 continue
             }
-            bundles.append(contentsOf: items.filter { $0.pathExtension.lowercased() == "appex" })
+            for case let bundleURL as URL in enumerator {
+                guard let values = try? bundleURL.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                      values.isSymbolicLink != true,
+                      values.isDirectory == true,
+                      bundleURL.pathExtension.lowercased() == "appex" else {
+                    continue
+                }
+                bundles.append(bundleURL)
+            }
         }
-        return bundles
+        return bundles.sorted { $0.pathComponents.count > $1.pathComponents.count }
     }
 
     private func signOrFilterExtension(
@@ -63,29 +71,16 @@ extension CertificateSigningService {
                 || profile.extensionIdentifier == fileName
         }
 
-        if let assignment {
-            try signAssignedExtension(
-                assignment,
-                at: extensionURL,
-                bundleIdentifier: bundleIdentifier,
-                mainTeamIdentifier: mainTeamIdentifier,
-                context: context
-            )
-        } else if mainProfileCoversExtension(bundleIdentifier: bundleIdentifier, context: context) {
-            try signExtension(
-                at: extensionURL,
-                bundleIdentifier: bundleIdentifier,
-                profileData: context.mainProvisionData,
-                context: context,
-                failureMessage: "Failed to sign extension \(fileName) with the main profile."
-            )
-        } else if context.removeUncoveredExtensions {
-            try context.fileManager.removeItem(at: extensionURL)
-        } else {
-            throw KagiError.invalidInput(
-                "Extension \(fileName) has no matching profile. Assign one or strip the extension."
-            )
+        guard let assignment else {
+            throw SigningEntitlements.ValidationError.missingOrInvalidExtensionProfile(bundleID: bundleIdentifier)
         }
+        try signAssignedExtension(
+            assignment,
+            at: extensionURL,
+            bundleIdentifier: bundleIdentifier,
+            mainTeamIdentifier: mainTeamIdentifier,
+            context: context
+        )
     }
 
     private func signAssignedExtension(
@@ -99,13 +94,19 @@ extension CertificateSigningService {
         let profileData: Data
         do {
             profileData = try Data(contentsOf: assignment.mobileProvisionURL)
-        } catch {
-            throw KagiError.invalidInput("Could not read the profile for extension \(fileName).")
-        }
-        guard Self.teamIdentifier(in: profileData) == mainTeamIdentifier else {
-            throw KagiError.invalidInput(
-                "The profile for extension \(fileName) must belong to the main app's developer team."
+            guard Self.teamIdentifier(in: profileData) == mainTeamIdentifier else {
+                throw SigningEntitlements.ValidationError.missingOrInvalidExtensionProfile(bundleID: bundleIdentifier)
+            }
+            try SigningEntitlements.validateProfile(
+                profileData,
+                bundleIdentifier: bundleIdentifier,
+                deviceUDID: context.deviceUDID
             )
+            if let certificates = context.p12Certificates {
+                try SigningEntitlements.validateCertificate(certificates.leaf, against: profileData)
+            }
+        } catch {
+            throw SigningEntitlements.ValidationError.missingOrInvalidExtensionProfile(bundleID: bundleIdentifier)
         }
         try signExtension(
             at: extensionURL,
@@ -114,22 +115,6 @@ extension CertificateSigningService {
             context: context,
             failureMessage: "Failed to sign extension \(fileName) with its profile."
         )
-    }
-
-    private func mainProfileCoversExtension(
-        bundleIdentifier: String,
-        context: ExtensionSigningContext
-    ) -> Bool {
-        do {
-            try SigningEntitlements.validateProfile(
-                context.mainProvisionData,
-                bundleIdentifier: bundleIdentifier,
-                deviceUDID: context.deviceUDID
-            )
-            return true
-        } catch {
-            return false
-        }
     }
 
     private func originalIdentifier(

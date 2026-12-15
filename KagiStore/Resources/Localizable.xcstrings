@@ -1376,6 +1376,102 @@
           }
         }
       }
+    },
+    "HTTPS or LAN HTTP server URL": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS or LAN HTTP server URL"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS বা LAN HTTP সার্ভার URL"
+          }
+        }
+      }
+    },
+    "Add server endpoint to pool": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add server endpoint to pool"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সার্ভার এন্ডপয়েন্ট তালিকায় যোগ করুন"
+          }
+        }
+      }
+    },
+    "The QR code must contain an HTTPS URL or a LAN HTTP URL without credentials or query data.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The QR code must contain an HTTPS URL or a LAN HTTP URL without credentials or query data."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR কোডে পরিচয়পত্র বা query ছাড়া HTTPS URL অথবা LAN HTTP URL থাকতে হবে।"
+          }
+        }
+      }
+    },
+    "Enter an HTTPS Anisette URL or a private-LAN HTTP URL with a valid host and no query or fragment.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an HTTPS Anisette URL or a private-LAN HTTP URL with a valid host and no query or fragment."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সঠিক হোস্টসহ query বা fragment-বিহীন HTTPS Anisette URL অথবা ব্যক্তিগত LAN-এর HTTP URL দিন।"
+          }
+        }
+      }
+    },
+    "Custom Anisette server…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Anisette server…"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কাস্টম Anisette সার্ভার…"
+          }
+        }
+      }
+    },
+    "Custom server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom server"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কাস্টম সার্ভার"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

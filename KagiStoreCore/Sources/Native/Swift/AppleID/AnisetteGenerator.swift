@@ -208,11 +208,12 @@ public struct AnisetteGenerator: Sendable {
             throw KagiError.unavailable("Apple midStartProvisioning did not return a provisioning challenge.")
         }
 
-        guard let httpWebSocketURL = URL(string: "\(baseURLString)/v3/provisioning_session"),
-              var components = URLComponents(url: httpWebSocketURL, resolvingAgainstBaseURL: false) else {
+        guard let baseURL = URL(string: baseURLString),
+              var components = Self.endpointURL("v3/provisioning_session", under: baseURL)
+                .flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) else {
             throw GenerationError.invalidServerURL
         }
-        components.scheme = "wss"
+        components.scheme = baseURL.scheme?.lowercased() == "http" ? "ws" : "wss"
         guard let socketURL = components.url else { throw GenerationError.invalidServerURL }
 
         let adiPB = try await provisioningSocket.provision(

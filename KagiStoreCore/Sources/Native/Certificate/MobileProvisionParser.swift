@@ -101,16 +101,13 @@ public enum MobileProvisionParser {
 
     private static func isValidAppGroup(_ value: String, allowWildcard: Bool) -> Bool {
         guard value.hasPrefix("group."),
-              value.count > "group.".count,
-              value.count <= 255,
-              !value.hasSuffix("."),
-              !value.contains("..") else {
+              value.count > "group.".count else {
             return false
         }
         let wildcardIsValid = allowWildcard && value.hasSuffix(".*") && value.filter { $0 == "*" }.count == 1
         let identifier = wildcardIsValid ? String(value.dropLast()) : value
         guard !identifier.contains("*") else { return false }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_")
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
         return identifier.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 }

@@ -44,14 +44,13 @@ public enum DebianPackageUnpacker {
         for member in members {
             let cleanName = member.name.hasSuffix("/") ? String(member.name.dropLast()) : member.name
             if cleanName.hasPrefix("control.tar") {
-                if let tarData = try? decompressMember(named: cleanName, payload: member.payload) {
-                    let controlDir = destinationDirectory.appendingPathComponent("_control", isDirectory: true)
-                    try? extractTar(data: tarData, to: controlDir, fileManager: fileManager)
-                    let controlFile = controlDir.appendingPathComponent("control")
-                    if let text = try? String(contentsOf: controlFile, encoding: .utf8) {
-                        controlFields = parseControlText(text)
-                    }
-                    try? fileManager.removeItem(at: controlDir)
+                let tarData = try decompressMember(named: cleanName, payload: member.payload)
+                let controlDir = destinationDirectory.appendingPathComponent("_control", isDirectory: true)
+                defer { try? fileManager.removeItem(at: controlDir) }
+                try extractTar(data: tarData, to: controlDir, fileManager: fileManager)
+                let controlFile = controlDir.appendingPathComponent("control")
+                if let text = try? String(contentsOf: controlFile, encoding: .utf8) {
+                    controlFields = parseControlText(text)
                 }
             } else if cleanName.hasPrefix("data.tar") {
                 let tarData = try decompressMember(named: cleanName, payload: member.payload)

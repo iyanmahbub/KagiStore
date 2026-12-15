@@ -214,7 +214,7 @@ extension AppleIDSignInSheet {
                 Button("iloader · Mac") { selectAnisetteServer("iloader") }
                 Button("jkcoxson · Mac") { selectAnisetteServer("jkcoxson") }
                 Button("SideStore · Mac") { selectAnisetteServer("sidestore") }
-                Button("Custom HTTPS server…") { showingAnisetteServerSheet = true }
+                Button("Custom Anisette server…") { showingAnisetteServerSheet = true }
                 Divider()
                 Button("Advanced settings & QR scan…") { showingAnisetteServerSheet = true }
             } label: {

@@ -7,6 +7,14 @@ import KagiFoundation
 extension AnisetteGenerator {
 // MARK: - Deterministic helpers
 
+    static func endpointURL(_ relativePath: String, under baseURL: URL) -> URL? {
+        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else { return nil }
+        let basePath = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let suffix = relativePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        components.path = "/" + [basePath, suffix].filter { !$0.isEmpty }.joined(separator: "/")
+        return components.url
+    }
+
     static func normalizedBaseURL(_ url: URL) -> URL? {
         let selectedString = url.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
         let concreteURL: URL
@@ -16,9 +24,9 @@ extension AnisetteGenerator {
         } else {
             concreteURL = url
         }
-        guard var components = URLComponents(url: concreteURL, resolvingAgainstBaseURL: false),
+        guard AnisetteServerCatalog.validatedServerURL(concreteURL.absoluteString) != nil,
+              var components = URLComponents(url: concreteURL, resolvingAgainstBaseURL: false),
               let scheme = components.scheme?.lowercased(),
-              scheme == "https",
               let host = components.host, !host.isEmpty,
               components.user == nil,
               components.password == nil,

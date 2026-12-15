@@ -53,24 +53,31 @@ extension AnisetteGenerator {
     }
 
     func clientInfo(for baseURL: URL) async throws -> ClientInfo? {
-        guard let url = URL(string: "\(baseURL.absoluteString)/v3/client_info") else { return nil }
+        guard let url = Self.endpointURL("v3/client_info", under: baseURL) else { return nil }
         let response = try await request(url: url, method: "GET")
-        guard (200..<300).contains(response.response.statusCode) else {
-            if response.response.statusCode == 401 || response.response.statusCode == 503 {
-                throw AppleIDAuthenticationError(
-                    httpStatusCode: response.response.statusCode,
-                    grandSlamCode: nil,
-                    reason: "Anisette v3 endpoint rejected the client-info request."
-                )
+        let statusCode = response.response.statusCode
+        guard (200..<300).contains(statusCode) else {
+            if [404, 405, 501].contains(statusCode) {
+                return nil
             }
-            return nil
+            let values = Self.jsonObject(from: response.data) ?? [:]
+            let code = (values["ec"] as? String) ?? (values["ec"] as? NSNumber)?.stringValue
+            let reason = (values["error"] as? String)
+                ?? (values["Error"] as? String)
+                ?? (values["message"] as? String)
+                ?? "Anisette v3 endpoint rejected the client-info request."
+            throw AppleIDAuthenticationError(
+                httpStatusCode: statusCode,
+                grandSlamCode: code,
+                reason: reason
+            )
         }
         guard let info = Self.jsonObject(from: response.data),
               let clientInfo = info["client_info"] as? String,
               !clientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let userAgent = info["user_agent"] as? String,
               !userAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
+            throw AnisetteGenerator.GenerationError.machineHeadersMissing
         }
         return ClientInfo(clientInfo: clientInfo, userAgent: userAgent)
     }
@@ -121,7 +128,7 @@ extension AnisetteGenerator {
     }
 
     func requestV3Headers(baseURL: URL, identifier: Data, adiPB: Data) async throws -> [String: Any] {
-        guard let url = URL(string: "\(baseURL.absoluteString)/v3/get_headers") else {
+        guard let url = Self.endpointURL("v3/get_headers", under: baseURL) else {
             throw GenerationError.invalidServerURL
         }
         let body: [String: String] = [

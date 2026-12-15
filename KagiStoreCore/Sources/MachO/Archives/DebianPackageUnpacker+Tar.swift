@@ -83,9 +83,13 @@ extension DebianPackageUnpacker {
         let path = resolveTarPath(name: name, prefix: prefix, state: state)
         state.pendingLongName = nil
         state.pendingPaxPath = nil
+        let components = path.split(separator: "/", omittingEmptySubsequences: true)
+        if !components.isEmpty, components.allSatisfy({ $0 == "." }) {
+            return nil
+        }
         guard let safeRelativePath = ZipArchiveService.sanitizeRelativePath(path),
               !safeRelativePath.isEmpty else {
-            return nil
+            throw KagiError.invalidInput("Tar entry contains an unsafe or empty path: \(path)")
         }
 
         let outputURL = context.destinationDirectory.appendingPathComponent(safeRelativePath).standardizedFileURL

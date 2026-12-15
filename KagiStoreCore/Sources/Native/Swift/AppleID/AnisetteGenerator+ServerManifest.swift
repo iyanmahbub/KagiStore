@@ -31,7 +31,9 @@ extension AnisetteGenerator {
         let transport = self.transport
         let timeout = min(requestTimeout, 2.5)
         return await withTaskGroup(of: AnisetteServerProbeResult.self) { group in
+            let breaker = AnisetteServerCircuitBreaker.shared
             for endpoint in candidates.prefix(AnisetteServerPool().maximumCandidateCount) {
+                guard await breaker.canAttempt(endpoint) else { continue }
                 group.addTask {
                     await Self.probe(endpoint, timeout: timeout, transport: transport)
                 }
@@ -67,8 +69,20 @@ extension AnisetteGenerator {
             let components = duration.components
             let latency = max(0, Int((Double(components.seconds) * 1_000
                 + Double(components.attoseconds) / 1_000_000_000_000_000).rounded()))
-            guard response.statusCode == 200,
-                  let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let grandSlamCode = (payload?["ec"] as? String) ?? (payload?["ec"] as? NSNumber)?.stringValue
+            if response.statusCode != 200 {
+                if response.statusCode == 401 || response.statusCode == 503 || grandSlamCode == "-80045" {
+                    let failure = AppleIDAuthenticationError(
+                        httpStatusCode: response.statusCode,
+                        grandSlamCode: grandSlamCode,
+                        reason: (payload?["error"] as? String) ?? (payload?["message"] as? String)
+                    )
+                    await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
+                }
+                return AnisetteServerProbeResult(endpoint: endpoint, latencyMilliseconds: latency, outcome: .unhealthy)
+            }
+            guard let payload,
                   let clientInfo = payload["client_info"] as? String,
                   !clientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   let userAgent = payload["user_agent"] as? String,

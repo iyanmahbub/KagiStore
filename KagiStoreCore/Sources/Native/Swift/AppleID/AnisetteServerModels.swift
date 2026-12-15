@@ -42,17 +42,12 @@ public enum AnisetteServerCatalog {
     /// Ordered concrete endpoints for Auto. A configured custom URL remains a single candidate.
     public static func candidateURLs(forSelection selection: String?) -> [URL] {
         let value = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        switch value.lowercased() {
-        case "", "auto", "default":
-            return serverURLStrings.compactMap(validatedServerURL)
-        case "iloader":
-            return [URL(string: defaultURLString)].compactMap { $0 }
-        case "jkcoxson":
-            return [URL(string: jkcoxsonURLString)].compactMap { $0 }
-        case "sidestore":
-            return [URL(string: sideStoreURLString)].compactMap { $0 }
-        default:
-            return validatedServerURL(migratedEndpoint(value)).map { [$0] } ?? []
+        return switch value.lowercased() {
+        case "", "auto", "default": serverURLStrings.compactMap(validatedServerURL)
+        case "iloader": [URL(string: defaultURLString)].compactMap { $0 }
+        case "jkcoxson": [URL(string: jkcoxsonURLString)].compactMap { $0 }
+        case "sidestore": [URL(string: sideStoreURLString)].compactMap { $0 }
+        default: validatedServerURL(migratedEndpoint(value)).map { [$0] } ?? []
         }
     }
 
@@ -80,11 +75,31 @@ public enum AnisetteServerCatalog {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.scheme?.lowercased() == "https",
+              let scheme = components.scheme?.lowercased(),
               let host = components.host, !host.isEmpty,
+              (scheme == "https" || (scheme == "http" && isLANHost(host))),
               components.user == nil, components.password == nil,
               components.query == nil, components.fragment == nil else { return nil }
         return url
+    }
+
+    /// Plain HTTP is accepted only for an explicit local-network host, for QR-based LAN servers.
+    private static func isLANHost(_ host: String) -> Bool {
+        let normalized = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if normalized == "localhost" || normalized.hasSuffix(".local") || normalized == "::1" {
+            return true
+        }
+        if normalized.contains(":"),
+           ["fe8", "fe9", "fea", "feb", "fc", "fd"].contains(where: { normalized.hasPrefix($0) }) {
+            return true
+        }
+        let octets = normalized.split(separator: ".").compactMap { UInt8($0) }
+        guard octets.count == 4, normalized.split(separator: ".").count == 4 else { return false }
+        return octets[0] == 10
+            || octets[0] == 127
+            || (octets[0] == 172 && (16...31).contains(octets[1]))
+            || (octets[0] == 192 && octets[1] == 168)
+            || (octets[0] == 169 && octets[1] == 254)
     }
 
     public static let defaultURL: URL = URLComponents(string: defaultURLString)?.url
@@ -135,7 +150,9 @@ public actor AnisetteServerCircuitBreaker {
 
     public static func isCircuitBreakingFailure(_ error: any Error) -> Bool {
         if let authenticationError = error as? AppleIDAuthenticationError {
-            return authenticationError.httpStatusCode == 401 || authenticationError.httpStatusCode == 503
+            return authenticationError.httpStatusCode == 401
+                || authenticationError.httpStatusCode == 503
+                || authenticationError.grandSlamCode == "-80045"
         }
         if let urlError = error as? URLError {
             return urlError.code == .timedOut

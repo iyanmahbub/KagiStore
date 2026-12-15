@@ -30,18 +30,18 @@ struct AnisetteServerSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Server") {
+                Section {
                     Picker("Saved endpoint", selection: $serverURLString) {
                         ForEach(serverChoices, id: \.self) { url in
                             Text(title(for: url)).tag(url)
                         }
                         Text("Custom / scanned endpoint").tag(serverURLString)
                     }
-                    TextField("HTTPS server URL", text: $serverURLString)
+                    TextField("HTTPS or LAN HTTP server URL", text: $serverURLString)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
-                    Button("Add HTTPS endpoint to pool", systemImage: "plus.circle") {
+                    Button("Add server endpoint to pool", systemImage: "plus.circle") {
                         saveCurrentEndpoint()
                     }
                     .disabled(validServerURL == nil || savedServerURLs.contains(validServerURL?.absoluteString ?? ""))
@@ -60,10 +60,12 @@ struct AnisetteServerSheet: View {
                         }
                     }
                     .disabled(isChecking || validServerURL == nil)
+                } header: {
+                    Text("Server")
                 }
 
                 if !savedServerURLs.isEmpty {
-                    Section("Saved server pool") {
+                    Section {
                         ForEach(savedServerURLs, id: \.self) { endpoint in
                             HStack {
                                 Button(title(for: endpoint)) {
@@ -81,10 +83,12 @@ struct AnisetteServerSheet: View {
                                 .accessibilityLabel("Remove saved Anisette endpoint")
                             }
                         }
+                    } header: {
+                        Text("Saved server pool")
                     }
                 }
                 if let health {
-                    Section("Connection Diagnostics") {
+                    Section {
                         LabeledContent("Protocol", value: health.protocolVersion.uppercased())
                         LabeledContent("Latency", value: "\(latencyMilliseconds ?? 0) ms")
                         LabeledContent(
@@ -100,6 +104,8 @@ struct AnisetteServerSheet: View {
                             .font(.caption2.monospaced())
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
+                    } header: {
+                        Text("Connection Diagnostics")
                     }
                 }
                 if let errorMessage {
@@ -129,13 +135,7 @@ struct AnisetteServerSheet: View {
     }
 
     private var validServerURL: URL? {
-        let input = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let components = URLComponents(string: input),
-              components.scheme?.lowercased() == "https",
-              let host = components.host, !host.isEmpty,
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil else { return nil }
-        return components.url
+        AnisetteServerCatalog.validatedServerURL(serverURLString)
     }
 
     private var deviceIDDescription: String {
@@ -193,12 +193,8 @@ struct AnisetteServerSheet: View {
     @MainActor
     private func applyScannedServer(_ value: String) {
         let scanned = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let components = URLComponents(string: scanned),
-              components.scheme?.lowercased() == "https",
-              components.host?.isEmpty == false,
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil else {
-            errorMessage = "The QR code must contain an HTTPS server URL without credentials or query data."
+        guard AnisetteServerCatalog.validatedServerURL(scanned) != nil else {
+            errorMessage = "The QR code must contain an HTTPS URL or a LAN HTTP URL without credentials or query data."
             return
         }
         serverURLString = scanned

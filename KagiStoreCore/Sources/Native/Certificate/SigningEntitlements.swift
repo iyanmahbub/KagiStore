@@ -16,7 +16,7 @@ public enum SigningEntitlements {
         let authorizedGroups: [String]
     }
 
-    enum ValidationError: LocalizedError, Equatable {
+    public enum ValidationError: LocalizedError, Equatable, Sendable {
         case invalidProfile
         case missingApplicationIdentifier
         case invalidBundleIdentifier
@@ -24,11 +24,12 @@ public enum SigningEntitlements {
         case invalidCustomEntitlements
         case unauthorizedEntitlement(String)
         case unauthorizedAppGroup(String)
+        case missingOrInvalidExtensionProfile(bundleID: String)
         case certificateNotAuthorized
         case profileExpired
         case deviceNotProvisioned
 
-        var errorDescription: String? {
+        public var errorDescription: String? {
             switch self {
             case .invalidProfile:
                 "The provisioning profile does not contain a valid Entitlements dictionary."
@@ -44,6 +45,8 @@ public enum SigningEntitlements {
                 "The provisioning profile does not authorize the custom entitlement '\(key)'."
             case .unauthorizedAppGroup(let identifier):
                 "The provisioning profile does not authorize the App Group '\(identifier)'."
+            case .missingOrInvalidExtensionProfile(let bundleID):
+                "Extension \(bundleID) requires its own valid provisioning profile."
             case .certificateNotAuthorized:
                 "The signing certificate is not listed in the provisioning profile."
             case .profileExpired:
@@ -60,6 +63,21 @@ public enum SigningEntitlements {
         bundleIdentifier: String,
         selectedAppGroups: [String]? = nil
     ) throws -> Data {
+        try encodedPair(
+            profileData: profileData,
+            customEntitlementsXML: customEntitlementsXML,
+            bundleIdentifier: bundleIdentifier,
+            selectedAppGroups: selectedAppGroups
+        ).xml
+    }
+
+    /// Resolves profile and user-selected entitlements once, then emits the XML and DER forms together.
+    public static func encodedPair(
+        profileData: Data,
+        customEntitlementsXML: String? = nil,
+        bundleIdentifier: String,
+        selectedAppGroups: [String]? = nil
+    ) throws -> DEREntitlementEncoder.EncodedPair {
         let profile = try MobileProvisionParser.propertyList(from: profileData)
         guard let authorized = profile["Entitlements"] as? [String: Any] else {
             throw ValidationError.invalidProfile
@@ -93,7 +111,7 @@ public enum SigningEntitlements {
         )
 
         do {
-            return try PropertyListSerialization.data(fromPropertyList: resolved, format: .xml, options: 0)
+            return try DEREntitlementEncoder.encodePair(resolved)
         } catch {
             throw ValidationError.invalidCustomEntitlements
         }
