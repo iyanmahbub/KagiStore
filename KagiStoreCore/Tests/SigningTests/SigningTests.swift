@@ -5,6 +5,7 @@ import KagiFoundation
 import KagiStoreArchives
 import Storage
 import XCTest
+import Signing
 @testable import KagiStoreMachO
 @testable import Signing
 
@@ -417,12 +418,30 @@ final class SigningEngineTests: XCTestCase {
         let provData = try PropertyListSerialization.data(fromPropertyList: profileDict, format: .xml, options: 0)
 
         let signer = CertificateSigningService(zsignExecutor: MockZsignExecutor())
+        let extensionProfileDict: [String: Any] = [
+            "Name": "Extension Test Profile",
+            "TeamIdentifier": ["TEAMABC123"],
+            "TeamName": "Unit Test Team",
+            "ProvisionedDevices": ["00008130-0011223344556677"],
+            "ExpirationDate": Date().addingTimeInterval(86_400 * 30),
+            "Entitlements": [
+                "application-identifier": "TEAMABC123.com.example.sample.clone.alt.ShareExt"
+            ]
+        ]
+        let extensionProfileURL = work.appendingPathComponent("ShareExt.mobileprovision")
+        try PropertyListSerialization.data(fromPropertyList: extensionProfileDict, format: .xml, options: 0)
+            .write(to: extensionProfileURL)
+
         let config = SigningConfiguration(
             customDisplayName: "Sample Pro",
             appearanceOverride: .dark,
             enableFilesAccess: true,
             enableLiquidGlassCompatibility: true,
-            slimmingOptions: IPASlimmingOptions(cloneSuffix: "alt")
+            slimmingOptions: IPASlimmingOptions(cloneSuffix: "alt"),
+            extensionProfiles: [ExtensionProvisioningAssignment(
+                extensionIdentifier: "com.example.sample.clone.alt.ShareExt",
+                mobileProvisionURL: extensionProfileURL
+            )]
         )
 
         let artifact = try await signer.signIPA(
