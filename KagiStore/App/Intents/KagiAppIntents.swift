@@ -289,13 +289,13 @@ public struct KagiAppIntents: AppShortcutsProvider {
         )
         AppShortcut(
             intent: GetPairingStatusIntent(),
-            phrases: ["Get pairing status in \\(.applicationName)", "Is a device paired with \\(.applicationName)"],
+            phrases: ["Get pairing status in \(.applicationName)", "Is a device paired with \(.applicationName)"],
             shortTitle: "Pairing Status",
             systemImageName: "person.badge.key"
         )
         AppShortcut(
             intent: OpenJITHandoffIntent(),
-            phrases: ["Open JIT handoff in \\(.applicationName)"],
+            phrases: ["Open JIT handoff in \(.applicationName)"],
             shortTitle: "Open JIT Handoff",
             systemImageName: "bolt.badge.clock"
         )
@@ -335,17 +335,6 @@ public struct KagiAppIntents: AppShortcutsProvider {
             shortTitle: "Launch with JIT",
             systemImageName: "bolt.fill"
         )
-        AppShortcut(
-            intent: ListCertificateHealthIntent(),
-            phrases: ["List certificate health in \(.applicationName)"],
-            shortTitle: "Certificate Health",
-            systemImageName: "checkmark.seal"
-        )
-        AppShortcut(
-            intent: ImportPairingFileIntent(),
-            phrases: ["Import a pairing file with \(.applicationName)"],
-            shortTitle: "Import Pairing File",
-            systemImageName: "person.badge.key"
-        )
+        // These AppIntents remain available as Shortcuts actions, but Apple's app-shortcut catalog is capped at ten.
     }
 }
