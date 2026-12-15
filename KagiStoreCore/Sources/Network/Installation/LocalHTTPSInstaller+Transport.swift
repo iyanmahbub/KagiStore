@@ -46,22 +46,30 @@ extension LocalHTTPSInstaller {
         status: Int,
         contentType: String,
         contentLength: Int,
+        contentRange: String? = nil,
+        acceptRanges: Bool = false,
         over connection: NWConnection
     ) async throws {
         let reason: String
         switch status {
         case 200: reason = "OK"
+        case 206: reason = "Partial Content"
         case 404: reason = "Not Found"
         case 405: reason = "Method Not Allowed"
+        case 416: reason = "Range Not Satisfiable"
         default: reason = "Bad Request"
         }
-        let headerText = [
+        var headers = [
             "HTTP/1.1 \(status) \(reason)",
             "Content-Type: \(contentType)",
-            "Content-Length: \(contentLength)",
-            "Connection: close",
-            ""
-        ].joined(separator: "\r\n") + "\r\n"
+            "Content-Length: \(contentLength)"
+        ]
+        if acceptRanges { headers.append("Accept-Ranges: bytes") }
+        if let contentRange { headers.append("Content-Range: \(contentRange)") }
+        headers.append("Connection: keep-alive")
+        headers.append("Keep-Alive: timeout=30, max=100")
+        headers.append("")
+        let headerText = headers.joined(separator: "\r\n") + "\r\n"
         try await sendData(Data(headerText.utf8), over: connection)
     }
 

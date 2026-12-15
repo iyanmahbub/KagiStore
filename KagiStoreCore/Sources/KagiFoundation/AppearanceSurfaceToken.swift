@@ -16,7 +16,16 @@ public enum AppearanceSurfaceToken {
         }
     }
 
-    public static func primarySurface(pureBlack: Bool, darkMode: Bool) -> RGB? {
-        pureBlack && darkMode ? RGB(red: 0, green: 0, blue: 0) : nil
+    public static func primarySurface(
+        pureBlack: Bool,
+        darkMode: Bool,
+        reduceTransparency: Bool = false,
+        increasedContrast: Bool = false
+    ) -> RGB? {
+        if pureBlack && darkMode { return RGB(red: 0, green: 0, blue: 0) }
+        guard reduceTransparency || increasedContrast else { return nil }
+        return darkMode
+            ? RGB(red: 0.10, green: 0.10, blue: 0.12)
+            : RGB(red: 0.96, green: 0.96, blue: 0.98)
     }
 }

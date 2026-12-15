@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Darwin
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
@@ -35,10 +36,13 @@ extension LocalHTTPSInstaller {
         connection.start(queue: queue)
         defer { connection.cancel() }
         do {
-            let requestData = try await receiveRequest(connection)
-            try await serveRequest(requestData, over: connection)
+            while !Task.isCancelled {
+                let requestData = try await receiveRequest(connection)
+                try await serveRequest(requestData, over: connection)
+            }
         } catch {
             let nsError = error as NSError
+            if [Int(ECONNRESET), Int(EPIPE), Int(ECANCELED)].contains(nsError.code) { return }
             await DiagnosticLogger.shared.record(
                 domain: .files,
                 operation: "local-install-transport",
@@ -53,8 +57,8 @@ extension LocalHTTPSInstaller {
     }
 
     func serveRequest(_ requestData: Data, over connection: NWConnection) async throws {
-        guard let requestLine = String(data: requestData, encoding: .utf8)?
-            .components(separatedBy: "\r\n").first else {
+        guard let requestText = String(data: requestData, encoding: .utf8),
+              let requestLine = requestText.components(separatedBy: "\r\n").first else {
             try await send(status: 400, contentType: "text/plain", body: Data("Bad request".utf8), over: connection)
             return
         }
@@ -69,11 +73,21 @@ extension LocalHTTPSInstaller {
             return
         }
         let path = String(fields[1]).split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
+        let requestHeaders = requestText
+            .split(separator: "\n")
+            .dropFirst()
+            .compactMap { line -> (String, String)? in
+                let parts = line.split(separator: ":", maxSplits: 1)
+                guard parts.count == 2 else { return nil }
+                return (String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                        String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        let rangeHeader = requestHeaders.first(where: { $0.0 == "range" })?.1
         switch path {
         case "/manifest.plist":
             try await serveManifest(over: connection)
         case "/app.ipa":
-            try await serveIPA(over: connection)
+            try await serveIPA(over: connection, rangeHeader: rangeHeader)
         case "/icon.png":
             try await serveIcon(over: connection)
         default:
@@ -111,7 +125,7 @@ extension LocalHTTPSInstaller {
         )
     }
 
-    func serveIPA(over connection: NWConnection) async throws {
+    func serveIPA(over connection: NWConnection, rangeHeader: String? = nil) async throws {
         publish(.ipaRequested)
         guard let ipaURL else {
             try await sendNotFound(over: connection)
@@ -119,23 +133,46 @@ extension LocalHTTPSInstaller {
         }
         let attributes = try fileManager.attributesOfItem(atPath: ipaURL.path)
         let contentLength = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        let byteRange: Range<Int>
+        let status: Int
+        switch LocalHTTPByteRange.parse(rangeHeader, totalLength: contentLength) {
+        case .absent:
+            byteRange = 0..<contentLength
+            status = 200
+        case .range(let range):
+            byteRange = range
+            status = 206
+        case .unsatisfiable:
+            try await sendHeaders(
+                status: 416,
+                contentType: "text/plain",
+                contentLength: 0,
+                contentRange: "bytes */\(contentLength)",
+                acceptRanges: true,
+                over: connection
+            )
+            return
+        }
         await DiagnosticLogger.shared.record(
             domain: .files,
             operation: "local-install-package-transfer",
             stage: "started",
             severity: .info,
             humanSummary: "Serving the signed package over the local TLS connection.",
-            state: ["byteCount": String(contentLength)]
+            state: ["byteCount": String(byteRange.count), "httpStatus": String(status)]
         )
         try await sendHeaders(
-            status: 200,
+            status: status,
             contentType: "application/octet-stream",
-            contentLength: contentLength,
+            contentLength: byteRange.count,
+            contentRange: status == 206 ? "bytes \(byteRange.lowerBound)-\(byteRange.upperBound - 1)/\(contentLength)" : nil,
+            acceptRanges: true,
             over: connection
         )
         let transferredBytes = try await transferIPA(
             at: ipaURL,
-            contentLength: contentLength,
+            contentLength: byteRange.count,
+            offset: byteRange.lowerBound,
             over: connection
         )
         publish(.ipaServed)
@@ -152,15 +189,22 @@ extension LocalHTTPSInstaller {
     private func transferIPA(
         at ipaURL: URL,
         contentLength: Int,
+        offset: Int,
         over connection: NWConnection
     ) async throws -> Int {
         let handle = try FileHandle(forReadingFrom: ipaURL)
         defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(offset))
         var transferredBytes = 0
+        var remainingBytes = contentLength
         var nextProgressReport = 1_048_576
-        while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+        while remainingBytes > 0 {
+            guard let chunk = try handle.read(upToCount: min(64 * 1024, remainingBytes)), !chunk.isEmpty else {
+                throw KagiError.unavailable("The installation package changed during the HTTP transfer.")
+            }
             try await sendData(chunk, over: connection)
             transferredBytes += chunk.count
+            remainingBytes -= chunk.count
             if transferredBytes >= nextProgressReport {
                 await DiagnosticLogger.shared.record(
                     domain: .files,
