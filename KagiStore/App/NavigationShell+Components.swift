@@ -120,7 +120,7 @@ extension NavigationShell {
             }
         }
         .padding(6)
-        .frame(maxWidth: .infinity, minWidth: 0)
+        .frame(minWidth: 0, maxWidth: .infinity)
         .layoutPriority(1)
         .animation(
             effectiveReduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82),
