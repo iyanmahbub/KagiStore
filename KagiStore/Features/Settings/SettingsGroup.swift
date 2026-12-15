@@ -3,52 +3,51 @@
 import SwiftUI
 
 public enum SettingsGroup: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case coreConnectivity
-    case generalAppearance
-    case notificationsAutomation
-    case privacySecurity
-    case storageBackupsAbout
+    case general
+    case signingProtection
+    case connectivityServer
+    case sourcesNetworkAutomation
+    case appearancePrivacyStorage
 
     public var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .coreConnectivity: "Core & Connectivity"
-        case .generalAppearance: "General & Appearance"
-        case .notificationsAutomation: "Notifications & Automation"
-        case .privacySecurity: "Privacy & Security"
-        case .storageBackupsAbout: "Storage, Backups & About"
+        case .general: "General"
+        case .signingProtection: "Signing & Protection"
+        case .connectivityServer: "Connectivity & Server"
+        case .sourcesNetworkAutomation: "Sources, Network & Automation"
+        case .appearancePrivacyStorage: "Appearance, Privacy & Storage"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .coreConnectivity: "Signing, installation routes, identity, and network services"
-        case .generalAppearance: "Launch behavior, navigation, appearance, and app tools"
-        case .notificationsAutomation: "Background refresh, download activity, and feedback"
-        case .privacySecurity: "App lock, credential boundaries, and secure cleanup"
-        case .storageBackupsAbout: "Storage, encrypted backups, diagnostics, and release details"
+        case .general: "App details, updates, and core preferences"
+        case .signingProtection: "Signing identities, protection, and automation"
+        case .connectivityServer: "Anisette, pairing, installation, and network services"
+        case .sourcesNetworkAutomation: "Downloads, source workflows, and diagnostics"
+        case .appearancePrivacyStorage: "Personalization, privacy, backups, and storage"
         }
     }
 
     var symbol: String {
         switch self {
-        case .coreConnectivity: "cpu.fill"
-        case .generalAppearance: "slider.horizontal.3"
-        case .notificationsAutomation: "bell.badge.fill"
-        case .privacySecurity: "hand.raised.fill"
-        case .storageBackupsAbout: "externaldrive.fill"
+        case .general: "gearshape.fill"
+        case .signingProtection: "checkmark.shield.fill"
+        case .connectivityServer: "network"
+        case .sourcesNetworkAutomation: "arrow.triangle.2.circlepath"
+        case .appearancePrivacyStorage: "paintpalette.fill"
         }
     }
 
-    /// The two-color tile follows the native Settings palette while keeping each group distinct.
     var iconColors: [Color] {
         switch self {
-        case .coreConnectivity: [.blue, .cyan]
-        case .generalAppearance: [.purple, .pink]
-        case .notificationsAutomation: [.orange, .red]
-        case .privacySecurity: [.green, .teal]
-        case .storageBackupsAbout: [.indigo, .blue]
+        case .general: [.blue, .cyan]
+        case .signingProtection: [.green, .teal]
+        case .connectivityServer: [.indigo, .blue]
+        case .sourcesNetworkAutomation: [.orange, .red]
+        case .appearancePrivacyStorage: [.purple, .pink]
         }
     }
 

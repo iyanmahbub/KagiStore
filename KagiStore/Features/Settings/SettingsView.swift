@@ -3,6 +3,7 @@
 import Foundation
 import KagiStoreNetwork
 import Storage
+import SwiftData
 import SwiftUI
 
 /// Entry namespace for the Settings domain.
@@ -21,6 +22,15 @@ struct SettingsFeatureView: View {
     @State private var logEntries: [String] = []
     @State private var logExportURL: URL?
     @State private var showingLogs = false
+    @State private var updateAvailableVersion: String?
+    @State private var anisetteCooldownRemaining: TimeInterval = 0
+    @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse)
+    private var accounts: [StoredAppleIDAccount]
+    @Query(sort: \StoredCertificate.importedAt, order: .reverse)
+    private var certificates: [StoredCertificate]
+    @AppStorage("defaultSigningTeamID") private var preferredTeamID = ""
+    @AppStorage("defaultAppleIDAccountID") private var preferredAccountID = ""
+    @AppStorage("defaultCertificateID") private var preferredCertificateID = ""
 
     private var hasSearchQuery: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -30,8 +40,57 @@ struct SettingsFeatureView: View {
         SettingsSearchIndex.search(searchText)
     }
 
+    private var preferredAccount: StoredAppleIDAccount? {
+        return accounts.first(where: { $0.id.uuidString == preferredAccountID })
+            ?? accounts.first(where: {
+                !preferredTeamID.isEmpty
+                    && $0.teamIdentifier.caseInsensitiveCompare(preferredTeamID) == .orderedSame
+            })
+            ?? accounts.first
+    }
+
+    private var preferredCertificate: StoredCertificate? {
+        if let selectedID = UUID(uuidString: preferredCertificateID),
+           let selected = certificates.first(where: { $0.id == selectedID }) {
+            return selected
+        }
+        return certificates.first(where: {
+            !preferredTeamID.isEmpty
+                && $0.teamIdentifier?.caseInsensitiveCompare(preferredTeamID) == .orderedSame
+        }) ?? certificates.first
+    }
+
+    private var identityHealth: (title: String, symbol: String, tint: Color) {
+        if anisetteCooldownRemaining > 0 {
+            return ("Apple ID server cooling down", "clock.badge.exclamationmark", .orange)
+        }
+        if let certificate = preferredCertificate {
+            if (certificate.expirationDate ?? .distantFuture) <= .now {
+                return ("Certificate expired", "exclamationmark.circle.fill", .red)
+            }
+            switch certificate.revocationStatus {
+            case .revoked:
+                return ("Certificate revoked", "exclamationmark.circle.fill", .red)
+            case .unknown, .checkFailed:
+                return ("Certificate health check needed", "questionmark.circle.fill", .orange)
+            case .valid:
+                return ("Signing identity healthy", "checkmark.circle.fill", .green)
+            }
+        }
+        if let preferredAccount {
+            return preferredAccount.expirationDate > .now
+                ? ("Apple ID session active", "checkmark.circle.fill", .green)
+                : ("Apple ID session expired", "exclamationmark.circle.fill", .red)
+        }
+        return ("No signing identity configured", "person.crop.circle.badge.exclamationmark", .secondary)
+    }
+
     var body: some View {
         List {
+            if !hasSearchQuery {
+                SettingsAccountOverviewSection(container: container)
+            }
+
             Section {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
@@ -53,26 +112,54 @@ struct SettingsFeatureView: View {
                         .accessibilityLabel("Clear settings search")
                     }
                 }
+                .listRowBackground(Color(uiColor: .secondarySystemBackground))
             }
 
             if !hasSearchQuery {
-                SettingsAccountOverviewSection(container: container)
-                SettingsUpdateNotice()
+                SettingsUpdateNotice(availableVersion: $updateAvailableVersion)
+
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(identityHealth.title)
+                                .font(.subheadline.weight(.semibold))
+                            if !preferredTeamID.isEmpty {
+                                Text("Preferred team · \(preferredTeamID)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: identityHealth.symbol)
+                            .foregroundStyle(identityHealth.tint)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("settings.identityHealth")
+                }
+                .listRowBackground(Color(uiColor: .secondarySystemBackground))
+
                 Section {
                     ForEach(SettingsGroup.allCases) { group in
                         NavigationLink {
                             makeDetailView(for: group)
                         } label: {
-                            SettingsGroupRow(group: group, breadcrumb: nil)
-                                .accessibilityIdentifier("settings.group.\(group.id)")
+                            SettingsDashboardRow(
+                                group.title,
+                                systemImage: group.symbol,
+                                tint: group.iconColors.first ?? AppTheme.accent
+                            ) {
+                                groupAccessory(for: group)
+                            }
                         }
                         .accessibilityIdentifier("settings.group.\(group.id)")
                     }
                 } header: {
                     Text("Preferences")
                 }
+                .listRowBackground(Color(uiColor: .secondarySystemBackground))
             } else if searchResults.isEmpty {
                 ContentUnavailableView.search(text: searchText)
+                    .listRowBackground(Color.clear)
             } else {
                 Section {
                     ForEach(searchResults) { entry in
@@ -85,11 +172,12 @@ struct SettingsFeatureView: View {
                 } header: {
                     Text("Matching Settings")
                 }
+                .listRowBackground(Color(uiColor: .secondarySystemBackground))
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background { AppTheme.canvasBackground.ignoresSafeArea() }
+        .background(Color.black.ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
@@ -98,6 +186,7 @@ struct SettingsFeatureView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }
                     .tint(AppTheme.accent)
+                    .accessibilityIdentifier("settings.done")
             }
         }
         .sheet(isPresented: $showingLogs) {
@@ -110,6 +199,38 @@ struct SettingsFeatureView: View {
         }
         .onDisappear {
             removeLogExport()
+        }
+        .task(id: preferredAccount?.anisetteServerURL.absoluteString) {
+            await refreshAnisetteCooldownPeriodically()
+        }
+    }
+
+    @MainActor
+    private func refreshAnisetteCooldownPeriodically() async {
+        while !Task.isCancelled {
+            if let serverURL = preferredAccount?.anisetteServerURL {
+                anisetteCooldownRemaining = await AnisetteServerCircuitBreaker.shared
+                    .cooldownRemaining(for: serverURL)
+            } else {
+                anisetteCooldownRemaining = 0
+            }
+            try? await Task.sleep(for: .seconds(15))
+        }
+    }
+
+    @ViewBuilder
+    private func groupAccessory(for group: SettingsGroup) -> some View {
+        if group == .signingProtection, preferredAccount == nil, preferredCertificate == nil {
+            SettingsStatusBadge(text: "!", tint: .orange)
+                .accessibilityLabel("Signing identity needs setup")
+        } else if group == .connectivityServer, let account = preferredAccount,
+                  account.expirationDate <= .now {
+            SettingsStatusBadge(text: "!", tint: .red)
+                .accessibilityLabel("Apple ID session expired")
+        } else if group == .general, updateAvailableVersion != nil {
+            SettingsStatusBadge(text: "1")
+        } else {
+            EmptyView()
         }
     }
 
@@ -135,8 +256,8 @@ struct SettingsFeatureView: View {
 /// A compact landing-page row that only appears after the configured feed confirms a newer build.
 @MainActor
 private struct SettingsUpdateNotice: View {
+    @Binding var availableVersion: String?
     @AppStorage("kagistore.update.channel") private var channelRawValue = "stable"
-    @State private var updateStatus: SelfUpdateManager.UpdateStatus?
 
     private var channel: SelfUpdateManager.UpdateChannel {
         SelfUpdateManager.UpdateChannel(rawValue: channelRawValue) ?? .stable
@@ -144,7 +265,7 @@ private struct SettingsUpdateNotice: View {
 
     var body: some View {
         Group {
-            if let updateStatus, updateStatus.isUpdateAvailable {
+            if let availableVersion {
                 Section {
                     NavigationLink {
                         List {
@@ -152,33 +273,29 @@ private struct SettingsUpdateNotice: View {
                                 .id("about.updates")
                         }
                         .listStyle(.insetGrouped)
+                        .scrollContentBackground(.hidden)
+                        .background(Color.black.ignoresSafeArea())
                         .navigationTitle("KagiStore Updates")
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 10) {
                             Image(systemName: "arrow.down.app.fill")
-                                .font(.system(size: 20, weight: .semibold))
+                                .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 38, height: 38)
-                                .background(
-                                    LinearGradient(
-                                        colors: [.blue, .cyan],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                )
-                            VStack(alignment: .leading, spacing: 3) {
+                                .frame(width: 34, height: 34)
+                                .background(AppTheme.crystalGradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text("KagiStore update available")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
-                                Text("Version \(updateStatus.availableVersion) · Verify checksum")
+                                Text("Version \(availableVersion) · Verify checksum")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
+                            SettingsStatusBadge(text: "1")
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 3)
                     }
                     .accessibilityHint("Opens the release details and checksum verification controls.")
                 }
@@ -191,7 +308,7 @@ private struct SettingsUpdateNotice: View {
 
     private func checkForUpdate() async {
         guard let feedURL = SelfUpdateManager.defaultFeedURL else {
-            updateStatus = nil
+            availableVersion = nil
             return
         }
         let info = Bundle.main.infoDictionary ?? [:]
@@ -204,9 +321,9 @@ private struct SettingsUpdateNotice: View {
               let release = SelfUpdateManager.latestRelease(in: releases, channel: channel),
               let status = try? manager.status(for: release),
               status.isUpdateAvailable else {
-            updateStatus = nil
+            availableVersion = nil
             return
         }
-        updateStatus = status
+        availableVersion = status.availableVersion
     }
 }

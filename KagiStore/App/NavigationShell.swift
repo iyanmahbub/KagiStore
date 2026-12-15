@@ -188,7 +188,10 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 NavigationStack {
                     SettingsFeatureView(container: container)
                 }
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .presentationCornerRadius(30)
+                .presentationBackground(Color.black)
             }
             .sheet(isPresented: $router.studioPresented) {
                 NavigationStack {

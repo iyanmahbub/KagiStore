@@ -3040,6 +3040,758 @@
           }
         }
       }
+    },
+    "Search all settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search all settings"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সব সেটিংস খুঁজুন"
+          }
+        }
+      }
+    },
+    "Clear settings search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear settings search"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সেটিংস অনুসন্ধান মুছুন"
+          }
+        }
+      }
+    },
+    "Preferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferences"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পছন্দসমূহ"
+          }
+        }
+      }
+    },
+    "Matching Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching Settings"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "মিলে যাওয়া সেটিংস"
+          }
+        }
+      }
+    },
+    "Signing identity healthy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing identity healthy"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সাইনিং পরিচয় ঠিক আছে"
+          }
+        }
+      }
+    },
+    "Certificate expired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificate expired"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সার্টিফিকেটের মেয়াদ শেষ"
+          }
+        }
+      }
+    },
+    "Certificate revoked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificate revoked"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সার্টিফিকেট বাতিল করা হয়েছে"
+          }
+        }
+      }
+    },
+    "Certificate health check needed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificate health check needed"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সার্টিফিকেটের স্বাস্থ্য পরীক্ষা প্রয়োজন"
+          }
+        }
+      }
+    },
+    "Apple ID session active": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID session active"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID সেশন সক্রিয়"
+          }
+        }
+      }
+    },
+    "Apple ID session expired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID session expired"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID সেশনের মেয়াদ শেষ"
+          }
+        }
+      }
+    },
+    "No signing identity configured": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No signing identity configured"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কোনো সাইনিং পরিচয় কনফিগার করা হয়নি"
+          }
+        }
+      }
+    },
+    "Signing identity needs setup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing identity needs setup"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সাইনিং পরিচয়ের সেটআপ প্রয়োজন"
+          }
+        }
+      }
+    },
+    "One update available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One update available"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "একটি আপডেট উপলভ্য"
+          }
+        }
+      }
+    },
+    "Signing & Protection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing & Protection"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সাইনিং ও সুরক্ষা"
+          }
+        }
+      }
+    },
+    "Connectivity & Server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectivity & Server"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংযোগ ও সার্ভার"
+          }
+        }
+      }
+    },
+    "Sources, Network & Automation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources, Network & Automation"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সোর্স, নেটওয়ার্ক ও স্বয়ংক্রিয়করণ"
+          }
+        }
+      }
+    },
+    "Appearance, Privacy & Storage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance, Privacy & Storage"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "চেহারা, গোপনীয়তা ও স্টোরেজ"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সাধারণ"
+          }
+        }
+      }
+    },
+    "App details, updates, and core preferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App details, updates, and core preferences"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "অ্যাপের বিবরণ, আপডেট ও মূল পছন্দসমূহ"
+          }
+        }
+      }
+    },
+    "Signing identities, protection, and automation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing identities, protection, and automation"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সাইনিং পরিচয়, সুরক্ষা ও স্বয়ংক্রিয়করণ"
+          }
+        }
+      }
+    },
+    "Anisette, pairing, installation, and network services": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anisette, pairing, installation, and network services"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "অ্যানিসেট, পেয়ারিং, ইনস্টলেশন ও নেটওয়ার্ক পরিষেবা"
+          }
+        }
+      }
+    },
+    "Downloads, source workflows, and diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads, source workflows, and diagnostics"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডাউনলোড, সোর্স ওয়ার্কফ্লো ও ডায়াগনস্টিক"
+          }
+        }
+      }
+    },
+    "Personalization, privacy, backups, and storage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalization, privacy, backups, and storage"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ব্যক্তিগতকরণ, গোপনীয়তা, ব্যাকআপ ও স্টোরেজ"
+          }
+        }
+      }
+    },
+    "Apple ID server cooling down": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID server cooling down"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID সার্ভার সাময়িক বিরতিতে"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "অনুসন্ধান"
+          }
+        }
+      }
+    },
+    "Search %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search %@"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ অনুসন্ধান"
+          }
+        }
+      }
+    },
+    "Siri & Shortcuts Guide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri & Shortcuts Guide"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri ও শর্টকাট নির্দেশিকা"
+          }
+        }
+      }
+    },
+    "Keyboard Shortcuts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard Shortcuts"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কীবোর্ড শর্টকাট"
+          }
+        }
+      }
+    },
+    "Replay onboarding walkthrough": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replay onboarding walkthrough"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "প্রারম্ভিক নির্দেশনা আবার দেখুন"
+          }
+        }
+      }
+    },
+    "Developer Console · tap 7 times": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Console · tap 7 times"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডেভেলপার কনসোল · ৭ বার ট্যাপ করুন"
+          }
+        }
+      }
+    },
+    "Tap seven times to open the developer console.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap seven times to open the developer console."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডেভেলপার কনসোল খুলতে সাতবার ট্যাপ করুন।"
+          }
+        }
+      }
+    },
+    "Shortcuts & Walkthrough": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts & Walkthrough"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "শর্টকাট ও নির্দেশনা"
+          }
+        }
+      }
+    },
+    "Manage Certificates & Apple IDs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Certificates & Apple IDs"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সার্টিফিকেট ও Apple ID পরিচালনা করুন"
+          }
+        }
+      }
+    },
+    "Signing Identities": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing Identities"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সাইনিং পরিচয়"
+          }
+        }
+      }
+    },
+    "Connection Diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection Diagnostics"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংযোগ ডায়াগনস্টিক"
+          }
+        }
+      }
+    },
+    "Sources & News": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources & News"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সোর্স ও খবর"
+          }
+        }
+      }
+    },
+    "Downloaded IPAs & Queue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded IPAs & Queue"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডাউনলোড করা IPA ও সারি"
+          }
+        }
+      }
+    },
+    "Browser Bootstrap & WebDAV Portal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browser Bootstrap & WebDAV Portal"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ব্রাউজার বুটস্ট্র্যাপ ও WebDAV পোর্টাল"
+          }
+        }
+      }
+    },
+    "Pairing, JIT & Guest Workflows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing, JIT & Guest Workflows"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পেয়ারিং, JIT ও গেস্ট ওয়ার্কফ্লো"
+          }
+        }
+      }
+    },
+    "Sources & Network Tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources & Network Tools"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সোর্স ও নেটওয়ার্ক টুল"
+          }
+        }
+      }
+    },
+    "Reset All Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset All Settings"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সব সেটিংস রিসেট করুন"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সেটিংস"
+          }
+        }
+      }
+    },
+    "KagiStore Updates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KagiStore Updates"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KagiStore আপডেট"
+          }
+        }
+      }
+    },
+    "KagiStore update available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KagiStore update available"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KagiStore আপডেট উপলভ্য"
+          }
+        }
+      }
+    },
+    "Version %@ · Verify checksum": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@ · Verify checksum"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংস্করণ %@ · চেকসাম যাচাই করুন"
+          }
+        }
+      }
+    },
+    "Opens the release details and checksum verification controls.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the release details and checksum verification controls."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "রিলিজের বিবরণ ও চেকসাম যাচাইয়ের নিয়ন্ত্রণ খোলে।"
+          }
+        }
+      }
+    },
+    "Preferred team · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferred team · %@"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পছন্দের টিম · %@"
+          }
+        }
+      }
     }
   },
   "version": "1.1"
