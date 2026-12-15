@@ -4,6 +4,7 @@ import CoreSpotlight
 import os
 import Storage
 import UniformTypeIdentifiers
+import Foundation
 
 private struct LibrarySpotlightSnapshot: Sendable {
     let identifier: String
@@ -77,6 +78,19 @@ enum LibrarySpotlightIndexer {
         let index = CSSearchableIndex.default()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             index.indexSearchableItems(items) { @Sendable error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: ())
+                }
+            }
+        }
+    }
+
+    private nonisolated static func deleteSearchableItems(withIdentifiers identifiers: [String]) async throws {
+        let index = CSSearchableIndex.default()
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            index.deleteSearchableItems(withIdentifiers: identifiers) { @Sendable error in
                 if let error {
                     continuation.resume(throwing: error)
                 } else {
