@@ -15,6 +15,11 @@ struct KagiStoreApp: App {
     private let container: AppContainer?
     private let startupError: String?
     init() {
+        UserDefaults.standard.register(defaults: [
+            "anisetteServerMode": "default",
+            "anisetteServerPresetIndex": 0,
+            "developerDeviceName": "iPhone"
+        ])
         let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
         let launchCount = isUITesting ? 0 : CrashLoopRecovery.beginLaunch()
         _crashLoopLaunchCount = State(initialValue: launchCount)
