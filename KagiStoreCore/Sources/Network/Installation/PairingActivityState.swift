@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 #endif
 
@@ -54,7 +54,7 @@ public struct PairingActivityState: Codable, Equatable, Sendable {
     }
 }
 
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && os(iOS)
 /// Shared ActivityKit contract used by the app and the widget extension.
 public struct PairingVerificationActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable, Sendable {
