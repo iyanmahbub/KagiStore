@@ -1,10 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiFoundation
 
 /// Structured GrandSlam/HTTP authentication failure used to distinguish account errors from
 /// Anisette endpoint failures without inspecting localized UI text.
-public struct AppleIDAuthenticationError: Error, LocalizedError, Sendable, Equatable {
+public struct AppleIDAuthenticationError: HTTPStatusCodeProviding, LocalizedError, Equatable {
     public enum Kind: String, Sendable, Equatable {
         case invalidCredentials
         case invalidVerificationCode

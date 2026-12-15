@@ -369,6 +369,7 @@ extension CertificateSigningService {
             ?? preparation.validation.displayName
         let finalVersion = (finalInfo["CFBundleShortVersionString"] as? String)
             ?? preparation.validation.version
+        let finalBuildNumber = finalInfo["CFBundleVersion"] as? String ?? preparation.validation.buildNumber
 
         let destinationDirectory = request.outputDirectory ?? workspace.fileManager.temporaryDirectory
         try workspace.fileManager.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
@@ -399,6 +400,7 @@ extension CertificateSigningService {
             bundleIdentifier: preparation.slimReport.effectiveBundleIdentifier,
             displayName: finalDisplayName,
             version: finalVersion,
+            buildNumber: finalBuildNumber,
             signingIdentityName: preparation.certificateSummary?.commonName
                 ?? preparation.validation.udidMatch?.teamName
                 ?? "Developer Certificate",

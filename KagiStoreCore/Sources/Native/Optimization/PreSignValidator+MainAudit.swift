@@ -35,6 +35,7 @@ extension PreSignValidator {
             hasValidBundleIdentifier: rawBundleIdentifier.map(Self.isValidBundleIdentifier) ?? false,
             displayName: displayName,
             version: version,
+            buildNumber: info["CFBundleVersion"] as? String,
             minimumOSVersion: overriddenMinimum ?? (info["MinimumOSVersion"] as? String),
             hasMinimumOSOverride: overriddenMinimum != nil,
             executableName: info["CFBundleExecutable"] as? String

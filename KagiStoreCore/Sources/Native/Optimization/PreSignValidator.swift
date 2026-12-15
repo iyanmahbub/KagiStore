@@ -12,6 +12,7 @@ public struct PreSignValidator: Sendable {
         let hasValidBundleIdentifier: Bool
         let displayName: String
         let version: String
+        let buildNumber: String?
         let minimumOSVersion: String?
         let hasMinimumOSOverride: Bool
         let executableName: String?
@@ -104,6 +105,7 @@ public struct PreSignValidator: Sendable {
             displayName: mainBundle.metadata.displayName,
             version: mainBundle.metadata.version,
             minimumOSVersion: mainBundle.metadata.minimumOSVersion,
+            buildNumber: mainBundle.metadata.buildNumber,
             isFairPlayEncrypted: mainBundle.encrypted,
             issues: issues,
             udidMatch: provisioning.match,

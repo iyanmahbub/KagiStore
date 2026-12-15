@@ -61,6 +61,7 @@ public final class StoredDiscoverApp {
     public var name: String
     public var bundleIdentifier: String
     public var version: String
+    public var buildNumber: String?
     public var downloadURL: URL?
     public var iconURL: URL?
     public var sourceID: UUID
@@ -92,6 +93,7 @@ public final class StoredDiscoverApp {
         bundleIdentifier: String,
         version: String,
         downloadURL: URL?,
+        buildNumber: String? = nil,
         iconURL: URL? = nil,
         sourceID: UUID,
         subtitle: String? = nil,
@@ -120,6 +122,7 @@ public final class StoredDiscoverApp {
         self.name = name
         self.bundleIdentifier = bundleIdentifier
         self.version = version
+        self.buildNumber = buildNumber
         self.downloadURL = downloadURL
         self.iconURL = iconURL
         self.sourceID = sourceID
@@ -190,6 +193,7 @@ public final class StoredLibraryApp {
     public var name: String
     public var bundleIdentifier: String
     public var version: String
+    public var buildNumber: String?
     public var sourceID: UUID?
     /// Category bucket: `"downloaded"`, `"imported"`, or `"signed"`.
     public var originKind: String
@@ -218,6 +222,7 @@ public final class StoredLibraryApp {
         bundleIdentifier: String,
         version: String,
         sourceID: UUID? = nil,
+        buildNumber: String? = nil,
         originKind: String = "downloaded",
         archiveURL: URL? = nil,
         originalArchiveURL: URL? = nil,
@@ -241,6 +246,7 @@ public final class StoredLibraryApp {
         self.bundleIdentifier = bundleIdentifier
         self.version = version
         self.sourceID = sourceID
+        self.buildNumber = buildNumber
         self.originKind = originKind
         self.archiveURL = archiveURL
         self.originalArchiveURL = originalArchiveURL

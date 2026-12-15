@@ -103,6 +103,7 @@ public struct PreSignValidationReport: Codable, Equatable, Hashable, Sendable {
     public var bundleIdentifier: String
     public var displayName: String
     public var version: String
+    public var buildNumber: String?
     public var minimumOSVersion: String?
     public var isFairPlayEncrypted: Bool
     public var issues: [PreSignIssue]
@@ -119,6 +120,7 @@ public struct PreSignValidationReport: Codable, Equatable, Hashable, Sendable {
         displayName: String,
         version: String,
         minimumOSVersion: String?,
+        buildNumber: String? = nil,
         isFairPlayEncrypted: Bool,
         issues: [PreSignIssue],
         udidMatch: UDIDMatchResult? = nil,
@@ -128,6 +130,7 @@ public struct PreSignValidationReport: Codable, Equatable, Hashable, Sendable {
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
         self.version = version
+        self.buildNumber = buildNumber
         self.minimumOSVersion = minimumOSVersion
         self.isFairPlayEncrypted = isFairPlayEncrypted
         self.issues = issues
@@ -256,6 +259,7 @@ public struct SignedArchiveArtifact: Codable, Equatable, Hashable, Sendable {
     public var bundleIdentifier: String
     public var displayName: String
     public var version: String
+    public var buildNumber: String?
     public var signingIdentityName: String
     public var teamIdentifier: String?
     public var expirationDate: Date?
@@ -268,6 +272,7 @@ public struct SignedArchiveArtifact: Codable, Equatable, Hashable, Sendable {
         bundleIdentifier: String,
         displayName: String,
         version: String,
+        buildNumber: String? = nil,
         signingIdentityName: String,
         teamIdentifier: String? = nil,
         expirationDate: Date? = nil,
@@ -279,6 +284,7 @@ public struct SignedArchiveArtifact: Codable, Equatable, Hashable, Sendable {
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
         self.version = version
+        self.buildNumber = buildNumber
         self.signingIdentityName = signingIdentityName
         self.teamIdentifier = teamIdentifier
         self.expirationDate = expirationDate

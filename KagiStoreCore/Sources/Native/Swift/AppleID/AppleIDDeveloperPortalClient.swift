@@ -228,6 +228,9 @@ extension AppleIDSigningService {
             )
         }
         guard (200..<300).contains(response.statusCode) else {
+            if (500..<600).contains(response.statusCode), response.statusCode != 503 {
+                throw SigningJobFailure.httpStatus(response.statusCode)
+            }
             let detail = (try? Self.parseApplePlistOrJSON(data))
                 .flatMap { $0["userString"] as? String }
             throw KagiError.unavailable(

@@ -120,7 +120,9 @@ public struct AppUpdateTracker {
                 ? candidates
                 : candidates.filter { policy.pinnedSourceIDs.contains($0.sourceID) }
             let newest = rankedCandidates.max { lhs, rhs in
-                PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version)
+                if PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version) { return true }
+                if PreSignValidator.compareVersions(rhs.version, isLessThan: lhs.version) { return false }
+                return Self.buildNumberIsLess(lhs.buildNumber, rhs.buildNumber)
             }
             let candidateSourceNames = Array(Set(candidates.compactMap { sourceNames[$0.sourceID] }))
                 .sorted()
@@ -129,6 +131,7 @@ public struct AppUpdateTracker {
                            name: $0.name,
                            bundleIdentifier: $0.bundleIdentifier,
                            version: $0.version,
+                           buildNumber: $0.buildNumber,
                            downloadURL: $0.downloadURL,
                            iconURL: $0.iconURL,
                            sourceID: $0.sourceID,
@@ -143,7 +146,12 @@ public struct AppUpdateTracker {
                            isTweaked: $0.isTweaked,
                            isFreeAccountCompatible: $0.isFreeAccountCompatible)
             }
-            let decision = self.decision(installedVersion: app.version, available: availablePackage, policy: policy)
+            let decision = self.decision(
+                installedVersion: app.version,
+                installedBuildNumber: app.buildNumber,
+                available: availablePackage,
+                policy: policy
+            )
             return Entry(
                 installed: app,
                 available: availablePackage,
@@ -225,13 +233,31 @@ public struct AppUpdateTracker {
     }
 
     /// Decision table shared with unit tests.
-    public func decision(installedVersion: String, available: AppPackage?, policy: Policy) -> Decision {
+    public func decision(
+        installedVersion: String,
+        installedBuildNumber: String? = nil,
+        available: AppPackage?,
+        policy: Policy
+    ) -> Decision {
         guard let available else { return .upToDate }
-        let isNewer = PreSignValidator.compareVersions(installedVersion, isLessThan: available.version)
-        guard isNewer else { return .upToDate }
+        let versionIsNewer = PreSignValidator.compareVersions(installedVersion, isLessThan: available.version)
+        let versionsMatch = !versionIsNewer
+            && !PreSignValidator.compareVersions(available.version, isLessThan: installedVersion)
+        let buildIsNewer = versionsMatch
+            && Self.buildNumberIsLess(installedBuildNumber, available.buildNumber)
+        guard versionIsNewer || buildIsNewer else { return .upToDate }
         if policy.isHeld { return .held }
-        if policy.skippedVersion == available.version { return .skipped }
+        if policy.skippedVersion == available.updateIdentity { return .skipped }
         return .updateAvailable
+    }
+
+    private static func buildNumberIsLess(_ lhs: String?, _ rhs: String?) -> Bool {
+        guard let lhs = lhs?.trimmingCharacters(in: .whitespacesAndNewlines), !lhs.isEmpty,
+              let rhs = rhs?.trimmingCharacters(in: .whitespacesAndNewlines), !rhs.isEmpty else {
+            return false
+        }
+        if let left = Int(lhs), let right = Int(rhs) { return left < right }
+        return PreSignValidator.compareVersions(lhs, isLessThan: rhs)
     }
 
     /// Clone suffixes (`com.example.app.clone.work`) still match their origin feed entry.
