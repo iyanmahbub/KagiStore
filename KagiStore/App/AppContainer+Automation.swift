@@ -18,7 +18,10 @@ extension AppContainer {
         switch action {
         case .refreshAllApps:
             let counts = try await performAutomaticRefresh()
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: AutoRefreshScheduler.lastRefreshPreferenceKey)
+            UserDefaults.standard.set(
+                Date().timeIntervalSince1970,
+                forKey: AutoRefreshScheduler.lastRefreshPreferenceKey
+            )
             autoRefreshScheduler.schedule()
             return ShortcutActionCoordinator().refreshSummary(
                 renewed: counts.renewed,
@@ -31,6 +34,20 @@ extension AppContainer {
         case .checkLoopbackStatus:
             let status = await loopbackTunnelServer.status()
             return status.message
+        case .getPairingStatus:
+            let urls = try await pairingFileStore.records()
+            for url in urls {
+                if let record = try? await pairingFileStore.readRecord(from: url) {
+                    let format = record.format == .lockdown ? "Lockdown" : "Remote Pairing"
+                    return "A valid \(format) pairing record is saved."
+                }
+            }
+            return urls.isEmpty
+                ? "No pairing record is saved. Import one from Certificates."
+                : "Saved pairing records failed validation. Re-import a trusted record."
+        case .openJITHandoff(let bundleIdentifier):
+            try await requestJIT(for: bundleIdentifier, launch: true)
+            return "JIT handoff opened for the selected app."
         case .getSideloadedApps:
             let apps = try persistence.container.mainContext.fetch(FetchDescriptor<StoredLibraryApp>())
                 .filter { $0.originKind == "signed" }

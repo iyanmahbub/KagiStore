@@ -11,6 +11,8 @@ enum KagiAppIntentAction: Sendable {
     case refreshSpecificApp(String)
     case launchAppWithJIT(String)
     case checkLoopbackStatus
+    case getPairingStatus
+    case openJITHandoff(String)
     case getSideloadedApps
     case startGPXRouteSimulation(URL)
     case stopGPXRouteSimulation
@@ -82,6 +84,36 @@ public struct IsLoopbackActiveIntent: AppIntent {
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let message = try await KagiAppIntentActionRegistry.shared.perform(.checkLoopbackStatus)
+        return .result(dialog: IntentDialog(stringLiteral: message))
+    }
+}
+
+@available(iOS 17.0, *)
+public struct GetPairingStatusIntent: AppIntent {
+    public static let title: LocalizedStringResource = "Get Pairing Status"
+    public static let description = IntentDescription("Check whether a valid trusted-device pairing record is saved.")
+    public static let openAppWhenRun = true
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let message = try await KagiAppIntentActionRegistry.shared.perform(.getPairingStatus)
+        return .result(dialog: IntentDialog(stringLiteral: message))
+    }
+}
+
+@available(iOS 17.0, *)
+public struct OpenJITHandoffIntent: AppIntent {
+    public static let title: LocalizedStringResource = "Open JIT Handoff"
+    public static let description = IntentDescription("Enable JIT and open the selected app's local launch handoff.")
+    public static let openAppWhenRun = true
+
+    @Parameter(title: "Bundle Identifier") public var bundleIdentifier: String
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let message = try await KagiAppIntentActionRegistry.shared.perform(.openJITHandoff(bundleIdentifier))
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }
@@ -254,6 +286,18 @@ public struct KagiAppIntents: AppShortcutsProvider {
             ],
             shortTitle: "Loopback Status",
             systemImageName: "point.3.connected.trianglepath.dotted"
+        )
+        AppShortcut(
+            intent: GetPairingStatusIntent(),
+            phrases: ["Get pairing status in \\(.applicationName)", "Is a device paired with \\(.applicationName)"],
+            shortTitle: "Pairing Status",
+            systemImageName: "person.badge.key"
+        )
+        AppShortcut(
+            intent: OpenJITHandoffIntent(),
+            phrases: ["Open JIT handoff in \\(.applicationName)"],
+            shortTitle: "Open JIT Handoff",
+            systemImageName: "bolt.badge.clock"
         )
         AppShortcut(
             intent: GetSideloadedAppsIntent(),
