@@ -14,6 +14,8 @@ private struct StreamingExtractionContext {
     let resolvedRoot: String
     let maximumUncompressedBytes: Int64
     let fileManager: FileManager
+    let control: ZipArchiveService.ExtractionControl?
+    let onEntryProgress: (@Sendable (Int, Int) -> Void)?
 }
 
 private struct StreamingEndRecord {
@@ -169,7 +171,9 @@ extension ZipArchiveService {
         at archiveURL: URL,
         to destinationDirectory: URL,
         maximumUncompressedBytes: Int64,
-        fileManager: FileManager
+        fileManager: FileManager,
+        control: ExtractionControl? = nil,
+        onEntryProgress: (@Sendable (Int, Int) -> Void)? = nil
     ) throws {
         guard archiveURL.isFileURL, maximumUncompressedBytes >= 0 else {
             throw KagiError.invalidInput("A local ZIP archive and non-negative extraction limit are required.")
@@ -184,6 +188,9 @@ extension ZipArchiveService {
         guard directory.entryCount <= Self.maximumArchiveEntryCount else {
             throw KagiError.invalidInput("ZIP central directory has an invalid entry count.")
         }
+        if control != nil, fileManager.fileExists(atPath: destinationDirectory.path) {
+            throw KagiError.invalidInput("Cancellable ZIP extraction requires a new staging directory.")
+        }
         try fileManager.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
         let resolvedDestination = destinationDirectory.standardizedFileURL.resolvingSymlinksInPath()
         let context = StreamingExtractionContext(
@@ -193,15 +200,23 @@ extension ZipArchiveService {
             destinationDirectory: resolvedDestination,
             resolvedRoot: resolvedDestination.path,
             maximumUncompressedBytes: maximumUncompressedBytes,
-            fileManager: fileManager
+            fileManager: fileManager,
+            control: control,
+            onEntryProgress: onEntryProgress
         )
-        try extractStreamingEntries(using: context)
+        do {
+            try extractStreamingEntries(using: context)
+        } catch is CancellationError {
+            try? fileManager.removeItem(at: destinationDirectory)
+            throw CancellationError()
+        }
     }
 
     private static func extractStreamingEntries(using context: StreamingExtractionContext) throws {
         var cursor = 0
         var totalUncompressedBytes: Int64 = 0
-        for _ in 0..<context.directory.entryCount {
+        for index in 0..<context.directory.entryCount {
+            try context.control?.waitUntilResumed()
             let record = try readCentralRecord(
                 from: context.input,
                 cursor: &cursor,
@@ -214,6 +229,7 @@ extension ZipArchiveService {
             }
             totalUncompressedBytes += declaredSize
             try extractStreamingEntry(record, using: context)
+            context.onEntryProgress?(index + 1, context.directory.entryCount)
         }
         guard cursor <= context.directory.size else {
             throw KagiError.invalidInput("ZIP central directory bounds are invalid.")

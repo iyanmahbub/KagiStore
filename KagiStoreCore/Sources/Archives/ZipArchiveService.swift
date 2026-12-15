@@ -40,14 +40,67 @@ public enum ZipArchiveService {
         at archiveURL: URL,
         to destinationDirectory: URL,
         maximumUncompressedBytes: Int64? = 8_589_934_592,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        control: ExtractionControl? = nil,
+        onEntryProgress: (@Sendable (Int, Int) -> Void)? = nil
     ) throws {
         try extractArchiveStreaming(
             at: archiveURL,
             to: destinationDirectory,
             maximumUncompressedBytes: maximumUncompressedBytes ?? Self.defaultMaximumUncompressedBytes,
-            fileManager: fileManager
+            fileManager: fileManager,
+            control: control,
+            onEntryProgress: onEntryProgress
         )
+    }
+
+    /// Thread-safe cooperative controls checked between archive entries while streaming extraction.
+    public final class ExtractionControl: @unchecked Sendable {
+        private let condition = NSCondition()
+        private var paused: Bool
+        private var cancelled = false
+        private var waiting = false
+
+        public init(paused: Bool = false) { self.paused = paused }
+
+        public var isPaused: Bool {
+            condition.lock(); defer { condition.unlock() }
+            return paused && !cancelled
+        }
+
+        public var isWaitingForResume: Bool {
+            condition.lock(); defer { condition.unlock() }
+            return waiting
+        }
+
+        public func pause() {
+            condition.lock(); defer { condition.unlock() }
+            if !cancelled { paused = true }
+        }
+
+        public func resume() {
+            condition.lock(); defer { condition.unlock() }
+            paused = false
+            condition.broadcast()
+        }
+
+        public func cancel() {
+            condition.lock(); defer { condition.unlock() }
+            cancelled = true
+            paused = false
+            condition.broadcast()
+        }
+
+        func waitUntilResumed() throws {
+            condition.lock()
+            defer { condition.unlock() }
+            while paused && !cancelled {
+                waiting = true
+                condition.wait()
+            }
+            waiting = false
+            if cancelled { throw CancellationError() }
+        }
     }
 
     /// Default expanded-size limit for file-backed archives. This deliberately permits multi-gigabyte
