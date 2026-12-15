@@ -10,6 +10,25 @@ public enum LocalHTTPByteRange {
         case unsatisfiable
     }
 
+    public static func parseContentRange(
+        _ header: String?,
+        statusCode: Int,
+        expectedTotalLength: Int
+    ) -> Range<Int>? {
+        guard statusCode == 206,
+              let header,
+              header.lowercased().hasPrefix("bytes ") else { return nil }
+        let fields = header.dropFirst(6).split(separator: "/", omittingEmptySubsequences: false)
+        guard fields.count == 2,
+              let total = Int(fields[1]), total == expectedTotalLength else { return nil }
+        let offsets = fields[0].split(separator: "-", omittingEmptySubsequences: false)
+        guard offsets.count == 2,
+              let lower = Int(offsets[0]),
+              let upperInclusive = Int(offsets[1]),
+              lower >= 0, upperInclusive >= lower, upperInclusive < total else { return nil }
+        return lower..<(upperInclusive + 1)
+    }
+
     public static func parse(_ header: String?, totalLength: Int) -> ParseResult {
         guard let header else { return .absent }
         guard totalLength > 0,

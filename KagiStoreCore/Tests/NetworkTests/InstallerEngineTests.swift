@@ -8,6 +8,16 @@ import XCTest
 
 final class PairingAndInstallationTests: XCTestCase {
     func testHTTPByteRangeParsingProducesInclusiveHTTPOffsets() {
+        XCTAssertEqual(
+            LocalHTTPByteRange.parseContentRange("bytes 2-5/10", statusCode: 206, expectedTotalLength: 10),
+            2..<6
+        )
+        XCTAssertNil(
+            LocalHTTPByteRange.parseContentRange("bytes 2-5/10", statusCode: 200, expectedTotalLength: 10)
+        )
+        XCTAssertNil(
+            LocalHTTPByteRange.parseContentRange("bytes 2-10/10", statusCode: 206, expectedTotalLength: 10)
+        )
         XCTAssertEqual(LocalHTTPByteRange.parse(nil, totalLength: 10), .absent)
         XCTAssertEqual(LocalHTTPByteRange.parse("bytes=2-5", totalLength: 10), .range(2..<6))
         XCTAssertEqual(LocalHTTPByteRange.parse("bytes=7-", totalLength: 10), .range(7..<10))
