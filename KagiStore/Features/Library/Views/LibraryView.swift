@@ -86,11 +86,13 @@ struct LibraryView: View {
             case .archived: matchesBucket = app.deactivatedDataArchiveURL != nil
             case .containers: matchesBucket = false
             case .imported: matchesBucket = app.originKind == "imported"
-            case .updates: matchesBucket = availableUpdatePackage(for: app) != nil
+            case .updates: matchesBucket = hasPendingOrAvailableUpdate(for: app)
             }
             let matchesSearch = searchText.isEmpty
                 || app.name.localizedCaseInsensitiveContains(searchText)
                 || app.bundleIdentifier.localizedCaseInsensitiveContains(searchText)
+                || app.version.localizedCaseInsensitiveContains(searchText)
+                || (app.signingIdentityName?.localizedCaseInsensitiveContains(searchText) ?? false)
             return matchesBucket && matchesSearch
         }
     }
@@ -252,16 +254,22 @@ struct LibraryView: View {
 
     @ToolbarContentBuilder
     private var libraryToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            HStack(spacing: 10) {
-                Button(action: performPreferredImportAction) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .semibold))
-                        .frame(width: 36, height: 36)
-                        .background(.ultraThinMaterial, in: Circle())
+        ToolbarItem(placement: .topBarLeading) {
+            Menu {
+                Section {
+                    Button("Browse Files", systemImage: "folder") {
+                        presentLibraryFilePicker()
+                    }
+                    Button("Download from URL", systemImage: "link") {
+                        showingURLPrompt = true
+                    }
+                    Button("Wi-Fi / WebDAV Transfer", systemImage: "wifi.router") {
+                        showingFilesConsole = true
+                    }
+                } header: {
+                    Text("Import")
                 }
-                .buttonStyle(.plain)
-                .contextMenu {
+                Section {
                     ForEach(ThemeVisualProfile.PreferredImportAction.allCases) { action in
                         Button {
                             preferredImportActionRawValue = action.rawValue
@@ -273,8 +281,15 @@ struct LibraryView: View {
                             )
                         }
                     }
-                    Divider()
-                    Button("Open Wi-Fi / WebDAV", systemImage: "wifi.router") { showingFilesConsole = true }
+                    Button {
+                        performPreferredImportAction()
+                    } label: {
+                        Label("Run Preferred Action", systemImage: "plus.circle")
+                    }
+                } header: {
+                    Text("Preferred + Action")
+                }
+                Section {
                     Button("App Containers", systemImage: "shippingbox") { selectedMode = .containers }
                     Button("Downloads", systemImage: "arrow.down.circle") {
                         container.tabs.downloadsPresented = true
@@ -282,23 +297,28 @@ struct LibraryView: View {
                     Button("Signing Studio", systemImage: "slider.horizontal.3") {
                         container.tabs.studioPresented = true
                     }
-                    Divider()
                     Button("Free Up Space", systemImage: "sparkles") {
                         freeUpLibrarySpace()
                     }
                     .disabled(isCleaningLibrarySpace || !FreeSpaceCleanupPolicy.mayRun(
                         activeSigningOperationCount: activeSigningJobCount
                     ))
+                } header: {
+                    Text("Library Tools")
                 }
-                .accessibilityLabel("Import")
-                .accessibilityHint("Tap for your preferred import action or touch and hold for more tools.")
-                ProfileAvatarButton {
-                    container.tabs.settingsPresented = true
-                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 36, height: 36)
+                    .background(.ultraThinMaterial, in: Circle())
             }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(LibraryToolbarCapsuleSurface())
+            .accessibilityLabel("Import")
+            .accessibilityHint("Opens Library import actions and tools.")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            ProfileAvatarButton {
+                container.tabs.settingsPresented = true
+            }
         }
     }
 

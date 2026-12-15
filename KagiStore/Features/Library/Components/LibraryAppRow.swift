@@ -20,12 +20,31 @@ struct LibraryAppRow: View {
     let onSignTap: () -> Void
     let onSignAndInstallTap: () -> Void
     let onUpdateTap: () -> Void
+    let onQueueUpdateTap: () -> Void
     let onRemovePendingUpdateTap: () -> Void
     let onCloneTap: () -> Void
     let onFastRenewTap: () -> Void
     let onExportTap: () -> Void
     let onDeactivateDataTap: () -> Void
     let onActivateDataTap: () -> Void
+
+    private var updateActionTitle: String {
+        if app.hasPendingUpdate { return "Update" }
+        if availableUpdateVersion != nil { return "Get Update" }
+        return "Sign & Install"
+    }
+
+    private var updateActionSymbol: String {
+        if app.hasPendingUpdate { return "arrow.down.app.fill" }
+        if availableUpdateVersion != nil { return "arrow.down.circle" }
+        return "arrow.down.app"
+    }
+
+    private var updateActionIdentifier: String {
+        app.hasPendingUpdate
+            ? "library-app.update.\(app.bundleIdentifier)"
+            : "library-app.sign-install.\(app.bundleIdentifier)"
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -192,10 +211,14 @@ struct LibraryAppRow: View {
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("library-app.sign.\(app.bundleIdentifier)")
 
-            Button(app.hasPendingUpdate ? "Update" : "Sign & Install",
-                   systemImage: app.hasPendingUpdate ? "arrow.down.app.fill" : "arrow.down.app") {
+            Button(
+                updateActionTitle,
+                systemImage: updateActionSymbol
+            ) {
                 if app.hasPendingUpdate {
                     onUpdateTap()
+                } else if availableUpdateVersion != nil {
+                    onQueueUpdateTap()
                 } else {
                     onSignAndInstallTap()
                 }
@@ -205,7 +228,7 @@ struct LibraryAppRow: View {
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .accessibilityIdentifier("library-app.\(app.hasPendingUpdate ? "update" : "sign-install").\(app.bundleIdentifier)")
+            .accessibilityIdentifier(updateActionIdentifier)
         }
     }
 }

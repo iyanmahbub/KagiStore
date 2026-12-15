@@ -8,6 +8,16 @@ import Storage
 import SwiftUI
 
 extension LibraryView {
+    private var filteredLiveContainerGuests: [LibraryContainerGuest] {
+        liveContainerGuests.filter { entry in
+            let matchesSearch = searchText.isEmpty
+                || entry.guest.name.localizedCaseInsensitiveContains(searchText)
+                || entry.guest.bundleIdentifier.localizedCaseInsensitiveContains(searchText)
+                || entry.profile.name.localizedCaseInsensitiveContains(searchText)
+            return matchesSearch && (!onlyReadyContainerGuests || entry.guest.isReady)
+        }
+    }
+
     var appsContent: some View {
         List {
             TabBarScrollMarker()
@@ -20,7 +30,7 @@ extension LibraryView {
                 archivedCount: apps.filter { $0.deactivatedDataArchiveURL != nil }.count,
                 containerCount: liveContainerGuests.count,
                 importedCount: apps.filter { $0.originKind == "imported" }.count,
-                updateCount: apps.filter { availableUpdatePackage(for: $0) != nil }.count,
+                updateCount: apps.filter { hasPendingOrAvailableUpdate(for: $0) }.count,
                 selection: $selectedFilter
             )
             ForEach(activeImports) { importJob in
@@ -28,7 +38,7 @@ extension LibraryView {
                     .listRowBackground(Color.clear)
             }
             if selectedFilter == .containers {
-                Section("Containers") {
+                Section {
                     NavigationLink {
                         VirtualContainerListView(container: container)
                     } label: {
@@ -37,13 +47,33 @@ extension LibraryView {
                     Text("Container-installed apps are isolated from your signed and imported library.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("Containers")
                 }
             }
-            if !liveContainerGuests.isEmpty {
-                Section("In LiveContainer") {
-                    ForEach(liveContainerGuests) { guest in
-                        LiveContainerGuestRow(entry: guest, container: container)
+            if selectedFilter == .containers || (selectedFilter == .all && !liveContainerGuests.isEmpty) {
+                Section {
+                    if filteredLiveContainerGuests.isEmpty {
+                        if !searchText.isEmpty {
+                            ContentUnavailableView.search(text: searchText)
+                        } else if onlyReadyContainerGuests, !liveContainerGuests.isEmpty {
+                            ContentUnavailableView(
+                                "No ready guests",
+                                systemImage: "checkmark.seal",
+                                description: Text("No container guests are currently ready to launch.")
+                            )
+                        } else {
+                            Text("No container guests are available.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        ForEach(filteredLiveContainerGuests) { guest in
+                            LiveContainerGuestRow(entry: guest, container: container)
+                        }
                     }
+                } header: {
+                    Text("In LiveContainer")
                 }
             }
             if selectedFilter != .containers, !affectedSignedApps.isEmpty {
@@ -104,6 +134,7 @@ extension LibraryView {
                                     appToSign = app
                                 },
                                 onUpdateTap: { Task { await installPendingUpdate(for: app) } },
+                                onQueueUpdateTap: { queueAvailableUpdate(for: app) },
                                 onRemovePendingUpdateTap: { removePendingUpdate(for: app) },
                                 onCloneTap: { appToClone = app },
                                 onFastRenewTap: { profileRenewalApp = app },
@@ -133,9 +164,9 @@ extension LibraryView {
                                     }
                                     .tint(.orange)
                                 }
-                                if let update = availableUpdatePackage(for: app), let url = update.downloadURL {
+                                if let update = availableUpdatePackage(for: app), update.downloadURL != nil {
                                     Button {
-                                        _ = container.downloads.enqueue(name: app.name, from: url)
+                                        queueAvailableUpdate(for: app)
                                     } label: {
                                         Label("Update", systemImage: "arrow.down.circle")
                                     }
@@ -227,9 +258,45 @@ extension LibraryView {
     func availableUpdatePackage(for app: StoredLibraryApp) -> StoredDiscoverApp? {
         let baseBundleID = app.bundleIdentifier.components(separatedBy: ".clone.").first ?? app.bundleIdentifier
         return discoverApps.first { candidate in
-            candidate.bundleIdentifier == baseBundleID
+            candidate.bundleIdentifier.caseInsensitiveCompare(baseBundleID) == .orderedSame
                 && PreSignValidator.compareVersions(app.version, isLessThan: candidate.version)
         }
+    }
+
+    func hasPendingOrAvailableUpdate(for app: StoredLibraryApp) -> Bool {
+        app.hasPendingUpdate || availableUpdatePackage(for: app) != nil
+    }
+
+    func queueAvailableUpdate(for app: StoredLibraryApp) {
+        guard !app.hasPendingUpdate, let update = availableUpdatePackage(for: app) else {
+            statusMessage = "No downloadable update is currently available for \(app.name)."
+            return
+        }
+        guard update.requiresPatreon != true else {
+            statusMessage = "This update requires creator support. Review its support details in Discover before downloading."
+            return
+        }
+        guard let downloadURL = update.downloadURL,
+              downloadURL.scheme?.lowercased() == "https",
+              downloadURL.host != nil,
+              !downloadURL.isFileURL else {
+            statusMessage = "This update does not have a valid HTTPS download URL."
+            return
+        }
+        if update.sha256 != nil, DownloadIntegrity.normalizedSHA256(update.sha256) == nil {
+            statusMessage = "This update published an invalid SHA-256 checksum and was not queued."
+            return
+        }
+        _ = container.downloads.enqueue(
+            name: update.name,
+            from: downloadURL,
+            iconURL: update.iconURL,
+            expectedBytes: update.fileSizeBytes,
+            expectedSHA256: update.sha256
+        )
+        statusMessage = update.sha256 == nil
+            ? "Version \(update.version) was added to Downloads. The source did not publish a SHA-256 checksum."
+            : "Version \(update.version) was added to Downloads with SHA-256 verification."
     }
 
     func certificateOCSPStatus(for app: StoredLibraryApp) -> RevocationStatus {
