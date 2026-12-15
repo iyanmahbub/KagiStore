@@ -1,1 +1,1382 @@
-{"sourceLanguage":"en","strings":{},"version":"1.0"}
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "A saved Apple ID credential record is present and decodes successfully.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A saved Apple ID credential record is present and decodes successfully."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংরক্ষিত Apple ID পরিচয়পত্র পাওয়া গেছে এবং পড়া গেছে।"
+          }
+        }
+      }
+    },
+    "An active network path is available.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An active network path is available."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সক্রিয় নেটওয়ার্ক সংযোগ পাওয়া গেছে।"
+          }
+        }
+      }
+    },
+    "Apple ID Accounts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID Accounts"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID অ্যাকাউন্ট"
+          }
+        }
+      }
+    },
+    "Cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "বাতিল হয়েছে"
+          }
+        }
+      }
+    },
+    "Check Airplane Mode and run the check again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Airplane Mode and run the check again."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Airplane Mode পরীক্ষা করে আবার চালান।"
+          }
+        }
+      }
+    },
+    "Check Files and Keychain permissions, then re-import the trusted record.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Files and Keychain permissions, then re-import the trusted record."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files ও Keychain-এর অনুমতি পরীক্ষা করে বিশ্বস্ত রেকর্ডটি আবার আমদানি করুন।"
+          }
+        }
+      }
+    },
+    "Check the host's availability and certificate, then verify it in Settings → Anisette.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the host's availability and certificate, then verify it in Settings → Anisette."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "হোস্টের প্রাপ্যতা ও সার্টিফিকেট পরীক্ষা করে Settings → Anisette-এ যাচাই করুন।"
+          }
+        }
+      }
+    },
+    "Check whether a valid trusted-device pairing record is saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check whether a valid trusted-device pairing record is saved."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "বিশ্বস্ত ডিভাইসের বৈধ পেয়ারিং রেকর্ড সংরক্ষিত আছে কি না পরীক্ষা করুন।"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পরীক্ষা করা হচ্ছে…"
+          }
+        }
+      }
+    },
+    "Checks run in order and inspect status only. Pairing keys, Apple ID tokens, passwords, and certificate bytes are never added to the report.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks run in order and inspect status only. Pairing keys, Apple ID tokens, passwords, and certificate bytes are never added to the report."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পরীক্ষাগুলো ধারাবাহিকভাবে চলে এবং শুধু অবস্থা যাচাই করে। পেয়ারিং কী, Apple ID টোকেন, পাসওয়ার্ড বা সার্টিফিকেটের ডেটা প্রতিবেদনে যোগ হয় না।"
+          }
+        }
+      }
+    },
+    "Choose an HTTPS endpoint in Settings → Anisette.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an HTTPS endpoint in Settings → Anisette."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings → Anisette-এ একটি HTTPS এন্ডপয়েন্ট বেছে নিন।"
+          }
+        }
+      }
+    },
+    "Completed %d sequential checks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed %d sequential checks."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পরপর %dটি পরীক্ষা সম্পন্ন হয়েছে।"
+          }
+        }
+      }
+    },
+    "Confirm Developer Mode is enabled in Privacy & Security before device install or JIT workflows.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Developer Mode is enabled in Privacy & Security before device install or JIT workflows."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডিভাইসে ইনস্টল বা JIT ব্যবহারের আগে Privacy & Security-তে Developer Mode চালু আছে নিশ্চিত করুন।"
+          }
+        }
+      }
+    },
+    "Create redacted report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create redacted report"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ব্যক্তিগত তথ্য বাদ দিয়ে প্রতিবেদন তৈরি করুন"
+          }
+        }
+      }
+    },
+    "Developer Mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Mode"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডেভেলপার মোড"
+          }
+        }
+      }
+    },
+    "Developer Mode availability is not exposed through a public iOS API, so KagiStore cannot verify this setting automatically.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Mode availability is not exposed through a public iOS API, so KagiStore cannot verify this setting automatically."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পাবলিক iOS API-তে Developer Mode-এর অবস্থা পাওয়া যায় না, তাই KagiStore স্বয়ংক্রিয়ভাবে সেটি যাচাই করতে পারে না।"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সম্পন্ন"
+          }
+        }
+      }
+    },
+    "Enable Developer Mode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Developer Mode"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডেভেলপার মোড চালু করুন"
+          }
+        }
+      }
+    },
+    "Enable JIT and open the selected app's local launch handoff.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable JIT and open the selected app's local launch handoff."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "নির্বাচিত অ্যাপের JIT চালু করে স্থানীয় লঞ্চ হ্যান্ডঅফ খুলুন।"
+          }
+        }
+      }
+    },
+    "Fix My Connection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix My Connection"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "আমার সংযোগ ঠিক করুন"
+          }
+        }
+      }
+    },
+    "Generated: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generated: %@"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "তৈরি হয়েছে: %@"
+          }
+        }
+      }
+    },
+    "Get Pairing Status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get Pairing Status"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পেয়ারিংয়ের অবস্থা দেখুন"
+          }
+        }
+      }
+    },
+    "Group duplicate apps across sources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group duplicate apps across sources"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "বিভিন্ন সোর্সের একই অ্যাপ একসঙ্গে দেখান"
+          }
+        }
+      }
+    },
+    "HTTPS Anisette endpoint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS Anisette endpoint"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS Anisette এন্ডপয়েন্ট"
+          }
+        }
+      }
+    },
+    "How to enable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to enable"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কীভাবে চালু করবেন"
+          }
+        }
+      }
+    },
+    "Import a trusted .plist, .mobiledevicepairing, or .rppairing file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import a trusted .plist, .mobiledevicepairing, or .rppairing file."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "বিশ্বস্ত .plist, .mobiledevicepairing অথবা .rppairing ফাইল আমদানি করুন।"
+          }
+        }
+      }
+    },
+    "KagiStore Connection Diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KagiStore Connection Diagnostics"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KagiStore সংযোগ নির্ণয়"
+          }
+        }
+      }
+    },
+    "Local loopback responder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local loopback responder"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "স্থানীয় লুপব্যাক রেসপন্ডার"
+          }
+        }
+      }
+    },
+    "Lockdown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lockdown"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "লকডাউন"
+          }
+        }
+      }
+    },
+    "Network reachability": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network reachability"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "নেটওয়ার্ক সংযোগ"
+          }
+        }
+      }
+    },
+    "No credentials, pairing payloads, URLs, tokens, or certificate bytes are included.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No credentials, pairing payloads, URLs, tokens, or certificate bytes are included."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কোনো পরিচয়পত্র, পেয়ারিং ডেটা, URL, টোকেন বা সার্টিফিকেটের বাইট অন্তর্ভুক্ত নেই।"
+          }
+        }
+      }
+    },
+    "No supported pairing record is saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No supported pairing record is saved."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কোনো সমর্থিত পেয়ারিং রেকর্ড সংরক্ষিত নেই।"
+          }
+        }
+      }
+    },
+    "No usable saved Apple ID credentials were found.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usable saved Apple ID credentials were found."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ব্যবহারযোগ্য সংরক্ষিত Apple ID পরিচয়পত্র পাওয়া যায়নি।"
+          }
+        }
+      }
+    },
+    "No valid HTTPS Anisette endpoint is configured.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No valid HTTPS Anisette endpoint is configured."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কোনো বৈধ HTTPS Anisette এন্ডপয়েন্ট কনফিগার করা নেই।"
+          }
+        }
+      }
+    },
+    "On the iPhone, open Settings → Privacy & Security → Developer Mode, enable it, then restart and confirm the prompt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the iPhone, open Settings → Privacy & Security → Developer Mode, enable it, then restart and confirm the prompt."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone-এ Settings → Privacy & Security → Developer Mode খুলুন, চালু করুন, তারপর পুনরায় চালু করে নিশ্চিতকরণ দিন।"
+          }
+        }
+      }
+    },
+    "One or more saved pairing files failed validation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One or more saved pairing files failed validation."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এক বা একাধিক সংরক্ষিত পেয়ারিং ফাইল যাচাইয়ে ব্যর্থ হয়েছে।"
+          }
+        }
+      }
+    },
+    "Open Apple ID Accounts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Apple ID Accounts"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple ID অ্যাকাউন্ট খুলুন"
+          }
+        }
+      }
+    },
+    "Open Certificates & Pairing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Certificates & Pairing"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সার্টিফিকেট ও পেয়ারিং খুলুন"
+          }
+        }
+      }
+    },
+    "Open JIT Handoff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open JIT Handoff"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JIT হ্যান্ডঅফ খুলুন"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সেটিংস খুলুন"
+          }
+        }
+      }
+    },
+    "Pairing File URL": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing File URL"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পেয়ারিং ফাইলের URL"
+          }
+        }
+      }
+    },
+    "Pairing Status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing Status"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পেয়ারিংয়ের অবস্থা"
+          }
+        }
+      }
+    },
+    "Pairing records contain private device credentials. Share only with a trusted recipient.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing records contain private device credentials. Share only with a trusted recipient."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পেয়ারিং রেকর্ডে ব্যক্তিগত ডিভাইস পরিচয়পত্র থাকে। শুধু বিশ্বস্ত ব্যক্তির সঙ্গে শেয়ার করুন।"
+          }
+        }
+      }
+    },
+    "Pairing verification": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing verification"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পেয়ারিং যাচাই"
+          }
+        }
+      }
+    },
+    "Privacy-safe report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy-safe report"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "গোপনীয়তাসুরক্ষিত প্রতিবেদন"
+          }
+        }
+      }
+    },
+    "Reconnect to Wi-Fi or enable cellular data, then run the check again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect to Wi-Fi or enable cellular data, then run the check again."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wi-Fi-তে পুনরায় সংযোগ করুন বা সেলুলার ডেটা চালু করে আবার পরীক্ষা করুন।"
+          }
+        }
+      }
+    },
+    "Remote Pairing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote Pairing"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "রিমোট পেয়ারিং"
+          }
+        }
+      }
+    },
+    "Remove or re-import the invalid record from Certificates → Pairing Records.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove or re-import the invalid record from Certificates → Pairing Records."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificates → Pairing Records থেকে ত্রুটিপূর্ণ রেকর্ড সরিয়ে পুনরায় আমদানি করুন।"
+          }
+        }
+      }
+    },
+    "Responder start failed. Check the reported UDP port status.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responder start failed. Check the reported UDP port status."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "রেসপন্ডার চালু হয়নি। রিপোর্ট করা UDP পোর্টের অবস্থা পরীক্ষা করুন।"
+          }
+        }
+      }
+    },
+    "Results": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ফলাফল"
+          }
+        }
+      }
+    },
+    "Review the loopback section in Settings and retry.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the loopback section in Settings and retry."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সেটিংসের লুপব্যাক অংশ দেখে আবার চেষ্টা করুন।"
+          }
+        }
+      }
+    },
+    "Run Again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Again"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "আবার চালান"
+          }
+        }
+      }
+    },
+    "Run Connection Check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run Connection Check"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংযোগ পরীক্ষা চালান"
+          }
+        }
+      }
+    },
+    "Saved Apple ID credentials": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Apple ID credentials"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংরক্ষিত Apple ID পরিচয়পত্র"
+          }
+        }
+      }
+    },
+    "Saved Apple ID session tokens are present and the credential record decodes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Apple ID session tokens are present and the credential record decodes."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংরক্ষিত Apple ID সেশন টোকেন পাওয়া গেছে এবং পরিচয়পত্রের রেকর্ডটি পড়া যাচ্ছে।"
+          }
+        }
+      }
+    },
+    "Saved pairing records": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved pairing records"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংরক্ষিত পেয়ারিং রেকর্ড"
+          }
+        }
+      }
+    },
+    "Saved pairing records could not be read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved pairing records could not be read."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংরক্ষিত পেয়ারিং রেকর্ড পড়া যায়নি।"
+          }
+        }
+      }
+    },
+    "Share report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share report"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "প্রতিবেদন শেয়ার করুন"
+          }
+        }
+      }
+    },
+    "Sign in again from Certificates → Apple ID Accounts. Credential contents are never displayed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in again from Certificates → Apple ID Accounts. Credential contents are never displayed."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificates → Apple ID Accounts থেকে আবার সাইন ইন করুন। পরিচয়পত্রের বিষয়বস্তু কখনো দেখানো হয় না।"
+          }
+        }
+      }
+    },
+    "Start it only when a local loopback connection is needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start it only when a local loopback connection is needed."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "স্থানীয় লুপব্যাক সংযোগ দরকার হলেই এটি চালু করুন।"
+          }
+        }
+      }
+    },
+    "Start loopback responder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start loopback responder"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "লুপব্যাক রেসপন্ডার চালু করুন"
+          }
+        }
+      }
+    },
+    "Stop the other VPN or tunnel using this port, then start the KagiStore responder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop the other VPN or tunnel using this port, then start the KagiStore responder."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এই পোর্ট ব্যবহার করা অন্য VPN বা টানেল বন্ধ করে KagiStore রেসপন্ডার চালু করুন।"
+          }
+        }
+      }
+    },
+    "The HTTPS endpoint could not be reached within the timeout.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The HTTPS endpoint could not be reached within the timeout."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সময়সীমার মধ্যে HTTPS এন্ডপয়েন্টে পৌঁছানো যায়নি।"
+          }
+        }
+      }
+    },
+    "The configured HTTPS endpoint is temporarily unhealthy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configured HTTPS endpoint is temporarily unhealthy."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কনফিগার করা HTTPS এন্ডপয়েন্ট সাময়িকভাবে অস্বাভাবিক।"
+          }
+        }
+      }
+    },
+    "The configured HTTPS host is reachable but returned an error status.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configured HTTPS host is reachable but returned an error status."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কনফিগার করা HTTPS হোস্টে পৌঁছানো গেছে, তবে এটি ত্রুটির অবস্থা দিয়েছে।"
+          }
+        }
+      }
+    },
+    "The configured HTTPS host responded with HTTP %d.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configured HTTPS host responded with HTTP %d."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কনফিগার করা HTTPS হোস্ট HTTP %d উত্তর দিয়েছে।"
+          }
+        }
+      }
+    },
+    "The endpoint responded without an HTTP status.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The endpoint responded without an HTTP status."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এন্ডপয়েন্ট HTTP অবস্থা ছাড়া উত্তর দিয়েছে।"
+          }
+        }
+      }
+    },
+    "The host is reachable but temporarily unhealthy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host is reachable but temporarily unhealthy."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "হোস্টে পৌঁছানো গেছে, তবে এটি সাময়িকভাবে অকার্যকর।"
+          }
+        }
+      }
+    },
+    "The local responder could not start.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local responder could not start."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "স্থানীয় রেসপন্ডার চালু করা যায়নি।"
+          }
+        }
+      }
+    },
+    "The local responder is stopped.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local responder is stopped."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "স্থানীয় রেসপন্ডার বন্ধ আছে।"
+          }
+        }
+      }
+    },
+    "The network path did not resolve in time.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The network path did not resolve in time."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সময়সীমার মধ্যে নেটওয়ার্ক সংযোগ নির্ধারণ করা যায়নি।"
+          }
+        }
+      }
+    },
+    "The redacted report could not be created.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The redacted report could not be created."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ব্যক্তিগত তথ্য বাদ দেওয়া প্রতিবেদন তৈরি করা যায়নি।"
+          }
+        }
+      }
+    },
+    "The responder is listening on the local-only UDP endpoint.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The responder is listening on the local-only UDP endpoint."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "রেসপন্ডারটি শুধু স্থানীয় UDP এন্ডপয়েন্টে শুনছে।"
+          }
+        }
+      }
+    },
+    "The responder is still starting.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The responder is still starting."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "রেসপন্ডার চালু হচ্ছে।"
+          }
+        }
+      }
+    },
+    "The saved Apple ID credential record is missing one or more session tokens.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved Apple ID credential record is missing one or more session tokens."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংরক্ষিত Apple ID পরিচয়পত্রের রেকর্ডে এক বা একাধিক সেশন টোকেন নেই।"
+          }
+        }
+      }
+    },
+    "UDP 127.0.0.1:51820 is occupied.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDP 127.0.0.1:51820 is occupied."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDP 127.0.0.1:51820 পোর্টটি ব্যবহৃত হচ্ছে।"
+          }
+        }
+      }
+    },
+    "Validated saved format(s): %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validated saved format(s): %@."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংরক্ষিত ফরম্যাট যাচাই হয়েছে: %@।"
+          }
+        }
+      }
+    },
+    "Verification cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verification cancelled"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "যাচাই বাতিল হয়েছে"
+          }
+        }
+      }
+    },
+    "Verification failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verification failed"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "যাচাই ব্যর্থ হয়েছে"
+          }
+        }
+      }
+    },
+    "Verified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "যাচাইকৃত"
+          }
+        }
+      }
+    },
+    "Verify the selected Anisette server in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify the selected Anisette server in Settings."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সেটিংসে নির্বাচিত Anisette সার্ভার যাচাই করুন।"
+          }
+        }
+      }
+    },
+    "Verifying code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying code"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কোড যাচাই করা হচ্ছে"
+          }
+        }
+      }
+    },
+    "Wait a moment, then run the check again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait a moment, then run the check again."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "একটু অপেক্ষা করে আবার পরীক্ষা চালান।"
+          }
+        }
+      }
+    },
+    "Waiting for verification": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for verification"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "যাচাইয়ের অপেক্ষায়"
+          }
+        }
+      }
+    },
+    "iOS does not provide a public API to read Developer Mode readiness.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS does not provide a public API to read Developer Mode readiness."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Mode-এর অবস্থা পড়ার জন্য iOS কোনো পাবলিক API দেয় না।"
+          }
+        }
+      }
+    },
+    "iOS reports no active network path.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS reports no active network path."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS কোনো সক্রিয় নেটওয়ার্ক সংযোগ পাচ্ছে না।"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.1"
+}
