@@ -16,13 +16,21 @@ struct VariableBlurOverlay: UIViewRepresentable {
     var intensity: CGFloat = 0.8
     var style: UIBlurEffect.Style = .systemUltraThinMaterial
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
     func makeUIView(context: Context) -> UIView {
         VariableBlurHostView()
     }
 
     func updateUIView(_ view: UIView, context: Context) {
         guard let hostView = view as? VariableBlurHostView else { return }
-        hostView.configure(edge: edge, intensity: intensity, style: style)
+        hostView.configure(
+            edge: edge,
+            intensity: intensity,
+            style: style,
+            isEnabled: !reduceTransparency && contrast != .increased
+        )
     }
 }
 
@@ -50,10 +58,17 @@ private final class VariableBlurHostView: UIView {
         layer.mask = gradientMask
     }
 
-    func configure(edge: VariableBlurOverlay.Edge, intensity: CGFloat, style: UIBlurEffect.Style) {
+    func configure(
+        edge: VariableBlurOverlay.Edge,
+        intensity: CGFloat,
+        style: UIBlurEffect.Style,
+        isEnabled: Bool
+    ) {
         self.edge = edge
         self.intensity = min(1, max(0, intensity))
-        effectView.effect = UIBlurEffect(style: style)
+        effectView.effect = isEnabled ? UIBlurEffect(style: style) : nil
+        effectView.contentView.backgroundColor = isEnabled ? .clear : .secondarySystemBackground
+        gradientMask.isHidden = !isEnabled
         setNeedsLayout()
     }
 

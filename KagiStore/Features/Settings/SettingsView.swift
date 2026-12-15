@@ -32,10 +32,33 @@ struct SettingsFeatureView: View {
 
     var body: some View {
         List {
+            Section {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    TextField("Search all settings", text: $searchText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .accessibilityIdentifier("settings.searchField")
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear settings search")
+                    }
+                }
+            }
+
             if !hasSearchQuery {
                 SettingsAccountOverviewSection(container: container)
                 SettingsUpdateNotice()
-                Section("Preferences") {
+                Section {
                     ForEach(SettingsGroup.allCases) { group in
                         NavigationLink {
                             makeDetailView(for: group)
@@ -45,11 +68,13 @@ struct SettingsFeatureView: View {
                         }
                         .accessibilityIdentifier("settings.group.\(group.id)")
                     }
+                } header: {
+                    Text("Preferences")
                 }
             } else if searchResults.isEmpty {
                 ContentUnavailableView.search(text: searchText)
             } else {
-                Section("Matching Settings") {
+                Section {
                     ForEach(searchResults) { entry in
                         NavigationLink {
                             makeDetailView(for: entry.group, focusAnchor: entry.anchor)
@@ -57,6 +82,8 @@ struct SettingsFeatureView: View {
                             SettingsSearchResultRow(entry: entry)
                         }
                     }
+                } header: {
+                    Text("Matching Settings")
                 }
             }
         }
@@ -67,9 +94,6 @@ struct SettingsFeatureView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .tint(AppTheme.accent)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            SettingsSearchDock(text: $searchText)
-        }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }

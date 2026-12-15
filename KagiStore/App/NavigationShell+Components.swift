@@ -69,7 +69,7 @@ extension NavigationShell {
     @ViewBuilder
     var floatingTabBar: some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *), !reduceTransparency {
+        if #available(iOS 26.0, *), !reduceTransparency, colorSchemeContrast != .increased {
             GlassEffectContainer(spacing: 8) { floatingTabBarContent }
         } else {
             floatingTabBarContent
@@ -79,9 +79,39 @@ extension NavigationShell {
         #endif
     }
 
+    var primaryNavigationControls: some View {
+        HStack(spacing: 8) {
+            floatingTabBar
+            Button {
+                container.tabs.openSearch()
+            } label: {
+                Label("Search", systemImage: "magnifyingglass")
+                    .font(.subheadline.weight(.semibold))
+                    .labelStyle(.titleAndIcon)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundStyle(.primary)
+                    .frame(height: 50)
+                    .padding(.horizontal, 14)
+                    .background {
+                        Capsule().fill(.clear).crystalGlass(in: Capsule())
+                    }
+                    .overlay {
+                        Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("universal-search-button")
+            .accessibilityHint("Opens app-wide search.")
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: 620)
+        .frame(maxWidth: .infinity)
+    }
+
     private var floatingTabBarContent: some View {
         HStack(spacing: 4) {
-            ForEach(TabRouter.defaultVisible) { tab in
+            ForEach(container.tabs.visibleTabs.filter { TabRouter.defaultVisible.contains($0) }) { tab in
                 Button {
                     container.tabs.select(tab)
                 } label: {
@@ -90,9 +120,10 @@ extension NavigationShell {
                             .symbolVariant(container.tabs.selection == tab ? .fill : .none)
                             .font(.system(size: 17, weight: .semibold))
                         Text(tab.title)
-                            .font(.system(size: 10, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
+                            .font(.caption.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(container.tabs.selection == tab ? accentColor : Color.secondary)
                     .frame(maxWidth: .infinity, minHeight: 48)
@@ -112,7 +143,7 @@ extension NavigationShell {
         .padding(6)
         .frame(maxWidth: 520)
         .animation(
-            reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82),
+            effectiveReduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82),
             value: container.tabs.selection
         )
         .background(floatingTabBarBackground)
@@ -123,9 +154,9 @@ extension NavigationShell {
     @ViewBuilder
     private var floatingTabBarBackground: some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *), !reduceTransparency {
+        if #available(iOS 26.0, *), !reduceTransparency, colorSchemeContrast != .increased {
             Capsule().fill(.clear).glassEffect(.regular.interactive(), in: Capsule())
-        } else if reduceTransparency {
+        } else if reduceTransparency || colorSchemeContrast == .increased {
             Capsule().fill(Color(uiColor: .secondarySystemBackground))
         } else {
             Capsule().fill(.ultraThinMaterial)
@@ -137,52 +168,6 @@ extension NavigationShell {
             Capsule().fill(.ultraThinMaterial)
         }
         #endif
-    }
-
-    func performFloatingAction() {
-        let open: () -> Void = {
-            switch floatingAction {
-            case .search:
-                searchBounce += 1
-                container.tabs.openSearch()
-            case .settings:
-                container.tabs.settingsPresented = true
-            case .studio:
-                container.tabs.studioPresented = true
-            }
-        }
-        if reduceMotion {
-            open()
-        } else {
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
-                open()
-            }
-        }
-    }
-
-    @ViewBuilder
-    func circleAction(
-        _ symbol: String,
-        label: String,
-        size: CGFloat = 36,
-        bounceToken: Int? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .symbolEffect(.bounce, value: reduceMotion ? 0 : (bounceToken ?? 0))
-                .foregroundStyle(.primary)
-                .frame(width: size, height: size)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .background {
-            Circle().fill(.clear).crystalGlass(in: Circle())
-        }
-        .overlay { Circle().strokeBorder(Color.primary.opacity(0.08)) }
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(label == "Search" ? "universal-search-button" : "floating-action.\(label.lowercased())")
     }
 
     // This exhaustive enum-to-view mapping is the tab router's navigation table.

@@ -30,7 +30,7 @@ enum AppSelfTestChecks {
                     ]
                     let primary = Set(TabRouter.primaryTabs)
                     let requiredPrimary: Set<AppTab> = [
-                        .home, .discover, .search, .library, .certificates
+                        .home, .discover, .library, .certificates
                     ]
                     let registered = Set([
                         "home", "discover", "games", "search", "sources", "library",
@@ -40,12 +40,12 @@ enum AppSelfTestChecks {
                     return registeredSettingsRoutes.contains("settings.connectionDiagnostics")
                         && registered == expected
                         && primary.isSuperset(of: requiredPrimary)
-                        && primary.count >= 5
+                        && TabRouter.defaultVisible == [.discover, .library, .home, .certificates]
                 }
                 guard hasRoutes else {
                     throw SelfTestError.failed("The application route inventory is missing a required domain.")
                 }
-                return "All twelve domain destinations are registered; the five primary tabs are enabled."
+                return "All twelve domain destinations are registered; four primary tabs and detached Search are enabled."
             },
             AppSelfTestCheck(name: "Revoked-certificate signing policy") {
                 let revoked = RevocationStatus.revoked(date: nil, reason: "self-test")

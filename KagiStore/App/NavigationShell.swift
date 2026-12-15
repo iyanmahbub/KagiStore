@@ -14,8 +14,6 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     @AppStorage("useCustomAccent") private var useCustomAccent = false
     @AppStorage("customAccentHex") private var customAccentHex = ""
     @AppStorage("appearanceStyle") private var appearance = "system"
-    @AppStorage("floatingActionDestination")
-    var floatingActionRawValue = FloatingActionDestination.search.rawValue
     @AppStorage("appLockEnabled") var appLockEnabled = false
     @AppStorage("appLockTimeoutSeconds") var appLockTimeoutSeconds = 0
     @AppStorage("privacyBlurWhenInactive") var privacyBlurWhenInactive = false
@@ -32,8 +30,10 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityReduceTransparency) var reduceTransparency
+    @Environment(\.colorSchemeContrast) var colorSchemeContrast
     @State private var uiTestFixtureStatus: String?
     @Environment(\.layoutDirection) private var systemLayoutDirection
     @Namespace var tabSelection
@@ -44,7 +44,6 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     @State private var latestDiagnosticEvent: DiagnosticEvent?
     @State private var dismissedDiagnosticEventID: UUID?
     @State private var showingDiagnosticLog = false
-    @State var searchBounce = 0
     @State var isAppUnlocked = false
     @State var isAppLockAuthenticating = false
     @State var lastBackgroundedAt: Date?
@@ -58,16 +57,15 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         selectedLanguage == .system ? systemLayoutDirection : selectedLanguage.layoutDirection
     }
 
-    private var effectiveReduceMotion: Bool {
+    var effectiveReduceMotion: Bool {
         reduceMotion || reduceMotionInApp
     }
 
     private var usesIPadSidebar: Bool {
-        useIPadSidebarLayout && UIDevice.current.userInterfaceIdiom == .pad
-    }
-
-    var floatingAction: FloatingActionDestination {
-        FloatingActionDestination(rawValue: floatingActionRawValue) ?? .search
+        if #available(iOS 18.0, *) {
+            return useIPadSidebarLayout && horizontalSizeClass == .regular
+        }
+        return false
     }
 
     private var preferredColorScheme: ColorScheme? {
@@ -102,7 +100,18 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     private var baseShell: some View {
         @Bindable var router = container.tabs
         rootTabView
-            .toolbar(.hidden, for: .tabBar)
+            .toolbar(usesIPadSidebar ? .visible : .hidden, for: .tabBar)
+            .toolbar {
+                if usesIPadSidebar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(action: container.tabs.openSearch) {
+                            Label("Search", systemImage: "magnifyingglass")
+                        }
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel("Search")
+                    }
+                }
+            }
             .tint(accentColor)
             .preferredColorScheme(preferredColorScheme)
             .environment(\.locale, Locale(identifier: selectedLanguage.localeIdentifier))
@@ -110,8 +119,17 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .environment(\.appReduceMotionEnabled, effectiveReduceMotion)
             .environment(\.tabBarScrollState, tabBarScrollState)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isUITesting {
-                    EmptyView()
+                if usesIPadSidebar {
+                    if container.downloads.activeCount > 0 {
+                        DownloadProgressOverlay(manager: container.downloads, activities: container.signingTasks) {
+                            router.downloadsPresented = true
+                        }
+                        .padding(.bottom, 8)
+                    }
+                } else if isUITesting {
+                    VStack(spacing: 0) {
+                        primaryNavigationControls
+                    }
                 } else if #available(iOS 18.0, *) {
                     VStack(spacing: 8) {
                         if container.downloads.activeCount > 0 {
@@ -119,7 +137,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                                 router.downloadsPresented = true
                             }
                         }
-                        floatingTabBar
+                        primaryNavigationControls
                     }
                     .padding(.bottom, 8)
                 } else {
@@ -340,7 +358,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         if isUITesting {
             @Bindable var router = container.tabs
             VStack(spacing: 0) {
-                floatingTabBar
+                primaryNavigationControls
                     .padding(.horizontal, 8)
                     .padding(.vertical, 8)
                 primaryTabRoot(for: router.selection)
@@ -402,12 +420,10 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         return TabView(selection: $router.selection) {
             ForEach(router.visibleTabs) { tab in
                 primaryTabRoot(for: tab)
-                    .toolbar(.hidden, for: .tabBar)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
             }
         }
-        .toolbar(.hidden, for: .tabBar)
     }
 
     private func legacyBottomBar(router: TabRouter) -> some View {
@@ -419,7 +435,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 .animation(effectiveReduceMotion ? nil : .snappy, value: container.downloads.activeCount)
             }
             if tabBarScrollState.isVisible {
-                floatingTabBar
+                primaryNavigationControls
                     .transition(effectiveReduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -436,7 +452,6 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         NavigationStack {
             destination(for: tab)
         }
-        .toolbar(.hidden, for: .tabBar)
     }
 
     private func performPendingCommandPaletteAction() {

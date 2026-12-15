@@ -19,7 +19,7 @@ final class NavigationConfigurationTests: XCTestCase {
         let router = TabRouter(defaults: defaults)
 
         XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
-        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 2)
+        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 3)
     }
 
     func testExistingNavigationPreferencesHideNewOptionalTabsDuringMigration() throws {
@@ -30,17 +30,19 @@ final class NavigationConfigurationTests: XCTestCase {
         let router = TabRouter(defaults: defaults)
 
         XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
-        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 2)
+        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 3)
     }
 
-    func testConfiguredLaunchTabAndSearchDestinationAreRestored() throws {
+    func testSearchIsDetachedFromTheFourDefaultPrimaryTabs() throws {
         let defaults = try makeDefaults()
         defaults.set(AppTab.search.rawValue, forKey: "defaultLaunchTab")
 
         let router = TabRouter(defaults: defaults)
 
-        XCTAssertEqual(router.selection, .search)
-        XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
+        XCTAssertEqual(router.selection, .home)
+        XCTAssertEqual(router.visibleTabs, [.discover, .library, .home, .certificates])
+        router.openSearch()
+        XCTAssertTrue(router.searchPresented)
     }
 
     func testPinnedTabsLeadAndHiddenSelectionMovesToVisibleDestination() throws {
@@ -52,14 +54,13 @@ final class NavigationConfigurationTests: XCTestCase {
         XCTAssertNotEqual(router.selection, .library)
         XCTAssertFalse(router.visibleTabs.contains(.library))
         XCTAssertEqual(router.visibleTabs.first, .certificates)
-        XCTAssertEqual(router.visibleTabs.last, .search)
+        XCTAssertEqual(router.visibleTabs.last, .home)
     }
 
-    func testHiddenSearchFallsBackToPresentation() throws {
+    func testSearchSelectionUsesTheDetachedPresentation() throws {
         let router = TabRouter(defaults: try makeDefaults())
-        router.setVisible(false, for: .search)
 
-        router.openSearch()
+        router.select(.search)
 
         XCTAssertTrue(router.searchPresented)
         XCTAssertNotEqual(router.selection, .search)

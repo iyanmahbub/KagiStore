@@ -77,9 +77,9 @@ struct SettingsGroupDetailView: View {
             .navigationTitle(group.title)
             .navigationBarTitleDisplayMode(.inline)
             .tint(AppTheme.accent)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                SettingsSearchDock(text: $searchText, prompt: "Search \(group.title)")
-            }
+            .searchable(text: $searchText, prompt: "Search \(group.title)")
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
             .task(id: focusAnchor) {
                 guard let focusAnchor else { return }
                 await Task.yield()

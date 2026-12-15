@@ -240,7 +240,7 @@ struct SettingsBackupSnapshot: Codable, Sendable {
         "signingRetryCount", "appearanceStyle", "appThemePreset", "syncAlternateIconToTheme",
         "glassSurfaceIntensity", "appLanguage", "reduceMotionInApp", "useIPadSidebarLayout",
         "useCustomAccent", "customAccentHex",
-        "floatingActionDestination", "primaryTabOrder", "hiddenPrimaryTabs", "pinnedPrimaryTabs",
+        "primaryTabOrder", "hiddenPrimaryTabs", "pinnedPrimaryTabs",
         "defaultLaunchTab", "homeDashboardLayout", "homePinnedAppIdentifiers", "hapticsEnabled",
         "navigationHapticsEnabled", "buttonHapticsEnabled",
         "completionHapticsEnabled", "errorHapticsEnabled", "expiryRemindersEnabled", "expiryReminderHours",

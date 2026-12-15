@@ -16,12 +16,18 @@ final class FullAppNavigationUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 10))
             attachScreenshot(of: app, named: "\(appearance)-home")
 
-            for tab in ["Discover", "Library", "Certificates", "Search"] {
+            for tab in ["Discover", "Library", "Certificates"] {
                 let tabButton = primaryTabButton(tab, in: app)
                 XCTAssertTrue(tabButton.waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
                 tapPrimaryTab(tab, in: app)
                 attachScreenshot(of: app, named: "\(appearance)-\(slug(tab))")
             }
+            let searchButton = app.buttons["universal-search-button"]
+            XCTAssertTrue(searchButton.waitForExistence(timeout: 8), "Missing detached Search action")
+            searchButton.tap()
+            XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 8))
+            attachScreenshot(of: app, named: "\(appearance)-search")
+            app.buttons["Done"].tap()
 
             // Downloads is a real sheet reached from the Library action menu.
             tapPrimaryTab("Library", in: app)
@@ -125,9 +131,9 @@ final class FullAppNavigationUITests: XCTestCase {
         XCTAssertTrue(fixture.waitForExistence(timeout: 20))
     }
 
-    func testPrimaryNavigationAccessibilityLabelsAndDestinations() {
+    func testPrimaryNavigationAccessibilityAndDetachedSearch() {
         let app = launchApp()
-        for tab in ["Home", "Discover", "Library", "Certificates", "Search"] {
+        for tab in ["Home", "Discover", "Library", "Certificates"] {
             let button = primaryTabButton(tab, in: app)
             XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary destination: \(tab)")
             XCTAssertEqual(button.label, tab)
@@ -137,6 +143,11 @@ final class FullAppNavigationUITests: XCTestCase {
                 "Primary destination disappeared after selection: \(tab)"
             )
         }
+        let searchButton = app.buttons["universal-search-button"]
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 8))
+        XCTAssertEqual(searchButton.label, "Search")
+        searchButton.tap()
+        XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 8))
     }
 
     func testLaunchAndPrimaryNavigationPerformance() {
@@ -152,7 +163,7 @@ final class FullAppNavigationUITests: XCTestCase {
 
     func testFortyFiveSecondDeterministicChaosMonkeyDoesNotCrash() {
         let app = launchApp()
-        let destinations = ["Home", "Discover", "Library", "Certificates", "Search"]
+        let destinations = ["Home", "Discover", "Library", "Certificates"]
         let deadline = Date().addingTimeInterval(45)
         var state: UInt64 = 0x4B414749
 

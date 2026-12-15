@@ -132,7 +132,6 @@ struct AboutSettingsSection: View {
         "useIPadSidebarLayout",
         "useCustomAccent",
         "customAccentHex",
-        "floatingActionDestination",
         "defaultLaunchTab",
         "homeDashboardLayout",
         "homePinnedAppIdentifiers",

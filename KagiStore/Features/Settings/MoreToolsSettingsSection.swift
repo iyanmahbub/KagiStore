@@ -2,12 +2,12 @@
 
 import SwiftUI
 
-/// Keeps secondary workflows reachable without crowding the five primary destinations.
+/// Keeps secondary workflows reachable without crowding the four primary destinations.
 struct MoreToolsSettingsSection: View {
     let container: AppContainer
 
     var body: some View {
-        Section("More Tools") {
+        Section {
             NavigationLink {
                 GamesView(container: container)
             } label: {
@@ -38,6 +38,8 @@ struct MoreToolsSettingsSection: View {
             } label: {
                 Label("Sources & News", systemImage: "antenna.radiowaves.left.and.right")
             }
+        } header: {
+            Text("More Tools")
         }
         .id("general.tools")
     }

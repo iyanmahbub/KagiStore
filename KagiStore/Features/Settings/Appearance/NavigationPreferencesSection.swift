@@ -7,8 +7,6 @@ struct NavigationPreferencesSection: View {
     let router: TabRouter
 
     @AppStorage("defaultLaunchTab") private var launchTab = AppTab.home.rawValue
-    @AppStorage("floatingActionDestination")
-    private var floatingActionRawValue = FloatingActionDestination.search.rawValue
     @AppStorage("useIPadSidebarLayout") private var useIPadSidebarLayout = true
     @State private var editMode: EditMode = .inactive
     @State private var showingResetConfirmation = false
@@ -16,25 +14,21 @@ struct NavigationPreferencesSection: View {
     var body: some View {
         @Bindable var router = router
         return Group {
-            Section("Navigation") {
+            Section {
                 Picker("Default launch tab", selection: $launchTab) {
                     ForEach(router.visibleTabs) { tab in
                         Text(tab.title).tag(tab.rawValue)
                     }
                 }
-                Picker("Bottom-right action", selection: $floatingActionRawValue) {
-                    ForEach(FloatingActionDestination.allCases) { destination in
-                        Label(destination.title, systemImage: destination.symbol)
-                            .tag(destination.rawValue)
-                    }
-                }
                 Toggle("Use iPad sidebar layout", isOn: $useIPadSidebarLayout)
                 Text(
-                    "Search remains available as a sheet if hidden. The bottom-right action is shown "
-                        + "on the iOS 17 navigation bar."
+                    "Search opens from its detached pill. On regular-width layouts, the system sidebar "
+                        + "adapts to the visible destinations."
                 )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            } header: {
+                Text("Navigation")
             }
             .id("general.navigation")
 
@@ -56,8 +50,8 @@ struct NavigationPreferencesSection: View {
                 }
             } footer: {
                 Text(
-                    "Show or hide Discover, Library, Home, Certificates, Search, Studio, and Updates. "
-                        + "Tap Reorder, then drag the handles to change their order. Search can be reordered too."
+                    "Discover, Library, Home, and Certificates stay in the primary capsule. Search is separate; "
+                        + "Studio and Updates remain optional destinations for adaptive navigation. Drag handles to reorder."
                 )
             }
             .id("general.tabs")
@@ -77,7 +71,7 @@ struct NavigationPreferencesSection: View {
             Button("Reset Navigation", role: .destructive) { router.resetNavigation() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Restore the five default destinations, show the default tabs, and launch on Home.")
+            Text("Restore the four default destinations, show the default tabs, and launch on Home.")
         }
     }
 

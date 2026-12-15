@@ -29,39 +29,15 @@ public enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
-enum FloatingActionDestination: String, CaseIterable, Identifiable {
-    case search
-    case settings
-    case studio
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .search: "Search"
-        case .settings: "Settings"
-        case .studio: "Studio"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .search: "magnifyingglass"
-        case .settings: "gearshape"
-        case .studio: "slider.horizontal.3"
-        }
-    }
-}
-
 /// Owns primary-tab order, visibility, pinning, and app-wide presentations.
 @MainActor @Observable
 public final class TabRouter {
-    /// Orderable root destinations; Studio and Updates remain optional in navigation settings.
+    /// Orderable destinations. Search remains optional and opens as a detached presentation by default.
     public static let primaryTabs: [AppTab] = [.discover, .library, .home, .certificates, .search, .studio, .updates]
-    /// The persistent floating capsule is intentionally limited to these five destinations.
-    public static let defaultVisible: [AppTab] = [.discover, .library, .home, .certificates, .search]
-    private static let newlyIntroducedOptionalTabs: Set<AppTab> = [.studio, .updates]
-    private static let navigationSchemaVersion = 2
+    /// Four stable destinations live in the primary capsule; Search is a separate action.
+    public static let defaultVisible: [AppTab] = [.discover, .library, .home, .certificates]
+    private static let newlyIntroducedOptionalTabs: Set<AppTab> = [.studio, .updates, .search]
+    private static let navigationSchemaVersion = 3
     private static let defaultHiddenTabs = Set(primaryTabs.filter { !defaultVisible.contains($0) })
 
     public private(set) var tabOrder: [AppTab]
@@ -129,8 +105,10 @@ public final class TabRouter {
         let configuredDefault = defaults.string(forKey: "defaultLaunchTab").flatMap { AppTab(rawValue: $0) }
         let storedSelection = defaults.string(forKey: "selectedPrimaryTab").flatMap { AppTab(rawValue: $0) }
         let initialSelection: AppTab
-        if let configuredDefault, visibleTabs.contains(configuredDefault) {
-            initialSelection = configuredDefault
+        if let configuredDefault {
+            initialSelection = visibleTabs.contains(configuredDefault)
+                ? configuredDefault
+                : (visibleTabs.contains(.home) ? .home : (visibleTabs.first ?? .home))
         } else if let storedSelection, visibleTabs.contains(storedSelection) {
             initialSelection = storedSelection
         } else {
@@ -141,6 +119,9 @@ public final class TabRouter {
         hiddenTabs = decodedHiddenTabs
         pinnedTabs = decodedPinnedTabs
         selection = initialSelection
+        if let configuredDefault, !visibleTabs.contains(configuredDefault) {
+            defaults.set(initialSelection.rawValue, forKey: "defaultLaunchTab")
+        }
         if storedSchemaVersion < Self.navigationSchemaVersion {
             defaults.set(Self.navigationSchemaVersion, forKey: schemaVersionKey)
             persistTabSet(hiddenTabs, key: hiddenStorageKey)
@@ -148,16 +129,16 @@ public final class TabRouter {
     }
 
     public func select(_ tab: AppTab) {
+        if tab == .search {
+            openSearch()
+            return
+        }
         guard visibleTabs.contains(tab) else { return }
         selection = tab
     }
 
     public func openSearch() {
-        if visibleTabs.contains(.search) {
-            select(.search)
-        } else {
-            searchPresented = true
-        }
+        searchPresented = true
     }
 
     func requestSandboxImport(_ url: URL) {

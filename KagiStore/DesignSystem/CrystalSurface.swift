@@ -186,8 +186,11 @@ struct CrystalSurface: ViewModifier {
 /// Low-contrast accent bloom placed behind prominent scroll headers.
 struct ThemeAmbientGlow: View {
     var tint: Color = AppTheme.accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var appReduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var isShifted = false
+
+    private var reduceMotion: Bool { appReduceMotion || systemReduceMotion }
 
     @ViewBuilder
     private var bloom: some View {
@@ -241,11 +244,12 @@ private struct AdaptiveCrystalGlass<GlassShape: Shape>: ViewModifier {
     let shape: GlassShape
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppTheme.pureBlackDarkThemeStorageKey) private var pureBlackDarkTheme = false
 
     private var useSolidSurface: Bool {
-        reduceTransparency || (pureBlackDarkTheme && colorScheme == .dark)
+        reduceTransparency || contrast == .increased || (pureBlackDarkTheme && colorScheme == .dark)
     }
 
     @ViewBuilder

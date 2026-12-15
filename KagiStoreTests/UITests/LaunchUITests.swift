@@ -4,9 +4,9 @@ import XCTest
 
 @MainActor
 final class LaunchUITests: XCTestCase {
-    func testFivePrimaryTabsAreAvailable() {
+    func testFourPrimaryTabsAreAvailable() {
         let app = launchApp()
-        for tab in ["Discover", "Library", "Home", "Certificates", "Search"] {
+        for tab in ["Discover", "Library", "Home", "Certificates"] {
             XCTAssertTrue(primaryTabButton(tab, in: app).waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
         }
         tapPrimaryTab("Library", in: app)
@@ -33,9 +33,12 @@ final class LaunchUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Bundle inspection"].exists)
     }
 
-    func testSearchQueryAndFilterControlsRespond() {
+    func testDetachedSearchPillOpensSearchAndFiltersRespond() {
         let app = launchApp()
-        tapPrimaryTab("Search", in: app)
+        let searchButton = app.buttons["universal-search-button"]
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 8))
+        searchButton.tap()
+        XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 5))
         let searchField = app.searchFields.firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         searchField.tap()

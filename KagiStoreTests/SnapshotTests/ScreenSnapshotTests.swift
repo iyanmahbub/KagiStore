@@ -24,8 +24,8 @@ final class ScreenSnapshotTests: XCTestCase {
         XCTAssertEqual(AppTab.allCases.count, 12, "The app retains twelve total destinations")
     }
 
-    func testDefaultShellHasFivePrimaryTabsAndHomeSelection() {
-        XCTAssertEqual(TabRouter.defaultVisible, [.discover, .library, .home, .certificates, .search])
+    func testDefaultShellHasFourPrimaryTabsAndHomeSelection() {
+        XCTAssertEqual(TabRouter.defaultVisible, [.discover, .library, .home, .certificates])
         XCTAssertEqual(TabRouter(defaults: UserDefaults()).selection, .home)
     }
 
@@ -34,7 +34,7 @@ final class ScreenSnapshotTests: XCTestCase {
         let summary = AppUpdateTracker().summary(installed: [], catalog: [], sources: [])
         XCTAssertEqual(summary.badgeCount, 0)
         XCTAssertTrue(summary.entries.isEmpty)
-        XCTAssertEqual(container.tabs.visibleTabs, [.discover, .library, .home, .certificates, .search])
+        XCTAssertEqual(container.tabs.visibleTabs, [.discover, .library, .home, .certificates])
         XCTAssertEqual(container.tabs.selection, .home)
     }
 

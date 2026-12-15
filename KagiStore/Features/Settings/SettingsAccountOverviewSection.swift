@@ -12,6 +12,9 @@ import UIKit
 struct SettingsAccountOverviewSection: View {
     let container: AppContainer
 
+    @Environment(\.appReduceMotionEnabled) private var appReduceMotionEnabled
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse)
     private var appleIDAccounts: [StoredAppleIDAccount]
     @Query(sort: \StoredCertificate.importedAt, order: .reverse)
@@ -22,6 +25,7 @@ struct SettingsAccountOverviewSection: View {
     @AppStorage("defaultSigningTeamID") private var defaultSigningTeamID = ""
     @State private var transferHost: String?
     @State private var toastMessage: String?
+    @State private var isCheckingCertificateHealth = false
 
     private var activeAccount: StoredAppleIDAccount? {
         let teamID = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -44,6 +48,66 @@ struct SettingsAccountOverviewSection: View {
     private var daysRemaining: Int? {
         guard let expirationDate = activeCertificate?.expirationDate else { return nil }
         return max(0, Calendar.current.dateComponents([.day], from: .now, to: expirationDate).day ?? 0)
+    }
+
+    private var activeTeamDescription: String {
+        if let activeAccount {
+            return "\(activeAccount.teamName) · \(activeAccount.teamIdentifier)"
+        }
+        if let activeCertificate {
+            let name = activeCertificate.teamName ?? "Signing team"
+            let identifier = activeCertificate.teamIdentifier ?? "Team ID unavailable"
+            return "\(name) · \(identifier)"
+        }
+        let preferred = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
+        return preferred.isEmpty ? "No signing team selected" : "Preferred team · \(preferred)"
+    }
+
+    private var issueMessage: (title: String, detail: String)? {
+        let preferredTeam = defaultSigningTeamID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matchingAccount = appleIDAccounts.first {
+            !preferredTeam.isEmpty && $0.teamIdentifier.caseInsensitiveCompare(preferredTeam) == .orderedSame
+        }
+        let matchingCertificate = certificates.first {
+            !preferredTeam.isEmpty && ($0.teamIdentifier ?? "").caseInsensitiveCompare(preferredTeam) == .orderedSame
+        }
+        if !preferredTeam.isEmpty && matchingAccount == nil && matchingCertificate == nil {
+            return ("Preferred team is not available", "Choose a saved identity or update the team identifier in Signing Settings.")
+        }
+        if let certificate = matchingCertificate ?? certificates.first(where: { if case .revoked = $0.revocationStatus { true } else { false } }),
+           case .revoked = certificate.revocationStatus {
+            return ("Certificate revoked", "Review the affected identity before signing or automatically renewing apps.")
+        }
+        if let certificate = matchingCertificate ?? certificates.first(where: { ($0.expirationDate ?? .distantFuture) <= .now }),
+           let expiration = certificate.expirationDate, expiration <= .now {
+            return ("Certificate expired", "Select a current certificate or refresh the Apple ID signing session.")
+        }
+        if let account = matchingAccount ?? activeAccount, account.expirationDate <= .now {
+            return ("Apple ID session expired", "Refresh the saved account in Certificates before using Apple ID signing.")
+        }
+        if let account = activeAccount,
+           account.expirationDate.timeIntervalSinceNow <= 7 * 86_400 {
+            return ("Apple ID session expires soon", "Refresh the saved account before its signing session ends.")
+        }
+        if let certificate = activeCertificate {
+            switch certificate.revocationStatus {
+            case .unknown, .checkFailed:
+                return ("Certificate health needs a check", "Refresh OCSP status for the selected signing identity.")
+            case .valid, .revoked:
+                break
+            }
+        }
+        if let certificate = activeCertificate, let days = CertificateHealthSummary(
+            certificateName: certificate.name,
+            expirationDate: certificate.expirationDate,
+            revocationStatus: certificate.revocationStatus
+        ).daysRemaining(), days <= 7 {
+            return ("Certificate expires soon", "Review renewal options for the selected signing team.")
+        }
+        if activeAccount == nil && activeCertificate == nil {
+            return ("No signing identity configured", "Add an Apple ID or certificate to enable signing and renewal.")
+        }
+        return nil
     }
 
     private var archiveBytes: Int64 {
@@ -72,14 +136,18 @@ struct SettingsAccountOverviewSection: View {
                     .font(.system(size: 34, weight: .medium))
                     .foregroundStyle(AppTheme.accent)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(activeAccount?.appleIDEmail ?? "Your KagiStore account")
+                    Text(activeAccount?.appleIDEmail ?? "Signing identities")
                         .font(.headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(1)
-                    Text(activeAccount == nil ? "No Apple ID connected" : "Apple ID signing is ready")
+                    Text(activeAccount == nil ? "Signing identity overview" : "Apple ID signing account")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Text(activeTeamDescription)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 NavigationLink {
@@ -116,6 +184,28 @@ struct SettingsAccountOverviewSection: View {
                     .background(.ultraThinMaterial, in: Capsule())
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if let issueMessage {
+                Button {
+                    container.tabs.selectImportDestination(.certificates)
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(issueMessage.title).font(.subheadline.weight(.semibold))
+                            Text(issueMessage.detail)
+                                .font(.caption)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(11)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Certificates to review signing identities.")
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,8 +218,12 @@ struct SettingsAccountOverviewSection: View {
 
     private var setupPresets: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("One-Tap Setup Presets")
+            Text("Signing Configuration Presets")
                 .font(.subheadline.weight(.semibold))
+            Text("Updates signing defaults for \(activeTeamDescription). Select the actual identity in Certificates.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button(action: applyFreeAppleIDPreset) {
                     Label("Free Apple ID", systemImage: "person.crop.circle")
@@ -165,7 +259,7 @@ struct SettingsAccountOverviewSection: View {
                 )
                 certificateStatusPill
                 if let daysRemaining {
-                    SettingsStatusPill(title: "\(daysRemaining) days", tint: .green)
+                    SettingsStatusPill(title: "\(daysRemaining) days", tint: daysRemaining <= 7 ? .orange : .green)
                 }
                 SettingsStatusPill(
                     title: ByteCountFormatter.string(fromByteCount: archiveBytes, countStyle: .file),
@@ -185,19 +279,27 @@ struct SettingsAccountOverviewSection: View {
     @ViewBuilder
     private var certificateStatusPill: some View {
         if let activeCertificate {
-            SettingsStatusPill(title: "Active Certificate", tint: .green)
+            let healthTint: Color = switch activeCertificate.revocationStatus {
+            case .valid: .green
+            case .unknown, .checkFailed: .orange
+            case .revoked: .red
+            }
+            SettingsStatusPill(
+                title: "Certificate · \(activeCertificate.revocationStatus.displayTitle)",
+                tint: healthTint
+            )
                 .contextMenu {
                     Button("Copy Certificate Name", systemImage: "doc.on.doc") {
                         UIPasteboard.general.string = activeCertificate.name
                     }
-                    Button("Test Certificate Health", systemImage: "checkmark.shield") {
-                        toastMessage = activeCertificate.revocationStatus.isUsableForSigning
-                            ? "Certificate health is active."
-                            : "Certificate needs review."
+                    Button("Refresh Certificate Health", systemImage: "checkmark.shield") {
+                        Task { await refreshCertificateHealth() }
                     }
-                    Button("Reset Selection", systemImage: "arrow.counterclockwise") {
+                    .disabled(isCheckingCertificateHealth)
+                    Button("Reset Default Certificate", systemImage: "arrow.counterclockwise") {
+                        UserDefaults.standard.removeObject(forKey: "defaultCertificateID")
                         UserDefaults.standard.removeObject(forKey: "defaultP12Label")
-                        toastMessage = "Default certificate selection cleared."
+                        toastMessage = "Default certificate preference cleared."
                     }
                 }
         } else {
@@ -216,12 +318,20 @@ struct SettingsAccountOverviewSection: View {
     }
 
     private func showToast(_ message: String) {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+        if appReduceMotionEnabled || systemReduceMotion {
             toastMessage = message
+        } else {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                toastMessage = message
+            }
         }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.8))
-            withAnimation(.easeOut(duration: 0.2)) { toastMessage = nil }
+            if appReduceMotionEnabled || systemReduceMotion {
+                toastMessage = nil
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) { toastMessage = nil }
+            }
         }
     }
 
@@ -250,6 +360,19 @@ struct SettingsAccountOverviewSection: View {
         defaults.removeObject(forKey: "defaultEntitlementPreset")
         defaults.removeObject(forKey: "multiAppleIDEnabled")
         showToast("Setup preferences reset")
+    }
+
+    @MainActor
+    private func refreshCertificateHealth() async {
+        guard !isCheckingCertificateHealth else { return }
+        isCheckingCertificateHealth = true
+        defer { isCheckingCertificateHealth = false }
+        do {
+            let count = try await container.checkCertificateHealth()
+            showToast("Checked health for \(count) certificate(s).")
+        } catch {
+            showToast("Certificate health check failed: \(error.localizedDescription)")
+        }
     }
 
     @MainActor

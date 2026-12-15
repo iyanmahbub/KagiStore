@@ -12,9 +12,68 @@ struct ProfileAvatarButton: View {
 
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse)
     private var accounts: [StoredAppleIDAccount]
+    @Query(sort: \StoredCertificate.importedAt, order: .reverse)
+    private var certificates: [StoredCertificate]
+    @AppStorage("defaultSigningTeamID") private var defaultTeamID = ""
+    @AppStorage("defaultCertificateID") private var defaultCertificateID = ""
 
     private var activeAccount: StoredAppleIDAccount? {
-        accounts.first(where: { $0.id == activeAccountID }) ?? accounts.first
+        accounts.first(where: { $0.id == activeAccountID })
+            ?? accounts.first(where: { matchesDefaultTeam($0.teamIdentifier) })
+            ?? accounts.first
+    }
+
+    private var preferredCertificate: StoredCertificate? {
+        if let id = UUID(uuidString: defaultCertificateID),
+           let selected = certificates.first(where: { $0.id == id }) {
+            return selected
+        }
+        return certificates.first(where: { matchesDefaultTeam($0.teamIdentifier ?? "") })
+            ?? certificates.first
+    }
+
+    private enum HealthState {
+        case healthy
+        case needsCheck
+        case unavailable
+        case issue
+    }
+
+    private var healthState: HealthState {
+        if let certificate = preferredCertificate {
+            guard (certificate.expirationDate ?? .distantFuture) > .now else { return .issue }
+            switch certificate.revocationStatus {
+            case .revoked: return .issue
+            case .valid: return .healthy
+            case .unknown, .checkFailed: return .needsCheck
+            }
+        }
+        if let activeAccount {
+            return activeAccount.expirationDate > .now ? .healthy : .issue
+        }
+        return .unavailable
+    }
+
+    private var healthColor: Color {
+        switch healthState {
+        case .healthy: .green
+        case .needsCheck: .orange
+        case .unavailable: .secondary
+        case .issue: .red
+        }
+    }
+
+    private var healthDescription: String {
+        switch healthState {
+        case .healthy: "Signing identity healthy"
+        case .needsCheck: "Signing identity needs a health check"
+        case .unavailable: "No signing identity configured"
+        case .issue: "Signing identity expired or revoked"
+        }
+    }
+
+    private func matchesDefaultTeam(_ teamIdentifier: String) -> Bool {
+        !defaultTeamID.isEmpty && teamIdentifier.caseInsensitiveCompare(defaultTeamID) == .orderedSame
     }
 
     var body: some View {
@@ -37,7 +96,8 @@ struct ProfileAvatarButton: View {
             .clipShape(Circle())
             .overlay {
                 Circle()
-                    .strokeBorder(AppTheme.accent.opacity(0.85), lineWidth: 1.5)
+                    .strokeBorder(healthColor, lineWidth: 2)
+                    .padding(-2)
             }
             .contentShape(Circle())
         }
@@ -47,8 +107,8 @@ struct ProfileAvatarButton: View {
     }
 
     private var accessibilityLabel: String {
-        guard let activeAccount else { return "Settings" }
-        return "Settings, signed in as \(activeAccount.appleIDEmail)"
+        let identity = activeAccount.map { ", signed in as \($0.appleIDEmail)" } ?? ""
+        return "Settings\(identity). \(healthDescription)."
     }
 
     private func monogram(for email: String) -> String {
