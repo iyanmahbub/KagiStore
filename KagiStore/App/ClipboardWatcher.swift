@@ -26,13 +26,14 @@ final class ClipboardWatcher {
     private var promptTracker: ClipboardIPAPromptTracker
 
     static let enabledKey = "clipboardWatcherEnabled"
-    static let lastPromptedIPAURLKey = "clipboardWatcherLastPromptedIPAURL"
+    static let promptedIPAURLKeysKey = "clipboardWatcherPromptedIPAURLKeys.v1"
+    static let legacyLastPromptedIPAURLKey = "clipboardWatcherLastPromptedIPAURL"
 
     init(pasteboard: UIPasteboard = .general, defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.readClipboardURL = { pasteboard.url }
         self.promptTracker = ClipboardIPAPromptTracker(
-            lastPromptedURLKey: defaults.string(forKey: Self.lastPromptedIPAURLKey)
+            promptedURLKeys: Self.savedPromptedURLKeys(from: defaults)
         )
     }
 
@@ -41,8 +42,15 @@ final class ClipboardWatcher {
         self.defaults = defaults
         self.readClipboardURL = readClipboardURL
         self.promptTracker = ClipboardIPAPromptTracker(
-            lastPromptedURLKey: defaults.string(forKey: Self.lastPromptedIPAURLKey)
+            promptedURLKeys: Self.savedPromptedURLKeys(from: defaults)
         )
+    }
+
+    private static func savedPromptedURLKeys(from defaults: UserDefaults) -> [String] {
+        if let keys = defaults.stringArray(forKey: promptedIPAURLKeysKey) {
+            return keys
+        }
+        return defaults.string(forKey: legacyLastPromptedIPAURLKey).map { [$0] } ?? []
     }
 
     var isEnabled: Bool {
@@ -75,7 +83,7 @@ final class ClipboardWatcher {
               let url = promptTracker.nextPromptURL(for: clipboardURL.absoluteString) else {
             return
         }
-        defaults.set(promptTracker.lastPromptedURLKey, forKey: Self.lastPromptedIPAURLKey)
+        defaults.set(promptTracker.promptedURLKeys, forKey: Self.promptedIPAURLKeysKey)
         suggestion = Suggestion(payload: .ipaArchive(url), detectedAt: .now)
     }
 

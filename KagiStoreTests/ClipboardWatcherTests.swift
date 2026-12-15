@@ -28,9 +28,14 @@ final class ClipboardWatcherTests: XCTestCase {
 
     func testDismissedIPAURLDoesNotPromptAgainAfterRestartOrQueryChanges() throws {
         let defaults = try makeDefaults()
-        let firstURL = try XCTUnwrap(URL(string: "https://downloads.example/App.ipa?token=first"))
-        let firstWatcher = ClipboardWatcher(defaults: defaults) { firstURL }
+        var clipboardURL = try XCTUnwrap(URL(string: "https://downloads.example/App.ipa?token=first"))
+        let firstWatcher = ClipboardWatcher(defaults: defaults) { clipboardURL }
         firstWatcher.start()
+        firstWatcher.inspectOnForeground()
+        XCTAssertNotNil(firstWatcher.suggestion)
+        firstWatcher.dismiss()
+
+        clipboardURL = try XCTUnwrap(URL(string: "https://downloads.example/Other.ipa"))
         firstWatcher.inspectOnForeground()
         XCTAssertNotNil(firstWatcher.suggestion)
         firstWatcher.dismiss()
