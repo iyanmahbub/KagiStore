@@ -22,7 +22,7 @@ final class AppleIDTeamBatchCoordinatorTests: XCTestCase {
             case "bad-auth": throw AppleIDAuthenticationError(httpStatusCode: 401, grandSlamCode: "-22406", reason: nil)
             case "bad-2fa": throw AppleIDAuthenticationError(httpStatusCode: 401, grandSlamCode: "-20101", reason: nil)
             case "bad-quota": throw AppleIDAppIDUsageLedger.UsageError.weeklyLimitReached(nextAvailableDate: nil)
-            case "bad-503": throw BatchHTTPError(status: 503)
+            case "bad-503": throw BatchHTTPError(httpStatusCode: 503)
             default: return team.teamIdentifier
             }
         }

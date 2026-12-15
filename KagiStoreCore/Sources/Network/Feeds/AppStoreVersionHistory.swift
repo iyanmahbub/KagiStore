@@ -229,11 +229,11 @@ public struct AppStoreHistoricalVersion: Sendable, Equatable, Identifiable {
     }
 }
 
-private struct AppStoreCatalogResponse: Decodable {
+private struct AppStoreCatalogResponse: Decodable, Sendable {
     let results: [AppStoreCatalogEntry]
 }
 
-private struct AppStoreCatalogEntry: Decodable {
+private struct AppStoreCatalogEntry: Decodable, Sendable {
     let trackId: FlexibleStoreValue?
     let bundleId: String?
     let trackName: String?
@@ -331,7 +331,7 @@ private struct AppStoreVersionRecord: Decodable, Sendable {
     }
 }
 
-private struct AppStoreVersionResponse: Decodable {
+private struct AppStoreVersionResponse: Decodable, Sendable {
     let versions: [AppStoreVersionRecord]?
     let results: [AppStoreVersionRecord]?
     let versionId: FlexibleStoreValue?

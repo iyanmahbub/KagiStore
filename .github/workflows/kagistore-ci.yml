@@ -223,13 +223,20 @@ jobs:
             :
           else
             test_status=${PIPESTATUS[0]}
-            # Emit every compiler/test error line directly so the diagnostic is not hidden by log-tail truncation.
-            while IFS= read -r diagnostic; do
-              escaped="${diagnostic//'%'/'%25'}"
-              escaped="${escaped//$'\r'/'%0D'}"
-              escaped="${escaped//$'\n'/'%0A'}"
-              printf '::error::%s\n' "$escaped"
-            done < <(grep -nE '(^|[[:space:]])(error:|fatal error:)|SwiftCompile normal .* failed|Test Case .*failed|Test Suite .*failed|\[FAILED\]' "$RUNNER_TEMP/core-test.log" || true)
+            # Strip terminal colors before matching and emit every compiler/test error line directly.
+          python3 - "$RUNNER_TEMP/core-test.log" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          ansi = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+          diagnostic = re.compile(r"error:|fatal error:|SwiftCompile normal .* failed|Test Case .*failed|Test Suite .*failed|\[FAILED\]", re.IGNORECASE)
+          for line_number, raw_line in enumerate(pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines(), 1):
+              line = ansi.sub("", raw_line)
+              if diagnostic.search(line):
+                  escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error::{line_number}: {escaped}")
+          PY
             scripts/ci-annotate-log-tail.sh "Core test diagnostic" "$RUNNER_TEMP/core-test.log" 60
             exit "$test_status"
           fi
