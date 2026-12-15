@@ -16,6 +16,9 @@ fi
 {
   grep -E -i '(^|[[:space:]])(error:|fatal error)|Test Case .*failed|Test Suite .*failed|\[FAILED\]' "$log_file" \
     | tail -n "$line_count" || true
+  if grep -q 'SwiftCompile normal .* failed' "$log_file"; then
+    grep -n -B 20 -A 4 'SwiftCompile normal .* failed' "$log_file" | tail -n "$((line_count * 2))" || true
+  fi
   tail -n "$line_count" "$log_file"
 } | awk '!seen[$0]++' | while IFS= read -r line; do
   escaped="${line//'%'/'%25'}"
