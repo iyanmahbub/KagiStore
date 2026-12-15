@@ -148,10 +148,15 @@ extension ZipArchiveService {
             throw KagiError.storage("Could not create a temporary file for ZIP entry reading.")
         }
         let output = try FileHandle(forWritingTo: temporaryURL)
-        defer { try? output.close() }
-        let payloadOffset = try localPayloadOffset(for: record, in: input, fileSize: fileSize)
-        let actualSize = try streamPayload(record, payloadOffset: payloadOffset, to: output, input: input)
-        try output.close()
+        let actualSize: Int64
+        do {
+            let payloadOffset = try localPayloadOffset(for: record, in: input, fileSize: fileSize)
+            actualSize = try streamPayload(record, payloadOffset: payloadOffset, to: output, input: input)
+            try output.close()
+        } catch {
+            try? output.close()
+            throw error
+        }
         guard actualSize == Int64(record.uncompressedSize) else {
             throw KagiError.invalidInput("ZIP entry size does not match its declared uncompressed size.")
         }
