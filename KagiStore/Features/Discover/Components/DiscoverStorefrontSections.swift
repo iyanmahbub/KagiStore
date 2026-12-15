@@ -17,10 +17,7 @@ struct DiscoverHeroCarousel: View {
     @State private var selectedPage = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Featured")
-                .font(.title2.bold())
-                .padding(.horizontal)
+        Group {
             if listings.isEmpty {
                 ContentUnavailableView(
                     "Your storefront starts here",
@@ -31,16 +28,20 @@ struct DiscoverHeroCarousel: View {
             } else {
                 TabView(selection: $selectedPage) {
                     ForEach(Array(listings.enumerated()), id: \.element.id) { entry in
-                        featuredCard(entry.element, rank: entry.offset + 1)
-                            .padding(.horizontal)
+                        featuredCard(entry.element)
+                            .padding(.horizontal, 16)
                             .tag(entry.offset)
                     }
                 }
-                .tabViewStyle(.page(indexDisplayMode: .always))
+                .tabViewStyle(.page(indexDisplayMode: .never))
                 .accessibilityLabel("Featured apps")
                 .accessibilityValue("Page \(min(selectedPage + 1, listings.count)) of \(listings.count)")
                 .accessibilityHint("Swipe to browse featured apps")
-                .frame(height: 250)
+                .frame(height: 218)
+                .overlay(alignment: .bottom) {
+                    pageIndicator
+                        .padding(.bottom, 11)
+                }
                 .onChange(of: listings.count) { _, count in
                     selectedPage = min(selectedPage, max(0, count - 1))
                 }
@@ -48,36 +49,81 @@ struct DiscoverHeroCarousel: View {
         }
     }
 
-    private func featuredCard(_ listing: GroupedAppListing, rank: Int) -> some View {
+    private var pageIndicator: some View {
+        HStack(spacing: 7) {
+            ForEach(listings.indices, id: \.self) { index in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { selectedPage = index }
+                } label: {
+                    Circle()
+                        .fill(index == selectedPage ? Color.white : Color.white.opacity(0.34))
+                        .frame(width: index == selectedPage ? 7 : 6, height: index == selectedPage ? 7 : 6)
+                        .frame(width: 12, height: 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Featured page \(index + 1)")
+                .accessibilityAddTraits(index == selectedPage ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func featuredCard(_ listing: GroupedAppListing) -> some View {
         let package = listing.apps.first
         let sourceName = package.flatMap { item in sources.first { $0.id == item.sourceID }?.name } ?? "Your Sources"
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text("FEATURED BY \(sourceName.uppercased())")
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Label("#\(rank)", systemImage: "chart.bar.fill")
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(.white.opacity(0.18), in: Capsule())
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("FEATURED BY \(sourceName.uppercased())")
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.8)
+                .foregroundStyle(.white.opacity(0.72))
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            HStack(alignment: .center, spacing: 12) {
+                Button { selection = listing } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(package?.name ?? listing.bundleIdentifier)
+                            .font(.title2.weight(.bold))
+                            .lineLimit(1)
+                            .foregroundStyle(.white)
+                        Text("\(listing.sourceCount) source\(listing.sourceCount == 1 ? "" : "s") · v\(package?.version ?? "?")")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.74))
+                            .lineLimit(1)
+                        Text(featuredDescription(for: package))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.72))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                VStack(spacing: 12) {
+                    featuredArtwork(package?.iconURL)
+                    featuredAction(for: listing)
+                }
             }
-            featuredSummary(for: listing, package: package)
-            featuredFooter(for: listing)
+
+            Spacer(minLength: 18)
         }
         .foregroundStyle(.white)
-        .padding(20)
+        .padding(.horizontal, 18)
+        .padding(.top, 17)
+        .padding(.bottom, 26)
         .frame(maxWidth: .infinity)
-        .frame(height: 220, alignment: .leading)
+        .frame(height: 204, alignment: .leading)
         .background {
             DiscoverAdaptiveGradient(seed: listing.bundleIdentifier, iconURL: package?.iconURL)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(.white.opacity(0.16))
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         }
         .contextMenu {
             if let package, let url = package.downloadURL, !url.isFileURL {
@@ -96,26 +142,13 @@ struct DiscoverHeroCarousel: View {
         }
     }
 
-    private func featuredSummary(for listing: GroupedAppListing, package: AppPackage?) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button { selection = listing } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(package?.name ?? listing.bundleIdentifier)
-                        .font(.title2.bold())
-                        .lineLimit(2)
-                    Text("\(listing.sourceCount) source\(listing.sourceCount == 1 ? "" : "s")")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.82))
-                    Text(package?.version ?? "")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.72))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            featuredArtwork(package?.iconURL)
+    private func featuredDescription(for package: AppPackage?) -> String {
+        let text = package?.subtitle ?? package?.appDescription ?? package?.category
+        if let text {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
         }
+        return "Explore this app from your sources."
     }
 
     @ViewBuilder
@@ -126,25 +159,37 @@ struct DiscoverHeroCarousel: View {
             } placeholder: {
                 SkeletonShimmerView(cornerRadius: 17, tint: .white)
             }
-            .frame(width: 70, height: 70)
+            .frame(width: 76, height: 76)
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .strokeBorder(.white.opacity(0.25))
+                    .strokeBorder(.white.opacity(0.22))
             }
         } else {
             Image(systemName: "sparkles.rectangle.stack.fill")
-                .font(.system(size: 42))
+                .font(.system(size: 40))
                 .foregroundStyle(.white.opacity(0.78))
-                .frame(width: 70, height: 70)
+                .frame(width: 76, height: 76)
         }
     }
 
-    private func featuredFooter(for listing: GroupedAppListing) -> some View {
-        HStack {
-            Spacer(minLength: 0)
+    @ViewBuilder
+    private func featuredAction(for listing: GroupedAppListing) -> some View {
+        let stage = installStage(for: listing)
+        if case .available = stage {
+            Button { enqueue(listing) } label: {
+                Text("GET")
+                    .font(.caption.weight(.bold))
+                    .tracking(0.3)
+                    .foregroundStyle(.white)
+                    .frame(width: 78, height: 34)
+                    .background(Color.blue, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Downloads and stages the archive for signing.")
+        } else {
             OneViewInstallButton(
-                stage: installStage(for: listing),
+                stage: stage,
                 install: { enqueue(listing) },
                 cancel: { cancelDownload(for: listing) },
                 open: { selection = listing }
@@ -182,15 +227,20 @@ struct DiscoverAppListingSection: View {
     let onRequestDownload: (AppPackage) -> Void
     let onRequestInstall: (AppPackage, StoreInstallMode) -> Void
     @Binding var selection: GroupedAppListing?
+    var totalCount: Int? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(title).font(.title2.bold())
-                Spacer()
-                if !apps.isEmpty { Text("\(apps.count)").font(.caption).foregroundStyle(.secondary) }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(.title3.bold())
+                if !apps.isEmpty {
+                    Text("\(totalCount ?? apps.count)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal)
+            .padding(.horizontal, 16)
             if apps.isEmpty {
                 Text("Apps from your repositories will appear here.")
                     .font(.subheadline)
@@ -202,19 +252,12 @@ struct DiscoverAppListingSection: View {
                         appRow(listing)
                         if listing.id != apps.last?.id {
                             Divider()
-                                .padding(.leading, 76)
+                                .padding(.leading, 72)
                                 .opacity(0.35)
                         }
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
-                }
-                .padding(.horizontal)
+                .padding(.horizontal, 16)
             }
         }
     }
@@ -251,6 +294,20 @@ private struct DiscoverAppListingRow: View {
 
     private var package: AppPackage? { listing.apps.first }
 
+    private var subtitle: String {
+        let parts: [String?] = [
+            package.map { "v\($0.version)" },
+            package?.subtitle ?? package?.category ?? package?.developerName,
+            listing.sourceCount > 1 ? "\(listing.sourceCount) sources" : nil
+        ]
+        let details = parts.compactMap { value -> String? in
+            guard let value else { return nil }
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        return details.isEmpty ? listing.bundleIdentifier : details.joined(separator: " · ")
+    }
+
     private var stage: OneViewInstallButton.Stage {
         guard let url = package?.downloadURL else {
             return .unavailable("This source does not provide a downloadable archive.")
@@ -263,16 +320,12 @@ private struct DiscoverAppListingRow: View {
             Button(action: onSelect) {
                 HStack(spacing: 12) {
                     artwork
-                        .frame(width: 52, height: 52)
-                    VStack(alignment: .leading, spacing: 3) {
+                        .frame(width: 56, height: 56)
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(package?.name ?? listing.bundleIdentifier)
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                        Text(
-                            listing.sourceCount > 1
-                                ? "Version \(package?.version ?? "Unknown") · \(listing.sourceCount) sources"
-                                : "Version \(package?.version ?? "Unknown")"
-                        )
+                        Text(subtitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -328,13 +381,16 @@ private struct DiscoverAppListingRow: View {
                     onRequestDownload(package)
                 }
             } label: {
-                Text(stage.title)
-                    .font(.caption.weight(.semibold))
+                Text(stage.title == "Get" ? "GET" : stage.title.uppercased())
+                    .font(.caption.weight(.bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.accentColor.opacity(0.14), in: Capsule())
+                    .foregroundStyle(stage.isActionable ? Color.white : Color.secondary)
+                    .frame(minWidth: 72, minHeight: 34)
+                    .background(
+                        stage.isActionable ? Color.blue : Color.secondary.opacity(0.15),
+                        in: Capsule()
+                    )
             }
             .buttonStyle(.plain)
             .disabled(!stage.isActionable)
@@ -387,12 +443,9 @@ struct DiscoverAdaptiveGradient: View {
         ZStack(alignment: .topTrailing) {
             LinearGradient(
                 colors: [
-                    Color(hue: hue, saturation: 0.72, brightness: 0.56),
-                    Color(
-                        hue: (hue + 0.15).truncatingRemainder(dividingBy: 1),
-                        saturation: 0.78,
-                        brightness: 0.34
-                    )
+                    Color(hue: hue, saturation: 0.42, brightness: 0.30),
+                    Color(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.30, brightness: 0.19),
+                    Color(red: 0.10, green: 0.11, blue: 0.12)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing

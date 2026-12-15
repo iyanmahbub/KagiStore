@@ -23,25 +23,15 @@ extension DiscoverView {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button {
-                selectedSourceID = nil
-                selectedCategory = .updates
-                searchQuery = ""
+                Task { await refreshSources() }
             } label: {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .overlay(alignment: .topTrailing) {
-                        if updateBundleIdentifiers.count > 0 {
-                            Circle()
-                                .fill(.red)
-                                .frame(width: 8, height: 8)
-                                .overlay(Circle().stroke(.background, lineWidth: 1))
-                                .offset(x: 4, y: -4)
-                        }
-                    }
+                Image(systemName: "arrow.clockwise")
+                    .rotationEffect(.degrees(isRefreshing ? 180 : 0))
+                    .animation(reduceMotionEnabled ? nil : .easeInOut(duration: 0.3), value: isRefreshing)
             }
-            .accessibilityLabel(updateBundleIdentifiers.isEmpty
-                ? "Updates"
-                : "Updates, \(updateBundleIdentifiers.count) pending")
-            .accessibilityHint("Shows apps with available updates")
+            .disabled(isRefreshing || sources.isEmpty)
+            .accessibilityLabel(isRefreshing ? "Refreshing sources" : "Refresh sources")
+            .accessibilityHint("Refreshes app listings and release information")
             ProfileAvatarButton { container.tabs.settingsPresented = true }
         }
     }
@@ -66,7 +56,8 @@ extension DiscoverView {
     }
 
     var shouldShowCachedStatus: Bool {
-        !sources.isEmpty || !cachedApps.isEmpty
+        (cellularMonitor.hasResolvedPath && !cellularMonitor.isConnected)
+            || sources.contains(where: { $0.lastRefreshFailed == true })
     }
 
     var orderedShelves: [DiscoverShelfKind] {

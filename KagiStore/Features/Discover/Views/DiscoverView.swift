@@ -168,7 +168,7 @@ struct DiscoverView: View {
     private var storefrontContent: some View {
         ScrollView {
             TabBarScrollMarker()
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 22) {
                 if shouldShowCachedStatus {
                     DiscoverCacheStatusView(
                         lastSyncedAt: latestSuccessfulSourceSync,
@@ -197,7 +197,8 @@ struct DiscoverView: View {
                     manager: container.downloads,
                     onRequestDownload: { presentQuickActions(for: $0) },
                     onRequestInstall: requestInstall,
-                    selection: selectedAppBinding
+                    selection: selectedAppBinding,
+                    totalCount: appGroups.count
                 )
                 DiscoverRankedCharts(
                     listings: appGroups,
@@ -242,7 +243,7 @@ struct DiscoverView: View {
                     onAddSources: addSources
                 )
             }
-            .padding(.vertical, 16)
+            .padding(.vertical, 8)
         }
     }
 

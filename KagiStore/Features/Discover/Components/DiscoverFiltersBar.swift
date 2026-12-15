@@ -23,7 +23,8 @@ struct DiscoverFiltersBar: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Browse by category")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Menu {
                     Button("All Sources") { sourceID = nil }
@@ -35,11 +36,13 @@ struct DiscoverFiltersBar: View {
                         }
                     }
                 } label: {
-                    Label(selectedSourceTitle, systemImage: "line.3.horizontal.decrease.circle")
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(sourceID == nil ? Color.secondary : Color.accentColor)
+                        .frame(width: 32, height: 32)
+                        .background(Color.primary.opacity(0.07), in: Circle())
                 }
-                .accessibilityLabel("Filter by source")
+                .accessibilityLabel("Filter by source: \(selectedSourceTitle)")
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -58,14 +61,12 @@ struct DiscoverFiltersBar: View {
             category = item
         } label: {
             Text(title)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 13)
-                .padding(.vertical, 9)
-                .foregroundStyle(category == item ? Color.accentColor : Color.primary)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 15)
+                .padding(.vertical, 8)
+                .foregroundStyle(category == item ? Color.white : Color.primary)
                 .background(
-                    category == item
-                        ? Color.accentColor.opacity(0.14)
-                        : Color(uiColor: .secondarySystemGroupedBackground),
+                    category == item ? Color.blue : Color.primary.opacity(0.08),
                     in: Capsule()
                 )
         }
