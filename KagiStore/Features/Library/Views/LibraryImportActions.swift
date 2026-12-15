@@ -171,12 +171,20 @@ extension LibraryView {
     }
 
     @MainActor
+    func extractZIPArchive(_ archive: URL, to destination: URL) async throws {
+        let controller = LibraryImportController(source: archive, directory: destination)
+        activeImports.append(controller)
+        defer { activeImports.removeAll { $0.id == controller.id } }
+        try await controller.runExtraction(from: archive, to: destination)
+    }
+
+    @MainActor
     private func classifyZIPImport(_ archive: URL) async {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiLibraryZIP-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         do {
-            try ZipArchiveService.extractArchive(at: archive, to: root, maximumUncompressedBytes: 8_589_934_592)
+            try await extractZIPArchive(archive, to: root)
             if root.firstPayloadAppBundle() != nil {
                 importStagedIPA(archive, fileExtension: "ipa")
                 return
@@ -198,6 +206,8 @@ extension LibraryView {
                 let destination = try moveStagedFileToInbox(archive)
                 statusMessage = "Imported \(destination.lastPathComponent) to the Library inbox."
             }
+        } catch is CancellationError {
+            try? FileManager.default.removeItem(at: archive)
         } catch {
             try? FileManager.default.removeItem(at: archive)
             statusMessage = "This ZIP could not be safely inspected: \(error.localizedDescription)"

@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreArchives
 import Observation
 import Storage
 
@@ -13,7 +14,10 @@ final class LibraryImportController: Identifiable {
     private(set) var state: FileImportState = .pending
     private let source: URL
     private let directory: URL
+    private(set) var extractionProgress: (completed: Int, total: Int) = (0, 0)
+    private(set) var isExtracting = false
     @ObservationIgnored private var session: ChunkedFileImportSession?
+    @ObservationIgnored private var extractionControl: ZipArchiveService.ExtractionControl?
 
     init(source: URL, directory: URL) {
         self.source = source
@@ -21,7 +25,7 @@ final class LibraryImportController: Identifiable {
         self.fileName = source.lastPathComponent
     }
 
-    var isPaused: Bool { state == .paused }
+    var isPaused: Bool { isExtracting ? (extractionControl?.isPaused ?? false) : state == .paused }
 
     /// Copies the file into app storage. Throws `CancellationError` after `cancel()`.
     func run() async throws -> URL {
@@ -39,9 +43,38 @@ final class LibraryImportController: Identifiable {
         return try await session.run()
     }
 
-    func pause() { session?.pause() }
+    /// Streams every archive entry into a staging directory, observing pause/cancel at entry boundaries.
+    func runExtraction(from archive: URL, to destination: URL) async throws {
+        isExtracting = true
+        let control = ZipArchiveService.ExtractionControl()
+        extractionControl = control
+        defer {
+            isExtracting = false
+            extractionControl = nil
+        }
+        try await Task.detached(priority: .userInitiated) { [weak self] in
+            try ZipArchiveService.extractArchive(
+                at: archive,
+                to: destination,
+                control: control,
+                onEntryProgress: { completed, total in
+                    Task { @MainActor in
+                        self?.extractionProgress = (completed, total)
+                    }
+                }
+            )
+        }.value
+    }
 
-    func resume() { session?.resume() }
+    func pause() {
+        if isExtracting { extractionControl?.pause() } else { session?.pause() }
+    }
 
-    func cancel() { session?.cancel() }
+    func resume() {
+        if isExtracting { extractionControl?.resume() } else { session?.resume() }
+    }
+
+    func cancel() {
+        if isExtracting { extractionControl?.cancel() } else { session?.cancel() }
+    }
 }

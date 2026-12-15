@@ -11,17 +11,7 @@ extension LibraryView {
             return
         }
         ipaExportDocument = ExportedIPADocument(sourceURL: archiveURL)
-        let cleanName = app.name
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanVersion = app.version
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let exportName = cleanName.isEmpty ? "App" : cleanName
-        let exportVersion = cleanVersion.isEmpty ? "Unknown" : cleanVersion
-        ipaExportFilename = "\(exportName) \(exportVersion).ipa"
+        ipaExportFilename = IPAExportFilename.make(name: app.name, version: app.version)
         showingIPAExporter = true
     }
 }

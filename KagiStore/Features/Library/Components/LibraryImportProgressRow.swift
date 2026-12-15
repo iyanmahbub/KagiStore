@@ -9,6 +9,10 @@ struct LibraryImportProgressRow: View {
 
     private var statusText: String {
         if controller.isPaused { return "Paused" }
+        if controller.isExtracting {
+            let progress = controller.extractionProgress
+            return progress.total == 0 ? "Preparing extraction…" : "Entry \(progress.completed) of \(progress.total)"
+        }
         let progress = controller.progress
         guard progress.totalBytes > 0 else { return "Preparing…" }
         let copied = ByteCountFormatter.string(fromByteCount: progress.bytesCopied, countStyle: .file)
@@ -47,8 +51,14 @@ struct LibraryImportProgressRow: View {
                 .accessibilityLabel("Cancel import")
             }
             .buttonStyle(.borderless)
-            ProgressView(value: controller.progress.fraction)
-                .progressViewStyle(.linear)
+            if controller.isExtracting {
+                let progress = controller.extractionProgress
+                ProgressView(value: progress.total > 0 ? Double(progress.completed) / Double(progress.total) : nil)
+                    .progressViewStyle(.linear)
+            } else {
+                ProgressView(value: controller.progress.fraction)
+                    .progressViewStyle(.linear)
+            }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .contain)

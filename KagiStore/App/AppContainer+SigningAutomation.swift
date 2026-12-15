@@ -91,7 +91,6 @@ extension AppContainer {
                 notes.append("Installed on this device over the paired-device tunnel.")
             case .localHTTPS:
                 verificationState = .unverified
-                notes.append(InstallVerificationState.unverified.userMessage)
             }
         }
         if afterSigning.contains(.deleteSourceArchive),
@@ -105,6 +104,9 @@ extension AppContainer {
            discardSignedArchive(artifact.signedIPAURL, in: modelContext) {
             libraryChanged = true
             notes.append("Removed the signed archive.")
+        }
+        if verificationState == .unverified {
+            notes.append(InstallVerificationState.unverified.userMessage)
         }
         if libraryChanged { await indexLibraryForSpotlight() }
         return notes
