@@ -77,7 +77,14 @@ public struct SourceFeedParser: Sendable {
                 || object.keys.contains("applications")
                 || object.keys.contains("news") else {
             if isGitHub(normalizedURL), let releases = object["releases"] as? [[String: Any]] {
-                let apps = releases.compactMap { appFromRelease($0, sourceID: sourceID) }
+                let apps = releases.compactMap {
+                    appFromRelease(
+                        $0,
+                        sourceID: sourceID,
+                        assetPattern: githubAssetPattern,
+                        bundleIdentifier: githubBundleIdentifier
+                    )
+                }
                 let news = releases.map { newsFromRelease($0, sourceID: sourceID, sourceName: name) }
                 return ParsedSourceFeed(source: source, apps: apps, news: news)
             }
