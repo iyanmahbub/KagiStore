@@ -7,6 +7,16 @@ import XCTest
 @testable import KagiStoreNetwork
 
 final class PairingAndInstallationTests: XCTestCase {
+    func testHTTPByteRangeParsingProducesInclusiveHTTPOffsets() {
+        XCTAssertEqual(LocalHTTPByteRange.parse(nil, totalLength: 10), .absent)
+        XCTAssertEqual(LocalHTTPByteRange.parse("bytes=2-5", totalLength: 10), .range(2..<6))
+        XCTAssertEqual(LocalHTTPByteRange.parse("bytes=7-", totalLength: 10), .range(7..<10))
+        XCTAssertEqual(LocalHTTPByteRange.parse("bytes=-3", totalLength: 10), .range(7..<10))
+        XCTAssertEqual(LocalHTTPByteRange.parse("bytes=8-99", totalLength: 10), .range(8..<10))
+        XCTAssertEqual(LocalHTTPByteRange.parse("bytes=10-", totalLength: 10), .unsatisfiable)
+        XCTAssertEqual(LocalHTTPByteRange.parse("bytes=0-1,4-5", totalLength: 10), .unsatisfiable)
+    }
+
     func testManifestIncludesPackageAndMetadataAssets() throws {
         let metadata = LocalInstallManifestMetadata(
             bundleIdentifier: "example.application",
