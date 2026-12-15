@@ -72,6 +72,10 @@ extension CertificateSigningService {
         }
 
         guard let assignment else {
+            if context.removeUncoveredExtensions {
+                try context.fileManager.removeItem(at: extensionURL)
+                return
+            }
             throw SigningEntitlements.ValidationError.missingOrInvalidExtensionProfile(bundleID: bundleIdentifier)
         }
         try signAssignedExtension(

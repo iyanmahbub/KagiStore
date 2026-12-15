@@ -59,7 +59,7 @@ final class CertificateSigningServiceExtensionTests: XCTestCase {
         )
     }
 
-    func testMissingExtensionProfileFailsWithTypedBundleErrorEvenWhenMainProfileCoversIt() throws {
+    func testMissingExtensionProfileIsRemovedWhenPolicyAllowsIt() throws {
         let root = try temporaryDirectory()
         let appBundle = try makeAppBundle(in: root, bundleIdentifier: "com.example.reader.widget")
         let mainProfile = try makeProfile(
@@ -76,6 +76,40 @@ final class CertificateSigningServiceExtensionTests: XCTestCase {
             extensionProfiles: [],
             strippedExtensionIdentifiers: [],
             removeUncoveredExtensions: true,
+            originalBundleIdentifier: "com.example.reader",
+            effectiveBundleIdentifier: "com.example.reader",
+            deviceUDID: nil,
+            p12Certificates: nil,
+            workDirectory: workDirectory,
+            fileManager: .default
+        )
+
+        try service.signOrFilterAppExtensions(in: appBundle, context: context)
+
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: appBundle.appendingPathComponent("PlugIns/Widget.appex").path
+            )
+        )
+    }
+
+    func testMissingExtensionProfileFailsWhenRemovalIsDisabled() throws {
+        let root = try temporaryDirectory()
+        let appBundle = try makeAppBundle(in: root, bundleIdentifier: "com.example.reader.widget")
+        let mainProfile = try makeProfile(
+            bundleIdentifier: "com.example.reader.*",
+            appGroups: ["group.reader.main"]
+        )
+        let workDirectory = root.appendingPathComponent("work", isDirectory: true)
+        try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
+        let service = CertificateSigningService(zsignExecutor: CapturingZsignExecutor())
+        let context = ExtensionSigningContext(
+            p12URL: root.appendingPathComponent("identity.p12"),
+            p12Password: "test",
+            mainProvisionData: mainProfile,
+            extensionProfiles: [],
+            strippedExtensionIdentifiers: [],
+            removeUncoveredExtensions: false,
             originalBundleIdentifier: "com.example.reader",
             effectiveBundleIdentifier: "com.example.reader",
             deviceUDID: nil,
