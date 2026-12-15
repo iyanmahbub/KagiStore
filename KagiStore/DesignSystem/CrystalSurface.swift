@@ -37,8 +37,12 @@ struct CrystalSurface: ViewModifier {
         CGFloat(visualProfile.shadowRadius)
     }
 
+    private var needsOpaqueSurface: Bool {
+        reduceTransparency || contrast == .increased
+    }
+
     private var tintOpacity: Double {
-        guard !reduceTransparency, !(pureBlackDarkTheme && colorScheme == .dark) else { return 0 }
+        guard !needsOpaqueSurface, !(pureBlackDarkTheme && colorScheme == .dark) else { return 0 }
         return min(max(surfaceIntensity, 0), 100) / 100 * theme.overlayOpacity
     }
 
@@ -94,7 +98,9 @@ struct CrystalSurface: ViewModifier {
     private func surfaceFill(in shape: RoundedRectangle) -> some View {
         if let token = AppearanceSurfaceToken.primarySurface(
             pureBlack: pureBlackDarkTheme,
-            darkMode: colorScheme == .dark
+            darkMode: colorScheme == .dark,
+            reduceTransparency: reduceTransparency,
+            increasedContrast: contrast == .increased
         ) {
             shape.fill(Color(red: token.red, green: token.green, blue: token.blue))
         } else if reduceTransparency {
@@ -160,14 +166,18 @@ struct CrystalSurface: ViewModifier {
         case .midnight: Color.blue.opacity(visualProfile.subtleEdgeOpacity * 1.5)
         }
         return ZStack {
-            if theme == .crystalLiquidGlass {
+            if needsOpaqueSurface {
+                shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.90 : 0.65), lineWidth: 1.5)
+            } else if theme == .crystalLiquidGlass {
                 shape.strokeBorder(rimGradient, lineWidth: Self.rimWidth)
             } else {
                 shape.strokeBorder(border, lineWidth: Self.rimWidth)
             }
-            RoundedRectangle(cornerRadius: max(resolvedCornerRadius - Self.rimWidth, 0), style: .continuous)
-                .strokeBorder(innerLipGradient, lineWidth: theme == .crystalLiquidGlass ? 0.5 : 0.25)
-                .padding(Self.rimWidth)
+            if !needsOpaqueSurface {
+                RoundedRectangle(cornerRadius: max(resolvedCornerRadius - Self.rimWidth, 0), style: .continuous)
+                    .strokeBorder(innerLipGradient, lineWidth: theme == .crystalLiquidGlass ? 0.5 : 0.25)
+                    .padding(Self.rimWidth)
+            }
         }
         .allowsHitTesting(false)
     }

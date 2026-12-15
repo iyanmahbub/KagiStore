@@ -13,6 +13,8 @@ struct ThemeCanvasBackground: View {
     @AppStorage("customAccentHex") private var customAccentHex = ""
     @AppStorage(AppTheme.pureBlackDarkThemeStorageKey) private var pureBlackDarkTheme = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var theme: AppTheme.SurfaceTheme {
         AppTheme.SurfaceTheme(rawValue: surfaceThemeRawValue) ?? .crystalLiquidGlass
@@ -26,7 +28,9 @@ struct ThemeCanvasBackground: View {
     private var baseColor: Color {
         if let token = AppearanceSurfaceToken.primarySurface(
             pureBlack: pureBlackDarkTheme,
-            darkMode: colorScheme == .dark
+            darkMode: colorScheme == .dark,
+            reduceTransparency: reduceTransparency,
+            increasedContrast: contrast == .increased
         ) {
             return Color(red: token.red, green: token.green, blue: token.blue)
         }
@@ -39,17 +43,23 @@ struct ThemeCanvasBackground: View {
             let middleColor = pureBlackDarkTheme && colorScheme == .dark
                 ? baseColor
                 : accent.opacity(colorScheme == .dark ? 0.055 : 0.035)
-            ZStack {
-                LinearGradient(
-                    colors: [baseColor, middleColor, baseColor],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                if theme == .oledMatrixGrid {
-                    matrixGrid(size: proxy.size)
-                }
-                if theme == .crystalLiquidGlass || theme == .royalVelvet || theme == .midnight {
-                    ambientBloom(size: proxy.size)
+            Group {
+                if reduceTransparency || contrast == .increased {
+                    baseColor
+                } else {
+                    ZStack {
+                        LinearGradient(
+                            colors: [baseColor, middleColor, baseColor],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        if theme == .oledMatrixGrid {
+                            matrixGrid(size: proxy.size)
+                        }
+                        if theme == .crystalLiquidGlass || theme == .royalVelvet || theme == .midnight {
+                            ambientBloom(size: proxy.size)
+                        }
+                    }
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)

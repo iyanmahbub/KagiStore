@@ -35,13 +35,15 @@ struct HTTPSInstallerSectionView: View {
     private var isUsingExternalManifest: Bool { externalManifestEnabled }
 
     var body: some View {
-        Section("Local HTTPS Installer") {
+        Section {
             signedAppPicker
             trustExports
             identityAndHostControls
             externalManifestControls
             installationSessionControls
             installerStatusControls
+        } header: {
+            Text("Local HTTPS Installer")
         }
         .onChange(of: installationSession) { _, _ in
             cancelPendingHandoff()
@@ -204,7 +206,10 @@ struct HTTPSInstallerSectionView: View {
                 }
             }
             guard !Task.isCancelled else { return }
-            openURL(url)
+            openURL(url) { accepted in
+                guard !accepted, let manifestURL = installationSession?.manifestURL else { return }
+                openURL(manifestURL)
+            }
         }
     }
 
