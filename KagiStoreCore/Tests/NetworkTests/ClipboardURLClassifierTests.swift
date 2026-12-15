@@ -14,6 +14,29 @@ final class ClipboardURLClassifierTests: XCTestCase {
         guard case .repositoryFeed = feed else { return XCTFail("Expected a repository feed") }
     }
 
+    func testClipboardIPAMatcherIgnoresQueryFragmentAndRequiresIPAPathSuffix() throws {
+        let match = try XCTUnwrap(
+            ClipboardIPAURLMatcher.match("https://downloads.example/Build.IPA?signature=abc#section")
+        )
+
+        XCTAssertEqual(match.url.absoluteString, "https://downloads.example/Build.IPA?signature=abc#section")
+        XCTAssertEqual(match.deduplicationKey, "https://downloads.example/Build.IPA")
+        XCTAssertNil(ClipboardIPAURLMatcher.match("https://downloads.example/Build.ipa.zip?file=latest.ipa"))
+        XCTAssertNil(ClipboardIPAURLMatcher.match("http://downloads.example/Build.ipa"))
+        XCTAssertNil(ClipboardIPAURLMatcher.match("not a URL"))
+    }
+
+    func testClipboardIPAPromptTrackerSuppressesTheSameURLAcrossTransientParameters() throws {
+        var tracker = ClipboardIPAPromptTracker()
+        let first = try XCTUnwrap(
+            tracker.nextPromptURL(for: "https://downloads.example/Build.ipa?token=first#one")
+        )
+
+        XCTAssertEqual(first.absoluteString, "https://downloads.example/Build.ipa?token=first#one")
+        XCTAssertNil(tracker.nextPromptURL(for: "https://downloads.example/Build.ipa?token=second#two"))
+        XCTAssertNotNil(tracker.nextPromptURL(for: "https://downloads.example/Other.ipa"))
+    }
+
     func testClassifiesAppStoreLinksAndRejectsArbitraryText() throws {
         let appStore = try XCTUnwrap(
             ClipboardURLClassifier.classify("https://apps.apple.com/app/example/id123")

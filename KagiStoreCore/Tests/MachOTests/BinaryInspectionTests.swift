@@ -22,6 +22,28 @@ final class FairPlayInspectorTests: XCTestCase {
         XCTAssertTrue(report.summary.contains("safe to sign"))
     }
 
+    func testDetectsThin32BitLCEncryptionInfo() throws {
+        let report = try FairPlayInspector().inspect(data: Self.makeThin32(cryptID: 7))
+
+        XCTAssertTrue(report.isFairPlayEncrypted)
+        XCTAssertEqual(report.slices.first?.cryptID, 7)
+        XCTAssertTrue(try TweakDependencyInspector.isFairPlayEncrypted(machOData: Self.makeThin32(cryptID: 7)))
+    }
+
+    func testDetectsEncryptedSliceInUniversalFatMachO() throws {
+        let data = Self.makeFat([
+            Self.makeThin64(cryptID: 0),
+            Self.makeThin64(cryptID: 1)
+        ])
+
+        let report = try FairPlayInspector().inspect(data: data)
+
+        XCTAssertEqual(report.slices.count, 2)
+        XCTAssertEqual(report.encryptedCount, 1)
+        XCTAssertTrue(report.isFairPlayEncrypted)
+        XCTAssertTrue(try TweakDependencyInspector.isFairPlayEncrypted(machOData: data))
+    }
+
     func testRejectsNonMachOData() {
         XCTAssertThrowsError(try FairPlayInspector().inspect(data: Data(repeating: 0, count: 128)))
     }
@@ -51,6 +73,45 @@ final class FairPlayInspectorTests: XCTestCase {
                 return XCTFail("Expected EncryptionDetected, got \(error)")
             }
         }
+    }
+
+    private static func makeThin32(cryptID: UInt32) -> Data {
+        var bytes = [UInt8](repeating: 0, count: 128)
+        writeU32(&bytes, 0, 0xFEEDFACE)
+        writeU32(&bytes, 4, 12)
+        writeU32(&bytes, 12, 2)
+        writeU32(&bytes, 16, 1)
+        writeU32(&bytes, 20, 20)
+        writeU32(&bytes, 28, 0x00000021)
+        writeU32(&bytes, 32, 20)
+        writeU32(&bytes, 36, 64)
+        writeU32(&bytes, 40, 32)
+        writeU32(&bytes, 44, cryptID)
+        return Data(bytes)
+    }
+
+    private static func makeFat(_ slices: [Data]) -> Data {
+        let headerSize = 8 + slices.count * 20
+        let totalSize = headerSize + slices.reduce(0) { $0 + $1.count }
+        var bytes = [UInt8](repeating: 0, count: totalSize)
+        writeU32BE(&bytes, 0, 0xCAFEBABE)
+        writeU32BE(&bytes, 4, UInt32(slices.count))
+        var sliceOffset = headerSize
+        for (index, slice) in slices.enumerated() {
+            let entryOffset = 8 + index * 20
+            let cpuType = UInt32(slice[4])
+                | (UInt32(slice[5]) << 8)
+                | (UInt32(slice[6]) << 16)
+                | (UInt32(slice[7]) << 24)
+            writeU32BE(&bytes, entryOffset, cpuType)
+            writeU32BE(&bytes, entryOffset + 4, 0)
+            writeU32BE(&bytes, entryOffset + 8, UInt32(sliceOffset))
+            writeU32BE(&bytes, entryOffset + 12, UInt32(slice.count))
+            writeU32BE(&bytes, entryOffset + 16, 0)
+            bytes.replaceSubrange(sliceOffset..<(sliceOffset + slice.count), with: slice)
+            sliceOffset += slice.count
+        }
+        return Data(bytes)
     }
 
     private static func makeBuildVersionSlice() -> Data {
@@ -85,6 +146,13 @@ final class FairPlayInspectorTests: XCTestCase {
         writeU32(&bytes, 48, cryptID)
         writeU32(&bytes, 52, 0)
         return Data(bytes)
+    }
+
+    private static func writeU32BE(_ buffer: inout [UInt8], _ offset: Int, _ value: UInt32) {
+        buffer[offset] = UInt8((value >> 24) & 0xFF)
+        buffer[offset + 1] = UInt8((value >> 16) & 0xFF)
+        buffer[offset + 2] = UInt8((value >> 8) & 0xFF)
+        buffer[offset + 3] = UInt8(value & 0xFF)
     }
 
     private static func writeU32(_ buffer: inout [UInt8], _ offset: Int, _ value: UInt32) {

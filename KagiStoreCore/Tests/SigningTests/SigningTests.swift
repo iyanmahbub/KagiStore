@@ -326,6 +326,13 @@ final class SigningEngineTests: XCTestCase {
         let validator = PreSignValidator()
         let blocked = try validator.validate(appBundleURL: appURL, hostOSVersion: "17.5")
         XCTAssertTrue(blocked.issues.contains { $0.code == .minimumOSIncompatible })
+        XCTAssertTrue(blocked.issues.contains {
+            $0.code == .minimumOSIncompatible
+                && $0.message.contains("requires iOS 19.0 or newer")
+                && $0.message.contains("current device runs iOS 17.5")
+        })
+        let compatibleHost = try validator.validate(appBundleURL: appURL, hostOSVersion: "19.0")
+        XCTAssertFalse(compatibleHost.issues.contains { $0.code == .minimumOSIncompatible })
 
         // A deliberate downgrade replaces the floor, so the same bundle now passes step 1.
         let patched = try validator.validate(
