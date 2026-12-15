@@ -103,12 +103,18 @@ extension SearchView {
             Task { @MainActor in
                 let key = try? await container.vault.data(for: SourceFeedKeychainKey.key(for: source.id))
                 let keys = key.map { [source.id: $0] } ?? [:]
+                let githubTokens = await SourceGitHubTokenResolver.tokens(
+                    sources: [source],
+                    installedApps: libraryApps,
+                    vault: container.vault
+                )
                 _ = await SourceRefreshCoordinator().refresh(
                     sources: [source],
                     cachedApps: [],
                     cachedNews: [],
                     context: modelContext,
-                    feedKeys: keys
+                    feedKeys: keys,
+                    githubTokens: githubTokens
                 )
             }
         } catch {

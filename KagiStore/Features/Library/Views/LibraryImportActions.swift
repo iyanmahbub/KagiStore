@@ -225,6 +225,7 @@ extension LibraryView {
             let record = try inspectAndCreateLibraryRecord(from: destination, originKind: "imported")
             let stored = upsertImportedApp(record)
             try modelContext.save()
+            queuePendingUpdates()
             logImportedIPA(stored)
             Task { await container.indexLibraryForSpotlight() }
             statusMessage = "App imported to your Library."
@@ -261,6 +262,18 @@ extension LibraryView {
         }) else {
             modelContext.insert(imported)
             return imported
+        }
+        if existing.originKind == "signed" {
+            existing.pendingUpdateArchiveRelativePath = imported.archiveRelativePath
+            existing.pendingUpdateVersion = imported.version
+            existing.pendingUpdateBuildNumber = imported.buildNumber
+            let matchingReleases = discoverApps.filter { candidate in
+                candidate.bundleIdentifier.caseInsensitiveCompare(imported.bundleIdentifier) == .orderedSame
+                    && candidate.version == imported.version
+                    && (candidate.buildNumber == nil || candidate.buildNumber == imported.buildNumber)
+            }
+            existing.pendingUpdateIdentifier = matchingReleases.first?.updateIdentifier
+            return existing
         }
         let oldURLs = Set([
             existing.resolvedArchiveURL,
@@ -300,7 +313,9 @@ extension LibraryView {
     @MainActor
     private func runImportAutomation(for imported: [StoredLibraryApp]) {
         let ledger = ImportedArchiveLedger()
-        let fresh = imported.filter { app in app.resolvedArchiveURL.map { ledger.claim($0) } ?? false }
+        let fresh = imported.filter { app in
+            !app.hasPendingUpdate && (app.resolvedArchiveURL.map { ledger.claim($0) } ?? false)
+        }
         guard SigningAutomationRules.stored().autoSign, !fresh.isEmpty else { return }
         Task {
             for app in fresh {
@@ -351,9 +366,68 @@ extension LibraryView {
     }
 
     @MainActor
+    func removePendingUpdate(for app: StoredLibraryApp) {
+        let archive = app.pendingUpdateArchiveURL
+        app.clearPendingUpdate()
+        do {
+            try modelContext.save()
+            if let archive {
+                let root = container.importedArchivesDirectory.standardizedFileURL.path + "/"
+                if archive.standardizedFileURL.path.hasPrefix(root) {
+                    try? FileManager.default.removeItem(at: archive)
+                }
+            }
+            statusMessage = "Queued update removed. The installed app and its build baseline were unchanged."
+        } catch {
+            statusMessage = "Could not remove the queued update: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    func installPendingUpdate(for app: StoredLibraryApp) async {
+        guard app.hasPendingUpdate,
+              let archive = app.pendingUpdateArchiveURL,
+              FileManager.default.fileExists(atPath: archive.path),
+              let version = app.pendingUpdateVersion else {
+            statusMessage = "The queued update archive is no longer available."
+            return
+        }
+        let buildNumber = app.pendingUpdateBuildNumber
+        let buildIdentifier = app.pendingUpdateIdentifier
+        do {
+            let route = try await container.installSignedIPA(
+                at: archive,
+                bundleIdentifier: app.bundleIdentifier,
+                displayName: app.name
+            )
+            guard case .afcPairingTunnel = route else {
+                statusMessage = "The update was sent to the device. It will remain queued until installation is confirmed."
+                return
+            }
+            app.version = version
+            app.buildNumber = buildNumber
+            app.githubInstalledBuildIdentifier = buildIdentifier
+            app.originalArchiveURL = archive
+            app.originalArchiveRelativePath = LibraryArchiveURLResolver.relativePath(for: archive)
+            app.clearPendingUpdate()
+            try modelContext.save()
+            statusMessage = "Updated \(app.name) to version \(version). The new source archive is retained for future renewal."
+            Task { await container.indexLibraryForSpotlight() }
+        } catch {
+            statusMessage = "Could not install the queued update: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
     func deleteLibraryApp(_ app: StoredLibraryApp) {
-        if let archiveURL = app.resolvedArchiveURL, archiveURL != app.resolvedOriginalArchiveURL {
-            try? FileManager.default.removeItem(at: archiveURL)
+        let managedRoots = [
+            container.importedArchivesDirectory.standardizedFileURL.path + "/",
+            container.signedArchivesDirectory.standardizedFileURL.path + "/"
+        ]
+        let archives = [app.resolvedArchiveURL, app.resolvedOriginalArchiveURL, app.pendingUpdateArchiveURL]
+            .compactMap { $0?.standardizedFileURL }
+        for archive in Set(archives) where managedRoots.contains(where: { archive.path.hasPrefix($0) }) {
+            try? FileManager.default.removeItem(at: archive)
         }
         modelContext.delete(app)
         try? modelContext.save()

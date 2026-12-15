@@ -17,6 +17,12 @@ struct SourceRefreshCoordinator: Sendable {
         let primaryURL: URL
         let mirrorURL: URL?
         let decryptionKey: Data?
+        let githubBundleIdentifier: String?
+        let githubAssetPattern: String?
+        let githubWorkflow: String?
+        let githubBranch: String?
+        let githubMarketingVersion: String?
+        let githubToken: String?
     }
 
     private struct CacheContext {
@@ -66,9 +72,10 @@ struct SourceRefreshCoordinator: Sendable {
         cachedApps: [StoredDiscoverApp],
         cachedNews: [StoredRepoNews],
         context: ModelContext,
-        feedKeys: [UUID: Data] = [:]
+        feedKeys: [UUID: Data] = [:],
+        githubTokens: [UUID: String] = [:]
     ) async -> Outcome {
-        let outcomes = await fetchOutcomes(sources: sources, feedKeys: feedKeys)
+        let outcomes = await fetchOutcomes(sources: sources, feedKeys: feedKeys, githubTokens: githubTokens)
         var refreshed = 0
         var failures: [Failure] = []
         for source in sources {
@@ -104,7 +111,8 @@ struct SourceRefreshCoordinator: Sendable {
     @MainActor
     private func fetchOutcomes(
         sources: [StoredRepoSource],
-        feedKeys: [UUID: Data]
+        feedKeys: [UUID: Data],
+        githubTokens: [UUID: String]
     ) async -> [UUID: FetchOutcome] {
         let parser = self.parser
         let session = self.session
@@ -116,7 +124,13 @@ struct SourceRefreshCoordinator: Sendable {
                     sourceName: source.name,
                     primaryURL: plan.endpoints.first ?? source.url,
                     mirrorURL: plan.endpoints.dropFirst().first,
-                    decryptionKey: feedKeys[source.id]
+                    decryptionKey: feedKeys[source.id],
+                    githubBundleIdentifier: source.githubBundleIdentifier,
+                    githubAssetPattern: source.githubAssetPattern,
+                    githubWorkflow: source.githubWorkflow,
+                    githubBranch: source.githubBranch,
+                    githubMarketingVersion: source.githubMarketingVersion,
+                    githubToken: githubTokens[source.id]
                 )
                 group.addTask {
                     await Self.fetchOutcome(request, parser: parser, session: session)
@@ -135,13 +149,7 @@ struct SourceRefreshCoordinator: Sendable {
     ) async -> FetchOutcome {
         let startedAt = Date.now
         do {
-            let feed = try await fetchFeed(
-                from: request.primaryURL,
-                sourceName: request.sourceName,
-                decryptionKey: request.decryptionKey,
-                parser: parser,
-                session: session
-            )
+            let feed = try await fetchConfiguredFeed(request, parser: parser, session: session)
             return FetchOutcome(
                 sourceID: request.sourceID,
                 feed: feed,
@@ -154,13 +162,20 @@ struct SourceRefreshCoordinator: Sendable {
                 return failedOutcome(request, error: error, startedAt: startedAt)
             }
             do {
-                let feed = try await fetchFeed(
-                    from: mirrorURL,
+                let mirrorRequest = FetchRequest(
+                    sourceID: request.sourceID,
                     sourceName: request.sourceName,
+                    primaryURL: mirrorURL,
+                    mirrorURL: nil,
                     decryptionKey: request.decryptionKey,
-                    parser: parser,
-                    session: session
+                    githubBundleIdentifier: request.githubBundleIdentifier,
+                    githubAssetPattern: request.githubAssetPattern,
+                    githubWorkflow: request.githubWorkflow,
+                    githubBranch: request.githubBranch,
+                    githubMarketingVersion: request.githubMarketingVersion,
+                    githubToken: request.githubToken
                 )
+                let feed = try await fetchConfiguredFeed(mirrorRequest, parser: parser, session: session)
                 return FetchOutcome(
                     sourceID: request.sourceID,
                     feed: feed,
@@ -220,6 +235,7 @@ struct SourceRefreshCoordinator: Sendable {
                 version: app.version,
                 downloadURL: app.downloadURL,
                 buildNumber: app.buildNumber,
+                updateIdentifier: app.updateIdentifier,
                 iconURL: app.iconURL,
                 sourceID: sourceID,
                 subtitle: app.subtitle,
@@ -263,12 +279,68 @@ struct SourceRefreshCoordinator: Sendable {
         }
     }
 
+    private static func fetchConfiguredFeed(
+        _ request: FetchRequest,
+        parser: SourceFeedParser,
+        session: URLSession
+    ) async throws -> ParsedSourceFeed {
+        guard let bundleIdentifier = request.githubBundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !bundleIdentifier.isEmpty,
+              request.primaryURL.host?.lowercased() == "github.com" else {
+            return try await fetchFeed(
+                from: request.primaryURL,
+                sourceName: request.sourceName,
+                decryptionKey: request.decryptionKey,
+                parser: parser,
+                session: session,
+                githubAssetPattern: request.githubAssetPattern,
+                githubBundleIdentifier: request.githubBundleIdentifier
+            )
+        }
+        let resolver = GitHubUpdateResolver(session: session)
+        let pattern = request.githubAssetPattern?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .flatMap { $0.isEmpty ? nil : $0 } ?? "*.ipa"
+        let packages: [AppPackage]
+        if let workflow = request.githubWorkflow?.trimmingCharacters(in: .whitespacesAndNewlines), !workflow.isEmpty {
+            guard let branch = request.githubBranch?.trimmingCharacters(in: .whitespacesAndNewlines), !branch.isEmpty else {
+                throw GitHubUpdateResolverError.workflowNotFound("branch not configured")
+            }
+            packages = try await resolver.workflowArtifacts(
+                repositoryURL: request.primaryURL,
+                bundleIdentifier: bundleIdentifier,
+                marketingVersion: request.githubMarketingVersion?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown",
+                workflow: workflow,
+                branch: branch,
+                assetPattern: pattern,
+                token: request.githubToken,
+                sourceID: request.sourceID
+            )
+        } else {
+            packages = try await resolver.releases(
+                repositoryURL: request.primaryURL,
+                bundleIdentifier: bundleIdentifier,
+                assetPattern: pattern,
+                token: request.githubToken,
+                sourceID: request.sourceID
+            )
+        }
+        let normalized = try parser.normalizeSourceURL(request.primaryURL)
+        return ParsedSourceFeed(
+            source: RepoSource(id: request.sourceID, name: request.sourceName, url: normalized),
+            apps: packages,
+            news: []
+        )
+    }
+
     private static func fetchFeed(
         from sourceURL: URL,
         sourceName: String,
         decryptionKey: Data?,
         parser: SourceFeedParser,
-        session: URLSession
+        session: URLSession,
+        githubAssetPattern: String? = nil,
+        githubBundleIdentifier: String? = nil
     ) async throws -> ParsedSourceFeed {
         let requestURL = try resolvedRequestURL(for: sourceURL, parser: parser)
         var request = URLRequest(url: requestURL)
@@ -282,7 +354,9 @@ struct SourceRefreshCoordinator: Sendable {
             data,
             sourceURL: sourceURL,
             sourceName: sourceName,
-            decryptionKey: decryptionKey
+            decryptionKey: decryptionKey,
+            githubAssetPattern: githubAssetPattern,
+            githubBundleIdentifier: githubBundleIdentifier
         )
     }
 

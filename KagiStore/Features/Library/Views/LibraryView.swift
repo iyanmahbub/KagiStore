@@ -46,6 +46,7 @@ struct LibraryView: View {
 
     @State var sortByName = false
     @State var appToSign: StoredLibraryApp?
+    @State var appToDelete: StoredLibraryApp?
     @State var signAndInstallOnOpen = false
     @State var appToClone: StoredLibraryApp?
     @State var appToJIT: StoredLibraryApp?

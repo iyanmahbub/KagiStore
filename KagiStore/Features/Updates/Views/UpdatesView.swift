@@ -52,6 +52,8 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
     @State private var requiresNetworkConfirmation = false
     @State private var rollbackRecords: [UpdateRollbackStore.BackupRecord] = []
     @State private var cellularMonitor = CellularDownloadMonitor()
+    @State private var githubTokens: [GitHubTokenDescriptor] = []
+    @State private var githubTokenOverrides: [UUID: UUID] = [:]
     @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     private var tracker: AppUpdateTracker { AppUpdateTracker() }
@@ -143,6 +145,7 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
         .task {
             cellularMonitor.start()
             reload()
+            await loadGitHubTokenPreferences()
             await loadRollbackRecords()
         }
         .refreshable { await refresh() }
@@ -254,6 +257,24 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
                     }
                 }
             }
+            if isGitHubEntry(entry) {
+                Menu("GitHub API token") {
+                    Button {
+                        Task { await setGitHubTokenOverride(nil, for: entry.installed.id) }
+                    } label: {
+                        Label("Use default token", systemImage: githubTokenOverrides[entry.installed.id] == nil
+                              ? "checkmark.circle.fill" : "circle")
+                    }
+                    ForEach(githubTokens) { token in
+                        Button {
+                            Task { await setGitHubTokenOverride(token.id, for: entry.installed.id) }
+                        } label: {
+                            Label(token.name, systemImage: githubTokenOverrides[entry.installed.id] == token.id
+                                  ? "checkmark.circle.fill" : "circle")
+                        }
+                    }
+                }
+            }
             Button(role: .destructive) {
                 clearUpdatePolicy(for: entry)
             } label: {
@@ -353,16 +374,52 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
         summary = tracker.summary(installed: libraryApps, catalog: cachedApps, sources: sources)
     }
 
+    private func isGitHubEntry(_ entry: AppUpdateTracker.Entry) -> Bool {
+        guard let sourceID = entry.available?.sourceID,
+              let source = sources.first(where: { $0.id == sourceID }) else { return false }
+        return source.url.host?.lowercased() == "github.com"
+    }
+
+    @MainActor
+    private func loadGitHubTokenPreferences() async {
+        let registry = GitHubTokenRegistry(vault: container.vault)
+        githubTokens = await registry.tokens()
+        var overrides: [UUID: UUID] = [:]
+        for app in libraryApps {
+            if let tokenID = await registry.tokenIDOverride(for: app.id) {
+                overrides[app.id] = tokenID
+            }
+        }
+        githubTokenOverrides = overrides
+    }
+
+    @MainActor
+    private func setGitHubTokenOverride(_ tokenID: UUID?, for appID: UUID) async {
+        do {
+            try await GitHubTokenRegistry(vault: container.vault).setOverride(tokenID, for: appID)
+            githubTokenOverrides[appID] = tokenID
+            statusMessage = tokenID == nil ? "This app will use the default GitHub token." : "GitHub token override saved."
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
     @MainActor
     private func refresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        let githubTokens = await SourceGitHubTokenResolver.tokens(
+            sources: sources,
+            installedApps: libraryApps,
+            vault: container.vault
+        )
         let outcome = await SourceRefreshCoordinator().refresh(
             sources: sources,
             cachedApps: cachedApps,
             cachedNews: cachedNews,
-            context: modelContext
+            context: modelContext,
+            githubTokens: githubTokens
         )
         lastCheckedAt = .now
         reload()

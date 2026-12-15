@@ -644,12 +644,18 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         defer { isRefreshingSources = false }
         await container.logger.record(.sourceRefreshStarted)
         let keys = await savedFeedKeys()
+        let githubTokens = await SourceGitHubTokenResolver.tokens(
+            sources: sources,
+            installedApps: libraryApps,
+            vault: container.vault
+        )
         let outcome = await SourceRefreshCoordinator().refresh(
             sources: sources,
             cachedApps: cachedApps,
             cachedNews: cachedNews,
             context: modelContext,
-            feedKeys: keys
+            feedKeys: keys,
+            githubTokens: githubTokens
         )
         await container.logger.record(outcome.failures.isEmpty ? .sourceRefreshCompleted : .sourceRefreshFailed)
         statusMessage = outcome.message ?? "Refreshed \(outcome.refreshed) sources."

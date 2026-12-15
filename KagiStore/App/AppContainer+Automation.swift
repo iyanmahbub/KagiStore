@@ -375,12 +375,19 @@ extension AppContainer {
                 feedKeys[source.id] = key
             }
         }
+        let libraryApps = try context.fetch(FetchDescriptor<StoredLibraryApp>())
+        let githubTokens = await SourceGitHubTokenResolver.tokens(
+            sources: sources,
+            installedApps: libraryApps,
+            vault: vault
+        )
         let outcome = await SourceRefreshCoordinator().refresh(
             sources: sources,
             cachedApps: cachedApps,
             cachedNews: cachedNews,
             context: context,
-            feedKeys: feedKeys
+            feedKeys: feedKeys,
+            githubTokens: githubTokens
         )
         try context.save()
         if outcome.refreshed > 0 {

@@ -83,12 +83,18 @@ extension DiscoverView {
         defer { isRefreshing = false }
         await container.logger.record(.sourceRefreshStarted)
         let existingBundleIDs = Set(cachedApps.map { $0.bundleIdentifier.lowercased() })
+        let githubTokens = await SourceGitHubTokenResolver.tokens(
+            sources: sources,
+            installedApps: libraryApps,
+            vault: container.vault
+        )
         let outcome = await SourceRefreshCoordinator().refresh(
             sources: sources,
             cachedApps: cachedApps,
             cachedNews: cachedNews,
             context: modelContext,
-            feedKeys: await savedFeedKeys()
+            feedKeys: await savedFeedKeys(),
+            githubTokens: githubTokens
         )
         refreshMessage = outcome.message
         await container.logger.record(outcome.failures.isEmpty ? .sourceRefreshCompleted : .sourceRefreshFailed)

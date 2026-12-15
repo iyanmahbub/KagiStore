@@ -19,6 +19,8 @@ struct LibraryAppRow: View {
     let onJITTap: () -> Void
     let onSignTap: () -> Void
     let onSignAndInstallTap: () -> Void
+    let onUpdateTap: () -> Void
+    let onRemovePendingUpdateTap: () -> Void
     let onCloneTap: () -> Void
     let onFastRenewTap: () -> Void
     let onExportTap: () -> Void
@@ -54,7 +56,7 @@ struct LibraryAppRow: View {
                     Text(app.name)
                         .font(.headline)
                         .lineLimit(1)
-                    if let updateVer = availableUpdateVersion {
+                    if let updateVer = app.pendingUpdateVersion ?? availableUpdateVersion {
                         Text("Update \(updateVer)")
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 6)
@@ -70,6 +72,11 @@ struct LibraryAppRow: View {
             }
             Spacer(minLength: 0)
             Menu {
+                if app.hasPendingUpdate {
+                    Button("Remove queued update…", systemImage: "xmark.circle", role: .destructive) {
+                        onRemovePendingUpdateTap()
+                    }
+                }
                 Button("Create batch clones…", systemImage: "plus.square.on.square") {
                     onCloneTap()
                 }
@@ -185,15 +192,20 @@ struct LibraryAppRow: View {
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("library-app.sign.\(app.bundleIdentifier)")
 
-            Button("Sign & Install", systemImage: "arrow.down.app") {
-                onSignAndInstallTap()
+            Button(app.hasPendingUpdate ? "Update" : "Sign & Install",
+                   systemImage: app.hasPendingUpdate ? "arrow.down.app.fill" : "arrow.down.app") {
+                if app.hasPendingUpdate {
+                    onUpdateTap()
+                } else {
+                    onSignAndInstallTap()
+                }
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.regular)
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .accessibilityIdentifier("library-app.sign-install.\(app.bundleIdentifier)")
+            .accessibilityIdentifier("library-app.\(app.hasPendingUpdate ? "update" : "sign-install").\(app.bundleIdentifier)")
         }
     }
 }

@@ -11,6 +11,11 @@ struct SourceDetailView: View {
     @Query(sort: \StoredDiscoverApp.name) private var apps: [StoredDiscoverApp]
     @Query(sort: \StoredRepoNews.date, order: .reverse) private var news: [StoredRepoNews]
     @State private var mirrorText = ""
+    @State private var githubBundleIdentifier = ""
+    @State private var githubAssetPattern = "*.ipa"
+    @State private var githubWorkflow = ""
+    @State private var githubBranch = ""
+    @State private var githubMarketingVersion = ""
     @State private var searchText = ""
     @State private var selectedCategory: String?
     @State private var statusMessage: String?
@@ -61,6 +66,36 @@ struct SourceDetailView: View {
                     get: { source.autoUpdateEnabled != false },
                     set: { source.autoUpdateEnabled = $0; savePreferences() }
                 ))
+            }
+
+            if source.url.host?.lowercased() == "github.com" {
+                Section("GitHub Update Discovery") {
+                    TextField("Installed app bundle identifier", text: $githubBundleIdentifier)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Release asset / artifact pattern", text: $githubAssetPattern)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Text("Use wildcards such as Reader-*.ipa to match versioned releases.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("Actions workflow (optional)", text: $githubWorkflow)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if !githubWorkflow.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        TextField("Actions branch", text: $githubBranch)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        TextField("Installed marketing version", text: $githubMarketingVersion)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Text("Only successful artifacts for the selected workflow and branch are considered.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Save GitHub update settings", action: saveGitHubSettings)
+                }
+                .id("source.github-updates")
             }
 
             Section("Share Source") {
@@ -145,7 +180,14 @@ struct SourceDetailView: View {
         .navigationTitle(source.name)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Search this source")
-        .onAppear { mirrorText = source.mirrorURL?.absoluteString ?? "" }
+        .onAppear {
+            mirrorText = source.mirrorURL?.absoluteString ?? ""
+            githubBundleIdentifier = source.githubBundleIdentifier ?? ""
+            githubAssetPattern = source.githubAssetPattern ?? "*.ipa"
+            githubWorkflow = source.githubWorkflow ?? ""
+            githubBranch = source.githubBranch ?? ""
+            githubMarketingVersion = source.githubMarketingVersion ?? ""
+        }
         .alert("Source Settings", isPresented: Binding(
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
@@ -177,6 +219,33 @@ struct SourceDetailView: View {
             try modelContext.save()
         } catch {
             statusMessage = "Preferences could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    private func saveGitHubSettings() {
+        let bundle = githubBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = githubAssetPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let workflow = githubWorkflow.trimmingCharacters(in: .whitespacesAndNewlines)
+        let branch = githubBranch.trimmingCharacters(in: .whitespacesAndNewlines)
+        let marketingVersion = githubMarketingVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard bundle.isEmpty || bundle.contains(".") else {
+            statusMessage = "Enter the app's reverse-DNS bundle identifier."
+            return
+        }
+        guard workflow.isEmpty || !branch.isEmpty else {
+            statusMessage = "Choose the branch to filter Actions artifacts."
+            return
+        }
+        source.githubBundleIdentifier = bundle.isEmpty ? nil : bundle
+        source.githubAssetPattern = pattern.isEmpty ? "*.ipa" : pattern
+        source.githubWorkflow = workflow.isEmpty ? nil : workflow
+        source.githubBranch = workflow.isEmpty ? nil : branch
+        source.githubMarketingVersion = workflow.isEmpty || marketingVersion.isEmpty ? nil : marketingVersion
+        do {
+            try modelContext.save()
+            statusMessage = "GitHub update discovery settings saved."
+        } catch {
+            statusMessage = "GitHub update settings could not be saved: \(error.localizedDescription)"
         }
     }
 

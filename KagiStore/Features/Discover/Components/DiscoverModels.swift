@@ -11,6 +11,8 @@ extension StoredDiscoverApp {
             name: name,
             bundleIdentifier: bundleIdentifier,
             version: version,
+            buildNumber: buildNumber,
+            updateIdentifier: updateIdentifier,
             downloadURL: downloadURL,
             iconURL: iconURL,
             sourceID: sourceID,

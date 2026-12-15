@@ -105,6 +105,7 @@ struct SettingsGroupDetailView: View {
             CoreEngineSettingsSection()
             AnisetteServerSettingsSection(container: container)
             SigningAccountPreferencesSection()
+            GitHubTokenSettingsSection(container: container)
             SigningSettingsSection()
             Section {
                 NavigationLink {

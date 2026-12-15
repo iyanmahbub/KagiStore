@@ -103,6 +103,8 @@ extension LibraryView {
                                     signAndInstallOnOpen = true
                                     appToSign = app
                                 },
+                                onUpdateTap: { Task { await installPendingUpdate(for: app) } },
+                                onRemovePendingUpdateTap: { removePendingUpdate(for: app) },
                                 onCloneTap: { appToClone = app },
                                 onFastRenewTap: { profileRenewalApp = app },
                                 onExportTap: { prepareIPAExport(for: app) },
@@ -163,7 +165,7 @@ extension LibraryView {
                                 }
                                 .tint(.purple)
                                 Button(role: .destructive) {
-                                    deleteLibraryApp(app)
+                                    appToDelete = app
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
@@ -176,6 +178,26 @@ extension LibraryView {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .tracksTabBarScroll(for: .library)
+        .confirmationDialog(
+            appToDelete?.originKind == "signed" ? "Delete app and renewal source?" : "Delete Library app?",
+            isPresented: Binding(
+                get: { appToDelete != nil },
+                set: { if !$0 { appToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let appToDelete { deleteLibraryApp(appToDelete) }
+                appToDelete = nil
+            }
+            Button("Cancel", role: .cancel) { appToDelete = nil }
+        } message: {
+            if appToDelete?.originKind == "signed" {
+                Text("Deleting this signed app removes its Library record and retained signing files. The retained source bundle may be required for future in-place certificate renewal; export or keep a separate copy before continuing.")
+            } else {
+                Text("This removes the app from your Library.")
+            }
+        }
     }
 
     private func exportArchive(for app: StoredLibraryApp) {

@@ -4,6 +4,7 @@ import Foundation
 import KagiStoreArchives
 import QuickLook
 import Storage
+import SwiftData
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -12,6 +13,8 @@ import UniformTypeIdentifiers
 struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
+    @Query(sort: \\StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
+    @State var storageBreakdown: PrivateStorageBreakdown?
     @State var searchText = ""
     @State var folder: LibraryFileFolder = .inbox
     @State var sortOrder: LibraryFileSort = .name
@@ -94,6 +97,23 @@ struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_lengt
         return Int64(size)
     }
 
+    private func refreshStorageBreakdown() {
+        let fileManager = FileManager.default
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let library = fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first else { return }
+        let retainedSources = libraryApps.compactMap { app -> URL? in
+            guard app.originKind == "signed" else { return nil }
+            return app.resolvedOriginalArchiveURL
+        }
+        storageBreakdown = PrivateStorageBreakdown.measure(
+            documentsDirectory: documents,
+            libraryDirectory: library,
+            temporaryDirectory: fileManager.temporaryDirectory,
+            retainedSourceBundles: retainedSources,
+            fileManager: fileManager
+        )
+    }
+
     private var formattedTemporaryFileSize: String {
         ByteCountFormatter.string(fromByteCount: temporaryMetrics.byteCount, countStyle: .file)
     }
@@ -101,6 +121,30 @@ struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_lengt
     var body: some View {
         VStack(spacing: 0) {
             transferHubBanner
+            if let storageBreakdown {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Private Storage")
+                        .font(.caption.weight(.semibold))
+                    ForEach([
+                        storageBreakdown.documents,
+                        storageBreakdown.libraryDatabasesAndCaches,
+                        storageBreakdown.temporaryStaging,
+                        storageBreakdown.retainedResignSources
+                    ], id: \\.title) { item in
+                        HStack {
+                            Text(item.title).foregroundStyle(.secondary)
+                            Spacer()
+                            Text(ByteCountFormatter.string(fromByteCount: item.byteCount, countStyle: .file))
+                                .monospacedDigit()
+                        }
+                        .font(.caption2)
+                    }
+                }
+                .padding(12)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+            }
             if temporaryMetrics.itemCount > 0 {
                 Button {
                     let report = WorkspaceCleaner().cleanTemporaryWorkspace()
@@ -155,6 +199,7 @@ struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_lengt
             restoreExternalFolderBookmark()
             refreshFiles()
             temporaryMetrics = WorkspaceCleaner().temporaryWorkspaceMetrics()
+            refreshStorageBreakdown()
             await refreshTransferAddress()
         }
         .onDisappear {

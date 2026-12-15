@@ -369,12 +369,18 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
         isRefreshing = true
         defer { isRefreshing = false }
         await container.logger.record(.sourceRefreshStarted)
+        let githubTokens = await SourceGitHubTokenResolver.tokens(
+            sources: sources,
+            installedApps: libraryApps,
+            vault: container.vault
+        )
         let outcome = await SourceRefreshCoordinator().refresh(
             sources: sources,
             cachedApps: cachedApps,
             cachedNews: cachedNews,
             context: modelContext,
-            feedKeys: await savedFeedKeys()
+            feedKeys: await savedFeedKeys(),
+            githubTokens: githubTokens
         )
         statusMessage = outcome.message ?? "Refreshed \(outcome.refreshed) source\(outcome.refreshed == 1 ? "" : "s")."
         if outcome.refreshed > 0 { lastCacheSyncTimestamp = Date.now.timeIntervalSince1970 }
