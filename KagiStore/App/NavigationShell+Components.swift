@@ -10,6 +10,11 @@ extension NavigationShell {
         ProcessInfo.processInfo.arguments.contains("--uitesting")
     }
 
+    var usesNativeSearchTab: Bool {
+        if #available(iOS 26.0, *), !isUITesting { return true }
+        return false
+    }
+
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
         guard !isUITesting else { return }
         if newPhase == .active {
@@ -71,11 +76,14 @@ extension NavigationShell {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), !reduceTransparency, colorSchemeContrast != .increased {
             GlassEffectContainer(spacing: 8) { floatingTabBarContent }
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             floatingTabBarContent
+                .fixedSize(horizontal: false, vertical: true)
         }
         #else
         floatingTabBarContent
+            .fixedSize(horizontal: false, vertical: true)
         #endif
     }
 
@@ -107,16 +115,42 @@ extension NavigationShell {
         .padding(.horizontal, 8)
         .frame(maxWidth: 620)
         .frame(maxWidth: .infinity)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var visiblePrimaryTabs: [AppTab] {
         container.tabs.visibleTabs.filter { TabRouter.defaultVisible.contains($0) }
     }
 
+    private var additionalVisibleTabs: [AppTab] {
+        container.tabs.visibleTabs.filter {
+            !TabRouter.defaultVisible.contains($0) && $0 != .search
+        }
+    }
+
     private var floatingTabBarContent: some View {
         HStack(spacing: 4) {
             ForEach(visiblePrimaryTabs) { tab in
                 primaryTabButton(for: tab)
+            }
+            if !additionalVisibleTabs.isEmpty {
+                Menu {
+                    ForEach(additionalVisibleTabs) { tab in
+                        Button {
+                            container.tabs.select(tab)
+                        } label: {
+                            Label(tab.title, systemImage: tab.symbol)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.secondary)
+                        .frame(width: 44, height: 48)
+                        .contentShape(Capsule())
+                }
+                .accessibilityLabel("More destinations")
+                .accessibilityIdentifier("primary-tab.more")
             }
         }
         .padding(6)

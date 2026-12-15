@@ -63,6 +63,11 @@ import KagiStoreNetwork
         source = "@State private var showingHelp = false\n"
         self.assertEqual(ci_preflight.check_package_imports(path, source), [])
 
+    def test_swiftui_binding_does_not_trigger_signing_import(self) -> None:
+        path = ci_preflight.ROOT / "KagiStore/App/NavigationShell.swift"
+        source = "import SwiftUI\nlet value: Binding<Bool>\n"
+        self.assertEqual(ci_preflight.check_package_imports(path, source), [])
+
     def test_adds_throws_only_for_unhandled_try_in_test_functions(self) -> None:
         source = """func testNeedsThrows() {
     let value = try loadValue()

@@ -102,7 +102,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         rootTabView
             .toolbar(usesIPadSidebar ? .visible : .hidden, for: .tabBar)
             .toolbar {
-                if usesIPadSidebar {
+                if usesIPadSidebar && !usesNativeSearchTab {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: container.tabs.openSearch) {
                             Label("Search", systemImage: "magnifyingglass")
@@ -127,19 +127,14 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                         .padding(.bottom, 8)
                     }
                 } else if isUITesting {
-                    VStack(spacing: 0) {
-                        primaryNavigationControls
-                    }
+                    EmptyView()
                 } else if #available(iOS 18.0, *) {
-                    VStack(spacing: 8) {
-                        if container.downloads.activeCount > 0 {
-                            DownloadProgressOverlay(manager: container.downloads, activities: container.signingTasks) {
-                                router.downloadsPresented = true
-                            }
+                    if container.downloads.activeCount > 0 {
+                        DownloadProgressOverlay(manager: container.downloads, activities: container.signingTasks) {
+                            router.downloadsPresented = true
                         }
-                        primaryNavigationControls
+                        .padding(.bottom, 8)
                     }
-                    .padding(.bottom, 8)
                 } else {
                     legacyBottomBar(router: router)
                 }
@@ -375,37 +370,58 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
 
     @available(iOS 18.0, *)
     private var modernTabView: some View {
-        @Bindable var router = container.tabs
-        return Group {
+        Group {
             if usesIPadSidebar {
                 if #available(iOS 26.0, *), !isUITesting {
-                    TabView(selection: $router.selection) {
+                    TabView(selection: navigationSelection) {
                         modernTabContent
                     }
                     .tabViewStyle(.sidebarAdaptable)
                     .minimizeTabBarOnScroll()
                 } else {
-                    TabView(selection: $router.selection) {
+                    TabView(selection: navigationSelection) {
                         modernTabContent
                     }
                     .tabViewStyle(.sidebarAdaptable)
                 }
             } else if #available(iOS 26.0, *), !isUITesting {
-                TabView(selection: $router.selection) {
+                TabView(selection: navigationSelection) {
                     modernTabContent
                 }
                 .minimizeTabBarOnScroll()
+                .toolbar(.hidden, for: .tabBar)
             } else {
-                TabView(selection: $router.selection) {
+                TabView(selection: navigationSelection) {
                     modernTabContent
                 }
+                .toolbar(.hidden, for: .tabBar)
             }
         }
     }
 
+    private var navigationSelection: Binding<AppTab> {
+        Binding(
+            get: { container.tabs.selection },
+            set: { tab in
+                if tab == .search {
+                    container.tabs.openSearch()
+                } else {
+                    container.tabs.select(tab)
+                }
+            }
+        )
+    }
+
+    private var nativeNavigationTabs: [AppTab] {
+        if #available(iOS 26.0, *), !isUITesting {
+            return container.tabs.visibleTabs.filter { $0 != .search } + [.search]
+        }
+        return container.tabs.visibleTabs
+    }
+
     @available(iOS 18.0, *)
     private var modernTabContent: some TabContent<AppTab> {
-        ForEach(container.tabs.visibleTabs) { tab in
+        ForEach(nativeNavigationTabs) { tab in
             if #available(iOS 26.0, *), tab == .search {
                 Tab(tab.title, systemImage: tab.symbol, value: tab, role: .search) {
                     primaryTabRoot(for: tab)
