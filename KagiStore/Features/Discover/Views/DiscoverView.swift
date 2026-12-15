@@ -14,7 +14,7 @@ public enum DiscoverFeature {}
 struct DiscoverView: View {
     let container: AppContainer
     @Environment(\.modelContext) var modelContext
-    @Environment(\.appReduceMotionEnabled) private var reduceMotionEnabled
+    @Environment(\.appReduceMotionEnabled) var reduceMotionEnabled
     @Query(sort: \StoredRepoSource.name) var sources: [StoredRepoSource]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) var cachedApps: [StoredDiscoverApp]
     @Query(sort: \StoredRepoNews.date, order: .reverse) var cachedNews: [StoredRepoNews]

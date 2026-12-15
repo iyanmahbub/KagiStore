@@ -191,8 +191,10 @@ extension LibraryView {
               ) else {
             return nil
         }
+        let accountID = account.id
+        let anisetteServerURL = account.anisetteServerURL
         let existingRecord = await AnisetteRecordVault.load(
-            serverURL: account.anisetteServerURL,
+            serverURL: anisetteServerURL,
             vault: container.vault
         )
         let signer = container.appleIDSigner
@@ -216,7 +218,7 @@ extension LibraryView {
         await SecondarySigningEffect.perform({
             try await AnisetteRecordVault.save(
                 result.anisetteRecord,
-                serverURL: account.anisetteServerURL,
+                serverURL: anisetteServerURL,
                 vault: vault
             )
         }, onFailure: { error in
@@ -233,7 +235,7 @@ extension LibraryView {
             try await vault.save(
                 result.provisioningProfileData,
                 for: CertificateVaultKeys.appleIDProvision(
-                    account.id,
+                    accountID,
                     bundleIdentifier: result.profileBundleIdentifier
                 )
             )
