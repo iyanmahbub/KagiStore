@@ -344,11 +344,11 @@ extension DiscoverView {
                   url.scheme?.lowercased() == "https",
                   url.host != nil,
                   seen.insert(url).inserted else { return nil }
+            let hasSameVersion = !PreSignValidator.compareVersions(package.version, isLessThan: candidate.version)
+                && !PreSignValidator.compareVersions(candidate.version, isLessThan: package.version)
+            guard hasSameVersion else { return nil }
             if let expectedSHA256 = DownloadIntegrity.normalizedSHA256(package.sha256) {
-                let hasSameVersion = !PreSignValidator.compareVersions(package.version, isLessThan: candidate.version)
-                    && !PreSignValidator.compareVersions(candidate.version, isLessThan: package.version)
-                guard hasSameVersion,
-                      DownloadIntegrity.normalizedSHA256(candidate.sha256) == expectedSHA256 else { return nil }
+                guard DownloadIntegrity.normalizedSHA256(candidate.sha256) == expectedSHA256 else { return nil }
             }
             return url
         }

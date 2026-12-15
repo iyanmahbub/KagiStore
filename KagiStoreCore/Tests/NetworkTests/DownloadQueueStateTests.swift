@@ -77,5 +77,15 @@ final class DownloadQueueStateTests: XCTestCase {
         XCTAssertTrue(download.advanceToFallback())
         XCTAssertEqual(download.remoteURL, secondMirror)
         XCTAssertFalse(download.advanceToFallback())
+
+        download.status = .failed
+        download.errorMessage = "Server unavailable"
+        download.bytesReceived = 900_000
+        download.resetForRetry()
+        XCTAssertEqual(download.remoteURL, primary)
+        XCTAssertEqual(download.fallbackURLs, [firstMirror, secondMirror])
+        XCTAssertEqual(download.status, .queued)
+        XCTAssertNil(download.errorMessage)
+        XCTAssertEqual(download.bytesReceived, 0)
     }
 }

@@ -52,7 +52,6 @@ struct CertificatesView: View {
     @State var copiedUDID = false
     @State var accountPendingRevocation: StoredAppleIDAccount?
     @State var walletCarouselTargetID: String?
-    @State var isHeaderScrolled = false
     @Namespace var identityNamespace
 
     var latestVerifiedAt: Date? { certificates.compactMap(\.lastOCSPCheckAt).max() }
@@ -145,9 +144,6 @@ struct CertificatesView: View {
                 .overlay(alignment: .top) { TabBarScrollMarker() }
             }
             .tracksTabBarScroll(for: .certificates)
-            .onPreferenceChange(TabBarScrollOffsetKey.self) { offset in
-                isHeaderScrolled = offset > 4
-            }
             if let expandedIdentityID,
                let identity = walletIdentities.first(where: { $0.id == expandedIdentityID }) {
                 Color.black.opacity(0.68)
@@ -181,8 +177,6 @@ struct CertificatesView: View {
         .preferredColorScheme(.dark)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(isHeaderScrolled ? .visible : .hidden, for: .navigationBar)
-        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if container.tabs.selection == .certificates {
@@ -198,23 +192,9 @@ struct CertificatesView: View {
                             },
                             onAppleID: { showingAppleIDSheet = true },
                             onPairingRecord: { showingPairingImport = true },
-                            onVaultBackup: { showingVaultBackup = true }
+                            onVaultBackup: { showingVaultBackup = true },
+                            onSwitchIdentity: { showingProfileSwitcher = true }
                         )
-                        ProfileAvatarButton {
-                            container.tabs.settingsPresented = true
-                        }
-                        .overlay(alignment: .bottomTrailing) {
-                            if activeIdentity?.isHealthy == true {
-                                Circle().fill(Color.green).frame(width: 9, height: 9)
-                                    .overlay(Circle().strokeBorder(vaultBackgroundColor, lineWidth: 1.5))
-                                    .offset(x: 1, y: 1)
-                            }
-                        }
-                        .contextMenu {
-                            Button("Switch signing identity", systemImage: "person.crop.circle.badge.checkmark") {
-                                showingProfileSwitcher = true
-                            }
-                        }
                     }
                 }
             }

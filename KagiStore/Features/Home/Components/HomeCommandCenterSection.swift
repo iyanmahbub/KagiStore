@@ -32,7 +32,6 @@ struct HomeCommandCenterSection: View {
     }
 
     let container: AppContainer
-    @Binding var hidesRootAvatarForUtility: Bool
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var catalog: [StoredDiscoverApp]
     @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
@@ -47,10 +46,6 @@ struct HomeCommandCenterSection: View {
             ForEach(Action.allCases) { action in
                 NavigationLink {
                     destination(for: action)
-                        .onAppear { hidesRootAvatarForUtility = action == .games || action == .downloads }
-                        .onDisappear {
-                            if action == .games || action == .downloads { hidesRootAvatarForUtility = false }
-                        }
                 } label: {
                     HStack(spacing: 13) {
                         Image(systemName: action.symbol)

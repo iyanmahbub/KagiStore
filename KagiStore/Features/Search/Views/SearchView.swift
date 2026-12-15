@@ -212,7 +212,6 @@ struct SearchView: View {
                     Image(systemName: "ellipsis.circle")
                 }
                     .accessibilityLabel("Search actions")
-                    ProfileAvatarButton { container.tabs.settingsPresented = true }
                 }
             }
         }

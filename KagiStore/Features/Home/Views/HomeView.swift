@@ -43,7 +43,6 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
     @State private var pendingArchiveURL: URL?
     @State private var isSelfHealing = false
     @State private var isRenewingAll = false
-    @State private var hidesRootAvatarForUtility = false
 
     private var healthSummary: DashboardHealth {
         DashboardHealth(certificates: certificates.map { certificate in
@@ -117,7 +116,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 expiringSoonSection
                 HomePinnedAppsSection(container: container, apps: libraryApps)
                 pendingUpdatesSection
-                HomeCommandCenterSection(container: container, hidesRootAvatarForUtility: $hidesRootAvatarForUtility)
+                HomeCommandCenterSection(container: container)
                 HomeActivityTimelineView(
                     logger: container.logger,
                     downloads: container.downloads,
@@ -136,19 +135,6 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         .background(homeBackground)
         .navigationTitle("Home")
         .modifier(HomeLargeTitleCompatibility())
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarBackground(.bar, for: .navigationBar)
-        .toolbar {
-            if !hidesRootAvatarForUtility,
-               container.tabs.selection != .games,
-               container.tabs.selection != .downloads {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ProfileAvatarButton {
-                        container.tabs.settingsPresented = true
-                    }
-                }
-            }
-        }
         .task {
             networkMonitor.start()
             await reload()

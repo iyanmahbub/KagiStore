@@ -120,12 +120,21 @@ extension DownloadManager {
             scheduleQueuedDownloads()
             return
         }
+        let attemptedEndpointCount = 1 + (
+            downloads[index].initialFallbackURLs
+                ?? downloads[index].fallbackURLs
+                ?? []
+        ).count
         recordQueueDiagnostic(
             operation: "download-transfer",
             stage: "failed",
             severity: .error,
             summary: "Background download failed after all configured mirrors.",
-            state: ["reason": message]
+            state: [
+                "reason": message,
+                "attemptedEndpoints": String(attemptedEndpointCount),
+                "lastEndpointHost": downloads[index].remoteURL.host ?? "unknown"
+            ]
         )
         downloads[index].status = .failed
         downloads[index].errorMessage = message

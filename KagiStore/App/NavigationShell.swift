@@ -476,6 +476,28 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         NavigationStack {
             destination(for: tab)
         }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if tab == .discover {
+                    Button {
+                        if !container.tabs.visibleTabs.contains(.updates) {
+                            container.tabs.setVisible(true, for: .updates)
+                        }
+                        container.tabs.select(.updates)
+                    } label: {
+                        Label("Updates", systemImage: AppTab.updates.symbol)
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .accessibilityLabel("Updates")
+                    .accessibilityHint("Opens available app updates")
+                }
+                ProfileAvatarButton {
+                    container.tabs.settingsPresented = true
+                }
+            }
+        }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .background(AppTheme.canvasBackground.ignoresSafeArea())
         .modifier(AppScrollEdgeFade())
     }
 
