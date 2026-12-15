@@ -163,6 +163,7 @@ targets:
       - KagiStoreTests/FoundationTests.swift
       - KagiStoreTests/CertificateArchivePasswordDiscoveryTests.swift
       - KagiStoreTests/PackageLinkageTests.swift
+      - KagiStoreTests/AutomaticInstallWindowAppTests.swift
       - KagiStoreTests/SnapshotTests
     configFiles:
       Test: config/Test.xcconfig

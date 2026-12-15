@@ -34,7 +34,9 @@ final class FastProfileRenewalTests: XCTestCase {
         do {
             try await installer.renewProfiles([], pairingData: pairingData)
             XCTFail("An empty profile set should be rejected.")
-        } catch {}
+        } catch {
+            XCTAssertTrue(error is KagiError)
+        }
 
         do {
             try await installer.renewProfiles([
@@ -42,7 +44,9 @@ final class FastProfileRenewalTests: XCTestCase {
                 AFCTunnelProfileRenewal(bundleIdentifier: "com.example.reader", profileData: Data([0x02]))
             ], pairingData: pairingData)
             XCTFail("Duplicate bundle identifiers should be rejected.")
-        } catch {}
+        } catch {
+            XCTAssertTrue(error is KagiError)
+        }
 
         let events = await transport.events
         XCTAssertTrue(events.isEmpty)

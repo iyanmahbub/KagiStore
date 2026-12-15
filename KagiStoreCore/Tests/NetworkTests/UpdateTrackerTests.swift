@@ -98,6 +98,59 @@ final class AppUpdateTrackerTests: XCTestCase {
         XCTAssertEqual(summary.entries.first?.decision, .updateAvailable)
     }
 
+    func testSkipThisVersionMatchesExactVersionAndBuildButNotLaterBuilds() throws {
+        let defaults = try makeDefaults()
+        let tracker = AppUpdateTracker(defaults: defaults)
+        let appID = UUID()
+        let installed = StoredLibraryApp(
+            id: appID,
+            name: "Example",
+            bundleIdentifier: "com.example.app",
+            version: "1.2",
+            buildNumber: "10",
+            originKind: "signed"
+        )
+        let selected = AppPackage(
+            name: "Example",
+            bundleIdentifier: installed.bundleIdentifier,
+            version: "1.2",
+            buildNumber: "12"
+        )
+        tracker.skipVersion(selected.updateIdentity, for: appID)
+        let policy = tracker.policy(for: appID)
+        XCTAssertEqual(selected.updateIdentity, "1.2 (build 12)")
+        XCTAssertEqual(
+            tracker.decision(
+                installedVersion: installed.version,
+                installedBuildNumber: installed.buildNumber,
+                available: selected,
+                policy: policy
+            ),
+            .skipped
+        )
+
+        var laterBuild = selected
+        laterBuild.buildNumber = "13"
+        XCTAssertEqual(
+            tracker.decision(
+                installedVersion: installed.version,
+                installedBuildNumber: installed.buildNumber,
+                available: laterBuild,
+                policy: policy
+            ),
+            .updateAvailable
+        )
+        XCTAssertEqual(
+            tracker.decision(
+                installedVersion: installed.version,
+                installedBuildNumber: installed.buildNumber,
+                available: laterBuild,
+                policy: AppUpdateTracker.Policy(isHeld: true)
+            ),
+            .held
+        )
+    }
+
     func testCloneSuffixesCompareAgainstTheBaseBundleIdentifier() {
         let installed = StoredLibraryApp(
             name: "Example Work",

@@ -19,6 +19,7 @@ final class SourceFeedParserTests: XCTestCase {
             "name": "Reader",
             "bundleIdentifier": "org.example.reader",
             "version": "2.1",
+            "buildNumber": "42",
             "downloadURL": "https://example.test/reader.ipa"
           }],
           "news": [{"title": "Reader updated", "appID": "org.example.reader", "date": "2026-12-01T10:00:00Z"}],
@@ -33,6 +34,7 @@ final class SourceFeedParserTests: XCTestCase {
         XCTAssertEqual(feed.apps.count, 1)
         XCTAssertEqual(feed.apps.first?.bundleIdentifier, "org.example.reader")
         XCTAssertEqual(feed.apps.first?.version, "2.1")
+        XCTAssertEqual(feed.apps.first?.buildNumber, "42")
         XCTAssertEqual(feed.news.first?.title, "Reader updated")
         XCTAssertEqual(feed.permissions, ["Camera"])
     }

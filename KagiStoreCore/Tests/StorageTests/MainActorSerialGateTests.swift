@@ -28,7 +28,7 @@ final class MainActorSerialGateTests: XCTestCase {
                 await Task.yield()
                 counters.holders -= 1
                 counters.finished += 1
-                gate.release()
+                await gate.release()
             })
         }
         for job in jobs {
@@ -47,13 +47,13 @@ final class MainActorSerialGateTests: XCTestCase {
         let waiter = Task { @MainActor in
             await gate.acquire()
             counters.order.append(2)
-            gate.release()
+            await gate.release()
         }
 
         await Task.yield()
         await Task.yield()
         counters.order.append(1)
-        gate.release()
+        await gate.release()
         await waiter.value
 
         XCTAssertEqual(counters.order, [1, 2])
@@ -63,10 +63,10 @@ final class MainActorSerialGateTests: XCTestCase {
         let gate = MainActorSerialGate()
 
         await gate.acquire()
-        gate.release()
+        await gate.release()
         await gate.acquire()
-        gate.release()
+        await gate.release()
         await gate.acquire()
-        gate.release()
+        await gate.release()
     }
 }
