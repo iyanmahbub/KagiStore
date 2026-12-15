@@ -220,21 +220,29 @@ public actor AppStoreVersionHistoryCoordinator {
               let results = object["results"] as? [[String: Any]] else {
             throw AppStoreLookupError.invalidResponse
         }
-        return results.compactMap { entry in
+        var apps: [AppStoreCatalogApp] = []
+        for entry in results {
             guard let trackID = appStoreStringValue(entry["trackId"]),
                   let bundleID = entry["bundleId"] as? String,
-                  let name = entry["trackName"] as? String else { return nil }
-            return AppStoreCatalogApp(
+                  let name = entry["trackName"] as? String else { continue }
+            let version = entry["version"] as? String ?? "Unknown"
+            let primaryArtwork = entry["artworkUrl512"] as? String
+            let fallbackArtwork = entry["artworkUrl100"] as? String
+            let artworkURL = primaryArtwork.flatMap { URL(string: $0) }
+                ?? fallbackArtwork.flatMap { URL(string: $0) }
+            let storeLink = entry["trackViewUrl"] as? String
+            let storeURL = storeLink.flatMap { URL(string: $0) }
+            apps.append(AppStoreCatalogApp(
                 appID: trackID,
                 bundleIdentifier: bundleID,
                 name: name,
-                version: entry["version"] as? String ?? "Unknown",
+                version: version,
                 storefront: storefront,
-                artworkURL: (entry["artworkUrl512"] as? String).flatMap { URL(string: $0) }
-                    ?? (entry["artworkUrl100"] as? String).flatMap { URL(string: $0) },
-                storeURL: (entry["trackViewUrl"] as? String).flatMap { URL(string: $0) }
-            )
+                artworkURL: artworkURL,
+                storeURL: storeURL
+            ))
         }
+        return apps
     }
 
     public func versions(
@@ -291,26 +299,42 @@ public actor AppStoreVersionHistoryCoordinator {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw AppStoreLookupError.invalidResponse
         }
-        let raw = object["versions"] as? [[String: Any]]
-            ?? object["results"] as? [[String: Any]]
-            ?? (object["versionId"] != nil ? [object] : nil)
-        guard let raw else { throw AppStoreLookupError.invalidResponse }
-        return raw.compactMap { entry in
-            guard let versionID = appStoreStringValue(entry["versionId"] ?? entry["versionID"] ?? entry["id"]),
-                  let version = entry["version"] as? String ?? entry["versionString"] as? String else { return nil }
-            let date = (entry["releaseDate"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
-            let url = (entry["downloadURL"] as? String ?? entry["downloadUrl"] as? String)
-                .flatMap { URL(string: $0) }
-            return AppStoreHistoricalVersion(
+        var rawVersions: [[String: Any]] = []
+        if let versions = object["versions"] as? [[String: Any]] {
+            rawVersions = versions
+        } else if let results = object["results"] as? [[String: Any]] {
+            rawVersions = results
+        } else if object["versionId"] != nil {
+            rawVersions = [object]
+        } else {
+            throw AppStoreLookupError.invalidResponse
+        }
+
+        var versions: [AppStoreHistoricalVersion] = []
+        let dateFormatter = ISO8601DateFormatter()
+        for entry in rawVersions {
+            let rawVersionID = entry["versionId"] ?? entry["versionID"] ?? entry["id"]
+            guard let versionID = appStoreStringValue(rawVersionID) else { continue }
+            let version = (entry["version"] as? String) ?? (entry["versionString"] as? String)
+            guard let version else { continue }
+            let rawDate = entry["releaseDate"] as? String
+            let releaseDate = rawDate.flatMap { dateFormatter.date(from: $0) }
+            let rawURL = (entry["downloadURL"] as? String) ?? (entry["downloadUrl"] as? String)
+            let downloadURL = rawURL.flatMap { URL(string: $0) }
+            versions.append(AppStoreHistoricalVersion(
                 versionID: versionID,
                 version: version,
-                releaseDate: date,
-                downloadURL: url
-            )
-        }.sorted {
-            if $0.releaseDate != $1.releaseDate { return ($0.releaseDate ?? .distantPast) > ($1.releaseDate ?? .distantPast) }
-            return $0.versionID.localizedStandardCompare($1.versionID) == .orderedDescending
+                releaseDate: releaseDate,
+                downloadURL: downloadURL
+            ))
         }
+        versions.sort { first, second in
+            let firstDate = first.releaseDate ?? .distantPast
+            let secondDate = second.releaseDate ?? .distantPast
+            if firstDate != secondDate { return firstDate > secondDate }
+            return first.versionID.localizedStandardCompare(second.versionID) == .orderedDescending
+        }
+        return versions
     }
 
     private func fetch(_ url: URL) async throws -> Data {
