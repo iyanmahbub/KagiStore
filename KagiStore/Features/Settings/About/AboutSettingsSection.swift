@@ -13,7 +13,7 @@ struct AboutSettingsSection: View {
     @State private var showingFinalResetConfirmation = false
 
     var body: some View {
-        Section("About") {
+        Section {
             LabeledContent("Version", value: container.configuration.version)
             LabeledContent("Build", value: container.configuration.buildNumber)
             LabeledContent("Environment", value: container.configuration.environmentName)
@@ -25,13 +25,15 @@ struct AboutSettingsSection: View {
                 DebugMenuView(logger: container.logger)
             }
             #endif
+        } header: {
+            Text("About")
         }
         .id("about.details")
         .sheet(isPresented: $showingAcknowledgements) {
             OpenSourceLegalNoticesView()
         }
 
-        Section("Reset") {
+        Section {
             Button("Reset app preferences", role: .destructive) {
                 showingSettingsResetConfirmation = true
             }
@@ -41,6 +43,8 @@ struct AboutSettingsSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        } header: {
+            Text("Reset")
         }
         .id("about.reset")
         .confirmationDialog(
@@ -152,6 +156,9 @@ struct AboutSettingsSection: View {
         "selfHealRevokedApps",
         "automaticAppUpdatesEnabled",
         "wifiOnlyDownloads",
+        "automaticInstallWindowEnabled",
+        "automaticInstallWindowStartHour",
+        "automaticInstallWindowEndHour",
         "appLockEnabled",
         "appLockTimeoutSeconds",
         "privacyBlurWhenInactive",

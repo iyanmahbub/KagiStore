@@ -150,6 +150,12 @@ extension AppContainer {
     }
 
     func performAutomaticRefresh() async throws -> (renewed: Int, skipped: Int, failed: Int) {
+        try await backgroundSigningQueue.run { [self] in
+            try await performAutomaticRefreshQueued()
+        }
+    }
+
+    private func performAutomaticRefreshQueued() async throws -> (renewed: Int, skipped: Int, failed: Int) {
         await logger.record(.automaticRenewalStarted)
         do {
             let context = persistence.container.mainContext
@@ -299,9 +305,13 @@ extension AppContainer {
                     || app.injectedTweakNames.contains($0.fileURL.lastPathComponent)
             }
             .map { TweakItem(id: $0.id, name: $0.name, fileURL: $0.fileURL, isEnabled: true) }
-        let targetCertificate = app.signedCertificateID.flatMap { certificateID in
-            context.certificates.first { $0.id == certificateID }
-        } ?? context.healthyCertificates.first
+        let preferredCertificateID = SigningIdentityPreference.preferred(
+            previousIdentityID: app.signedCertificateID,
+            validCandidateIDs: context.healthyCertificates.map(\.id)
+        )
+        let targetCertificate = preferredCertificateID.flatMap { id in
+            context.healthyCertificates.first { $0.id == id }
+        }
         let signingConfiguration = SigningConfiguration(
             customBundleIdentifier: app.bundleIdentifier,
             customDisplayName: app.name,
@@ -351,6 +361,7 @@ extension AppContainer {
         let previousArchiveURL = app.resolvedArchiveURL
         app.archiveURL = outcome.artifact.signedIPAURL
         app.archiveRelativePath = LibraryArchiveURLResolver.relativePath(for: outcome.artifact.signedIPAURL)
+        app.buildNumber = outcome.artifact.buildNumber
         // The pristine source is kept; a previously signed archive is superseded by the new one.
         if let previousArchiveURL,
            source.isPreviouslySigned || previousArchiveURL != source.archive,
@@ -382,14 +393,16 @@ extension AppContainer {
     private func signWithHealthyCertificate(
         _ request: ReplacementSigningRequest
     ) async throws -> HeadlessSigningOutcome? {
-        let currentCertificateID = request.app.signedCertificateID
-        guard request.certificateRevoked,
-              let replacement = request.healthyCertificates.first(where: { $0.id != currentCertificateID }) else {
+        let usableIDs = request.healthyCertificates.map(\.id)
+        guard let selectedID = SigningIdentityPreference.preferred(
+            previousIdentityID: request.app.signedCertificateID,
+            validCandidateIDs: usableIDs
+        ), let selected = request.healthyCertificates.first(where: { $0.id == selectedID }) else {
             return nil
         }
         return try await signHeadless(
             archiveURL: request.sourceArchive,
-            certificate: replacement,
+            certificate: selected,
             configuration: request.configuration
         )
     }

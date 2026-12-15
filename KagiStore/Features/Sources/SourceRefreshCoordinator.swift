@@ -219,6 +219,7 @@ struct SourceRefreshCoordinator: Sendable {
                 bundleIdentifier: app.bundleIdentifier,
                 version: app.version,
                 downloadURL: app.downloadURL,
+                buildNumber: app.buildNumber,
                 iconURL: app.iconURL,
                 sourceID: sourceID,
                 subtitle: app.subtitle,

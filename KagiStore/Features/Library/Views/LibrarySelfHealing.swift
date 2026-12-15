@@ -50,16 +50,19 @@ extension LibraryView {
         for target in affectedSignedApps {
             guard let source = target.renewalSource() else { continue }
             do {
-                guard let outcome = try await resign(
-                    target,
-                    source: source,
-                    healthyCert: healthyCert,
-                    fallbackAppleID: fallbackAppleID
-                ) else { continue }
+                guard let outcome = try await container.backgroundSigningQueue.run { [self] in
+                    try await resign(
+                        target,
+                        source: source,
+                        healthyCert: healthyCert,
+                        fallbackAppleID: fallbackAppleID
+                    )
+                } else { continue }
                 if source.isPreviouslySigned, source.archive != outcome.artifact.signedIPAURL {
                     try? FileManager.default.removeItem(at: source.archive)
                 }
                 target.archiveURL = outcome.artifact.signedIPAURL
+                target.buildNumber = outcome.artifact.buildNumber
                 target.signedCertificateID = outcome.certificateID
                 target.signingIdentityName = outcome.artifact.signingIdentityName
                 target.signedViaAppleID = outcome.artifact.signedViaAppleID
@@ -82,15 +85,22 @@ extension LibraryView {
         healthyCert: StoredCertificate?,
         fallbackAppleID: StoredAppleIDAccount?
     ) async throws -> (artifact: SignedArchiveArtifact, certificateID: UUID?)? {
+        let preservedCertificate = target.signedCertificateID.flatMap { id in
+            certificates.first { certificate in
+                certificate.id == id
+                    && certificate.revocationStatus.isUsableForSigning
+                    && (certificate.expirationDate ?? .distantFuture) > .now
+            }
+        } ?? healthyCert
         let configuration = signingConfiguration(
             for: target,
             source: source,
-            fallbackCertificate: healthyCert
+            fallbackCertificate: preservedCertificate
         )
         let sourceArchive = source.archive
         let hostOSVersion = UIDevice.current.systemVersion
         if let certificateResult = try await signWithCertificate(
-            healthyCert,
+            preservedCertificate,
             sourceArchive: sourceArchive,
             configuration: configuration,
             hostOSVersion: hostOSVersion
@@ -148,17 +158,19 @@ extension LibraryView {
             return nil
         }
         let password = String(data: passwordData, encoding: .utf8) ?? ""
-        let artifact = try await container.certificateSigner.signIPA(
-            archiveURL: sourceArchive,
-            p12Data: p12Data,
-            p12Password: password,
-            mobileProvisionData: profileData,
-            configuration: configuration,
-            hostOSVersion: hostOSVersion,
-            deviceUDID: deviceUDID,
-            revocationStatus: certificate.revocationStatus,
-            outputDirectory: container.signedArchivesDirectory
-        )
+        let artifact = try await BackgroundSigningRetryPolicy.perform {
+            try await container.certificateSigner.signIPA(
+                archiveURL: sourceArchive,
+                p12Data: p12Data,
+                p12Password: password,
+                mobileProvisionData: profileData,
+                configuration: configuration,
+                hostOSVersion: hostOSVersion,
+                deviceUDID: deviceUDID,
+                revocationStatus: certificate.revocationStatus,
+                outputDirectory: container.signedArchivesDirectory
+            )
+        }
         return (artifact, certificate.id)
     }
 
@@ -182,29 +194,58 @@ extension LibraryView {
             serverURL: account.anisetteServerURL,
             vault: container.vault
         )
-        let result = try await container.appleIDSigner.signIPAWithAppleIDAndRecord(
-            archiveURL: sourceArchive,
-            credentials: credentials,
-            deviceUDID: deviceUDID,
-            deviceName: UIDevice.current.name,
-            configuration: configuration,
-            hostOSVersion: hostOSVersion,
-            existingAnisetteRecord: existingRecord,
-            requestTimeout: container.anisetteRequestTimeout,
-            outputDirectory: container.signedArchivesDirectory
-        )
-        try await AnisetteRecordVault.save(
-            result.anisetteRecord,
-            serverURL: account.anisetteServerURL,
-            vault: container.vault
-        )
-        try await container.vault.save(
-            result.provisioningProfileData,
-            for: CertificateVaultKeys.appleIDProvision(
-                account.id,
-                bundleIdentifier: result.profileBundleIdentifier
+        let signer = container.appleIDSigner
+        let vault = container.vault
+        let requestTimeout = container.anisetteRequestTimeout
+        let outputDirectory = container.signedArchivesDirectory
+        let result = try await BackgroundSigningRetryPolicy.perform {
+            try await signer.signIPAWithAppleIDAndRecord(
+                archiveURL: sourceArchive,
+                credentials: credentials,
+                deviceUDID: deviceUDID,
+                deviceName: UIDevice.current.name,
+                configuration: configuration,
+                hostOSVersion: hostOSVersion,
+                existingAnisetteRecord: existingRecord,
+                requestTimeout: requestTimeout,
+                outputDirectory: outputDirectory
             )
-        )
+        }
+        let diagnostics = container.diagnostics
+        await SecondarySigningEffect.perform({
+            try await AnisetteRecordVault.save(
+                result.anisetteRecord,
+                serverURL: account.anisetteServerURL,
+                vault: vault
+            )
+        }, onFailure: { error in
+            await diagnostics.record(
+                domain: .certificates,
+                operation: "profile-renewal-session",
+                stage: "secondary-persistence-warning",
+                severity: .warning,
+                humanSummary: "Profile renewal succeeded, but the refreshed Apple ID session could not be saved.",
+                technicalDetail: error.localizedDescription
+            )
+        })
+        await SecondarySigningEffect.perform({
+            try await vault.save(
+                result.provisioningProfileData,
+                for: CertificateVaultKeys.appleIDProvision(
+                    account.id,
+                    bundleIdentifier: result.profileBundleIdentifier
+                )
+            )
+        }, onFailure: { error in
+            await diagnostics.record(
+                domain: .certificates,
+                operation: "profile-renewal-receipt",
+                stage: "secondary-persistence-warning",
+                severity: .warning,
+                humanSummary: "Profile renewal succeeded, but its profile receipt could not be persisted.",
+                technicalDetail: error.localizedDescription
+            )
+        })
         return (result.artifact, nil)
     }
 }

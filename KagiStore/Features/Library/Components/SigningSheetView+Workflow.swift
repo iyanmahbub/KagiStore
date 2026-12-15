@@ -134,13 +134,15 @@ extension SigningSheetView {
                 selectedGroups: $selectedAppGroups
             )
         } else {
-            Section("App Groups") {
+            Section {
                 Text(
                     "Apple ID profiles are checked against the capabilities Apple issues for this app. "
                         + "No unauthorized group can be added through custom entitlements."
                 )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            } header: {
+                Text("App Groups")
             }
         }
     }
@@ -262,17 +264,17 @@ extension SigningSheetView {
         liveRevocationStatusForSigning = liveStatus
         guard case .revoked = liveStatus else { return true }
         let policy = RevokedCertificateSigningPolicy(rawValue: selectedRevocationGuardrail.rawValue) ?? .warn
-        switch policy.decision(for: liveStatus, confirmed: confirmedRevokedSigning) {
-        case .blocked:
+        let decision = policy.decision(for: liveStatus, confirmed: confirmedRevokedSigning)
+        if decision == .blocked {
             AppHaptics.error()
             errorMessage = "Signing is blocked because this certificate has been revoked."
             return false
-        case .confirmationRequired:
+        }
+        if decision == .confirmationRequired {
             showingRevocationConfirmation = true
             return false
-        case .proceed:
-            return true
         }
+        return true
     }
 
     @MainActor
@@ -369,6 +371,7 @@ extension SigningSheetView {
             bundleIdentifier: outcome.artifact.bundleIdentifier,
             version: outcome.artifact.version,
             sourceID: app.sourceID,
+            buildNumber: outcome.artifact.buildNumber,
             originKind: "signed",
             archiveURL: outcome.artifact.signedIPAURL,
             originalArchiveURL: sourceArchive,

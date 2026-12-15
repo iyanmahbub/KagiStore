@@ -28,17 +28,19 @@ extension AppContainer {
               let profileData = try await vault.data(for: CertificateVaultKeys.provision(certificate.id)) else {
             return nil
         }
-        let artifact = try await certificateSigner.signIPA(
-            archiveURL: archiveURL,
-            p12Data: p12Data,
-            p12Password: String(data: passwordData, encoding: .utf8) ?? "",
-            mobileProvisionData: profileData,
-            configuration: configuration,
-            hostOSVersion: UIDevice.current.systemVersion,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
-            revocationStatus: certificate.revocationStatus,
-            outputDirectory: signedArchivesDirectory
-        )
+        let artifact = try await BackgroundSigningRetryPolicy.perform {
+            try await certificateSigner.signIPA(
+                archiveURL: archiveURL,
+                p12Data: p12Data,
+                p12Password: String(data: passwordData, encoding: .utf8) ?? "",
+                mobileProvisionData: profileData,
+                configuration: configuration,
+                hostOSVersion: UIDevice.current.systemVersion,
+                deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+                revocationStatus: certificate.revocationStatus,
+                outputDirectory: signedArchivesDirectory
+            )
+        }
         return (artifact, certificate.id)
     }
 
@@ -50,18 +52,37 @@ extension AppContainer {
     ) async throws -> HeadlessSigningOutcome {
         let anisetteServerURL = credentials.summary.anisetteServerURL
         let existingRecord = await AnisetteRecordVault.load(serverURL: anisetteServerURL, vault: vault)
-        let result = try await appleIDSigner.signIPAWithAppleIDAndRecord(
-            archiveURL: archiveURL,
-            credentials: credentials,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID") ?? "",
-            deviceName: UIDevice.current.name,
-            configuration: configuration,
-            hostOSVersion: UIDevice.current.systemVersion,
-            existingAnisetteRecord: existingRecord,
-            requestTimeout: anisetteRequestTimeout,
-            outputDirectory: signedArchivesDirectory
-        )
-        try await AnisetteRecordVault.save(result.anisetteRecord, serverURL: anisetteServerURL, vault: vault)
+        let result = try await BackgroundSigningRetryPolicy.perform {
+            try await appleIDSigner.signIPAWithAppleIDAndRecord(
+                archiveURL: archiveURL,
+                credentials: credentials,
+                deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID") ?? "",
+                deviceName: UIDevice.current.name,
+                configuration: configuration,
+                hostOSVersion: UIDevice.current.systemVersion,
+                existingAnisetteRecord: existingRecord,
+                requestTimeout: anisetteRequestTimeout,
+                outputDirectory: signedArchivesDirectory
+            )
+        }
+        let diagnostics = self.diagnostics
+        let secretVault = vault
+        await SecondarySigningEffect.perform({
+            try await AnisetteRecordVault.save(
+                result.anisetteRecord,
+                serverURL: anisetteServerURL,
+                vault: secretVault
+            )
+        }, onFailure: { error in
+            await diagnostics.record(
+                domain: .certificates,
+                operation: "background-signing-session",
+                stage: "secondary-persistence-warning",
+                severity: .warning,
+                humanSummary: "Signing completed, but the refreshed Apple ID session could not be saved.",
+                technicalDetail: error.localizedDescription
+            )
+        })
         return (result.artifact, nil)
     }
 

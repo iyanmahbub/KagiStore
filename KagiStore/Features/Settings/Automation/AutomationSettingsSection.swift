@@ -11,6 +11,9 @@ struct AutomationSettingsSection: View {
     @AppStorage("selfHealRevokedApps") private var selfHealRevokedApps = true
     @AppStorage("automaticAppUpdatesEnabled") private var automaticAppUpdatesEnabled = false
     @AppStorage("wifiOnlyDownloads") private var wifiOnlyDownloads = false
+    @AppStorage("automaticInstallWindowEnabled") private var installWindowEnabled = false
+    @AppStorage("automaticInstallWindowStartHour") private var installWindowStartHour = 23
+    @AppStorage("automaticInstallWindowEndHour") private var installWindowEndHour = 5
     @AppStorage("autoRefreshWindowDays") private var windowDays = AutoRefreshScheduler.defaultRenewalWindowDays
     @AppStorage("autoRefreshIntervalHours") private var intervalHours = AutoRefreshScheduler.defaultIntervalHours
     @AppStorage(AutoRefreshScheduler.lastRefreshPreferenceKey) private var lastRefreshTimestamp = 0.0
@@ -22,7 +25,7 @@ struct AutomationSettingsSection: View {
     }
 
     var body: some View {
-        Section("Background Refresh") {
+        Section {
             Toggle("Refresh eligible apps automatically", isOn: $autoRefreshEnabled)
                 .onChange(of: autoRefreshEnabled) { _, enabled in
                     container.autoRefreshScheduler.setEnabled(enabled)
@@ -34,6 +37,14 @@ struct AutomationSettingsSection: View {
             Toggle("Re-sign apps affected by revoked certificates", isOn: $selfHealRevokedApps)
             Toggle("Queue app updates after source refresh", isOn: $automaticAppUpdatesEnabled)
             Toggle("Wi-Fi only automatic downloads", isOn: $wifiOnlyDownloads)
+            Toggle("Limit automatic installs to a time window", isOn: $installWindowEnabled)
+            if installWindowEnabled {
+                Stepper("Install window starts at \(installWindowStartHour):00", value: $installWindowStartHour, in: 0...23)
+                Stepper("Install window ends at \(installWindowEndHour):00", value: $installWindowEndHour, in: 0...23)
+                Text("Overnight windows, such as 23:00–05:00, continue across midnight.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Stepper("Re-sign apps expiring within \(windowDays) days", value: $windowDays, in: 1...30)
             Stepper("Request refresh after \(intervalHours) hours", value: $intervalHours, in: 6...48, step: 6)
                 .onChange(of: intervalHours) { _, _ in
@@ -47,6 +58,8 @@ struct AutomationSettingsSection: View {
     """)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        } header: {
+            Text("Background Refresh")
         }
         .id("automation.background")
     }

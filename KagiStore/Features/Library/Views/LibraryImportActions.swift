@@ -341,6 +341,7 @@ extension LibraryView {
             name: report.displayName,
             bundleIdentifier: report.bundleIdentifier,
             version: report.version,
+            buildNumber: report.buildNumber,
             originKind: originKind,
             archiveRelativePath: relativePath,
             originalArchiveRelativePath: relativePath,

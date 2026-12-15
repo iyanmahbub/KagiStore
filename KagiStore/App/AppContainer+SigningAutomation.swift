@@ -17,6 +17,12 @@ extension AppContainer {
     /// Applies the import-stage rules to an app that was just added to the Library.
     /// Returns a short message for the user, or `nil` when no rule had anything to do.
     func applyImportRules(to app: StoredLibraryApp, in modelContext: ModelContext) async -> String? {
+        await backgroundSigningQueue.run { [self] in
+            await applyImportRulesQueued(to: app, in: modelContext)
+        }
+    }
+
+    private func applyImportRulesQueued(to app: StoredLibraryApp, in modelContext: ModelContext) async -> String? {
         let rules = SigningAutomationRules.stored()
         guard rules.autoSign, app.originKind != "signed", let sourceArchive = app.resolvedArchiveURL else { return nil }
         await signingAutomationGate.acquire()
@@ -79,7 +85,15 @@ extension AppContainer {
         var notes: [String] = []
         var verificationState: InstallVerificationState?
         var libraryChanged = false
-        if installRequested || afterSigning.contains(.install) {
+        let automaticInstallRequested = afterSigning.contains(.install)
+        let installWindow = AutomaticInstallWindow(
+            isEnabled: UserDefaults.standard.bool(forKey: "automaticInstallWindowEnabled"),
+            startHour: UserDefaults.standard.object(forKey: "automaticInstallWindowStartHour") as? Int ?? 23,
+            endHour: UserDefaults.standard.object(forKey: "automaticInstallWindowEndHour") as? Int ?? 5
+        )
+        if automaticInstallRequested && !installRequested && !installWindow.contains(.now) {
+            notes.append("Signed successfully. Automatic installation is deferred until its configured time window.")
+        } else if installRequested || automaticInstallRequested {
             let route = try await installSignedIPA(
                 at: artifact.signedIPAURL,
                 bundleIdentifier: artifact.bundleIdentifier,
@@ -236,6 +250,7 @@ extension AppContainer {
             bundleIdentifier: outcome.artifact.bundleIdentifier,
             version: outcome.artifact.version,
             sourceID: app.sourceID,
+            buildNumber: outcome.artifact.buildNumber,
             originKind: "signed",
             archiveURL: outcome.artifact.signedIPAURL,
             originalArchiveURL: sourceArchive,

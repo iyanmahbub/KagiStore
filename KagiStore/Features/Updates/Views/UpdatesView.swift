@@ -42,6 +42,7 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
     @Query(sort: \StoredRepoNews.date, order: .reverse) private var cachedNews: [StoredRepoNews]
     @Environment(\.modelContext) private var modelContext
     @AppStorage("updates.header.collapsed") private var isHeaderCollapsed = false
+    @AppStorage("wifiOnlyDownloads") private var wifiOnlyDownloads = false
     @State private var summary = AppUpdateTracker.Summary()
     @State private var showingHidden = false
     @State private var statusMessage: String?
@@ -85,9 +86,9 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
             if !summary.actionable.isEmpty {
                 Section {
                     Button {
-                        if cellularMonitor.isUsingCellular
-                            || (UserDefaults.standard.bool(forKey: "wifiOnlyDownloads")
-                                && !cellularMonitor.isUsingWiFi) {
+                        if wifiOnlyDownloads && !cellularMonitor.isUsingWiFi {
+                            statusMessage = "Wi-Fi Only is enabled. Updates will be queued when Wi-Fi is available."
+                        } else if cellularMonitor.isUsingCellular {
                             requiresNetworkConfirmation = true
                         } else {
                             updateAll()
@@ -103,12 +104,18 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
             }
 
             Section {
+                Toggle("Wi-Fi only downloads", isOn: $wifiOnlyDownloads)
+                Text("Automatic and queued app downloads wait for Wi-Fi when this is enabled.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Show held, skipped, and ignored apps", isOn: $showingHidden)
                 NavigationLink {
                     rollbackList
                 } label: {
                     Label("Rollback backups (\(rollbackRecords.count))", systemImage: "arrow.uturn.backward.circle")
                 }
+            } header: {
+                Text("Download policy")
             }
 
             if visibleEntries.isEmpty {
@@ -147,7 +154,7 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
             Button("Queue Updates") { updateAll() }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Your network is cellular or Wi-Fi-only mode is enabled. Large downloads may use mobile data.")
+            Text("Large downloads may use mobile data on the current cellular network.")
         }
         .alert("Updates", isPresented: Binding(
             get: { statusMessage != nil },
@@ -201,12 +208,12 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
     @ViewBuilder
     private func policyMenu(for entry: AppUpdateTracker.Entry) -> some View {
         Menu {
-            if let version = entry.available?.version {
+            if let available = entry.available {
                 Button {
-                    tracker.skipVersion(version, for: entry.installed.id)
+                    tracker.skipVersion(available.updateIdentity, for: entry.installed.id)
                     reload()
                 } label: {
-                    Label("Ignore version \(version)", systemImage: "arrow.uturn.forward")
+                    Label("Skip This Version · \(available.updateIdentity)", systemImage: "arrow.uturn.forward")
                 }
             }
             Button {
@@ -371,6 +378,10 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
         let packages = tracker.updatesToEnqueue(from: summary)
         guard !packages.isEmpty else {
             statusMessage = "None of the pending updates include a download URL."
+            return
+        }
+        guard !(wifiOnlyDownloads && !cellularMonitor.isUsingWiFi) else {
+            statusMessage = "Wi-Fi Only is enabled. Updates will be queued when Wi-Fi is available."
             return
         }
         guard !isQueueing else { return }
