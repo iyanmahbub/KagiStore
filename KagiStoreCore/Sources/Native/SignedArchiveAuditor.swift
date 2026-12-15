@@ -223,7 +223,7 @@ private extension SignedArchiveAuditor {
         )
     }
 
-    func streamingAppBundle(at archiveURL: URL) throws -> AppBundleSnapshot {
+    private func streamingAppBundle(at archiveURL: URL) throws -> AppBundleSnapshot {
         let metadata = try indexedArchiveMetadata(at: archiveURL)
         let appRoot = try mainAppRoot(in: Array(metadata.keys))
         let infoEntry = try readStreamingInfo(at: archiveURL, appRoot: appRoot, metadata: metadata)
@@ -269,7 +269,7 @@ private extension SignedArchiveAuditor {
         return infoEntry
     }
 
-    func readStreamingAppBundle(
+    private func readStreamingAppBundle(
         at archiveURL: URL,
         appRoot: String,
         info: [String: Any],
@@ -316,7 +316,7 @@ private extension SignedArchiveAuditor {
         )
     }
 
-    func auditedReport(
+    private func auditedReport(
         for bundle: AppBundleSnapshot,
         requireSignedArtifact: Bool,
         includeMainExecutable: Bool
