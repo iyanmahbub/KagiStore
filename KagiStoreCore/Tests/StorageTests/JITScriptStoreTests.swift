@@ -35,6 +35,14 @@ final class JITScriptStoreTests: XCTestCase {
         } catch let error as JITScriptStore.ScriptError {
             XCTAssertEqual(error, .invalidExtension)
         }
+        for invalidName in ["../script.js", "folder/script.js", "folder\\script.js", "..\\script.js"] {
+            do {
+                _ = try await store.importScript(data: Data("let x = 1;".utf8), fileName: invalidName)
+                XCTFail("Expected path traversal filename to fail: \(invalidName)")
+            } catch let error as JITScriptStore.ScriptError {
+                XCTAssertEqual(error, .invalidFileName)
+            }
+        }
         for invalidData in [Data([0xFF]), Data("  \n".utf8)] {
             do {
                 _ = try await store.importScript(data: invalidData, fileName: "script.js")

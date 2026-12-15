@@ -73,7 +73,7 @@ final class LoopbackTunnelTests: XCTestCase {
         )
         let standard = identity.standardConfiguration(brandName: "Example Brand")
         XCTAssertTrue(standard.contains("Address = 10.7.0.10/24"))
-        XCTAssertTrue(standard.contains("AllowedIPs = 10.7.0.1/32"))
+        XCTAssertTrue(standard.contains("AllowedIPs = 10.7.1.1/32"))
         XCTAssertTrue(standard.contains("Endpoint = 127.0.0.1:51820"))
         XCTAssertTrue(standard.contains("PrivateKey = \(identity.clientPrivateKey.base64EncodedString())"))
         XCTAssertTrue(standard.contains("PublicKey = \(identity.serverPublicKey.base64EncodedString())"))
@@ -81,7 +81,7 @@ final class LoopbackTunnelTests: XCTestCase {
         XCTAssertEqual(identity.clientPublicKey.count, 32)
 
         let yaml = LoopbackYAMLProfile.yaml(brandName: "Example Brand")
-        XCTAssertTrue(yaml.contains("loopback-address:\n    - 10.7.0.1"))
+        XCTAssertTrue(yaml.contains("loopback-address:\n    - 10.7.1.1"))
         XCTAssertTrue(yaml.contains("route-address:\n    - 10.7.0.0/16"))
         XCTAssertTrue(yaml.contains("inet4-route-address:\n    - 10.7.0.0/16"))
         XCTAssertTrue(yaml.contains("- MATCH,DIRECT"))

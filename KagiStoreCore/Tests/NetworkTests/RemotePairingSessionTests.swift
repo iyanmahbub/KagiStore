@@ -47,6 +47,23 @@ final class RemotePairingSessionTests: XCTestCase {
         }
     }
 
+    func testPairingWorkflowModesFollowTargetOSVersionBoundaries() throws {
+        XCTAssertEqual(PairingWorkflowSelector.select(forOSVersion: "17.3"), .unsupportedVersion)
+        XCTAssertEqual(PairingWorkflowSelector.select(forOSVersion: "17.4"), .pairingFileImport)
+        XCTAssertEqual(PairingWorkflowSelector.select(forOSVersion: "26.3"), .pairingFileImport)
+        XCTAssertEqual(PairingWorkflowSelector.select(forOSVersion: "26.4"), .remotePairingRequired)
+        XCTAssertEqual(PairingWorkflowSelector.select(forOSVersion: "26.9"), .remotePairingRequired)
+        XCTAssertEqual(PairingWorkflowSelector.select(forOSVersion: "27.0"), .onDevicePairing)
+        XCTAssertEqual(PairingWorkflowSelector.select(forOSVersion: "not-an-os"), .unsupportedVersion)
+
+        let legacy = try makeRecord(format: .lockdown, version: "26.3")
+        XCTAssertEqual(try PairingTransportSelector.select(for: legacy), .classicLockdown)
+        let unsupportedLegacy = try makeRecord(format: .lockdown, version: "26.4")
+        XCTAssertThrowsError(try PairingTransportSelector.select(for: unsupportedLegacy)) { error in
+            XCTAssertEqual(error as? PairingTransportSelectionError, .remotePairingRequired)
+        }
+    }
+
     func testRemotePairingControlFrameRoundTripsAndRejectsBadMagic() throws {
         let envelope: [String: Any] = [
             "message": ["plain": ["_0": ["request": "handshake"]]],
