@@ -7,114 +7,128 @@ import UIKit
 
 extension AppDetailView {
     var hero: some View {
-        HStack(alignment: .center, spacing: 18) {
-            ProductAppIcon(url: current.iconURL, seed: current.bundleIdentifier)
-                .frame(width: 108, height: 108)
-                .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
-            VStack(alignment: .leading, spacing: 8) {
-                Text(current.name)
-                    .font(.largeTitle.bold())
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                NavigationLink {
-                    developerDirectory(developerDisplayName)
-                } label: {
-                    Text(developerDisplayName)
-                        .font(.subheadline)
-                        .foregroundStyle(.tint)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 16) {
+                ProductAppIcon(url: current.iconURL, seed: current.bundleIdentifier)
+                    .frame(width: 84, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(current.name)
+                        .font(.title2.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    NavigationLink {
+                        developerDirectory(developerDisplayName)
+                    } label: {
+                        Text(productSubtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .accessibilityLabel(developerDisplayName)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                Text(current.subtitle ?? current.bundleIdentifier)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            DiscoverAdaptiveGradient(seed: current.bundleIdentifier, iconURL: current.iconURL)
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-    }
-
-    var acquisitionActions: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                OneViewInstallButton(
-                    stage: installStage,
-                    install: queueCurrentArchive,
-                    cancel: cancelCurrentDownload,
-                    open: openLibrary
-                )
-                Button(action: toggleWatchlist) {
-                    Image(systemName: isWatchlisted ? "bookmark.fill" : "bookmark")
-                        .frame(width: 42, height: 42)
-                        .background(.tint.opacity(0.12), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isWatchlisted ? "Remove from Watchlist" : "Add to Watchlist")
-                Button(action: toggleUpdateAlert) {
-                    Image(systemName: hasUpdateAlert ? "bell.badge.fill" : "bell")
-                        .frame(width: 42, height: 42)
-                        .background(.tint.opacity(0.12), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(hasUpdateAlert ? "Turn off update alerts" : "Notify on updates")
-                ShareLink(item: shareText) {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .font(.subheadline.weight(.semibold))
-                        .labelStyle(.iconOnly)
-                        .frame(width: 42, height: 42)
-                        .background(.thinMaterial, in: Circle())
-                }
-                .accessibilityLabel("Share app")
-                moreActions
-            }
+            primaryAcquisitionControl
             if usesCellular, let size = current.fileSizeBytes, size > 200 * 1_024 * 1_024 {
-                Label(
-                    "Large package · cellular confirmation required",
-                    systemImage: "antenna.radiowaves.left.and.right"
-                )
+                Label("Large package · cellular confirmation required", systemImage: "antenna.radiowaves.left.and.right")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
     }
 
-    var signingAndQuickActions: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if let identity = accounts.first {
-                    ProductBadge(
-                        title: "Signing · \(identity.teamName)",
-                        symbol: "signature",
-                        tint: .purple
-                    )
+    @ViewBuilder
+    private var primaryAcquisitionControl: some View {
+        if installStage.isDownloading {
+            OneViewInstallButton(
+                stage: installStage,
+                install: queueCurrentArchive,
+                cancel: cancelCurrentDownload,
+                open: openLibrary
+            )
+        } else if current.requiresPatreon != true && (installStage.isCompleted || (isInLibrary && !isUpdateAvailable)) {
+            Button(action: openLibrary) {
+                Label("OPEN", systemImage: "arrow.up.forward.app.fill")
+                    .font(.headline)
+                    .frame(minWidth: 116, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityLabel("Open")
+            .accessibilityHint("Opens the app in your Library for signing")
+        } else {
+            Menu {
+                if current.requiresPatreon == true {
+                    if let patreonURL = current.patreonURL {
+                        Link(destination: patreonURL) {
+                            Label("Join Patreon", systemImage: "heart.fill")
+                        }
+                    } else {
+                        Label("Creator support link unavailable", systemImage: "heart.fill")
+                    }
+                    Button("Customize…", systemImage: "slider.horizontal.3") {
+                        performInstallMode(.customize)
+                    }
                 } else {
-                    ProductBadge(title: "Signing identity not set", symbol: "signature", tint: .secondary)
+                    Button("Download Only", systemImage: "arrow.down.circle") {
+                        performInstallMode(.downloadOnly)
+                    }
+                    Button("Download & Sign", systemImage: "signature") {
+                        performInstallMode(.downloadAndSign)
+                    }
+                    Button("Sign & Install", systemImage: "arrow.down.app") {
+                        performInstallMode(.downloadSignAndInstall)
+                    }
+                    Button("Customize…", systemImage: "slider.horizontal.3") {
+                        performInstallMode(.customize)
+                    }
                 }
-                if isWatchlisted {
-                    ProductBadge(title: "In Watchlist", symbol: "bookmark.fill", tint: .orange)
+            } label: {
+                HStack(spacing: 10) {
+                    Text(primaryActionTitle)
+                        .font(.headline)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.bold))
                 }
-                if hasUpdateAlert {
-                    ProductBadge(title: "Update Alerts On", symbol: "bell.badge.fill", tint: .blue)
-                }
-                if current.isTweaked == true {
-                    ProductBadge(title: "Tweaked build", symbol: "slider.horizontal.3", tint: .purple)
-                }
+                .frame(minWidth: 116, minHeight: 44)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!installStage.isActionable && current.requiresPatreon != true)
+            .accessibilityLabel(primaryActionAccessibilityLabel)
+            .accessibilityHint(primaryActionAccessibilityHint)
+        }
+    }
+
+    var productStatusBadges: some View {
+        HStack(spacing: 8) {
+            if isWatchlisted {
+                ProductBadge(title: "In Watchlist", symbol: "bookmark.fill", tint: .orange)
+            }
+            if hasUpdateAlert {
+                ProductBadge(title: "Update Alerts On", symbol: "bell.badge.fill", tint: .blue)
+            }
+            if current.isTweaked == true {
+                ProductBadge(title: "Tweaked build", symbol: "slider.horizontal.3", tint: .purple)
             }
         }
     }
 
     var moreActions: some View {
         Menu {
-            ShareLink(item: shareText) {
-                Label("Share app", systemImage: "square.and.arrow.up")
+            Button(isWatchlisted ? "Remove from Watchlist" : "Add to Watchlist", systemImage: isWatchlisted ? "bookmark.slash" : "bookmark") {
+                toggleWatchlist()
             }
+            .accessibilityLabel(isWatchlisted ? "Remove from Watchlist" : "Add to Watchlist")
+            Button(hasUpdateAlert ? "Turn off update alerts" : "Notify on updates", systemImage: hasUpdateAlert ? "bell.slash" : "bell") {
+                toggleUpdateAlert()
+            }
+            .accessibilityLabel(hasUpdateAlert ? "Turn off update alerts" : "Notify on updates")
+            Divider()
             Button("Copy Bundle ID", systemImage: "doc.on.doc") {
                 UIPasteboard.general.string = current.bundleIdentifier
             }
@@ -138,6 +152,55 @@ extension AppDetailView {
                 .background(.thinMaterial, in: Circle())
         }
         .accessibilityLabel("More app actions")
+    }
+
+    var primaryActionTitle: String {
+        if current.requiresPatreon == true { return "GET" }
+        if isUpdateAvailable { return "UPDATE" }
+        if installStage.isCompleted || isInLibrary { return "OPEN" }
+        if case .failed = installStage { return "RETRY" }
+        return "GET"
+    }
+
+    var primaryActionAccessibilityLabel: String {
+        if current.requiresPatreon == true { return "Get" }
+        if isUpdateAvailable { return "Update" }
+        if installStage.isCompleted || isInLibrary { return "Open" }
+        if case .failed = installStage { return "Retry" }
+        if case .unavailable = installStage { return "Unavailable" }
+        return "Get"
+    }
+
+    var primaryActionAccessibilityHint: String {
+        switch installStage {
+        case .available: "Downloads and stages the archive for signing."
+        case .completed: "The archive is ready in your Library for signing."
+        case .failed(let message): message
+        case .unavailable(let reason): reason
+        case .downloading: "Transfer in progress."
+        }
+    }
+
+    var productSubtitle: String {
+        guard let subtitle = current.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines), !subtitle.isEmpty else {
+            return developerDisplayName
+        }
+        return subtitle
+    }
+
+    var installedLibraryApp: StoredLibraryApp? {
+        let baseIdentifier = current.bundleIdentifier.components(separatedBy: ".clone.").first?.lowercased()
+            ?? current.bundleIdentifier.lowercased()
+        return libraryApps.first { app in
+            let identifier = app.bundleIdentifier.components(separatedBy: ".clone.").first?.lowercased()
+                ?? app.bundleIdentifier.lowercased()
+            return identifier == baseIdentifier
+        }
+    }
+
+    var isUpdateAvailable: Bool {
+        guard let installedLibraryApp else { return false }
+        return PreSignValidator.compareVersions(installedLibraryApp.version, isLessThan: current.version)
     }
 
     @ViewBuilder
@@ -222,5 +285,16 @@ extension AppDetailView {
     var compatibility: Bool? {
         guard let minimumOSVersion = current.minimumOSVersion else { return nil }
         return !PreSignValidator.compareVersions(UIDevice.current.systemVersion, isLessThan: minimumOSVersion)
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func appDetailInlineNavigationTitleDisplayMode() -> some View {
+        if #available(iOS 26.0, *) {
+            toolbarTitleDisplayMode(.inline)
+        } else {
+            navigationBarTitleDisplayMode(.inline)
+        }
     }
 }

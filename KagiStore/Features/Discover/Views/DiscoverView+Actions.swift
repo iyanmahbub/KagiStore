@@ -237,7 +237,7 @@ extension DiscoverView {
                     + "Refresh or add a source, then try again."
                 return
             }
-            selectedApp = match
+            showAppDetail(match)
         case .release(let owner, let repository):
             container.tabs.searchQuery = "\(owner)/\(repository)"
             container.tabs.select(.search)
@@ -258,7 +258,7 @@ extension DiscoverView {
         }), listing.requiresSourceSelection, selectedApp?.id != listing.id else {
             return false
         }
-        selectedApp = listing
+        showAppDetail(listing)
         return true
     }
 
@@ -276,7 +276,7 @@ extension DiscoverView {
                     normalizedBundleIdentifier($0.bundleIdentifier)
                         == normalizedBundleIdentifier(package.bundleIdentifier)
                 }) {
-                    activePresentation = .appDetail(listing)
+                    showAppDetail(listing)
                 }
                 refreshMessage = "This source marks \(package.name) as requiring creator support. Review its details and support link."
                 continue
@@ -410,7 +410,7 @@ extension DiscoverView {
             if let listing = allAppGroups.first(where: {
                 normalizedBundleIdentifier($0.bundleIdentifier) == identifier
             }) {
-                activePresentation = .appDetail(listing)
+                showAppDetail(listing)
             }
             return
         }
@@ -449,7 +449,7 @@ extension DiscoverView {
             return
         }
         if listing.requiresSourceSelection, selectedApp?.id != listing.id {
-            selectedApp = listing
+            showAppDetail(listing)
             return
         }
         guard let package = listing.apps.first, let url = package.downloadURL, !url.isFileURL else {
@@ -461,7 +461,7 @@ extension DiscoverView {
 
     func installToSandbox(_ listing: GroupedAppListing) {
         if listing.requiresSourceSelection, selectedApp?.id != listing.id {
-            selectedApp = listing
+            showAppDetail(listing)
             return
         }
         guard let package = listing.apps.first, let url = package.downloadURL else {

@@ -40,6 +40,23 @@ extension AppDetailView {
         }
     }
 
+    func performInstallMode(_ mode: StoreInstallMode) {
+        if mode == .customize {
+            isShowingVersionHistory = true
+            return
+        }
+        guard current.requiresPatreon != true else { return }
+        if let requestInstall {
+            requestInstall(current, mode)
+        } else {
+            queueCurrentArchive()
+            if mode != .downloadOnly {
+                container.tabs.select(.library)
+                dismiss()
+            }
+        }
+    }
+
     func queuePendingCellularPackage() {
         guard let package = pendingCellularPackage, let url = package.downloadURL else { return }
         _ = manager.enqueue(
@@ -118,7 +135,8 @@ extension AppDetailView {
             manager: manager,
             relatedListings: allCatalogListings,
             usesCellular: usesCellular,
-            requestDownload: requestDownload
+            requestDownload: requestDownload,
+            requestInstall: requestInstall
         )
     }
 
@@ -130,7 +148,8 @@ extension AppDetailView {
             manager: manager,
             relatedListings: allCatalogListings,
             usesCellular: usesCellular,
-            requestDownload: requestDownload
+            requestDownload: requestDownload,
+            requestInstall: requestInstall
         )
     }
 
