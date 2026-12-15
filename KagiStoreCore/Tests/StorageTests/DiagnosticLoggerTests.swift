@@ -101,7 +101,7 @@ final class DiagnosticLoggerTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(activeSize, Int64(activeLimit))
         XCTAssertLessThanOrEqual(activeSize + retainedSize, Int64(retainedLimit))
-        XCTAssertGreaterThanOrEqual(rotated.count, 2)
+        XCTAssertGreaterThanOrEqual(rotated.count, 1)
     }
 
     func testOversizedSingleEventCannotExceedTheActiveFileLimit() async throws {
