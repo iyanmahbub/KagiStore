@@ -49,7 +49,7 @@ struct LoopbackTunnelSettingsSection: View {
         } header: {
             Text("Local Loopback Tunnel")
         } footer: {
-            Text("The responder returns authenticated IPv4 packets addressed to 10.7.0.1 and binds only to 127.0.0.1:51820. Keep \(exportName) in the foreground while using the tunnel; iOS may suspend it in the background. If another process owns UDP port 51820, stop that responder before starting this one.")
+            Text("The responder returns authenticated IPv4 packets addressed to 10.7.1.1 and binds only to 127.0.0.1:51820. Keep \(exportName) in the foreground while using the tunnel; iOS may suspend it in the background. If another process owns UDP port 51820, stop that responder before starting this one.")
         }
         .task { await refreshStatus() }
     }

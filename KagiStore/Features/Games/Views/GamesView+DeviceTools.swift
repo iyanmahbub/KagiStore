@@ -10,7 +10,7 @@ import UIKit
 
 extension GamesView {
     var pairingSection: some View {
-        Section("Pairing Files") {
+        Section {
             Button {
                 showingPairingImporter = true
             } label: {
@@ -25,9 +25,11 @@ extension GamesView {
                 }
             }
             PairingTunnelNotice()
-            Text("Classic Lockdown and Remote Pairing records select their matching transport for installation and profile services over 10.7.0.1.")
+            Text("Classic Lockdown and Remote Pairing records select their matching transport for installation and profile services over 10.7.1.1.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        } header: {
+            Text("Pairing Files")
         }
     }
 
@@ -154,7 +156,7 @@ extension GamesView {
 
     /// Entry point for the JIT sheet; the inputs live in ``JITConfigurationSheet``.
     var jitSection: some View {
-        Section("Just-in-Time Debugging") {
+        Section {
             Button {
                 showingJITSheet = true
             } label: {
@@ -167,14 +169,18 @@ extension GamesView {
             Text("Attaches debugserver over the authorized device tunnel to grant the selected app JIT.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        } header: {
+            Text("Just-in-Time Debugging")
         }
     }
 
     @ViewBuilder
     var sessionSection: some View {
         if let lastSession {
-            Section("Active Session") {
+            Section {
                 ActiveJITSessionCard(session: lastSession)
+            } header: {
+                Text("Active Session")
             }
         }
     }

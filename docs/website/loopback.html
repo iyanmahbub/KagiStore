@@ -9,8 +9,8 @@
 </head>
 <body><main>
   <h1>Local Loopback Tunnel</h1>
-  <p>The tunnel routes device traffic for <code>10.7.0.1</code> back to the local device. Its profiles are generated inside the app so the standard configuration uses the matching keypair held by the responder.</p>
+  <p>The tunnel routes device traffic for <code>10.7.1.1</code> back to the local device. Its profiles are generated inside the app so the standard configuration uses the matching keypair held by the responder.</p>
   <p>In Toolbox or Settings, start the responder and export the desired profile. The filenames are derived from the configured app display name: <code>&lt;AppBrand&gt;-Loopback.conf</code> and <code>&lt;AppBrand&gt;-Loopback.yaml</code>.</p>
   <p class="notice">Keep the app in the foreground while using the tunnel. iOS may suspend it in the background, and another process may already own UDP port 51820. A port conflict is reported when the responder cannot bind.</p>
-  <p>The YAML profile routes <code>10.7.0.0/24</code> and sets <code>loopback-address</code> to <code>10.7.0.1</code>. The standard profile targets <code>127.0.0.1:51820</code> and routes <code>10.7.0.1/32</code>.</p>
+  <p>The YAML profile routes <code>10.7.0.0/16</code> and sets <code>loopback-address</code> to <code>10.7.1.1</code>. The standard profile targets <code>127.0.0.1:51820</code> and routes <code>10.7.1.1/32</code>.</p>
 </main></body></html>

@@ -116,7 +116,7 @@ struct HomeToolboxGrid: View {
                         Circle()
                             .fill(tunnelReachable ? Color.green : Color.gray)
                             .frame(width: 7, height: 7)
-                        Text(tunnelReachable ? "10.7.0.1:62078 reachable" : "10.7.0.1:62078 unavailable")
+                        Text(tunnelReachable ? "10.7.1.1:62078 reachable" : "10.7.1.1:62078 unavailable")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Button {
@@ -178,7 +178,7 @@ struct HomeToolboxGrid: View {
     private var loopbackTile: some View {
         ToolboxTile(title: "Local Loopback Tunnel", symbol: "point.3.connected.trianglepath.dotted", tint: .teal) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Tunnel profiles for 10.7.0.1")
+                Text("Tunnel profiles for 10.7.1.1")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

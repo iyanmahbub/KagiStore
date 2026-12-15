@@ -252,7 +252,7 @@ enum AppSelfTestChecks {
                 guard record.format == .remotePairing,
                       mode == .remotePairing,
                       decoded["sequenceNumber"] as? Int == 1,
-                      AFCTunnelInstaller.defaultHost == "10.7.0.1" else {
+                      AFCTunnelInstaller.defaultHost == "10.7.1.1" else {
                     throw SelfTestError.failed("Remote Pairing parsing, transport selection, or framing failed.")
                 }
                 return "Remote Pairing records, target-version selection, and control-frame decoding passed. "
@@ -418,7 +418,7 @@ enum AppSelfTestChecks {
                 let hasBinaryAFC = packet.prefix(8) == Data("CFA6LPAA".utf8)
                 let supportsServiceTLS = LockdownCodec.serviceRequiresSSL(true)
                 guard hasBinaryAFC, supportsServiceTLS,
-                      AFCTunnelInstaller.defaultHost == "10.7.0.1",
+                      AFCTunnelInstaller.defaultHost == "10.7.1.1",
                       AFCTunnelInstaller.stagingDirectory == "/PublicStaging" else {
                     throw SelfTestError.failed("Classic Lockdown AFC binary/TLS transport is misconfigured.")
                 }

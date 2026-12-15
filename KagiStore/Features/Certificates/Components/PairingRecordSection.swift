@@ -30,7 +30,7 @@ struct PairingRecordSection: View {
             }
 
             HStack {
-                Label("Device tunnel · 10.7.0.1:62078", systemImage: "cable.connector")
+                Label("Device tunnel · 10.7.1.1:62078", systemImage: "cable.connector")
                     .font(.subheadline)
                 Spacer()
                 Text(tunnelAvailable ? "Available" : "Unavailable")

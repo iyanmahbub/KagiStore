@@ -254,8 +254,8 @@ extension CertificatesView {
                                     .frame(width: 6, height: 6)
                                     .padding(.top, 3)
                                 Text(tunnelAvailable == true
-                                    ? "10.7.0.1:62078 · Live · Local SSL"
-                                    : "10.7.0.1:62078 · Pairing required")
+                                    ? "10.7.1.1:62078 · Live · Local SSL"
+                                    : "10.7.1.1:62078 · Pairing required")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
@@ -314,7 +314,7 @@ extension CertificatesView {
     var profileSwitcherSheet: some View {
         NavigationStack {
             List {
-                Section("Signing identities") {
+                Section {
                     ForEach(walletIdentities) { identity in
                         Button {
                             setActive(identity)
@@ -333,6 +333,8 @@ extension CertificatesView {
                             }
                         }
                     }
+                } header: {
+                    Text("Signing identities")
                 }
                 Section {
                     Button {
