@@ -22,6 +22,7 @@ public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
     public let fileName: String
     public var iconURL: URL?
     public var fallbackURLs: [URL]?
+    public var expectedSHA256: String?
     public var status: ManagedDownloadStatus
     public var errorMessage: String?
     public var localURL: URL?
@@ -43,7 +44,8 @@ public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
         status: ManagedDownloadStatus = .queued,
         iconURL: URL? = nil,
         fallbackURLs: [URL] = [],
-        expectedBytes: Int64? = nil
+        expectedBytes: Int64? = nil,
+        expectedSHA256: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -51,6 +53,7 @@ public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
         self.fileName = fileName ?? remoteURL.lastPathComponent
         self.iconURL = iconURL
         self.fallbackURLs = fallbackURLs.isEmpty ? nil : fallbackURLs
+        self.expectedSHA256 = DownloadIntegrity.normalizedSHA256(expectedSHA256)
         self.status = status
         self.bytesReceived = 0
         self.totalBytes = expectedBytes

@@ -20,12 +20,12 @@ extension DownloadManager {
     }
 
     /// Applies one background-session callback to the queue model.
-    func applyTransportEvent(_ event: BackgroundDownloadTransport.Event) {
+    func applyTransportEvent(_ event: BackgroundDownloadTransport.Event) async {
         switch event {
         case .progress(let id, let received, let expected):
             applyProgress(id, received: received, expected: expected)
         case .finished(let id, let fileURL):
-            completeBackgroundDownload(id, fileURL: fileURL)
+            await completeBackgroundDownload(id, fileURL: fileURL)
         case .paused(let id, _):
             pauseBackgroundDownload(id)
         case .failed(let id, let message, _):
@@ -56,13 +56,20 @@ extension DownloadManager {
         updateActivity(for: downloads[index], status: "Downloading", progress: downloads[index].progress ?? 0.05)
     }
 
-    private func completeBackgroundDownload(_ id: UUID, fileURL: URL) {
+    private func completeBackgroundDownload(_ id: UUID, fileURL: URL) async {
         inFlight.remove(id)
         progressSamples[id] = nil
         guard let index = index(for: id) else {
             tasks[id] = nil
             persist()
             scheduleQueuedDownloads()
+            return
+        }
+        do {
+            try await DownloadIntegrity.verify(expected: downloads[index].expectedSHA256, fileURL: fileURL)
+        } catch {
+            try? fileManager.removeItem(at: fileURL)
+            fail(id, message: error.localizedDescription)
             return
         }
         downloads[index].localURL = fileURL

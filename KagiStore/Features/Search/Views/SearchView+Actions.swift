@@ -150,8 +150,12 @@ extension SearchView {
 
     @MainActor
     func queuePackage(for result: SearchFeature.Result) {
-        guard let package = catalogListing(for: result.bundleIdentifier ?? "")?.apps.first,
-              let url = package.downloadURL,
+        guard let package = catalogListing(for: result.bundleIdentifier ?? "")?.apps.first else { return }
+        guard package.requiresPatreon != true else {
+            intentError = "This source marks the archive as requiring creator support. Open its details to review the support link."
+            return
+        }
+        guard let url = package.downloadURL,
               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               url.host != nil else { return }
         if result.isInLibrary {
@@ -169,13 +173,22 @@ extension SearchView {
             showingCellularConfirmation = true
             return
         }
-        _ = container.downloads.enqueue(name: package.name, from: url)
+        _ = container.downloads.enqueue(
+            name: package.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
     }
 
     func installStage(for result: SearchFeature.Result) -> OneViewInstallButton.Stage {
         if result.isInLibrary { return .completed }
-        guard let url = catalogListing(for: result.bundleIdentifier ?? "")?.apps.first?.downloadURL else {
+        guard let package = catalogListing(for: result.bundleIdentifier ?? "")?.apps.first,
+              let url = package.downloadURL else {
             return .unavailable("No downloadable package is available from this source.")
+        }
+        if package.requiresPatreon == true {
+            return .unavailable("This source requires creator support before the archive can be downloaded.")
         }
         return OneViewInstallButton.Stage(
             download: container.downloads.downloads.first(where: { $0.remoteURL == url })
@@ -194,8 +207,15 @@ extension SearchView {
 
     @MainActor
     func confirmPackageDownload() {
-        guard let package = pendingPackage, let url = package.downloadURL else { return }
-        _ = container.downloads.enqueue(name: package.name, from: url)
+        guard let package = pendingPackage,
+              package.requiresPatreon != true,
+              let url = package.downloadURL else { return }
+        _ = container.downloads.enqueue(
+            name: package.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
         pendingPackage = nil
     }
 
@@ -218,8 +238,14 @@ extension SearchView {
         guard !packages.isEmpty else { return }
         wifiDeferredStorage = ""
         for package in packages {
-            guard let url = package.downloadURL else { continue }
-            _ = container.downloads.enqueue(name: package.name, from: url)
+            guard package.requiresPatreon != true,
+                  let url = package.downloadURL else { continue }
+            _ = container.downloads.enqueue(
+                name: package.name,
+                from: url,
+                expectedBytes: package.fileSizeBytes,
+                expectedSHA256: package.sha256
+            )
         }
     }
 

@@ -1472,6 +1472,230 @@
           }
         }
       }
+    },
+    "Add a source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a source"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "একটি সোর্স যোগ করুন"
+          }
+        }
+      }
+    },
+    "Bulk add sources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bulk add sources"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "একাধিক সোর্স যোগ করুন"
+          }
+        }
+      }
+    },
+    "Creator Support Required": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creator Support Required"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "নির্মাতাকে সহায়তা প্রয়োজন"
+          }
+        }
+      }
+    },
+    "Open creator support page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open creator support page"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "নির্মাতার সহায়তা পৃষ্ঠা খুলুন"
+          }
+        }
+      }
+    },
+    "Paste source links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste source links"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সোর্স লিংক পেস্ট করুন"
+          }
+        }
+      }
+    },
+    "Refresh all sources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh all sources"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সব সোর্স রিফ্রেশ করুন"
+          }
+        }
+      }
+    },
+    "This downloaded archive failed its SHA-256 integrity check.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This downloaded archive failed its SHA-256 integrity check."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডাউনলোড করা আর্কাইভের SHA-256 অখণ্ডতা যাচাই ব্যর্থ হয়েছে।"
+          }
+        }
+      }
+    },
+    "A valid declared digest is checked after the archive downloads.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A valid declared digest is checked after the archive downloads."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডাউনলোড শেষ হলে ঘোষিত সঠিক ডাইজেস্ট যাচাই করা হয়।"
+          }
+        }
+      }
+    },
+    "This source marks the archive as requiring creator support. KagiStore cannot verify membership; check the creator’s page before continuing.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This source marks the archive as requiring creator support. KagiStore cannot verify membership; check the creator’s page before continuing."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এই সোর্স অনুযায়ী আর্কাইভটি পেতে নির্মাতাকে সহায়তা করতে হবে। KagiStore সদস্যতা যাচাই করতে পারে না; এগোনোর আগে নির্মাতার পৃষ্ঠা দেখুন।"
+          }
+        }
+      }
+    },
+    "App charts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App charts"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "অ্যাপ চার্ট"
+          }
+        }
+      }
+    },
+    "App screenshots": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App screenshots"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "অ্যাপের স্ক্রিনশট"
+          }
+        }
+      }
+    },
+    "Featured apps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Featured apps"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "নির্বাচিত অ্যাপ"
+          }
+        }
+      }
+    },
+    "Some pending updates require creator support and were not queued.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some pending updates require creator support and were not queued."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কিছু মুলতুবি আপডেটের জন্য নির্মাতাকে সহায়তা প্রয়োজন, তাই সেগুলো কিউ করা হয়নি।"
+          }
+        }
+      }
+    },
+    "The downloaded archive failed its SHA-256 integrity check.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded archive failed its SHA-256 integrity check."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ডাউনলোড করা আর্কাইভের SHA-256 অখণ্ডতা যাচাই ব্যর্থ হয়েছে।"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

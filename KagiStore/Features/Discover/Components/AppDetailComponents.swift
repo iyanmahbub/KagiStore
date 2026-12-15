@@ -137,6 +137,8 @@ struct AppScreenshotStrip: View {
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.viewAligned)
+            .accessibilityLabel("App screenshots")
+            .accessibilityHint("Tap a screenshot to view it full screen")
         }
     }
 }

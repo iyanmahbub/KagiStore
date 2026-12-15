@@ -10,8 +10,20 @@ extension DiscoverView {
     var storefrontHeader: some View {
         DiscoverStorefrontHeader(
             updateCount: updateBundleIdentifiers.count,
-            onUpdates: { selectedCategory = .updates },
-            onSettings: { container.tabs.settingsPresented = true }
+            sourceCount: sources.count,
+            healthySourceCount: sources.filter { SourceHealthState(source: $0) == .current }.count,
+            sourcesNeedingReviewCount: sources.filter { SourceHealthState(source: $0) != .current }.count,
+            isRefreshing: isRefreshing,
+            onUpdates: {
+                selectedSourceID = nil
+                selectedCategory = .updates
+                searchQuery = ""
+            },
+            onSettings: { container.tabs.settingsPresented = true },
+            onAddSource: { activeModal = .addSource },
+            onPasteSources: pasteSourceLinks,
+            onBulkAddSources: { activeModal = .sourceTransfer },
+            onRefreshSources: { Task { await refreshSources() } }
         )
     }
 

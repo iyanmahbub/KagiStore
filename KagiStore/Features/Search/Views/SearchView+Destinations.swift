@@ -57,12 +57,18 @@ extension SearchView {
                 container: container,
                 onRequestDownloads: { packages in
                     for package in packages {
-                        guard let url = package.downloadURL,
+                        guard package.requiresPatreon != true,
+                              let url = package.downloadURL,
                               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                               url.host != nil else {
                             continue
                         }
-                        _ = container.downloads.enqueue(name: package.name, from: url)
+                        _ = container.downloads.enqueue(
+                            name: package.name,
+                            from: url,
+                            expectedBytes: package.fileSizeBytes,
+                            expectedSHA256: package.sha256
+                        )
                     }
                 }
             )
@@ -82,8 +88,14 @@ extension SearchView {
                 usesCellular: connectivity.isUsingCellular,
                 onRequestDownloads: { packages in
                     for package in packages {
-                        guard let url = package.downloadURL else { continue }
-                        _ = container.downloads.enqueue(name: package.name, from: url)
+                        guard package.requiresPatreon != true,
+                              let url = package.downloadURL else { continue }
+                        _ = container.downloads.enqueue(
+                            name: package.name,
+                            from: url,
+                            expectedBytes: package.fileSizeBytes,
+                            expectedSHA256: package.sha256
+                        )
                     }
                 }
             )
@@ -130,10 +142,12 @@ private struct AccountSearchDestination: View {
 
     var body: some View {
         List {
-            Section("Free Apple ID") {
+            Section {
                 AppleIDAccountRow(account: account)
+            } header: {
+                Text("Free Apple ID")
             }
-            Section("Account Health") {
+            Section {
                 LabeledContent("Team", value: account.teamName)
                 LabeledContent("Team ID", value: account.teamIdentifier)
                 LabeledContent("App IDs registered", value: "\(account.registeredAppIDCount)")
@@ -142,6 +156,8 @@ private struct AccountSearchDestination: View {
                     "Certificate expires",
                     value: account.expirationDate.formatted(date: .abbreviated, time: .omitted)
                 )
+            } header: {
+                Text("Account Health")
             }
             Section {
                 Button("Manage Certificates & Accounts", systemImage: "checkmark.seal") {

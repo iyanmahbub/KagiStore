@@ -4,8 +4,16 @@ import SwiftUI
 
 struct DiscoverStorefrontHeader: View {
     let updateCount: Int
+    let sourceCount: Int
+    let healthySourceCount: Int
+    let sourcesNeedingReviewCount: Int
+    let isRefreshing: Bool
     let onUpdates: () -> Void
     let onSettings: () -> Void
+    let onAddSource: () -> Void
+    let onPasteSources: () -> Void
+    let onBulkAddSources: () -> Void
+    let onRefreshSources: () -> Void
 
     var body: some View {
         ZStack {
@@ -16,6 +24,16 @@ struct DiscoverStorefrontHeader: View {
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
+                DiscoverSourceMenu(
+                    sourceCount: sourceCount,
+                    healthyCount: healthySourceCount,
+                    needsReviewCount: sourcesNeedingReviewCount,
+                    isRefreshing: isRefreshing,
+                    onAdd: onAddSource,
+                    onPaste: onPasteSources,
+                    onBulkAdd: onBulkAddSources,
+                    onRefresh: onRefreshSources
+                )
                 updatesButton
                 ProfileAvatarButton(action: onSettings)
             }

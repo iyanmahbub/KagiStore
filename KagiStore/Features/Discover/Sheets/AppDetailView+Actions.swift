@@ -23,7 +23,7 @@ extension AppDetailView {
     }
 
     func queueCurrentArchive() {
-        guard let url = current.downloadURL else { return }
+        guard current.requiresPatreon != true, let url = current.downloadURL else { return }
         if let requestDownload {
             requestDownload(current)
         } else if cellularMonitor.isUsingCellular || !cellularMonitor.isConnected,
@@ -31,13 +31,23 @@ extension AppDetailView {
             pendingCellularPackage = current
             showingCellularConfirmation = true
         } else {
-            _ = manager.enqueue(name: current.name, from: url)
+            _ = manager.enqueue(
+                name: current.name,
+                from: url,
+                expectedBytes: current.fileSizeBytes,
+                expectedSHA256: current.sha256
+            )
         }
     }
 
     func queuePendingCellularPackage() {
         guard let package = pendingCellularPackage, let url = package.downloadURL else { return }
-        _ = manager.enqueue(name: package.name, from: url)
+        _ = manager.enqueue(
+            name: package.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
         pendingCellularPackage = nil
     }
 
@@ -53,7 +63,12 @@ extension AppDetailView {
               let url = package.downloadURL else {
             return
         }
-        _ = manager.enqueue(name: package.name, from: url)
+        _ = manager.enqueue(
+            name: package.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
         wifiDeferredPackage = nil
     }
 

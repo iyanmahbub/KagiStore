@@ -154,6 +154,34 @@ extension AppDetailView {
         }
     }
 
+    @ViewBuilder
+    var patreonSection: some View {
+        if current.requiresPatreon == true || current.patreonURL != nil {
+            VStack(alignment: .leading, spacing: 9) {
+                Label(
+                    current.requiresPatreon == true ? "Creator Support Required" : "Support the Developer",
+                    systemImage: "heart.fill"
+                )
+                .font(.title3.bold())
+                .foregroundStyle(.pink)
+                if current.requiresPatreon == true {
+                    Text("This source marks the archive as requiring creator support. KagiStore cannot verify membership; check the creator’s page before continuing.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let url = current.patreonURL {
+                    Link(destination: url) {
+                        Label("Open creator support page", systemImage: "arrow.up.right.square")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+            }
+            .padding(15)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .crystalSurface(cornerRadius: 18, tint: .pink)
+        }
+    }
+
     var privacySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Privacy")
@@ -208,6 +236,9 @@ extension AppDetailView {
             if let sha256 = current.sha256, !sha256.isEmpty {
                 LabeledContent("Declared SHA-256", value: sha256)
                     .font(.caption.monospaced())
+                Text("A valid declared digest is checked after the archive downloads.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
             if let downloadURL = current.downloadURL {
                 LabeledContent("Archive host", value: downloadURL.host ?? "Local file")

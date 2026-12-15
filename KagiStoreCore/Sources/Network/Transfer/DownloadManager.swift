@@ -42,7 +42,7 @@ public final class DownloadManager {
         if let data = defaults.data(forKey: persistenceKey),
            let restored = try? JSONDecoder().decode([ManagedDownload].self, from: data) {
             downloads = restored.map { item in
-                var item = item
+                var item: ManagedDownload = item
                 if item.status == .downloading { item.status = .queued }
                 return item
             }
@@ -59,7 +59,7 @@ public final class DownloadManager {
         guard let backgroundTransport else { return }
         backgroundTransport.setEventHandler { [weak self] event in
             Task { @MainActor in
-                self?.applyTransportEvent(event)
+                await self?.applyTransportEvent(event)
             }
         }
     }
@@ -93,6 +93,7 @@ public final class DownloadManager {
         iconURL: URL? = nil,
         fallbackURLs: [URL] = [],
         expectedBytes: Int64? = nil,
+        expectedSHA256: String? = nil,
         deferredForWiFi: Bool = false
     ) -> UUID {
         var entry = ManagedDownload(
@@ -102,7 +103,8 @@ public final class DownloadManager {
             status: deferredForWiFi ? .wifiDeferred : .queued,
             iconURL: iconURL,
             fallbackURLs: fallbackURLs,
-            expectedBytes: expectedBytes
+            expectedBytes: expectedBytes,
+            expectedSHA256: expectedSHA256
         )
         if URL(fileURLWithPath: entry.fileName).pathExtension.isEmpty {
             entry = ManagedDownload(
@@ -113,7 +115,8 @@ public final class DownloadManager {
                 status: entry.status,
                 iconURL: entry.iconURL,
                 fallbackURLs: entry.fallbackURLs ?? [],
-                expectedBytes: entry.totalBytes
+                expectedBytes: entry.totalBytes,
+                expectedSHA256: entry.expectedSHA256
             )
         }
         downloads.append(entry)

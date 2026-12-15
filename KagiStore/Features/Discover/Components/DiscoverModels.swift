@@ -30,6 +30,8 @@ extension StoredDiscoverApp {
             appStoreID: appStoreID,
             appStoreURL: appStoreURL,
             sha256: sha256,
+            patreonURL: patreonURL,
+            requiresPatreon: requiresPatreon,
             isTweaked: isTweaked,
             isFreeAccountCompatible: isFreeAccountCompatible,
             rating: rating,

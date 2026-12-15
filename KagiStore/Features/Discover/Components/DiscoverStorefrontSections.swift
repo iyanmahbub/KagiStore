@@ -37,6 +37,9 @@ struct DiscoverHeroCarousel: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .always))
+                .accessibilityLabel("Featured apps")
+                .accessibilityValue("Page \(min(selectedPage + 1, listings.count)) of \(listings.count)")
+                .accessibilityHint("Swipe to browse featured apps")
                 .frame(height: 250)
                 .onChange(of: listings.count) { _, count in
                     selectedPage = min(selectedPage, max(0, count - 1))

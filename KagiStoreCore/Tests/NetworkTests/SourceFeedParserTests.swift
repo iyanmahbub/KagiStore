@@ -269,6 +269,65 @@ final class SourceFeedParserTests: XCTestCase {
         XCTAssertEqual(listing?.apps.map(\.version), ["2.0.0", "v2.0.0-beta.1", "1.9.0"])
     }
 
+    func testParsesJSON5CommentsUnquotedKeysAndSingleQuotedStrings() throws {
+        let json5 = """
+        {
+          // Metadata comments are common in hand-maintained feeds.
+          name: 'Community Catalog',
+          apps: [{
+            name: 'Reader',
+            bundleIdentifier: 'org.example.reader',
+            versions: [{
+              version: '2.0.0',
+              versionDate: '2026-12-01T10:00:00Z',
+              downloadURL: 'https://feed.example/reader.ipa',
+              localizedDescription: 'Read anywhere',
+            }],
+          }],
+          news: [],
+        }
+        """
+        let feed = try parser.parse(
+            Data(json5.utf8),
+            sourceURL: try url("https://feed.example/catalog.json5")
+        )
+        XCTAssertEqual(feed.source.name, "Community Catalog")
+        XCTAssertEqual(feed.apps.first?.version, "2.0.0")
+        XCTAssertEqual(feed.apps.first?.appDescription, "Read anywhere")
+        XCTAssertEqual(feed.apps.first?.releaseDate, ISO8601DateFormatter().date(from: "2026-12-01T10:00:00Z"))
+    }
+
+    func testParsesVersionedLegacyMapAndCreatorSupportMetadata() throws {
+        let json5 = """
+        {
+          apps: {
+            'org.example.reader': {
+              name: 'Reader',
+              versions: [{
+                version: '3.1',
+                download_url: 'https://feed.example/reader.ipa',
+                minOSVersion: '16.0',
+                size: 1024,
+                sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                patreonRequired: true,
+                patreonURL: 'https://www.patreon.com/example',
+              }],
+            },
+          },
+        }
+        """
+        let feed = try parser.parse(
+            Data(json5.utf8),
+            sourceURL: try url("https://feed.example/legacy.json")
+        )
+        let app = try XCTUnwrap(feed.apps.first)
+        XCTAssertEqual(app.bundleIdentifier, "org.example.reader")
+        XCTAssertEqual(app.minimumOSVersion, "16.0")
+        XCTAssertEqual(app.fileSizeBytes, 1_024)
+        XCTAssertEqual(app.patreonURL?.host, "www.patreon.com")
+        XCTAssertTrue(app.requiresPatreon == true)
+    }
+
     func testNormalizesGitHubSourceURLsAndBareRepositoryIdentifiers() throws {
         let repositoryURL = try parser.normalizeSourceURL("Acme/Reader.git")
         let pageURL = try parser.normalizeSourceURL("HTTPS://GITHUB.COM/Acme/Reader/tree/main#readme")

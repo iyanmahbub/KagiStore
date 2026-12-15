@@ -7,6 +7,7 @@ extension DownloadManager {
         guard let downloadIndex = index(for: id) else { return }
         let entry = downloads[downloadIndex]
         activityHandler?(.started)
+        var stagedDownload: URL?
         do {
             let request = URLRequest(
                 url: entry.remoteURL,
@@ -28,8 +29,11 @@ extension DownloadManager {
             let imports = try importsDirectory()
             let destination = uniqueDestination(in: imports, name: entry.fileName)
             let staging = imports.appendingPathComponent(".partial-\(id.uuidString)")
+            stagedDownload = staging
             let received = try await writeStream(byteStream, to: staging, id: id)
+            try await DownloadIntegrity.verify(expected: entry.expectedSHA256, fileURL: staging)
             try fileManager.moveItem(at: staging, to: destination)
+            stagedDownload = nil
             markCompleted(id, destination: destination, received: received)
             recordQueueDiagnostic(
                 operation: "download-transfer",
@@ -39,8 +43,10 @@ extension DownloadManager {
                 state: ["byteCount": String(received)]
             )
         } catch is CancellationError {
+            if let stagedDownload { try? fileManager.removeItem(at: stagedDownload) }
             handleStreamingCancellation(id)
         } catch {
+            if let stagedDownload { try? fileManager.removeItem(at: stagedDownload) }
             handleStreamingFailure(error, id: id)
         }
         tasks[id] = nil

@@ -193,7 +193,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
     private var sourceHealthSection: some View {
         let states = sources.map { SourceHealthState(source: $0) }
         let healthyCount = states.filter { $0 == .current }.count
-        return Section("Repository Health") {
+        return Section {
             LabeledContent("Recently verified", value: "\(healthyCount) of \(sources.count)")
             LabeledContent("Needs review", value: "\(sources.count - healthyCount)")
             Picker("Filter sources", selection: $sourceFilter) {
@@ -208,6 +208,8 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        } header: {
+            Text("Repository Health")
         }
     }
 
@@ -262,7 +264,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
                 ContentUnavailableView(
                     "No sources yet",
                     systemImage: "antenna.radiowaves.left.and.right",
-                    description: Text("Add an AltStore-compatible repository URL to populate the catalog.")
+                    description: Text("Add a supported repository feed URL to populate the catalog.")
                 )
             }
         } else if visibleSources.isEmpty {
@@ -274,7 +276,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
                 )
             }
         } else {
-            Section("Repositories") {
+            Section {
                 ForEach(visibleSources) { source in
                     NavigationLink {
                         SourceDetailView(
@@ -314,18 +316,26 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
                 }
                 .onDelete(perform: deleteSources)
                 .onMove(perform: moveSources)
+            } header: {
+                Text("Repositories")
             }
         }
     }
 
     private func requestDownloads(_ packages: [AppPackage]) {
         for package in packages {
-            guard let url = package.downloadURL,
+            guard package.requiresPatreon != true,
+                  let url = package.downloadURL,
                   ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                   url.host != nil else {
                 continue
             }
-            _ = container.downloads.enqueue(name: package.name, from: url)
+            _ = container.downloads.enqueue(
+                name: package.name,
+                from: url,
+                expectedBytes: package.fileSizeBytes,
+                expectedSHA256: package.sha256
+            )
         }
     }
 

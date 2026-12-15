@@ -78,6 +78,9 @@ struct DiscoverRankedCharts: View {
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: .automatic))
+                    .accessibilityLabel("App charts")
+                    .accessibilityValue("\(pages[min(selectedPage, pages.count - 1)].title), page \(selectedPage + 1) of \(pages.count)")
+                    .accessibilityHint("Swipe to browse chart categories")
                 }
                 .frame(height: 354)
             }

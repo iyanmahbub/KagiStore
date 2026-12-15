@@ -432,9 +432,11 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
 
     @MainActor
     private func updateAll() {
-        let packages = tracker.updatesToEnqueue(from: summary)
+        let packages = tracker.updatesToEnqueue(from: summary).filter { $0.requiresPatreon != true }
         guard !packages.isEmpty else {
-            statusMessage = "None of the pending updates include a download URL."
+            statusMessage = summary.actionable.contains(where: { $0.available?.requiresPatreon == true })
+                ? "Some pending updates require creator support and were not queued."
+                : "None of the pending updates include a download URL."
             return
         }
         guard !(wifiOnlyDownloads && !cellularMonitor.isUsingWiFi) else {
@@ -447,7 +449,8 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
             defer { isQueueing = false }
             var backupCount = 0
             var backupFailures = 0
-            for entry in summary.actionable where entry.available?.downloadURL != nil {
+            for entry in summary.actionable where entry.available?.downloadURL != nil
+                && entry.available?.requiresPatreon != true {
                 do {
                     try await rollbackStore.createBackup(
                         appID: entry.installed.id,
@@ -466,7 +469,8 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
                     name: package.name,
                     from: url,
                     iconURL: package.iconURL,
-                    expectedBytes: package.fileSizeBytes
+                    expectedBytes: package.fileSizeBytes,
+                    expectedSHA256: package.sha256
                 )
             }
             await loadRollbackRecords()

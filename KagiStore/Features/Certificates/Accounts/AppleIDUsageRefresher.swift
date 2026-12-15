@@ -19,7 +19,7 @@ enum AppleIDUsageRefresher {
         }
         return await AppleIDTeamBatchCoordinator.perform(
             teams: teams,
-            teamIdentifier: \\.teamIdentifier
+            teamIdentifier: \.teamIdentifier
         ) { team in
             guard let account = accounts.first(where: { $0.id == team.accountID }) else {
                 throw KagiError.unavailable("The saved team is no longer available.")

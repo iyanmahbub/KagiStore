@@ -300,6 +300,7 @@ struct DiscoverView: View {
 enum DiscoverModal: String, Identifiable {
     case sources
     case addSource
+    case sourceTransfer
     case scanner
     case resolveLink
     case watchlist

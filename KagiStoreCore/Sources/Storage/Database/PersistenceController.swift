@@ -95,6 +95,8 @@ public final class StoredDiscoverApp {
     public var appStoreID: String?
     public var appStoreURL: URL?
     public var sha256: String?
+    public var patreonURL: URL?
+    public var requiresPatreon: Bool?
     public var isTweaked: Bool?
     public var isFreeAccountCompatible: Bool?
     public var rating: Double?
@@ -127,6 +129,8 @@ public final class StoredDiscoverApp {
         appStoreID: String? = nil,
         appStoreURL: URL? = nil,
         sha256: String? = nil,
+        patreonURL: URL? = nil,
+        requiresPatreon: Bool? = nil,
         isTweaked: Bool? = nil,
         isFreeAccountCompatible: Bool? = nil,
         rating: Double? = nil,
@@ -158,6 +162,8 @@ public final class StoredDiscoverApp {
         self.appStoreID = appStoreID
         self.appStoreURL = appStoreURL
         self.sha256 = sha256
+        self.patreonURL = patreonURL
+        self.requiresPatreon = requiresPatreon
         self.isTweaked = isTweaked
         self.isFreeAccountCompatible = isFreeAccountCompatible
         self.rating = rating

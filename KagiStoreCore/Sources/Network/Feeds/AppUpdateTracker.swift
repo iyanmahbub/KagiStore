@@ -144,6 +144,8 @@ public struct AppUpdateTracker {
                            minimumOSVersion: $0.minimumOSVersion,
                            fileSizeBytes: $0.fileSizeBytes,
                            sha256: $0.sha256,
+                           patreonURL: $0.patreonURL,
+                           requiresPatreon: $0.requiresPatreon,
                            isTweaked: $0.isTweaked,
                            isFreeAccountCompatible: $0.isFreeAccountCompatible)
             }

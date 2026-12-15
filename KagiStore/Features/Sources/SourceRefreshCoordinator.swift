@@ -252,6 +252,8 @@ struct SourceRefreshCoordinator: Sendable {
                 appStoreID: app.appStoreID,
                 appStoreURL: app.appStoreURL,
                 sha256: app.sha256,
+                patreonURL: app.patreonURL,
+                requiresPatreon: app.requiresPatreon,
                 isTweaked: app.isTweaked,
                 isFreeAccountCompatible: app.isFreeAccountCompatible,
                 rating: app.rating,

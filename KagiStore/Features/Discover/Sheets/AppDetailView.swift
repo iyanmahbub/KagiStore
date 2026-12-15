@@ -62,6 +62,9 @@ struct AppDetailView: View {
     }
 
     var installStage: OneViewInstallButton.Stage {
+        if current.requiresPatreon == true {
+            return .unavailable("This source requires creator support before the archive can be downloaded.")
+        }
         guard current.downloadURL?.isFileURL != true else {
             return .unavailable("This archive is already in your Library.")
         }
@@ -85,6 +88,7 @@ struct AppDetailView: View {
                 signingAndQuickActions
                 AppMetadataStrip(package: current, sourceCount: listing.sourceCount)
                 trustAndCompatibilityBadges
+                patreonSection
                 descriptionSection
                 screenshotSection
                 releaseNotesSection

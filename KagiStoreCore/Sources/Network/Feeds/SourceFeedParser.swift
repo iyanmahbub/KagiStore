@@ -4,7 +4,7 @@ import Foundation
 import KagiFoundation
 import Storage
 
-/// Decodes AltStore, ESign, and GitHub release feeds into domain models.
+/// Decodes supported repository and release feeds into domain models.
 public struct SourceFeedParser: Sendable {
     public enum ParseError: LocalizedError {
         case invalidJSON
@@ -36,7 +36,7 @@ public struct SourceFeedParser: Sendable {
     ) throws -> ParsedSourceFeed {
         let normalizedURL = try normalizeSourceURL(sourceURL)
         let decodedData = try encryptedSourceDecoder.decode(data, key: decryptionKey)
-        guard let json = try? JSONSerialization.jsonObject(with: decodedData, options: [.fragmentsAllowed]) else {
+        guard let json = JSON5FeedDecoder.object(from: decodedData) else {
             throw ParseError.invalidJSON
         }
         let sourceID = UUID()
@@ -71,7 +71,15 @@ public struct SourceFeedParser: Sendable {
         guard let object = json as? [String: Any] else { throw ParseError.unsupportedFeed }
         let rawApps = object["apps"] as? [[String: Any]] ??
             object["applications"] as? [[String: Any]] ??
-            (object["apps"] as? [String: [String: Any]]).map { Array($0.values) } ?? []
+            (object["apps"] as? [String: [String: Any]]).map { entries in
+                entries.keys.sorted().compactMap { key in
+                    guard var entry = entries[key] else { return nil }
+                    if string(entry, keys: ["bundleIdentifier", "bundleID", "identifier"]) == nil {
+                        entry["bundleIdentifier"] = key
+                    }
+                    return entry
+                }
+            } ?? []
         let rawNews = object["news"] as? [[String: Any]] ?? []
         guard object.keys.contains("apps")
                 || object.keys.contains("applications")
@@ -210,10 +218,21 @@ extension SourceFeedParser {
     private static func webURL(_ url: URL) -> URL? {
         guard let scheme = url.scheme?.lowercased(),
               scheme == "https" || scheme == "http",
-              let host = url.host, !host.isEmpty else {
+              let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil else {
             return nil
         }
         return url
+    }
+
+    private static func patreonURL(_ url: URL) -> URL? {
+        guard let normalized = webURL(url),
+              normalized.scheme?.lowercased() == "https",
+              let host = normalized.host?.lowercased(),
+              host == "patreon.com" || host.hasSuffix(".patreon.com") else {
+            return nil
+        }
+        return normalized
     }
 
     private func inferredName(from url: URL) -> String {
@@ -241,7 +260,7 @@ extension SourceFeedParser {
         guard let name = string(entry, keys: ["name", "title"]),
               let bundle = string(entry, keys: ["bundleIdentifier", "bundleID", "identifier"]) else { return nil }
         let version = string(entry, keys: ["version", "versionString", "shortVersion"]) ?? "Unknown"
-        let urlString = string(entry, keys: ["downloadURL", "downloadUrl", "url"])
+        let urlString = string(entry, keys: ["downloadURL", "downloadUrl", "download_url", "url"])
         let downloadURL = urlString.flatMap(URL.init(string:)).flatMap(Self.webURL)
         let iconURL = string(entry, keys: ["iconURL", "iconUrl", "icon_url", "icon"])
             .flatMap(URL.init(string:))
@@ -267,10 +286,10 @@ extension SourceFeedParser {
             subtitle: string(entry, keys: ["subtitle", "tagline"]),
             developerName: string(entry, keys: ["developerName", "developer", "author"]),
             developerURL: developerURL,
-            appDescription: string(entry, keys: ["description", "summary"]),
-            releaseNotes: string(entry, keys: ["releaseNotes", "release_notes", "changelog"]),
-            releaseDate: string(entry, keys: ["releaseDate", "publishedAt", "published_at"]).flatMap(parseDate),
-            minimumOSVersion: string(entry, keys: ["minimumOSVersion", "minOSVersion", "minOS"]),
+            appDescription: string(entry, keys: ["description", "localizedDescription", "summary"]),
+            releaseNotes: string(entry, keys: ["releaseNotes", "release_notes", "versionDescription", "changelog"]),
+            releaseDate: string(entry, keys: ["releaseDate", "versionDate", "publishedAt", "published_at"]).flatMap(parseDate),
+            minimumOSVersion: string(entry, keys: ["minimumOSVersion", "minOSVersion", "minOS", "minimumOS"]),
             fileSizeBytes: integer(entry["sizeBytes"] ?? entry["fileSizeBytes"] ?? entry["size"]),
             screenshotURLs: urlArray(entry["screenshots"] ?? entry["screenshotURLs"]),
             capabilities: capabilities,
@@ -278,6 +297,13 @@ extension SourceFeedParser {
             appStoreID: string(entry, keys: ["appStoreID", "appStoreId", "appleID"]),
             appStoreURL: appStoreURL,
             sha256: string(entry, keys: ["sha256", "SHA256", "checksum"]),
+            patreonURL: string(entry, keys: ["patreonURL", "patreonUrl", "patreon"])
+                .flatMap(URL.init(string:))
+                .flatMap(Self.patreonURL),
+            requiresPatreon: bool(
+                entry["requiresPatreon"] ?? entry["isPatreonRequired"] ?? entry["patreonRequired"]
+                    ?? entry["patreonOnly"]
+            ),
             isTweaked: entry["isTweaked"] as? Bool,
             isFreeAccountCompatible: entry["freeAccountCompatible"] as? Bool,
             rating: decimal(entry["rating"] ?? entry["userRating"] ?? entry["score"]),
@@ -403,6 +429,17 @@ extension SourceFeedParser {
         if let number = value as? NSNumber { return number.doubleValue }
         if let value = value as? String { return Double(value.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return nil
+    }
+
+    private func bool(_ value: Any?) -> Bool? {
+        if let value = value as? Bool { return value }
+        if let value = value as? NSNumber { return value.boolValue }
+        guard let value = value as? String else { return nil }
+        return switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "true", "yes", "1": true
+        case "false", "no", "0": false
+        default: nil
+        }
     }
 
     private func stringArray(_ value: Any?) -> [String]? {

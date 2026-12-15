@@ -9,6 +9,7 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
+import UIKit
 
 extension DiscoverView {
     @ViewBuilder
@@ -28,6 +29,8 @@ extension DiscoverView {
                 existingURLs: Set(sources.map { $0.url.absoluteString }),
                 onAdd: addSources
             )
+        case .sourceTransfer:
+            SourceTransferSheet(onImport: addSources)
         case .scanner:
             SourceQRScannerSheet(onScan: addScannedSource)
         case .resolveLink:
@@ -135,11 +138,20 @@ extension DiscoverView {
     }
 
     func addSources(_ entries: [SourceTransferEntry]) {
-        let existingURLs = Set(sources.map { $0.url.absoluteString })
-        let additions = entries.filter { !existingURLs.contains($0.url.absoluteString) }
+        let parser = SourceFeedParser()
+        var seen = Set(sources.compactMap { try? parser.normalizeSourceURL($0.url).absoluteString })
+        let additions = entries.compactMap { entry -> SourceTransferEntry? in
+            guard let url = try? parser.normalizeSourceURL(entry.url),
+                  url.scheme?.lowercased() == "https",
+                  let host = url.host, !host.isEmpty,
+                  seen.insert(url.absoluteString).inserted else { return nil }
+            let mirror = entry.mirrorURL.flatMap { try? parser.normalizeSourceURL($0) }
+                .flatMap { $0.scheme?.lowercased() == "https" && $0 != url ? $0 : nil }
+            return SourceTransferEntry(name: entry.name, url: url, mirrorURL: mirror)
+        }
         guard !additions.isEmpty else {
             activeModal = nil
-            refreshMessage = "Every valid source in that batch is already configured."
+            refreshMessage = "No new valid HTTPS sources were found."
             return
         }
         for entry in additions {
@@ -155,6 +167,24 @@ extension DiscoverView {
             Task { await refreshSources() }
         } catch {
             refreshMessage = "The source list could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    func pasteSourceLinks() {
+        guard let text = UIPasteboard.general.string,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            refreshMessage = "The clipboard does not contain source links."
+            return
+        }
+        do {
+            let batch = try SourceListTransfer().parse(data: Data(text.utf8))
+            guard !batch.entries.isEmpty else {
+                refreshMessage = "No valid source links were found in the clipboard."
+                return
+            }
+            addSources(batch.entries)
+        } catch {
+            refreshMessage = "The clipboard does not contain a supported source list."
         }
     }
 
@@ -240,6 +270,16 @@ extension DiscoverView {
         var uniquePackages: [AppPackage] = []
         var seenBundleIDs = Set<String>()
         for package in packages {
+            if package.requiresPatreon == true {
+                if let listing = allAppGroups.first(where: {
+                    normalizedBundleIdentifier($0.bundleIdentifier)
+                        == normalizedBundleIdentifier(package.bundleIdentifier)
+                }) {
+                    activePresentation = .appDetail(listing)
+                }
+                refreshMessage = "This source marks \(package.name) as requiring creator support. Review its details and support link."
+                continue
+            }
             guard let url = package.downloadURL,
                   !url.isFileURL,
                   ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
@@ -303,6 +343,12 @@ extension DiscoverView {
                   url.scheme?.lowercased() == "https",
                   url.host != nil,
                   seen.insert(url).inserted else { return nil }
+            if let expectedSHA256 = DownloadIntegrity.normalizedSHA256(package.sha256) {
+                let hasSameVersion = !PreSignValidator.compareVersions(package.version, isLessThan: candidate.version)
+                    && !PreSignValidator.compareVersions(candidate.version, isLessThan: package.version)
+                guard hasSameVersion,
+                      DownloadIntegrity.normalizedSHA256(candidate.sha256) == expectedSHA256 else { return nil }
+            }
             return url
         }
     }
@@ -316,7 +362,8 @@ extension DiscoverView {
                 from: url,
                 iconURL: package.iconURL,
                 fallbackURLs: fallbackURLs(for: package),
-                expectedBytes: package.fileSizeBytes
+                expectedBytes: package.fileSizeBytes,
+                expectedSHA256: package.sha256
             )
             enqueuedURLs.insert(url)
             if url == pendingSandboxDownloadURL { pendingSandboxDownloadID = downloadID }
@@ -418,6 +465,10 @@ extension DiscoverView {
         }
         guard let package = listing.apps.first, let url = package.downloadURL else {
             refreshMessage = "Downloadable archive is not available for this listing."
+            return
+        }
+        if package.requiresPatreon == true {
+            requestDownloads([package])
             return
         }
         if url.isFileURL {

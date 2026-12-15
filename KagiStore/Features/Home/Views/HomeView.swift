@@ -624,15 +624,27 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
 
     @MainActor
     private func enqueueUpdate(_ entry: AppUpdateTracker.Entry) {
-        guard let package = entry.available, let url = package.downloadURL else { return }
-        container.downloads.enqueue(name: entry.installed.name, from: url)
+        guard let package = entry.available,
+              package.requiresPatreon != true,
+              let url = package.downloadURL else { return }
+        container.downloads.enqueue(
+            name: entry.installed.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
     }
 
     @MainActor
     private func enqueueAllUpdates() {
         for package in AppUpdateTracker().updatesToEnqueue(from: updateSummary) {
-            guard let url = package.downloadURL else { continue }
-            container.downloads.enqueue(name: package.name, from: url)
+            guard package.requiresPatreon != true, let url = package.downloadURL else { continue }
+            container.downloads.enqueue(
+                name: package.name,
+                from: url,
+                expectedBytes: package.fileSizeBytes,
+                expectedSHA256: package.sha256
+            )
         }
     }
 
