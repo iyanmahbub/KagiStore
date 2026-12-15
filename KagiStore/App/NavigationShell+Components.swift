@@ -81,7 +81,7 @@ extension NavigationShell {
 
     private var floatingTabBarContent: some View {
         HStack(spacing: 4) {
-            ForEach(TabRouter.primaryTabs) { tab in
+            ForEach(TabRouter.defaultVisible) { tab in
                 Button {
                     container.tabs.select(tab)
                 } label: {

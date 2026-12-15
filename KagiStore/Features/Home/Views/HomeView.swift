@@ -91,23 +91,30 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 header
                 connectionBanners
                 activeIdentityHero
-                HomeServiceStatusCard(
-                    container: container,
-                    certificateStatus: activeCertificate?.ocspStatusRaw,
-                    account: activeAppleIDAccount
-                )
+                deviceOverview
                 HomeImportPanel(
                     urlText: $directArchiveURL,
                     urlFocused: $directURLFocused,
                     onImportFile: { container.tabs.requestLibraryImport() },
                     onImportURL: importArchiveFromURL,
                     onQuickSign: { container.tabs.studioPresented = true },
-                    onWiFiTransfer: { showingHomeFiles = true }
+                    onWiFiTransfer: { showingHomeFiles = true },
+                    onDropArchive: { url in
+                        container.tabs.requestSandboxImport(url)
+                        container.tabs.select(.discover)
+                    }
                 )
-                HomeCommandCenterSection(container: container, hidesRootAvatarForUtility: $hidesRootAvatarForUtility)
-                deviceOverview
-                clipboardBanner
                 renewalBanner
+                expiringSoonSection
+                HomePinnedAppsSection(container: container, apps: libraryApps)
+                pendingUpdatesSection
+                HomeCommandCenterSection(container: container, hidesRootAvatarForUtility: $hidesRootAvatarForUtility)
+                HomeActivityTimelineView(
+                    logger: container.logger,
+                    downloads: container.downloads,
+                    diagnostics: container.diagnostics
+                )
+                clipboardBanner
                 if let statusMessage {
                     Text(statusMessage)
                         .font(.footnote)
@@ -131,13 +138,15 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                         .scaledToFit()
                         .frame(width: 25, height: 25)
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    Text(container.configuration.displayName)
+                    Text("KagiStore")
                         .font(.headline.weight(.semibold))
-                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .accessibilityElement(children: .combine)
             }
-            if !hidesRootAvatarForUtility && container.tabs.selection != .games && container.tabs.selection != .downloads {
+            if !hidesRootAvatarForUtility,
+               container.tabs.selection != .games,
+               container.tabs.selection != .downloads {
                 ToolbarItem(placement: .topBarTrailing) {
                     ProfileAvatarButton {
                         container.tabs.settingsPresented = true
@@ -333,7 +342,11 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 onFreeSpace: { Task { await freeUpSpace() } }
             )
         case .activityTimeline:
-            HomeActivityTimelineView(logger: container.logger, downloads: container.downloads)
+            HomeActivityTimelineView(
+                logger: container.logger,
+                downloads: container.downloads,
+                diagnostics: container.diagnostics
+            )
         }
     }
 
@@ -343,15 +356,18 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         return HomeActiveIdentityCard(
             certificate: certificate,
             account: selectedAccount ?? (certificate == nil ? activeAppleIDAccount : nil),
+            container: container,
+            certificateStatus: certificate?.ocspStatusRaw,
+            serviceAccount: activeAppleIDAccount,
             onChange: { container.tabs.select(.certificates) }
         )
     }
 
     private var deviceOverview: some View {
         HomeOverviewCard(
-            importedCount: libraryApps.filter { $0.originKind == "imported" }.count,
-            signedCount: libraryApps.filter { $0.originKind == "signed" }.count,
-            certificateCount: certificates.count
+            certificateCount: certificates.count,
+            sourceCount: sources.count,
+            appCount: libraryApps.count
         )
     }
 
@@ -423,8 +439,9 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 }
                 if anisetteCooldownRemaining > 0 {
                     HomeStatusBanner(
-                        title: "Apple sign-in is cooling down",
-                        detail: "Try again in \(max(1, Int(ceil(anisetteCooldownRemaining / 60)))) min.",
+                        title: "Apple sign-in service cooldown",
+                        detail: "A recent 503, authentication failure, or timeout triggered a cooldown. "
+                            + "Retry in \(max(1, Int(ceil(anisetteCooldownRemaining / 60)))) min.",
                         symbol: "clock.badge.exclamationmark",
                         tint: .orange
                     )
@@ -497,51 +514,40 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
 
     private var expiringSoonSection: some View {
         let urgent = DashboardHealth.urgentApps(libraryApps, certificates: certificates, asOf: .now)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                SectionHeader(title: "Expiring Soon", systemImage: "clock.badge.exclamationmark")
-                Spacer()
-                Button("Renew All") { Task { await renewExpiringApps() } }
-                    .font(.caption.weight(.semibold))
-                    .disabled(isRenewingAll || urgent.isEmpty)
-            }
-            if urgent.isEmpty {
-                EmptyStateRow(
-                    title: "No urgent certificate issues",
-                    message: "Revoked signed apps and profiles expiring within 3 days appear here."
-                )
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(urgent.prefix(4)) { app in
-                        HStack(spacing: 10) {
-                            Image(systemName: app.isRevoked
-                                  ? "xmark.seal.fill" : "clock.badge.exclamationmark")
-                                .foregroundStyle(app.isRevoked ? .red : .orange)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(app.name)
-                                    .font(.subheadline.weight(.medium))
-                                Text(app.isRevoked ? "Revoked" : app.isExpired ? "Expired" : "Expires within 3 days")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+        return Group {
+            if !urgent.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        SectionHeader(title: "Expiring Soon", systemImage: "clock.badge.exclamationmark")
+                        Spacer()
+                        Button("Renew All") { Task { await renewExpiringApps() } }
+                            .font(.caption.weight(.semibold)).disabled(isRenewingAll)
+                    }
+                    VStack(spacing: 0) {
+                        ForEach(urgent.prefix(4)) { app in
+                            HStack(spacing: 10) {
+                                Image(systemName: app.isRevoked ? "xmark.seal.fill" : "clock.badge.exclamationmark")
+                                    .foregroundStyle(app.isRevoked ? .red : .orange)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(app.name).font(.subheadline.weight(.medium))
+                                    Text(app.isRevoked
+                                         ? "Revoked" : app.isExpired ? "Expired" : "Expires within 3 days")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 4)
+                                if let expirationDate = app.expirationDate {
+                                    Text(expirationDate, style: .relative).font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
-                            Spacer(minLength: 4)
-                            if let expirationDate = app.expirationDate {
-                                Text(expirationDate, style: .relative)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 9)
-                        if app.id != urgent.prefix(4).last?.id {
-                            Divider()
+                            .padding(.vertical, 9)
+                            if app.id != urgent.prefix(4).last?.id { Divider() }
                         }
                     }
+                    .padding(.horizontal, 12).crystalSurface(cornerRadius: 16, tint: .orange)
                 }
-                .padding(.horizontal, 12)
-                .crystalSurface(cornerRadius: 16, tint: .orange)
+                .padding(.horizontal)
             }
         }
-        .padding(.horizontal)
     }
 
     private var pendingUpdatesSection: some View {

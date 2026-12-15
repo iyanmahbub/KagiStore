@@ -8,6 +8,7 @@ import Storage
 import SwiftData
 import SwiftUI
 import UIKit
+import Foundation
 
 /// Pinned Library apps and sandbox guests with profile, launch, and renewal shortcuts.
 struct HomePinnedAppsSection: View {
@@ -81,6 +82,32 @@ struct HomePinnedAppsSection: View {
                     message: "Use the Pin menu to keep signed and sandboxed apps close at hand."
                 )
             } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(pinnedLibraryApps) { app in
+                            Button { jitApp = app } label: {
+                                Label(app.name, systemImage: "bolt.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(AppTheme.accent.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Launch \\(app.name) with JIT")
+                        }
+                        ForEach(pinnedGuests) { item in
+                            Button { launch(item, requiresJIT: true) } label: {
+                                Label(item.guest.name, systemImage: "bolt.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(AppTheme.accent.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Launch \\(item.guest.name) with JIT")
+                        }
+                    }
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(pinnedLibraryApps) { app in libraryCard(app) }

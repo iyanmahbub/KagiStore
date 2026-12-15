@@ -8,6 +8,9 @@ import UIKit
 struct HomeActiveIdentityCard: View {
     let certificate: StoredCertificate?
     let account: StoredAppleIDAccount?
+    let container: AppContainer
+    let certificateStatus: String?
+    let serviceAccount: StoredAppleIDAccount?
     let onChange: () -> Void
 
     private var expirationDate: Date? {
@@ -37,7 +40,8 @@ struct HomeActiveIdentityCard: View {
     }
 
     private var profileTag: String {
-        if certificate?.isAppleIDGenerated == true { return "Free ID" }
+        guard certificate != nil || account != nil else { return "No profile" }
+        if certificate?.isAppleIDGenerated == true || account != nil { return "Free ID" }
         if certificate?.distributionKindRaw.localizedCaseInsensitiveContains("wildcard") == true
             || certificate?.name.localizedCaseInsensitiveContains("wildcard") == true
             || certificate?.entitlementsXML?.contains("*") == true {
@@ -55,7 +59,8 @@ struct HomeActiveIdentityCard: View {
         VStack(alignment: .leading, spacing: 15) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(certificate != nil ? "ACTIVE CERTIFICATE" : account != nil ? "ACTIVE ACCOUNT" : "SIGNING IDENTITY")
+                    Text(certificate != nil
+                         ? "ACTIVE CERTIFICATE" : account != nil ? "ACTIVE ACCOUNT" : "SIGNING IDENTITY")
                         .font(.caption2.weight(.bold))
                         .tracking(1.5)
                         .foregroundStyle(AppTheme.accent)
@@ -105,15 +110,25 @@ struct HomeActiveIdentityCard: View {
                 .scaleEffect(y: 0.8)
 
             HStack(spacing: 6) {
-                Label("Verified with Apple", systemImage: "checkmark.seal.fill")
-                    .lineLimit(1)
+                Label(
+                    certificate != nil ? "Apple-verified certificate"
+                        : account != nil ? "Apple ID profile" : "Verification required",
+                    systemImage: certificate != nil || account != nil ? "checkmark.seal.fill" : "exclamationmark.shield"
+                )
+                .lineLimit(1)
                 Spacer(minLength: 4)
-                Text(expirationDate.map { "Expires \($0.formatted(date: .abbreviated, time: .omitted))" }
-                     ?? "Expiry unavailable")
+                Text(expirationDate.map {
+                    "Expires \($0.formatted(date: .abbreviated, time: .omitted))"
+                } ?? "Expiry unavailable")
                     .lineLimit(1)
             }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.secondary)
+            .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+            HomeServiceStatusCard(
+                container: container,
+                certificateStatus: certificateStatus,
+                account: serviceAccount,
+                embedded: true
+            )
         }
         .padding(17)
         .background {
@@ -145,6 +160,7 @@ struct HomeImportPanel: View {
     let onImportURL: () -> Void
     let onQuickSign: () -> Void
     let onWiFiTransfer: () -> Void
+    let onDropArchive: (URL) -> Void
 
     private var pasteableHTTPSURL: String? {
         guard let value = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -155,38 +171,44 @@ struct HomeImportPanel: View {
     var body: some View {
         VStack(spacing: 12) {
             Button(action: onImportFile) {
-                VStack(spacing: 6) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 25, weight: .semibold))
+                VStack(spacing: 9) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 27, weight: .semibold))
                         .foregroundStyle(AppTheme.accent)
-                        .frame(width: 76, height: 76)
-                        .background(AppTheme.accent.opacity(0.12), in: Circle())
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
-                        .contentShape(Circle())
-                    Text("Import")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                    Text("Drop an IPA or TIPA here")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Text("or tap to browse Files · hold for more options")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, minHeight: 112)
+                .background(AppTheme.accent.opacity(0.035), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(AppTheme.accent.opacity(0.48), style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 18))
             }
             .buttonStyle(.plain)
             .contextMenu {
                 Button("Quick Sign", systemImage: "bolt.fill", action: onQuickSign)
                 Button("Wi-Fi / WebDAV", systemImage: "wifi.router", action: onWiFiTransfer)
+                Button("Browse Files", systemImage: "folder", action: onImportFile)
             }
-            .accessibilityHint("Tap to choose an app or file. Touch and hold for Quick Sign and Wi-Fi transfer.")
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first,
+                      ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else { return false }
+                onDropArchive(url)
+                return true
+            }
+            .accessibilityHint(
+                "Drop an IPA or TIPA, tap to browse, or touch and hold for Quick Sign and Wi-Fi transfer."
+            )
 
             HStack(spacing: 9) {
-                Image(systemName: "link")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "link").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 TextField("Paste an .ipa HTTPS link", text: $urlText)
-                    .font(.subheadline)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.go)
-                    .focused($urlFocused)
-                    .onSubmit(onImportURL)
+                    .font(.subheadline).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .keyboardType(.URL).submitLabel(.go).focused($urlFocused).onSubmit(onImportURL)
                 Button {
                     guard let pasteableHTTPSURL else { return }
                     urlText = pasteableHTTPSURL
@@ -196,26 +218,21 @@ struct HomeImportPanel: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(AppTheme.accent)
                 }
-                .buttonStyle(.plain)
-                .disabled(pasteableHTTPSURL == nil)
-                .accessibilityLabel("Paste HTTPS link")
+                .buttonStyle(.plain).disabled(pasteableHTTPSURL == nil).accessibilityLabel("Paste HTTPS link")
                 Button(action: onImportURL) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(AppTheme.accent)
+                    Image(systemName: "arrow.up.circle.fill").font(.title3).foregroundStyle(AppTheme.accent)
                 }
-                .buttonStyle(.plain)
-                .disabled(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(.plain).disabled(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("Review download")
             }
-            .padding(.horizontal, 14)
-            .frame(height: 50)
+            .padding(.horizontal, 14).frame(height: 50)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay { Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1) }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal)
     }
+
 }
 
 struct HomeQuickActionsSection: View {
@@ -232,10 +249,22 @@ struct HomeQuickActionsSection: View {
                 .font(.headline)
                 .padding(.horizontal)
             LazyVGrid(columns: columns, spacing: 10) {
-                actionTile("Import IPA", detail: "From Files", symbol: "square.and.arrow.down", tint: AppTheme.accent, action: onImport)
-                actionTile("From URL", detail: "Download from URL", symbol: "link", tint: AppTheme.accent, action: onURL)
-                actionTile("Certificates", detail: "Manage identities", symbol: "checkmark.seal", tint: AppTheme.accent, action: onCertificates)
-                actionTile("Browse sources", detail: "Discover apps", symbol: "safari", tint: AppTheme.accent, action: onSources)
+                actionTile(
+                    "Import IPA", detail: "From Files", symbol: "square.and.arrow.down",
+                    tint: AppTheme.accent, action: onImport
+                )
+                actionTile(
+                    "From URL", detail: "Download from URL", symbol: "link",
+                    tint: AppTheme.accent, action: onURL
+                )
+                actionTile(
+                    "Certificates", detail: "Manage identities", symbol: "checkmark.seal",
+                    tint: AppTheme.accent, action: onCertificates
+                )
+                actionTile(
+                    "Browse sources", detail: "Discover apps", symbol: "safari",
+                    tint: AppTheme.accent, action: onSources
+                )
             }
         }
         .padding(.horizontal)
@@ -284,9 +313,9 @@ struct HomeQuickActionsSection: View {
 }
 
 struct HomeOverviewCard: View {
-    let importedCount: Int
-    let signedCount: Int
     let certificateCount: Int
+    let sourceCount: Int
+    let appCount: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
@@ -294,14 +323,14 @@ struct HomeOverviewCard: View {
                 Text("Overview")
                     .font(.headline)
                 Spacer()
-                Text("On this iPhone")
+                Text("Library snapshot")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
-                statBox("Imported", value: importedCount, symbol: "square.and.arrow.down")
-                statBox("Signed", value: signedCount, symbol: "signature")
-                statBox("Certificates", value: certificateCount, symbol: "checkmark.seal")
+                statBox("Sources", value: sourceCount, symbol: "antenna.radiowaves.left.and.right")
+                statBox("Certs", value: certificateCount, symbol: "checkmark.seal")
+                statBox("Apps", value: appCount, symbol: "square.stack")
             }
         }
         .padding(14)

@@ -56,9 +56,9 @@ enum FloatingActionDestination: String, CaseIterable, Identifiable {
 /// Owns primary-tab order, visibility, pinning, and app-wide presentations.
 @MainActor @Observable
 public final class TabRouter {
-    /// Orderable destinations; Studio and Updates are optional and start hidden.
+    /// Orderable root destinations; Studio and Updates remain optional in navigation settings.
     public static let primaryTabs: [AppTab] = [.discover, .library, .home, .certificates, .search, .studio, .updates]
-    /// First-run and reset layout keeps the original five destinations visible.
+    /// The persistent floating capsule is intentionally limited to these five destinations.
     public static let defaultVisible: [AppTab] = [.discover, .library, .home, .certificates, .search]
     private static let newlyIntroducedOptionalTabs: Set<AppTab> = [.studio, .updates]
     private static let navigationSchemaVersion = 2

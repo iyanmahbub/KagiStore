@@ -8,7 +8,9 @@ import SwiftUI
 struct HomeActivityTimelineView: View {
     let logger: KagiLogger
     @Bindable var downloads: DownloadManager
+    let diagnostics: DiagnosticLogger
 
+    @State private var diagnosticEvents: [DiagnosticEvent] = []
     @State private var entries: [ActivityTimelineEntry] = []
     @State private var diagnosticLog = ""
     @State private var showingLogs = false
@@ -49,7 +51,15 @@ struct HomeActivityTimelineView: View {
                 .padding(.horizontal, 12)
                 .crystalSurface(cornerRadius: 16, tint: .blue)
             }
-            if entries.isEmpty {
+            if !diagnosticEvents.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(diagnosticEvents) { event in
+                        DiagnosticActivityRow(event: event)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .crystalSurface(cornerRadius: 16, tint: .red)
+            } else if entries.isEmpty {
                 EmptyStateRow(
                     title: "No recent activity",
                     message: "Certificate checks, renewals, transfers, and source refreshes appear here."
@@ -102,8 +112,33 @@ struct HomeActivityTimelineView: View {
 
     @MainActor
     private func reload() async {
-        entries = await logger.timelineSnapshot(limit: 12)
+        entries = await logger.timelineSnapshot(limit: 3)
+        let snapshot = await diagnostics.snapshot()
+        diagnosticEvents = Array(snapshot.filter { $0.severity >= .error }.suffix(3).reversed())
         diagnosticLog = await logger.timestampedSnapshot().joined(separator: "\n")
+    }
+}
+
+private struct DiagnosticActivityRow: View {
+    let event: DiagnosticEvent
+
+    var body: some View {
+        let guidance = InstallErrorMapper.map(rawCode: event.errorCode ?? event.technicalDetail ?? event.humanSummary)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(event.humanSummary).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Spacer(minLength: 4)
+                Text(event.timestamp, style: .relative).font(.caption2).foregroundStyle(.secondary)
+            }
+            Text(guidance.reason).font(.caption).foregroundStyle(.red)
+            Text(guidance.nextStep).font(.caption2).foregroundStyle(.secondary)
+            Text("Code: \(guidance.rawCode)")
+                .font(.caption2.monospaced())
+                .foregroundStyle(.tertiary)
+                .textSelection(.enabled)
+        }
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .combine)
     }
 }
 

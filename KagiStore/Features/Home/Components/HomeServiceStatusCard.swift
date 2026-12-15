@@ -9,6 +9,7 @@ struct HomeServiceStatusCard: View {
     let container: AppContainer
     let certificateStatus: String?
     let account: StoredAppleIDAccount?
+    var embedded = false
 
     @State private var loopbackStatus: LoopbackTunnelServer.Status = .stopped
 
@@ -40,6 +41,17 @@ struct HomeServiceStatusCard: View {
     }
 
     var body: some View {
+        Group {
+            if embedded {
+                statusContent
+            } else {
+                statusContent.padding(13).crystalSurface(cornerRadius: 16, tint: AppTheme.accent).padding(.horizontal)
+            }
+        }
+        .task { loopbackStatus = await container.loopbackTunnelServer.status() }
+    }
+
+    private var statusContent: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 8) {
                 Label(ocspLabel, systemImage: "checkmark.seal.fill")
@@ -76,10 +88,6 @@ struct HomeServiceStatusCard: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(13)
-        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
-        .padding(.horizontal)
-        .task { loopbackStatus = await container.loopbackTunnelServer.status() }
     }
 
     private var loopbackStatusColor: Color {

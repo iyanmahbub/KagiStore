@@ -4,6 +4,7 @@ import Storage
 import SwiftData
 import SwiftUI
 import UIKit
+import Foundation
 
 /// Adaptive primary navigation with a native tab experience on iOS 18 and later.
 struct NavigationShell: View { // swiftlint:disable:this type_body_length
@@ -421,6 +422,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         NavigationStack {
             destination(for: tab)
         }
+        .toolbar(.hidden, for: .tabBar)
     }
 
     private func performPendingCommandPaletteAction() {
