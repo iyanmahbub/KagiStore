@@ -196,6 +196,12 @@ public struct AppStoreHistoricalVersion: Sendable, Equatable, Identifiable {
     }
 }
 
+private func appStoreStringValue(_ value: Any?) -> String? {
+    if let value = value as? String { return value }
+    if let value = value as? Int { return String(value) }
+    return nil
+}
+
 /// Storefront-aware lookup and explicit external Version ID history/download resolver.
 public actor AppStoreVersionHistoryCoordinator {
     private let session: URLSession
@@ -215,7 +221,7 @@ public actor AppStoreVersionHistoryCoordinator {
             throw AppStoreLookupError.invalidResponse
         }
         return results.compactMap { entry in
-            guard let trackID = Self.stringValue(entry["trackId"]),
+            guard let trackID = appStoreStringValue(entry["trackId"]),
                   let bundleID = entry["bundleId"] as? String,
                   let name = entry["trackName"] as? String else { return nil }
             return AppStoreCatalogApp(
@@ -290,7 +296,7 @@ public actor AppStoreVersionHistoryCoordinator {
             ?? (object["versionId"] != nil ? [object] : nil)
         guard let raw else { throw AppStoreLookupError.invalidResponse }
         return raw.compactMap { entry in
-            guard let versionID = Self.stringValue(entry["versionId"] ?? entry["versionID"] ?? entry["id"]),
+            guard let versionID = appStoreStringValue(entry["versionId"] ?? entry["versionID"] ?? entry["id"]),
                   let version = entry["version"] as? String ?? entry["versionString"] as? String else { return nil }
             let date = (entry["releaseDate"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
             let url = (entry["downloadURL"] as? String ?? entry["downloadUrl"] as? String)
@@ -322,9 +328,4 @@ public actor AppStoreVersionHistoryCoordinator {
         return data
     }
 
-    private nonisolated static func stringValue(_ value: Any?) -> String? {
-        if let value = value as? String { return value }
-        if let value = value as? Int { return String(value) }
-        return nil
-    }
 }
