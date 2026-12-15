@@ -18,6 +18,11 @@ extension AppleIDSignInSheet {
 
     private var signInForm: some View {
         Form {
+            Section {
+                AppleIDSignInStepper(currentStep: currentStep)
+                    .padding(.vertical, 3)
+            }
+
             if currentStep == 3 {
                 AppleIDSignedInTeamSection(
                     teamName: signedInTeamName ?? "Developer Team",

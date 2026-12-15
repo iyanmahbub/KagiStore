@@ -35,6 +35,23 @@ struct AppStoreHistoryLookupSheet: View {
     @State private var isLoadingHistory = false
     @State private var message: String?
 
+    private struct StorefrontChoice: Identifiable, Sendable {
+        let code: String
+        let name: String
+
+        var id: String { code }
+    }
+
+    private static let storefrontChoices: [StorefrontChoice] = Locale.Region.isoRegions.compactMap { region in
+        let code = region.identifier
+        guard (try? AppStoreStorefront(countryCode: code)) != nil else { return nil }
+        return StorefrontChoice(
+            code: code.uppercased(),
+            name: Locale.current.localizedString(forRegionCode: code) ?? code
+        )
+    }
+    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -46,10 +63,14 @@ struct AppStoreHistoryLookupSheet: View {
                         .textInputAutocapitalization(kind == .name ? .words : .never)
                         .autocorrectionDisabled()
                         .keyboardType(kind == .storeLink ? .URL : .default)
-                    TextField("Storefront country (US, GB, CA)", text: $storefrontCode)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .keyboardType(.asciiCapable)
+                    Picker("Storefront", selection: $storefrontCode) {
+                        ForEach(Self.storefrontChoices) { storefront in
+                            Text("\(storefront.name) (\(storefront.code))")
+                                .tag(storefront.code)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityLabel("Storefront country")
                     Button {
                         Task { await searchCatalog() }
                     } label: {

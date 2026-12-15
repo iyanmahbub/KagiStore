@@ -271,8 +271,8 @@ struct HomeQuickActionsSection: View {
     }
 
     private func actionTile(
-        _ title: String,
-        detail: String,
+        _ title: LocalizedStringKey,
+        detail: LocalizedStringKey,
         symbol: String,
         tint: Color,
         action: @escaping () -> Void
@@ -293,6 +293,8 @@ struct HomeQuickActionsSection: View {
                     Text(title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)

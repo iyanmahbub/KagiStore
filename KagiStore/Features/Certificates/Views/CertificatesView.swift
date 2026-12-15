@@ -131,6 +131,7 @@ struct CertificatesView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
                     vaultTitle
+                    identityEntryCards
                     if walletIdentities.isEmpty {
                         emptyVaultCard
                     } else {

@@ -112,41 +112,46 @@ struct SearchView: View {
         intentResolver.resolve(normalizedQuery)
     }
 
+    @ViewBuilder
+    private var searchResultsContent: some View {
+        if !normalizedQuery.isEmpty {
+            searchFilters
+            intentActionCard
+        }
+        if normalizedQuery.isEmpty {
+            emptySearchContent
+        } else if results.isEmpty {
+            Section {
+                ContentUnavailableView.search(text: normalizedQuery)
+                Button("Save Keyword Alert", systemImage: "bell.badge") {
+                    saveKeywordAlert(normalizedQuery)
+                }
+            }
+        } else {
+            let appResults = results.filter { $0.kind != .news }
+            let newsResults = results.filter { $0.kind == .news }
+            if !appResults.isEmpty {
+                Section {
+                    ForEach(appResults) { result in
+                        searchResultRow(result)
+                    }
+                } header: { Text("\(appResults.count) result\(appResults.count == 1 ? "" : "s")") }
+            }
+            if !newsResults.isEmpty {
+                Section(isExpanded: $newsSectionExpanded) {
+                    ForEach(newsResults) { result in
+                        searchResultRow(result)
+                    }
+                } header: { Text("News & Releases") }
+            }
+        }
+    }
+
     var body: some View {
         List {
             scopePicker
             cacheStatus
-            if !normalizedQuery.isEmpty {
-                searchFilters
-                intentActionCard
-            }
-            if normalizedQuery.isEmpty {
-                emptySearchContent
-            } else if results.isEmpty {
-                Section {
-                    ContentUnavailableView.search(text: normalizedQuery)
-                    Button("Save Keyword Alert", systemImage: "bell.badge") {
-                        saveKeywordAlert(normalizedQuery)
-                    }
-                }
-            } else {
-                let appResults = results.filter { $0.kind != .news }
-                let newsResults = results.filter { $0.kind == .news }
-                if !appResults.isEmpty {
-                    Section {
-                        ForEach(appResults) { result in
-                            searchResultRow(result)
-                        }
-                    } header: { Text("\(appResults.count) result\(appResults.count == 1 ? "" : "s")") }
-                }
-                if !newsResults.isEmpty {
-                    Section(isExpanded: $newsSectionExpanded) {
-                        ForEach(newsResults) { result in
-                            searchResultRow(result)
-                        }
-                    } header: { Text("News & Releases") }
-                }
-            }
+            searchResultsContent
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -158,6 +163,26 @@ struct SearchView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: "Apps, sources, Library, tweaks, and news"
         )
+        .searchScopes($scope) {
+            ForEach(SearchFeature.Scope.primaryCases) { item in
+                Text(item.title).tag(item)
+            }
+        }
+        .searchSuggestions {
+            let suggestions = recentQueries.filter {
+                normalizedQuery.isEmpty || $0.localizedCaseInsensitiveContains(normalizedQuery)
+            }
+            if !suggestions.isEmpty {
+                Section {
+                    ForEach(suggestions, id: \.self) { value in
+                        Label(value, systemImage: "clock")
+                            .searchCompletion(value)
+                    }
+                } header: {
+                    Text("Recent Searches")
+                }
+            }
+        }
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .onSubmit(of: .search, recordSearch)

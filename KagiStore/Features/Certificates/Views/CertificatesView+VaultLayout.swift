@@ -7,6 +7,7 @@ import SwiftData
 import SwiftUI
 import UIKit
 import UserNotifications
+import Foundation
 
 extension CertificatesView {
     var vaultBackgroundColor: Color {
@@ -60,14 +61,33 @@ extension CertificatesView {
                     + "in one private Wallet deck."
             )
                 .font(.subheadline).foregroundStyle(.secondary)
-            HStack {
-                Button("Import .p12", systemImage: "plus") { showingImportSheet = true }.buttonStyle(.borderedProminent)
-                Button("Sign in", systemImage: "person.badge.key") { showingAppleIDSheet = true }.buttonStyle(.bordered)
-            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .vaultGlassSurface(cornerRadius: 26)
+    }
+
+    var identityEntryCards: some View {
+        HStack(spacing: 10) {
+            CertificateActionCard(
+                title: "Import Identity",
+                subtitle: "P12, profile or ZIP bundle",
+                symbol: "square.and.arrow.down",
+                tint: .cyan
+            ) {
+                startsWithZIPImport = false
+                showingImportSheet = true
+            }
+            CertificateActionCard(
+                title: "Sign in with Apple ID",
+                subtitle: "Create a signing identity",
+                symbol: "person.badge.key",
+                tint: AppTheme.accent
+            ) {
+                showingAppleIDSheet = true
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     var walletDeck: some View {

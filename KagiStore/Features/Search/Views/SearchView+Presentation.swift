@@ -58,6 +58,7 @@ extension SearchView {
                     Label(filters.sort.title, systemImage: "arrow.up.arrow.down")
                 }
             }
+            activeFilterChips
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
                     filterChip("Free Apple ID Ready", isOn: filters.freeAccountReady) {
@@ -93,6 +94,82 @@ extension SearchView {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
+    private var hasActiveFilters: Bool {
+        scope != .all
+            || filters.sourceID != nil
+            || filters.pinnedSourcesOnly
+            || filters.freeAccountReady
+            || filters.officialStockOnly
+            || filters.tweakedOnly
+            || filters.stockOnly
+            || filters.under100MB
+            || filters.compatibleWithIOS17
+            || filters.sort != .relevance
+    }
+
+    @ViewBuilder
+    private var activeFilterChips: some View {
+        if hasActiveFilters {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    if scope != .all {
+                        activeFilterChip("Scope: \(scope.title)") { scope = .all }
+                    }
+                    if filters.sourceID != nil {
+                        activeFilterChip("Source: \(sourceFilterTitle)") { filters.sourceID = nil }
+                    }
+                    if filters.pinnedSourcesOnly {
+                        activeFilterChip("Pinned Sources") { filters.pinnedSourcesOnly = false }
+                    }
+                    if filters.freeAccountReady {
+                        activeFilterChip("Free Apple ID Ready") { filters.freeAccountReady = false }
+                    }
+                    if filters.officialStockOnly {
+                        activeFilterChip("Official Stock") { filters.officialStockOnly = false }
+                    }
+                    if filters.tweakedOnly { activeFilterChip("Tweaked") { filters.tweakedOnly = false } }
+                    if filters.stockOnly { activeFilterChip("Stock") { filters.stockOnly = false } }
+                    if filters.under100MB { activeFilterChip("Size < 100 MB") { filters.under100MB = false } }
+                    if filters.compatibleWithIOS17 {
+                        activeFilterChip("Supports iOS 17") { filters.compatibleWithIOS17 = false }
+                    }
+                    if filters.sort != .relevance {
+                        activeFilterChip("Sort: \(filters.sort.title)") { filters.sort = .relevance }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Clear All", action: clearAllSearchFilters)
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHint("Removes all search filters and resets the scope.")
+            }
+        }
+    }
+
+    private func activeFilterChip(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title)
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .foregroundStyle(Color.accentColor)
+            .background(Color.accentColor.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Remove filter"))
+        .accessibilityValue(Text(title))
+    }
+
+    private func clearAllSearchFilters() {
+        filters = UniversalSearchFilters()
+        scope = .all
+    }
+
     var sourceFilterTitle: String {
         if filters.pinnedSourcesOnly { return "Pinned Sources" }
         guard let id = filters.sourceID, let source = sources.first(where: { $0.id == id }) else {
@@ -105,38 +182,46 @@ extension SearchView {
     var intentActionCard: some View {
         switch searchIntent {
         case .package(let url, let fileExtension):
-            Section("Direct Package") {
+            Section {
                 Label(url.lastPathComponent, systemImage: "doc.zipper")
                 Button("Download & Import Package", systemImage: "arrow.down.circle.fill") {
                     enqueueDirectPackage(url, fileExtension: fileExtension)
                 }
+            } header: {
+                Text("Direct Package")
             }
         case .repositoryFeed(let url):
-            Section("Repository Feed") {
+            Section {
                 Label(url.absoluteString, systemImage: "antenna.radiowaves.left.and.right")
                     .lineLimit(2)
                     .textSelection(.enabled)
                 Button("Add Repository to Sources", systemImage: "plus.circle.fill") {
                     addRepository(url)
                 }
+            } header: {
+                Text("Repository Feed")
             }
         case .appStore(let url, let appID, _):
             if let listing = appStoreListing(for: url, appID: appID) {
-                Section("Matched Store Listing") {
+                Section {
                     NavigationLink {
                         AppDetailView(listing: listing, container: container, manager: container.downloads)
                     } label: {
                         Label(listing.apps.first?.name ?? listing.bundleIdentifier, systemImage: "app.fill")
                     }
+                } header: {
+                    Text("Matched Store Listing")
                 }
             } else {
-                Section("App Store Link") {
+                Section {
                     Label("No matching configured source listing", systemImage: "magnifyingglass")
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("App Store Link")
                 }
             }
         case .release(let owner, let repository):
-            Section("Latest Release · \(owner)/\(repository)") {
+            Section {
                 if let releaseLookup,
                    releaseLookup.owner.caseInsensitiveCompare(owner) == .orderedSame,
                    releaseLookup.repository.caseInsensitiveCompare(repository) == .orderedSame {
@@ -163,6 +248,8 @@ extension SearchView {
                     .disabled(isResolvingRelease)
                 }
                 if let intentError { Text(intentError).font(.caption).foregroundStyle(.red) }
+            } header: {
+                Text("Latest Release · \(owner)/\(repository)")
             }
         case .text:
             EmptyView()
@@ -277,7 +364,7 @@ extension SearchView {
                 }
             }
             if !keywordAlerts.isEmpty {
-                Section("Saved Keyword Watchlist") {
+                Section {
                     Text("We’ll notify you when a matching app appears in refreshed sources.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -299,9 +386,11 @@ extension SearchView {
                             }
                         }
                     }
+                } header: {
+                    Text("Saved Keyword Watchlist")
                 }
             }
-            Section("Browse Categories") {
+            Section {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
                     ForEach(searchCategories, id: \.self) { category in
                         Button {
@@ -318,9 +407,11 @@ extension SearchView {
                         .buttonStyle(.plain)
                     }
                 }
+            } header: {
+                Text("Browse Categories")
             }
             if !trendingListings.isEmpty {
-                Section("Trending Across Your Sources") {
+                Section {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 14) {
                             ForEach(trendingListings) { listing in
@@ -337,6 +428,8 @@ extension SearchView {
                             }
                         }
                     }
+                } header: {
+                    Text("Trending Across Your Sources")
                 }
             }
         }

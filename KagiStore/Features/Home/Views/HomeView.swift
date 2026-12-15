@@ -92,6 +92,13 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 connectionBanners
                 activeIdentityHero
                 deviceOverview
+                homeUpdateBanner
+                HomeQuickActionsSection(
+                    onImport: { container.tabs.requestLibraryImport() },
+                    onURL: { directURLFocused = true },
+                    onCertificates: { container.tabs.select(.certificates) },
+                    onSources: { container.tabs.select(.discover) }
+                )
                 HomeImportPanel(
                     urlText: $directArchiveURL,
                     urlFocused: $directURLFocused,
@@ -368,6 +375,19 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
             sourceCount: sources.count,
             appCount: libraryApps.count
         )
+    }
+
+    @ViewBuilder
+    private var homeUpdateBanner: some View {
+        if !updateSummary.actionable.isEmpty {
+            NavigationLink {
+                UpdatesView(container: container)
+            } label: {
+                HomeUpdateBanner(count: updateSummary.actionable.count)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens Updates to review available releases.")
+        }
     }
 
     private var header: some View {
