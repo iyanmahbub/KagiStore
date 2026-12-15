@@ -168,6 +168,7 @@ extension DiscoverView {
             Button("Add Repository URL", systemImage: "link") { activeModal = .addSource }
             Button("Scan QR Source", systemImage: "qrcode.viewfinder") { activeModal = .scanner }
             Button("Paste App Store / IPA Link", systemImage: "doc.on.clipboard") { activeModal = .resolveLink }
+            Toggle("Group duplicate apps across sources", isOn: $groupDuplicateBundleIDs)
             Divider()
             Button("Watchlist", systemImage: "bookmark") { activeModal = .watchlist }
             Button("Update Alerts", systemImage: "bell") { activeModal = .updateAlerts }
@@ -187,8 +188,14 @@ extension DiscoverView {
     var allAppGroups: [GroupedAppListing] {
         let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
         let visibleApps = cachedApps.filter { !hiddenSourceIDs.contains($0.sourceID) }
-        return SourceFeedParser().groupAppsByBundleID(visibleApps.map(\.storefrontPackage)).map { group in
-            GroupedAppListing(bundleIdentifier: group.bundleIdentifier, apps: rankedPackages(group.apps))
+        let packages = visibleApps.map(\.storefrontPackage)
+        if groupDuplicateBundleIDs {
+            return SourceFeedParser().groupAppsByBundleID(packages).map { group in
+                GroupedAppListing(bundleIdentifier: group.bundleIdentifier, apps: rankedPackages(group.apps))
+            }
+        }
+        return packages.map { package in
+            GroupedAppListing(bundleIdentifier: normalizedBundleIdentifier(package.bundleIdentifier), apps: [package])
         }
     }
 

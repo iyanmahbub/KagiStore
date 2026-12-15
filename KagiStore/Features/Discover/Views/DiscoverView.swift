@@ -41,6 +41,7 @@ struct DiscoverView: View {
     @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
     @AppStorage(DiscoverPreferenceStore.recentlyViewedKey) var recentlyViewedStorage = ""
     @AppStorage("discover.deferredWiFiPackages.v1") var wifiDeferredStorage = ""
+    @AppStorage("sources.groupDuplicateBundleIDs") var groupDuplicateBundleIDs = true
 
     var wifiDeferredPackages: [AppPackage] {
         get {

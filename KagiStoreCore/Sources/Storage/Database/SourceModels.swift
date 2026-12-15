@@ -39,7 +39,10 @@ public struct RepoNewsItem: Codable, Identifiable, Hashable, Sendable {
 public struct GroupedAppListing: Codable, Identifiable, Hashable, Sendable {
     public var bundleIdentifier: String
     public var apps: [AppPackage]
-    public var id: String { bundleIdentifier }
+    public var id: String {
+        let sources = Set(apps.compactMap(\.sourceID)).map(\.uuidString).sorted().joined(separator: ",")
+        return "\(bundleIdentifier.lowercased())#\(sources)"
+    }
     public var sourceCount: Int { Set(apps.compactMap(\.sourceID)).count }
     public var availabilityDescription: String { "Available from \(sourceCount) sources" }
 
