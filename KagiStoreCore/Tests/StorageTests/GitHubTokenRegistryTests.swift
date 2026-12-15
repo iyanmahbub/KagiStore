@@ -4,13 +4,6 @@ import Foundation
 import XCTest
 @testable import Storage
 
-private actor MemoryTokenVault: SecretVaulting {
-    private var values: [String: Data] = [:]
-    func save(_ data: Data, for key: String) async throws { values[key] = data }
-    func data(for key: String) async throws -> Data? { values[key] }
-    func delete(_ key: String) async throws { values[key] = nil }
-}
-
 final class GitHubTokenRegistryTests: XCTestCase {
     func testNamedTokenCRUDDefaultAndPerAppOverride() async throws {
         let fixture = try RegistryFixture()
@@ -30,12 +23,14 @@ final class GitHubTokenRegistryTests: XCTestCase {
 
         try await registry.replace(id: first.id, name: "Work Rotated", token: "ghp-work-new")
         let replacedToken = try await registry.token(for: appID)
-        let renamed = await registry.tokens().first(where: { $0.id == first.id })?.name
+        let renamedTokens = await registry.tokens()
+        let renamed = renamedTokens.first(where: { $0.id == first.id })?.name
         XCTAssertEqual(replacedToken, "ghp-work-new")
         XCTAssertEqual(renamed, "Work Rotated")
         try await registry.delete(id: second.id)
         let remainingDefault = await registry.defaultTokenID()
-        let remainingTokens = await registry.tokens().map(\.id)
+        let remainingTokenDescriptors = await registry.tokens()
+        let remainingTokens = remainingTokenDescriptors.map(\.id)
         XCTAssertEqual(remainingDefault, first.id)
         XCTAssertEqual(remainingTokens, [first.id])
     }
@@ -63,7 +58,7 @@ final class GitHubTokenRegistryTests: XCTestCase {
         try await registry.delete(id: oldToken.id, replacingWith: replacement.id)
         let override = await registry.tokenIDOverride(for: appID)
         let appToken = try await registry.token(for: appID)
-        let deletedSecret = try await fixture.vault.data(
+        let deletedSecret = try fixture.vault.data(
             for: "github.personal-access-token.\(oldToken.id.uuidString)"
         )
         XCTAssertEqual(override, replacement.id)
@@ -76,7 +71,7 @@ private struct RegistryFixture {
     let suite: String
     let key: String
     let defaults: UserDefaults
-    let vault = MemoryTokenVault()
+    let vault = InMemorySecretVault()
 
     init() throws {
         suite = "github-token-tests.\(UUID().uuidString)"
