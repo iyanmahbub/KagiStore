@@ -215,6 +215,7 @@ extension AppDetailView {
             .buttonStyle(.plain)
             LabeledContent("Version", value: current.version)
             LabeledContent("Source", value: sourceName(for: current))
+            LabeledContent("Signer", value: activeSignerName)
             if let category = current.category, !category.isEmpty {
                 LabeledContent("Category", value: category)
             }
@@ -234,8 +235,21 @@ extension AppDetailView {
                 LabeledContent("Minimum iOS", value: minimumOSVersion)
             }
             if let sha256 = current.sha256, !sha256.isEmpty {
-                LabeledContent("Declared SHA-256", value: sha256)
-                    .font(.caption.monospaced())
+                Button {
+                    UIPasteboard.general.string = sha256
+                    AppHaptics.buttonTap()
+                } label: {
+                    LabeledContent("Declared SHA-256") {
+                        Text(sha256)
+                            .font(.caption.monospaced())
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Copy declared SHA-256")
+                .accessibilityHint("Copies the digest to the clipboard")
                 Text("A valid declared digest is checked after the archive downloads.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -254,6 +268,11 @@ extension AppDetailView {
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
+    }
+
+    var activeSignerName: String {
+        let selectedAccount = accounts.first { $0.teamIdentifier == defaultSigningTeamID }
+        return (selectedAccount ?? accounts.first)?.teamName ?? "Not configured"
     }
 
     var developerDisplayName: String {

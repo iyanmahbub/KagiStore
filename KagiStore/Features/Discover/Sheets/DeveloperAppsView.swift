@@ -12,6 +12,7 @@ struct DeveloperAppsView: View {
     let relatedListings: [GroupedAppListing]
     let usesCellular: Bool
     let requestDownload: ((AppPackage) -> Void)?
+    let requestInstall: ((AppPackage, StoreInstallMode) -> Void)?
 
     var body: some View {
         List {
@@ -30,7 +31,8 @@ struct DeveloperAppsView: View {
                             manager: manager,
                             relatedListings: relatedListings,
                             usesCellular: usesCellular,
-                            requestDownload: requestDownload
+                            requestDownload: requestDownload,
+                            requestInstall: requestInstall
                         )
                     } label: {
                         developerRow(listing)

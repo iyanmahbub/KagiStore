@@ -5,7 +5,6 @@ import Storage
 import SwiftData
 import SwiftUI
 
-/// Rich product page with source/version selection and an acquisition path into the Library.
 struct AppDetailView: View {
     let listing: GroupedAppListing
     let container: AppContainer
@@ -13,6 +12,8 @@ struct AppDetailView: View {
     var relatedListings: [GroupedAppListing] = []
     var usesCellular = false
     var requestDownload: ((AppPackage) -> Void)?
+    var requestInstall: ((AppPackage, StoreInstallMode) -> Void)?
+    var isPresentedModallyFromDeepLink = false
 
     @Environment(\.dismiss) var dismiss
     @Query(sort: \StoredRepoSource.name) var sources: [StoredRepoSource]
@@ -32,6 +33,7 @@ struct AppDetailView: View {
     @AppStorage(DiscoverPreferenceStore.watchlistKey) var watchlistStorage = ""
     @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
     @AppStorage(DiscoverPreferenceStore.recentlyViewedKey) var recentlyViewedStorage = ""
+    @AppStorage("defaultSigningTeamID") var defaultSigningTeamID = ""
 
     var current: AppPackage {
         selectedVersion ?? visiblePackages.first ?? listing.apps.first ?? AppPackage(
@@ -84,8 +86,7 @@ struct AppDetailView: View {
             VStack(alignment: .leading, spacing: 24) {
                 hero
                 sourceAndVariantSelection
-                acquisitionActions
-                signingAndQuickActions
+                productStatusBadges
                 AppMetadataStrip(package: current, sourceCount: listing.sourceCount)
                 trustAndCompatibilityBadges
                 patreonSection
@@ -101,14 +102,20 @@ struct AppDetailView: View {
             .padding(.vertical, 16)
         }
         .background(AppTheme.backgroundGradient.ignoresSafeArea())
-        .navigationTitle("App Details")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(current.name)
+        .appDetailInlineNavigationTitleDisplayMode()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") { dismiss() }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ShareLink(item: shareText) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share app")
+                moreActions
+                if isPresentedModallyFromDeepLink {
+                    Button("Done") { dismiss() }
+                }
             }
         }
-        .toolbar(.visible, for: .navigationBar)
         .sheet(isPresented: $isShowingVersionHistory) {
             versionHistorySheet
                 .presentationDetents([.medium, .large])

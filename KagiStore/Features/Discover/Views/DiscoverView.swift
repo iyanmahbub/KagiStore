@@ -30,6 +30,8 @@ struct DiscoverView: View {
     @AppStorage("discover.lastBackgroundSyncAt") var lastBackgroundSyncAt = 0.0
     @State var refreshMessage: String?
     @State var activePresentation: DiscoverPresentation?
+    @State var selectedApp: GroupedAppListing?
+    @State var isShowingAppDetail = false
     @State var showingLargeDownloadConfirmation = false
     @State var pendingLargePackages: [AppPackage] = []
     @State var pendingDownloadFollowUp: URL?
@@ -70,22 +72,19 @@ struct DiscoverView: View {
         }
     }
 
-    var selectedApp: GroupedAppListing? {
-        get {
-            guard let current = activePresentation, case .appDetail(let listing) = current else { return nil }
-            return listing
-        }
-        nonmutating set {
-            if let newValue {
-                activePresentation = .appDetail(newValue)
-            } else if let current = activePresentation, case .appDetail = current {
-                activePresentation = nil
+    var selectedAppBinding: Binding<GroupedAppListing?> {
+        Binding(
+            get: { selectedApp },
+            set: { listing in
+                selectedApp = listing
+                isShowingAppDetail = listing != nil
             }
-        }
+        )
     }
 
-    var selectedAppBinding: Binding<GroupedAppListing?> {
-        Binding(get: { selectedApp }, set: { selectedApp = $0 })
+    func showAppDetail(_ listing: GroupedAppListing) {
+        selectedApp = listing
+        isShowingAppDetail = true
     }
 
     var body: some View {
@@ -93,45 +92,9 @@ struct DiscoverView: View {
         .tracksTabBarScroll(for: .discover)
         .background { AppTheme.canvasBackground.ignoresSafeArea() }
         .navigationTitle("Discover")
-        .toolbarTitleDisplayMode(.large)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                DiscoverSourceMenu(
-                    sourceCount: sources.count,
-                    healthyCount: sources.filter { SourceHealthState(source: $0) == .current }.count,
-                    needsReviewCount: sources.filter { SourceHealthState(source: $0) != .current }.count,
-                    isRefreshing: isRefreshing,
-                    onAdd: { activeModal = .addSource },
-                    onPaste: pasteSourceLinks,
-                    onBulkAdd: { activeModal = .sourceTransfer },
-                    onRefresh: { Task { await refreshSources() } }
-                )
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    selectedSourceID = nil
-                    selectedCategory = .updates
-                    searchQuery = ""
-                } label: {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .overlay(alignment: .topTrailing) {
-                            if updateBundleIdentifiers.count > 0 {
-                                Circle()
-                                    .fill(.red)
-                                    .frame(width: 8, height: 8)
-                                    .overlay(Circle().stroke(.background, lineWidth: 1))
-                                    .offset(x: 4, y: -4)
-                            }
-                        }
-                }
-                .accessibilityLabel(updateBundleIdentifiers.isEmpty
-                    ? "Updates"
-                    : "Updates, \(updateBundleIdentifiers.count) pending")
-                .accessibilityHint("Shows apps with available updates")
-                ProfileAvatarButton { container.tabs.settingsPresented = true }
-            }
-        }
+        .discoverLargeNavigationTitleDisplayMode()
+        .toolbar { discoverToolbar }
+        .navigationDestination(isPresented: $isShowingAppDetail) { appDetailDestination }
         .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: searchQuery)
         .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: selectedCategory)
         .sheet(item: $activePresentation, onDismiss: refreshSandboxedBundleIdentifiers) { presentation in
@@ -163,9 +126,12 @@ struct DiscoverView: View {
         .onChange(of: container.downloads.downloads) { _, downloads in
             handlePendingSandboxDownload(downloads)
         }
-        .onChange(of: activePresentation?.id) { _, _ in
-            guard let activePresentation, case .appDetail(let listing) = activePresentation else { return }
-            recordRecentlyViewed(listing)
+        .onChange(of: selectedApp?.id) { _, _ in
+            guard let selectedApp else { return }
+            recordRecentlyViewed(selectedApp)
+        }
+        .onChange(of: isShowingAppDetail) { _, isShowing in
+            if !isShowing { selectedApp = nil }
         }
         .confirmationDialog(
             cellularMonitor.isConnected
@@ -296,19 +262,6 @@ struct DiscoverView: View {
                 activePresentation = nil
                 requestInstall(package, mode: mode)
             }
-        case .appDetail(let listing):
-            NavigationStack {
-                AppDetailView(
-                    listing: listing,
-                    container: container,
-                    manager: container.downloads,
-                    relatedListings: allAppGroups,
-                    usesCellular: cellularMonitor.isUsingCellular,
-                    requestDownload: { presentQuickActions(for: $0) }
-                )
-            }
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
         case .signing(let app, let startsWithAppCloner, let startsWithTweaks, let startsWithInstall):
             SigningSheetView(
                 app: app,
@@ -348,7 +301,6 @@ enum DiscoverModal: String, Identifiable {
 enum DiscoverPresentation: Identifiable {
     case modal(DiscoverModal)
     case quickActions(AppPackage, isUpdate: Bool)
-    case appDetail(GroupedAppListing)
     case signing(StoredLibraryApp, startsWithAppCloner: Bool, startsWithTweaks: Bool, startsWithInstall: Bool)
     case virtualSandbox(URL?)
 
@@ -356,7 +308,6 @@ enum DiscoverPresentation: Identifiable {
         switch self {
         case .modal(let modal): "modal-\(modal.id)"
         case .quickActions(let package, let isUpdate): "quick-\(package.id.uuidString)-\(isUpdate)"
-        case .appDetail(let listing): "app-\(listing.id)"
         case .signing(let app, let startsWithAppCloner, let startsWithTweaks, let startsWithInstall):
             "sign-\(app.id.uuidString)-\(startsWithAppCloner)-\(startsWithTweaks)-\(startsWithInstall)"
         case .virtualSandbox(let archiveURL): "sandbox-\(archiveURL?.absoluteString ?? "browse")"
