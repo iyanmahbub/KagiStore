@@ -109,36 +109,14 @@ extension NavigationShell {
         .frame(maxWidth: .infinity)
     }
 
+    private var visiblePrimaryTabs: [AppTab] {
+        container.tabs.visibleTabs.filter { TabRouter.defaultVisible.contains($0) }
+    }
+
     private var floatingTabBarContent: some View {
         HStack(spacing: 4) {
-            ForEach(container.tabs.visibleTabs.filter { TabRouter.defaultVisible.contains($0) }) { tab in
-                Button {
-                    container.tabs.select(tab)
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.symbol)
-                            .symbolVariant(container.tabs.selection == tab ? .fill : .none)
-                            .font(.system(size: 17, weight: .semibold))
-                        Text(tab.title)
-                            .font(.caption.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .foregroundStyle(container.tabs.selection == tab ? accentColor : Color.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background {
-                        if container.tabs.selection == tab {
-                            Capsule().fill(accentColor.opacity(0.14))
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(container.tabs.selection == tab ? .isSelected : [])
-                .accessibilityIdentifier("primary-tab.\(tab.rawValue)")
+            ForEach(visiblePrimaryTabs) { tab in
+                primaryTabButton(for: tab)
             }
         }
         .padding(6)
@@ -150,6 +128,35 @@ extension NavigationShell {
         )
         .background(floatingTabBarBackground)
         .padding(.top, 6)
+    }
+
+    private func primaryTabButton(for tab: AppTab) -> some View {
+        let isSelected = container.tabs.selection == tab
+        let foreground: Color = isSelected ? accentColor : .secondary
+        let background = isSelected ? accentColor.opacity(0.14) : .clear
+        return Button {
+            container.tabs.select(tab)
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: tab.symbol)
+                    .symbolVariant(isSelected ? .fill : .none)
+                    .font(.system(size: 17, weight: .semibold))
+                Text(tab.title)
+                    .font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(foreground)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(Capsule().fill(background))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("primary-tab.\(tab.rawValue)")
     }
 
     @ViewBuilder
