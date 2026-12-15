@@ -168,7 +168,7 @@ public struct SignedArchiveAuditor: Sendable {
                 throw AuditError.invalidArchive("Could not read file metadata at \(path): \(error.localizedDescription)")
             }
             fileSize = values.fileSize
-            guard values.isRegularFile == true, let fileSize else {
+            guard values.isRegularFile == true, fileSize != nil else {
                 throw AuditError.invalidArchive("Path is not a readable regular file: \(path); size=\(fileSize.map(String.init) ?? "unknown").")
             }
             return try auditStreamingArchive(

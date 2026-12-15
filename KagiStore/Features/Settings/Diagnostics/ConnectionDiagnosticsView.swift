@@ -12,7 +12,7 @@ struct ConnectionDiagnosticsView: View {
 
     let container: AppContainer
 
-    @Query(sort: \\StoredAppleIDAccount.updatedAt, order: .reverse)
+    @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse)
     private var appleIDAccounts: [StoredAppleIDAccount]
     @State private var pathMonitor = CellularDownloadMonitor()
     @State private var rows: [ConnectionDiagnosticRow] = []
