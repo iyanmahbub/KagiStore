@@ -36,21 +36,29 @@ public enum ClipboardIPAURLMatcher {
     }
 }
 
-/// Suppresses repeat prompts for the most recently offered IPA URL.
+/// Suppresses repeat prompts for recently offered IPA URLs, including after app relaunch.
 public struct ClipboardIPAPromptTracker: Equatable, Sendable {
-    public private(set) var lastPromptedURLKey: String?
+    private static let maximumRememberedURLs = 64
+    public private(set) var promptedURLKeys: [String]
 
-    public init(lastPromptedURLKey: String? = nil) {
-        self.lastPromptedURLKey = lastPromptedURLKey
+    public init(promptedURLKeys: [String] = []) {
+        var uniqueKeys: [String] = []
+        for key in promptedURLKeys where !uniqueKeys.contains(key) {
+            uniqueKeys.append(key)
+        }
+        self.promptedURLKeys = Array(uniqueKeys.suffix(Self.maximumRememberedURLs))
     }
 
     /// Returns the original download URL once per canonical URL, preserving signed query parameters.
     public mutating func nextPromptURL(for rawValue: String) -> URL? {
         guard let match = ClipboardIPAURLMatcher.match(rawValue),
-              match.deduplicationKey != lastPromptedURLKey else {
+              !promptedURLKeys.contains(match.deduplicationKey) else {
             return nil
         }
-        lastPromptedURLKey = match.deduplicationKey
+        promptedURLKeys.append(match.deduplicationKey)
+        if promptedURLKeys.count > Self.maximumRememberedURLs {
+            promptedURLKeys.removeFirst(promptedURLKeys.count - Self.maximumRememberedURLs)
+        }
         return match.url
     }
 }

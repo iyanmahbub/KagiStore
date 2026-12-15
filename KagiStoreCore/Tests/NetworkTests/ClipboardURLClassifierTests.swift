@@ -35,6 +35,7 @@ final class ClipboardURLClassifierTests: XCTestCase {
         XCTAssertEqual(first.absoluteString, "https://downloads.example/Build.ipa?token=first#one")
         XCTAssertNil(tracker.nextPromptURL(for: "https://downloads.example/Build.ipa?token=second#two"))
         XCTAssertNotNil(tracker.nextPromptURL(for: "https://downloads.example/Other.ipa"))
+        XCTAssertNil(tracker.nextPromptURL(for: "https://downloads.example/Build.ipa?token=third#three"))
     }
 
     func testClassifiesAppStoreLinksAndRejectsArbitraryText() throws {
