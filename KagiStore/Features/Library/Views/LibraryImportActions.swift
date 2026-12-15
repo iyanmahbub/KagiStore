@@ -225,7 +225,6 @@ extension LibraryView {
             let record = try inspectAndCreateLibraryRecord(from: destination, originKind: "imported")
             let stored = upsertImportedApp(record)
             try modelContext.save()
-            queuePendingUpdates()
             logImportedIPA(stored)
             Task { await container.indexLibraryForSpotlight() }
             statusMessage = "App imported to your Library."
