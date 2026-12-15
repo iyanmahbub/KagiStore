@@ -1,10 +1,10 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import Storage
 import SwiftData
 import SwiftUI
 import UIKit
-import Foundation
 
 /// Adaptive primary navigation with a native tab experience on iOS 18 and later.
 struct NavigationShell: View { // swiftlint:disable:this type_body_length
@@ -290,7 +290,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .overlay(alignment: .top) {
                 VStack(spacing: 8) {
                     if scenePhase == .active,
-                       (!appLockEnabled || isAppUnlocked),
+                       !appLockEnabled || isAppUnlocked,
                        let suggestion = container.clipboardWatcher.suggestion {
                         ClipboardImportPrompt(
                             suggestion: suggestion,

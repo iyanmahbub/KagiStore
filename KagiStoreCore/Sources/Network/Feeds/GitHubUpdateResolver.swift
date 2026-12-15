@@ -197,8 +197,7 @@ public struct GitHubUpdateResolver: Sendable {
         guard (200..<300).contains(http.statusCode) else {
             throw GitHubUpdateResolverError.httpStatus(http.statusCode)
         }
-        do { return try JSONDecoder().decode(Response.self, from: data) }
-        catch { throw GitHubUpdateResolverError.invalidResponse }
+        do { return try JSONDecoder().decode(Response.self, from: data) } catch { throw GitHubUpdateResolverError.invalidResponse }
     }
 
     private static func repositoryPath(_ url: URL) throws -> String {

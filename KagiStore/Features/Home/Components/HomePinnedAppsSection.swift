@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import KagiFoundation
 import KagiStoreMachO
 import KagiStoreNetwork
@@ -8,7 +9,6 @@ import Storage
 import SwiftData
 import SwiftUI
 import UIKit
-import Foundation
 
 /// Pinned Library apps and sandbox guests with profile, launch, and renewal shortcuts.
 struct HomePinnedAppsSection: View {

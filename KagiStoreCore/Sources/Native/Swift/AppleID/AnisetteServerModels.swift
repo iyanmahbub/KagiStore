@@ -77,7 +77,7 @@ public enum AnisetteServerCatalog {
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let scheme = components.scheme?.lowercased(),
               let host = components.host, !host.isEmpty,
-              (scheme == "https" || (scheme == "http" && isLANHost(host))),
+              scheme == "https" || (scheme == "http" && isLANHost(host)),
               components.user == nil, components.password == nil,
               components.query == nil, components.fragment == nil else { return nil }
         return url

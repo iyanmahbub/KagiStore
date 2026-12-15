@@ -137,8 +137,7 @@ struct ConnectionDiagnosticsView: View {
             } else if rows.first(where: { $0.check == .loopback })?.summary == "The local responder is stopped." {
                 Button("Start loopback responder") {
                     Task {
-                        do { try await container.loopbackTunnelServer.start() }
-                        catch { statusMessage = "Responder start failed. Check the reported UDP port status." }
+                        do { try await container.loopbackTunnelServer.start() } catch { statusMessage = "Responder start failed. Check the reported UDP port status." }
                         await runChecks()
                     }
                 }

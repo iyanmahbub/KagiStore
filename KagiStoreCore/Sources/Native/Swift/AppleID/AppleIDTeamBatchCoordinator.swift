@@ -93,9 +93,7 @@ public enum AppleIDTeamBatchCoordinator {
         } else if error is AppleIDAppIDUsageLedger.UsageError {
             category = .quota
         } else if let status = (error as? any HTTPStatusCodeProviding)?.httpStatusCode {
-            if status == 503 { category = .serviceUnavailable }
-            else if status == 429 { category = .rateLimited }
-            else { category = .other }
+            if status == 503 { category = .serviceUnavailable } else if status == 429 { category = .rateLimited } else { category = .other }
         } else {
             category = .other
         }

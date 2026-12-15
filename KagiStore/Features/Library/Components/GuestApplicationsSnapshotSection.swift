@@ -52,8 +52,7 @@ struct GuestApplicationsSnapshotSection: View {
                     Button {
                         Task { await scanSavedFolder() }
                     } label: {
-                        if isScanning { ProgressView().controlSize(.small) }
-                        else { Label("Rescan", systemImage: "arrow.clockwise") }
+                        if isScanning { ProgressView().controlSize(.small) } else { Label("Rescan", systemImage: "arrow.clockwise") }
                     }
                     .disabled(isScanning)
                 }

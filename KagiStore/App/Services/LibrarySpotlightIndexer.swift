@@ -1,10 +1,10 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import CoreSpotlight
+import Foundation
 import os
 import Storage
 import UniformTypeIdentifiers
-import Foundation
 
 private struct LibrarySpotlightSnapshot: Sendable {
     let identifier: String

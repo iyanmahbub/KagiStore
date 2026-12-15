@@ -52,8 +52,7 @@ struct AppStoreHistoryLookupSheet: View {
                     Button {
                         Task { await searchCatalog() }
                     } label: {
-                        if isSearching { Label("Searching…", systemImage: "hourglass") }
-                        else { Label("Search App Store", systemImage: "magnifyingglass") }
+                        if isSearching { Label("Searching…", systemImage: "hourglass") } else { Label("Search App Store", systemImage: "magnifyingglass") }
                     }
                     .disabled(isSearching || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: { Text("App Store Search") }
@@ -90,8 +89,7 @@ struct AppStoreHistoryLookupSheet: View {
                         Button {
                             Task { await loadHistory(for: selectedApp) }
                         } label: {
-                            if isLoadingHistory { Label("Loading versions…", systemImage: "hourglass") }
-                            else { Label("Load Version History", systemImage: "clock.arrow.circlepath") }
+                            if isLoadingHistory { Label("Loading versions…", systemImage: "hourglass") } else { Label("Load Version History", systemImage: "clock.arrow.circlepath") }
                         }
                         .disabled(isLoadingHistory || historyEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         ForEach(versions) { version in
