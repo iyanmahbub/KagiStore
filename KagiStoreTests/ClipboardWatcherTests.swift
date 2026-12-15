@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import XCTest
+import Foundation
 @testable import KagiStore
 
 @MainActor
@@ -52,7 +53,7 @@ final class ClipboardWatcherTests: XCTestCase {
         let suiteName = "ClipboardWatcherTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.set(true, forKey: ClipboardWatcher.enabledKey)
-        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         return defaults
     }
 }
