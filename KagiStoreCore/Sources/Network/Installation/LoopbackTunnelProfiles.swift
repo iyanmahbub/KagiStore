@@ -47,7 +47,7 @@ public struct LoopbackTunnelIdentity: Sendable, Equatable {
 
         [Peer]
         PublicKey = \(serverPublicKey.base64EncodedString())
-        AllowedIPs = 10.7.0.1/32
+        AllowedIPs = 10.7.1.1/32
         Endpoint = 127.0.0.1:51820
         """ + "\n"
     }
@@ -141,7 +141,7 @@ public enum LoopbackYAMLProfile {
           mtu: 1280
           auto-route: true
           loopback-address:
-            - 10.7.0.1
+            - 10.7.1.1
           route-address:
             - 10.7.0.0/16
           inet4-route-address:

@@ -3,7 +3,7 @@
 import Foundation
 @preconcurrency import Network
 
-/// UDP loopback endpoint that reflects authenticated IPv4 packets for 10.7.0.1.
+/// UDP loopback endpoint that reflects authenticated IPv4 packets for 10.7.1.1.
 public actor LoopbackTunnelServer {
     public enum Status: Sendable, Equatable {
         case stopped

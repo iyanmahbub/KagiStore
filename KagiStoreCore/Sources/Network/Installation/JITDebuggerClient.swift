@@ -6,7 +6,7 @@ import KagiFoundation
 /// Local-VPN JIT debugger client for emulator and sideloaded app launches.
 ///
 /// The client speaks to a debugserver reachable over the pairing tunnel at
-/// `10.7.0.1:62078`, wires the debug handshake, then hands the process ID back to
+/// `10.7.1.1:62078`, wires the debug handshake, then hands the process ID back to
 /// the caller so app-container and emulator launchers can attach. When no tunnel is
 /// authorized the client reports the precise missing capability instead of
 /// pretending the request succeeded.
@@ -57,7 +57,7 @@ public actor JITDebuggerClient {
             switch self {
             case .invalidBundleIdentifier: "Enter a valid app bundle identifier before enabling JIT."
             case .missingPairingRecord: "Import a device pairing record before enabling JIT."
-            case .tunnelUnavailable: "The local 10.7.0.1 tunnel is not connected."
+            case .tunnelUnavailable: "The local 10.7.1.1 tunnel is not connected."
             case .debugServerRefused: "debugserver refused the process-control request."
             }
         }

@@ -6,7 +6,7 @@ import Foundation
 /// Performs a short TCP reachability check for the local device tunnel endpoint.
 public actor TunnelHeartbeatChecker {
     private let queue = DispatchQueue(label: "com.kagistore.device-tunnel-heartbeat")
-    private let host = NWEndpoint.Host("10.7.0.1")
+    private let host = NWEndpoint.Host("10.7.1.1")
     private let portValue: UInt16 = 62_078
 
     public init() {}

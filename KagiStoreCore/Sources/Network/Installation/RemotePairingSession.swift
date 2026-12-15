@@ -22,6 +22,7 @@ public enum PairingTransportMode: String, Sendable, Equatable {
 public enum PairingTransportSelectionError: LocalizedError, Equatable {
     case remotePairingRequiresIOS174
     case remotePairingRecordRequired
+    case remotePairingRequired
     case unsupportedVersion(String)
 
     public var errorDescription: String? {
@@ -30,9 +31,29 @@ public enum PairingTransportSelectionError: LocalizedError, Equatable {
             "Remote Pairing sessions require iOS 17.4 or later on the target device."
         case .remotePairingRecordRequired:
             "A Remote Pairing record is required for this session."
+        case .remotePairingRequired:
+            "Targets running iOS 26.4 or later require a Remote Pairing record."
         case .unsupportedVersion(let value):
             "The target iOS version could not be interpreted: \(value)"
         }
+    }
+}
+
+/// Device-side pairing workflow selected from the target operating-system version.
+public enum PairingWorkflowMode: Sendable, Equatable {
+    case pairingFileImport
+    case remotePairingRequired
+    case onDevicePairing
+    case unsupportedVersion
+}
+
+public enum PairingWorkflowSelector {
+    public static func select(forOSVersion text: String) -> PairingWorkflowMode {
+        guard let version = Version(text) else { return .unsupportedVersion }
+        if version < .minimumRemotePairingVersion { return .unsupportedVersion }
+        if version >= .minimumOnDevicePairingVersion { return .onDevicePairing }
+        if version >= .minimumRequiredRemotePairingVersion { return .remotePairingRequired }
+        return .pairingFileImport
     }
 }
 
@@ -41,21 +62,31 @@ public enum PairingTransportSelector {
         for record: PairingFileRecord,
         targetOSVersion: String? = nil
     ) throws -> PairingTransportMode {
+        let versionText = targetOSVersion ?? record.deviceMetadata?.operatingSystemVersion
+        let version: Version?
+        if let versionText {
+            guard let parsed = Version(versionText) else {
+                throw PairingTransportSelectionError.unsupportedVersion(versionText)
+            }
+            version = parsed
+        } else {
+            version = nil
+        }
+
+        let selectedMode: PairingTransportMode
         switch record.format {
         case .lockdown:
-            return .classicLockdown
-        case .remotePairing:
-            let version = targetOSVersion ?? record.deviceMetadata?.operatingSystemVersion
-            if let version {
-                guard let parsed = Version(version) else {
-                    throw PairingTransportSelectionError.unsupportedVersion(version)
-                }
-                if parsed < Version.minimumRemotePairingVersion {
-                    throw PairingTransportSelectionError.remotePairingRequiresIOS174
-                }
+            if let version, version >= .minimumRequiredRemotePairingVersion {
+                throw PairingTransportSelectionError.remotePairingRequired
             }
-            return .remotePairing
+            selectedMode = .classicLockdown
+        case .remotePairing:
+            if let version, version < .minimumRemotePairingVersion {
+                throw PairingTransportSelectionError.remotePairingRequiresIOS174
+            }
+            selectedMode = .remotePairing
         }
+        return selectedMode
     }
 }
 
@@ -780,6 +811,8 @@ public enum RemotePairingSessionError: LocalizedError, Equatable {
 
 private struct Version: Comparable {
     static let minimumRemotePairingVersion = Version(components: [17, 4])
+    static let minimumRequiredRemotePairingVersion = Version(components: [26, 4])
+    static let minimumOnDevicePairingVersion = Version(components: [27, 0])
 
     let components: [Int]
 

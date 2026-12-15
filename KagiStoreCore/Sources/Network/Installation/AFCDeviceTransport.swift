@@ -311,7 +311,7 @@ public final class AFCDeviceTransport: AFCTunnelTransport, @unchecked Sendable {
         guard let port = (response["Port"] as? NSNumber)?.uint16Value else {
             throw LockdownCodec.LockdownError.serviceUnavailable(name)
         }
-        let deviceHost = (response["ServiceAddress"] as? String) ?? "10.7.0.1"
+        let deviceHost = (response["ServiceAddress"] as? String) ?? "10.7.1.1"
         let requiresSSL = LockdownCodec.serviceRequiresSSL(response["EnableServiceSSL"])
         let serviceConnection: LockdownConnection
         if requiresSSL {

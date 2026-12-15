@@ -22,6 +22,7 @@ public struct JITScriptRecord: Codable, Sendable, Equatable, Identifiable {
 public actor JITScriptStore {
     public enum ScriptError: LocalizedError, Equatable {
         case invalidExtension
+        case invalidFileName
         case emptyOrInvalidUTF8
         case fileTooLarge
         case missingScript
@@ -30,6 +31,7 @@ public actor JITScriptStore {
         public var errorDescription: String? {
             switch self {
             case .invalidExtension: "Choose a local file with the .js extension."
+            case .invalidFileName: "The JavaScript filename must not contain a path."
             case .emptyOrInvalidUTF8: "The JavaScript file must contain non-empty UTF-8 text."
             case .fileTooLarge: "The JavaScript file exceeds the 12 KiB launch handoff limit."
             case .missingScript: "Select a saved JIT script and a valid app bundle identifier."
@@ -60,6 +62,12 @@ public actor JITScriptStore {
 
     @discardableResult
     public func importScript(data: Data, fileName: String) throws -> JITScriptRecord {
+        guard !fileName.isEmpty,
+              fileName != ".", fileName != "..",
+              !fileName.contains("/"), !fileName.contains("\\"),
+              !fileName.unicodeScalars.contains(where: { $0.value == 0 }) else {
+            throw ScriptError.invalidFileName
+        }
         guard URL(fileURLWithPath: fileName).pathExtension.lowercased() == "js" else {
             throw ScriptError.invalidExtension
         }
