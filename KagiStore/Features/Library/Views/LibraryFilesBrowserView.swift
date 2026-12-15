@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
-    @Query(sort: \\StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
+    @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) private var libraryApps: [StoredLibraryApp]
     @State var storageBreakdown: PrivateStorageBreakdown?
     @State var searchText = ""
     @State var folder: LibraryFileFolder = .inbox
