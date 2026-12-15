@@ -205,24 +205,19 @@ public enum DebianPackageUnpacker {
     private static func decodeUnknownSizeLZMA(_ source: Data) throws -> Data {
         var capacity = max(source.count * 6, 16_384)
         let maxCapacity = 256 * 1024 * 1024
-        var sourceBytes = [UInt8](source)
         while capacity <= maxCapacity {
-            let declaredSize = UInt64(capacity)
-            for byteIndex in 0..<8 {
-                sourceBytes[5 + byteIndex] = UInt8((declaredSize >> (byteIndex * 8)) & 0xFF)
-            }
             var destination = Data(count: capacity)
             let decoded: Int = destination.withUnsafeMutableBytes { dst in
-                Data(sourceBytes).withUnsafeBytes { src in
+                source.withUnsafeBytes { src in
                     guard let dstBase = dst.bindMemory(to: UInt8.self).baseAddress,
                           let srcBase = src.bindMemory(to: UInt8.self).baseAddress else {
                         return 0
                     }
-                    return kagi_compression_decode_buffer(
+                    return kagi_compression_decode_stream_buffer(
                         dstBase,
                         capacity,
                         srcBase,
-                        sourceBytes.count,
+                        source.count,
                         KAGI_COMPRESSION_LZMA
                     )
                 }

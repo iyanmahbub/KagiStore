@@ -39,6 +39,43 @@ size_t kagi_compression_decode_buffer(
     );
 }
 
+size_t kagi_compression_decode_stream_buffer(
+    uint8_t *destination,
+    size_t destination_capacity,
+    const uint8_t *source,
+    size_t source_length,
+    int32_t identifier
+) {
+    compression_algorithm algorithm;
+    if (destination == NULL || source == NULL || !resolve_algorithm(identifier, &algorithm)) {
+        return 0;
+    }
+    compression_stream stream = {0};
+    if (compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, algorithm)
+        != COMPRESSION_STATUS_OK) {
+        return 0;
+    }
+    stream.src_ptr = source;
+    stream.src_size = source_length;
+    size_t total_output = 0;
+    compression_status status = COMPRESSION_STATUS_OK;
+    while (status == COMPRESSION_STATUS_OK && total_output < destination_capacity) {
+        stream.dst_ptr = destination + total_output;
+        stream.dst_size = destination_capacity - total_output;
+        size_t available = stream.dst_size;
+        size_t source_remaining = stream.src_size;
+        status = compression_stream_process(&stream, COMPRESSION_STREAM_FINALIZE);
+        total_output += available - stream.dst_size;
+        if (status == COMPRESSION_STATUS_OK
+            && available == stream.dst_size
+            && source_remaining == stream.src_size) {
+            break;
+        }
+    }
+    compression_stream_destroy(&stream);
+    return status == COMPRESSION_STATUS_END ? total_output : 0;
+}
+
 size_t kagi_compression_encode_buffer(
     uint8_t *destination,
     size_t destination_capacity,

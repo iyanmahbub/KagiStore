@@ -17,6 +17,14 @@ size_t kagi_compression_decode_buffer(
     int32_t algorithm
 );
 
+size_t kagi_compression_decode_stream_buffer(
+    uint8_t *destination,
+    size_t destination_capacity,
+    const uint8_t *source,
+    size_t source_length,
+    int32_t algorithm
+);
+
 size_t kagi_compression_encode_buffer(
     uint8_t *destination,
     size_t destination_capacity,
