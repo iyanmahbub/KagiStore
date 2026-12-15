@@ -191,7 +191,49 @@ public enum DebianPackageUnpacker {
     }
 
     private static func decompressLZMA(_ data: Data) throws -> Data {
-        try decodeWithCompression(data, algorithm: KAGI_COMPRESSION_LZMA)
+        let headerSizeRange = 5..<13
+        guard data.count >= headerSizeRange.upperBound else {
+            throw KagiError.invalidInput("Invalid LZMA header in Debian archive.")
+        }
+        let sizeField = data[headerSizeRange]
+        guard sizeField.allSatisfy({ $0 == 0xFF }) else {
+            return try decodeWithCompression(data, algorithm: KAGI_COMPRESSION_LZMA)
+        }
+        return try decodeUnknownSizeLZMA(data)
+    }
+
+    private static func decodeUnknownSizeLZMA(_ source: Data) throws -> Data {
+        var capacity = max(source.count * 6, 16_384)
+        let maxCapacity = 256 * 1024 * 1024
+        var sourceBytes = [UInt8](source)
+        while capacity <= maxCapacity {
+            let declaredSize = UInt64(capacity)
+            for byteIndex in 0..<8 {
+                sourceBytes[5 + byteIndex] = UInt8((declaredSize >> (byteIndex * 8)) & 0xFF)
+            }
+            var destination = Data(count: capacity)
+            let decoded: Int = destination.withUnsafeMutableBytes { dst in
+                Data(sourceBytes).withUnsafeBytes { src in
+                    guard let dstBase = dst.bindMemory(to: UInt8.self).baseAddress,
+                          let srcBase = src.bindMemory(to: UInt8.self).baseAddress else {
+                        return 0
+                    }
+                    return kagi_compression_decode_buffer(
+                        dstBase,
+                        capacity,
+                        srcBase,
+                        sourceBytes.count,
+                        KAGI_COMPRESSION_LZMA
+                    )
+                }
+            }
+            if decoded > 0 && decoded < capacity {
+                destination.count = decoded
+                return destination
+            }
+            capacity *= 2
+        }
+        throw KagiError.invalidInput("Compressed Debian LZMA stream exceeded decompression bounds.")
     }
 
     private static func decompressZstd(_ data: Data) throws -> Data {
