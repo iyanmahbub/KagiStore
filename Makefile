@@ -9,10 +9,12 @@ SIMULATOR_DERIVED_DATA ?= build/MakeSimulatorDerivedData
 # and banner from this single source.
 ASSET_SOURCE=docs/assets/app-icon.png
 
-.PHONY: setup generate icons rebrand lint changelog core-test core-resolve test ipa test-ipa channel-ipa clean
+.PHONY: setup hooks generate icons rebrand lint changelog core-test core-resolve test ipa test-ipa channel-ipa clean
 
 setup:
 	scripts/setup-deps.sh
+hooks:
+	git config core.hooksPath .githooks
 generate:
 	xcodegen generate --spec project.yml
 icons: $(ASSET_SOURCE)

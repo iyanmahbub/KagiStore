@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import subprocess
@@ -469,6 +470,77 @@ def _add_existential_any(source: str) -> str:
     return source
 
 
+PACKAGE_TYPE_MODULES = {
+    "KagiFoundation": "KagiStoreCore/Sources/KagiFoundation",
+    "KagiStoreArchives": "KagiStoreCore/Sources/Archives",
+    "KagiStoreMachO": "KagiStoreCore/Sources/MachO",
+    "CoreSigner": "KagiStoreCore/Sources/Core",
+    "Storage": "KagiStoreCore/Sources/Storage",
+    "Signing": "KagiStoreCore/Sources/Native",
+    "KagiStoreNetwork": "KagiStoreCore/Sources/Network",
+}
+
+
+@functools.lru_cache(maxsize=1)
+def package_type_modules() -> dict[str, str]:
+    """Index public package types so preflight can catch missing direct imports."""
+    declarations: dict[str, set[str]] = {}
+    declaration = re.compile(
+        r"\bpublic\s+(?:(?:open|final|indirect|nonisolated)\s+)*"
+        r"(?:class|struct|enum|protocol|actor|typealias)\s+([A-Za-z_]\w*)"
+    )
+    for module, relative_root in PACKAGE_TYPE_MODULES.items():
+        root = ROOT / relative_root
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*.swift"):
+            try:
+                code = swift_code_without_comments_or_strings(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                continue
+            for match in declaration.finditer(code):
+                declarations.setdefault(match.group(1), set()).add(module)
+    return {
+        symbol: next(iter(modules))
+        for symbol, modules in declarations.items()
+        if len(modules) == 1
+    }
+
+
+def missing_package_imports(relative_path: str, source: str) -> list[str]:
+    """Return package modules needed by referenced public types but not imported."""
+    code = swift_code_without_comments_or_strings(source)
+    imported = set(re.findall(r"^\s*import\s+(?:\w+\s+)?([A-Za-z_]\w*)", code, re.MULTILINE))
+    current_module = next(
+        (module for module, root in PACKAGE_TYPE_MODULES.items()
+         if relative_path == root or relative_path.startswith(root + "/")),
+        None,
+    )
+    declared_locally = set(re.findall(
+        r"\b(?:class|struct|enum|protocol|actor|typealias)\s+([A-Za-z_]\w*)", code
+    ))
+    required: set[str] = set()
+    for symbol, module in package_type_modules().items():
+        if module == current_module or module in imported or symbol in declared_locally:
+            continue
+        if re.search(rf"\b{re.escape(symbol)}\b", code):
+            required.add(module)
+    return sorted(required)
+
+
+def check_package_imports(path: Path, source: str) -> list[str]:
+    """Report missing first-party SwiftPM module imports before Xcode compilation."""
+    relative = path.relative_to(ROOT).as_posix()
+    missing = missing_package_imports(relative, source)
+    if not missing:
+        return []
+    modules = ", ".join(missing)
+    return [
+        f"Missing direct Swift package import(s) in {relative}: {modules}; "
+        "add the imports before building."
+    ]
+
+
 def fix_swift_source(relative_path: str, source: str) -> str:
     """Apply conservative, idempotent Swift 6 fixes without changing brace structure."""
     code = swift_code_without_comments_or_strings(source)
@@ -494,10 +566,9 @@ def fix_swift_source(relative_path: str, source: str) -> str:
         required.append("SwiftUI")
     if "Foundation" not in imports and foundation_symbols.search(code):
         required.append("Foundation")
-    if "Storage" not in imports and re.search(r"\bAppPackage\b", code):
-        required.append("Storage")
-    if "Signing" not in imports and re.search(r"\bPreSignValidator\b", code):
-        required.append("Signing")
+    for module in missing_package_imports(relative_path, code):
+        if module not in imports and module not in required:
+            required.append(module)
     source = _swift_import_insert(source, required)
     source = _add_throws_to_tests(source)
     source = _normalize_unsafe_certificate_casts(source)
@@ -635,7 +706,7 @@ def check_bare_switch_return_source(path: Path, source: str) -> list[str]:
 
 
 def check_swift_static_guards(paths: list[Path]) -> list[str]:
-    """Read-only checks for ambiguous SwiftUI sections, Spotlight callbacks, and switch returns."""
+    """Read-only checks for package imports and common Swift compiler hazards."""
     issues: list[str] = []
     for path in paths:
         try:
@@ -643,6 +714,7 @@ def check_swift_static_guards(paths: list[Path]) -> list[str]:
         except (OSError, UnicodeDecodeError):
             continue
         relative = path.relative_to(ROOT)
+        issues.extend(check_package_imports(path, source))
         issues.extend(check_section_initializer_source(relative, source))
         issues.extend(check_spotlight_callback_source(relative, source))
         issues.extend(check_bare_switch_return_source(relative, source))

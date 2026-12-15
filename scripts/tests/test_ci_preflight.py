@@ -33,6 +33,19 @@ class SafeSwiftFixTests(unittest.TestCase):
     def test_adds_foundation_even_when_uikit_is_already_imported(self) -> None:
         self.assertEqual(self.fix("import UIKit\nlet endpoint: URL\n"), "import UIKit\nimport Foundation\nlet endpoint: URL\n")
 
+    def test_adds_storage_for_swiftdata_model_types(self) -> None:
+        source = "import SwiftUI\nfunc use(_ app: StoredLibraryApp) {}\n"
+        fixed = self.fix(source)
+        self.assertIn("import Storage\n", fixed)
+        self.assertEqual(self.fix(fixed), fixed)
+
+    def test_read_only_import_guard_reports_missing_package_module(self) -> None:
+        path = ci_preflight.ROOT / "KagiStore/Features/Discover/Sheets/AppDetailView+Presentation.swift"
+        source = "var installed: StoredLibraryApp?\n"
+        issues = ci_preflight.check_package_imports(path, source)
+        self.assertEqual(len(issues), 1)
+        self.assertIn("Storage", issues[0])
+
     def test_adds_throws_only_for_unhandled_try_in_test_functions(self) -> None:
         source = """func testNeedsThrows() {
     let value = try loadValue()
