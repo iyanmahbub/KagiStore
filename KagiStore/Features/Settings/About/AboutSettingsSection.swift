@@ -77,7 +77,7 @@ struct AboutSettingsSection: View {
         }
         container.tabs.resetNavigation()
         AppTheme.synchronizeAlternateIcon(for: .storeBlue)
-        container.clipboardWatcher.setEnabled(true)
+        container.clipboardWatcher.setEnabled(false)
         container.downloads.setLiveActivitiesEnabled(true)
         container.autoRefreshScheduler.setEnabled(true)
         Task {

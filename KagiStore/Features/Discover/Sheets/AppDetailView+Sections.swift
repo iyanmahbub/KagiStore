@@ -267,7 +267,6 @@ extension AppDetailView {
         .font(.footnote)
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
     }
 
     var activeSignerName: String {

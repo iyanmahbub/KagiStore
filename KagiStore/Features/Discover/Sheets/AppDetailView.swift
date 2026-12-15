@@ -102,6 +102,7 @@ struct AppDetailView: View {
             }
             .padding(.vertical, 16)
         }
+        .modifier(AppScrollEdgeFade())
         .background(AppTheme.backgroundGradient.ignoresSafeArea())
         .navigationTitle(current.name)
         .appDetailInlineNavigationTitleDisplayMode()

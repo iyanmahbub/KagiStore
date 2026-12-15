@@ -6,7 +6,7 @@ import SwiftUI
 struct GeneralPreferencesSection: View {
     let container: AppContainer
 
-    @AppStorage(ClipboardWatcher.enabledKey) private var clipboardSuggestionsEnabled = true
+    @AppStorage(ClipboardWatcher.enabledKey) private var clipboardSuggestionsEnabled = false
     @AppStorage("libraryFileLayout") private var libraryFileLayout = LibraryFileLayout.list.rawValue
 
     var body: some View {

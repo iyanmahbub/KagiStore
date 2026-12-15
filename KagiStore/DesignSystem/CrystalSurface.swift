@@ -34,7 +34,7 @@ struct CrystalSurface: ViewModifier {
     }
 
     private var resolvedShadowRadius: CGFloat {
-        CGFloat(visualProfile.shadowRadius)
+        CGFloat(visualProfile.shadowRadius) * 0.72
     }
 
     private var needsOpaqueSurface: Bool {
@@ -50,10 +50,10 @@ struct CrystalSurface: ViewModifier {
     private var rimGradient: LinearGradient {
         LinearGradient(
             stops: [
-                Gradient.Stop(color: .white.opacity(rimOpacity(dark: 0.58, light: 0.90)), location: 0),
-                Gradient.Stop(color: tint.opacity(rimOpacity(dark: 0.30, light: 0.34)), location: 0.4),
-                Gradient.Stop(color: .white.opacity(rimOpacity(dark: 0.10, light: 0.34)), location: 0.62),
-                Gradient.Stop(color: tint.opacity(rimOpacity(dark: 0.46, light: 0.46)), location: 1)
+                Gradient.Stop(color: .white.opacity(rimOpacity(dark: 0.28, light: 0.58)), location: 0),
+                Gradient.Stop(color: tint.opacity(rimOpacity(dark: 0.16, light: 0.24)), location: 0.4),
+                Gradient.Stop(color: .white.opacity(rimOpacity(dark: 0.05, light: 0.16)), location: 0.62),
+                Gradient.Stop(color: tint.opacity(rimOpacity(dark: 0.22, light: 0.30)), location: 1)
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -63,7 +63,7 @@ struct CrystalSurface: ViewModifier {
     /// A faint hairline just inside the rim that gives the glass its bevelled depth.
     private var innerLipGradient: LinearGradient {
         LinearGradient(
-            colors: [.white.opacity(rimOpacity(dark: 0.16, light: 0.30)), .clear, tint.opacity(0.08)],
+            colors: [.white.opacity(rimOpacity(dark: 0.08, light: 0.16)), .clear, tint.opacity(0.04)],
             startPoint: .top,
             endPoint: .bottom
         )
@@ -152,18 +152,18 @@ struct CrystalSurface: ViewModifier {
     }
 
     private var shadowColor: Color {
-        (theme == .appStoreFrost ? Color.black : tint).opacity(theme.shadowOpacity)
+        (theme == .appStoreFrost ? Color.black : tint).opacity(theme.shadowOpacity * 0.55)
     }
 
     /// Drawn inside bounds, so theme-specific borders never change layout.
     private func glassRim(in shape: RoundedRectangle) -> some View {
         let border: Color = switch theme {
-        case .crystalLiquidGlass: tint.opacity(0.42)
-        case .oledMatrixGrid: tint.opacity(visualProfile.subtleEdgeOpacity)
-        case .appStoreFrost: Color.primary.opacity(visualProfile.subtleEdgeOpacity * 0.55)
-        case .obsidianDepth: Color.white.opacity(visualProfile.subtleEdgeOpacity)
-        case .royalVelvet: Color.purple.opacity(visualProfile.subtleEdgeOpacity * 1.8)
-        case .midnight: Color.blue.opacity(visualProfile.subtleEdgeOpacity * 1.5)
+        case .crystalLiquidGlass: tint.opacity(0.16)
+        case .oledMatrixGrid: tint.opacity(visualProfile.subtleEdgeOpacity * 0.65)
+        case .appStoreFrost: Color.primary.opacity(visualProfile.subtleEdgeOpacity * 0.4)
+        case .obsidianDepth: Color.white.opacity(visualProfile.subtleEdgeOpacity * 0.65)
+        case .royalVelvet: Color.purple.opacity(visualProfile.subtleEdgeOpacity * 0.7)
+        case .midnight: Color.blue.opacity(visualProfile.subtleEdgeOpacity * 0.7)
         }
         return ZStack {
             if needsOpaqueSurface {
@@ -319,5 +319,16 @@ extension View {
     /// Applies a lightweight, adaptive crystal surface without changing the view's layout.
     func crystalSurface(cornerRadius: CGFloat = 18, tint: Color = AppTheme.accent) -> some View {
         modifier(CrystalSurface(cornerRadius: cornerRadius, tint: tint))
+    }
+}
+
+/// Uses the native scroll-edge fade on iOS 26 and later without affecting older OS versions.
+struct AppScrollEdgeFade: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
     }
 }

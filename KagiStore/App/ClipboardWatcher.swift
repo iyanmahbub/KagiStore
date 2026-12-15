@@ -26,6 +26,7 @@ final class ClipboardWatcher {
     private var promptTracker: ClipboardIPAPromptTracker
 
     static let enabledKey = "clipboardWatcherEnabled"
+    private static let optInMigrationKey = "clipboardWatcher.optInDefault.migrated"
     static let promptedIPAURLKeysKey = "clipboardWatcherPromptedIPAURLKeys.v1"
     static let legacyLastPromptedIPAURLKey = "clipboardWatcherLastPromptedIPAURL"
 
@@ -54,7 +55,14 @@ final class ClipboardWatcher {
     }
 
     var isEnabled: Bool {
-        defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        defaults.object(forKey: Self.enabledKey) as? Bool ?? false
+    }
+
+    /// Migrates the former default-on behavior to opt-in once, preserving later user choices.
+    func migrateToOptInDefaultIfNeeded() {
+        guard !defaults.bool(forKey: Self.optInMigrationKey) else { return }
+        defaults.set(false, forKey: Self.enabledKey)
+        defaults.set(true, forKey: Self.optInMigrationKey)
     }
 
     func setEnabled(_ enabled: Bool) {

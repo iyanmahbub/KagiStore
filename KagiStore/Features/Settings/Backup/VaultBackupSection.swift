@@ -256,7 +256,7 @@ struct VaultBackupSection: View {
     private func applyRestoredPreferences() async {
         let defaults = UserDefaults.standard
         container.clipboardWatcher.setEnabled(
-            defaults.object(forKey: "clipboardWatcherEnabled") as? Bool ?? true
+            defaults.object(forKey: "clipboardWatcherEnabled") as? Bool ?? false
         )
         container.downloads.setLiveActivitiesEnabled(
             defaults.object(forKey: "liveActivitiesEnabled") as? Bool ?? true

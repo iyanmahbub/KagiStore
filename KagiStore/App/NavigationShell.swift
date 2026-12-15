@@ -165,6 +165,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 CommandPaletteView { action in
                     pendingCommandPaletteAction = action
                 }
+                .modifier(AppScrollEdgeFade())
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
@@ -177,12 +178,14 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                             }
                         }
                 }
+                .modifier(AppScrollEdgeFade())
                 .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $router.settingsPresented) {
                 NavigationStack {
                     SettingsFeatureView(container: container)
                 }
+                .modifier(AppScrollEdgeFade())
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(30)
@@ -197,6 +200,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                             }
                         }
                 }
+                .modifier(AppScrollEdgeFade())
                 .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $router.downloadsPresented) {
@@ -208,6 +212,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                             }
                         }
                 }
+                .modifier(AppScrollEdgeFade())
                 .presentationDragIndicator(.visible)
             }
     }
@@ -471,6 +476,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         NavigationStack {
             destination(for: tab)
         }
+        .modifier(AppScrollEdgeFade())
     }
 
     private func performPendingCommandPaletteAction() {

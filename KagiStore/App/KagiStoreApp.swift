@@ -102,6 +102,7 @@ struct KagiStoreApp: App {
                             return
                         }
                         container.migratePersistedAnisetteEndpoints()
+                        container.clipboardWatcher.migrateToOptInDefaultIfNeeded()
                         container.clipboardWatcher.start()
                         container.clipboardWatcher.inspectOnForeground()
                         appDelegate.register(downloadManager: container.downloads)
