@@ -12,6 +12,30 @@ import UIKit
 import UserNotifications
 
 extension CertificatesView {
+    @MainActor
+    func loadCertificateIssuerNames() async {
+        var issuers = certificateIssuerNames.filter { id, _ in certificates.contains { $0.id == id } }
+        for certificate in certificates where issuers[certificate.id] == nil {
+            guard let p12 = try? await container.vault.data(for: CertificateVaultKeys.p12(certificate.id)),
+                  let passwordData = try? await container.vault.data(
+                    for: CertificateVaultKeys.password(certificate.id)
+                  ),
+                  let password = String(data: passwordData, encoding: .utf8) else { continue }
+            let issuer = await Task.detached(priority: .utility) {
+                guard let extracted = OCSPRevocationChecker.extractCertificatesFromPKCS12(
+                    data: p12,
+                    password: password
+                ), let summary = try? OCSPRevocationChecker.parseCertificate(der: extracted.leaf) else {
+                    return nil as String?
+                }
+                return summary.issuerCommonName
+            }.value
+            if let issuer { issuers[certificate.id] = issuer }
+            guard !Task.isCancelled else { return }
+        }
+        certificateIssuerNames = issuers
+    }
+
     func signedApps(for identity: VaultWalletIdentity) -> [StoredLibraryApp] {
         guard let certificate = identity.certificate else { return [] }
         return libraryApps.filter { $0.signedCertificateID == certificate.id }

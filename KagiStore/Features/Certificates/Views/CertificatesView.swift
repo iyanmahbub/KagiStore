@@ -28,6 +28,7 @@ struct CertificatesView: View {
     @AppStorage("certificateIdentityProfiles") var identityProfilesStorage = ""
     @AppStorage("appLockEnabled") var appLockEnabled = false
     @State var identityProfiles: [UUID: CertificateIdentityProfile] = [:]
+    @State var certificateIssuerNames: [UUID: String] = [:]
     @State var installedAppIDBundles: [AppleIDInstalledBundle] = []
     @State var showingImportSheet = false
     @State var startsWithZIPImport = false
@@ -131,26 +132,7 @@ struct CertificatesView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
                     vaultTitle
-                    identityEntryCards
-                    if walletIdentities.isEmpty {
-                        emptyVaultCard
-                    } else {
-                        walletDeck
-                        if let activeIdentity {
-                            VaultIdentityDetails(
-                                identity: activeIdentity,
-                                signedApps: signedApps(for: activeIdentity),
-                                deviceUDID: deviceUDID,
-                                lastChecked: activeIdentity.certificate?.lastOCSPCheckAt
-                                    ?? activeIdentity.account?.updatedAt,
-                                onRefresh: { refreshIdentity(activeIdentity) },
-                                onDelete: { removeIdentity(activeIdentity) },
-                                onManage: { manageIdentity(activeIdentity) },
-                                onResignAll: { container.tabs.select(.library) },
-                                onExpand: { openDetails(for: activeIdentity) }
-                            )
-                        }
-                    }
+                    vaultCertificateShowcase
                     deviceTools
                     appIDQuotaTracker
                     utilityRows
@@ -241,6 +223,9 @@ struct CertificatesView: View {
             identityProfiles = CertificateIdentityProfiles.decode(identityProfilesStorage)
             if activeVaultIdentityID.isEmpty, let activeIdentity { setActive(activeIdentity) }
             await checkTunnel()
+        }
+        .task(id: certificates.map(\.id)) {
+            await loadCertificateIssuerNames()
         }
         .onChange(of: identityProfiles) { _, value in
             identityProfilesStorage = CertificateIdentityProfiles.encode(value)

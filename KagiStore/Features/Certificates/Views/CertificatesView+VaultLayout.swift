@@ -67,6 +67,160 @@ extension CertificatesView {
         .vaultGlassSurface(cornerRadius: 26)
     }
 
+    var vaultCertificateDisplayItems: [VaultCertificateDisplayItem] {
+        let selectedIdentityID = activeIdentity?.id
+        let activeSigningCertificateID: UUID?
+        if let configuredID = UUID(uuidString: activeCertificateIdentityID) {
+            activeSigningCertificateID = configuredID
+        } else {
+            activeSigningCertificateID = activeIdentity?.certificate?.id
+        }
+        let certificateItems = certificates.map { certificate -> VaultCertificateDisplayItem in
+            let identityID = "certificate:\(certificate.id.uuidString)"
+            let isSelected = selectedIdentityID == identityID
+            let isActiveSigning = activeSigningCertificateID == certificate.id
+            let statusWord = certificateStatusWord(certificate)
+            let nickname = identityProfiles[certificate.id]?.nickname ?? ""
+            var tags = [
+                String(localized: "Certificate"),
+                distributionTag(certificate.distributionKindRaw)
+            ]
+            if certificate.entitlementsXML?.contains(".*") == true {
+                tags.append(String(localized: "Wildcard"))
+            }
+            if isActiveSigning {
+                tags.append(String(localized: "KagiStore active signing"))
+            }
+            return VaultCertificateDisplayItem(
+                id: identityID,
+                kind: .certificate,
+                title: nickname.isEmpty ? certificate.name : nickname,
+                certificateName: certificate.name,
+                isSelected: isSelected,
+                isActiveSigningCertificate: isActiveSigning,
+                statusWord: statusWord,
+                daysRemaining: daysRemaining(until: certificate.expirationDate),
+                expiryDate: certificate.expirationDate,
+                team: certificate.teamName ?? certificate.teamIdentifier ?? String(localized: "Unavailable"),
+                issuer: certificateIssuerNames[certificate.id] ?? String(localized: "Issuer unavailable"),
+                devices: certificate.provisionsAllDevices
+                    ? String(localized: "All devices")
+                    : certificate.provisionedDevices.isEmpty
+                        ? String(localized: "No devices")
+                        : String(localized: "\(certificate.provisionedDevices.count) devices"),
+                ocsp: statusWord,
+                entitlements: certificate.entitlementKeys.isEmpty
+                    ? String(localized: "No entitlements")
+                    : certificate.entitlementKeys.joined(separator: ", "),
+                tags: tags,
+                canRevokeCertificate: false
+            )
+        }
+        let accountItems = appleIDAccounts.map { account -> VaultCertificateDisplayItem in
+            let identityID = "apple-id:\(account.id.uuidString)"
+            let associatedCertificate = certificates.first {
+                $0.serialNumberHex == account.certificateSerialNumber
+                    && !account.certificateSerialNumber.isEmpty
+            }
+            let statusWord = associatedCertificate.map(certificateStatusWord)
+                ?? (account.expirationDate > .now && !account.certificateSerialNumber.isEmpty
+                    ? String(localized: "Valid") : String(localized: "Warning"))
+            return VaultCertificateDisplayItem(
+                id: identityID,
+                kind: .appleID,
+                title: account.teamName,
+                certificateName: account.appleIDEmail,
+                isSelected: selectedIdentityID == identityID,
+                isActiveSigningCertificate: false,
+                statusWord: statusWord,
+                daysRemaining: daysRemaining(until: account.expirationDate),
+                expiryDate: account.expirationDate,
+                team: "\(account.teamName) · \(account.teamIdentifier)",
+                issuer: associatedCertificate.flatMap { certificateIssuerNames[$0.id] }
+                    ?? String(localized: "Apple ID Developer Team"),
+                devices: String(localized: "Not applicable"),
+                ocsp: associatedCertificate.map(certificateStatusWord)
+                    ?? String(localized: "Unavailable"),
+                entitlements: associatedCertificate?.entitlementKeys.isEmpty == false
+                    ? associatedCertificate?.entitlementKeys.joined(separator: ", ") ?? ""
+                    : String(localized: "Apple ID Developer Team"),
+                tags: [String(localized: "Apple ID"), String(localized: "Apple ID team")],
+                canRevokeCertificate: !account.certificateSerialNumber.isEmpty
+            )
+        }
+        return (certificateItems + accountItems).sorted { lhs, rhs in
+            if lhs.isActiveSigningCertificate != rhs.isActiveSigningCertificate {
+                return !lhs.isActiveSigningCertificate
+            }
+            let titleOrder = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+            if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
+            return lhs.id < rhs.id
+        }
+    }
+
+    private func certificateStatusWord(_ certificate: StoredCertificate) -> String {
+        switch certificate.revocationStatus {
+        case .revoked:
+            String(localized: "Revoked")
+        case .valid:
+            certificate.expirationDate.map { $0 <= .now } == true
+                ? String(localized: "Warning") : String(localized: "Valid")
+        case .unknown, .checkFailed:
+            String(localized: "Warning")
+        }
+    }
+
+    private func distributionTag(_ rawValue: String) -> String {
+        switch rawValue {
+        case "development": String(localized: "Development")
+        case "adHoc": String(localized: "Ad Hoc")
+        case "appStore": String(localized: "App Store")
+        case "enterprise": String(localized: "Enterprise")
+        default: String(localized: "Certificate profile")
+        }
+    }
+
+    private func daysRemaining(until date: Date?) -> Int {
+        guard let date else { return 0 }
+        return max(0, Int(ceil(date.timeIntervalSinceNow / 86_400)))
+    }
+
+    var vaultCertificateShowcase: some View {
+        VaultCertificateShowcaseSection(
+            items: vaultCertificateDisplayItems,
+            onImportPKCS12: {
+                startsWithZIPImport = false
+                showingImportSheet = true
+            },
+            onAddAppleID: { showingAppleIDSheet = true },
+            onSelectItem: { item in
+                if let identity = walletIdentities.first(where: { $0.id == item.id }) {
+                    setActive(identity)
+                }
+            },
+            onManageAccount: { item in
+                if let identity = walletIdentities.first(where: { $0.id == item.id }) {
+                    manageIdentity(identity)
+                }
+            },
+            onRefreshItem: { item in
+                if let identity = walletIdentities.first(where: { $0.id == item.id }) {
+                    refreshIdentity(identity)
+                }
+            },
+            onDeleteItem: { item in
+                if let identity = walletIdentities.first(where: { $0.id == item.id }) {
+                    removeIdentity(identity)
+                }
+            },
+            onRevokeCertificate: { item in
+                guard let identity = walletIdentities.first(where: { $0.id == item.id }),
+                      let account = identity.account else { return }
+                accountPendingRevocation = account
+            }
+        )
+    }
+
     var identityEntryCards: some View {
         HStack(spacing: 10) {
             CertificateActionCard(
