@@ -39,7 +39,7 @@ final class AppleIDTeamBatchCoordinatorTests: XCTestCase {
             return XCTFail("The healthy team should still be processed")
         }
         XCTAssertEqual(teamID, "HEALTHY")
-        XCTAssertEqual(result, "healthy")
+        XCTAssertEqual(result, "HEALTHY")
     }
 
     private struct BatchHTTPError: HTTPStatusCodeProviding {
