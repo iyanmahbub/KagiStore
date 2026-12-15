@@ -325,7 +325,7 @@ public actor DiagnosticLogger {
             line.append(0x0A)
             // A single oversized event remains available in the in-memory ring, but must not violate disk bounds.
             guard line.count <= rotationLimit else { return }
-            let currentSize = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            let currentSize = fileSize(at: fileURL)
             if currentSize + line.count > rotationLimit {
                 try rotateActiveFile()
             }
@@ -358,13 +358,11 @@ public actor DiagnosticLogger {
     }
 
     private func pruneRotatedFiles() throws {
-        let activeSize = fileURL.flatMap { url in
-            (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
-        } ?? 0
+        let activeSize = fileURL.map { fileSize(at: $0) } ?? 0
         var total = activeSize
         let rotated = rotatedFileURLs().sorted { rotationIndex($0) > rotationIndex($1) }
         let sizes = rotated.map { url -> (URL, Int) in
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let size = fileSize(at: url)
             total += size
             return (url, size)
         }
@@ -372,6 +370,12 @@ public actor DiagnosticLogger {
             try fileManager.removeItem(at: url)
             total -= size
         }
+    }
+
+    private func fileSize(at url: URL) -> Int {
+        guard let attributes = try? fileManager.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else { return 0 }
+        return size.intValue
     }
 
     private func rotatedFileURLs() -> [URL] {

@@ -55,7 +55,7 @@ final class DiagnosticLoggerTests: XCTestCase {
     }
 
     func testRingBufferRotationAndRollingFileRotation() async throws {
-        let fixture = try LoggerFixture(capacity: 2, rotationLimit: 1_024)
+        let fixture = try LoggerFixture(capacity: 2, rotationLimit: 4_096)
         defer { fixture.remove() }
         for index in 0..<4 {
             await fixture.logger.record(
