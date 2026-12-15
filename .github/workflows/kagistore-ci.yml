@@ -233,6 +233,9 @@ jobs:
           diagnostic = re.compile(r"error:|fatal error:|SwiftCompile normal .* failed|Test Case .*failed|Test Suite .*failed|\[FAILED\]", re.IGNORECASE)
           for line_number, raw_line in enumerate(pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines(), 1):
               line = ansi.sub("", raw_line)
+              if "error:" in line.lower():
+                  # Replay the compiler's exact diagnostic text as a plain workflow log line.
+                  print(line, flush=True)
               if diagnostic.search(line):
                   escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print(f"::error::{line_number}: {escaped}")
