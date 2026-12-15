@@ -126,7 +126,9 @@ extension AppleIDSignInSheet {
     ) async throws -> ServerAuthenticationResult {
         let candidates = await anisetteServerCandidates(preferredURL: preferredURL)
         guard !candidates.isEmpty else {
-            throw KagiError.unavailable("No healthy Anisette v3 server responded. Check the saved endpoints or network, then try again.")
+            throw KagiError.unavailable(
+                "No healthy Anisette v3 server responded. Check the saved endpoints or network, then try again."
+            )
         }
         let breaker = AnisetteServerCircuitBreaker.shared
         var lastError: (any Error)?
@@ -163,6 +165,7 @@ extension AppleIDSignInSheet {
                     }
                 )
                 await breaker.recordSuccess(for: candidate)
+                await PairingLiveActivityController.shared.finish(status: .verified)
                 return ServerAuthenticationResult(
                     credentials: preparation.credentials,
                     updatedRecord: preparation.anisetteRecord,
@@ -173,7 +176,10 @@ extension AppleIDSignInSheet {
             } catch {
                 await breaker.recordFailure(error, for: candidate)
                 lastError = error
-                guard index + 1 < candidates.count, isRetryableServerRejection(error) else { throw error }
+                guard index + 1 < candidates.count, isRetryableServerRejection(error) else {
+                    await PairingLiveActivityController.shared.finish(status: .failed)
+                    throw error
+                }
             }
         }
         if !attemptedCandidate {
@@ -263,8 +269,12 @@ extension AppleIDSignInSheet {
         twoFactorSentViaSMS = sentViaSMS
         twoFactorCode = ""
         awaiting2FA = true
-        return await withCheckedContinuation { continuation in
+        let code = await withCheckedContinuation { continuation in
             twoFactorContinuation = continuation
         }
+        if let code {
+            await PairingLiveActivityController.shared.begin(code: code)
+        }
+        return code
     }
 }

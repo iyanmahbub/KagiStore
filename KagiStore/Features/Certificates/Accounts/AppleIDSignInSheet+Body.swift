@@ -145,12 +145,18 @@ extension AppleIDSignInSheet {
         ) {
             TextField("6-digit code", text: $twoFactorCode)
                 .keyboardType(.numberPad)
+                .onChange(of: twoFactorCode) { _, value in
+                    let digits = value.unicodeScalars.filter { (48...57).contains($0.value) }
+                    let limited = String(String.UnicodeScalarView(digits.prefix(6)))
+                    if limited != value { twoFactorCode = limited }
+                }
             Button("Verify") {
                 let submitted = twoFactorCode
                 twoFactorCode = ""
                 twoFactorContinuation?.resume(returning: submitted)
                 twoFactorContinuation = nil
             }
+            .disabled(twoFactorCode.count != 6)
             Button("Cancel", role: .cancel) {
                 twoFactorCode = ""
                 twoFactorContinuation?.resume(returning: nil)
