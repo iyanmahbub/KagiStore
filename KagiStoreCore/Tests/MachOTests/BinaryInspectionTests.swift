@@ -59,9 +59,10 @@ final class FairPlayInspectorTests: XCTestCase {
     }
 
     func testAssertDecryptedPropagatesEncryption() throws {
-        let directory = FileManager.default.temporaryDirectory
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
             .appendingPathComponent("KagiFairPlay-\(UUID().uuidString).app", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let info = ["CFBundleExecutable": "Example"]
         let infoData = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
@@ -165,9 +166,10 @@ final class FairPlayInspectorTests: XCTestCase {
 
 final class AppContainerRuntimeTests: XCTestCase {
     private func makeSandboxRoot() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
             .appendingPathComponent("KagiSandboxTest-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         return root
     }
