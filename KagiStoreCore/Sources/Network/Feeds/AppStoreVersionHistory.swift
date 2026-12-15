@@ -27,7 +27,7 @@ public enum AppStoreLookupQuery: Sendable, Equatable {
     case storeLink(URL)
 }
 
-public enum AppStoreLookupError: LocalizedError, Equatable {
+public enum AppStoreLookupError: LocalizedError, Equatable, Sendable {
     case invalidStorefront
     case emptyQuery
     case invalidStoreLink
