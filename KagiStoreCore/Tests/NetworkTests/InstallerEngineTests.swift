@@ -343,13 +343,30 @@ final class PairingAndInstallationTests: XCTestCase {
         XCTAssertEqual(route, .importCertificateHandoff(archive, password: "handoff secret"))
     }
 
-    func testRoutesLocalPairingAndTIPAImports() throws {
+    func testRoutesLocalPairingTIPAAndCertificateBundleImports() throws {
         let router = URLSchemeRouter(applicationScheme: "kagistore")
         let pairingURL = URL(fileURLWithPath: "/tmp/device.rppairing")
         let tipaURL = URL(fileURLWithPath: "/tmp/app.tipa")
+        let certificateBundleURL = URL(fileURLWithPath: "/tmp/identity.bscert")
 
         XCTAssertEqual(router.route(for: pairingURL), .importPairingFileFromURL(pairingURL))
         XCTAssertEqual(router.route(for: tipaURL), .installIPA(tipaURL))
+        XCTAssertEqual(
+            router.route(for: certificateBundleURL),
+            .importCertificateBundleFromURL(certificateBundleURL)
+        )
+    }
+
+    func testCertificateBundleHandoffRequiresBSCertFile() throws {
+        let router = URLSchemeRouter(applicationScheme: "kagistore")
+        let valid = try XCTUnwrap(URL(string: "kagistore://certificatebundle?url=https%3A%2F%2Fexample.test%2Fidentity.bscert"))
+        let invalid = try XCTUnwrap(URL(string: "kagistore://certificatebundle?url=https%3A%2F%2Fexample.test%2Fidentity.zip"))
+
+        XCTAssertEqual(
+            router.route(for: valid),
+            .importCertificateBundleFromURL(try XCTUnwrap(URL(string: "https://example.test/identity.bscert")))
+        )
+        XCTAssertNil(router.route(for: invalid))
     }
 
     func testBoundsInlineCredentialPayloadBeforeDecoding() {

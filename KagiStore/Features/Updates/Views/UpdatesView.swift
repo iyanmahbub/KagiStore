@@ -148,6 +148,13 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
             await loadGitHubTokenPreferences()
             await loadRollbackRecords()
         }
+        .onChange(of: libraryApps.map { "\($0.id):\($0.version):\($0.pendingUpdateVersion ?? "")" }) { _, _ in
+            reload()
+        }
+        .onChange(of: cachedApps.map { "\($0.id):\($0.version):\($0.updatedAt.timeIntervalSinceReferenceDate)" }) { _, _ in
+            reload()
+        }
+        .onChange(of: sources.map(\.id)) { _, _ in reload() }
         .refreshable { await refresh() }
         .confirmationDialog(
             "Download updates using the current network?",
@@ -372,6 +379,7 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
 
     private func reload() {
         summary = tracker.summary(installed: libraryApps, catalog: cachedApps, sources: sources)
+        container.refreshCertificateHealthWidget()
     }
 
     private func isGitHubEntry(_ entry: AppUpdateTracker.Entry) -> Bool {

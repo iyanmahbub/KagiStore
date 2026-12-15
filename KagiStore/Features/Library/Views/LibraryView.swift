@@ -437,12 +437,20 @@ struct LibraryView: View {
             .onAppear {
                 refreshLiveContainerGuests()
                 consumeLibraryImportRequest()
+                consumeDownloadCopiedLinkRequest()
+                consumeSignLatestIPARequest()
             }
             .onChange(of: showingFilesConsole) { wasShowing, isShowing in
                 if wasShowing && !isShowing { ingestTransferredIPAs() }
             }
             .onChange(of: container.tabs.libraryImportRequested) { _, isRequested in
                 if isRequested { consumeLibraryImportRequest() }
+            }
+            .onChange(of: container.tabs.libraryDownloadCopiedLinkRequested) { _, isRequested in
+                if isRequested { consumeDownloadCopiedLinkRequest() }
+            }
+            .onChange(of: container.tabs.librarySignLatestIPARequested) { _, isRequested in
+                if isRequested { consumeSignLatestIPARequest() }
             }
             .onChange(of: container.downloads.downloads) { _, _ in ingestCompletedDownloads() }
             .onChange(of: apps.map(\.bundleIdentifier)) { _, _ in
@@ -465,5 +473,31 @@ struct LibraryView: View {
         guard container.tabs.consumeLibraryImportRequest() else { return }
         selectedMode = .apps
         presentLibraryFilePicker()
+    }
+
+    private func consumeDownloadCopiedLinkRequest() {
+        guard container.tabs.consumeDownloadCopiedLinkRequest() else { return }
+        let copiedValue = UIPasteboard.general.url?.absoluteString ?? UIPasteboard.general.string ?? ""
+        guard !copiedValue.isEmpty else {
+            statusMessage = "Copy an HTTPS IPA link before using Download Copied Link."
+            return
+        }
+        downloadURLText = copiedValue
+        showingURLPrompt = true
+    }
+
+    private func consumeSignLatestIPARequest() {
+        guard container.tabs.consumeSignLatestIPARequest() else { return }
+        selectedMode = .apps
+        guard let latestImportedApp = apps.first(where: {
+            ["imported", "downloaded"].contains($0.originKind)
+                && !$0.isFairPlayEncrypted
+                && $0.resolvedArchiveURL.map { FileManager.default.fileExists(atPath: $0.path) } == true
+        }) else {
+            statusMessage = "Import an unencrypted IPA before using Sign Latest IPA."
+            return
+        }
+        signAndInstallOnOpen = false
+        appToSign = latestImportedApp
     }
 }

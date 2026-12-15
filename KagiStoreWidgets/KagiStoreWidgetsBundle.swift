@@ -13,6 +13,10 @@ struct KagiStoreWidgetsBundle: WidgetBundle {
         }
         if #available(iOSApplicationExtension 18.0, *) {
             KagiStoreSearchControl()
+            KagiStoreImportIPAControl()
+            KagiStoreDownloadCopiedLinkControl()
+            KagiStoreSignLatestIPAControl()
+            KagiStoreCertificateDaysControl()
         }
     }
 }

@@ -14,6 +14,7 @@ public enum StoreURLRoute: Sendable, Equatable {
     case importCertificate(Data)
     case importCertificateHandoff(Data, password: String)
     case importCertificateFromURL(URL)
+    case importCertificateBundleFromURL(URL)
     case importProvision(Data)
     case importProvisionFromURL(URL)
     case enableJIT(bundleIdentifier: String)
@@ -59,7 +60,8 @@ public struct URLSchemeRouter: Sendable {
         switch url.pathExtension.lowercased() {
         case "plist", "rppairing", "mobiledevicepairing": .importPairingFileFromURL(url)
         case "p12", "pfx": .importCertificateFromURL(url)
-        case "mobileprovision": .importProvisionFromURL(url)
+        case "bscert": .importCertificateBundleFromURL(url)
+        case "mobileprovision", "provisionprofile": .importProvisionFromURL(url)
         case "ipa", "tipa": .installIPA(url)
         case "zip": .importArchiveFromURL(url)
         case "deb", "dylib", "framework", "bundle", "appex": .importTweakFromURL(url)
@@ -71,6 +73,7 @@ public struct URLSchemeRouter: Sendable {
         switch action {
         case "install", "archive", "tweak", "source": applicationFileRoute(action: action, query: query)
         case "pairingfile", "pairing": applicationPairingRoute(query: query)
+        case "certificatebundle": applicationCertificateBundleRoute(query: query)
         case "certificate": applicationCertificateRoute(query: query)
         case "provision": applicationProvisionRoute(query: query)
         case "renew": renewalRoute(query: query)
@@ -127,8 +130,17 @@ public struct URLSchemeRouter: Sendable {
         )
     }
 
+    private func applicationCertificateBundleRoute(query: [String: String]) -> StoreURLRoute? {
+        if let file = queryFileURL(named: "url", from: query, extensions: ["bscert"]) {
+            return .importCertificateBundleFromURL(file)
+        }
+        guard let url = queryURL(named: "url", from: query),
+              url.pathExtension.lowercased() == "bscert" else { return nil }
+        return .importCertificateBundleFromURL(url)
+    }
+
     private func applicationProvisionRoute(query: [String: String]) -> StoreURLRoute? {
-        if let file = queryFileURL(named: "url", from: query, extensions: ["mobileprovision"]) {
+        if let file = queryFileURL(named: "url", from: query, extensions: ["mobileprovision", "provisionprofile"]) {
             return .importProvisionFromURL(file)
         }
         return queryURL(named: "url", from: query).map(StoreURLRoute.importProvisionFromURL)

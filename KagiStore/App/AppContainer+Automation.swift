@@ -129,7 +129,7 @@ extension AppContainer {
              .importArchiveFromURL, .importTweakFromURL, .enableJIT, .renewApp, .renewExpiringProfiles:
             return try await performDeviceRoute(route)
         case .importCertificate, .importCertificateHandoff, .importCertificateFromURL,
-             .importProvision, .importProvisionFromURL, .captureUDID:
+             .importCertificateBundleFromURL, .importProvision, .importProvisionFromURL, .captureUDID:
             return try await performCredentialRoute(route)
         }
     }
@@ -171,6 +171,23 @@ extension AppContainer {
         case .importCertificateFromURL(let url):
             let data = try await readIncomingData(from: url, maximumSize: Self.maximumIncomingCredentialFileSize)
             return try await saveIncomingCertificate(data)
+        case .importCertificateBundleFromURL(let url):
+            let staged: URL
+            if url.isFileURL {
+                staged = try SecurityScopedFileCopier.copy(
+                    from: url,
+                    to: try SecurityScopedFileCopier.applicationSupportDirectory(),
+                    maximumSize: 512 * 1_024 * 1_024
+                )
+            } else {
+                let data = try await readIncomingData(from: url, maximumSize: 512 * 1_024 * 1_024)
+                let directory = try SecurityScopedFileCopier.applicationSupportDirectory()
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                staged = directory.appendingPathComponent("KagiCertificateBundle-\(UUID().uuidString).bscert")
+                try data.write(to: staged, options: [.atomic, .completeFileProtection])
+            }
+            tabs.requestCertificateBundleImport(staged)
+            return "Certificate bundle opened in Certificates for pairing and validation."
         case .importProvision(let data):
             return try await saveIncomingProvision(data)
         case .importProvisionFromURL(let url):
@@ -390,6 +407,7 @@ extension AppContainer {
             githubTokens: githubTokens
         )
         try context.save()
+        refreshCertificateHealthWidget()
         if outcome.refreshed > 0 {
             let freshApps = try context.fetch(FetchDescriptor<StoredDiscoverApp>())
             let libraryApps = try context.fetch(FetchDescriptor<StoredLibraryApp>())
@@ -441,10 +459,15 @@ extension AppContainer {
 
     func publishCertificateHealth(from certificates: [StoredCertificate]) {
         let now = Date()
-        let activeCertificate = certificates
-            .filter { $0.revocationStatus.isUsableForSigning && ($0.expirationDate ?? .distantPast) > now }
-            .sorted { ($0.expirationDate ?? .distantPast) > ($1.expirationDate ?? .distantPast) }
-            .first
+        let usableCertificates = certificates.filter {
+            $0.revocationStatus.isUsableForSigning && ($0.expirationDate ?? .distantPast) > now
+        }
+        let selectedCertificateID = UUID(uuidString: UserDefaults.standard.string(forKey: "activeCertificateIdentityID") ?? "")
+        let activeCertificate = selectedCertificateID.flatMap { id in
+            usableCertificates.first(where: { $0.id == id })
+        } ?? usableCertificates.sorted {
+            ($0.expirationDate ?? .distantPast) > ($1.expirationDate ?? .distantPast)
+        }.first
         let revokedCertificate = certificates.first { certificate in
             if case .revoked = certificate.revocationStatus { return true }
             return false
@@ -457,6 +480,13 @@ extension AppContainer {
             FetchDescriptor<StoredLibraryApp>()
         ))?.filter { $0.originKind == "signed" && ($0.expirationDate ?? .distantPast) > now }
             .min { ($0.expirationDate ?? .distantFuture) < ($1.expirationDate ?? .distantFuture) }
+        let context = persistence.container.mainContext
+        let pendingUpdateCount: Int? = {
+            guard let installed = try? context.fetch(FetchDescriptor<StoredLibraryApp>()),
+                  let catalog = try? context.fetch(FetchDescriptor<StoredDiscoverApp>()),
+                  let sources = try? context.fetch(FetchDescriptor<StoredRepoSource>()) else { return nil }
+            return AppUpdateTracker().summary(installed: installed, catalog: catalog, sources: sources).badgeCount
+        }()
         let summary = CertificateHealthSummary(
             certificateName: selected?.name ?? "No active certificate",
             expirationDate: selected?.expirationDate,
@@ -464,12 +494,13 @@ extension AppContainer {
             updatedAt: now,
             earliestSideloadedAppName: earliestSideloadedApp?.name,
             earliestSideloadedAppExpiration: earliestSideloadedApp?.expirationDate,
-            ocspCheckedAt: selected?.lastOCSPCheckAt
+            ocspCheckedAt: selected?.lastOCSPCheckAt,
+            pendingUpdateCount: pendingUpdateCount
         )
         guard let defaults = configuration.appGroupIdentifier.flatMap({ UserDefaults(suiteName: $0) }),
               let data = try? JSONEncoder().encode(summary) else { return }
         defaults.set(data, forKey: Self.certificateHealthStorageKey)
-        WidgetCenter.shared.reloadTimelines(ofKind: CertificateHealthSummary.widgetKind)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Documents directory shared by the import, tweak-vault, and sandbox paths.

@@ -295,6 +295,10 @@ public final class AppContainer {
         switch destination {
         case "search": tabs.openSearch()
         case "library": tabs.select(.library)
+        case "importIPA": tabs.requestLibraryImport()
+        case "downloadCopiedLink": tabs.requestDownloadCopiedLink()
+        case "signLatestIPA": tabs.requestSignLatestIPA()
+        case "certificateDaysRemaining": tabs.selectImportDestination(.certificates)
         default: break
         }
     }

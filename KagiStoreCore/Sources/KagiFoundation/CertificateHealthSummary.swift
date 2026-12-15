@@ -16,6 +16,7 @@ public struct CertificateHealthSummary: Codable, Equatable, Sendable {
     public let earliestSideloadedAppName: String?
     public let earliestSideloadedAppExpiration: Date?
     public let ocspCheckedAt: Date?
+    public let pendingUpdateCount: Int?
 
     public init(
         certificateName: String,
@@ -24,7 +25,8 @@ public struct CertificateHealthSummary: Codable, Equatable, Sendable {
         updatedAt: Date = .now,
         earliestSideloadedAppName: String? = nil,
         earliestSideloadedAppExpiration: Date? = nil,
-        ocspCheckedAt: Date? = nil
+        ocspCheckedAt: Date? = nil,
+        pendingUpdateCount: Int? = nil
     ) {
         self.certificateName = certificateName
         self.expirationDate = expirationDate
@@ -33,6 +35,7 @@ public struct CertificateHealthSummary: Codable, Equatable, Sendable {
         self.earliestSideloadedAppName = earliestSideloadedAppName
         self.earliestSideloadedAppExpiration = earliestSideloadedAppExpiration
         self.ocspCheckedAt = ocspCheckedAt
+        self.pendingUpdateCount = pendingUpdateCount
     }
 
     public func daysRemaining(referenceDate: Date = .now) -> Int? {

@@ -61,6 +61,8 @@ public final class TabRouter {
     var downloadsPresented = false
     var commandPalettePresented = false
     var libraryImportRequested = false
+    var libraryDownloadCopiedLinkRequested = false
+    var librarySignLatestIPARequested = false
     var certificateBundleImportURL: URL?
     var sandboxImportURL: URL?
 
@@ -156,6 +158,30 @@ public final class TabRouter {
     public func consumeLibraryImportRequest() -> Bool {
         guard libraryImportRequested else { return false }
         libraryImportRequested = false
+        return true
+    }
+
+    public func requestDownloadCopiedLink() {
+        if !visibleTabs.contains(.library) { setVisible(true, for: .library) }
+        libraryDownloadCopiedLinkRequested = true
+        select(.library)
+    }
+
+    public func consumeDownloadCopiedLinkRequest() -> Bool {
+        guard libraryDownloadCopiedLinkRequested else { return false }
+        libraryDownloadCopiedLinkRequested = false
+        return true
+    }
+
+    public func requestSignLatestIPA() {
+        if !visibleTabs.contains(.library) { setVisible(true, for: .library) }
+        librarySignLatestIPARequested = true
+        select(.library)
+    }
+
+    public func consumeSignLatestIPARequest() -> Bool {
+        guard librarySignLatestIPARequested else { return false }
+        librarySignLatestIPARequested = false
         return true
     }
 

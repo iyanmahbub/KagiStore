@@ -392,6 +392,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
             feedKeys: await savedFeedKeys(),
             githubTokens: githubTokens
         )
+        container.refreshCertificateHealthWidget()
         statusMessage = outcome.message ?? "Refreshed \(outcome.refreshed) source\(outcome.refreshed == 1 ? "" : "s")."
         if outcome.refreshed > 0 { lastCacheSyncTimestamp = Date.now.timeIntervalSince1970 }
         await container.logger.record(outcome.failures.isEmpty ? .sourceRefreshCompleted : .sourceRefreshFailed)

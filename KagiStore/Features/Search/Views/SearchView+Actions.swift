@@ -116,6 +116,7 @@ extension SearchView {
                     feedKeys: keys,
                     githubTokens: githubTokens
                 )
+                container.refreshCertificateHealthWidget()
             }
         } catch {
             modelContext.delete(source)

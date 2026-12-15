@@ -246,6 +246,25 @@
                 </array>
             </dict>
         </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.kagistore.certificate-bundle</string>
+            <key>UTTypeDescription</key>
+            <string>KagiStore Certificate Bundle</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.zip-archive</string>
+                <string>public.archive</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>bscert</string>
+                </array>
+            </dict>
+        </dict>
     </array>
     <key>NSExtension</key>
     <dict>

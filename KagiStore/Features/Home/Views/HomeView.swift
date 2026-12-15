@@ -76,6 +76,17 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         return appleIDAccounts.first
     }
 
+    private var updateSummaryInputSignature: [String] {
+        let installed = libraryApps.map {
+            "library:\($0.id):\($0.version):\($0.pendingUpdateVersion ?? ""): \($0.pendingUpdateArchiveRelativePath ?? "")"
+        }
+        let catalog = cachedApps.map {
+            "catalog:\($0.id):\($0.bundleIdentifier):\($0.version):\($0.buildNumber ?? ""): \($0.updatedAt.timeIntervalSinceReferenceDate)"
+        }
+        let sourceIDs = sources.map { "source:\($0.id)" }
+        return installed + catalog + sourceIDs
+    }
+
     private var timeOfDayGreeting: String {
         switch Calendar.current.component(.hour, from: .now) {
         case 5..<12: "Good morning"
@@ -169,8 +180,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 showingOnboarding = !UserDefaults.standard.bool(forKey: "didCompleteOnboarding")
             }
         }
-        .onChange(of: libraryApps.count) { _, _ in Task { await reload() } }
-        .onChange(of: cachedApps.count) { _, _ in Task { await reload() } }
+        .onChange(of: updateSummaryInputSignature) { _, _ in Task { await reload() } }
         .onChange(of: networkMonitor.hasResolvedPath) { _, resolved in hasCheckedNetwork = resolved }
         .task(id: activeAppleIDAccount?.anisetteServerURL.absoluteString) {
             await refreshAnisetteCooldownPeriodically()
@@ -640,6 +650,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
             catalog: cachedApps,
             sources: sources
         )
+        container.refreshCertificateHealthWidget()
     }
 
     @MainActor

@@ -99,6 +99,7 @@ extension DiscoverView {
             feedKeys: await savedFeedKeys(),
             githubTokens: githubTokens
         )
+        container.refreshCertificateHealthWidget()
         refreshMessage = outcome.message
         await container.logger.record(outcome.failures.isEmpty ? .sourceRefreshCompleted : .sourceRefreshFailed)
         if outcome.refreshed > 0 {

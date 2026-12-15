@@ -4,6 +4,13 @@ import KagiFoundation
 import SwiftUI
 import WidgetKit
 
+private enum CertificateWidgetPalette {
+    static let success = Color(.sRGB, red: 48.0 / 255.0, green: 209.0 / 255.0, blue: 88.0 / 255.0, opacity: 1)
+    static let info = Color(.sRGB, red: 10.0 / 255.0, green: 132.0 / 255.0, blue: 255.0 / 255.0, opacity: 1)
+    static let warning = Color(.sRGB, red: 1, green: 214.0 / 255.0, blue: 10.0 / 255.0, opacity: 1)
+    static let error = Color(.sRGB, red: 1, green: 69.0 / 255.0, blue: 58.0 / 255.0, opacity: 1)
+}
+
 struct CertificateHealthWidget: Widget {
     let kind = CertificateHealthSummary.widgetKind
 
@@ -116,6 +123,12 @@ private struct CertificateHealthWidgetView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            if let pendingUpdateCount = summary?.pendingUpdateCount, pendingUpdateCount > 0 {
+                Label("\(pendingUpdateCount) updates", systemImage: "arrow.down.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(CertificateWidgetPalette.info)
+                    .lineLimit(1)
+            }
         }
         .padding(4)
     }
@@ -143,6 +156,12 @@ private struct CertificateHealthWidgetView: View {
             if let appExpiryText {
                 Text(appExpiryText).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
+            if let pendingUpdateCount = summary?.pendingUpdateCount, pendingUpdateCount > 0 {
+                Label("\(pendingUpdateCount) updates pending", systemImage: "arrow.down.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(CertificateWidgetPalette.info)
+                    .lineLimit(1)
+            }
         }
     }
 
@@ -163,12 +182,12 @@ private struct CertificateHealthWidgetView: View {
     }
 
     private var statusColor: Color {
-        guard let summary else { return .secondary }
-        if daysRemaining == 0 { return .red }
+        guard let summary else { return CertificateWidgetPalette.warning }
+        if daysRemaining == 0 { return CertificateWidgetPalette.error }
         switch summary.revocationStatus {
-        case .valid: return .green
-        case .revoked: return .red
-        case .unknown, .checkFailed: return .orange
+        case .valid: return CertificateWidgetPalette.success
+        case .revoked: return CertificateWidgetPalette.error
+        case .unknown, .checkFailed: return CertificateWidgetPalette.warning
         }
     }
 }

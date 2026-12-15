@@ -13,6 +13,7 @@ final class ShareViewController: UIViewController {
         case repository(URL)
         case ipa(URL)
         case archive(URL)
+        case certificateBundle(URL)
         case tweak(URL)
         case credential(URL, route: String)
         case pairing(Data, suggestedName: String)
@@ -100,7 +101,7 @@ final class ShareViewController: UIViewController {
         do {
             let payload = try await firstSupportedPayload(in: attachments)
             guard !payload.isUnsupported else {
-                finish(with: "Share a repository link, an .ipa, .p12, .mobileprovision, or pairing file.", isError: true)
+                finish(with: "Share an IPA, certificate bundle, signing file, tweak package, ZIP archive, repository URL, or pairing file.", isError: true)
                 return
             }
             pendingPayload = payload
@@ -142,27 +143,73 @@ final class ShareViewController: UIViewController {
         let title: String
         let fileURL: URL?
         switch payload {
-        case .repository(let url): title = "Repository URL"; fileURL = nil
-            return "Review import · Repository URL\n\(url.lastPathComponent.isEmpty ? (url.host ?? url.absoluteString) : url.lastPathComponent)\nSize: available after download\nSHA-256: unavailable until downloaded\n\n\(url.absoluteString)"
-        case .ipa(let url): title = "IPA"; fileURL = url
-        case .archive(let url): title = "Archive"; fileURL = url
-        case .tweak(let url): title = "Tweak"; fileURL = url
-        case .credential(let url, _): title = "Signing file"; fileURL = url
-        case .pairing(_, let name): title = "Pairing record"; fileURL = nil
-            return "Review import\n\(name).rppairing\n\(ByteCountFormatter.string(fromByteCount: Int64(try pairingPayloadSize(payload)), countStyle: .file))\nSHA-256: \(try payloadDigest(payload))"
+        case .repository(let url):
+            return "Review source · Source feed URL\nFile type: Repository feed URL\nSize: unavailable before download\n\n\(url.absoluteString)"
+        case .ipa(let url): title = "IPA application archive"; fileURL = url
+        case .archive(let url): title = "ZIP archive"; fileURL = url
+        case .certificateBundle(let url): title = "Certificate bundle"; fileURL = url
+        case .tweak(let url): title = "Tweak package"; fileURL = url
+        case .credential(let url, let route):
+            title = route == "certificate" ? "PKCS#12 identity" : "Provisioning profile"
+            fileURL = url
+        case .pairing(_, let name):
+            return "Review import · Pairing record\nFile type: Pairing record\nFile: \(name).rppairing\nSize: \(ByteCountFormatter.string(fromByteCount: Int64(try pairingPayloadSize(payload)), countStyle: .file))\nSHA-256: \(try payloadDigest(payload))"
         case .unsupported: return "Unsupported item"
         }
-        guard let fileURL else { return "Review import\n\(title)" }
-        guard fileURL.isFileURL else {
-            return "Review import · \(title)\n\(fileURL.lastPathComponent)\nSize: available after download\nSHA-256: unavailable until downloaded\n\n\(fileURL.absoluteString)"
+        guard let fileURL else { return "Review import\nFile type: \(title)" }
+        if !fileURL.isFileURL {
+            return "Review import · \(title)\nFile type: \(fileTypeDescription(for: fileURL))\nSize: unavailable before download\n\n\(fileURL.absoluteString)"
         }
         let hasSecurityScope = fileURL.startAccessingSecurityScopedResource()
         defer {
             if hasSecurityScope { fileURL.stopAccessingSecurityScopedResource() }
         }
-        let values = try fileURL.resourceValues(forKeys: [.fileSizeKey])
-        let byteCount = Int64(values.fileSize ?? 0)
-        return "Review import · \(title)\n\(fileURL.lastPathComponent)\n\(ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file))\nSHA-256: \(try fileDigest(fileURL))"
+        let byteCount = try fileSize(of: fileURL)
+        let isDirectory = try fileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+        let digest = isDirectory ? "not applicable to directory bundles" : try fileDigest(fileURL)
+        return "Review import · \(title)\nFile type: \(fileTypeDescription(for: fileURL))\nFile: \(fileURL.lastPathComponent)\nSize: \(ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file))\nSHA-256: \(digest)"
+    }
+
+    private func fileTypeDescription(for url: URL) -> String {
+        let fileExtension = url.pathExtension.lowercased()
+        let description: String
+        switch fileExtension {
+        case "ipa", "tipa": description = "iOS application archive (.\(fileExtension))"
+        case "p12", "pfx": description = "PKCS#12 signing identity (.\(fileExtension))"
+        case "mobileprovision", "provisionprofile": description = "Provisioning profile (.\(fileExtension))"
+        case "bscert": description = "Certificate bundle (.bscert)"
+        case "deb": description = "Debian package (.deb)"
+        case "dylib": description = "Dynamic library (.dylib)"
+        case "framework": description = "Framework bundle (.framework)"
+        case "bundle": description = "Bundle package (.bundle)"
+        case "zip": description = "ZIP archive (.zip)"
+        case "json": description = "Repository feed (.json)"
+        default: description = "Shared URL"
+        }
+        return description
+    }
+
+    private func fileSize(of url: URL) throws -> Int64 {
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .isSymbolicLinkKey])
+        guard values.isSymbolicLink != true else {
+            throw NSError(domain: "KagiStoreShare", code: 4, userInfo: [NSLocalizedDescriptionKey: "Symbolic links cannot be shared as imports."])
+        }
+        guard values.isDirectory == true else { return Int64(values.fileSize ?? 0) }
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total: Int64 = 0
+        while let item = enumerator.nextObject() {
+            guard let child = item as? URL,
+                  let childValues = try? child.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                  childValues.isRegularFile == true,
+                  childValues.isSymbolicLink != true else { continue }
+            let size = Int64(childValues.fileSize ?? 0)
+            total = total > Int64.max - size ? Int64.max : total + size
+        }
+        return total
     }
 
     private func pairingPayloadSize(_ payload: SharedPayload) throws -> Int {
@@ -200,6 +247,8 @@ final class ShareViewController: UIViewController {
                 : "Opening KagiStore to download the shared IPA…"
         case .archive(let source):
             return try handoffFile(source, route: "archive", message: "Opening KagiStore to inspect the ZIP archive…")
+        case .certificateBundle(let source):
+            return try handoffFile(source, route: "certificatebundle", message: "Opening KagiStore to import the certificate bundle…")
         case .tweak(let source):
             return try handoffFile(source, route: "tweak", message: "Opening KagiStore to import the tweak…")
         case .credential(let source, let route):
@@ -209,7 +258,7 @@ final class ShareViewController: UIViewController {
             try openHostApp(with: "pairingfile", query: [URLQueryItem(name: "url", value: staged.absoluteString)])
             return "Handing the pairing record to KagiStore…"
         case .unsupported:
-            return "Share a repository link, an .ipa, or a pairing file."
+            return "Share an IPA, certificate bundle, signing file, tweak package, ZIP archive, repository URL, or pairing file."
         }
     }
 
@@ -265,9 +314,10 @@ final class ShareViewController: UIViewController {
         switch url.pathExtension.lowercased() {
         case "ipa", "tipa": .ipa(url)
         case "zip": .archive(url)
+        case "bscert": .certificateBundle(url)
         case "deb", "dylib", "framework", "bundle", "appex": .tweak(url)
         case "p12", "pfx": .credential(url, route: "certificate")
-        case "mobileprovision": .credential(url, route: "provision")
+        case "mobileprovision", "provisionprofile": .credential(url, route: "provision")
         default: nil
         }
     }
@@ -276,9 +326,11 @@ final class ShareViewController: UIViewController {
         switch url.pathExtension.lowercased() {
         case "ipa", "tipa": .ipa(url)
         case "p12", "pfx": .credential(url, route: "certificate")
-        case "mobileprovision": .credential(url, route: "provision")
-        case "json": .repository(url)
-        default: url.host?.lowercased() == "github.com" ? .repository(url) : nil
+        case "mobileprovision", "provisionprofile": .credential(url, route: "provision")
+        case "bscert": .certificateBundle(url)
+        case "zip": .archive(url)
+        case "deb", "dylib", "framework", "bundle", "appex": .tweak(url)
+        default: .repository(url)
         }
     }
 

@@ -23,6 +23,7 @@ extension CertificatesView {
             activeVaultIdentityID = identity.id
             if let certificate = identity.certificate { activeCertificateIdentityID = certificate.id.uuidString }
         }
+        container.refreshCertificateHealthWidget()
     }
 
     func openDetails(for identity: VaultWalletIdentity) {
@@ -89,6 +90,7 @@ extension CertificatesView {
         )
         certificate.applyRevocationStatus(status)
         try? modelContext.save()
+        container.refreshCertificateHealthWidget()
     }
 
     @MainActor
