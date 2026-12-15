@@ -55,7 +55,9 @@ public enum AppStoreLookupError: LocalizedError, Equatable {
 
 /// URL construction for storefront lookup and external version-history providers.
 public enum AppStoreRequestBuilder {
-    public static let catalogBaseURL = URL(string: "https://itunes.apple.com") ?? URL(fileURLWithPath: "/")
+    public static var catalogBaseURL: URL {
+        URL(string: "https://itunes.apple.com") ?? URL(fileURLWithPath: "/")
+    }
 
     public static func lookupURL(
         for query: AppStoreLookupQuery,
