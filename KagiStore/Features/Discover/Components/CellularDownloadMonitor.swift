@@ -10,6 +10,8 @@ final class CellularDownloadMonitor {
     private(set) var isUsingWiFi = false
     private(set) var isConnected = false
     private(set) var hasResolvedPath = false
+    private(set) var networkRevision = 0
+    @ObservationIgnored private var lastPathSignature: String?
     @ObservationIgnored private let monitor = NWPathMonitor()
     @ObservationIgnored private let queue = DispatchQueue(label: "discover.network-path")
     @ObservationIgnored private var isStarted = false
@@ -21,11 +23,17 @@ final class CellularDownloadMonitor {
             let usesCellular = path.status == .satisfied && path.usesInterfaceType(.cellular)
             let usesWiFi = path.status == .satisfied && path.usesInterfaceType(.wifi)
             let isConnected = path.status == .satisfied
+            let signature = "\(path.status == .satisfied):\(usesCellular):\(usesWiFi)"
             Task { @MainActor [weak self] in
-                self?.isUsingCellular = usesCellular
-                self?.isUsingWiFi = usesWiFi
-                self?.isConnected = isConnected
-                self?.hasResolvedPath = true
+                guard let self else { return }
+                if let lastPathSignature, lastPathSignature != signature {
+                    networkRevision += 1
+                }
+                lastPathSignature = signature
+                isUsingCellular = usesCellular
+                isUsingWiFi = usesWiFi
+                self.isConnected = isConnected
+                hasResolvedPath = true
             }
         }
         monitor.start(queue: queue)

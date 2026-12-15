@@ -121,6 +121,31 @@ extension CertificatesView {
     }
 
     @MainActor
+    func refreshAllAppleIDUsage() async {
+        guard refreshingAppleIDAccountID == nil, !refreshingAllAppleIDAccounts, !appleIDAccounts.isEmpty else { return }
+        refreshingAllAppleIDAccounts = true
+        defer { refreshingAllAppleIDAccounts = false }
+        let outcomes = await AppleIDUsageRefresher.refreshAll(
+            accounts: appleIDAccounts,
+            container: container,
+            modelContext: modelContext
+        )
+        let refreshed = outcomes.filter { outcome in
+            if case .succeeded = outcome { return true }
+            return false
+        }.count
+        let failures = outcomes.compactMap { outcome -> String? in
+            guard case .failed(let failure) = outcome else { return nil }
+            return "Team \(failure.teamIdentifier): \(failure.summary)"
+        }
+        let cancelled = outcomes.contains { if case .cancelled = $0 { return true }; return false }
+        var lines = ["Refreshed \(refreshed) of \(appleIDAccounts.count) saved team(s)."]
+        lines.append(contentsOf: failures)
+        if cancelled { lines.append("Batch refresh was cancelled; unstarted teams were left unchanged.") }
+        alertMessage = lines.joined(separator: "\\n")
+    }
+
+    @MainActor
     func refreshAppleIDUsage(_ account: StoredAppleIDAccount) async {
         guard refreshingAppleIDAccountID == nil else { return }
         refreshingAppleIDAccountID = account.id

@@ -5,6 +5,7 @@ import Storage
 import SwiftData
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Sequential network, tunnel, pairing, identity, and Anisette checks with privacy-safe export.
 struct ConnectionDiagnosticsView: View {
@@ -18,6 +19,7 @@ struct ConnectionDiagnosticsView: View {
     @State private var rows: [ConnectionDiagnosticRow] = []
     @State private var isRunning = false
     @State private var showingDeveloperModeHelp = false
+    @State private var showingDiagnosticReportImporter = false
     @State private var reportURL: URL?
     @State private var statusMessage: String?
 
@@ -34,6 +36,9 @@ struct ConnectionDiagnosticsView: View {
                     }
                 }
                 .disabled(isRunning)
+                Button("Import JITProbe or Crash Reports", systemImage: "doc.badge.plus") {
+                    showingDiagnosticReportImporter = true
+                }
                 if let statusMessage {
                     Text(statusMessage).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -79,6 +84,14 @@ struct ConnectionDiagnosticsView: View {
         .navigationTitle("Fix My Connection")
         .navigationBarTitleDisplayMode(.inline)
         .task { await runChecks() }
+        .task { pathMonitor.start() }
+        .fileImporter(
+            isPresented: $showingDiagnosticReportImporter,
+            allowedContentTypes: [.data, .json, .plainText],
+            allowsMultipleSelection: true
+        ) { result in
+            Task { await importDiagnosticReports(result) }
+        }
         .sheet(isPresented: $showingDeveloperModeHelp) {
             NavigationStack {
                 List {
@@ -145,9 +158,39 @@ struct ConnectionDiagnosticsView: View {
         case .anisette:
             Button("Open Settings") { container.tabs.settingsPresented = true }
                 .font(.caption.weight(.semibold))
+        case .jitProbe, .crashLogs:
+            Button("Import Local Diagnostic Reports") { showingDiagnosticReportImporter = true }
+                .font(.caption.weight(.semibold))
         case .network:
             EmptyView()
         }
+    }
+
+    @MainActor
+    private func importDiagnosticReports(_ result: Result<[URL], any Error>) async {
+        guard case .success(let urls) = result else {
+            if case .failure(let error) = result { statusMessage = error.localizedDescription }
+            return
+        }
+        var imported = 0
+        for url in urls {
+            let name = url.lastPathComponent.lowercased()
+            guard [".ips", ".crash", ".jitprobe.json"].contains(where: name.hasSuffix) else { continue }
+            do {
+                if name.hasSuffix(".jitprobe.json") {
+                    _ = try JITEnablerService.importProbeReport(from: url, to: container.importedArchivesDirectory)
+                } else {
+                    _ = try SecurityScopedFileCopier.copy(from: url, to: container.importedArchivesDirectory)
+                }
+                imported += 1
+            } catch {
+                statusMessage = "A selected report could not be copied into local storage."
+            }
+        }
+        statusMessage = imported > 0
+            ? "Imported \(imported) local report file(s). Run the connection check to parse them."
+            : "Choose .ips, .crash, or .jitprobe.json report files. No files were uploaded."
+        await runChecks()
     }
 
     @MainActor

@@ -9,6 +9,25 @@ import SwiftData
 /// Updates one persisted Apple ID team's live App ID quota after sign-in or signing.
 @MainActor
 enum AppleIDUsageRefresher {
+    static func refreshAll(
+        accounts: [StoredAppleIDAccount],
+        container: AppContainer,
+        modelContext: ModelContext
+    ) async -> [AppleIDTeamBatchOutcome<AppleIDAccountUsage>] {
+        let teams = accounts.map {
+            AppleIDTeamWorkItem(accountID: $0.id, teamIdentifier: $0.teamIdentifier)
+        }
+        return await AppleIDTeamBatchCoordinator.perform(
+            teams: teams,
+            teamIdentifier: \\.teamIdentifier
+        ) { team in
+            guard let account = accounts.first(where: { $0.id == team.accountID }) else {
+                throw KagiError.unavailable("The saved team is no longer available.")
+            }
+            return try await refresh(account: account, container: container, modelContext: modelContext)
+        }
+    }
+
     static func refresh(
         account: StoredAppleIDAccount,
         container: AppContainer,

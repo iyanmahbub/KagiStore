@@ -29,6 +29,7 @@ struct DownloadsView: View {
     @State private var filter: DownloadsFeature.Filter = .active
     @State private var cellularMonitor = CellularDownloadMonitor()
     @State private var showingDirectURLSheet = false
+    @State private var showingAppStoreHistoryLookup = false
     @State private var directURLText = ""
     @State private var statusMessage: String?
     @State private var isCleaningSpace = false
@@ -79,7 +80,7 @@ struct DownloadsView: View {
             } else {
                 finishedSection
             }
-            Section("Storage") {
+            Section {
                 Button {
                     freeUpDownloadWorkspace()
                 } label: {
@@ -92,10 +93,17 @@ struct DownloadsView: View {
                 Text("Removes aged KagiStore temporary workspaces. Downloads and signing jobs are kept safe.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-            }
+            } header: { Text("Storage") }
         }
         .navigationTitle("Downloads")
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showingAppStoreHistoryLookup = true
+                } label: {
+                    Label("App Store Versions", systemImage: "bag.badge.plus")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showingDirectURLSheet = true
@@ -121,6 +129,9 @@ struct DownloadsView: View {
         .onChange(of: cellularMonitor.isUsingWiFi) { _, isUsingWiFi in
             if isUsingWiFi { enqueueDeferredPackages() }
         }
+        .sheet(isPresented: $showingAppStoreHistoryLookup) {
+            AppStoreHistoryLookupSheet(downloads: container.downloads)
+        }
         .sheet(isPresented: $showingDirectURLSheet) {
             directURLSheet
         }
@@ -135,7 +146,7 @@ struct DownloadsView: View {
     }
 
     private var activeSection: some View {
-        Section("Active & Signing") {
+        Section {
             if container.downloads.activeCount > 0 {
                 ProgressView(value: container.downloads.aggregateProgress) {
                     Text("Transfer progress")
@@ -171,11 +182,11 @@ struct DownloadsView: View {
                     description: Text("Downloads and signing activity will appear here.")
                 )
             }
-        }
+        } header: { Text("Active & Signing") }
     }
 
     private var wifiDeferredSection: some View {
-        Section("Queued for Wi-Fi") {
+        Section {
             if deferredPackages.isEmpty && deferredQueueItems.isEmpty {
                 Text("Large packages saved for Wi-Fi appear here.")
                     .font(.footnote)
@@ -208,11 +219,11 @@ struct DownloadsView: View {
                     onDownloadAnyway: { container.downloads.downloadAnyway(download.id) }
                 )
             }
-        }
+        } header: { Text("Queued for Wi-Fi") }
     }
 
     private var finishedSection: some View {
-        Section("Completed & Failed") {
+        Section {
             if completedDownloads.isEmpty {
                 ContentUnavailableView(
                     "No finished downloads",
@@ -229,7 +240,7 @@ struct DownloadsView: View {
                     onDownloadAnyway: { container.downloads.retry(download.id) }
                 )
             }
-        }
+        } header: { Text("Completed & Failed") }
     }
 
     @MainActor
@@ -261,7 +272,7 @@ struct DownloadsView: View {
     private var directURLSheet: some View {
         NavigationStack {
             Form {
-                Section("Archive URLs") {
+                Section {
                     TextEditor(text: $directURLText)
                         .frame(minHeight: 140)
                         .textInputAutocapitalization(.never)
@@ -269,7 +280,7 @@ struct DownloadsView: View {
                     Text("Paste HTTPS .ipa or .deb URLs per line. Use `primary | mirror` for fallback.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Archive URLs") }
                 Section {
                     Text("Signing requires a Library record and an explicit signing identity selection.")
                         .font(.footnote)

@@ -149,7 +149,23 @@ extension CertificatesView {
 
     var appIDQuotaTracker: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("FREE APP ID QUOTA").font(.caption2.weight(.bold)).tracking(1.2).foregroundStyle(.secondary)
+            HStack {
+                Text("FREE APP ID QUOTA").font(.caption2.weight(.bold)).tracking(1.2).foregroundStyle(.secondary)
+                Spacer()
+                if appleIDAccounts.count > 1 {
+                    Button {
+                        Task { await refreshAllAppleIDUsage() }
+                    } label: {
+                        if refreshingAllAppleIDAccounts {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("Refresh All Teams", systemImage: "arrow.clockwise")
+                                .font(.caption2.weight(.semibold))
+                        }
+                    }
+                    .disabled(refreshingAppleIDAccountID != nil || refreshingAllAppleIDAccounts)
+                }
+            }
             ForEach(appleIDAccounts) { account in
                 let records = (try? JSONDecoder().decode([AppleIDAppIDRecord].self, from: account.appIDInventoryData ?? Data())) ?? []
                 let items = AppleIDAppIDInventory.map(records, to: installedAppIDBundles)
@@ -173,7 +189,7 @@ extension CertificatesView {
                                 Image(systemName: "arrow.clockwise")
                             }
                         }
-                        .disabled(refreshingAppleIDAccountID != nil)
+                        .disabled(refreshingAppleIDAccountID != nil || refreshingAllAppleIDAccounts)
                         .accessibilityLabel("Refresh App ID inventory")
                     }
                     ProgressView(

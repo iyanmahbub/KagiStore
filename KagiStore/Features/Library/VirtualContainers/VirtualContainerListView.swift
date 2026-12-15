@@ -69,6 +69,7 @@ struct VirtualContainerListView: View {
             profileSummary
             profileSettings
             guestSection
+            GuestApplicationsSnapshotSection()
             importSection
         }
         .listStyle(.plain)
@@ -179,7 +180,7 @@ private extension VirtualContainerListView {
     }
 
     var profileSettings: some View {
-        Section("Profile Isolation") {
+        Section {
             Picker("Active profile", selection: $selectedProfileID) {
                 ForEach(profiles) { profile in
                     Text(profile.name).tag(Optional(profile.id))
@@ -206,11 +207,11 @@ private extension VirtualContainerListView {
                         .foregroundStyle(.secondary)
                 }
             }
-        }
+        } header: { Text("Profile Isolation") }
     }
 
     var guestSection: some View {
-        Section("Guests") {
+        Section {
             if visibleGuests.isEmpty, !searchText.isEmpty {
                 ContentUnavailableView.search(text: searchText)
             } else if onlyReady, !guests.isEmpty, visibleGuests.isEmpty {
@@ -230,7 +231,7 @@ private extension VirtualContainerListView {
                     guestRow(guest)
                 }
             }
-        }
+        } header: { Text("Guests") }
     }
 
     var importSection: some View {

@@ -23,12 +23,14 @@ struct ConnectionDiagnosticRow: Identifiable, Sendable {
 }
 
 enum ConnectionDiagnosticCheck: String, CaseIterable, Identifiable, Equatable, Sendable {
-    case network, loopback, pairing, developerMode, appleID, anisette
+    case network, jitProbe, crashLogs, loopback, pairing, developerMode, appleID, anisette
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .network: "Network reachability"
+        case .jitProbe: "JITProbe after network change"
+        case .crashLogs: "Recent local crash logs"
         case .loopback: "Local loopback responder"
         case .pairing: "Saved pairing records"
         case .developerMode: "Developer Mode"
@@ -50,6 +52,8 @@ enum ConnectionDiagnosticsRunner {
         pathMonitor.start()
         try? await Task.sleep(for: .milliseconds(500))
         rows.append(networkResult(pathMonitor))
+        rows.append(await jitProbeResult(container, networkRevision: pathMonitor.networkRevision))
+        rows.append(await crashLogsResult(container))
         rows.append(await loopbackResult(container))
         rows.append(await pairingResult(container))
         rows.append(developerModeResult())
@@ -76,6 +80,68 @@ enum ConnectionDiagnosticsRunner {
         return .init(
             check: .network, state: .warning, summary: "The network path did not resolve in time.",
             remediation: "Check Airplane Mode and run the check again."
+        )
+    }
+
+    private static func jitProbeResult(
+        _ container: AppContainer,
+        networkRevision: Int
+    ) async -> ConnectionDiagnosticRow {
+        guard networkRevision > 0 else {
+            return .init(
+                check: .jitProbe, state: .warning,
+                summary: "No network path change has been observed since diagnostics started.",
+                remediation: "After reconnecting or switching networks, rerun diagnostics and import the JITProbe report."
+            )
+        }
+        let directory = container.importedArchivesDirectory
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let report = urls
+            .filter { $0.lastPathComponent.lowercased().hasSuffix(".jitprobe.json") }
+            .compactMap { url -> JITProbeReport? in
+                guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                      values.isRegularFile == true, values.isSymbolicLink != true,
+                      let data = try? Data(contentsOf: url, options: [.mappedIfSafe]) else { return nil }
+                return JITProbeReportParser.parse(data)
+            }
+            .filter { $0.networkRevision == networkRevision }
+            .max { $0.timestamp < $1.timestamp }
+        guard let report else {
+            return .init(
+                check: .jitProbe, state: .warning,
+                summary: "No JITProbe report is associated with network change \(networkRevision).",
+                remediation: "Run the JIT probe in the guest after reconnecting, then import its .jitprobe.json report."
+            )
+        }
+        return .init(
+            check: .jitProbe,
+            state: report.passed ? .pass : .failure,
+            summary: "\(report.bundleIdentifier) · \(report.timestamp.formatted(date: .abbreviated, time: .shortened)) · \(report.summary)",
+            remediation: report.passed ? nil : "Re-enable JIT for the probe guest and rerun the check on the current network."
+        )
+    }
+
+    private static func crashLogsResult(_ container: AppContainer) async -> ConnectionDiagnosticRow {
+        let watcher = IncomingCrashLogWatcher(directory: container.importedArchivesDirectory)
+        let entries = await watcher.recentEntries()
+        guard !entries.isEmpty else {
+            return .init(
+                check: .crashLogs, state: .pass,
+                summary: "No recent local crash reports were found. Report files stay on this device.",
+                remediation: nil
+            )
+        }
+        let summary = entries.prefix(4).map { entry in
+            "\(entry.timestamp.formatted(date: .abbreviated, time: .shortened)) · \(entry.bundleIdentifier)"
+        }.joined(separator: "\n")
+        return .init(
+            check: .crashLogs, state: .warning,
+            summary: "\(entries.count) recent local crash report(s):\n\(summary)",
+            remediation: "Review or remove imported .ips/.crash reports from the Library incoming folder. Nothing is uploaded."
         )
     }
 

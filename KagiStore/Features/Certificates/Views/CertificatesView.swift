@@ -38,6 +38,7 @@ struct CertificatesView: View {
     @State var editingCertificate: StoredCertificate?
     @State var isCheckingAll = false
     @State var refreshingAppleIDAccountID: UUID?
+    @State var refreshingAllAppleIDAccounts = false
     @State var alertMessage: String?
     @State var showingProfileSwitcher = false
     @State var showingPairingImport = false

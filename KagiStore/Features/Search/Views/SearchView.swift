@@ -33,6 +33,7 @@ struct SearchView: View {
     @State var filters = UniversalSearchFilters()
     @State var connectivity = CellularDownloadMonitor()
     @State var showingCellularConfirmation = false
+    @State var showingAppStoreHistoryLookup = false
     @State var pendingPackage: AppPackage?
     @AppStorage("discover.deferredWiFiPackages.v1") var wifiDeferredStorage = ""
     @State var releaseLookup: RepositoryRelease?
@@ -132,18 +133,18 @@ struct SearchView: View {
                 let appResults = results.filter { $0.kind != .news }
                 let newsResults = results.filter { $0.kind == .news }
                 if !appResults.isEmpty {
-                    Section("\(appResults.count) result\(appResults.count == 1 ? "" : "s")") {
+                    Section {
                         ForEach(appResults) { result in
                             searchResultRow(result)
                         }
-                    }
+                    } header: { Text("\(appResults.count) result\(appResults.count == 1 ? "" : "s")") }
                 }
                 if !newsResults.isEmpty {
-                    Section("News & Releases", isExpanded: $newsSectionExpanded) {
+                    Section(isExpanded: $newsSectionExpanded) {
                         ForEach(newsResults) { result in
                             searchResultRow(result)
                         }
-                    }
+                    } header: { Text("News & Releases") }
                 }
             }
         }
@@ -163,6 +164,12 @@ struct SearchView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 10) {
+                    Button {
+                        showingAppStoreHistoryLookup = true
+                    } label: {
+                        Image(systemName: "bag.badge.plus")
+                    }
+                    .accessibilityLabel("Search App Store versions")
                     Menu {
                     if !normalizedQuery.isEmpty {
                         Button("Save Recent Search", systemImage: "clock") { recordSearch() }
@@ -183,6 +190,9 @@ struct SearchView: View {
                     ProfileAvatarButton { container.tabs.settingsPresented = true }
                 }
             }
+        }
+        .sheet(isPresented: $showingAppStoreHistoryLookup) {
+            AppStoreHistoryLookupSheet(downloads: container.downloads)
         }
         .sheet(item: $appToSign) { app in
             SigningSheetView(
