@@ -68,6 +68,25 @@ final class SourceFeedParserTests: XCTestCase {
         XCTAssertTrue(feed.apps.allSatisfy { $0.category == "Books" })
     }
 
+    func testGitHubReleaseUsesWildcardAssetPatternAndConfiguredBundleIdentifier() throws {
+        let json = """
+        [{"id":44,"name":"Reader 2.1","tag_name":"v2.1","assets":[
+          {"id":91,"name":"reader-2.1.ipa","browser_download_url":"https://downloads.example/reader-2.1.ipa","size":100},
+          {"id":92,"name":"reader-2.1-symbols.zip","browser_download_url":"https://downloads.example/symbols.zip","size":200}
+        ]}]
+        """
+        let feed = try parser.parse(
+            Data(json.utf8),
+            sourceURL: try url("https://github.com/acme/reader"),
+            githubAssetPattern: "reader-*.ipa",
+            githubBundleIdentifier: "com.acme.reader"
+        )
+        XCTAssertEqual(feed.apps.count, 1)
+        XCTAssertEqual(feed.apps.first?.bundleIdentifier, "com.acme.reader")
+        XCTAssertEqual(feed.apps.first?.downloadURL?.lastPathComponent, "reader-2.1.ipa")
+        XCTAssertEqual(feed.apps.first?.updateIdentifier, "release:44:asset:91")
+    }
+
     func testGitHubReleaseWithoutIPAAssetIsNotAnAppListing() throws {
         let json = """
         [{"id":8,"name":"Source archive","tag_name":"v1.0","assets":[

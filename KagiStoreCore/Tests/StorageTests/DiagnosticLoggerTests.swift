@@ -73,6 +73,51 @@ final class DiagnosticLoggerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.rotatedURL.path))
     }
 
+    func testActiveLogStaysUnderFiveMiBAndRetainedRotationsUnderTenMiB() async throws {
+        let activeLimit = 5 * 1_024 * 1_024
+        let retainedLimit = 10 * 1_024 * 1_024
+        let fixture = try LoggerFixture(
+            capacity: 1,
+            rotationLimit: activeLimit,
+            retainedBytesLimit: retainedLimit
+        )
+        defer { fixture.remove() }
+        let detail = String(repeating: "bounded diagnostic record ", count: 90_000)
+        for index in 0..<7 {
+            await fixture.logger.record(
+                domain: .network,
+                operation: "rotation-boundary",
+                stage: "\(index)",
+                severity: .info,
+                humanSummary: detail
+            )
+        }
+
+        let activeSize = Int64((try fixture.logURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        let rotated = try FileManager.default.contentsOfDirectory(at: fixture.directory, includingPropertiesForKeys: [.fileSizeKey])
+            .filter { $0.lastPathComponent.hasPrefix("activity.jsonl.") }
+        let retainedSize = rotated.reduce(Int64.zero) { total, url in
+            total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        XCTAssertLessThanOrEqual(activeSize, Int64(activeLimit))
+        XCTAssertLessThanOrEqual(activeSize + retainedSize, Int64(retainedLimit))
+        XCTAssertGreaterThanOrEqual(rotated.count, 2)
+    }
+
+    func testOversizedSingleEventCannotExceedTheActiveFileLimit() async throws {
+        let fixture = try LoggerFixture(capacity: 1, rotationLimit: 1_024)
+        defer { fixture.remove() }
+        await fixture.logger.record(
+            domain: .network,
+            operation: "oversized-event",
+            stage: "bounded",
+            humanSummary: String(repeating: "x", count: 2_000)
+        )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.logURL.path))
+        let snapshot = await fixture.logger.snapshot()
+        XCTAssertEqual(snapshot.count, 1)
+    }
+
     func testRedactorRemovesCredentialsKeysPathsAndQueryValues() {
         let privateKey = "-----BEGIN PRIVATE KEY-----\nprivate-material\n-----END PRIVATE KEY-----"
         let input = "password=hunter2 token:abc123 Authorization: Bearer access-token "
@@ -111,7 +156,11 @@ private struct LoggerFixture {
     var logURL: URL { directory.appendingPathComponent("activity.jsonl") }
     var rotatedURL: URL { logURL.appendingPathExtension("1") }
 
-    init(capacity: Int = 10, rotationLimit: Int = 1_048_576) throws {
+    init(
+        capacity: Int = 10,
+        rotationLimit: Int = 1_048_576,
+        retainedBytesLimit: Int = 10 * 1_024 * 1_024
+    ) throws {
         let suiteName = "diagnostic-logger.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             throw CocoaError(.fileReadUnknown)
@@ -124,7 +173,8 @@ private struct LoggerFixture {
             capacity: capacity,
             defaultsSuiteName: suiteName,
             storageDirectory: directory,
-            rotationLimit: rotationLimit
+            rotationLimit: rotationLimit,
+            retainedBytesLimit: retainedBytesLimit
         )
     }
 
