@@ -21,6 +21,18 @@ final class RevokedCertificateSigningPolicyTests: XCTestCase {
         }
     }
 
+    func testWarnConfirmationIncludesTheRevocationDateAndReason() {
+        let status = RevocationStatus.revoked(
+            date: Date(timeIntervalSince1970: 1_735_689_600),
+            reason: "keyCompromise"
+        )
+
+        XCTAssertEqual(
+            RevokedCertificateSigningPolicy.warn.confirmationDetails(for: status),
+            "Revocation date: 2025-01-01T00:00:00Z. Reason: keyCompromise."
+        )
+    }
+
     func testUnknownAndFailedResponsesRemainPolicyNeutral() {
         for status in [RevocationStatus.unknown, .checkFailed] {
             for policy in RevokedCertificateSigningPolicy.allCases {

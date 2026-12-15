@@ -143,7 +143,45 @@ final class SourceFeedParserTests: XCTestCase {
         XCTAssertEqual(reader?.apps.map(\.bundleIdentifier), ["ORG.EXAMPLE.READER", "org.example.reader"])
         XCTAssertEqual(reader?.sourceCount, 2)
         XCTAssertEqual(reader?.availabilityDescription, "Available from 2 sources")
+        XCTAssertEqual(reader?.requiresSourceSelection, true)
         XCTAssertEqual(groups.count, 2)
+    }
+
+    func testMultiSourceCatalogDefaultsToHighestSemanticVersionAndKeepsDistinctIdentifiers() {
+        let firstSource = UUID()
+        let secondSource = UUID()
+        let thirdSource = UUID()
+        let packages = [
+            AppPackage(
+                name: "Reader 2",
+                bundleIdentifier: "org.example.reader",
+                version: "2.0.0",
+                sourceID: firstSource
+            ),
+            AppPackage(
+                name: "Reader 10",
+                bundleIdentifier: "ORG.EXAMPLE.READER",
+                version: "10.0.0",
+                sourceID: secondSource
+            ),
+            AppPackage(
+                name: "Clock",
+                bundleIdentifier: "org.example.clock",
+                version: "1.0.0",
+                sourceID: thirdSource
+            )
+        ]
+
+        let groups = parser.groupAppsByBundleID(packages)
+        let reader = groups.first { $0.bundleIdentifier == "org.example.reader" }
+
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(reader?.sourceCount, 2)
+        XCTAssertTrue(reader?.requiresSourceSelection == true)
+        XCTAssertEqual(reader?.apps.first?.name, "Reader 10")
+        XCTAssertEqual(reader?.apps.first?.version, "10.0.0")
+        XCTAssertEqual(reader?.apps.first?.sourceID, Optional(secondSource))
+        XCTAssertFalse(groups.first { $0.bundleIdentifier == "org.example.clock" }?.requiresSourceSelection ?? true)
     }
 
     func testParsesStorefrontMetadataForProductDetails() throws {
