@@ -90,6 +90,20 @@ final class AnisetteProtocolTests: XCTestCase {
         XCTAssertTrue(AnisetteServerCatalog.serverURLStrings.contains("https://new.ani.sidestore.io"))
     }
 
+    func testQRServerURLValidationAllowsLANHTTPButRejectsPublicHTTP() throws {
+        XCTAssertEqual(
+            AnisetteServerCatalog.validatedServerURL("http://192.168.1.40:8080/anisette")?.absoluteString,
+            "http://192.168.1.40:8080/anisette"
+        )
+        XCTAssertEqual(
+            AnisetteServerCatalog.validatedServerURL("http://anisette-box.local:8080")?.host,
+            "anisette-box.local"
+        )
+        XCTAssertNotNil(AnisetteServerCatalog.validatedServerURL("http://[::1]:8080"))
+        XCTAssertNil(AnisetteServerCatalog.validatedServerURL("http://public.example.test"))
+        XCTAssertNil(AnisetteServerCatalog.validatedServerURL("http://user:pass@192.168.1.40"))
+    }
+
     func testV3UsesServerMatchedClientMetadataAndGetHeadersEndpoint() async throws {
         let transport = AnisetteHTTPFixture(mode: .v3)
         let generator = AnisetteGenerator(transport: { request in
@@ -248,6 +262,43 @@ final class AnisetteProtocolTests: XCTestCase {
         )
     }
 
+    func testClientInfoFallbackOccursOnlyWhenV3EndpointIsUnsupported() async throws {
+        for statusCode in [401, 500, 503] {
+            let transport = AnisetteFailureHTTPFixture(statusCode: statusCode)
+            let generator = AnisetteGenerator(transport: { request in
+                try await transport.response(for: request)
+            })
+            let server = try XCTUnwrap(URL(string: "https://status-\(statusCode).example.test"))
+
+            do {
+                _ = try await generator.headers(serverURL: server)
+                XCTFail("Expected HTTP \(statusCode) to fail rather than fall back to v1.")
+            } catch let error as AppleIDAuthenticationError {
+                XCTAssertEqual(error.httpStatusCode, Optional(statusCode))
+            }
+            let requests = await transport.requests
+            XCTAssertEqual(requests.map { $0.url?.path }, ["/v3/client_info"])
+        }
+    }
+
+    func testLocalLANHTTPServerCanGenerateV3Headers() async throws {
+        let transport = AnisetteHTTPFixture(mode: .v3)
+        let generator = AnisetteGenerator(transport: { request in
+            try await transport.response(for: request)
+        })
+        let server = try XCTUnwrap(URL(string: "http://192.168.1.20:8080/anisette"))
+        let record = AnisetteProvisioningRecord(
+            identifierBase64: Data(repeating: 0x33, count: 16).base64EncodedString(),
+            adiPBBase64: Data("local-machine".utf8).base64EncodedString()
+        )
+
+        _ = try await generator.headers(serverURL: server, existingRecord: record)
+
+        let requests = await transport.requests
+        XCTAssertEqual(requests.map { $0.url?.scheme }, ["http", "http"])
+        XCTAssertEqual(requests.map { $0.url?.path }, ["/anisette/v3/client_info", "/anisette/v3/get_headers"])
+    }
+
     func testRejectsNonHTTPSAnisetteURLsBeforeSendingRequests() async throws {
         let transport = AnisetteHTTPFixture(mode: .v3)
         let generator = AnisetteGenerator(transport: { request in
@@ -368,6 +419,30 @@ private actor AnisetteProvisioningHTTPFixture {
     }
 }
 
+private actor AnisetteFailureHTTPFixture {
+    let statusCode: Int
+    private(set) var requests: [URLRequest] = []
+
+    init(statusCode: Int) {
+        self.statusCode = statusCode
+    }
+
+    func response(for request: URLRequest) throws -> (Data, HTTPURLResponse) {
+        requests.append(request)
+        let body = try JSONSerialization.data(withJSONObject: ["error": "server failure"])
+        guard let url = request.url,
+              let response = HTTPURLResponse(
+                url: url,
+                statusCode: statusCode,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+              ) else {
+            throw NSError(domain: "AnisetteFailureHTTPFixture", code: 1)
+        }
+        return (body, response)
+    }
+}
+
 private enum AnisetteHTTPFixtureMode {
     case v1
     case v3
@@ -389,7 +464,8 @@ private actor AnisetteHTTPFixture {
     func response(for request: URLRequest) throws -> (Data, HTTPURLResponse) {
         requests.append(request)
         let rawPath = request.url?.path ?? ""
-        let path = rawPath.isEmpty ? "/" : rawPath
+        let v3Route = ["/v3/client_info", "/v3/get_headers"].first(where: rawPath.hasSuffix)
+        let path = v3Route ?? (rawPath.isEmpty ? "/" : rawPath)
         let statusCode: Int
         let payload: [String: Any]
         switch (mode, path) {

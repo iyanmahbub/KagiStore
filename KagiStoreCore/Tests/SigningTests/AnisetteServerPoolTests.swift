@@ -34,6 +34,42 @@ final class AnisetteServerPoolTests: XCTestCase {
         XCTAssertEqual(pool.orderedHealthyEndpoints(from: results), [urls[3], urls[2]])
     }
 
+    func testProbeRotatesAwayFrom401503AndAnisetteCode80045() async throws {
+        for (suffix, statusCode, code) in [
+            ("401", 401, nil as String?),
+            ("503", 503, nil as String?),
+            ("80045", 400, "-80045")
+        ] {
+            let rejected = try XCTUnwrap(URL(string: "https://reject-\(suffix).example.test"))
+            let healthy = try XCTUnwrap(URL(string: "https://healthy-\(suffix).example.test"))
+            let generator = AnisetteGenerator(transport: { request in
+                guard let url = request.url else { throw URLError(.badURL) }
+                let isRejected = url.host == rejected.host
+                let status = isRejected ? statusCode : 200
+                let payload: [String: Any] = isRejected
+                    ? (code.map { ["ec": $0, "error": "machine identity rejected"] }
+                        ?? ["error": "endpoint rejected"])
+                    : ["client_info": "client", "user_agent": "agent"]
+                let data = try JSONSerialization.data(withJSONObject: payload)
+                let response = try XCTUnwrap(HTTPURLResponse(
+                    url: url,
+                    statusCode: status,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: nil
+                ))
+                return (data, response)
+            })
+
+            let candidates = await generator.rankedServerCandidates(
+                forSelection: rejected.absoluteString,
+                additionalEndpoints: [healthy]
+            )
+            XCTAssertEqual(candidates, [healthy], "Expected failover for \(suffix)")
+            let canRetryRejected = await AnisetteServerCircuitBreaker.shared.canAttempt(rejected)
+            XCTAssertFalse(canRetryRejected, "Rejected endpoint should enter cooldown for \(suffix)")
+        }
+    }
+
     func testGeneratorProbesCustomEndpointsBeforeReturningCandidates() async throws {
         let slow = try XCTUnwrap(URL(string: "https://slow.example.test"))
         let fast = try XCTUnwrap(URL(string: "https://fast.example.test"))

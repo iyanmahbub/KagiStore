@@ -78,6 +78,28 @@ final class SigningEntitlementsTests: XCTestCase {
         }
     }
 
+    func testAppGroupMustMatchTheExactIdentifierPatternAndBeProfileAuthorized() throws {
+        let profile = try makeProfile(
+            applicationIdentifier: "TEAM123456.*",
+            entitlements: [
+                "application-identifier": "TEAM123456.*",
+                "com.apple.security.application-groups": ["group.example.allowed"]
+            ]
+        )
+        for group in ["group.example.not-authorized", "group.example.bad_name"] {
+            let custom = try plistXML(["com.apple.security.application-groups": [group]])
+            XCTAssertThrowsError(try SigningEntitlements.data(
+                profileData: profile,
+                customEntitlementsXML: custom,
+                bundleIdentifier: "com.example.reader"
+            )) { error in
+                XCTAssertEqual(error as? SigningEntitlements.ValidationError, .unauthorizedAppGroup(group))
+            }
+        }
+        XCTAssertFalse(MobileProvisionParser.isValidAppGroupIdentifier("group.example.bad_name"))
+        XCTAssertTrue(MobileProvisionParser.isValidAppGroupIdentifier("group.example.valid-1"))
+    }
+
     func testProfileApplicationIdentifierMustAuthorizeFinalBundleIdentifier() throws {
         let profile = try makeProfile(
             applicationIdentifier: "TEAM123456.com.example.original",
