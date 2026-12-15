@@ -19,7 +19,7 @@ final class NavigationConfigurationTests: XCTestCase {
         let router = TabRouter(defaults: defaults)
 
         XCTAssertEqual(Set(router.visibleTabs), Set(TabRouter.defaultVisible))
-        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 1)
+        XCTAssertEqual(defaults.integer(forKey: "primaryNavigationSchemaVersion"), 2)
     }
 
     func testExistingNavigationPreferencesHideNewOptionalTabsDuringMigration() throws {
