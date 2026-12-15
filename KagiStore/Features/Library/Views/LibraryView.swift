@@ -198,36 +198,89 @@ struct LibraryView: View {
     }
 
     private var modePicker: some View {
-        Picker("Library view", selection: $selectedMode) {
+        HStack(spacing: 4) {
             ForEach(LibraryMode.allCases) { mode in
-                Text(mode.rawValue).tag(mode)
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        selectedMode = mode
+                        searchText = ""
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: symbol(for: mode))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(mode.rawValue)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selectedMode == mode ? Color.primary : Color.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .background {
+                        if selectedMode == mode {
+                            Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground))
+                                .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(mode.rawValue)
+                .accessibilityAddTraits(selectedMode == mode ? .isSelected : [])
+                .accessibilityIdentifier("library-mode.\(mode.id.lowercased())")
             }
         }
-        .pickerStyle(.segmented)
-        .padding(.horizontal)
+        .padding(4)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.82), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+        .padding(.horizontal, 16)
         .padding(.top, 8)
-        .padding(.bottom, 6)
+        .padding(.bottom, 10)
+    }
+
+    private func symbol(for mode: LibraryMode) -> String {
+        switch mode {
+        case .apps: "square.grid.2x2.fill"
+        case .files: "folder.fill"
+        case .containers: "shippingbox.fill"
+        }
     }
 
     @ViewBuilder
     private var activeCertificateBanner: some View {
-        if let activeCertificate {
+        Button {
+            container.tabs.settingsPresented = true
+        } label: {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(AppTheme.accent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Active Certificate").font(.caption2).foregroundStyle(.secondary)
-                    Text(activeCertificate.name).font(.caption.weight(.semibold)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Active Certificate")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Text(activeCertificate?.name ?? "No certificate selected")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                OCSPBadgePill(status: activeCertificate.revocationStatus)
+                if let activeCertificate {
+                    OCSPBadgePill(status: activeCertificate.revocationStatus)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .crystalSurface(cornerRadius: 14, tint: AppTheme.accent)
-            .padding(.horizontal)
-            .padding(.bottom, 4)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 10)
+            .crystalSurface(cornerRadius: 15, tint: AppTheme.accent)
+            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens certificate and signing settings.")
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
     }
 
     @ViewBuilder
@@ -354,7 +407,7 @@ struct LibraryView: View {
     private func applyLibraryNavigation<Content: View>(to content: Content) -> some View {
         content
             .navigationTitle("Library")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { libraryToolbar }
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarBackground(.bar, for: .navigationBar)

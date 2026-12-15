@@ -146,6 +146,8 @@ private extension VirtualContainerListView {
                 Image(systemName: "shippingbox.and.arrow.backward.fill")
                     .font(.title2)
                     .foregroundStyle(.tint)
+                    .frame(width: 42, height: 42)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(selectedProfile?.name ?? "Container profile")
                         .font(.headline)
@@ -175,38 +177,45 @@ private extension VirtualContainerListView {
                 }
                 .accessibilityLabel("Manage container profiles")
             }
-            .padding(.vertical, 4)
+            .padding(12)
+            .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
+            .listRowBackground(Color.clear)
         }
     }
 
     var profileSettings: some View {
         Section {
-            Picker("Active profile", selection: $selectedProfileID) {
-                ForEach(profiles) { profile in
-                    Text(profile.name).tag(Optional(profile.id))
-                }
-            }
-            .disabled(isWorking || profiles.isEmpty)
-
-            if let selectedProfile {
-                Picker("Launch mode", selection: launchModeBinding(for: selectedProfile)) {
-                    ForEach(VirtualContainerLaunchMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("Active profile", selection: $selectedProfileID) {
+                    ForEach(profiles) { profile in
+                        Text(profile.name).tag(Optional(profile.id))
                     }
                 }
-                .disabled(isWorking)
+                .disabled(isWorking || profiles.isEmpty)
 
-                LabeledContent("Keychain scope", value: String(selectedProfile.id.uuidString.prefix(8)))
-                Text("This profile uses a dedicated Keychain service and guest directory. "
-                     + "The main app vault stays separate.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                if selectedProfile.launchMode == .jitless {
-                    Text("JIT-less omits the JIT request. Apps that require JIT may not run, and host support varies.")
+                if let selectedProfile {
+                    Picker("Launch mode", selection: launchModeBinding(for: selectedProfile)) {
+                        ForEach(VirtualContainerLaunchMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .disabled(isWorking)
+
+                    LabeledContent("Keychain scope", value: String(selectedProfile.id.uuidString.prefix(8)))
+                    Text("This profile uses a dedicated Keychain service and guest directory. "
+                         + "The main app vault stays separate.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if selectedProfile.launchMode == .jitless {
+                        Text("JIT-less omits the JIT request. Apps that require JIT may not run, and host support varies.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+            .padding(14)
+            .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
+            .listRowBackground(Color.clear)
         } header: { Text("Profile Isolation") }
     }
 
@@ -292,7 +301,10 @@ private extension VirtualContainerListView {
                 .disabled(isWorking)
             }
         }
-        .padding(.vertical, 2)
+        .padding(12)
+        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     func launchModeBinding(for profile: VirtualContainerProfile) -> Binding<VirtualContainerLaunchMode> {
