@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiStoreNetwork
+import Signing
 import Storage
 import SwiftData
 import SwiftUI

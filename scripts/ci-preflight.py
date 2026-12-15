@@ -507,10 +507,20 @@ def package_type_modules() -> dict[str, str]:
     }
 
 
+def swift_imported_modules(code: str) -> set[str]:
+    """Parse module names from normal, testable, and symbol-qualified imports."""
+    pattern = re.compile(
+        r"^[ \t]*(?:(?:@testable|@preconcurrency)[ \t]+)?import[ \t]+"
+        r"(?:(?:class|enum|func|protocol|struct|typealias|var)[ \t]+)?([A-Za-z_]\w*)",
+        re.MULTILINE,
+    )
+    return set(pattern.findall(code))
+
+
 def missing_package_imports(relative_path: str, source: str) -> list[str]:
     """Return package modules needed by referenced public types but not imported."""
     code = swift_code_without_comments_or_strings(source)
-    imported = set(re.findall(r"^\s*import\s+(?:\w+\s+)?([A-Za-z_]\w*)", code, re.MULTILINE))
+    imported = swift_imported_modules(code)
     current_module = next(
         (module for module, root in PACKAGE_TYPE_MODULES.items()
          if relative_path == root or relative_path.startswith(root + "/")),
@@ -523,7 +533,8 @@ def missing_package_imports(relative_path: str, source: str) -> list[str]:
     for symbol, module in package_type_modules().items():
         if module == current_module or module in imported or symbol in declared_locally:
             continue
-        if re.search(rf"\b{re.escape(symbol)}\b", code):
+        occurrences = re.finditer(rf"\b{re.escape(symbol)}\b", code)
+        if any(match.start() == 0 or code[match.start() - 1] != "@" for match in occurrences):
             required.add(module)
     return sorted(required)
 
@@ -544,7 +555,7 @@ def check_package_imports(path: Path, source: str) -> list[str]:
 def fix_swift_source(relative_path: str, source: str) -> str:
     """Apply conservative, idempotent Swift 6 fixes without changing brace structure."""
     code = swift_code_without_comments_or_strings(source)
-    imports = set(re.findall(r"^\s*import\s+(\w+)\b", code, flags=re.MULTILINE))
+    imports = swift_imported_modules(code)
     foundation_symbols = re.compile(
         r"\b(?:URL|URLComponents|URLRequest|URLSession|URLCache|Data|Date|UUID|FileManager|"
         r"UserDefaults|ProcessInfo|Bundle|JSONEncoder|JSONDecoder|JSONSerialization|"

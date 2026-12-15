@@ -39,12 +39,29 @@ class SafeSwiftFixTests(unittest.TestCase):
         self.assertIn("import Storage\n", fixed)
         self.assertEqual(self.fix(fixed), fixed)
 
+    def test_import_parser_handles_blank_lines_and_qualified_imports(self) -> None:
+        source = """import SwiftUI
+
+@testable import Storage
+import struct Signing.RevocationGuardrail
+import KagiStoreNetwork
+"""
+        self.assertEqual(
+            ci_preflight.swift_imported_modules(source),
+            {"SwiftUI", "Storage", "Signing", "KagiStoreNetwork"},
+        )
+
     def test_read_only_import_guard_reports_missing_package_module(self) -> None:
         path = ci_preflight.ROOT / "KagiStore/Features/Discover/Sheets/AppDetailView+Presentation.swift"
         source = "var installed: StoredLibraryApp?\n"
         issues = ci_preflight.check_package_imports(path, source)
         self.assertEqual(len(issues), 1)
         self.assertIn("Storage", issues[0])
+
+    def test_property_wrapper_names_do_not_trigger_package_imports(self) -> None:
+        path = ci_preflight.ROOT / "KagiStore/Features/Settings/SettingsView.swift"
+        source = "@State private var showingHelp = false\n"
+        self.assertEqual(ci_preflight.check_package_imports(path, source), [])
 
     def test_adds_throws_only_for_unhandled_try_in_test_functions(self) -> None:
         source = """func testNeedsThrows() {
