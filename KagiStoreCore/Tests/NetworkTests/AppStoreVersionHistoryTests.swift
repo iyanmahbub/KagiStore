@@ -49,12 +49,12 @@ final class AppStoreVersionHistoryTests: XCTestCase {
           {"versionId":"external-42","version":"4.0","downloadURL":"https://cdn.example.test/current.ipa"}
         ]}
         """.utf8)
-        let versions = try AppStoreVersionHistoryCoordinator.decodeVersions(data)
-        let selected = try AppStoreVersionHistoryCoordinator.selectVersion(id: "external-42", from: versions)
+        let versions = try AppStoreVersionHistoryParser.decodeVersions(data)
+        let selected = try AppStoreVersionHistoryParser.selectVersion(id: "external-42", from: versions)
         XCTAssertEqual(selected.version, "4.0")
         XCTAssertEqual(selected.downloadURL?.absoluteString, "https://cdn.example.test/current.ipa")
-        XCTAssertThrowsError(try AppStoreVersionHistoryCoordinator.selectVersion(id: "", from: versions))
-        XCTAssertThrowsError(try AppStoreVersionHistoryCoordinator.selectVersion(id: "missing", from: versions))
+        XCTAssertThrowsError(try AppStoreVersionHistoryParser.selectVersion(id: "", from: versions))
+        XCTAssertThrowsError(try AppStoreVersionHistoryParser.selectVersion(id: "missing", from: versions))
     }
 
     func testRejectsInvalidStorefrontAndInsecureHistoryEndpoint() throws {

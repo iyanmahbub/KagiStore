@@ -58,7 +58,7 @@ final class ExternalGuestStorefrontAccountDiagnosticsTests: XCTestCase {
             AppStoreHistoricalVersion(versionID: "version-key-21", version: "2.1", releaseDate: nil, downloadURL: nil),
             AppStoreHistoricalVersion(versionID: "version-key-22", version: "2.2", releaseDate: nil, downloadURL: nil)
         ]
-        XCTAssertEqual(try AppStoreVersionHistoryCoordinator.selectVersion(id: "version-key-22", from: versions).version, "2.2")
+        XCTAssertEqual(try AppStoreVersionHistoryParser.selectVersion(id: "version-key-22", from: versions).version, "2.2")
     }
 
     func testTeamFailuresStayScopedAndDoNotStopBatch() async throws {

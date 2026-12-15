@@ -202,6 +202,63 @@ private func appStoreStringValue(_ value: Any?) -> String? {
     return nil
 }
 
+/// Pure decoding and explicit-version selection helpers for history-service responses.
+public enum AppStoreVersionHistoryParser {
+    public static func selectVersion(
+        id externalVersionID: String,
+        from versions: [AppStoreHistoricalVersion]
+    ) throws -> AppStoreHistoricalVersion {
+        let id = externalVersionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { throw AppStoreLookupError.invalidVersionID }
+        guard let selected = versions.first(where: { $0.versionID == id }) else {
+            throw AppStoreLookupError.versionNotFound(id)
+        }
+        return selected
+    }
+
+    public static func decodeVersions(_ data: Data) throws -> [AppStoreHistoricalVersion] {
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw AppStoreLookupError.invalidResponse
+        }
+        var rawVersions: [[String: Any]] = []
+        if let versions = object["versions"] as? [[String: Any]] {
+            rawVersions = versions
+        } else if let results = object["results"] as? [[String: Any]] {
+            rawVersions = results
+        } else if object["versionId"] != nil {
+            rawVersions = [object]
+        } else {
+            throw AppStoreLookupError.invalidResponse
+        }
+
+        var versions: [AppStoreHistoricalVersion] = []
+        let dateFormatter = ISO8601DateFormatter()
+        for entry in rawVersions {
+            let rawVersionID = entry["versionId"] ?? entry["versionID"] ?? entry["id"]
+            guard let versionID = appStoreStringValue(rawVersionID) else { continue }
+            let version = (entry["version"] as? String) ?? (entry["versionString"] as? String)
+            guard let version else { continue }
+            let rawDate = entry["releaseDate"] as? String
+            let releaseDate = rawDate.flatMap { dateFormatter.date(from: $0) }
+            let rawURL = (entry["downloadURL"] as? String) ?? (entry["downloadUrl"] as? String)
+            let downloadURL = rawURL.flatMap { URL(string: $0) }
+            versions.append(AppStoreHistoricalVersion(
+                versionID: versionID,
+                version: version,
+                releaseDate: releaseDate,
+                downloadURL: downloadURL
+            ))
+        }
+        versions.sort { first, second in
+            let firstDate = first.releaseDate ?? .distantPast
+            let secondDate = second.releaseDate ?? .distantPast
+            if firstDate != secondDate { return firstDate > secondDate }
+            return first.versionID.localizedStandardCompare(second.versionID) == .orderedDescending
+        }
+        return versions
+    }
+}
+
 /// Storefront-aware lookup and explicit external Version ID history/download resolver.
 public actor AppStoreVersionHistoryCoordinator {
     private let session: URLSession
@@ -256,7 +313,7 @@ public actor AppStoreVersionHistoryCoordinator {
             storefront: storefront
         )
         let data = try await fetch(request)
-        return try Self.decodeVersions(data)
+        return try AppStoreVersionHistoryParser.decodeVersions(data)
     }
 
     public func resolveVersion(
@@ -272,69 +329,15 @@ public actor AppStoreVersionHistoryCoordinator {
             versionID: externalVersionID
         )
         let data = try await fetch(request)
-        let version = try Self.selectVersion(
+        let version = try AppStoreVersionHistoryParser.selectVersion(
             id: externalVersionID,
-            from: Self.decodeVersions(data)
+            from: AppStoreVersionHistoryParser.decodeVersions(data)
         )
         guard let downloadURL = version.downloadURL,
               downloadURL.scheme?.lowercased() == "https", downloadURL.host != nil else {
             throw AppStoreLookupError.unusableDownloadURL
         }
         return version
-    }
-
-    public nonisolated static func selectVersion(
-        id externalVersionID: String,
-        from versions: [AppStoreHistoricalVersion]
-    ) throws -> AppStoreHistoricalVersion {
-        let id = externalVersionID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { throw AppStoreLookupError.invalidVersionID }
-        guard let selected = versions.first(where: { $0.versionID == id }) else {
-            throw AppStoreLookupError.versionNotFound(id)
-        }
-        return selected
-    }
-
-    public nonisolated static func decodeVersions(_ data: Data) throws -> [AppStoreHistoricalVersion] {
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AppStoreLookupError.invalidResponse
-        }
-        var rawVersions: [[String: Any]] = []
-        if let versions = object["versions"] as? [[String: Any]] {
-            rawVersions = versions
-        } else if let results = object["results"] as? [[String: Any]] {
-            rawVersions = results
-        } else if object["versionId"] != nil {
-            rawVersions = [object]
-        } else {
-            throw AppStoreLookupError.invalidResponse
-        }
-
-        var versions: [AppStoreHistoricalVersion] = []
-        let dateFormatter = ISO8601DateFormatter()
-        for entry in rawVersions {
-            let rawVersionID = entry["versionId"] ?? entry["versionID"] ?? entry["id"]
-            guard let versionID = appStoreStringValue(rawVersionID) else { continue }
-            let version = (entry["version"] as? String) ?? (entry["versionString"] as? String)
-            guard let version else { continue }
-            let rawDate = entry["releaseDate"] as? String
-            let releaseDate = rawDate.flatMap { dateFormatter.date(from: $0) }
-            let rawURL = (entry["downloadURL"] as? String) ?? (entry["downloadUrl"] as? String)
-            let downloadURL = rawURL.flatMap { URL(string: $0) }
-            versions.append(AppStoreHistoricalVersion(
-                versionID: versionID,
-                version: version,
-                releaseDate: releaseDate,
-                downloadURL: downloadURL
-            ))
-        }
-        versions.sort { first, second in
-            let firstDate = first.releaseDate ?? .distantPast
-            let secondDate = second.releaseDate ?? .distantPast
-            if firstDate != secondDate { return firstDate > secondDate }
-            return first.versionID.localizedStandardCompare(second.versionID) == .orderedDescending
-        }
-        return versions
     }
 
     private func fetch(_ url: URL) async throws -> Data {
