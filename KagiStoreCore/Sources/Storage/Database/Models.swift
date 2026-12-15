@@ -9,6 +9,8 @@ public struct AppPackage: Codable, Identifiable, Hashable, Sendable {
     public var bundleIdentifier: String
     public var version: String
     public var buildNumber: String?
+    /// Stable upstream identity such as a release asset or Actions run/artifact pair.
+    public var updateIdentifier: String?
     public var downloadURL: URL?
     public var iconURL: URL?
     public var sourceID: UUID?
@@ -35,6 +37,9 @@ public struct AppPackage: Codable, Identifiable, Hashable, Sendable {
 
     /// Exact release identity used when skipping a version/build pair.
     public var updateIdentity: String {
+        if let updateIdentifier, !updateIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return updateIdentifier
+        }
         guard let buildNumber, !buildNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return version
         }
@@ -47,6 +52,7 @@ public struct AppPackage: Codable, Identifiable, Hashable, Sendable {
         bundleIdentifier: String,
         version: String,
         buildNumber: String? = nil,
+        updateIdentifier: String? = nil,
         downloadURL: URL? = nil,
         iconURL: URL? = nil,
         sourceID: UUID? = nil,
@@ -76,6 +82,7 @@ public struct AppPackage: Codable, Identifiable, Hashable, Sendable {
         self.bundleIdentifier = bundleIdentifier
         self.version = version
         self.buildNumber = buildNumber
+        self.updateIdentifier = updateIdentifier
         self.downloadURL = downloadURL
         self.iconURL = iconURL
         self.sourceID = sourceID

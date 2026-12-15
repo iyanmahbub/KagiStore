@@ -22,6 +22,11 @@ public final class StoredRepoSource {
     public var autoUpdateEnabled: Bool?
     public var sortIndex: Int?
     public var lastRefreshFailed: Bool?
+    public var githubBundleIdentifier: String?
+    public var githubAssetPattern: String?
+    public var githubWorkflow: String?
+    public var githubBranch: String?
+    public var githubMarketingVersion: String?
 
     public init(
         id: UUID = UUID(),
@@ -36,7 +41,12 @@ public final class StoredRepoSource {
         isHiddenFromDiscover: Bool? = nil,
         autoUpdateEnabled: Bool? = nil,
         sortIndex: Int? = nil,
-        lastRefreshFailed: Bool? = nil
+        lastRefreshFailed: Bool? = nil,
+        githubBundleIdentifier: String? = nil,
+        githubAssetPattern: String? = nil,
+        githubWorkflow: String? = nil,
+        githubBranch: String? = nil,
+        githubMarketingVersion: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -51,6 +61,11 @@ public final class StoredRepoSource {
         self.autoUpdateEnabled = autoUpdateEnabled
         self.sortIndex = sortIndex
         self.lastRefreshFailed = lastRefreshFailed
+        self.githubBundleIdentifier = githubBundleIdentifier
+        self.githubAssetPattern = githubAssetPattern
+        self.githubWorkflow = githubWorkflow
+        self.githubBranch = githubBranch
+        self.githubMarketingVersion = githubMarketingVersion
     }
 }
 
@@ -62,6 +77,7 @@ public final class StoredDiscoverApp {
     public var bundleIdentifier: String
     public var version: String
     public var buildNumber: String?
+    public var updateIdentifier: String?
     public var downloadURL: URL?
     public var iconURL: URL?
     public var sourceID: UUID
@@ -94,6 +110,7 @@ public final class StoredDiscoverApp {
         version: String,
         downloadURL: URL?,
         buildNumber: String? = nil,
+        updateIdentifier: String? = nil,
         iconURL: URL? = nil,
         sourceID: UUID,
         subtitle: String? = nil,
@@ -123,6 +140,7 @@ public final class StoredDiscoverApp {
         self.bundleIdentifier = bundleIdentifier
         self.version = version
         self.buildNumber = buildNumber
+        self.updateIdentifier = updateIdentifier
         self.downloadURL = downloadURL
         self.iconURL = iconURL
         self.sourceID = sourceID
@@ -194,6 +212,11 @@ public final class StoredLibraryApp {
     public var bundleIdentifier: String
     public var version: String
     public var buildNumber: String?
+    public var githubInstalledBuildIdentifier: String?
+    public var pendingUpdateArchiveRelativePath: String?
+    public var pendingUpdateVersion: String?
+    public var pendingUpdateBuildNumber: String?
+    public var pendingUpdateIdentifier: String?
     public var sourceID: UUID?
     /// Category bucket: `"downloaded"`, `"imported"`, or `"signed"`.
     public var originKind: String
@@ -223,6 +246,11 @@ public final class StoredLibraryApp {
         version: String,
         sourceID: UUID? = nil,
         buildNumber: String? = nil,
+        githubInstalledBuildIdentifier: String? = nil,
+        pendingUpdateArchiveRelativePath: String? = nil,
+        pendingUpdateVersion: String? = nil,
+        pendingUpdateBuildNumber: String? = nil,
+        pendingUpdateIdentifier: String? = nil,
         originKind: String = "downloaded",
         archiveURL: URL? = nil,
         originalArchiveURL: URL? = nil,
@@ -247,6 +275,11 @@ public final class StoredLibraryApp {
         self.version = version
         self.sourceID = sourceID
         self.buildNumber = buildNumber
+        self.githubInstalledBuildIdentifier = githubInstalledBuildIdentifier
+        self.pendingUpdateArchiveRelativePath = pendingUpdateArchiveRelativePath
+        self.pendingUpdateVersion = pendingUpdateVersion
+        self.pendingUpdateBuildNumber = pendingUpdateBuildNumber
+        self.pendingUpdateIdentifier = pendingUpdateIdentifier
         self.originKind = originKind
         self.archiveURL = archiveURL
         self.originalArchiveURL = originalArchiveURL

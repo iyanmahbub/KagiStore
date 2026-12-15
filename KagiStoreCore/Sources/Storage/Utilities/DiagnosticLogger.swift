@@ -185,6 +185,7 @@ public actor DiagnosticLogger {
     private let storageKey: String
     private let fileURL: URL?
     private let rotationLimit: Int
+    private let retainedBytesLimit: Int
     private var capacity: Int
     private var entries: [DiagnosticEvent]
     private var subscribers: [UUID: AsyncStream<DiagnosticEvent>.Continuation] = [:]
@@ -194,13 +195,15 @@ public actor DiagnosticLogger {
         defaultsSuiteName: String? = nil,
         storageDirectory: URL? = nil,
         fileManager: FileManager = .default,
-        rotationLimit: Int = 1_048_576
+        rotationLimit: Int = 5 * 1_024 * 1_024,
+        retainedBytesLimit: Int = 10 * 1_024 * 1_024
     ) {
         let defaults = defaultsSuiteName.flatMap { UserDefaults(suiteName: $0) } ?? .standard
         self.capacity = max(1, capacity)
         self.defaults = defaults
         self.fileManager = fileManager
         self.rotationLimit = max(1_024, rotationLimit)
+        self.retainedBytesLimit = max(0, retainedBytesLimit)
         storageKey = "kagistore.diagnostics.events.v1"
         let directory = storageDirectory ?? fileManager.urls(
             for: .applicationSupportDirectory,
@@ -280,7 +283,7 @@ public actor DiagnosticLogger {
         persistSnapshot()
         guard let fileURL else { return }
         try? fileManager.removeItem(at: fileURL)
-        try? fileManager.removeItem(at: fileURL.appendingPathExtension("1"))
+        for rotatedURL in rotatedFileURLs() { try? fileManager.removeItem(at: rotatedURL) }
     }
 
     /// Changes the ring capacity and evicts oldest events immediately.
@@ -320,13 +323,11 @@ public actor DiagnosticLogger {
             encoder.dateEncodingStrategy = .iso8601
             var line = try encoder.encode(event)
             line.append(0x0A)
+            // A single oversized event remains available in the in-memory ring, but must not violate disk bounds.
+            guard line.count <= rotationLimit else { return }
             let currentSize = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             if currentSize + line.count > rotationLimit {
-                let rotatedURL = fileURL.appendingPathExtension("1")
-                try? fileManager.removeItem(at: rotatedURL)
-                if fileManager.fileExists(atPath: fileURL.path) {
-                    try fileManager.moveItem(at: fileURL, to: rotatedURL)
-                }
+                try rotateActiveFile()
             }
             if fileManager.fileExists(atPath: fileURL.path) {
                 let handle = try FileHandle(forWritingTo: fileURL)
@@ -336,8 +337,59 @@ public actor DiagnosticLogger {
             } else {
                 try line.write(to: fileURL, options: [.atomic, .completeFileProtection])
             }
+            try pruneRotatedFiles()
         } catch {
             // Diagnostics must not crash or recursively log failures from their own sink.
         }
     }
+
+    private func rotateActiveFile() throws {
+        guard let fileURL, fileManager.fileExists(atPath: fileURL.path) else { return }
+        for url in rotatedFileURLs().sorted(by: { rotationIndex($0) > rotationIndex($1) }) {
+            let existingIndex = rotationIndex(url)
+            let destination = fileURL.appendingPathExtension(String(existingIndex + 1))
+            if fileManager.fileExists(atPath: destination.path) { try fileManager.removeItem(at: destination) }
+            try fileManager.moveItem(at: url, to: destination)
+        }
+        let newest = fileURL.appendingPathExtension("1")
+        if fileManager.fileExists(atPath: newest.path) { try fileManager.removeItem(at: newest) }
+        try fileManager.moveItem(at: fileURL, to: newest)
+        try pruneRotatedFiles()
+    }
+
+    private func pruneRotatedFiles() throws {
+        let activeSize = fileURL.flatMap { url in
+            (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        } ?? 0
+        var total = activeSize
+        let rotated = rotatedFileURLs().sorted { rotationIndex($0) > rotationIndex($1) }
+        let sizes = rotated.map { url -> (URL, Int) in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            total += size
+            return (url, size)
+        }
+        for (url, size) in sizes where total > retainedBytesLimit {
+            try fileManager.removeItem(at: url)
+            total -= size
+        }
+    }
+
+    private func rotatedFileURLs() -> [URL] {
+        guard let fileURL,
+              let contents = try? fileManager.contentsOfDirectory(
+                  at: fileURL.deletingLastPathComponent(),
+                  includingPropertiesForKeys: nil
+              ) else { return [] }
+        let prefix = fileURL.lastPathComponent + "."
+        return contents.filter { url in
+            guard url.lastPathComponent.hasPrefix(prefix) else { return false }
+            return Int(url.lastPathComponent.dropFirst(prefix.count)) != nil
+        }
+    }
+
+    private func rotationIndex(_ url: URL) -> Int {
+        let suffix = String(url.lastPathComponent.split(separator: ".").last ?? "")
+        return Int(suffix) ?? 0
+    }
+
 }

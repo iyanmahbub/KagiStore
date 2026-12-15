@@ -126,12 +126,13 @@ public struct AppUpdateTracker {
             }
             let candidateSourceNames = Array(Set(candidates.compactMap { sourceNames[$0.sourceID] }))
                 .sorted()
-            let availablePackage = newest.map {
+            let remotePackage = newest.map {
                 AppPackage(id: $0.id,
                            name: $0.name,
                            bundleIdentifier: $0.bundleIdentifier,
                            version: $0.version,
                            buildNumber: $0.buildNumber,
+                           updateIdentifier: $0.updateIdentifier,
                            downloadURL: $0.downloadURL,
                            iconURL: $0.iconURL,
                            sourceID: $0.sourceID,
@@ -146,16 +147,36 @@ public struct AppUpdateTracker {
                            isTweaked: $0.isTweaked,
                            isFreeAccountCompatible: $0.isFreeAccountCompatible)
             }
-            let decision = self.decision(
-                installedVersion: app.version,
-                installedBuildNumber: app.buildNumber,
-                available: availablePackage,
-                policy: policy
-            )
+            let localPendingPackage: AppPackage? = {
+                guard app.hasPendingUpdate,
+                      let archiveURL = app.pendingUpdateArchiveURL,
+                      let version = app.pendingUpdateVersion else { return nil }
+                return AppPackage(
+                    name: app.name,
+                    bundleIdentifier: app.bundleIdentifier,
+                    version: version,
+                    buildNumber: app.pendingUpdateBuildNumber,
+                    updateIdentifier: app.pendingUpdateIdentifier,
+                    downloadURL: archiveURL,
+                    sourceID: app.sourceID
+                )
+            }()
+            let availablePackage = localPendingPackage ?? remotePackage
+            let decision = localPendingPackage == nil
+                ? self.decision(
+                    installedVersion: app.version,
+                    installedBuildNumber: app.buildNumber,
+                    installedUpdateIdentifier: app.githubInstalledBuildIdentifier,
+                    available: availablePackage,
+                    policy: policy
+                )
+                : (policy.isHeld ? Decision.held : Decision.updateAvailable)
             return Entry(
                 installed: app,
                 available: availablePackage,
-                sourceName: availablePackage?.sourceID.flatMap { sourceNames[$0] },
+                sourceName: localPendingPackage == nil
+                    ? availablePackage?.sourceID.flatMap { sourceNames[$0] }
+                    : "Imported IPA",
                 policy: policy,
                 decision: policy.isIgnored && decision == .updateAvailable ? .ignored : decision,
                 alternativeSources: candidateSourceNames,
@@ -227,7 +248,9 @@ public struct AppUpdateTracker {
     /// Applies "Update All" to every actionable entry, returning the download URLs to enqueue.
     public func updatesToEnqueue(from summary: Summary) -> [AppPackage] {
         summary.actionable.compactMap { entry in
-            guard let available = entry.available, available.downloadURL != nil else { return nil }
+            guard let available = entry.available,
+                  let url = available.downloadURL,
+                  !url.isFileURL else { return nil }
             return available
         }
     }
@@ -236,6 +259,7 @@ public struct AppUpdateTracker {
     public func decision(
         installedVersion: String,
         installedBuildNumber: String? = nil,
+        installedUpdateIdentifier: String? = nil,
         available: AppPackage?,
         policy: Policy
     ) -> Decision {
@@ -243,8 +267,17 @@ public struct AppUpdateTracker {
         let versionIsNewer = PreSignValidator.compareVersions(installedVersion, isLessThan: available.version)
         let versionsMatch = !versionIsNewer
             && !PreSignValidator.compareVersions(available.version, isLessThan: installedVersion)
-        let buildIsNewer = versionsMatch
-            && Self.buildNumberIsLess(installedBuildNumber, available.buildNumber)
+        let buildIsNewer: Bool
+        if versionsMatch, let candidateIdentifier = available.updateIdentifier {
+            buildIsNewer = GitHubBuildBaseline.isCandidateNewer(
+                installedVersion: installedVersion,
+                installedIdentifier: installedUpdateIdentifier,
+                candidateVersion: available.version,
+                candidateIdentifier: candidateIdentifier
+            )
+        } else {
+            buildIsNewer = versionsMatch && Self.buildNumberIsLess(installedBuildNumber, available.buildNumber)
+        }
         guard versionIsNewer || buildIsNewer else { return .upToDate }
         if policy.isHeld { return .held }
         if policy.skippedVersion == available.updateIdentity { return .skipped }

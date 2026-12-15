@@ -30,7 +30,9 @@ public struct SourceFeedParser: Sendable {
         _ data: Data,
         sourceURL: URL,
         sourceName: String? = nil,
-        decryptionKey: Data? = nil
+        decryptionKey: Data? = nil,
+        githubAssetPattern: String? = nil,
+        githubBundleIdentifier: String? = nil
     ) throws -> ParsedSourceFeed {
         let normalizedURL = try normalizeSourceURL(sourceURL)
         let decodedData = try encryptedSourceDecoder.decode(data, key: decryptionKey)
@@ -50,7 +52,14 @@ public struct SourceFeedParser: Sendable {
 
         if let entries = json as? [[String: Any]] {
             if isGitHub(normalizedURL) {
-                let apps = entries.compactMap { appFromRelease($0, sourceID: sourceID) }
+                let apps = entries.compactMap {
+                    appFromRelease(
+                        $0,
+                        sourceID: sourceID,
+                        assetPattern: githubAssetPattern,
+                        bundleIdentifier: githubBundleIdentifier
+                    )
+                }
                 let news = entries.map { newsFromRelease($0, sourceID: sourceID, sourceName: name) }
                 return ParsedSourceFeed(source: source, apps: apps, news: news)
             }
@@ -273,17 +282,24 @@ extension SourceFeedParser {
         )
     }
 
-    private func appFromRelease(_ release: [String: Any], sourceID: UUID) -> AppPackage? {
+    private func appFromRelease(
+        _ release: [String: Any],
+        sourceID: UUID,
+        assetPattern: String?,
+        bundleIdentifier: String?
+    ) -> AppPackage? {
         let assets = release["assets"] as? [[String: Any]] ?? []
-        guard let asset = assets.first(where: {
-            (string($0, keys: ["name"]) ?? "").lowercased().hasSuffix(".ipa")
+        guard let asset = assets.first(where: { value in
+            let filename = string(value, keys: ["name"]) ?? ""
+            if let assetPattern { return GitHubAssetNameMatcher.matches(filename, pattern: assetPattern) }
+            return filename.lowercased().hasSuffix(".ipa")
         }),
               let download = string(asset, keys: ["browser_download_url", "url"]),
               let downloadURL = URL(string: download).flatMap(Self.webURL) else { return nil }
         let title = string(release, keys: ["name", "tag_name"]) ?? inferredName(from: downloadURL)
         let version = string(release, keys: ["tag_name"]) ?? "Unknown"
         let slug = title.lowercased().replacingOccurrences(of: " ", with: "-")
-        let bundle = string(release, keys: ["bundleIdentifier", "bundle_id"]) ?? "github.\(slug)"
+        let bundle = bundleIdentifier ?? string(release, keys: ["bundleIdentifier", "bundle_id"]) ?? "github.\(slug)"
         let iconURL = assets.first(where: { asset in
             let name = (string(asset, keys: ["name"]) ?? "").lowercased()
             return [".png", ".jpg", ".jpeg", ".webp"].contains { name.hasSuffix($0) }
@@ -296,6 +312,7 @@ extension SourceFeedParser {
             bundleIdentifier: bundle,
             version: version,
             buildNumber: string(release, keys: ["buildNumber", "build_number", "CFBundleVersion", "build"]),
+            updateIdentifier: "release:\(string(release, keys: ["id"]) ?? version):asset:\(string(asset, keys: ["id"]) ?? download)",
             downloadURL: downloadURL,
             iconURL: iconURL,
             sourceID: sourceID,
