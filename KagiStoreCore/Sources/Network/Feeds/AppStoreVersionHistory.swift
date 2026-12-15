@@ -215,7 +215,7 @@ public actor AppStoreVersionHistoryCoordinator {
             throw AppStoreLookupError.invalidResponse
         }
         return results.compactMap { entry in
-            guard let trackID = stringValue(entry["trackId"]),
+            guard let trackID = Self.stringValue(entry["trackId"]),
                   let bundleID = entry["bundleId"] as? String,
                   let name = entry["trackName"] as? String else { return nil }
             return AppStoreCatalogApp(
@@ -290,7 +290,7 @@ public actor AppStoreVersionHistoryCoordinator {
             ?? (object["versionId"] != nil ? [object] : nil)
         guard let raw else { throw AppStoreLookupError.invalidResponse }
         return raw.compactMap { entry in
-            guard let versionID = stringValue(entry["versionId"] ?? entry["versionID"] ?? entry["id"]),
+            guard let versionID = Self.stringValue(entry["versionId"] ?? entry["versionID"] ?? entry["id"]),
                   let version = entry["version"] as? String ?? entry["versionString"] as? String else { return nil }
             let date = (entry["releaseDate"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
             let url = (entry["downloadURL"] as? String ?? entry["downloadUrl"] as? String)
