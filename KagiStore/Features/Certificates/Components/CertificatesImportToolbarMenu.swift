@@ -8,6 +8,7 @@ struct CertificatesImportToolbarMenu: View {
     let onAppleID: () -> Void
     let onPairingRecord: () -> Void
     let onVaultBackup: () -> Void
+    let onSwitchIdentity: () -> Void
 
     var body: some View {
         Menu {
@@ -16,6 +17,11 @@ struct CertificatesImportToolbarMenu: View {
             Button("Sign in with Apple ID", systemImage: "person.badge.key", action: onAppleID)
             Button("Import Pairing Record", systemImage: "iphone.gen3.badge.key", action: onPairingRecord)
             Button("Import / Export Encrypted Vault Backup", systemImage: "lock.doc", action: onVaultBackup)
+            Button(
+                "Switch signing identity",
+                systemImage: "person.crop.circle.badge.checkmark",
+                action: onSwitchIdentity
+            )
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 17, weight: .semibold))

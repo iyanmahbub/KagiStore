@@ -76,13 +76,22 @@ extension DownloadManager {
             updateActivity(for: downloads[currentIndex], status: "Retrying mirror", progress: 0)
             return
         }
+        let attemptedEndpointCount = 1 + (
+            downloads[currentIndex].initialFallbackURLs
+                ?? downloads[currentIndex].fallbackURLs
+                ?? []
+        ).count
         recordQueueDiagnostic(
             operation: "download-transfer",
             stage: "failed",
             severity: .error,
             summary: "Download failed after all configured mirrors.",
             errorCode: "\(nsError.domain):\(nsError.code)",
-            state: ["reason": error.localizedDescription]
+            state: [
+                "reason": error.localizedDescription,
+                "attemptedEndpoints": String(attemptedEndpointCount),
+                "lastEndpointHost": downloads[currentIndex].remoteURL.host ?? "unknown"
+            ]
         )
         downloads[currentIndex].status = .failed
         downloads[currentIndex].errorMessage = error.localizedDescription

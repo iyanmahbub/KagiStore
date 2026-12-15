@@ -22,6 +22,9 @@ public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
     public let fileName: String
     public var iconURL: URL?
     public var fallbackURLs: [URL]?
+    /// Immutable retry origin; fallback attempts mutate `remoteURL` and consume `fallbackURLs`.
+    public var initialRemoteURL: URL?
+    public var initialFallbackURLs: [URL]?
     public var expectedSHA256: String?
     public var status: ManagedDownloadStatus
     public var errorMessage: String?
@@ -53,6 +56,8 @@ public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
         self.fileName = fileName ?? remoteURL.lastPathComponent
         self.iconURL = iconURL
         self.fallbackURLs = fallbackURLs.isEmpty ? nil : fallbackURLs
+        self.initialRemoteURL = remoteURL
+        self.initialFallbackURLs = fallbackURLs.isEmpty ? nil : fallbackURLs
         self.expectedSHA256 = DownloadIntegrity.normalizedSHA256(expectedSHA256)
         self.status = status
         self.bytesReceived = 0
@@ -76,6 +81,19 @@ public struct ManagedDownload: Codable, Identifiable, Hashable, Sendable {
         estimatedSecondsRemaining = nil
         updatedAt = .now
         return true
+    }
+
+    /// Restores the primary URL and full fallback list for a fresh user-requested retry.
+    public mutating func resetForRetry() {
+        remoteURL = initialRemoteURL ?? remoteURL
+        fallbackURLs = initialFallbackURLs ?? fallbackURLs
+        status = .queued
+        errorMessage = nil
+        bytesReceived = 0
+        totalBytes = nil
+        bytesPerSecond = 0
+        estimatedSecondsRemaining = nil
+        updatedAt = .now
     }
 
     /// Fractional progress in `0...1`, or nil while the total size is unknown.

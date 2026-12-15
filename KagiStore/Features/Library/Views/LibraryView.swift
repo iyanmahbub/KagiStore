@@ -368,11 +368,6 @@ struct LibraryView: View {
             .accessibilityLabel("Import")
             .accessibilityHint("Opens Library import actions and tools.")
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            ProfileAvatarButton {
-                container.tabs.settingsPresented = true
-            }
-        }
     }
 
     var body: some View {
@@ -409,8 +404,6 @@ struct LibraryView: View {
             .navigationTitle("Library")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { libraryToolbar }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.bar, for: .navigationBar)
     }
 
     private func applyLibraryExporters<Content: View>(to content: Content) -> some View {

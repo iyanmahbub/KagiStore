@@ -438,6 +438,31 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
         }
     }
 
+    private func fallbackURLs(for package: AppPackage) -> [URL] {
+        let bundleIdentifier = package.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let expectedSHA256 = DownloadIntegrity.normalizedSHA256(package.sha256)
+        var seen = Set<URL>()
+        if let primaryURL = package.downloadURL { seen.insert(primaryURL) }
+        return cachedApps
+            .filter {
+                $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == bundleIdentifier
+            }
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .compactMap { candidate in
+                guard let url = candidate.downloadURL,
+                      url.scheme?.lowercased() == "https",
+                      url.host != nil,
+                      seen.insert(url).inserted else { return nil }
+                let sameVersion = !PreSignValidator.compareVersions(package.version, isLessThan: candidate.version)
+                    && !PreSignValidator.compareVersions(candidate.version, isLessThan: package.version)
+                guard sameVersion else { return nil }
+                if let expectedSHA256 {
+                    guard DownloadIntegrity.normalizedSHA256(candidate.sha256) == expectedSHA256 else { return nil }
+                }
+                return url
+            }
+    }
+
     @MainActor
     private func updateAll() {
         let packages = tracker.updatesToEnqueue(from: summary).filter { $0.requiresPatreon != true }
@@ -477,6 +502,7 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
                     name: package.name,
                     from: url,
                     iconURL: package.iconURL,
+                    fallbackURLs: fallbackURLs(for: package),
                     expectedBytes: package.fileSizeBytes,
                     expectedSHA256: package.sha256
                 )

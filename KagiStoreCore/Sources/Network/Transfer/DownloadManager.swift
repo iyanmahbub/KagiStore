@@ -3,6 +3,7 @@
 import Foundation
 import Observation
 import Storage
+import SwiftUI
 
 /// Schedules package and tweak downloads, persists queue state, mirrors active work to
 /// Live Activities, and reports speed/ETA for the Downloads console.
@@ -162,18 +163,10 @@ public final class DownloadManager {
         )
     }
 
-    /// Retries a failed transfer from its original URL or next configured fallback.
+    /// Retries a failed transfer from its original URL, resetting the full configured fallback list.
     public func retry(_ id: UUID) {
         guard let index = index(for: id), downloads[index].status == .failed else { return }
-        if downloads[index].advanceToFallback() == false {
-            downloads[index].status = .queued
-            downloads[index].errorMessage = nil
-            downloads[index].bytesReceived = 0
-            downloads[index].totalBytes = nil
-            downloads[index].bytesPerSecond = 0
-            downloads[index].estimatedSecondsRemaining = nil
-            downloads[index].updatedAt = .now
-        }
+        downloads[index].resetForRetry()
         persist()
         recordQueueDiagnostic(
             operation: "download-retry",

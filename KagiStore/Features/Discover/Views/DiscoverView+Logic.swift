@@ -32,7 +32,6 @@ extension DiscoverView {
             .disabled(isRefreshing || sources.isEmpty)
             .accessibilityLabel(isRefreshing ? "Refreshing sources" : "Refresh sources")
             .accessibilityHint("Refreshes app listings and release information")
-            ProfileAvatarButton { container.tabs.settingsPresented = true }
         }
     }
 
