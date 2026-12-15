@@ -23,6 +23,16 @@ public enum RevokedCertificateSigningPolicy: String, Codable, CaseIterable, Send
         }
     }
 
+    public func confirmationDetails(for status: RevocationStatus) -> String {
+        guard case .revoked(let date, let reason) = status else {
+            return "Revocation details are unavailable."
+        }
+        let dateText = date.map { ISO8601DateFormatter().string(from: $0) } ?? "Unknown date"
+        let trimmedReason = reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let reasonText = trimmedReason.isEmpty ? "Not provided" : trimmedReason
+        return "Revocation date: \(dateText). Reason: \(reasonText)."
+    }
+
     public var explanation: String {
         switch self {
         case .warn: "Ask for confirmation before signing with an OCSP-revoked certificate."

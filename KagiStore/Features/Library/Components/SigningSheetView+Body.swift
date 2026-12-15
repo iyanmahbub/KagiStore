@@ -155,8 +155,7 @@ extension SigningSheetView {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The certificate may be rejected by devices or services. "
-                    + "Continue only if you understand the risk.")
+                Text(revocationConfirmationMessage)
             }
     }
 

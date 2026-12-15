@@ -33,6 +33,13 @@ extension SigningSheetView {
         RevocationGuardrail(persistedValue: revocationGuardrailRaw)
     }
 
+    var revocationConfirmationMessage: String {
+        let status = liveRevocationStatusForSigning ?? .unknown
+        let details = RevokedCertificateSigningPolicy.warn.confirmationDetails(for: status)
+        return "\(details) The certificate may be rejected by devices or services. "
+            + "Continue only if you understand the risk."
+    }
+
     func revocationStatusForSigning(_ status: RevocationStatus) -> RevocationStatus? {
         let currentStatus = liveRevocationStatusForSigning ?? status
         let policy = RevokedCertificateSigningPolicy(rawValue: selectedRevocationGuardrail.rawValue) ?? .warn

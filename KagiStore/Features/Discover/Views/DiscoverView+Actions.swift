@@ -213,9 +213,24 @@ extension DiscoverView {
         requestDownloads(packages, followUpURL: nil)
     }
 
+    @discardableResult
+    func selectSourceIfNeeded(for package: AppPackage) -> Bool {
+        let identifier = normalizedBundleIdentifier(package.bundleIdentifier)
+        guard let listing = allAppGroups.first(where: {
+            normalizedBundleIdentifier($0.bundleIdentifier) == identifier
+        }), listing.requiresSourceSelection, selectedApp?.id != listing.id else {
+            return false
+        }
+        selectedApp = listing
+        return true
+    }
+
     // Keep duplicate filtering and download-limit decisions in one coordinator method.
     // swiftlint:disable:next cyclomatic_complexity
     func requestDownloads(_ packages: [AppPackage], followUpURL: URL?) {
+        for package in packages where selectSourceIfNeeded(for: package) {
+            return
+        }
         var uniquePackages: [AppPackage] = []
         var seenBundleIDs = Set<String>()
         for package in packages {
@@ -326,6 +341,7 @@ extension DiscoverView {
 
     func presentQuickActions(for package: AppPackage) {
         let identifier = normalizedBundleIdentifier(package.bundleIdentifier)
+        guard !selectSourceIfNeeded(for: package) else { return }
         let isUpdate = libraryApps.contains { app in
             normalizedBundleIdentifier(app.bundleIdentifier) == identifier
                 && PreSignValidator.compareVersions(app.version, isLessThan: package.version)
@@ -335,6 +351,7 @@ extension DiscoverView {
 
     func requestInstall(_ package: AppPackage, mode: StoreInstallMode) {
         let identifier = normalizedBundleIdentifier(package.bundleIdentifier)
+        guard !selectSourceIfNeeded(for: package) else { return }
         if mode == .customize {
             if let listing = allAppGroups.first(where: {
                 normalizedBundleIdentifier($0.bundleIdentifier) == identifier
@@ -377,6 +394,10 @@ extension DiscoverView {
             )
             return
         }
+        if listing.requiresSourceSelection, selectedApp?.id != listing.id {
+            selectedApp = listing
+            return
+        }
         guard let package = listing.apps.first, let url = package.downloadURL, !url.isFileURL else {
             refreshMessage = "Downloadable archive is not available for this listing."
             return
@@ -385,6 +406,10 @@ extension DiscoverView {
     }
 
     func installToSandbox(_ listing: GroupedAppListing) {
+        if listing.requiresSourceSelection, selectedApp?.id != listing.id {
+            selectedApp = listing
+            return
+        }
         guard let package = listing.apps.first, let url = package.downloadURL else {
             refreshMessage = "Downloadable archive is not available for this listing."
             return

@@ -45,6 +45,7 @@ public struct GroupedAppListing: Codable, Identifiable, Hashable, Sendable {
     }
     public var sourceCount: Int { Set(apps.compactMap(\.sourceID)).count }
     public var availabilityDescription: String { "Available from \(sourceCount) sources" }
+    public var requiresSourceSelection: Bool { sourceCount > 1 }
 
     public init(bundleIdentifier: String, apps: [AppPackage]) {
         self.bundleIdentifier = bundleIdentifier

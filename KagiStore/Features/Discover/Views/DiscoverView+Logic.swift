@@ -201,11 +201,11 @@ extension DiscoverView {
 
     func rankedPackages(_ packages: [AppPackage]) -> [AppPackage] {
         packages.sorted { lhs, rhs in
+            if PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version) { return false }
+            if PreSignValidator.compareVersions(rhs.version, isLessThan: lhs.version) { return true }
             let leftFavorite = sources.first(where: { $0.id == lhs.sourceID })?.isFavorite == true
             let rightFavorite = sources.first(where: { $0.id == rhs.sourceID })?.isFavorite == true
             if leftFavorite != rightFavorite { return leftFavorite }
-            if PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version) { return false }
-            if PreSignValidator.compareVersions(rhs.version, isLessThan: lhs.version) { return true }
             let leftDate = lhs.releaseDate ?? .distantPast
             let rightDate = rhs.releaseDate ?? .distantPast
             if leftDate != rightDate { return leftDate > rightDate }

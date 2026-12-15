@@ -80,9 +80,9 @@ struct AppDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 hero
+                sourceAndVariantSelection
                 acquisitionActions
                 signingAndQuickActions
-                sourceAndVariantSelection
                 AppMetadataStrip(package: current, sourceCount: listing.sourceCount)
                 trustAndCompatibilityBadges
                 descriptionSection
