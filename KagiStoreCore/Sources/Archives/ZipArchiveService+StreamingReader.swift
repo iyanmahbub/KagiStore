@@ -26,6 +26,140 @@ private struct StreamingEndRecord {
 }
 
 extension ZipArchiveService {
+    /// Reads names and sizes by walking the central directory with bounded, file-backed I/O.
+    /// Entry payloads are never loaded or extracted by this method.
+    public static func listEntriesStreaming(at archiveURL: URL) throws -> [EntryMetadata] {
+        guard archiveURL.isFileURL else {
+            throw KagiError.invalidInput("A local ZIP archive URL is required.")
+        }
+        let input = try FileHandle(forReadingFrom: archiveURL)
+        defer { try? input.close() }
+        let fileSize = try input.seekToEnd()
+        guard fileSize >= 22 else {
+            throw KagiError.invalidInput("Archive is too small to be a valid ZIP file.")
+        }
+        let directory = try streamingCentralDirectory(in: input, fileSize: fileSize)
+        guard directory.size <= Self.maximumStreamingCentralDirectoryBytes else {
+            throw KagiError.invalidInput("ZIP central directory exceeds the bounded metadata inspection limit.")
+        }
+        guard directory.entryCount <= Self.maximumArchiveEntryCount,
+              directory.entryCount <= directory.size / 46 else {
+            throw KagiError.invalidInput("ZIP central directory has an invalid or excessive entry count.")
+        }
+        var entries: [EntryMetadata] = []
+        entries.reserveCapacity(directory.entryCount)
+        var cursor = 0
+        for _ in 0..<directory.entryCount {
+            let record = try readCentralRecord(
+                from: input,
+                cursor: &cursor,
+                directory: directory,
+                fileSize: fileSize
+            )
+            let isDirectory = record.name.hasSuffix("/")
+            let mode = UInt16((record.externalAttributes >> 16) & 0xFFFF)
+            entries.append(EntryMetadata(
+                path: record.name,
+                uncompressedSize: Int64(record.uncompressedSize),
+                posixPermissions: mode == 0 ? (isDirectory ? 0o755 : 0o644) : mode & 0o777,
+                isDirectory: isDirectory
+            ))
+        }
+        guard cursor <= directory.size else {
+            throw KagiError.invalidInput("ZIP central directory bounds are invalid.")
+        }
+        return entries
+    }
+
+    /// Reads only selected entries, decoding each through a temporary file so compressed payloads
+    /// are streamed from the archive. `matchingPaths` uses case-insensitive archive paths.
+    public static func readEntriesStreaming(
+        at archiveURL: URL,
+        matchingPaths: Set<String>,
+        maximumUncompressedBytes: Int64 = ZipArchiveService.maximumStreamingEntryReadBytes
+    ) throws -> [Entry] {
+        guard archiveURL.isFileURL, maximumUncompressedBytes >= 0 else {
+            throw KagiError.invalidInput("A local ZIP archive and non-negative read limit are required.")
+        }
+        let input = try FileHandle(forReadingFrom: archiveURL)
+        defer { try? input.close() }
+        let fileSize = try input.seekToEnd()
+        guard fileSize >= 22 else {
+            throw KagiError.invalidInput("Archive is too small to be a valid ZIP file.")
+        }
+        let directory = try streamingCentralDirectory(in: input, fileSize: fileSize)
+        try validateStreamingDirectory(directory)
+        return try readSelectedEntries(
+            in: input,
+            directory: directory,
+            fileSize: fileSize,
+            matchingPaths: Set(matchingPaths.map { $0.lowercased() }),
+            maximumUncompressedBytes: maximumUncompressedBytes
+        )
+    }
+
+    private static func validateStreamingDirectory(_ directory: CentralDirectory) throws {
+        guard directory.entryCount <= Self.maximumArchiveEntryCount,
+              directory.entryCount <= directory.size / 46 else {
+            throw KagiError.invalidInput("ZIP central directory has an invalid or excessive entry count.")
+        }
+    }
+
+    private static func readSelectedEntries(
+        in input: FileHandle,
+        directory: CentralDirectory,
+        fileSize: UInt64,
+        matchingPaths: Set<String>,
+        maximumUncompressedBytes: Int64
+    ) throws -> [Entry] {
+        var entries: [Entry] = []
+        var totalUncompressedBytes: Int64 = 0
+        var cursor = 0
+        for _ in 0..<directory.entryCount {
+            let record = try readCentralRecord(
+                from: input,
+                cursor: &cursor,
+                directory: directory,
+                fileSize: fileSize
+            )
+            guard matchingPaths.contains(record.name.lowercased()), !record.name.hasSuffix("/") else { continue }
+            let entrySize = Int64(record.uncompressedSize)
+            guard entrySize <= maximumUncompressedBytes - totalUncompressedBytes else {
+                throw KagiError.invalidInput("Selected ZIP entries exceed the allowed in-memory read size.")
+            }
+            totalUncompressedBytes += entrySize
+            entries.append(try readSelectedEntry(record, in: input, fileSize: fileSize))
+        }
+        guard cursor <= directory.size else {
+            throw KagiError.invalidInput("ZIP central directory bounds are invalid.")
+        }
+        return entries
+    }
+
+    private static func readSelectedEntry(
+        _ record: CentralRecord,
+        in input: FileHandle,
+        fileSize: UInt64
+    ) throws -> Entry {
+        let temporaryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZipEntry-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
+        guard FileManager.default.createFile(atPath: temporaryURL.path, contents: nil) else {
+            throw KagiError.storage("Could not create a temporary file for ZIP entry reading.")
+        }
+        let output = try FileHandle(forWritingTo: temporaryURL)
+        defer { try? output.close() }
+        let payloadOffset = try localPayloadOffset(for: record, in: input, fileSize: fileSize)
+        let actualSize = try streamPayload(record, payloadOffset: payloadOffset, to: output, input: input)
+        try output.close()
+        guard actualSize == Int64(record.uncompressedSize) else {
+            throw KagiError.invalidInput("ZIP entry size does not match its declared uncompressed size.")
+        }
+        let data = try Data(contentsOf: temporaryURL, options: [.mappedIfSafe])
+        let mode = UInt16((record.externalAttributes >> 16) & 0xFFFF)
+        return Entry(path: record.name, data: data, posixPermissions: mode == 0 ? 0o644 : mode & 0o777)
+    }
+
     static func extractArchiveStreaming(
         at archiveURL: URL,
         to destinationDirectory: URL,

@@ -37,6 +37,25 @@ final class SignedArchiveAuditorTests: XCTestCase {
         XCTAssertTrue(report.isStructurallyValid)
     }
 
+    func testAuditsSparseArchiveLargerThanInMemoryLimitWithoutLoadingWholeFile() throws {
+        let archiveURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LargeSignedArchiveAuditor-\(UUID().uuidString).ipa")
+        defer { try? FileManager.default.removeItem(at: archiveURL) }
+        let smallArchive = try makeArchive(includeProfile: false, includeCodeResources: false)
+        try writeSparsePrefixedArchive(
+            smallArchive,
+            to: archiveURL,
+            prefixLength: Int64(ZipArchiveService.maximumInMemoryArchiveBytes + 4_096)
+        )
+        let archiveSize = try archiveURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        XCTAssertGreaterThan(try XCTUnwrap(archiveSize), ZipArchiveService.maximumInMemoryArchiveBytes)
+
+        let report = try SignedArchiveAuditor().audit(archiveURL: archiveURL)
+
+        XCTAssertEqual(report.bundleIdentifier, "com.example.reader")
+        XCTAssertTrue(report.isStructurallyValid)
+    }
+
     func testAuditsUppercaseIPAExtensionAndZIP64EndRecords() throws {
         let archiveURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("SignedArchiveAuditor-\(UUID().uuidString).IPA")
@@ -121,6 +140,10 @@ final class SignedArchiveAuditorTests: XCTestCase {
             XCTAssertTrue(detail.contains("exists=true"))
             XCTAssertTrue(detail.contains("size=9 bytes"))
             XCTAssertTrue(detail.contains("ZIP archive parsing failed"))
+            XCTAssertEqual(
+                detail.components(separatedBy: "The selected file is not a readable IPA archive.").count - 1,
+                1
+            )
         }
         let event = await iterator.next()
         XCTAssertEqual(event?.operation, "signed-archive-audit")
@@ -224,6 +247,33 @@ final class SignedArchiveAuditorTests: XCTestCase {
         for shift in stride(from: 0, through: 24, by: 8) {
             bytes[offset + shift / 8] = UInt8((value >> shift) & 0xFF)
         }
+    }
+
+    private func writeSparsePrefixedArchive(_ archive: Data, to url: URL, prefixLength: Int64) throws {
+        var bytes = [UInt8](archive)
+        let eocdOffset = bytes.count - 22
+        let originalDirectoryOffset = Int(readUInt32(bytes, offset: eocdOffset + 16))
+        let entryCount = Int(readUInt16(bytes, offset: eocdOffset + 10))
+        var cursor = originalDirectoryOffset
+        for _ in 0..<entryCount {
+            let nameLength = Int(readUInt16(bytes, offset: cursor + 28))
+            let extraLength = Int(readUInt16(bytes, offset: cursor + 30))
+            let commentLength = Int(readUInt16(bytes, offset: cursor + 32))
+            let originalLocalOffset = readUInt32(bytes, offset: cursor + 42)
+            writeUInt32(&bytes, offset: cursor + 42, value: originalLocalOffset + UInt32(prefixLength))
+            cursor += 46 + nameLength + extraLength + commentLength
+        }
+        writeUInt32(
+            &bytes,
+            offset: eocdOffset + 16,
+            value: UInt32(originalDirectoryOffset) + UInt32(prefixLength)
+        )
+        XCTAssertTrue(FileManager.default.createFile(atPath: url.path, contents: nil))
+        let file = try FileHandle(forWritingTo: url)
+        defer { try? file.close() }
+        try file.truncate(atOffset: UInt64(prefixLength))
+        try file.seek(toOffset: UInt64(prefixLength))
+        try file.write(contentsOf: Data(bytes))
     }
 
     private func makeArchive(includeProfile: Bool, includeCodeResources: Bool) throws -> Data {

@@ -19,6 +19,21 @@ public enum ZipArchiveService {
         }
     }
 
+    /// Compact metadata for one central-directory entry; the entry payload is not read.
+    public struct EntryMetadata: Sendable, Equatable {
+        public let path: String
+        public let uncompressedSize: Int64
+        public let posixPermissions: UInt16
+        public let isDirectory: Bool
+
+        public init(path: String, uncompressedSize: Int64, posixPermissions: UInt16, isDirectory: Bool) {
+            self.path = path
+            self.uncompressedSize = uncompressedSize
+            self.posixPermissions = posixPermissions
+            self.isDirectory = isDirectory
+        }
+    }
+
     /// Extracts an archive using bounded, chunked I/O. The archive itself and inflated entries
     /// are never materialized as whole-file `Data` values.
     public static func extractArchive(
@@ -38,6 +53,13 @@ public enum ZipArchiveService {
     /// Default expanded-size limit for file-backed archives. This deliberately permits multi-gigabyte
     /// application bundles while bounding malformed ZIP64 sizes and decompression bombs.
     public static let defaultMaximumUncompressedBytes: Int64 = 8_589_934_592
+
+    /// Maximum central-directory size accepted by APIs that return entry metadata in memory.
+    public static let maximumStreamingCentralDirectoryBytes = 64 * 1_024 * 1_024
+
+    /// Maximum aggregate payload returned by the selected-entry streaming reader.
+    /// Full archives are never materialized; callers should request only small metadata and binaries.
+    public static let maximumStreamingEntryReadBytes: Int64 = 512 * 1_024 * 1_024
 
     public static func extractArchive(
         data: Data,

@@ -141,7 +141,7 @@ public struct SignedArchiveAuditor: Sendable {
         )
     }
 
-    /// Reads and audits an IPA/TIPA/ZIP from disk, rejecting oversized inputs before loading them.
+    /// Audits an IPA/TIPA/ZIP directly from disk without loading the archive into memory.
     public func audit(
         archiveURL: URL,
         requireSignedArtifact: Bool = false,
@@ -171,17 +171,21 @@ public struct SignedArchiveAuditor: Sendable {
             guard values.isRegularFile == true, let fileSize else {
                 throw AuditError.invalidArchive("Path is not a readable regular file: \(path); size=\(fileSize.map(String.init) ?? "unknown").")
             }
-            guard fileSize <= Self.maximumArchiveSize else { throw AuditError.archiveTooLarge }
-            let data: Data
-            do {
-                data = try Data(contentsOf: resolvedURL, options: [.mappedIfSafe])
-            } catch {
-                throw AuditError.invalidArchive("Could not read \(path) (size=\(fileSize) bytes): \(error.localizedDescription)")
-            }
-            return try audit(data: data, requireSignedArtifact: requireSignedArtifact,
-                             includeMainExecutable: includeMainExecutable)
+            return try auditStreamingArchive(
+                at: resolvedURL,
+                requireSignedArtifact: requireSignedArtifact,
+                includeMainExecutable: includeMainExecutable
+            )
         } catch {
-            let detail = "\(error.localizedDescription); path=\(path); exists=\(FileManager.default.fileExists(atPath: path)); "
+            let underlyingDetail: String
+            if let auditError = error as? AuditError,
+               case .invalidArchive(let detail) = auditError {
+                let wrapper = "The selected file is not a readable IPA archive. Details: "
+                underlyingDetail = detail.hasPrefix(wrapper) ? String(detail.dropFirst(wrapper.count)) : detail
+            } else {
+                underlyingDetail = error.localizedDescription
+            }
+            let detail = "\(underlyingDetail); path=\(path); exists=\(FileManager.default.fileExists(atPath: path)); "
                 + "size=\(fileSize.map { "\($0) bytes" } ?? "unknown")"
             recordArchiveFailure(detail: detail, path: path, size: fileSize)
             throw AuditError.invalidArchive(detail)
@@ -196,10 +200,130 @@ public struct SignedArchiveAuditor: Sendable {
     ) throws -> Report {
         guard data.count <= Self.maximumArchiveSize else { throw AuditError.archiveTooLarge }
         let bundle = try appBundle(in: index(archiveEntries(from: data)))
+        return try auditedReport(
+            for: bundle,
+            requireSignedArtifact: requireSignedArtifact,
+            includeMainExecutable: includeMainExecutable
+        )
+    }
+
+}
+
+private extension SignedArchiveAuditor {
+    func auditStreamingArchive(
+        at archiveURL: URL,
+        requireSignedArtifact: Bool,
+        includeMainExecutable: Bool
+    ) throws -> Report {
+        let bundle = try streamingAppBundle(at: archiveURL)
+        return try auditedReport(
+            for: bundle,
+            requireSignedArtifact: requireSignedArtifact,
+            includeMainExecutable: includeMainExecutable
+        )
+    }
+
+    func streamingAppBundle(at archiveURL: URL) throws -> AppBundleSnapshot {
+        let metadata = try indexedArchiveMetadata(at: archiveURL)
+        let appRoot = try mainAppRoot(in: Array(metadata.keys))
+        let infoEntry = try readStreamingInfo(at: archiveURL, appRoot: appRoot, metadata: metadata)
+        let info = try appInfo(from: infoEntry.data)
+        return try readStreamingAppBundle(
+            at: archiveURL,
+            appRoot: appRoot,
+            info: info,
+            metadata: metadata
+        )
+    }
+
+    func indexedArchiveMetadata(at archiveURL: URL) throws -> [String: ZipArchiveService.EntryMetadata] {
+        let entries: [ZipArchiveService.EntryMetadata]
+        do {
+            entries = try ZipArchiveService.listEntriesStreaming(at: archiveURL)
+        } catch {
+            throw AuditError.invalidArchive("ZIP archive parsing failed: \(error.localizedDescription)")
+        }
+        return try index(entries)
+    }
+
+    func readStreamingInfo(
+        at archiveURL: URL,
+        appRoot: String,
+        metadata: [String: ZipArchiveService.EntryMetadata]
+    ) throws -> ZipArchiveService.Entry {
+        let infoPath = "\(appRoot.lowercased())/info.plist"
+        guard let infoMetadata = metadata[infoPath], !infoMetadata.isDirectory else {
+            throw AuditError.invalidInfoPlist
+        }
+        let entries: [ZipArchiveService.Entry]
+        do {
+            entries = try ZipArchiveService.readEntriesStreaming(
+                at: archiveURL,
+                matchingPaths: [infoPath],
+                maximumUncompressedBytes: 16 * 1_024 * 1_024
+            )
+        } catch {
+            throw AuditError.invalidArchive("ZIP archive parsing failed: \(error.localizedDescription)")
+        }
+        guard let infoEntry = entries.first else { throw AuditError.invalidInfoPlist }
+        return infoEntry
+    }
+
+    func readStreamingAppBundle(
+        at archiveURL: URL,
+        appRoot: String,
+        info: [String: Any],
+        metadata: [String: ZipArchiveService.EntryMetadata]
+    ) throws -> AppBundleSnapshot {
+        let executableName = (info["CFBundleExecutable"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let executableName,
+              !executableName.isEmpty,
+              !executableName.contains("/"),
+              !executableName.contains("\\") else {
+            throw AuditError.missingExecutable("(not declared)")
+        }
+        let executablePath = "\(appRoot)/\(executableName)"
+        let executableKey = executablePath.lowercased()
+        guard let executableMetadata = metadata[executableKey], !executableMetadata.isDirectory else {
+            throw AuditError.missingExecutable(executableName)
+        }
+        let profilePath = "\(appRoot.lowercased())/embedded.mobileprovision"
+        let resourcesPath = "\(appRoot.lowercased())/_codesignature/coderesources"
+        var selectedPaths: Set<String> = [executableKey]
+        if metadata[profilePath] != nil { selectedPaths.insert(profilePath) }
+        if metadata[resourcesPath] != nil { selectedPaths.insert(resourcesPath) }
+        let selectedEntries: [ZipArchiveService.Entry]
+        do {
+            selectedEntries = try ZipArchiveService.readEntriesStreaming(
+                at: archiveURL,
+                matchingPaths: selectedPaths
+            )
+        } catch {
+            throw AuditError.invalidArchive("ZIP archive parsing failed: \(error.localizedDescription)")
+        }
+        let selectedIndex = try index(selectedEntries)
+        guard let executable = selectedIndex[executableKey] else {
+            throw AuditError.invalidArchive("Required app bundle executable could not be read.")
+        }
+        return AppBundleSnapshot(
+            path: appRoot,
+            info: info,
+            executablePath: executablePath,
+            executableData: executable.data,
+            profileData: selectedIndex[profilePath]?.data,
+            hasCodeResources: selectedIndex[resourcesPath] != nil
+        )
+    }
+
+    func auditedReport(
+        for bundle: AppBundleSnapshot,
+        requireSignedArtifact: Bool,
+        includeMainExecutable: Bool
+    ) throws -> Report {
         let identifier = (bundle.info["CFBundleIdentifier"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let identifier, !identifier.isEmpty else { throw AuditError.invalidBundleIdentifier }
-
         var findings: [Finding] = []
         let expirationDate = bundle.profileData.flatMap {
             profileDate(from: $0, requireSignedArtifact: requireSignedArtifact, findings: &findings)
@@ -227,9 +351,17 @@ public struct SignedArchiveAuditor: Sendable {
         return makeReport(for: bundle, diagnostics: diagnostics, includeMainExecutable: includeMainExecutable)
     }
 
-}
+    func appInfo(from data: Data) throws -> [String: Any] {
+        let propertyList: Any
+        do {
+            propertyList = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+        } catch {
+            throw AuditError.invalidInfoPlist
+        }
+        guard let info = propertyList as? [String: Any] else { throw AuditError.invalidInfoPlist }
+        return info
+    }
 
-private extension SignedArchiveAuditor {
     func recordArchiveFailure(detail: String, path: String? = nil, size: Int? = nil) {
         let state = ["path": path, "sizeBytes": size.map(String.init)].compactMapValues { $0 }
         Task {
@@ -261,13 +393,7 @@ private extension SignedArchiveAuditor {
         guard let infoEntry = entries["\(appRoot.lowercased())/info.plist"] else {
             throw AuditError.invalidInfoPlist
         }
-        let propertyList: Any
-        do {
-            propertyList = try PropertyListSerialization.propertyList(from: infoEntry.data, options: [], format: nil)
-        } catch {
-            throw AuditError.invalidInfoPlist
-        }
-        guard let info = propertyList as? [String: Any] else { throw AuditError.invalidInfoPlist }
+        let info = try appInfo(from: infoEntry.data)
         let executableName = (info["CFBundleExecutable"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let executableName,
@@ -337,8 +463,27 @@ private extension SignedArchiveAuditor {
         return indexed
     }
 
+    func index(_ entries: [ZipArchiveService.EntryMetadata]) throws -> [String: ZipArchiveService.EntryMetadata] {
+        var indexed: [String: ZipArchiveService.EntryMetadata] = [:]
+        for entry in entries {
+            guard let safePath = ZipArchiveService.sanitizeRelativePath(entry.path), !safePath.isEmpty else {
+                recordArchiveFailure(detail: "Offending archive entry path: \(entry.path)")
+                throw AuditError.unsafeEntry(entry.path)
+            }
+            if entry.isDirectory || entry.path.hasSuffix("/") { continue }
+            let key = safePath.lowercased()
+            guard indexed[key] == nil else { throw AuditError.duplicateEntry(safePath) }
+            indexed[key] = entry
+        }
+        return indexed
+    }
+
     func mainAppRoot(in entries: [String: ZipArchiveService.Entry]) throws -> String {
-        let roots = Set(entries.keys.compactMap { key -> String? in
+        try mainAppRoot(in: Array(entries.keys))
+    }
+
+    func mainAppRoot(in paths: [String]) throws -> String {
+        let roots = Set(paths.compactMap { key -> String? in
             let components = key.split(separator: "/")
             guard components.count >= 2,
                   components[0] == "payload",
