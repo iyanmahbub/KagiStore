@@ -22,6 +22,13 @@ struct PairingRecordSection: View {
 
     var body: some View {
         Section {
+            NavigationLink {
+                ConnectionDiagnosticsView(container: container)
+                    .id(ConnectionDiagnosticsView.routeIdentifier)
+            } label: {
+                Label("Fix My Connection", systemImage: "stethoscope")
+            }
+
             HStack {
                 Label("Device tunnel · 10.7.0.1:62078", systemImage: "cable.connector")
                     .font(.subheadline)
@@ -110,7 +117,10 @@ struct PairingRecordSection: View {
                 }
                 .font(.caption)
                 if let transport = item.activeTransport {
-                    Label("Selected: \(transport.rawValue == "remotePairing" ? "Remote Pairing" : "Classic Lockdown")", systemImage: "checkmark.shield")
+                    Label(
+                        "Selected: \(transport.rawValue == "remotePairing" ? "Remote Pairing" : "Classic Lockdown")",
+                        systemImage: "checkmark.shield"
+                    )
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 } else {
@@ -135,7 +145,10 @@ struct PairingRecordSection: View {
             if let connectionDiagnostic {
                 Text(connectionDiagnostic)
                     .font(.caption2)
-                    .foregroundStyle(connectionDiagnostic.localizedCaseInsensitiveContains("established") ? Color.green : Color.secondary)
+                    .foregroundStyle(
+                        connectionDiagnostic.localizedCaseInsensitiveContains("established")
+                            ? Color.green : Color.secondary
+                    )
                     .textSelection(.enabled)
             }
         }
@@ -242,7 +255,8 @@ struct PairingRecordSection: View {
                 targetOSVersion: record.deviceMetadata?.operatingSystemVersion
             )
             let serviceCatalog = await session.serviceCatalog
-            connectionDiagnostic = "Remote Pairing tunnel established; discovered \(serviceCatalog.servicePorts.count) device services."
+            connectionDiagnostic = "Remote Pairing tunnel established; discovered "
+                + "\(serviceCatalog.servicePorts.count) device services."
             await session.close()
         } catch {
             connectionDiagnostic = "Remote Pairing connection failed: \(error.localizedDescription)"

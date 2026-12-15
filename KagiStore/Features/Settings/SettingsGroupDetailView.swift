@@ -46,11 +46,13 @@ struct SettingsGroupDetailView: View {
             List {
                 if hasSearchQuery {
                     if matchingEntries.isEmpty {
-                        Section("Search") {
+                        Section {
                             ContentUnavailableView.search(text: searchText)
+                        } header: {
+                            Text("Search")
                         }
                     } else {
-                        Section("Matching Settings") {
+                        Section {
                             ForEach(matchingEntries) { entry in
                                 Button {
                                     withAnimation(.easeInOut(duration: 0.25)) {
@@ -61,6 +63,8 @@ struct SettingsGroupDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                        } header: {
+                            Text("Matching Settings")
                         }
                     }
                 }
@@ -102,15 +106,27 @@ struct SettingsGroupDetailView: View {
             AnisetteServerSettingsSection(container: container)
             SigningAccountPreferencesSection()
             SigningSettingsSection()
-            Section("Signing Identities") {
+            Section {
                 NavigationLink {
                     CertificatesView(container: container)
                 } label: {
                     Label("Manage Certificates & Apple IDs", systemImage: "person.badge.key")
                 }
+            } header: {
+                Text("Signing Identities")
             }
             ConnectivitySettingsSection(container: container)
             LoopbackTunnelSettingsSection(container: container)
+            Section {
+                NavigationLink {
+                    ConnectionDiagnosticsView(container: container)
+                        .id(ConnectionDiagnosticsView.routeIdentifier)
+                } label: {
+                    Label("Fix My Connection", systemImage: "stethoscope")
+                }
+            } header: {
+                Text("Connection Diagnostics")
+            }
             InstallationSettingsSection(container: container)
 
         case .generalAppearance:
@@ -118,7 +134,7 @@ struct SettingsGroupDetailView: View {
             NavigationPreferencesSection(router: container.tabs)
             GeneralPreferencesSection(container: container)
             MoreToolsSettingsSection(container: container)
-            Section("Shortcuts & Walkthrough") {
+            Section {
                 NavigationLink {
                     ShortcutsCatalogView()
                 } label: {
@@ -141,6 +157,8 @@ struct SettingsGroupDetailView: View {
                 }
                 .accessibilityHint("Tap seven times to open the developer console.")
                 #endif
+            } header: {
+                Text("Shortcuts & Walkthrough")
             }
             .id("general.shortcuts")
 

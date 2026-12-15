@@ -36,7 +36,9 @@ enum AppSelfTestChecks {
                         "home", "discover", "games", "search", "sources", "library",
                         "downloads", "updates", "studio", "files", "certificates", "settings"
                     ].compactMap { AppTab(rawValue: $0) })
-                    return registered == expected
+                    let registeredSettingsRoutes: Set<String> = [ConnectionDiagnosticsView.routeIdentifier]
+                    return registeredSettingsRoutes.contains("settings.connectionDiagnostics")
+                        && registered == expected
                         && primary.isSuperset(of: requiredPrimary)
                         && primary.count >= 5
                 }
@@ -253,7 +255,8 @@ enum AppSelfTestChecks {
                       AFCTunnelInstaller.defaultHost == "10.7.0.1" else {
                     throw SelfTestError.failed("Remote Pairing parsing, transport selection, or framing failed.")
                 }
-                return "Remote Pairing records, target-version selection, and control-frame decoding passed. Live device connectivity was not attempted."
+                return "Remote Pairing records, target-version selection, and control-frame decoding passed. "
+                    + "Live device connectivity was not attempted."
             },
             AppSelfTestCheck(name: "Pre-sign validator rejects an incomplete app bundle") {
                 let root = FileManager.default.temporaryDirectory
