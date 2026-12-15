@@ -25,7 +25,7 @@ struct HomeToolboxGrid: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Toolbox", systemImage: "square.grid.2x2.fill")
+            SectionHeader(title: "Tools", systemImage: "square.grid.2x2.fill")
             LazyVGrid(columns: columns, spacing: 10) {
                 transferTile
                 transportTile

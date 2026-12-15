@@ -87,22 +87,13 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         return installed + catalog + sourceIDs
     }
 
-    private var timeOfDayGreeting: String {
-        switch Calendar.current.component(.hour, from: .now) {
-        case 5..<12: "Good morning"
-        case 12..<17: "Good afternoon"
-        default: "Good evening"
-        }
-    }
-
     var body: some View {
         ScrollView {
             TabBarScrollMarker()
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                connectionBanners
+            VStack(alignment: .leading, spacing: 14) {
                 activeIdentityHero
                 deviceOverview
+                connectionBanners
                 homeUpdateBanner
                 HomeQuickActionsSection(
                     onImport: { container.tabs.requestLibraryImport() },
@@ -143,24 +134,11 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         }
         .tracksTabBarScroll(for: .home)
         .background(homeBackground)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Home")
+        .modifier(HomeLargeTitleCompatibility())
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarBackground(.bar, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                HStack(spacing: 8) {
-                    Image("LaunchMark")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 25, height: 25)
-                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    Text("KagiStore")
-                        .font(.headline.weight(.semibold))
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .accessibilityElement(children: .combine)
-            }
             if !hidesRootAvatarForUtility,
                container.tabs.selection != .games,
                container.tabs.selection != .downloads {
@@ -372,9 +350,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         return HomeActiveIdentityCard(
             certificate: certificate,
             account: selectedAccount ?? (certificate == nil ? activeAppleIDAccount : nil),
-            container: container,
             certificateStatus: certificate?.ocspStatusRaw,
-            serviceAccount: activeAppleIDAccount,
             onChange: { container.tabs.select(.certificates) }
         )
     }
@@ -398,29 +374,6 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
             .buttonStyle(.plain)
             .accessibilityHint("Opens Updates to review available releases.")
         }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("SIGNING STUDIO")
-                .font(.caption.weight(.heavy))
-                .tracking(2.2)
-                .foregroundStyle(AppTheme.accent)
-            Text("\(timeOfDayGreeting)")
-                .font(.system(size: 32, weight: .bold, design: .rounded))
-                .tracking(-0.7)
-                .accessibilityAddTraits(.isHeader)
-            Text("Everything you need to sign, in one place.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .topTrailing) {
-            ThemeAmbientGlow()
-                .frame(width: 170, height: 100)
-                .offset(x: 12, y: -18)
-        }
-        .padding(.horizontal)
     }
 
     @ViewBuilder
@@ -753,5 +706,16 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
             statusMessage = error.localizedDescription
         }
         await measureStorage()
+    }
+}
+
+private struct HomeLargeTitleCompatibility: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.toolbarTitleDisplayMode(.large)
+        } else {
+            content.navigationBarTitleDisplayMode(.large)
+        }
     }
 }

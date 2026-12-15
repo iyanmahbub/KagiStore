@@ -142,13 +142,13 @@ extension NavigationShell {
             }
         }
         .padding(6)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity, minWidth: 0)
+        .layoutPriority(1)
         .animation(
             effectiveReduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82),
             value: container.tabs.selection
         )
         .background(floatingTabBarBackground)
-        .padding(.horizontal, 16)
         .padding(.top, 6)
     }
 
@@ -156,17 +156,24 @@ extension NavigationShell {
     private var floatingTabBarBackground: some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), !reduceTransparency, colorSchemeContrast != .increased {
-            Capsule().fill(.clear).glassEffect(.regular.interactive(), in: Capsule())
+            Capsule()
+                .fill(.ultraThickMaterial)
+                .overlay(Capsule().fill(Color(uiColor: .secondarySystemBackground).opacity(0.78)))
+                .glassEffect(.regular.interactive(), in: Capsule())
         } else if reduceTransparency || colorSchemeContrast == .increased {
             Capsule().fill(Color(uiColor: .secondarySystemBackground))
         } else {
-            Capsule().fill(.thinMaterial)
+            Capsule()
+                .fill(.ultraThickMaterial)
+                .overlay(Capsule().fill(Color(uiColor: .secondarySystemBackground).opacity(0.78)))
         }
         #else
         if reduceTransparency {
             Capsule().fill(Color(uiColor: .secondarySystemBackground))
         } else {
-            Capsule().fill(.thinMaterial)
+            Capsule()
+                .fill(.ultraThickMaterial)
+                .overlay(Capsule().fill(Color(uiColor: .secondarySystemBackground).opacity(0.78)))
         }
         #endif
     }

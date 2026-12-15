@@ -43,7 +43,7 @@ struct HomeCommandCenterSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            SectionHeader(title: "Quick Actions", systemImage: "sparkles")
+            SectionHeader(title: "Tools", systemImage: "square.grid.2x2.fill")
             ForEach(Action.allCases) { action in
                 NavigationLink {
                     destination(for: action)
@@ -60,7 +60,9 @@ struct HomeCommandCenterSection: View {
                             .background(AppTheme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10))
                         Text(action.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                         if action == .sources {
-                            Text("\(sources.count) feeds").font(.caption).foregroundStyle(.secondary)
+                            Text(sources.count == 1 ? "1 feed" : "\(sources.count) feeds")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                         Spacer()
                         if action == .updates, pendingUpdateCount > 0 {

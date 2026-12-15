@@ -14,6 +14,7 @@ struct HomeActivityTimelineView: View {
     @State private var entries: [ActivityTimelineEntry] = []
     @State private var diagnosticLog = ""
     @State private var showingLogs = false
+    @State private var isExpanded = false
 
     private var activeDownloads: [ManagedDownload] {
         downloads.downloads.filter {
@@ -21,59 +22,105 @@ struct HomeActivityTimelineView: View {
         }
     }
 
+    private var visibleEventCount: Int {
+        activeDownloads.count + (diagnosticEvents.isEmpty ? entries.count : diagnosticEvents.count)
+    }
+
+    private var latestVisibleEventDate: Date? {
+        let historicalDates = diagnosticEvents.isEmpty
+            ? entries.map(\.timestamp)
+            : diagnosticEvents.map(\.timestamp)
+        return (historicalDates + activeDownloads.map(\.updatedAt)).max()
+    }
+
+    private var latestRelativeTime: String {
+        guard let date = latestVisibleEventDate else { return "No recent events" }
+        let interval = Int(Date.now.timeIntervalSince(date))
+        if interval < 0 { return "in \(relativeUnits(-interval))" }
+        return interval < 60 ? "now" : "\(relativeUnits(interval)) ago"
+    }
+
+    private func relativeUnits(_ interval: Int) -> String {
+        if interval < 3_600 { return "\(max(1, interval / 60))m" }
+        if interval < 86_400 { return "\(interval / 3_600)h" }
+        return "\(interval / 86_400)d"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                SectionHeader(title: "Activity Timeline", systemImage: "clock.arrow.circlepath")
-                Spacer()
-                Button("View Logs") { showingLogs = true }
-                    .font(.caption.weight(.semibold))
-                    .disabled(diagnosticLog.isEmpty)
-            }
-            if !activeDownloads.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(activeDownloads) { download in
-                        ActiveDownloadTimelineRow(download: download) {
-                            switch download.status {
-                            case .paused:
-                                downloads.resume(download.id)
-                            case .queued, .downloading:
-                                downloads.pause(download.id)
-                            case .wifiDeferred, .signingOnly, .completed, .failed:
-                                break
+        DisclosureGroup(isExpanded: $isExpanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Spacer()
+                    Button("View Logs") { showingLogs = true }
+                        .font(.caption.weight(.semibold))
+                        .disabled(diagnosticLog.isEmpty)
+                }
+                if !activeDownloads.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(activeDownloads) { download in
+                            ActiveDownloadTimelineRow(download: download) {
+                                switch download.status {
+                                case .paused:
+                                    downloads.resume(download.id)
+                                case .queued, .downloading:
+                                    downloads.pause(download.id)
+                                case .wifiDeferred, .signingOnly, .completed, .failed:
+                                    break
+                                }
+                            } onCancel: {
+                                downloads.cancel(download.id)
                             }
-                        } onCancel: {
-                            downloads.cancel(download.id)
+                            if download.id != activeDownloads.last?.id { Divider() }
                         }
-                        if download.id != activeDownloads.last?.id { Divider() }
                     }
+                    .padding(.horizontal, 12)
+                    .crystalSurface(cornerRadius: 16, tint: .blue)
                 }
-                .padding(.horizontal, 12)
-                .crystalSurface(cornerRadius: 16, tint: .blue)
+                if !diagnosticEvents.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(diagnosticEvents) { event in
+                            DiagnosticActivityRow(event: event)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .crystalSurface(cornerRadius: 16, tint: .red)
+                } else if entries.isEmpty && activeDownloads.isEmpty {
+                    EmptyStateRow(
+                        title: "No recent activity",
+                        message: "Certificate checks, renewals, transfers, and source refreshes appear here."
+                    )
+                } else if !entries.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(entries) { entry in
+                            ActivityTimelineRow(entry: entry)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
+                }
             }
-            if !diagnosticEvents.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(diagnosticEvents) { event in
-                        DiagnosticActivityRow(event: event)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .crystalSurface(cornerRadius: 16, tint: .red)
-            } else if entries.isEmpty {
-                EmptyStateRow(
-                    title: "No recent activity",
-                    message: "Certificate checks, renewals, transfers, and source refreshes appear here."
-                )
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(entries) { entry in
-                        ActivityTimelineRow(entry: entry)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
+            .padding(.top, 8)
+        } label: {
+            HStack(spacing: 7) {
+                Label("Activity Timeline", systemImage: "clock.arrow.circlepath")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Text(visibleEventCount == 1 ? "1 event" : "\(visibleEventCount) events")
+                    .font(.caption2.weight(.medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Text(latestRelativeTime)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
+            .contentShape(Rectangle())
         }
+        .tint(.primary)
+        .padding(12)
+        .crystalSurface(cornerRadius: 16, tint: AppTheme.accent)
         .padding(.horizontal)
         .task {
             await reload()
@@ -122,20 +169,44 @@ struct HomeActivityTimelineView: View {
 private struct DiagnosticActivityRow: View {
     let event: DiagnosticEvent
 
+    private var guidance: InstallErrorPresentation {
+        InstallErrorMapper.map(rawCode: event.errorCode ?? event.technicalDetail ?? event.humanSummary)
+    }
+
+    private var failureSubtitle: String {
+        if event.domain == .downloads || event.operation.localizedCaseInsensitiveContains("download") {
+            return "The archive download failed after all available mirrors."
+        }
+        if event.operation.localizedCaseInsensitiveContains("preflight")
+            || event.stage.localizedCaseInsensitiveContains("preflight") {
+            return "Signing pre-flight checks could not be completed."
+        }
+        return guidance.reason
+    }
+
+    private var diagnosticCode: String? {
+        guard let code = event.errorCode ?? event.technicalDetail else { return nil }
+        let cleaned = code
+            .replacingOccurrences(of: event.humanSummary, with: "", options: .caseInsensitive)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
     var body: some View {
-        let guidance = InstallErrorMapper.map(rawCode: event.errorCode ?? event.technicalDetail ?? event.humanSummary)
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(event.humanSummary).font(.subheadline.weight(.semibold)).lineLimit(2)
                 Spacer(minLength: 4)
                 Text(event.timestamp, style: .relative).font(.caption2).foregroundStyle(.secondary)
             }
-            Text(guidance.reason).font(.caption).foregroundStyle(.red)
+            Text(failureSubtitle).font(.caption).foregroundStyle(.red)
             Text(guidance.nextStep).font(.caption2).foregroundStyle(.secondary)
-            Text("Code: \(guidance.rawCode)")
-                .font(.caption2.monospaced())
-                .foregroundStyle(.tertiary)
-                .textSelection(.enabled)
+            if let diagnosticCode {
+                Text("Code: \(diagnosticCode)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+            }
         }
         .padding(.vertical, 9)
         .accessibilityElement(children: .combine)

@@ -8,9 +8,7 @@ import UIKit
 struct HomeActiveIdentityCard: View {
     let certificate: StoredCertificate?
     let account: StoredAppleIDAccount?
-    let container: AppContainer
     let certificateStatus: String?
-    let serviceAccount: StoredAppleIDAccount?
     let onChange: () -> Void
 
     private var expirationDate: Date? {
@@ -56,28 +54,24 @@ struct HomeActiveIdentityCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(certificate != nil
                          ? "ACTIVE CERTIFICATE" : account != nil ? "ACTIVE ACCOUNT" : "SIGNING IDENTITY")
                         .font(.caption2.weight(.bold))
-                        .tracking(1.5)
+                        .tracking(1.2)
                         .foregroundStyle(AppTheme.accent)
                     Text(identityName)
-                        .font(.headline.weight(.semibold))
-                        .lineLimit(1)
-                    Text(identityDetail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Button(action: onChange) {
                     Text("Change")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
                         .background(.thinMaterial, in: Capsule())
                         .overlay(Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1))
                 }
@@ -85,35 +79,36 @@ struct HomeActiveIdentityCard: View {
             }
 
             HStack(spacing: 7) {
-                identityPill(isRevoked ? "Revoked" : "Valid", color: isRevoked ? .red : .green)
-                identityPill(profileTag, color: AppTheme.accent)
-            }
-
-            HStack(alignment: .lastTextBaseline, spacing: 6) {
-                Text(daysRemaining.map { String($0) } ?? "—")
-                    .font(.system(size: 42, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text("days")
-                    .font(.subheadline.weight(.medium))
+                Circle()
+                    .fill(isRevoked ? Color.red : certificateStatus == "valid" || account != nil ? Color.green : Color.orange)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+                Text(isRevoked ? "Revoked" : certificate != nil ? "Verified" : account != nil ? "Apple ID" : "Verification needed")
+                    .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
-                Spacer()
-                if let remaining = daysRemaining {
-                    Text(remaining == 1 ? "1 day left" : "\(remaining) days left")
-                        .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                identityPill(profileTag, color: AppTheme.accent)
+                Spacer(minLength: 2)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(daysRemaining.map { String($0) } ?? "—")
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                    Text("days")
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .combine)
             }
 
             ProgressView(value: daysProgress)
                 .tint(isRevoked ? .red : AppTheme.accent)
-                .scaleEffect(y: 0.8)
+                .frame(height: 3)
+                .scaleEffect(y: 0.55)
 
             HStack(spacing: 6) {
                 Label(
-                    certificate != nil ? "Apple-verified certificate"
-                        : account != nil ? "Apple ID profile" : "Verification required",
-                    systemImage: certificate != nil || account != nil ? "checkmark.seal.fill" : "exclamationmark.shield"
+                    certificateStatus?.lowercased() == "valid" ? "Apple-verified" : identityDetail,
+                    systemImage: certificateStatus?.lowercased() == "valid" || account != nil
+                        ? "checkmark.seal.fill" : "exclamationmark.shield"
                 )
                 .lineLimit(1)
                 Spacer(minLength: 4)
@@ -122,24 +117,20 @@ struct HomeActiveIdentityCard: View {
                 } ?? "Expiry unavailable")
                     .lineLimit(1)
             }
-            .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-            HomeServiceStatusCard(
-                container: container,
-                certificateStatus: certificateStatus,
-                account: serviceAccount,
-                embedded: true
-            )
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(.secondary)
         }
-        .padding(17)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
         .background {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(LinearGradient(
-                    colors: [AppTheme.accent.opacity(0.16), Color.primary.opacity(0.025), .clear],
+                    colors: [AppTheme.accent.opacity(0.13), Color.primary.opacity(0.02), .clear],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ))
         }
-        .homeHairlineSurface(cornerRadius: 22)
+        .homeHairlineSurface(cornerRadius: 18)
         .padding(.horizontal)
     }
 
