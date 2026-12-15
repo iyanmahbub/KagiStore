@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiFoundation
 import KagiStoreMachO
 import XCTest
 
@@ -20,7 +21,12 @@ final class DebianPackageUnpackerTests: XCTestCase {
                 .appendingPathComponent("KagiDeb-\(codec)-\(UUID().uuidString)", isDirectory: true)
             defer { try? FileManager.default.removeItem(at: destination) }
 
-            let result = try DebianPackageUnpacker.unpack(debData: archive, to: destination)
+            let result: DebianPackageUnpacker.UnpackedDeb
+            do {
+                result = try DebianPackageUnpacker.unpack(debData: archive, to: destination)
+            } catch {
+                throw KagiError.invalidInput("The \(codec) Debian fixture failed: \(error)")
+            }
             let extracted = try Data(contentsOf: result.rootDirectory
                 .appendingPathComponent("usr/share/kagi-fixture.txt"))
             XCTAssertEqual(extracted, Data("codec-fixture".utf8), "Failed codec: \(codec)")
