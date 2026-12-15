@@ -120,12 +120,14 @@ struct DiscoverEditorialSection: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Stories")
+                    Text("Latest from Sources")
                         .font(.title2.bold())
                     Spacer()
-                    Text("From your sources")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if !items.isEmpty {
+                        Text("\(items.count)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .padding(.horizontal)
                 if items.isEmpty {
@@ -218,7 +220,8 @@ private extension DiscoverEditorialSection {
                 Text(collection.subtitle)
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.78))
-                    .lineLimit(2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Text("\(collection.listings.count) apps · View collection")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.88))
@@ -355,12 +358,14 @@ private struct DiscoverEditorialCollectionSheet: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Section("Apps · \(collection.listings.count)") {
+                Section {
                     ForEach(collection.listings) { listing in
                         NavigationLink(value: listing) {
                             collectionRow(listing)
                         }
                     }
+                } header: {
+                    Text("Apps · \(collection.listings.count)")
                 }
             }
             .listStyle(.insetGrouped)

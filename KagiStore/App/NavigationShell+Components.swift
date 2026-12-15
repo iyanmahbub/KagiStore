@@ -122,7 +122,8 @@ extension NavigationShell {
                         Text(tab.title)
                             .font(.caption.weight(.semibold))
                             .multilineTextAlignment(.center)
-                            .lineLimit(2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(container.tabs.selection == tab ? accentColor : Color.secondary)
@@ -159,13 +160,13 @@ extension NavigationShell {
         } else if reduceTransparency || colorSchemeContrast == .increased {
             Capsule().fill(Color(uiColor: .secondarySystemBackground))
         } else {
-            Capsule().fill(.ultraThinMaterial)
+            Capsule().fill(.thinMaterial)
         }
         #else
         if reduceTransparency {
             Capsule().fill(Color(uiColor: .secondarySystemBackground))
         } else {
-            Capsule().fill(.ultraThinMaterial)
+            Capsule().fill(.thinMaterial)
         }
         #endif
     }

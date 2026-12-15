@@ -15,10 +15,10 @@ struct DiscoverSourceMenu: View {
     var body: some View {
         Menu {
             Section {
-                Label("\(sourceCount) sources", systemImage: "shippingbox")
-                Label("\(healthyCount) healthy", systemImage: "checkmark.shield")
+                Label("\(sourceCount) source\(sourceCount == 1 ? "" : "s")", systemImage: "shippingbox.fill")
+                Label("\(healthyCount) healthy source\(healthyCount == 1 ? "" : "s")", systemImage: "checkmark.shield")
                 if needsReviewCount > 0 {
-                    Label("\(needsReviewCount) need review", systemImage: "exclamationmark.triangle")
+                    Label("\(needsReviewCount) source\(needsReviewCount == 1 ? "" : "s") need review", systemImage: "exclamationmark.triangle")
                 }
             }
             Section {
@@ -29,11 +29,11 @@ struct DiscoverSourceMenu: View {
                     .disabled(isRefreshing || sourceCount == 0)
             }
         } label: {
-            Image(systemName: "antenna.radiowaves.left.and.right")
+            Image(systemName: "shippingbox.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 36, height: 36)
-                .background(.ultraThinMaterial, in: Circle())
+                .background(.regularMaterial, in: Circle())
                 .overlay { Circle().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1) }
                 .overlay(alignment: .bottomTrailing) {
                     Text(sourceCount > 99 ? "99+" : "\(sourceCount)")
@@ -47,7 +47,8 @@ struct DiscoverSourceMenu: View {
                         .accessibilityHidden(true)
                 }
         }
-        .accessibilityLabel("Sources, \(sourceCount) configured")
+        .environment(\.colorScheme, .dark)
+        .accessibilityLabel("\(sourceCount) source\(sourceCount == 1 ? "" : "s")")
         .accessibilityHint("Add, import, paste, or refresh repository sources")
         .accessibilityIdentifier("discover.sources.menu")
     }

@@ -269,12 +269,14 @@ private struct DiscoverAppListingRow: View {
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
                         Text(
-                            "\(package?.version ?? "Unknown") · \(listing.sourceCount) source"
-                                + (listing.sourceCount == 1 ? "" : "s")
+                            listing.sourceCount > 1
+                                ? "Version \(package?.version ?? "Unknown") · \(listing.sourceCount) sources"
+                                : "Version \(package?.version ?? "Unknown")"
                         )
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         trustedSourceBadge
                     }
                 }
@@ -362,10 +364,12 @@ private struct DiscoverAppListingRow: View {
         if let sourceID = package?.sourceID,
            let source = sources.first(where: { $0.id == sourceID }) {
             let health = SourceHealthState(source: source)
-            Label("\(health.title) · \(source.name)", systemImage: health.symbol)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(health.tint)
-                .lineLimit(1)
+            if health != .current {
+                Image(systemName: health.symbol)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(health.tint)
+                    .accessibilityLabel(health.title)
+            }
         }
     }
 }

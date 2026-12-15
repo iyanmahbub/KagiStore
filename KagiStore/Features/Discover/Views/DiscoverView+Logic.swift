@@ -7,26 +7,6 @@ import Storage
 import SwiftUI
 
 extension DiscoverView {
-    var storefrontHeader: some View {
-        DiscoverStorefrontHeader(
-            updateCount: updateBundleIdentifiers.count,
-            sourceCount: sources.count,
-            healthySourceCount: sources.filter { SourceHealthState(source: $0) == .current }.count,
-            sourcesNeedingReviewCount: sources.filter { SourceHealthState(source: $0) != .current }.count,
-            isRefreshing: isRefreshing,
-            onUpdates: {
-                selectedSourceID = nil
-                selectedCategory = .updates
-                searchQuery = ""
-            },
-            onSettings: { container.tabs.settingsPresented = true },
-            onAddSource: { activeModal = .addSource },
-            onPasteSources: pasteSourceLinks,
-            onBulkAddSources: { activeModal = .sourceTransfer },
-            onRefreshSources: { Task { await refreshSources() } }
-        )
-    }
-
     var latestSuccessfulSourceSync: Date? {
         sources.map(\.lastRefreshedAt).filter { $0 != .distantPast }.max()
     }
@@ -65,12 +45,6 @@ extension DiscoverView {
                 onRequestInstall: requestInstall,
                 selection: selectedAppBinding
             )
-        case .allSources:
-            Button("All Sources", systemImage: "shippingbox") { activeModal = .sources }
-                .buttonStyle(.bordered)
-                .padding(.horizontal)
-        case .latestFromSources:
-            DiscoverLatestNewsShelf(items: uniqueNews)
         }
     }
 
@@ -180,7 +154,6 @@ extension DiscoverView {
             Button("Add Repository URL", systemImage: "link") { activeModal = .addSource }
             Button("Scan QR Source", systemImage: "qrcode.viewfinder") { activeModal = .scanner }
             Button("Paste App Store / IPA Link", systemImage: "doc.on.clipboard") { activeModal = .resolveLink }
-            Toggle("Group duplicate apps across sources", isOn: $groupDuplicateBundleIDs)
             Divider()
             Button("Watchlist", systemImage: "bookmark") { activeModal = .watchlist }
             Button("Update Alerts", systemImage: "bell") { activeModal = .updateAlerts }
@@ -201,26 +174,19 @@ extension DiscoverView {
         let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
         let visibleApps = cachedApps.filter { !hiddenSourceIDs.contains($0.sourceID) }
         let packages = visibleApps.map(\.storefrontPackage)
-        if groupDuplicateBundleIDs {
-            return SourceFeedParser().groupAppsByBundleID(packages).map { group in
-                GroupedAppListing(bundleIdentifier: group.bundleIdentifier, apps: rankedPackages(group.apps))
-            }
-        }
-        return packages.map { package in
-            GroupedAppListing(bundleIdentifier: normalizedBundleIdentifier(package.bundleIdentifier), apps: [package])
-        }
+        return DiscoverListingDeduplicator.grouped(packages)
     }
 
     func rankedPackages(_ packages: [AppPackage]) -> [AppPackage] {
         packages.sorted { lhs, rhs in
             if PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version) { return false }
             if PreSignValidator.compareVersions(rhs.version, isLessThan: lhs.version) { return true }
-            let leftFavorite = sources.first(where: { $0.id == lhs.sourceID })?.isFavorite == true
-            let rightFavorite = sources.first(where: { $0.id == rhs.sourceID })?.isFavorite == true
-            if leftFavorite != rightFavorite { return leftFavorite }
             let leftDate = lhs.releaseDate ?? .distantPast
             let rightDate = rhs.releaseDate ?? .distantPast
             if leftDate != rightDate { return leftDate > rightDate }
+            let leftFavorite = sources.first(where: { $0.id == lhs.sourceID })?.isFavorite == true
+            let rightFavorite = sources.first(where: { $0.id == rhs.sourceID })?.isFavorite == true
+            if leftFavorite != rightFavorite { return leftFavorite }
             let leftSecure = isValidHTTPS(lhs.downloadURL)
             let rightSecure = isValidHTTPS(rhs.downloadURL)
             if leftSecure != rightSecure { return leftSecure }

@@ -27,14 +27,15 @@ struct DiscoverRankedCharts: View {
     @State private var selectedPage = 0
 
     private var pages: [ChartPage] {
-        guard !listings.isEmpty else { return [] }
-        let recentlyUpdated = listings.sorted { left, right in
+        let uniqueListings = DiscoverListingDeduplicator.unique(listings)
+        guard !uniqueListings.isEmpty else { return [] }
+        let recentlyUpdated = uniqueListings.sorted { left, right in
             let leftDate = left.apps.compactMap(\.releaseDate).max() ?? .distantPast
             let rightDate = right.apps.compactMap(\.releaseDate).max() ?? .distantPast
             if leftDate != rightDate { return leftDate > rightDate }
             return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
         }
-        let topCharts = listings.sorted { left, right in
+        let topCharts = uniqueListings.sorted { left, right in
             if left.sourceCount != right.sourceCount { return left.sourceCount > right.sourceCount }
             let leftRating = left.apps.first?.rating ?? 0
             let rightRating = right.apps.first?.rating ?? 0
@@ -43,7 +44,7 @@ struct DiscoverRankedCharts: View {
         }
         return [
             ChartPage(title: "Top Charts", symbol: "chart.bar.xaxis", listings: topCharts),
-            ChartPage(title: "Top Rated", symbol: "star.fill", listings: listings.sorted {
+            ChartPage(title: "Top Rated", symbol: "star.fill", listings: uniqueListings.sorted {
                 let leftRating = $0.apps.first?.rating ?? 0
                 let rightRating = $1.apps.first?.rating ?? 0
                 if leftRating != rightRating { return leftRating > rightRating }
@@ -224,6 +225,7 @@ private struct DiscoverRankedChartRow: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     metadataLine
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,13 +393,11 @@ private struct DiscoverRankedChartRow: View {
     @ViewBuilder
     private var sourceBadge: some View {
         if let source {
-            if source.isVerifiedOfficial == true {
-                Label("Official Source", systemImage: "checkmark.seal.fill")
-                    .foregroundStyle(.green)
-            } else {
-                let health = SourceHealthState(source: source)
-                Label(health.title, systemImage: health.symbol)
+            let health = SourceHealthState(source: source)
+            if health != .current {
+                Image(systemName: health.symbol)
                     .foregroundStyle(health.tint)
+                    .accessibilityLabel(health.title)
             }
         }
     }

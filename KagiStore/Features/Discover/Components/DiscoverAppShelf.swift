@@ -20,14 +20,14 @@ struct DiscoverAppShelf: View {
                 Text(title)
                     .font(.title3.bold())
                 Spacer()
-                Text("\(listings.count)")
+                Text("\(DiscoverListingDeduplicator.unique(listings).count)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(listings) { listing in
+                    ForEach(DiscoverListingDeduplicator.unique(listings)) { listing in
                         shelfCard(listing)
                     }
                 }
@@ -51,18 +51,20 @@ struct DiscoverAppShelf: View {
             Button { selection = listing } label: {
                 VStack(alignment: .leading, spacing: 8) {
                     ProductAppIcon(url: package?.iconURL, seed: listing.bundleIdentifier)
-                        .frame(width: 122, height: 112)
+                        .frame(width: 60, height: 60)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     Text(package?.name ?? listing.bundleIdentifier)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text("\(package?.version ?? "Unknown") · \(listing.availabilityDescription)")
+                    Text(subtitle(for: listing, package: package))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     trustedBadge(package)
                 }
-                .frame(width: 122, alignment: .leading)
+                .frame(width: 136, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -109,7 +111,7 @@ struct DiscoverAppShelf: View {
             }
         }
         .padding(11)
-        .frame(width: 154, alignment: .leading)
+        .frame(width: 168, alignment: .leading)
         .crystalSurface(cornerRadius: 20, tint: AppTheme.accent)
     }
 
@@ -117,11 +119,20 @@ struct DiscoverAppShelf: View {
     private func trustedBadge(_ package: AppPackage?) -> some View {
         if let sourceID = package?.sourceID, let source = sources.first(where: { $0.id == sourceID }) {
             let health = SourceHealthState(source: source)
-            Label(health.title, systemImage: health.symbol)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(health.tint)
-                .lineLimit(1)
+            if health != .current {
+                Image(systemName: health.symbol)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(health.tint)
+                    .accessibilityLabel(health.title)
+            }
         }
+    }
+
+    private func subtitle(for listing: GroupedAppListing, package: AppPackage?) -> String {
+        let version = package?.version ?? "Unknown version"
+        return listing.sourceCount > 1
+            ? "Version \(version) · \(listing.sourceCount) sources"
+            : "Version \(version)"
     }
 
     private func cancelDownload(for listing: GroupedAppListing) {

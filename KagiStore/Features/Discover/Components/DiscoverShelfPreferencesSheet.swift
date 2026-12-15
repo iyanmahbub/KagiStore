@@ -72,10 +72,8 @@ struct DiscoverShelfPreferencesSheet: View {
 enum DiscoverShelfKind: String, CaseIterable, Identifiable {
     case pinnedSources
     case recentlyAdded
-    case allSources
-    case latestFromSources
 
-    static let defaultOrder = [pinnedSources, recentlyAdded, allSources, latestFromSources]
+    static let defaultOrder = [pinnedSources, recentlyAdded]
     static let defaultOrderRaw = encodeOrder(defaultOrder)
 
     var id: String { rawValue }
@@ -84,8 +82,6 @@ enum DiscoverShelfKind: String, CaseIterable, Identifiable {
         switch self {
         case .pinnedSources: "Pinned repository shelves"
         case .recentlyAdded: "Recently Added"
-        case .allSources: "All Sources"
-        case .latestFromSources: "Latest from Sources"
         }
     }
 

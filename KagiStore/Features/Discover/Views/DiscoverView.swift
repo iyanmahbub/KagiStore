@@ -41,7 +41,6 @@ struct DiscoverView: View {
     @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
     @AppStorage(DiscoverPreferenceStore.recentlyViewedKey) var recentlyViewedStorage = ""
     @AppStorage("discover.deferredWiFiPackages.v1") var wifiDeferredStorage = ""
-    @AppStorage("sources.groupDuplicateBundleIDs") var groupDuplicateBundleIDs = true
 
     var wifiDeferredPackages: [AppPackage] {
         get {
@@ -93,8 +92,46 @@ struct DiscoverView: View {
         storefrontContent
         .tracksTabBarScroll(for: .discover)
         .background { AppTheme.canvasBackground.ignoresSafeArea() }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("Discover")
+        .toolbarTitleDisplayMode(.large)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                DiscoverSourceMenu(
+                    sourceCount: sources.count,
+                    healthyCount: sources.filter { SourceHealthState(source: $0) == .current }.count,
+                    needsReviewCount: sources.filter { SourceHealthState(source: $0) != .current }.count,
+                    isRefreshing: isRefreshing,
+                    onAdd: { activeModal = .addSource },
+                    onPaste: pasteSourceLinks,
+                    onBulkAdd: { activeModal = .sourceTransfer },
+                    onRefresh: { Task { await refreshSources() } }
+                )
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    selectedSourceID = nil
+                    selectedCategory = .updates
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .overlay(alignment: .topTrailing) {
+                            if updateBundleIdentifiers.count > 0 {
+                                Circle()
+                                    .fill(.red)
+                                    .frame(width: 8, height: 8)
+                                    .overlay(Circle().stroke(.background, lineWidth: 1))
+                                    .offset(x: 4, y: -4)
+                            }
+                        }
+                }
+                .accessibilityLabel(updateBundleIdentifiers.isEmpty
+                    ? "Updates"
+                    : "Updates, \(updateBundleIdentifiers.count) pending")
+                .accessibilityHint("Shows apps with available updates")
+                ProfileAvatarButton { container.tabs.settingsPresented = true }
+            }
+        }
         .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: searchQuery)
         .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: selectedCategory)
         .sheet(item: $activePresentation, onDismiss: refreshSandboxedBundleIdentifiers) { presentation in
@@ -166,7 +203,6 @@ struct DiscoverView: View {
         ScrollView {
             TabBarScrollMarker()
             VStack(alignment: .leading, spacing: 26) {
-                storefrontHeader
                 if shouldShowCachedStatus {
                     DiscoverCacheStatusView(
                         lastSyncedAt: latestSuccessfulSourceSync,

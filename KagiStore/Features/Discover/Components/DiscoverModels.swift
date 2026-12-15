@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiStoreNetwork
+import Signing
 import Storage
 
 extension StoredDiscoverApp {
@@ -39,6 +40,26 @@ extension StoredDiscoverApp {
             urlSchemes: urlSchemes,
             embeddedExtensionIdentifiers: embeddedExtensionIdentifiers
         )
+    }
+}
+
+enum DiscoverListingDeduplicator {
+    static func grouped(_ packages: [AppPackage]) -> [GroupedAppListing] {
+        SourceFeedParser().groupAppsByBundleID(packages).map { group in
+            GroupedAppListing(bundleIdentifier: group.bundleIdentifier, apps: versionRanked(group.apps))
+        }
+    }
+
+    static func unique(_ listings: [GroupedAppListing]) -> [GroupedAppListing] {
+        grouped(listings.flatMap(\.apps))
+    }
+
+    private static func versionRanked(_ packages: [AppPackage]) -> [AppPackage] {
+        packages.sorted { lhs, rhs in
+            if PreSignValidator.compareVersions(lhs.version, isLessThan: rhs.version) { return false }
+            if PreSignValidator.compareVersions(rhs.version, isLessThan: lhs.version) { return true }
+            return (lhs.releaseDate ?? .distantPast) > (rhs.releaseDate ?? .distantPast)
+        }
     }
 }
 
