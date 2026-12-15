@@ -224,9 +224,9 @@ public actor AppStoreVersionHistoryCoordinator {
                 name: name,
                 version: entry["version"] as? String ?? "Unknown",
                 storefront: storefront,
-                artworkURL: (entry["artworkUrl512"] as? String).flatMap(URL.init(string:))
-                    ?? (entry["artworkUrl100"] as? String).flatMap(URL.init(string:)),
-                storeURL: (entry["trackViewUrl"] as? String).flatMap(URL.init(string:))
+                artworkURL: (entry["artworkUrl512"] as? String).flatMap { URL(string: $0) }
+                    ?? (entry["artworkUrl100"] as? String).flatMap { URL(string: $0) },
+                storeURL: (entry["trackViewUrl"] as? String).flatMap { URL(string: $0) }
             )
         }
     }
@@ -292,9 +292,9 @@ public actor AppStoreVersionHistoryCoordinator {
         return raw.compactMap { entry in
             guard let versionID = stringValue(entry["versionId"] ?? entry["versionID"] ?? entry["id"]),
                   let version = entry["version"] as? String ?? entry["versionString"] as? String else { return nil }
-            let date = (entry["releaseDate"] as? String).flatMap(ISO8601DateFormatter().date(from:))
+            let date = (entry["releaseDate"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
             let url = (entry["downloadURL"] as? String ?? entry["downloadUrl"] as? String)
-                .flatMap(URL.init(string:))
+                .flatMap { URL(string: $0) }
             return AppStoreHistoricalVersion(
                 versionID: versionID,
                 version: version,
