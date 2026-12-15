@@ -196,10 +196,93 @@ public struct AppStoreHistoricalVersion: Sendable, Equatable, Identifiable {
     }
 }
 
-private func appStoreStringValue(_ value: Any?) -> String? {
-    if let value = value as? String { return value }
-    if let value = value as? Int { return String(value) }
-    return nil
+private struct AppStoreCatalogResponse: Decodable {
+    let results: [AppStoreCatalogEntry]
+}
+
+private struct AppStoreCatalogEntry: Decodable {
+    let trackId: FlexibleStoreValue?
+    let bundleId: String?
+    let trackName: String?
+    let version: String?
+    let artworkUrl512: String?
+    let artworkUrl100: String?
+    let trackViewUrl: String?
+}
+
+private struct FlexibleStoreValue: Decodable, Sendable {
+    let stringValue: String
+
+    init(stringValue: String) {
+        self.stringValue = stringValue
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(String.self) {
+            stringValue = value
+        } else if let value = try? container.decode(Int.self) {
+            stringValue = String(value)
+        } else {
+            throw DecodingError.typeMismatch(
+                String.self,
+                DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Expected a string or integer identifier.")
+            )
+        }
+    }
+}
+
+private struct AppStoreVersionRecord: Decodable, Sendable {
+    let versionId: FlexibleStoreValue?
+    let versionID: FlexibleStoreValue?
+    let id: FlexibleStoreValue?
+    let version: String?
+    let versionString: String?
+    let releaseDate: String?
+    let downloadURL: String?
+    let downloadUrl: String?
+
+    var normalized: AppStoreHistoricalVersion? {
+        guard let identifier = versionId?.stringValue ?? versionID?.stringValue ?? id?.stringValue,
+              let version = version ?? versionString else { return nil }
+        let date = releaseDate.flatMap { ISO8601DateFormatter().date(from: $0) }
+        let url = (downloadURL ?? downloadUrl).flatMap { URL(string: $0) }
+        return AppStoreHistoricalVersion(
+            versionID: identifier,
+            version: version,
+            releaseDate: date,
+            downloadURL: url
+        )
+    }
+}
+
+private struct AppStoreVersionResponse: Decodable {
+    let versions: [AppStoreVersionRecord]?
+    let results: [AppStoreVersionRecord]?
+    let versionId: FlexibleStoreValue?
+    let versionID: FlexibleStoreValue?
+    let id: FlexibleStoreValue?
+    let version: String?
+    let versionString: String?
+    let releaseDate: String?
+    let downloadURL: String?
+    let downloadUrl: String?
+
+    var records: [AppStoreVersionRecord]? {
+        if let versions { return versions }
+        if let results { return results }
+        guard versionId != nil || versionID != nil || id != nil else { return nil }
+        return [AppStoreVersionRecord(
+            versionId: versionId,
+            versionID: versionID,
+            id: id,
+            version: version,
+            versionString: versionString,
+            releaseDate: releaseDate,
+            downloadURL: downloadURL,
+            downloadUrl: downloadUrl
+        )]
+    }
 }
 
 /// Pure decoding and explicit-version selection helpers for history-service responses.
@@ -217,37 +300,16 @@ public enum AppStoreVersionHistoryParser {
     }
 
     public static func decodeVersions(_ data: Data) throws -> [AppStoreHistoricalVersion] {
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        let response: AppStoreVersionResponse
+        do {
+            response = try JSONDecoder().decode(AppStoreVersionResponse.self, from: data)
+        } catch {
             throw AppStoreLookupError.invalidResponse
         }
-        var rawVersions: [[String: Any]] = []
-        if let versions = object["versions"] as? [[String: Any]] {
-            rawVersions = versions
-        } else if let results = object["results"] as? [[String: Any]] {
-            rawVersions = results
-        } else if object["versionId"] != nil {
-            rawVersions = [object]
-        } else {
-            throw AppStoreLookupError.invalidResponse
-        }
-
+        guard let records = response.records else { throw AppStoreLookupError.invalidResponse }
         var versions: [AppStoreHistoricalVersion] = []
-        let dateFormatter = ISO8601DateFormatter()
-        for entry in rawVersions {
-            let rawVersionID = entry["versionId"] ?? entry["versionID"] ?? entry["id"]
-            guard let versionID = appStoreStringValue(rawVersionID) else { continue }
-            let version = (entry["version"] as? String) ?? (entry["versionString"] as? String)
-            guard let version else { continue }
-            let rawDate = entry["releaseDate"] as? String
-            let releaseDate = rawDate.flatMap { dateFormatter.date(from: $0) }
-            let rawURL = (entry["downloadURL"] as? String) ?? (entry["downloadUrl"] as? String)
-            let downloadURL = rawURL.flatMap { URL(string: $0) }
-            versions.append(AppStoreHistoricalVersion(
-                versionID: versionID,
-                version: version,
-                releaseDate: releaseDate,
-                downloadURL: downloadURL
-            ))
+        for record in records {
+            if let version = record.normalized { versions.append(version) }
         }
         versions.sort { first, second in
             let firstDate = first.releaseDate ?? .distantPast
@@ -273,27 +335,25 @@ public actor AppStoreVersionHistoryCoordinator {
     ) async throws -> [AppStoreCatalogApp] {
         let url = try AppStoreRequestBuilder.lookupURL(for: query, storefront: storefront)
         let data = try await fetch(url)
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let results = object["results"] as? [[String: Any]] else {
+        let response: AppStoreCatalogResponse
+        do {
+            response = try JSONDecoder().decode(AppStoreCatalogResponse.self, from: data)
+        } catch {
             throw AppStoreLookupError.invalidResponse
         }
         var apps: [AppStoreCatalogApp] = []
-        for entry in results {
-            guard let trackID = appStoreStringValue(entry["trackId"]),
-                  let bundleID = entry["bundleId"] as? String,
-                  let name = entry["trackName"] as? String else { continue }
-            let version = entry["version"] as? String ?? "Unknown"
-            let primaryArtwork = entry["artworkUrl512"] as? String
-            let fallbackArtwork = entry["artworkUrl100"] as? String
-            let artworkURL = primaryArtwork.flatMap { URL(string: $0) }
-                ?? fallbackArtwork.flatMap { URL(string: $0) }
-            let storeLink = entry["trackViewUrl"] as? String
-            let storeURL = storeLink.flatMap { URL(string: $0) }
+        for entry in response.results {
+            guard let trackID = entry.trackId?.stringValue,
+                  let bundleID = entry.bundleId,
+                  let name = entry.trackName else { continue }
+            let artworkURL = entry.artworkUrl512.flatMap { URL(string: $0) }
+                ?? entry.artworkUrl100.flatMap { URL(string: $0) }
+            let storeURL = entry.trackViewUrl.flatMap { URL(string: $0) }
             apps.append(AppStoreCatalogApp(
                 appID: trackID,
                 bundleIdentifier: bundleID,
                 name: name,
-                version: version,
+                version: entry.version ?? "Unknown",
                 storefront: storefront,
                 artworkURL: artworkURL,
                 storeURL: storeURL
