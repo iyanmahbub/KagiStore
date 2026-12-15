@@ -25,8 +25,6 @@ extension AppContainer {
     private func applyImportRulesQueued(to app: StoredLibraryApp, in modelContext: ModelContext) async -> String? {
         let rules = SigningAutomationRules.stored()
         guard rules.autoSign, app.originKind != "signed", let sourceArchive = app.resolvedArchiveURL else { return nil }
-        await signingAutomationGate.acquire()
-        defer { signingAutomationGate.release() }
         let apps = (try? modelContext.fetch(FetchDescriptor<StoredLibraryApp>())) ?? []
         guard !apps.contains(where: {
             $0.originKind == "signed" && $0.resolvedOriginalArchiveURL == sourceArchive
