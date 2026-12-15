@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import KagiStoreNetwork
 import SwiftUI
 

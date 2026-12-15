@@ -7,8 +7,12 @@ public struct AppStoreStorefront: Sendable, Hashable, Codable {
     public let countryCode: String
 
     public init(countryCode: String) throws {
-        let normalized = countryCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard normalized.utf8.count == 2, normalized.utf8.allSatisfy({ (65...90).contains($0) }) else {
+        let trimmed = countryCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = trimmed.uppercased()
+        let bytes = Array(normalized.utf8)
+        guard bytes.count == 2,
+              bytes[0] >= 65, bytes[0] <= 90,
+              bytes[1] >= 65, bytes[1] <= 90 else {
             throw AppStoreLookupError.invalidStorefront
         }
         self.countryCode = normalized
@@ -67,18 +71,20 @@ public enum AppStoreRequestBuilder {
         case .name(let value):
             let term = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !term.isEmpty else { throw AppStoreLookupError.emptyQuery }
-            return try makeURL(path: "/search", endpoint: catalogBaseURL, items: [
+            let items: [URLQueryItem] = [
                 URLQueryItem(name: "term", value: term),
                 URLQueryItem(name: "entity", value: "software"),
                 URLQueryItem(name: "country", value: storefront.countryCode.lowercased())
-            ])
+            ]
+            return try makeURL(path: "/search", endpoint: catalogBaseURL, items: items)
         case .bundleIdentifier(let value):
             let bundle = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !bundle.isEmpty else { throw AppStoreLookupError.emptyQuery }
-            return try makeURL(path: "/lookup", endpoint: catalogBaseURL, items: [
+            let items: [URLQueryItem] = [
                 URLQueryItem(name: "bundleId", value: bundle),
                 URLQueryItem(name: "country", value: storefront.countryCode.lowercased())
-            ])
+            ]
+            return try makeURL(path: "/lookup", endpoint: catalogBaseURL, items: items)
         case .storeLink(let link):
             guard let appID = appID(from: link) else { throw AppStoreLookupError.invalidStoreLink }
             return try lookupURL(appID: appID, storefront: storefront)
@@ -87,13 +93,14 @@ public enum AppStoreRequestBuilder {
 
     public static func lookupURL(appID: String, storefront: AppStoreStorefront) throws -> URL {
         let normalized = appID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty, normalized.utf8.allSatisfy({ (48...57).contains($0) }) else {
+        guard isNumericIdentifier(normalized) else {
             throw AppStoreLookupError.invalidAppID
         }
-        return try makeURL(path: "/lookup", endpoint: catalogBaseURL, items: [
+        let items: [URLQueryItem] = [
             URLQueryItem(name: "id", value: normalized),
             URLQueryItem(name: "country", value: storefront.countryCode.lowercased())
-        ])
+        ]
+        return try makeURL(path: "/lookup", endpoint: catalogBaseURL, items: items)
     }
 
     /// Builds a request to an explicitly configured external version-history service.
@@ -108,10 +115,10 @@ public enum AppStoreRequestBuilder {
             throw AppStoreLookupError.invalidHistoryEndpoint
         }
         let normalizedAppID = appID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedAppID.isEmpty, normalizedAppID.utf8.allSatisfy({ (48...57).contains($0) }) else {
+        guard isNumericIdentifier(normalizedAppID) else {
             throw AppStoreLookupError.invalidAppID
         }
-        var items = [
+        var items: [URLQueryItem] = [
             URLQueryItem(name: "appId", value: normalizedAppID),
             URLQueryItem(name: "storefront", value: storefront.countryCode.lowercased())
         ]
@@ -127,27 +134,51 @@ public enum AppStoreRequestBuilder {
     }
 
     public static func appID(from storeLink: URL) -> String? {
-        guard let host = storeLink.host?.lowercased(),
-              host == "apps.apple.com" || host == "itunes.apple.com" else { return nil }
-        if let id = URLComponents(url: storeLink, resolvingAgainstBaseURL: false)?.queryItems?
-            .first(where: { $0.name.caseInsensitiveCompare("id") == .orderedSame })?.value,
-           !id.isEmpty, id.utf8.allSatisfy({ (48...57).contains($0) }) {
-            return id
+        guard let host = storeLink.host?.lowercased() else { return nil }
+        guard host == "apps.apple.com" || host == "itunes.apple.com" else { return nil }
+
+        var queryIdentifier: String?
+        if let components = URLComponents(url: storeLink, resolvingAgainstBaseURL: false),
+           let queryItems = components.queryItems {
+            for queryItem in queryItems where queryItem.name.caseInsensitiveCompare("id") == .orderedSame {
+                queryIdentifier = queryItem.value
+                break
+            }
         }
-        for component in storeLink.path.split(separator: "/") {
+        if let queryIdentifier, isNumericIdentifier(queryIdentifier) {
+            return queryIdentifier
+        }
+
+        let pathComponents = storeLink.path.split(separator: "/")
+        for pathComponent in pathComponents {
+            let component = String(pathComponent)
             guard component.lowercased().hasPrefix("id") else { continue }
-            let id = component.dropFirst(2)
-            guard !id.isEmpty, id.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
-            return String(id)
+            let identifier = String(component.dropFirst(2))
+            guard isNumericIdentifier(identifier) else { return nil }
+            return identifier
         }
         return nil
     }
 
+    private static func isNumericIdentifier(_ value: String) -> Bool {
+        guard !value.isEmpty else { return false }
+        for byte in value.utf8 where byte < 48 || byte > 57 {
+            return false
+        }
+        return true
+    }
+
     private static func makeURL(path: String?, endpoint: URL, items: [URLQueryItem]) throws -> URL {
-        var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
-        if let path { components?.path = path }
-        components?.queryItems = (components?.queryItems ?? []) + items
-        guard let url = components?.url else { throw AppStoreLookupError.invalidResponse }
+        guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
+            throw AppStoreLookupError.invalidResponse
+        }
+        if let path {
+            components.path = path
+        }
+        var queryItems = components.queryItems ?? []
+        queryItems.append(contentsOf: items)
+        components.queryItems = queryItems
+        guard let url = components.url else { throw AppStoreLookupError.invalidResponse }
         return url
     }
 }
@@ -244,16 +275,58 @@ private struct AppStoreVersionRecord: Decodable, Sendable {
     let downloadURL: String?
     let downloadUrl: String?
 
+    init(
+        versionId: FlexibleStoreValue?,
+        versionID: FlexibleStoreValue?,
+        id: FlexibleStoreValue?,
+        version: String?,
+        versionString: String?,
+        releaseDate: String?,
+        downloadURL: String?,
+        downloadUrl: String?
+    ) {
+        self.versionId = versionId
+        self.versionID = versionID
+        self.id = id
+        self.version = version
+        self.versionString = versionString
+        self.releaseDate = releaseDate
+        self.downloadURL = downloadURL
+        self.downloadUrl = downloadUrl
+    }
+
     var normalized: AppStoreHistoricalVersion? {
-        guard let identifier = versionId?.stringValue ?? versionID?.stringValue ?? id?.stringValue,
-              let version = version ?? versionString else { return nil }
-        let date = releaseDate.flatMap { ISO8601DateFormatter().date(from: $0) }
-        let url = (downloadURL ?? downloadUrl).flatMap { URL(string: $0) }
+        let identifier: String?
+        if let value = versionId?.stringValue {
+            identifier = value
+        } else if let value = versionID?.stringValue {
+            identifier = value
+        } else {
+            identifier = id?.stringValue
+        }
+        guard let identifier else { return nil }
+
+        let versionText = version ?? versionString
+        guard let versionText else { return nil }
+
+        let parsedDate: Date?
+        if let releaseDate {
+            parsedDate = ISO8601DateFormatter().date(from: releaseDate)
+        } else {
+            parsedDate = nil
+        }
+        let downloadURLText = downloadURL ?? downloadUrl
+        let parsedDownloadURL: URL?
+        if let downloadURLText {
+            parsedDownloadURL = URL(string: downloadURLText)
+        } else {
+            parsedDownloadURL = nil
+        }
         return AppStoreHistoricalVersion(
             versionID: identifier,
-            version: version,
-            releaseDate: date,
-            downloadURL: url
+            version: versionText,
+            releaseDate: parsedDate,
+            downloadURL: parsedDownloadURL
         )
     }
 }
@@ -271,10 +344,16 @@ private struct AppStoreVersionResponse: Decodable {
     let downloadUrl: String?
 
     var records: [AppStoreVersionRecord]? {
-        if let versions { return versions }
-        if let results { return results }
-        guard versionId != nil || versionID != nil || id != nil else { return nil }
-        return [AppStoreVersionRecord(
+        if let versions {
+            return versions
+        }
+        if let results {
+            return results
+        }
+        let hasVersionIdentifier = versionId != nil || versionID != nil || id != nil
+        guard hasVersionIdentifier else { return nil }
+
+        let record = AppStoreVersionRecord(
             versionId: versionId,
             versionID: versionID,
             id: id,
@@ -283,7 +362,9 @@ private struct AppStoreVersionResponse: Decodable {
             releaseDate: releaseDate,
             downloadURL: downloadURL,
             downloadUrl: downloadUrl
-        )]
+        )
+        let singleRecord: [AppStoreVersionRecord] = [record]
+        return singleRecord
     }
 }
 
@@ -313,13 +394,21 @@ public enum AppStoreVersionHistoryParser {
         for record in records {
             if let version = record.normalized { versions.append(version) }
         }
-        versions.sort { first, second in
-            let firstDate = first.releaseDate ?? .distantPast
-            let secondDate = second.releaseDate ?? .distantPast
-            if firstDate != secondDate { return firstDate > secondDate }
-            return first.versionID.localizedStandardCompare(second.versionID) == .orderedDescending
-        }
+        versions.sort(by: versionComesBefore)
         return versions
+    }
+
+    private static func versionComesBefore(
+        _ first: AppStoreHistoricalVersion,
+        _ second: AppStoreHistoricalVersion
+    ) -> Bool {
+        let firstDate = first.releaseDate ?? Date.distantPast
+        let secondDate = second.releaseDate ?? Date.distantPast
+        if firstDate != secondDate {
+            return firstDate > secondDate
+        }
+        let order = first.versionID.localizedStandardCompare(second.versionID)
+        return order == .orderedDescending
     }
 }
 
@@ -348,9 +437,25 @@ public actor AppStoreVersionHistoryCoordinator {
             guard let trackID = entry.trackId?.stringValue,
                   let bundleID = entry.bundleId,
                   let name = entry.trackName else { continue }
-            let artworkURL = entry.artworkUrl512.flatMap { URL(string: $0) }
-                ?? entry.artworkUrl100.flatMap { URL(string: $0) }
-            let storeURL = entry.trackViewUrl.flatMap { URL(string: $0) }
+            let highResolutionArtworkURL: URL?
+            if let artworkText = entry.artworkUrl512 {
+                highResolutionArtworkURL = URL(string: artworkText)
+            } else {
+                highResolutionArtworkURL = nil
+            }
+            let lowResolutionArtworkURL: URL?
+            if let artworkText = entry.artworkUrl100 {
+                lowResolutionArtworkURL = URL(string: artworkText)
+            } else {
+                lowResolutionArtworkURL = nil
+            }
+            let artworkURL = highResolutionArtworkURL ?? lowResolutionArtworkURL
+            let storeURL: URL?
+            if let storeURLText = entry.trackViewUrl {
+                storeURL = URL(string: storeURLText)
+            } else {
+                storeURL = nil
+            }
             apps.append(AppStoreCatalogApp(
                 appID: trackID,
                 bundleIdentifier: bundleID,

@@ -223,6 +223,13 @@ jobs:
             :
           else
             test_status=${PIPESTATUS[0]}
+            # Emit every compiler/test error line directly so the diagnostic is not hidden by log-tail truncation.
+            while IFS= read -r diagnostic; do
+              escaped="${diagnostic//'%'/'%25'}"
+              escaped="${escaped//$'\r'/'%0D'}"
+              escaped="${escaped//$'\n'/'%0A'}"
+              printf '::error::%s\n' "$escaped"
+            done < <(grep -nE '(^|[[:space:]])(error:|fatal error:)|SwiftCompile normal .* failed|Test Case .*failed|Test Suite .*failed|\[FAILED\]' "$RUNNER_TEMP/core-test.log" || true)
             scripts/ci-annotate-log-tail.sh "Core test diagnostic" "$RUNNER_TEMP/core-test.log" 60
             exit "$test_status"
           fi
