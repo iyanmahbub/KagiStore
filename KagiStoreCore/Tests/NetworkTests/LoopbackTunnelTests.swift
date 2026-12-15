@@ -12,7 +12,13 @@ final class LoopbackTunnelTests: XCTestCase {
             "60e26daef327efc02ec335e2a025d2d016eb4206f87277f52d38d1988b78cd36"
         )
         let chainingKey = LoopbackBlake2s.hash(Data("Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s".utf8))
-        let identifier = Data([0x57, 0x69, 0x72, 0x65, 0x47, 0x75, 0x61, 0x72, 0x64, 0x20, 0x76, 0x31, 0x20, 0x7a, 0x78, 0x32, 0x63, 0x34, 0x20, 0x4a, 0x61, 0x73, 0x6f, 0x6e, 0x40, 0x7a, 0x78, 0x32, 0x63, 0x34, 0x2e, 0x63, 0x6f, 0x6d])
+        let identifier = Data([
+            0x57, 0x69, 0x72, 0x65, 0x47, 0x75, 0x61, 0x72,
+            0x64, 0x20, 0x76, 0x31, 0x20, 0x7a, 0x78, 0x32,
+            0x63, 0x34, 0x20, 0x4a, 0x61, 0x73, 0x6f, 0x6e,
+            0x40, 0x7a, 0x78, 0x32, 0x63, 0x34, 0x2e, 0x63,
+            0x6f, 0x6d,
+        ])
         XCTAssertEqual(
             LoopbackBlake2s.hash(chainingKey + identifier).hexString,
             "2211b361081ac566691243db458ad5322d9c6c662293e8b70ee19c65ba079ef3"
@@ -78,8 +84,18 @@ final class LoopbackTunnelTests: XCTestCase {
         XCTAssertTrue(yaml.contains("loopback-address:\n    - 10.7.0.1"))
         XCTAssertTrue(yaml.contains("route-address:\n    - 10.7.0.0/16"))
         XCTAssertTrue(yaml.contains("inet4-route-address:\n    - 10.7.0.0/16"))
+        XCTAssertTrue(yaml.contains("- MATCH,DIRECT"))
         XCTAssertFalse(yaml.contains("0.0.0.0/0"))
         XCTAssertTrue(yaml.contains("Example-Brand Loopback tunnel"))
+    }
+
+    func testUDPBindConflictIsClearAndActionable() {
+        let status = LoopbackTunnelServer.Status.portInUse("Address already in use")
+        XCTAssertTrue(status.message.contains("UDP port 51820 is already in use"))
+        XCTAssertTrue(status.message.contains("Free the port and retry"))
+        let mapped = InstallErrorMapper.map(rawCode: "UDP bind failed on 127.0.0.1:51820")
+        XCTAssertEqual(mapped.category, .loopbackPortConflict)
+        XCTAssertTrue(mapped.nextStep.contains("Stop the other VPN or tunnel"))
     }
 
     func testProfileExportsUseSanitizedDynamicBrandAndRequiredExtensions() throws {
@@ -94,15 +110,27 @@ final class LoopbackTunnelTests: XCTestCase {
         let yamlURL = try LoopbackYAMLProfile.export(brandName: "Example / Brand", to: folder)
         XCTAssertEqual(standardURL.lastPathComponent, "Example-Brand-Loopback.conf")
         XCTAssertEqual(yamlURL.lastPathComponent, "Example-Brand-Loopback.yaml")
-        XCTAssertEqual(try String(contentsOf: standardURL, encoding: .utf8), identity.standardConfiguration(brandName: "Example / Brand"))
-        XCTAssertEqual(try String(contentsOf: yamlURL, encoding: .utf8), LoopbackYAMLProfile.yaml(brandName: "Example / Brand"))
+        XCTAssertEqual(
+            try String(contentsOf: standardURL, encoding: .utf8),
+            identity.standardConfiguration(brandName: "Example / Brand")
+        )
+        XCTAssertEqual(
+            try String(contentsOf: yamlURL, encoding: .utf8),
+            LoopbackYAMLProfile.yaml(brandName: "Example / Brand")
+        )
     }
 
 }
 
 private struct TestTunnelClient {
     private static let construction = Data("Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s".utf8)
-    private static let identifier = Data([0x57, 0x69, 0x72, 0x65, 0x47, 0x75, 0x61, 0x72, 0x64, 0x20, 0x76, 0x31, 0x20, 0x7a, 0x78, 0x32, 0x63, 0x34, 0x20, 0x4a, 0x61, 0x73, 0x6f, 0x6e, 0x40, 0x7a, 0x78, 0x32, 0x63, 0x34, 0x2e, 0x63, 0x6f, 0x6d])
+    private static let identifier = Data([
+        0x57, 0x69, 0x72, 0x65, 0x47, 0x75, 0x61, 0x72,
+        0x64, 0x20, 0x76, 0x31, 0x20, 0x7a, 0x78, 0x32,
+        0x63, 0x34, 0x20, 0x4a, 0x61, 0x73, 0x6f, 0x6e,
+        0x40, 0x7a, 0x78, 0x32, 0x63, 0x34, 0x2e, 0x63,
+        0x6f, 0x6d,
+    ])
     private static let mac1Label = Data("mac1----".utf8)
     private static let psk = Data(repeating: 0, count: 32)
 
