@@ -8,7 +8,7 @@ final class GitHubTokenRegistryTests: XCTestCase {
     func testNamedTokenCRUDDefaultAndPerAppOverride() async throws {
         let fixture = try RegistryFixture()
         defer { fixture.remove() }
-        let registry = GitHubTokenRegistry(vault: fixture.vault, defaults: fixture.defaults, metadataKey: fixture.key)
+        let registry = GitHubTokenRegistry(vault: fixture.vault, metadataKey: fixture.key)
         let first = try await registry.add(name: "Work", token: "ghp-work")
         let second = try await registry.add(name: "Personal", token: "ghp-personal")
         let initialDefault = await registry.defaultTokenID()
@@ -38,7 +38,7 @@ final class GitHubTokenRegistryTests: XCTestCase {
     func testDeletingReferencedTokenRequiresAndAppliesReplacement() async throws {
         let fixture = try RegistryFixture()
         defer { fixture.remove() }
-        let registry = GitHubTokenRegistry(vault: fixture.vault, defaults: fixture.defaults, metadataKey: fixture.key)
+        let registry = GitHubTokenRegistry(vault: fixture.vault, metadataKey: fixture.key)
         let oldToken = try await registry.add(name: "Old", token: "old-value")
         let replacement = try await registry.add(name: "Replacement", token: "new-value")
         let appID = UUID()
@@ -68,17 +68,9 @@ final class GitHubTokenRegistryTests: XCTestCase {
 }
 
 private struct RegistryFixture {
-    let suite: String
-    let key: String
-    let defaults: UserDefaults
+    let key = "registry.\(UUID().uuidString)"
+    let defaults = UserDefaults.standard
     let vault = InMemorySecretVault()
 
-    init() throws {
-        suite = "github-token-tests.\(UUID().uuidString)"
-        key = "registry.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileReadUnknown) }
-        self.defaults = defaults
-    }
-
-    func remove() { defaults.removePersistentDomain(forName: suite) }
+    func remove() { defaults.removeObject(forKey: key) }
 }
