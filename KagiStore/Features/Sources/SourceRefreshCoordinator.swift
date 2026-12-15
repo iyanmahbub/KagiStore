@@ -298,18 +298,29 @@ struct SourceRefreshCoordinator: Sendable {
             )
         }
         let resolver = GitHubUpdateResolver(session: session)
-        let pattern = request.githubAssetPattern?.trimmingCharacters(in: .whitespacesAndNewlines)
-            .flatMap { $0.isEmpty ? nil : $0 } ?? "*.ipa"
+        let pattern: String
+        if let configuredPattern = request.githubAssetPattern?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !configuredPattern.isEmpty {
+            pattern = configuredPattern
+        } else {
+            pattern = "*.ipa"
+        }
         let packages: [AppPackage]
         if let workflow = request.githubWorkflow?.trimmingCharacters(in: .whitespacesAndNewlines), !workflow.isEmpty {
             guard let branch = request.githubBranch?.trimmingCharacters(in: .whitespacesAndNewlines), !branch.isEmpty else {
                 throw GitHubUpdateResolverError.workflowNotFound("branch not configured")
             }
+            let marketingVersion: String
+            if let configuredVersion = request.githubMarketingVersion?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !configuredVersion.isEmpty {
+                marketingVersion = configuredVersion
+            } else {
+                marketingVersion = "Unknown"
+            }
             packages = try await resolver.workflowArtifacts(
                 repositoryURL: request.primaryURL,
                 bundleIdentifier: bundleIdentifier,
-                marketingVersion: request.githubMarketingVersion?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    .flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown",
+                marketingVersion: marketingVersion,
                 workflow: workflow,
                 branch: branch,
                 assetPattern: pattern,
