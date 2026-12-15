@@ -50,14 +50,15 @@ extension LibraryView {
         for target in affectedSignedApps {
             guard let source = target.renewalSource() else { continue }
             do {
-                guard let outcome = try await container.backgroundSigningQueue.run { [self] in
+                let queuedOutcome = try await container.backgroundSigningQueue.run { [self] in
                     try await resign(
                         target,
                         source: source,
                         healthyCert: healthyCert,
                         fallbackAppleID: fallbackAppleID
                     )
-                } else { continue }
+                }
+                guard let outcome = queuedOutcome else { continue }
                 if source.isPreviouslySigned, source.archive != outcome.artifact.signedIPAURL {
                     try? FileManager.default.removeItem(at: source.archive)
                 }
