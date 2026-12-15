@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import Storage
 import SwiftUI
-import Foundation
 
 @MainActor
 private enum SigningProgressStatus: Equatable {
