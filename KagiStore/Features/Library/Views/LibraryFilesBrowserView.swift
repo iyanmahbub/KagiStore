@@ -118,49 +118,59 @@ struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_lengt
         ByteCountFormatter.string(fromByteCount: temporaryMetrics.byteCount, countStyle: .file)
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            transferHubBanner
-            if let storageBreakdown {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Private Storage")
-                        .font(.caption.weight(.semibold))
-                    ForEach([
-                        storageBreakdown.documents,
-                        storageBreakdown.libraryDatabasesAndCaches,
-                        storageBreakdown.temporaryStaging,
-                        storageBreakdown.retainedResignSources
-                    ], id: \\.title) { item in
-                        HStack {
-                            Text(item.title).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(ByteCountFormatter.string(fromByteCount: item.byteCount, countStyle: .file))
-                                .monospacedDigit()
-                        }
-                        .font(.caption2)
+    @ViewBuilder
+    private var privateStorageSummary: some View {
+        if let storageBreakdown {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Private Storage")
+                    .font(.caption.weight(.semibold))
+                ForEach([
+                    storageBreakdown.documents,
+                    storageBreakdown.libraryDatabasesAndCaches,
+                    storageBreakdown.temporaryStaging,
+                    storageBreakdown.retainedResignSources
+                ], id: \.title) { item in
+                    HStack {
+                        Text(item.title).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: item.byteCount, countStyle: .file))
+                            .monospacedDigit()
                     }
+                    .font(.caption2)
                 }
-                .padding(12)
-                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
             }
-            if temporaryMetrics.itemCount > 0 {
-                Button {
-                    let report = WorkspaceCleaner().cleanTemporaryWorkspace()
-                    temporaryMetrics = WorkspaceCleaner().temporaryWorkspaceMetrics()
-                    statusMessage = report.summary
-                } label: {
-                    Label("Clean \(formattedTemporaryFileSize) Temp Files", systemImage: "sparkles")
+            .padding(12)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+        }
+    }
+
+    @ViewBuilder
+    private var temporaryCleanupControl: some View {
+        if temporaryMetrics.itemCount > 0 {
+            Button {
+                let report = WorkspaceCleaner().cleanTemporaryWorkspace()
+                temporaryMetrics = WorkspaceCleaner().temporaryWorkspaceMetrics()
+                statusMessage = report.summary
+            } label: {
+                Label("Clean \(formattedTemporaryFileSize) Temp Files", systemImage: "sparkles")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(.orange.opacity(0.14), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
             }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            transferHubBanner
+            privateStorageSummary
+            temporaryCleanupControl
             folderBreadcrumbs
             fileControls
             if isSelecting { batchActions }

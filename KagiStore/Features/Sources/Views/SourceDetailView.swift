@@ -47,65 +47,11 @@ struct SourceDetailView: View {
 
     var body: some View {
         List {
-            Section("Feed Settings") {
-                LabeledContent("Primary feed", value: source.url.host ?? source.url.absoluteString)
-                TextField("Optional backup mirror URL", text: $mirrorText)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                    .autocorrectionDisabled()
-                if source.isUsingMirror == true {
-                    Label("Using Mirror", systemImage: "arrow.triangle.2.circlepath")
-                        .foregroundStyle(.orange)
-                }
-                Button("Save Mirror") { saveMirror() }
-                Toggle("Show in Discover", isOn: Binding(
-                    get: { source.isHiddenFromDiscover != true },
-                    set: { source.isHiddenFromDiscover = !$0; savePreferences() }
-                ))
-                Toggle("Automatic app updates", isOn: Binding(
-                    get: { source.autoUpdateEnabled != false },
-                    set: { source.autoUpdateEnabled = $0; savePreferences() }
-                ))
-            }
+            feedSettingsSection
+            githubUpdateSettingsSection
+            shareSourceSection
 
-            if source.url.host?.lowercased() == "github.com" {
-                Section("GitHub Update Discovery") {
-                    TextField("Installed app bundle identifier", text: $githubBundleIdentifier)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Release asset / artifact pattern", text: $githubAssetPattern)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Text("Use wildcards such as Reader-*.ipa to match versioned releases.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("Actions workflow (optional)", text: $githubWorkflow)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    if !githubWorkflow.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        TextField("Actions branch", text: $githubBranch)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        TextField("Installed marketing version", text: $githubMarketingVersion)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Text("Only successful artifacts for the selected workflow and branch are considered.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button("Save GitHub update settings", action: saveGitHubSettings)
-                }
-                .id("source.github-updates")
-            }
-
-            Section("Share Source") {
-                TransferQRCodeView(url: source.url)
-                ShareLink(item: source.url) {
-                    Label("Share repository link", systemImage: "square.and.arrow.up")
-                }
-            }
-
-            Section("News · \(sourceNews.count)") {
+            Section {
                 if sourceNews.isEmpty {
                     Text("This source has no cached announcements.")
                         .foregroundStyle(.secondary)
@@ -123,9 +69,11 @@ struct SourceDetailView: View {
                         .padding(.vertical, 3)
                     }
                 }
+            } header: {
+                Text("News · \(sourceNews.count)")
             }
 
-            Section("Apps · \(sourceApps.count)") {
+            Section {
                 if !sourceCategories.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -175,6 +123,8 @@ struct SourceDetailView: View {
                         }
                     }
                 }
+            } header: {
+                Text("Apps · \(sourceApps.count)")
             }
         }
         .navigationTitle(source.name)
@@ -195,6 +145,78 @@ struct SourceDetailView: View {
             Button("OK", role: .cancel) { statusMessage = nil }
         } message: {
             Text(statusMessage ?? "")
+        }
+    }
+
+    private var feedSettingsSection: some View {
+        Section {
+            LabeledContent("Primary feed", value: source.url.host ?? source.url.absoluteString)
+            TextField("Optional backup mirror URL", text: $mirrorText)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                .autocorrectionDisabled()
+            if source.isUsingMirror == true {
+                Label("Using Mirror", systemImage: "arrow.triangle.2.circlepath")
+                    .foregroundStyle(.orange)
+            }
+            Button("Save Mirror") { saveMirror() }
+            Toggle("Show in Discover", isOn: Binding(
+                get: { source.isHiddenFromDiscover != true },
+                set: { source.isHiddenFromDiscover = !$0; savePreferences() }
+            ))
+            Toggle("Automatic app updates", isOn: Binding(
+                get: { source.autoUpdateEnabled != false },
+                set: { source.autoUpdateEnabled = $0; savePreferences() }
+            ))
+        } header: {
+            Text("Feed Settings")
+        }
+
+    }
+
+    @ViewBuilder
+    private var githubUpdateSettingsSection: some View {
+        if source.url.host?.lowercased() == "github.com" {
+            Section {
+                TextField("Installed app bundle identifier", text: $githubBundleIdentifier)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("Release asset / artifact pattern", text: $githubAssetPattern)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Text("Use wildcards such as Reader-*.ipa to match versioned releases.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Actions workflow (optional)", text: $githubWorkflow)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if !githubWorkflow.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    TextField("Actions branch", text: $githubBranch)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Installed marketing version", text: $githubMarketingVersion)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Text("Only successful artifacts for the selected workflow and branch are considered.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Button("Save GitHub update settings", action: saveGitHubSettings)
+            } header: {
+                Text("GitHub Update Discovery")
+            }
+            .id("source.github-updates")
+        }
+    }
+
+    private var shareSourceSection: some View {
+        Section {
+            TransferQRCodeView(url: source.url)
+            ShareLink(item: source.url) {
+                Label("Share repository link", systemImage: "square.and.arrow.up")
+            }
+        } header: {
+            Text("Share Source")
         }
     }
 
