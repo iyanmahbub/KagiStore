@@ -1,0 +1,53 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import XCTest
+@testable import KagiStore
+
+@MainActor
+final class ClipboardWatcherTests: XCTestCase {
+    func testForegroundInspectionPromptsOnlyForIPAAndRequiresExplicitImportTap() throws {
+        let defaults = try makeDefaults()
+        var clipboardURL = URL(string: "https://downloads.example/guide.pdf")
+        let watcher = ClipboardWatcher(defaults: defaults) { clipboardURL }
+        watcher.start()
+
+        watcher.inspectOnForeground()
+        XCTAssertNil(watcher.suggestion)
+
+        let archiveURL = try XCTUnwrap(URL(string: "https://downloads.example/App.IPA?token=abc#download"))
+        clipboardURL = archiveURL
+        watcher.inspectOnForeground()
+        let suggestion = try XCTUnwrap(watcher.suggestion)
+        guard case .ipaArchive(let offeredURL) = suggestion.payload else {
+            return XCTFail("Expected an opt-in IPA import suggestion")
+        }
+        XCTAssertEqual(offeredURL, archiveURL)
+        XCTAssertEqual(watcher.readSuggestedURL(for: suggestion), Optional(.ipaArchive(offeredURL)))
+        XCTAssertNotNil(watcher.suggestion, "Inspection alone must not consume the prompt or start a download")
+    }
+
+    func testDismissedIPAURLDoesNotPromptAgainAfterRestartOrQueryChanges() throws {
+        let defaults = try makeDefaults()
+        let firstURL = try XCTUnwrap(URL(string: "https://downloads.example/App.ipa?token=first"))
+        let firstWatcher = ClipboardWatcher(defaults: defaults) { firstURL }
+        firstWatcher.start()
+        firstWatcher.inspectOnForeground()
+        XCTAssertNotNil(firstWatcher.suggestion)
+        firstWatcher.dismiss()
+
+        let refreshedURL = try XCTUnwrap(URL(string: "https://downloads.example/App.ipa?token=rotated"))
+        let restartedWatcher = ClipboardWatcher(defaults: defaults) { refreshedURL }
+        restartedWatcher.start()
+        restartedWatcher.inspectOnForeground()
+
+        XCTAssertNil(restartedWatcher.suggestion)
+    }
+
+    private func makeDefaults() throws -> UserDefaults {
+        let suiteName = "ClipboardWatcherTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defaults.set(true, forKey: ClipboardWatcher.enabledKey)
+        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
+        return defaults
+    }
+}

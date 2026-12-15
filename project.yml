@@ -158,6 +158,7 @@ targets:
     sources:
       - KagiStoreTests/AppConfigurationTests.swift
       - KagiStoreTests/AppShortcutsProviderTests.swift
+      - KagiStoreTests/ClipboardWatcherTests.swift
       - KagiStoreTests/NavigationConfigurationTests.swift
       - KagiStoreTests/FoundationTests.swift
       - KagiStoreTests/CertificateArchivePasswordDiscoveryTests.swift

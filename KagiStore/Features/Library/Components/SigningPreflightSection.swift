@@ -8,6 +8,7 @@ import UIKit
 struct SigningPreflightSection: View {
     let report: PreSignValidationReport?
     let issueMessage: String?
+    let estimatedDuration: String?
     let isRunning: Bool
     let onRun: () -> Void
 
@@ -43,11 +44,23 @@ struct SigningPreflightSection: View {
                     systemImage: report.canProceed ? "checkmark.circle.fill" : "xmark.octagon.fill"
                 )
                 .foregroundStyle(report.canProceed ? Color.green : Color.red)
+                LabeledContent("Minimum iOS", value: report.minimumOSVersion ?? "Not declared")
+                if let match = report.udidMatch {
+                    LabeledContent(
+                        "Device eligibility",
+                        value: match.provisionsAllDevices
+                            ? "Profile allows all devices"
+                            : (match.isDeviceIncluded ? "This device is listed in the profile" : "This device is not listed in the profile")
+                    )
+                }
                 LabeledContent(
                     "Mach-O architectures",
                     value: report.architectures.isEmpty ? "Unknown" : report.architectures.joined(separator: ", ")
                 )
                 LabeledContent("Extensions inspected", value: "\(report.auditedExtensionCount)")
+                if let estimatedDuration {
+                    LabeledContent("Estimated signing time", value: estimatedDuration)
+                }
 
                 if report.issues.isEmpty {
                     Text("No blocking issues or warnings were found.")

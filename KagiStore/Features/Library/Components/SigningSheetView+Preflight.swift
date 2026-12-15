@@ -22,7 +22,13 @@ extension SigningSheetView {
         guard !isSigning, !isPreflighting else { return }
         isPreflighting = true
         preflightErrorMessage = nil
+        preflightEstimatedDuration = nil
         errorMessage = nil
+        if let sourceArchive = app.resolveArchiveURL(for: app.originalArchiveURL) ?? app.resolvedArchiveURL,
+           let fileSize = (try? sourceArchive.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+           fileSize >= 0 {
+            preflightEstimatedDuration = SigningDurationEstimator.displayEstimate(forByteCount: UInt64(fileSize))
+        }
         defer { isPreflighting = false }
         await container.diagnostics.record(
             domain: .library,

@@ -346,7 +346,7 @@ extension LibraryView {
         }
         modelContext.delete(app)
         try? modelContext.save()
-        Task { await LibrarySpotlightIndexer.remove(app) }
+        Task { await container.indexLibraryForSpotlight() }
     }
 
 }

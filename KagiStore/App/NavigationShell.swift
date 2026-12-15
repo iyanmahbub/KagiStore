@@ -288,15 +288,29 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 }
             }
             .overlay(alignment: .top) {
-                DiagnosticNoticeBanner(
-                    event: latestDiagnosticEvent,
-                    dismissedEventID: $dismissedDiagnosticEventID,
-                    isActive: scenePhase == .active,
-                    appLockEnabled: appLockEnabled,
-                    isAppUnlocked: isAppUnlocked,
-                    reduceMotion: effectiveReduceMotion,
-                    onViewDiagnosticLog: { showingDiagnosticLog = true }
-                )
+                VStack(spacing: 8) {
+                    if scenePhase == .active,
+                       (!appLockEnabled || isAppUnlocked),
+                       let suggestion = container.clipboardWatcher.suggestion {
+                        ClipboardImportPrompt(
+                            suggestion: suggestion,
+                            watcher: container.clipboardWatcher,
+                            downloads: container.downloads
+                        )
+                        .transition(effectiveReduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    }
+                    DiagnosticNoticeBanner(
+                        event: latestDiagnosticEvent,
+                        dismissedEventID: $dismissedDiagnosticEventID,
+                        isActive: scenePhase == .active,
+                        appLockEnabled: appLockEnabled,
+                        isAppUnlocked: isAppUnlocked,
+                        reduceMotion: effectiveReduceMotion,
+                        onViewDiagnosticLog: { showingDiagnosticLog = true }
+                    )
+                }
+                .padding(.top, 8)
+                .animation(effectiveReduceMotion ? nil : .snappy(duration: 0.24), value: container.clipboardWatcher.suggestion?.id)
             }
             .animation(effectiveReduceMotion ? nil : .easeInOut(duration: 0.2), value: latestDiagnosticEvent?.id)
             .sheet(isPresented: $showingDiagnosticLog) {

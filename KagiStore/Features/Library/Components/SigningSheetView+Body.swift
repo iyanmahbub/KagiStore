@@ -82,6 +82,7 @@ extension SigningSheetView {
             SigningPreflightSection(
                 report: preflightReport,
                 issueMessage: preflightErrorMessage,
+                estimatedDuration: preflightEstimatedDuration,
                 isRunning: isPreflighting || isSigning,
                 onRun: { Task { await runPreflight() } }
             )

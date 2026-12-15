@@ -114,7 +114,6 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                     downloads: container.downloads,
                     diagnostics: container.diagnostics
                 )
-                clipboardBanner
                 if let statusMessage {
                     Text(statusMessage)
                         .font(.footnote)
@@ -371,37 +370,6 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         )
     }
 
-    @ViewBuilder
-    private var clipboardBanner: some View {
-        if let suggestion = container.clipboardWatcher.suggestion {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: suggestion.payload.symbol)
-                    .font(.title3)
-                    .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(suggestion.payload.title)
-                        .font(.subheadline.weight(.semibold))
-                    Text(clipboardDetail(for: suggestion.payload))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    HStack(spacing: 8) {
-                        Button("Use") { accept(suggestion) }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                        Button("Dismiss") { container.clipboardWatcher.dismiss() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .homeHairlineSurface(cornerRadius: 14)
-            .padding(.horizontal)
-        }
-    }
-
     private var header: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("SIGNING STUDIO")
@@ -637,34 +605,6 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 }
         }
         .padding(.vertical, 9)
-    }
-
-    private func clipboardDetail(for payload: ClipboardWatcher.Payload) -> String {
-        switch payload {
-        case .pendingWebURL: "A web link may be on your clipboard. Tap Use to read it."
-        case .repositoryFeed(let url): url.absoluteString
-        case .ipaArchive(let url), .appStoreListing(let url): url.absoluteString
-        }
-    }
-
-    private func accept(_ suggestion: ClipboardWatcher.Suggestion) {
-        guard let payload = container.clipboardWatcher.readSuggestedURL(for: suggestion) else {
-            container.clipboardWatcher.dismiss()
-            return
-        }
-        switch payload {
-        case .pendingWebURL:
-            break
-        case .repositoryFeed(let url):
-            let context = container.persistence.container.mainContext
-            context.insert(StoredRepoSource(name: url.host ?? url.lastPathComponent, url: url))
-            try? context.save()
-        case .ipaArchive(let url):
-            container.downloads.enqueue(name: url.deletingPathExtension().lastPathComponent, from: url)
-        case .appStoreListing(let url):
-            UIApplication.shared.open(url)
-        }
-        container.clipboardWatcher.dismiss()
     }
 
     @MainActor

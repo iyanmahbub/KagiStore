@@ -71,6 +71,7 @@ struct SigningSheetView: View {
     @State var removeUncoveredExtensions = false
     @State var preflightReport: PreSignValidationReport?
     @State var preflightErrorMessage: String?
+    @State var preflightEstimatedDuration: String?
     @State var isPreflighting = false
     @State var isLoadingExtensionIdentifiers = false
     @State var extensionProfileLoadError: String?
