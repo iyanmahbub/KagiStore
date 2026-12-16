@@ -148,16 +148,23 @@ public struct NativeStandaloneSigningEngine: Sendable {
             source.bundleIdentifier, source.displayName, source.version, source.shortVersion,
             iconFile?.path, entitlementFile?.path, source.hookFrameworkPath, source.minimumOSVersion
         ]
-        let allocated = cStrings.map { value in value.map { string in string.withCString { strdup($0) } } }
-        defer { allocated.compactMap { $0 }.forEach { free($0) } }
-        options.bundle_id = allocated[0]
-        options.display_name = allocated[1]
-        options.version = allocated[2]
-        options.short_version = allocated[3]
-        options.icon_png_path = allocated[4]
-        options.entitlements_xml_path = allocated[5]
-        options.hook_framework_path = allocated[6]
-        options.min_ios = allocated[7]
+        let allocated: [UnsafeMutablePointer<CChar>?] = cStrings.map { optionalString in
+            guard let string = optionalString else { return nil }
+            return string.withCString { strdup($0) }
+        }
+        defer {
+            for ptr in allocated {
+                if let ptr { free(ptr) }
+            }
+        }
+        options.bundle_id = allocated[0].map { UnsafePointer($0) }
+        options.display_name = allocated[1].map { UnsafePointer($0) }
+        options.version = allocated[2].map { UnsafePointer($0) }
+        options.short_version = allocated[3].map { UnsafePointer($0) }
+        options.icon_png_path = allocated[4].map { UnsafePointer($0) }
+        options.entitlements_xml_path = allocated[5].map { UnsafePointer($0) }
+        options.hook_framework_path = allocated[6].map { UnsafePointer($0) }
+        options.min_ios = allocated[7].map { UnsafePointer($0) }
         options.min_ios_override = allocated[7] == nil ? 0 : 1
         return try body(&options)
     }
@@ -169,20 +176,20 @@ public struct NativeStandaloneSigningEngine: Sendable {
     }
 
     private struct CStringArray {
-        let pointer: UnsafePointer<UnsafePointer<CChar>?>?
+        let pointer: UnsafeMutablePointer<UnsafePointer<CChar>?>?
         let count: Int
-        let storage: UnsafeMutablePointer<UnsafePointer<CChar>?>?
+
         func release() {
-            guard let storage else { return }
+            guard let pointer else { return }
             for index in 0..<count {
-                if let value = storage[index] { free(UnsafeMutablePointer(mutating: value)) }
+                if let value = pointer[index] { free(UnsafeMutablePointer(mutating: value)) }
             }
-            storage.deallocate()
+            pointer.deallocate()
         }
     }
 
     private func ownCStringArray(_ values: [String]) -> CStringArray {
-        guard !values.isEmpty else { return CStringArray(pointer: nil, count: 0, storage: nil) }
+        guard !values.isEmpty else { return CStringArray(pointer: nil, count: 0) }
         let storage = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: values.count)
         for (index, value) in values.enumerated() {
             let duplicated: UnsafeMutablePointer<CChar>? = value.withCString { cString in
@@ -190,6 +197,6 @@ public struct NativeStandaloneSigningEngine: Sendable {
             }
             storage[index] = duplicated.map { UnsafePointer($0) }
         }
-        return CStringArray(pointer: UnsafePointer(storage), count: values.count, storage: storage)
+        return CStringArray(pointer: storage, count: values.count)
     }
 }

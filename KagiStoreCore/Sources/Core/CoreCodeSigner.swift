@@ -259,15 +259,22 @@ public actor CoreCodeSigner {
             entitlementsURL?.path,
             configuration.minimumOSVersionOverride
         ]
-        let allocated = strings.map { value in value.map { string in string.withCString { strdup($0) } } }
-        defer { allocated.compactMap { $0 }.forEach { free($0) } }
-        options.bundle_id = allocated[0]
-        options.display_name = allocated[1]
-        options.version = allocated[2]
-        options.short_version = allocated[3]
-        options.icon_png_path = allocated[4]
-        options.entitlements_xml_path = allocated[5]
-        options.min_ios = allocated[6]
+        let allocated: [UnsafeMutablePointer<CChar>?] = strings.map { optionalString in
+            guard let string = optionalString else { return nil }
+            return string.withCString { strdup($0) }
+        }
+        defer {
+            for ptr in allocated {
+                if let ptr { free(ptr) }
+            }
+        }
+        options.bundle_id = allocated[0].map { UnsafePointer($0) }
+        options.display_name = allocated[1].map { UnsafePointer($0) }
+        options.version = allocated[2].map { UnsafePointer($0) }
+        options.short_version = allocated[3].map { UnsafePointer($0) }
+        options.icon_png_path = allocated[4].map { UnsafePointer($0) }
+        options.entitlements_xml_path = allocated[5].map { UnsafePointer($0) }
+        options.min_ios = allocated[6].map { UnsafePointer($0) }
         options.min_ios_override = allocated[6] == nil ? 0 : 1
 
         return try appURL.path.withCString { appPath in
@@ -437,7 +444,7 @@ public actor CoreCodeSigner {
         return directory.appendingPathComponent("\(base.deletingPathExtension().lastPathComponent)-\(UUID().uuidString).ipa")
     }
 
-    private func makeCStringArray(_ values: [String]) -> (pointer: UnsafePointer<UnsafePointer<CChar>?>?, count: Int) {
+    private func makeCStringArray(_ values: [String]) -> (pointer: UnsafeMutablePointer<UnsafePointer<CChar>?>?, count: Int) {
         guard !values.isEmpty else { return (nil, 0) }
         let buffer = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: values.count)
         for (index, value) in values.enumerated() {
@@ -446,15 +453,14 @@ public actor CoreCodeSigner {
             }
             buffer[index] = duplicated.map { UnsafePointer($0) }
         }
-        return (UnsafePointer(buffer), values.count)
+        return (buffer, values.count)
     }
 
-    private func freeCStringArray(_ array: (pointer: UnsafePointer<UnsafePointer<CChar>?>?, count: Int)) {
+    private func freeCStringArray(_ array: (pointer: UnsafeMutablePointer<UnsafePointer<CChar>?>?, count: Int)) {
         guard let pointer = array.pointer else { return }
-        let mutable = UnsafeMutablePointer(mutating: pointer)
         for index in 0..<array.count {
-            if let value = mutable[index] { free(UnsafeMutablePointer(mutating: value)) }
+            if let value = pointer[index] { free(UnsafeMutablePointer(mutating: value)) }
         }
-        mutable.deallocate()
+        pointer.deallocate()
     }
 }
