@@ -45,7 +45,7 @@ extension LocalHTTPSInstaller {
                 case .failed(let error):
                     finish(.failure(error))
                 case .cancelled:
-                    finish(.failure(KagiError.unavailable("The client closed the connection.")))
+                    finish(.failure(LocalHTTPSClientError.disconnected))
                 default:
                     break
                 }
@@ -56,7 +56,7 @@ extension LocalHTTPSInstaller {
                 } else if let data, !data.isEmpty {
                     finish(.success(data))
                 } else if isComplete {
-                    finish(.failure(KagiError.unavailable("The client closed the connection.")))
+                    finish(.failure(LocalHTTPSClientError.disconnected))
                 } else {
                     finish(.failure(KagiError.unavailable("The client sent an empty request chunk.")))
                 }
@@ -126,6 +126,10 @@ extension LocalHTTPSInstaller {
     func removeContinuation(_ id: UUID) {
         continuations[id] = nil
     }
+}
+
+enum LocalHTTPSClientError: Error, Sendable {
+    case disconnected
 }
 
 private final class LocalHTTPSContinuationGate: @unchecked Sendable {

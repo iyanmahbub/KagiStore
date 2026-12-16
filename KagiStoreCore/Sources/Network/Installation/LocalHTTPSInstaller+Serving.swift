@@ -4,6 +4,7 @@ import Darwin
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
+import KagiStoreMachO
 @preconcurrency import Network
 import Security
 import Storage
@@ -45,8 +46,8 @@ extension LocalHTTPSInstaller {
                 try await serveRequest(requestData, over: connection)
             }
         } catch {
+            if Task.isCancelled || isClientDisconnect(error) { return }
             let nsError = error as NSError
-            if [Int(ECONNRESET), Int(EPIPE), Int(ECANCELED)].contains(nsError.code) { return }
             await DiagnosticLogger.shared.record(
                 domain: .files,
                 operation: "local-install-transport",
@@ -58,6 +59,17 @@ extension LocalHTTPSInstaller {
             )
             publish(.failed(error.localizedDescription))
         }
+    }
+
+    private func isClientDisconnect(_ error: any Error) -> Bool {
+        if error is LocalHTTPSClientError { return true }
+        if let networkError = error as? NWError,
+           case .posix(let code) = networkError {
+            return [.ECONNRESET, .EPIPE, .ECANCELED].contains(code)
+        }
+        let nsError = error as NSError
+        return nsError.domain == NSPOSIXErrorDomain
+            && [Int(ECONNRESET), Int(EPIPE), Int(ECANCELED)].contains(nsError.code)
     }
 
     func serveRequest(_ requestData: Data, over connection: NWConnection) async throws {

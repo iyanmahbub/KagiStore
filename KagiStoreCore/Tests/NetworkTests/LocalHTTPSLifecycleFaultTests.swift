@@ -231,7 +231,9 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
     private func send(_ bytes: some Sequence<UInt8>, over connection: NWConnection) async throws {
         let data = Data(bytes)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            let gate = OneShotContinuationGate()
             connection.send(content: data, completion: .contentProcessed { error in
+                guard gate.claim() else { return }
                 if let error {
                     continuation.resume(throwing: error)
                 } else {
@@ -243,7 +245,9 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
 
     private func receive(over connection: NWConnection) async throws -> Data {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, any Error>) in
+            let gate = OneShotContinuationGate()
             connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, isComplete, error in
+                guard gate.claim() else { return }
                 if let error {
                     continuation.resume(throwing: error)
                 } else if let data, !data.isEmpty {
@@ -261,10 +265,10 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         if case .cancelled = connection.state { return }
         if case .failed = connection.state { return }
         let closed = expectation(description: "TLS connection closed")
-        closed.assertForOverFulfill = false
+        let gate = OneShotContinuationGate()
         connection.stateUpdateHandler = { state in
-            if case .failed = state { closed.fulfill() }
-            if case .cancelled = state { closed.fulfill() }
+            if case .failed = state, gate.claim() { closed.fulfill() }
+            if case .cancelled = state, gate.claim() { closed.fulfill() }
         }
         await fulfillment(of: [closed], timeout: 5)
     }
