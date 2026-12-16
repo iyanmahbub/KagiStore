@@ -220,6 +220,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
         let cancellation = connectionCancellation(for: connection)
         let completion = OneShotConnectionCompletion<Void>(over: connection, cancellation: cancellation)
+        faultStep("client completion prepared")
         let timeoutTask = Task {
             do {
                 try await Task.sleep(for: .seconds(5))
@@ -234,20 +235,31 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                     guard completion.install(continuation) else { return }
                     completion.start {
+                        faultStep("client start registration entered")
                         connection.stateUpdateHandler = { state in
                             switch state {
+                            case .setup:
+                                faultStep("client state setup")
+                            case .preparing:
+                                faultStep("client state preparing")
                             case .ready:
+                                faultStep("client state ready callback")
                                 completion.resume(returning: ())
+                                faultStep("client state readiness resumed")
                             case .failed(let error):
+                                faultStep("client state failed callback")
                                 completion.resume(throwing: error)
                             case .cancelled:
+                                faultStep("client state cancelled callback")
                                 completion.resume(throwing: CancellationError())
                             default:
                                 break
                             }
                         }
                         connection.start(queue: DispatchQueue(label: "KagiStore-HTTPS-fault-client"))
+                        faultStep("client start call returned")
                     }
+                    faultStep("client continuation returned")
                 }
             } onCancel: {
                 completion.cancel(throwing: CancellationError())
