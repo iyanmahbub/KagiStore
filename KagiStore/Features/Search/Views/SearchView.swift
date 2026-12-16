@@ -7,6 +7,7 @@ import Storage
 import SwiftData
 import SwiftUI
 import UIKit
+import Signing
 
 /// Unified local search across Discover, Library, tweaks, identities, and Settings.
 struct SearchView: View {
