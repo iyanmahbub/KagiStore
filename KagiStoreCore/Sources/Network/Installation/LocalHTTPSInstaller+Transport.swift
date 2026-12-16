@@ -33,32 +33,18 @@ extension LocalHTTPSInstaller {
     }
 
     func receiveChunk(_ connection: NWConnection) async throws -> Data {
-        defer { connection.stateUpdateHandler = nil }
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { continuation in
             let gate = LocalHTTPSContinuationGate()
-            let finish: @Sendable (Result<Data, any Error>) -> Void = { result in
-                guard gate.claim() else { return }
-                continuation.resume(with: result)
-            }
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .failed(let error):
-                    finish(.failure(error))
-                case .cancelled:
-                    finish(.failure(LocalHTTPSClientError.disconnected))
-                default:
-                    break
-                }
-            }
             connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
+                guard gate.claim() else { return }
                 if let error {
-                    finish(.failure(error))
+                    continuation.resume(throwing: error)
                 } else if let data, !data.isEmpty {
-                    finish(.success(data))
+                    continuation.resume(returning: data)
                 } else if isComplete {
-                    finish(.failure(LocalHTTPSClientError.disconnected))
+                    continuation.resume(throwing: LocalHTTPSClientError.disconnected)
                 } else {
-                    finish(.failure(KagiError.unavailable("The client sent an empty request chunk.")))
+                    continuation.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
                 }
             }
         }
