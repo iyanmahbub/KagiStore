@@ -3,6 +3,7 @@
 import Darwin
 import Foundation
 import KagiFoundation
+import KagiStoreMachO
 @preconcurrency import Network
 import Security
 import Signing
@@ -241,23 +242,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
                     guard completion.install(continuation) else { return }
                     completion.start {
                         writeFaultStep("client start registration entered")
-                        connection.stateUpdateHandler = { state in
-                            writeFaultStep("client state update: \(state)")
-                            switch state {
-                            case .ready:
-                                completion.resume(returning: ())
-                            case .waiting(let error):
-                                writeFaultStep("client state waiting: \(error)")
-                                completion.resume(throwing: error)
-                            case .failed(let error):
-                                writeFaultStep("client state failed: \(error)")
-                                completion.resume(throwing: error)
-                            case .cancelled:
-                                completion.resume(throwing: CancellationError())
-                            default:
-                                break
-                            }
-                        }
+                        connection.stateUpdateHandler = FaultTestConnectionCallbacks.readiness(completion)
                         connection.start(queue: DispatchQueue(label: "KagiStore-HTTPS-fault-client"))
                         writeFaultStep("client start call returned")
                     }
@@ -367,14 +352,11 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         if case .cancelled = connection.state { return }
         if case .failed = connection.state { return }
         let closed = expectation(description: "TLS connection closed")
-        let gate = OneShotContinuationGate()
-        connection.stateUpdateHandler = { state in
-            if case .failed = state, gate.claim() { closed.fulfill() }
-            if case .cancelled = state, gate.claim() { closed.fulfill() }
-        }
+        let closeSignal = OneShotConnectionCloseExpectation(closed)
+        connection.stateUpdateHandler = FaultTestConnectionCallbacks.closed(closeSignal)
         switch connection.state {
         case .failed, .cancelled:
-            if gate.claim() { closed.fulfill() }
+            closeSignal.fulfillOnce()
         default:
             break
         }
@@ -397,6 +379,57 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("The first startup did not reach its readiness wait")
+    }
+}
+
+private enum FaultTestConnectionCallbacks {
+    nonisolated static func readiness(
+        _ completionBox: OneShotConnectionCompletion<Void>
+    ) -> @Sendable (NWConnection.State) -> Void {
+        { state in
+            writeFaultStep("client state update: \(state)")
+            switch state {
+            case .ready:
+                completionBox.resume(returning: ())
+            case .waiting(let error):
+                writeFaultStep("client state waiting: \(error)")
+                completionBox.resume(throwing: error)
+            case .failed(let error):
+                writeFaultStep("client state failed: \(error)")
+                completionBox.resume(throwing: error)
+            case .cancelled:
+                completionBox.resume(throwing: CancellationError())
+            default:
+                break
+            }
+        }
+    }
+
+    nonisolated static func closed(
+        _ signal: OneShotConnectionCloseExpectation
+    ) -> @Sendable (NWConnection.State) -> Void {
+        { state in
+            switch state {
+            case .failed, .cancelled:
+                Task { @MainActor in signal.fulfillOnce() }
+            default:
+                break
+            }
+        }
+    }
+}
+
+private final class OneShotConnectionCloseExpectation: @unchecked Sendable {
+    private let expectation: XCTestExpectation
+    private let gate = OneShotContinuationGate()
+
+    init(_ expectation: XCTestExpectation) {
+        self.expectation = expectation
+    }
+
+    @MainActor
+    func fulfillOnce() {
+        if gate.claim() { expectation.fulfill() }
     }
 }
 
