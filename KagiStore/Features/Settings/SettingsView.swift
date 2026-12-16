@@ -58,6 +58,34 @@ struct SettingsView: View {
         Array(recentChipStorage.split(separator: "\n").map(String.init).prefix(3))
     }
 
+    private var topScrollEdgeFade: some View {
+        AppTheme.canvasBackground
+            .mask {
+                LinearGradient(
+                    colors: [.black.opacity(0.92), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(height: 14)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private var bottomScrollEdgeFade: some View {
+        AppTheme.canvasBackground
+            .mask {
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.88)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(height: 24)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             List {
@@ -108,26 +136,8 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background { AppTheme.canvasBackground.ignoresSafeArea() }
             .scrollDismissesKeyboard(.interactively)
-            .overlay(alignment: .top) {
-                LinearGradient(
-                    colors: [AppTheme.canvasBackground.opacity(0.92), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 14)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .overlay(alignment: .bottom) {
-                LinearGradient(
-                    colors: [.clear, AppTheme.canvasBackground.opacity(0.88)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 24)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
+            .overlay(alignment: .top) { topScrollEdgeFade }
+            .overlay(alignment: .bottom) { bottomScrollEdgeFade }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .tint(AppTheme.accent)
