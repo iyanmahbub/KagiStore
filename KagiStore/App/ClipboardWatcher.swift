@@ -8,9 +8,14 @@ import UIKit
 private enum ClipboardPatternCompletion {
     nonisolated static func make(
         continuation: CheckedContinuation<Bool, Never>
-    ) -> @Sendable (Set<UIPasteboard.DetectionPattern>, (any Error)?) -> Void {
-        { patterns, error in
-            continuation.resume(returning: error == nil && patterns.contains(.probableWebURL))
+    ) -> @Sendable (Result<[Set<UIPasteboard.DetectionPattern>], any Error>) -> Void {
+        { result in
+            switch result {
+            case .success(let itemSets):
+                continuation.resume(returning: itemSets.contains { $0.contains(.probableWebURL) })
+            case .failure:
+                continuation.resume(returning: false)
+            }
         }
     }
 }
@@ -21,7 +26,7 @@ private enum ClipboardPatternDetector {
         await withCheckedContinuation { continuation in
             pasteboard.detectPatterns(
                 for: [.probableWebURL],
-                in: nil,
+                inItemSet: nil,
                 completionHandler: ClipboardPatternCompletion.make(continuation: continuation)
             )
         }
