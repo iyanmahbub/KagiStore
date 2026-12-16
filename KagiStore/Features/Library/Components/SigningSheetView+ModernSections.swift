@@ -50,6 +50,7 @@ extension SigningSheetView {
         }
     }
 
+    @ViewBuilder
     private var appCustomizationControls: some View {
         let hasCustomIcon = customIconPNGData != nil
         VStack(alignment: .leading, spacing: 10) {
