@@ -280,7 +280,7 @@ public actor CoreCodeSigner {
         return try appURL.path.withCString { appPath in
             try password.withCString { passwordPointer in
                 try provision.withUnsafeBytes { profile in
-                    try p12.withUnsafeBytes { identity in
+                    p12.withUnsafeBytes { identity in
                         kagi_core_sign_app_pkcs12(
                             appPath,
                             profile.bindMemory(to: UInt8.self).baseAddress,

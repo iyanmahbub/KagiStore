@@ -145,13 +145,6 @@ final class CoreCodeSignatureBuilderTests: XCTestCase {
         bytes[offset + 3] = UInt8(truncatingIfNeeded: value)
     }
 
-    private func writeLittleEndianUInt32(_ value: UInt32, into bytes: inout [UInt8], at offset: Int) {
-        bytes[offset] = UInt8(truncatingIfNeeded: value)
-        bytes[offset + 1] = UInt8(truncatingIfNeeded: value >> 8)
-        bytes[offset + 2] = UInt8(truncatingIfNeeded: value >> 16)
-        bytes[offset + 3] = UInt8(truncatingIfNeeded: value >> 24)
-    }
-
     private func blob(magic: UInt32, payload: Data) -> Data {
         let length = UInt32(payload.count + 8)
         return Data([

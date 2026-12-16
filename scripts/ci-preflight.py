@@ -858,6 +858,173 @@ def swift_type_scopes(code: str) -> list[tuple[int, int, str, str, bool]]:
     return scopes
 
 
+def _swift_top_level_split(source: str, delimiter: str) -> list[str]:
+    """Split Swift text on a delimiter while ignoring nested delimiters."""
+    pieces: list[str] = []
+    stack: list[str] = []
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    start = 0
+    for index, char in enumerate(source):
+        if char in pairs:
+            stack.append(pairs[char])
+        elif stack and char == stack[-1]:
+            stack.pop()
+        elif char == delimiter and not stack:
+            pieces.append(source[start:index])
+            start = index + 1
+    pieces.append(source[start:])
+    return pieces
+
+
+def _swift_parameter_signature(code: str, opening: int, closing: int) -> tuple[tuple[str, str], ...]:
+    parameters: list[tuple[str, str]] = []
+    for start, end in swift_top_level_arguments(code, opening, closing):
+        argument = code[start:end].strip()
+        parts = _swift_top_level_split(argument, ":")
+        if len(parts) == 1:
+            parameters.append(("", re.sub(r"\s+", "", argument)))
+            continue
+        labels = re.findall(r"`([^`]+)`|\b([A-Za-z_]\w*)\b|(?<!\w)_\b", parts[0])
+        label = next((quoted or word or "_" for quoted, word in labels), "")
+        type_text = _swift_top_level_split(":".join(parts[1:]), "=")[0]
+        parameters.append((label, re.sub(r"\s+", "", type_text)))
+    return tuple(parameters)
+
+
+def _swift_member_signatures(code: str, match: re.Match[str]) -> list[tuple[object, ...]]:
+    kind = match.group(1)
+    if kind in {"var", "let"}:
+        line_end = code.find("\n", match.end())
+        if line_end < 0:
+            line_end = len(code)
+        tail = code[match.end():line_end]
+        # Computed properties and closure initializers start a brace body. Keep only
+        # the declaration head, but preserve names in comma-separated declarations.
+        head_chars: list[str] = []
+        stack: list[str] = []
+        pairs = {"(": ")", "[": "]"}
+        for char in tail:
+            if char in pairs:
+                stack.append(pairs[char])
+            elif stack and char == stack[-1]:
+                stack.pop()
+            elif char == "{" and not stack:
+                break
+            head_chars.append(char)
+        names: list[str] = []
+        for declarator in _swift_top_level_split("".join(head_chars), ","):
+            name_match = re.match(r"\s*(?:`([^`]+)`|([A-Za-z_]\w*))", declarator)
+            if name_match:
+                names.append(name_match.group(1) or name_match.group(2))
+        if not names:
+            return []
+        prefix_start = max(code.rfind("\n", 0, match.start()), code.rfind("{", 0, match.start())) + 1
+        is_static = bool(re.search(r"\b(?:static|class)\s+", code[prefix_start:match.start()]))
+        return [("property", is_static, name) for name in names]
+
+    cursor = match.end()
+    name = "init"
+    failable = ""
+    if kind == "func":
+        remainder = code[cursor:]
+        name_match = re.match(r"\s*(`[^`]+`|[A-Za-z_]\w*|[^\s(<]+)", remainder)
+        if name_match is None:
+            return []
+        name = name_match.group(1).strip("`")
+        cursor += name_match.end()
+        generic_open = code.find("<", cursor)
+        opening = code.find("(", cursor)
+        if opening < 0:
+            return []
+        if generic_open >= 0 and generic_open < opening:
+            generic_close = code.find(">", generic_open, opening)
+            if generic_close >= 0:
+                cursor = generic_close + 1
+                opening = code.find("(", cursor)
+    else:
+        while cursor < len(code) and code[cursor].isspace():
+            cursor += 1
+        if cursor < len(code) and code[cursor] in "?!":
+            failable = code[cursor]
+            cursor += 1
+        opening = code.find("(", cursor)
+        if opening < 0:
+            return []
+
+    closing = swift_matching_delimiter(code, opening)
+    if closing is None:
+        return []
+    parameters = _swift_parameter_signature(code, opening, closing)
+    tail_end = code.find("{", closing + 1)
+    if tail_end < 0:
+        tail_end = code.find("\n", closing + 1)
+    if tail_end < 0:
+        tail_end = len(code)
+    tail = code[closing + 1:tail_end]
+    effects = tuple(re.findall(r"\b(?:async|throws|rethrows)\b", tail))
+    return_match = re.search(r"->\s*(.+)", tail, re.DOTALL)
+    return_type = re.sub(r"\s+", "", return_match.group(1)) if return_match else ""
+    prefix_start = max(code.rfind("\n", 0, match.start()), code.rfind("{", 0, match.start())) + 1
+    is_static = bool(re.search(r"\b(?:static|class)\s+", code[prefix_start:match.start()]))
+    return [(kind, is_static, name, failable, parameters, effects, return_type)]
+
+
+def duplicate_swift_declaration_issues(path: Path, source: str) -> list[str]:
+    """Find duplicate member signatures declared directly in one Swift type/extension scope."""
+    code = swift_code_without_comments_or_strings(source)
+    scopes = swift_type_scopes(code)
+    if not scopes:
+        return []
+    brace_depth = [0] * len(code)
+    depth = 0
+    for index, char in enumerate(code):
+        brace_depth[index] = depth
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth = max(0, depth - 1)
+
+    declarations = re.compile(r"\b(func|init|var|let)\b")
+    seen: dict[tuple[int, tuple[object, ...]], tuple[int, str]] = {}
+    issues: list[str] = []
+    for opening, closing, _scope_kind, scope_name, _main_actor in scopes:
+        member_depth = brace_depth[opening] + 1
+        for match in declarations.finditer(code, opening + 1, closing):
+            if brace_depth[match.start()] != member_depth:
+                continue
+            signatures = _swift_member_signatures(code, match)
+            if not signatures:
+                continue
+            line = swift_line_number(code, match.start())
+            for signature in signatures:
+                key = (opening, signature)
+                previous = seen.get(key)
+                if previous is None:
+                    seen[key] = (line, scope_name)
+                    continue
+                first_line, _ = previous
+                relative = path.relative_to(ROOT).as_posix() if path.is_absolute() and path.is_relative_to(ROOT) else path.as_posix()
+                issues.append(
+                    f"Duplicate Swift member declaration in type/extension '{scope_name}' at "
+                    f"{relative}:{line} (first declared at line {first_line})."
+                )
+    return issues
+
+
+def check_repository_duplicate_swift_declarations() -> list[str]:
+    roots = ("KagiStoreCore/Sources", "KagiStoreCore/Tests", "KagiStore", "KagiStoreTests")
+    paths = sorted(path for root in roots for path in (ROOT / root).rglob("*.swift"))
+    issues: list[str] = []
+    for path in paths:
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            issues.append(f"Could not read Swift file {path.relative_to(ROOT)}: {error}")
+            continue
+        issues.extend(duplicate_swift_declaration_issues(path, source))
+    return issues
+
+
 def check_pasteboard_detection_callbacks() -> list[str]:
     """Require UIKit pasteboard detection to use the isolated Sendable callback bridge."""
     issues: list[str] = []
@@ -1557,6 +1724,7 @@ def main() -> int:
     issues = security_check(paths)
     issues.extend(check_mixed_language_swiftpm_targets())
     issues.extend(check_swift_static_guards(static_guard_swift_paths(args.staged)))
+    issues.extend(check_repository_duplicate_swift_declarations())
     issues.extend(check_repository_section_headers())
     issues.extend(check_pasteboard_detection_callbacks())
     issues.extend(check_swift6_concurrency_guards(args.staged))

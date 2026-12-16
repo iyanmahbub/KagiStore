@@ -222,6 +222,40 @@ func publish() {
         self.assertEqual(ci_preflight.check_bare_switch_return_source(self.path, void_with_closure_parameter), [])
 
 
+class DuplicateSwiftDeclarationGuardTests(unittest.TestCase):
+    def test_flags_duplicate_method_and_property_declarations_in_same_scope(self) -> None:
+        source = """struct Fixture {
+    func encode(_ value: UInt32, into bytes: inout [UInt8]) {}
+    func encode(_ value: UInt32, into bytes: inout [UInt8]) {}
+    init(_ value: Int) {}
+    init(_ value: Int) {}
+    let first, payload: Data
+    var payload: Data
+}
+"""
+        issues = ci_preflight.duplicate_swift_declaration_issues(Path("Fixture.swift"), source)
+        self.assertEqual(len(issues), 3)
+        self.assertTrue(all("type/extension 'Fixture'" in issue for issue in issues))
+
+    def test_allows_overloads_and_does_not_cross_nested_type_scopes(self) -> None:
+        source = """struct Fixture {
+    func encode(_ value: UInt32) {}
+    func encode(_ value: Data) {}
+    struct Nested {
+        func encode(_ value: UInt32) {}
+    }
+}
+"""
+        self.assertEqual(
+            ci_preflight.duplicate_swift_declaration_issues(Path("Fixture.swift"), source),
+            [],
+        )
+
+    def test_repository_guard_scans_requested_swift_roots(self) -> None:
+        issues = ci_preflight.check_repository_duplicate_swift_declarations()
+        self.assertEqual(issues, [])
+
+
 class SwiftPMMixedLanguageGuardTests(unittest.TestCase):
     def test_rejects_swift_and_c_sources_in_a_target(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
