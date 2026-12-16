@@ -238,6 +238,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
                     completion.start {
                         writeFaultStep("client start registration entered")
                         connection.stateUpdateHandler = { state in
+                            writeFaultStep("client state update: \(state)")
                             switch state {
                             case .ready:
                                 completion.resume(returning: ())
