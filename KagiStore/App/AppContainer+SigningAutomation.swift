@@ -15,6 +15,59 @@ extension AppContainer {
             .compactMap { $0 }
     }
 
+    /// Removes only superseded, app-owned signed IPA files while leaving records and source archives intact.
+    func pruneSupersededSignedArchives(in modelContext: ModelContext) {
+        let defaults = UserDefaults.standard
+        let policy = SignedArchiveRetentionPolicy(
+            rawValue: defaults.string(forKey: SettingsStorageKeys.signedArchiveRetentionPolicy) ?? ""
+        ) ?? .defaultPolicy
+        guard policy != .keepAll else { return }
+        let apps = (try? modelContext.fetch(FetchDescriptor<StoredLibraryApp>())) ?? []
+        let pinnedIDs = Set(
+            (defaults.string(forKey: "homePinnedAppIdentifiers") ?? "")
+                .split(separator: ";")
+                .map(String.init)
+        )
+        let hasActiveWork = activeWorkCount > 0
+        let artifacts = apps.compactMap { app -> SignedArchiveRetentionArtifact? in
+            guard app.originKind == "signed",
+                  app.archiveURL != nil || app.archiveRelativePath != nil,
+                  let archive = app.resolvedArchiveURL,
+                  FileManager.default.fileExists(atPath: archive.path) else { return nil }
+            return SignedArchiveRetentionArtifact(
+                recordID: app.id,
+                originKind: app.originKind,
+                bundleIdentifier: app.bundleIdentifier,
+                cloneSuffix: app.cloneSuffix,
+                signedAt: app.signedAt,
+                addedAt: app.addedAt,
+                archiveURL: archive,
+                isActiveOrPinned: pinnedIDs.contains("library|\(app.id.uuidString)"),
+                isReferencedByActiveJob: hasActiveWork
+            )
+        }
+        let candidates = SignedArchiveRetentionPlanner.recordsToPrune(from: artifacts, policy: policy)
+        guard !candidates.isEmpty else { return }
+        let candidateIDs = Set(candidates.map(\.recordID))
+        var changed = false
+        for app in apps where candidateIDs.contains(app.id) {
+            guard let archive = app.resolvedArchiveURL,
+                  !ArchiveCleanupPolicy.removable(
+                    [archive],
+                    within: [signedArchivesDirectory]
+                  ).isEmpty else { continue }
+            do {
+                try FileManager.default.removeItem(at: archive)
+                app.archiveURL = nil
+                app.archiveRelativePath = nil
+                changed = true
+            } catch {
+                continue
+            }
+        }
+        if changed { try? modelContext.save() }
+    }
+
     /// Applies the import-stage rules to an app that was just added to the Library.
     /// Returns a short message for the user, or `nil` when no rule had anything to do.
     func applyImportRules(to app: StoredLibraryApp, in modelContext: ModelContext) async -> String? {

@@ -216,11 +216,11 @@ private enum AutomationSettingsSearchCatalog {
         SettingsSearchEntry(
             id: "automation.signing-rules",
             title: "Signing rules",
-            detail: "Auto Sign new imports, install after signing, and delete archives after signing or installing.",
+            detail: "Auto Sign, install or delete after signing, and retain the newest signed archives safely.",
             group: .signingProtection,
             anchor: "automation.signing-rules",
             symbol: "signature",
-            keywords: "auto sign install after signing delete cleanup archive ipa automatic rules"
+            keywords: "auto sign install after signing delete cleanup archive ipa retention keep latest superseded automatic rules"
         ),
         SettingsSearchEntry(
             id: "automation.queues",

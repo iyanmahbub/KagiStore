@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import Storage
 
 /// Resets only persisted user preferences; account records, Keychain items, certificates,
 /// pairing files, repositories, and Library content are deliberately not touched.
@@ -12,6 +13,7 @@ enum SettingsPreferenceReset {
         "defaultStripWatchApps", "defaultStripUnusedLocalizations", "defaultEntitlementPreset",
         "extensionSigningPolicy", "multiAppleIDEnabled", "ppqProtectionEnabled",
         "certificateRevocationGuardrail", "ocspCheckFrequencyHours", "signingRetryCount",
+        SettingsStorageKeys.signedArchiveRetentionPolicy,
         "appearanceStyle", "appThemePreset", "structuralSurfaceTheme", "syncAlternateIconToTheme",
         "pureBlackDarkTheme", "toolTileArtStyle", "preferredImportAction", "glassSurfaceIntensity",
         "appLanguage", "reduceMotionInApp", "useIPadSidebarLayout", "useCustomAccent", "customAccentHex",

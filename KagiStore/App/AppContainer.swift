@@ -95,6 +95,9 @@ public final class AppContainer {
     func endSigningActivity(_ id: UUID) {
         signingTasks.removeAll { $0.id == id }
         activeSigningOperations = max(0, signingTasks.count)
+        if activeSigningOperations == 0 {
+            pruneSupersededSignedArchives(in: persistence.container.mainContext)
+        }
         Task { await scheduleExpiryReminders() }
     }
 
@@ -106,6 +109,9 @@ public final class AppContainer {
         tabs: TabRouter = TabRouter(),
         configuration: AppConfiguration = AppConfiguration()
     ) {
+        UserDefaults.standard.register(defaults: [
+            SettingsStorageKeys.signedArchiveRetentionPolicy: SignedArchiveRetentionPolicy.defaultPolicy.rawValue
+        ])
         self.persistence = persistence
         self.vault = vault
         self.tabs = tabs
