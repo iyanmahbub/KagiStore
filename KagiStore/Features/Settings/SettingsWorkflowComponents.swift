@@ -186,6 +186,31 @@ struct SettingsWorkflowChoice: Identifiable, Hashable {
     var id: String { value }
 }
 
+struct SettingsWorkflowPastePermissionRow: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 11) {
+            SettingsWorkflowBadge(symbol: "hand.raised.fill", tint: .orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Pasteboard Permission")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(
+                    "If iOS asks to paste from another app, allow access to use URL suggestions. "
+                        + "You can review paste access in this app’s iOS Settings."
+                )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+        }
+        .frame(minHeight: 48, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct SettingsWorkflowButtonRow: View {
     let title: String
     let detail: String?

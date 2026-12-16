@@ -124,7 +124,7 @@ extension SearchView {
 
     @ViewBuilder
     func settingsDestination(for result: SearchFeature.Result) -> some View {
-        if let group = result.context.flatMap { SettingsGroup(rawValue: $0) } {
+        if let group = result.context.flatMap({ SettingsGroup(rawValue: $0) }) {
             SearchSettingsDestination(container: container, group: group)
         } else {
             ContentUnavailableView("Setting no longer available", systemImage: "gearshape")

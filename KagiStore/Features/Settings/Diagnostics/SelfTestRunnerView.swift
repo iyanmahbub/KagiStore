@@ -207,7 +207,8 @@ struct SelfTestRunnerView: View {
         let status = machine.withUnsafeMutableBufferPointer { buffer in
             sysctlbyname("hw.machine", buffer.baseAddress, &size, nil, 0)
         }
-        return status == 0 ? String(cString: machine) : UIDevice.current.model
+        let machineIdentifier = machine.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }
+        return status == 0 ? String(decoding: machineIdentifier, as: UTF8.self) : UIDevice.current.model
     }
 
     private func color(for status: AppSelfTestResult.Status) -> Color {

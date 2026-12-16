@@ -47,7 +47,7 @@ final class InstallationCoordinator {
                     )
                 },
                 httpsAttempt: {
-                    try await self.startHTTPSHandoff(
+                    _ = try await self.startHTTPSHandoff(
                         ipaURL: ipaURL,
                         bundleIdentifier: bundleIdentifier,
                         displayName: displayName,
