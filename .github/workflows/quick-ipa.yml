@@ -1,0 +1,180 @@
+name: Quick unsigned arm64 IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label for the archive build
+        required: true
+        type: choice
+        default: xcode-27
+        options: [xcode-27, macos-26, macos-15, macos-latest]
+      channel:
+        description: Build channel for the unsigned IPA
+        required: true
+        type: choice
+        default: test
+        options: [auto, test, dev, nightly, beta, rc, stable]
+      bust_cache:
+        description: Skip restoring existing job-scoped build caches
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  CI: 'true'
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALLED_DEPENDENCY_CHECK: '1'
+  DERIVED_DATA: build/DerivedData
+  KAGISTORE_CHANNEL: ${{ inputs.channel != 'auto' && inputs.channel || 'test' }}
+
+jobs:
+  build-ipa:
+    name: Build unsigned arm64 IPA
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare macOS build tools and restore the IPA cache
+        uses: ./.github/actions/prepare-macos-build
+        with:
+          cache-key: kagistore-quick-ipa-${{ runner.os }}-${{ inputs.runner }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**') }}
+          restore-keys: |
+            kagistore-quick-ipa-${{ runner.os }}-${{ inputs.runner }}-
+          cache-path: |
+            KagiStoreCore/.build
+            ~/Library/Caches/org.swift.swiftpm
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/opt/swiftlint
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/Cellar/swiftlint
+            build/DerivedData
+          bust_cache: ${{ inputs.bust_cache }}
+          save-cache: 'false'
+          generate-project: 'true'
+          setup-log: ${{ runner.temp }}/ipa-setup.log
+
+      - name: Resolve build channel and version
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$KAGISTORE_CHANNEL" in
+            test) configuration=Test; label=Test ;;
+            dev) configuration=Dev; label=Dev ;;
+            nightly) configuration=Dev; label=Nightly ;;
+            beta) configuration=Beta; label=Beta ;;
+            rc) configuration=RC; label=RC ;;
+            stable) configuration=Release; label=Stable ;;
+            *) echo "Unsupported KAGISTORE_CHANNEL: $KAGISTORE_CHANNEL" >&2; exit 2 ;;
+          esac
+          build_number="$(git rev-list --count HEAD)"
+          {
+            printf 'configuration=%s\n' "$configuration"
+            printf 'label=%s\n' "$label"
+            printf 'build_number=%s\n' "$build_number"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Generate channel brand icons
+        run: scripts/generate-icons.sh
+
+      - name: Archive unsigned ${{ steps.build.outputs.label }} app
+        shell: bash
+        env:
+          BUILD_NUMBER: ${{ steps.build.outputs.build_number }}
+          CONFIGURATION: ${{ steps.build.outputs.configuration }}
+          LABEL: ${{ steps.build.outputs.label }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          set -o pipefail
+          if xcodebuild archive -quiet \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration "$CONFIGURATION" \
+            -destination 'generic/platform=iOS' \
+            -archivePath "build/KagiStore-${LABEL}.xcarchive" \
+            -derivedDataPath "$DERIVED_DATA" \
+            -jobs "$(sysctl -n hw.ncpu)" \
+            -parallelizeTargets \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY='' \
+            ARCHS=arm64 2>&1 | tee "$RUNNER_TEMP/archive.log"; then
+            :
+          else
+            archive_status=${PIPESTATUS[0]}
+            scripts/ci-annotate-log-tail.sh "Archive compiler errors" "$RUNNER_TEMP/archive.log" 50
+            exit "$archive_status"
+          fi
+
+      - name: Package and verify unsigned ${{ steps.build.outputs.label }} IPA
+        shell: bash
+        env:
+          LABEL: ${{ steps.build.outputs.label }}
+        run: |
+          set -euo pipefail
+          archive="build/KagiStore-${LABEL}.xcarchive"
+          ipa="build/KagiStore-${LABEL}-Build-${GITHUB_RUN_NUMBER}.ipa"
+          scripts/package-ipa.sh "$archive" "$ipa" "$KAGISTORE_CHANNEL" 2>&1 | tee "$RUNNER_TEMP/package.log"
+          scripts/ci-verify-ipa.sh "$ipa"
+
+      - name: Upload archive and packaging logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KagiStore-Quick-IPA-Logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ipa-setup.log
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/package.log
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload unsigned ${{ steps.build.outputs.label }} IPA
+        id: ipa_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KagiStore-${{ steps.build.outputs.label }}-Build-${{ github.run_number }}.ipa
+          path: build/KagiStore-${{ steps.build.outputs.label }}-Build-${{ github.run_number }}.ipa
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 3
+
+      - name: Summarize IPA size and SHA-256
+        shell: bash
+        env:
+          LABEL: ${{ steps.build.outputs.label }}
+          BUILD_NUMBER: ${{ steps.build.outputs.build_number }}
+          IPA_PATH: build/KagiStore-${{ steps.build.outputs.label }}-Build-${{ github.run_number }}.ipa
+          ARTIFACT_URL: ${{ steps.ipa_upload.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          bytes="$(stat -f '%z' "$IPA_PATH")"
+          mib="$(awk -v bytes="$bytes" 'BEGIN { printf "%.2f", bytes / 1048576 }')"
+          sha256="$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')"
+          {
+            echo "## KagiStore $LABEL build $BUILD_NUMBER"
+            echo
+            echo "| Channel | Build | IPA size | SHA-256 |"
+            echo "|---|---:|---:|---|"
+            echo "| $LABEL | $BUILD_NUMBER | ${mib} MiB (${bytes} bytes) | \`$sha256\` |"
+            echo
+            echo "[Download IPA artifact]($ARTIFACT_URL)"
+          } >> "$GITHUB_STEP_SUMMARY"
