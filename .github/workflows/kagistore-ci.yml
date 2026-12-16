@@ -35,6 +35,11 @@ on:
         type: choice
         default: xcode-27
         options: [xcode-27, macos-26, macos-15, macos-latest]
+      core_test_filter:
+        description: Optional SwiftPM test-name filter for focused diagnostics
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -229,9 +234,14 @@ jobs:
         shell: bash
         env:
           NSUnbufferedIO: 'YES'
+          CORE_TEST_FILTER: ${{ inputs.core_test_filter || '' }}
         run: |
           set -o pipefail
-          if swift test --package-path KagiStoreCore --jobs "$(sysctl -n hw.ncpu)" \
+          test_args=(--package-path KagiStoreCore --jobs "$(sysctl -n hw.ncpu)")
+          if [[ -n "$CORE_TEST_FILTER" ]]; then
+            test_args+=(--filter "$CORE_TEST_FILTER")
+          fi
+          if swift test "${test_args[@]}" \
             2>&1 | tee "$RUNNER_TEMP/core-test.log"; then
             :
           else
