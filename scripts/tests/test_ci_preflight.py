@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -125,6 +126,30 @@ func testOptionalTryIsHandled() {
 class ReadOnlySwiftGuardTests(unittest.TestCase):
     path = Path("Fixture.swift")
 
+    def test_repository_has_no_title_shorthand_section_initializers(self) -> None:
+        self.assertEqual(ci_preflight.check_repository_section_headers(), [])
+
+    def test_core_signing_models_are_not_misattributed_to_signing(self) -> None:
+        relative = "KagiStoreCore/Sources/Core/CoreCodeSigner.swift"
+        source = (ci_preflight.ROOT / relative).read_text(encoding="utf-8")
+        self.assertNotIn("Signing", ci_preflight.missing_package_imports(relative, source))
+
+    def test_core_signer_target_does_not_depend_on_signing_engine(self) -> None:
+        manifest = (ci_preflight.ROOT / "KagiStoreCore/Package.swift").read_text(encoding="utf-8")
+        target = re.search(
+            r'\.target\(\s*name: "CoreSigner",\s*dependencies: \[([^]]*)\]',
+            manifest,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(target)
+        assert target is not None
+        self.assertNotIn('"Signing"', target.group(1))
+        self.assertIn('"SigningModels"', target.group(1))
+
+    def test_ignored_localization_artifacts_are_excluded(self) -> None:
+        cache_path = ci_preflight.ROOT / ".cache/signing-audit/test/Base.lproj"
+        self.assertTrue(ci_preflight.is_git_ignored_path(cache_path))
+
     def test_tweak_detail_view_uses_explicit_overview_section(self) -> None:
         source_path = ci_preflight.ROOT / "KagiStore/Features/Studio/TweakVault/TweakDetailView.swift"
         source = source_path.read_text(encoding="utf-8")
@@ -135,13 +160,17 @@ class ReadOnlySwiftGuardTests(unittest.TestCase):
         self.assertIn('Text("Overview")', source)
         self.assertIn("private var dependencyCount: Int", source)
 
-    def test_section_guard_flags_only_title_shorthand_without_mutating_source(self) -> None:
-        shorthand = 'var body: some View { List { Section("Overview") { Text("OK") } } }\n'
-        original = shorthand
-        issues = ci_preflight.check_section_initializer_source(self.path, shorthand)
-        self.assertEqual(len(issues), 1)
-        self.assertIn("Section { ... } header:", issues[0])
-        self.assertEqual(shorthand, original)
+    def test_section_guard_flags_literal_and_dynamic_title_shorthand(self) -> None:
+        shorthand_cases = [
+            'var body: some View { List { Section("Overview") { Text("OK") } } }\n',
+            'var body: some View { List { Section(title) { Text("OK") } } }\n',
+        ]
+        for shorthand in shorthand_cases:
+            original = shorthand
+            issues = ci_preflight.check_section_initializer_source(self.path, shorthand)
+            self.assertEqual(len(issues), 1)
+            self.assertIn("Section { ... } header:", issues[0])
+            self.assertEqual(shorthand, original)
 
         explicit = 'var body: some View { List { Section { Text("OK") } header: { Text("Overview") } } }\n'
         self.assertEqual(ci_preflight.check_section_initializer_source(self.path, explicit), [])

@@ -15,10 +15,10 @@ struct PairingImportSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Accepted formats") {
+                Section {
                     Label("Lockdown pairing record (.plist)", systemImage: "doc.text")
                     Label("iOS Remote Pairing record (.rppairing)", systemImage: "iphone.gen3.badge.key")
-                }
+                } header: { Text("Accepted formats") }
                 Section {
                     Text("""
                     Classic Lockdown and Remote Pairing records are validated and stored securely. The selected record determines the session protocol; Remote Pairing requires iOS 17.4 or later and opens device services through the local tunnel at \(AFCTunnelInstaller.defaultHost). Records are limited to \(PairingFileValidator.maximumFileSize / 1_024) KiB.

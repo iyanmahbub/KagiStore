@@ -21,7 +21,7 @@ struct PairingTunnelInstallCard: View {
     let onInstall: () -> Void
 
     var body: some View {
-        Section("Install over Device Tunnel") {
+        Section {
             Picker("Signed app", selection: $selectedAppID) {
                 Text("Choose a signed app").tag(nil as UUID?)
                 ForEach(libraryApps) { app in
@@ -47,7 +47,7 @@ struct PairingTunnelInstallCard: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             }
-        }
+        } header: { Text("Install over Device Tunnel") }
     }
 
     /// Human-readable progress copy for each tunnel state.

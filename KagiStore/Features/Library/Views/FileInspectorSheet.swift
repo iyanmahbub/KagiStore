@@ -29,7 +29,7 @@ struct FileInspectorSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("File") {
+                Section {
                     LabeledContent("Name", value: fileURL.lastPathComponent)
                     if let digest {
                         LabeledContent(
@@ -37,9 +37,9 @@ struct FileInspectorSheet: View {
                             value: ByteCountFormatter.string(fromByteCount: digest.byteCount, countStyle: .file)
                         )
                     }
-                }
+                } header: { Text("File") }
                 if supportsText {
-                    Section(isInfoPlist ? "Info.plist XML" : "Contents") {
+                    Section {
                         if isInfoPlist {
                             Text("Edits are saved to this workspace file only; they do not rewrite a separate IPA archive.")
                                 .font(.footnote)
@@ -55,9 +55,9 @@ struct FileInspectorSheet: View {
                             }
                             .disabled(isSaving)
                         }
-                    }
+                    } header: { Text(isInfoPlist ? "Info.plist XML" : "Contents") }
                 }
-                Section("Checksums") {
+                Section {
                     if let digest {
                         digestRow(title: "SHA-256", value: digest.sha256)
                         digestRow(title: "MD5", value: digest.md5)
@@ -70,7 +70,7 @@ struct FileInspectorSheet: View {
                             .foregroundStyle(.red)
                             .textSelection(.enabled)
                     }
-                }
+                } header: { Text("Checksums") }
             }
             .navigationTitle(isInfoPlist ? "Edit Info.plist" : "Inspect File")
             .navigationBarTitleDisplayMode(.inline)
@@ -155,10 +155,22 @@ struct FileInspectorSheet: View {
 private enum FileTextDocument {
     static func readText(at url: URL) throws -> String {
         let data = try BoundedFileReader.read(from: url, maximumSize: 4 * 1_024 * 1_024)
-        switch url.pathExtension.lowercased() {
+        return try readText(
+            data,
+            pathExtension: url.pathExtension,
+            lastPathComponent: url.lastPathComponent
+        )
+    }
+
+    private static func readText(
+        _ data: Data,
+        pathExtension: String,
+        lastPathComponent: String
+    ) throws -> String {
+        switch pathExtension.lowercased() {
         case "plist":
             let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
-            if url.lastPathComponent.caseInsensitiveCompare("Info.plist") == .orderedSame,
+            if lastPathComponent.caseInsensitiveCompare("Info.plist") == .orderedSame,
                !(object is [String: Any] || object is NSDictionary) {
                 throw CocoaError(.propertyListReadCorrupt)
             }

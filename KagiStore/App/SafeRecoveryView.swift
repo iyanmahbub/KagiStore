@@ -3,6 +3,7 @@
 import Storage
 import SwiftData
 import SwiftUI
+import Foundation
 
 struct SafeRecoveryView: View {
     let onContinue: () -> Void
@@ -16,15 +17,15 @@ struct SafeRecoveryView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Safe Recovery") {
+                Section {
                     Label("KagiStore detected two launches that ended before the app stabilized.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                     Text("Clear disposable cache or cached repository feeds, then continue. Signing certificates in Keychain and device pairing records are not changed.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Safe Recovery") }
 
-                Section("Recovery actions") {
+                Section {
                     Button(role: .destructive) {
                         clearCaches()
                     } label: {
@@ -39,10 +40,10 @@ struct SafeRecoveryView: View {
                     .disabled(isClearing)
                     Button("Continue to KagiStore", action: onContinue)
                         .buttonStyle(.borderedProminent)
-                }
+                } header: { Text("Recovery actions") }
 
                 if let statusMessage {
-                    Section("Status") { Text(statusMessage) }
+                    Section { Text(statusMessage) } header: { Text("Status") }
                 }
             }
             .navigationTitle("Safe Recovery")

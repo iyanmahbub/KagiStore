@@ -20,7 +20,7 @@ struct SourceTransferSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Export · \(sources.count) sources") {
+                Section {
                     Button("Prepare JSON export", systemImage: "doc.text") {
                         prepareJSONExport()
                     }
@@ -37,18 +37,18 @@ struct SourceTransferSheet: View {
                             Label("Share URL list", systemImage: "square.and.arrow.up")
                         }
                     }
-                }
+                } header: { Text("Export · \(sources.count) sources") }
 
-                Section("Import") {
+                Section {
                     Button("Choose JSON or text list", systemImage: "square.and.arrow.down") {
                         showingImporter = true
                     }
                     Text("Duplicate URLs are skipped. JSON exports may include names and backup mirrors.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Import") }
                 if let statusMessage {
-                    Section("Import Result") { Text(statusMessage) }
+                    Section { Text(statusMessage) } header: { Text("Import Result") }
                 }
             }
             .navigationTitle("Source Lists")

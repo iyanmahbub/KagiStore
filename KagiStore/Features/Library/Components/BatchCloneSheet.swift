@@ -25,15 +25,15 @@ struct BatchCloneSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Source IPA") {
+                Section {
                     LabeledContent("App", value: app.name)
                     Text(app.bundleIdentifier)
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
-                }
+                } header: { Text("Source IPA") }
 
-                Section("Batch") {
+                Section {
                     Stepper("Create \(cloneCount) clone\(cloneCount == 1 ? "" : "s")", value: $cloneCount, in: 1...20)
                     TextField("Suffix base", text: $baseSuffix)
                         .textInputAutocapitalization(.never)
@@ -43,7 +43,7 @@ struct BatchCloneSheet: View {
                     Label("Estimated output: \(estimatedBatchSize)", systemImage: "externaldrive")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Batch") }
 
                 Section {
                     Label(

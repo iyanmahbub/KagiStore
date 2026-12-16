@@ -19,14 +19,14 @@ struct DiagnosticsSettingsSection: View {
     var body: some View {
         SelfTestRunnerView(container: container)
 
-        Section("Live Install Console") {
+        Section {
             Toggle("Show Live Logs During Install", isOn: $showLiveInstallLogs)
             Text("Displays real-time signing and installation console steps on screen.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Live Install Console") }
 
-        Section("Diagnostics Export") {
+        Section {
             Button("Activity & Diagnostic Logs") {
                 Task {
                     logEntries = await container.logger.snapshot()
@@ -55,7 +55,7 @@ struct DiagnosticsSettingsSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Diagnostics Export") }
         .id("diagnostics.export")
     }
 

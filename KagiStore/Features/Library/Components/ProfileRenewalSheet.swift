@@ -39,7 +39,7 @@ struct ProfileRenewalSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Installed App") {
+                Section {
                     LabeledContent("App", value: app.name)
                     LabeledContent("Bundle ID", value: app.bundleIdentifier)
                     if let expirationDate = app.expirationDate {
@@ -48,9 +48,9 @@ struct ProfileRenewalSheet: View {
                             value: expirationDate.formatted(date: .abbreviated, time: .shortened)
                         )
                     }
-                }
+                } header: { Text("Installed App") }
 
-                Section("Apple Developer Account") {
+                Section {
                     if appleIDAccounts.isEmpty {
                         Text("Connect the Apple ID that owns this app's existing App ID.")
                             .font(.footnote)
@@ -63,9 +63,9 @@ struct ProfileRenewalSheet: View {
                             }
                         }
                     }
-                }
+                } header: { Text("Apple Developer Account") }
 
-                Section("Trusted Device") {
+                Section {
                     if pairingFiles.isEmpty {
                         Text("Import a trusted pairing record in the Games tab to renew profiles.")
                             .font(.footnote)
@@ -86,7 +86,7 @@ struct ProfileRenewalSheet: View {
                     Text("The target UDID is taken from the selected pairing record; an entered UDID must match it.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Trusted Device") }
 
                 Section {
                     Text(

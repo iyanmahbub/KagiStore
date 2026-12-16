@@ -36,7 +36,7 @@ extension SigningSheetView {
                     .accessibilityLabel("More signing sheet options")
                 }
             }
-            Section("Signing Mode") {
+            Section {
                 SigningCapsuleSelector(
                     title: "Signing sheet mode",
                     options: [SigningCapsuleOption(title: "Simple", value: "simple"), SigningCapsuleOption(title: "Pro", value: "pro")],
@@ -59,8 +59,8 @@ extension SigningSheetView {
                     Toggle("Allow Auto to try the next available engine", isOn: $autoFallbackEnabled)
                         .font(.caption)
                 }
-            }
-            Section("Identity") {
+            } header: { Text("Signing Mode") }
+            Section {
                 SigningIdentityCard(
                     method: method,
                     certificate: certificates.first(where: { $0.id == selectedCertificateID }),
@@ -80,10 +80,10 @@ extension SigningSheetView {
                     }
                     .font(.caption.weight(.semibold))
                 }
-            }
-            Section("Quick Presets") {
+            } header: { Text("Identity") }
+            Section {
                 SigningQuickPresetBar(apply: applyQuickPreset)
-            }
+            } header: { Text("Quick Presets") }
             if sheetIsPro {
                 proSigningSections
             } else {
@@ -102,7 +102,7 @@ extension SigningSheetView {
                     )
                 }
             }
-            Section("Preflight & Route") {
+            Section {
                 SigningPreflightStatusPill(
                     report: preflightReport,
                     issueMessage: preflightErrorMessage,
@@ -118,7 +118,7 @@ extension SigningSheetView {
                 Text("Install After Signing is off by default. The selected route is confirmed at handoff time.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-            }
+            } header: { Text("Preflight & Route") }
             if sheetIsPro {
                 SigningPreflightSection(
                     report: preflightReport,
@@ -129,14 +129,14 @@ extension SigningSheetView {
                 )
             }
             if let signingInfoMessage {
-                Section("Signing Note") {
+                Section {
                     Label(signingInfoMessage, systemImage: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Signing Note") }
             }
             if let installTriggeredBundleIdentifier {
-                Section("Installation Started") {
+                Section {
                     Text("The installation request was handed to iOS. You can open the app after installation completes.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -146,7 +146,7 @@ extension SigningSheetView {
                             if !opened { errorMessage = "This app has no URL scheme available for the Open App action." }
                         }
                     }
-                }
+                } header: { Text("Installation Started") }
             }
             if hasSigningProgress {
                 SigningProgressStagesView(
@@ -205,12 +205,12 @@ extension SigningSheetView {
             stripsWatchApps: $stripWatchApps,
             stripsLocalizations: $stripUnusedLocalizations
         )
-        Section("App Icon") {
+        Section {
             PhotosPicker(selection: $selectedIconPickerItem, matching: .images) {
                 Label(customIconPNGData == nil ? "Choose app icon" : "Replace app icon", systemImage: "photo")
             }
             if customIconPNGData != nil { Button("Remove icon") { customIconPNGData = nil; selectedIconPickerItem = nil } }
-        }
+        } header: { Text("App Icon") }
         RuntimePatchSigningSection(
             appearanceOverride: $appearanceOverride,
             enableFilesAccess: $enableFilesAccess,
@@ -221,14 +221,14 @@ extension SigningSheetView {
         TweakSelectionSection(tweaks: tweaks, selectedTweakIDs: $selectedTweakIDs, enableElleKit: $enableElleKitForSigning)
         appGroupsSection
         if let entitlementTeamPrefixPreview {
-            Section("Entitlement Remap Preview") {
+            Section {
                 Text(entitlementTeamPrefixPreview)
                     .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
-            }
+            } header: { Text("Entitlement Remap Preview") }
         }
-        Section("Extension Profile Mode") {
+        Section {
             Picker("Mode", selection: Binding(
                 get: { extensionProfileMode },
                 set: { mode in
@@ -240,17 +240,17 @@ extension SigningSheetView {
                 Text("Main Profile").tag("mainProfile")
                 Text("Remove Extensions").tag("removeExtensions")
             }
-        }
+        } header: { Text("Extension Profile Mode") }
         extensionProfilesSection
         entitlementsSection
-        Section("Advanced safety") {
+        Section {
             Picker("Revocation policy", selection: $revocationGuardrailRaw) {
                 Text("Warn").tag(RevocationGuardrail.warnBeforeSigning.rawValue)
                 Text("Block").tag(RevocationGuardrail.blockSigning.rawValue)
-                Text("Allow").tag(RevocationGuardrail.allowSigning.rawValue)
+                Text("Allow").tag(RevocationGuardrail.allow.rawValue)
             }
             Toggle("Show live signing and installation logs", isOn: $showLiveInstallLogs)
-        }
+        } header: { Text("Advanced safety") }
     }
 
     var body: some View {

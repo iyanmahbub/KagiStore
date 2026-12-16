@@ -5,7 +5,7 @@ import SwiftUI
 /// Explains the app's credential boundary and the privacy-safe data model.
 struct PrivacyPreferencesSection: View {
     var body: some View {
-        Section("Credential Boundaries") {
+        Section {
             Label("Certificates and Apple ID secrets stay in the device Keychain.", systemImage: "key.horizontal")
             Label("Vault backups are passphrase-protected with AES-GCM.", systemImage: "lock.doc")
             Label("Library search indexing contains app metadata only.", systemImage: "magnifyingglass")
@@ -16,7 +16,7 @@ struct PrivacyPreferencesSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Credential Boundaries") }
         .id("security.credentials")
     }
 }

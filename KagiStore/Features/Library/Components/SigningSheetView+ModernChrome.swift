@@ -243,7 +243,7 @@ struct SigningSectionCustomizationSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Pin sections and set order") {
+                Section {
                     ForEach(sections, id: \.self) { section in
                         Toggle(isOn: Binding(
                             get: { pinned.contains(section) },
@@ -257,7 +257,7 @@ struct SigningSectionCustomizationSheet: View {
                         }
                     }
                     .onMove { sections.move(fromOffsets: $0, toOffset: $1) }
-                }
+                } header: { Text("Pin sections and set order") }
                 Section {
                     Text("Pinned sections move before the other accordions. Drag rows to set the order used in Simple mode.")
                         .font(.footnote)

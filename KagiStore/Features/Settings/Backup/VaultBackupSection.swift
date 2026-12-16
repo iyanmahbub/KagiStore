@@ -36,7 +36,7 @@ struct VaultBackupSection: View {
     }
 
     var body: some View {
-        Section("Vault Backup") {
+        Section {
             Toggle("Include repository sources", isOn: $includeRepositories)
             Toggle("Include signing presets", isOn: $includePresets)
             Toggle("Include tweak metadata", isOn: $includeTweakMetadata)
@@ -87,7 +87,7 @@ struct VaultBackupSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Vault Backup") }
         .id("backup.vault")
         .fileImporter(
             isPresented: $showingImporter,

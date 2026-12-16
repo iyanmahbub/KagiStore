@@ -48,7 +48,7 @@ struct StorageSettingsSection: View {
     }
 
     var body: some View {
-        Section("Storage Breakdown") {
+        Section {
             LabeledContent("Disposable cache", value: Self.formatted(cacheMetrics.cacheBytes))
             LabeledContent("Imported archives", value: Self.formatted(directoryBytes["Imported archives"] ?? 0))
             LabeledContent("Signed archives", value: Self.formatted(directoryBytes["Signed archives"] ?? 0))
@@ -61,11 +61,11 @@ struct StorageSettingsSection: View {
                 Label(isWorking ? "Measuring…" : "Refresh storage breakdown", systemImage: "arrow.clockwise")
             }
             .disabled(isWorking)
-        }
+        } header: { Text("Storage Breakdown") }
         .id("storage.breakdown")
         .task { await refreshStorage() }
 
-        Section("Cleanup & File Management") {
+        Section {
             Button(role: .destructive) {
                 Task { await clearCache() }
             } label: {
@@ -89,10 +89,10 @@ struct StorageSettingsSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Cleanup & File Management") }
         .id("storage.cleanup")
 
-        Section("HTTP Response Cache") {
+        Section {
             LabeledContent("Cached response data", value: Self.formatted(responseCacheBytes))
             Button(role: .destructive) {
                 URLCache.shared.removeAllCachedResponses()
@@ -101,10 +101,10 @@ struct StorageSettingsSection: View {
             } label: {
                 Label("Clear HTTP response cache", systemImage: "trash")
             }
-        }
+        } header: { Text("HTTP Response Cache") }
         .id("storage.image-cache")
 
-        Section("Repository Feed Cache") {
+        Section {
             LabeledContent("Cached app records", value: "\(catalogEntries.count)")
             LabeledContent("Cached news records", value: "\(newsEntries.count)")
             Button(role: .destructive) { showingFeedCacheConfirmation = true } label: {
@@ -113,7 +113,7 @@ struct StorageSettingsSection: View {
             Text("Configured sources remain saved; refresh them to rebuild their app and news cache.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Repository Feed Cache") }
         .id("storage.feed-cache")
         .confirmationDialog(
             "Clear cached repository apps and news?",

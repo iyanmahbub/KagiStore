@@ -20,7 +20,7 @@ struct ConnectivitySettingsSection: View {
     @State private var statusMessage: String?
 
     var body: some View {
-        Section("Dynamic DNS & Network Privacy") {
+        Section {
             LabeledContent("Anisette server", value: container.configuration.anisetteServerURL?.host ?? "Default")
             LabeledContent("Certificate host", value: container.configuration.sslCertificateBaseURL?.host ?? "Default")
             LabeledContent(
@@ -89,7 +89,7 @@ struct ConnectivitySettingsSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Dynamic DNS & Network Privacy") }
         .id("connectivity.dns")
         .alert("Connectivity", isPresented: Binding(
             get: { statusMessage != nil },

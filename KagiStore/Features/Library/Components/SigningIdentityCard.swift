@@ -5,6 +5,7 @@ import LocalAuthentication
 import Signing
 import Storage
 import SwiftUI
+import Foundation
 
 struct SigningIdentityCard: View {
     let method: SigningMethod
@@ -199,7 +200,7 @@ struct SigningIdentitySwitcherSheet: View {
                         .foregroundStyle(.red)
                 }
                 if identityFilter != .certificate {
-                    Section("Apple ID") {
+                    Section {
                         ForEach(filteredAccounts) { account in
                             identityRow(
                                 title: account.appleIDEmail,
@@ -226,10 +227,10 @@ struct SigningIdentitySwitcherSheet: View {
                                 }
                             }
                         }
-                    }
+                    } header: { Text("Apple ID") }
                 }
                 if identityFilter != .appleID {
-                    Section("Certificates") {
+                    Section {
                         ForEach(filteredCertificates) { certificate in
                             identityRow(
                                 title: certificate.name,
@@ -243,7 +244,7 @@ struct SigningIdentitySwitcherSheet: View {
                                 Task { await select(.certificate, id: certificate.id, team: certificate.teamIdentifier ?? "") }
                             }
                         }
-                    }
+                    } header: { Text("Certificates") }
                 }
             }
             .searchable(text: $searchText, prompt: "Search name, email, or team")

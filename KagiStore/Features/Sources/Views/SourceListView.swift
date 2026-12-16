@@ -248,19 +248,19 @@ private struct SourceHealthAuditView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Audit Summary") {
+                Section {
                     LabeledContent("Healthy", value: "\(summary.healthy)")
                     LabeledContent("Needs review", value: "\(summary.attention)")
                     Text("Health reflects HTTPS transport and the time of the last successful refresh. "
                          + "It is not a guarantee that a repository or app package is safe.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
-                Section("Source Details") {
+                } header: { Text("Audit Summary") }
+                Section {
                     ForEach(sources) { source in
                         auditRow(source)
                     }
-                }
+                } header: { Text("Source Details") }
             }
             .navigationTitle("Source Health Audit")
             .navigationBarTitleDisplayMode(.inline)

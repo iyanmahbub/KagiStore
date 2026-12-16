@@ -30,13 +30,16 @@ if conflicts:
 PY
 
 staged_swift="$(git diff --cached --name-only --diff-filter=ACMR -- '*.swift')"
-[ -n "$staged_swift" ] || exit 0
+if [ -n "$staged_swift" ]; then
+    set +e
+    python3 scripts/ci-preflight.py --staged --fix
+    preflight_status=$?
+    set -e
 
-set +e
-python3 scripts/ci-preflight.py --staged --fix
-preflight_status=$?
-set -e
+    # Re-stage just the staged Swift paths after safe fixes, even when a guard blocks commit.
+    git diff --cached --name-only -z --diff-filter=ACMR -- '*.swift' | xargs -0 git add --
+    [ "$preflight_status" -eq 0 ] || exit "$preflight_status"
+fi
 
-# Re-stage just the staged Swift paths after safe fixes, even when a guard blocks commit.
-git diff --cached --name-only -z --diff-filter=ACMR -- '*.swift' | xargs -0 git add --
-exit "$preflight_status"
+# Run all repository-wide checks even when this commit does not touch Swift sources.
+python3 scripts/ci-preflight.py

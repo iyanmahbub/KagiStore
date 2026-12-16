@@ -6,7 +6,7 @@ import Observation
 import UIKit
 
 private enum ClipboardPatternCompletion {
-    static func make(
+    nonisolated static func make(
         continuation: CheckedContinuation<Bool, Never>
     ) -> @Sendable (Set<UIPasteboard.DetectionPattern>, (any Error)?) -> Void {
         { patterns, error in
@@ -15,6 +15,7 @@ private enum ClipboardPatternCompletion {
     }
 }
 
+@MainActor
 private enum ClipboardPatternDetector {
     static func detectProbableWebURL(on pasteboard: UIPasteboard) async -> Bool {
         await withCheckedContinuation { continuation in

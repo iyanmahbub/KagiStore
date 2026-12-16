@@ -34,7 +34,7 @@ struct SelfTestRunnerView: View {
     }
 
     var body: some View {
-        Section("On-Device Self-Test") {
+        Section {
             Button {
                 Task { await runChecks() }
             } label: {
@@ -84,7 +84,7 @@ struct SelfTestRunnerView: View {
                 }
                 .accessibilityIdentifier("selfTest.shareReport")
             }
-        }
+        } header: { Text("On-Device Self-Test") }
     }
 
     private var summaryPanel: some View {

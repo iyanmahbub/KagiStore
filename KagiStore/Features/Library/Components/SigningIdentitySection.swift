@@ -24,7 +24,7 @@ struct SigningIdentitySection: View {
     let allowMultipleAppleIDs: Bool
 
     var body: some View {
-        Section("Active Signing Identity") {
+        Section {
             HStack(spacing: 10) {
                 identityButton(.appleID, title: "Free Apple ID", symbol: "person.crop.circle.badge.checkmark")
                 identityButton(.certificate, title: "Paid .p12", symbol: "key.horizontal.fill")
@@ -81,7 +81,7 @@ struct SigningIdentitySection: View {
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
             }
-        }
+        } header: { Text("Active Signing Identity") }
     }
     private var appleIDStatusLabel: some View {
         let isReady = !appleIDAccounts.isEmpty

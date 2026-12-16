@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import Signing
+import SigningModels
 import SwiftUI
 
 struct RuntimePatchSigningSection: View {
@@ -11,7 +11,7 @@ struct RuntimePatchSigningSection: View {
     @Binding var minimumOSVersion: String
 
     var body: some View {
-        Section("Runtime & UI Patches") {
+        Section {
             Picker("Appearance", selection: $appearanceOverride) {
                 ForEach(AppearanceOverride.allCases, id: \.self) { mode in
                     Text(mode.displayTitle).tag(mode)
@@ -37,7 +37,7 @@ struct RuntimePatchSigningSection: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-        }
+        } header: { Text("Runtime & UI Patches") }
     }
 
     static func isValidMinimumOS(_ value: String) -> Bool {

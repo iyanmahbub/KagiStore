@@ -163,7 +163,7 @@ struct SettingsAppleAccountWorkflowSection: View {
     @AppStorage("developerDeviceName") private var developerDeviceName = "iPhone"
 
     var body: some View {
-        Section("APPLE ACCOUNT") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.account") {
                 SettingsWorkflowRow("Saved Apple IDs", detail: account.map { privacyMask ? "Hidden by Privacy Mask" : "\($0.teamName) · \($0.teamIdentifier)" } ?? "Manage saved accounts and team identities", symbol: "person.2.fill", tint: .blue) {
                     CertificatesView(container: container)
@@ -183,7 +183,7 @@ struct SettingsAppleAccountWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.account"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("APPLE ACCOUNT") }
         .id("settings.account")
     }
 
@@ -210,7 +210,7 @@ struct SettingsTrustWorkflowSection: View {
     }
 
     var body: some View {
-        Section("CERTIFICATES & TRUST") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.trust") {
                 SettingsWorkflowRow("Certificates & App IDs", detail: certificate?.name ?? "Review certificates, teams, and App ID usage", symbol: "checkmark.seal.fill", tint: .green) {
                     CertificatesView(container: container)
@@ -244,7 +244,7 @@ struct SettingsTrustWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.trust"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("CERTIFICATES & TRUST") }
         .id("settings.trust")
         .alert("Certificate Check", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) { message = nil }
@@ -284,7 +284,7 @@ struct SettingsSigningBundleWorkflowSection: View {
     }
 
     var body: some View {
-        Section("SIGNING & BUNDLE") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.signing") {
                 SettingsWorkflowCapsulePicker(title: "Signing Engine", options: [
                     SettingsWorkflowChoice(title: "Auto", value: "automatic"),
@@ -316,7 +316,7 @@ struct SettingsSigningBundleWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.signing"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("SIGNING & BUNDLE") }
         .id("settings.signing")
     }
 }

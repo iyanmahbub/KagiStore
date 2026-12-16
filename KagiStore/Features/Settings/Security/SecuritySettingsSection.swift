@@ -16,7 +16,7 @@ struct SecuritySettingsSection: View {
     @AppStorage("privacyBlurWhenInactive") private var privacyBlurWhenInactive = false
 
     var body: some View {
-        Section("App Lock & Privacy") {
+        Section {
             Toggle("App Lock", isOn: $appLockEnabled)
             Picker("Require authentication", selection: $appLockTimeoutSeconds) {
                 Text("Immediately").tag(0)
@@ -29,10 +29,10 @@ struct SecuritySettingsSection: View {
             Text("App Lock uses Face ID, Touch ID, or the device passcode. A device passcode is required.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("App Lock & Privacy") }
         .id("security.app-lock")
 
-        Section("Workspace Cleanup") {
+        Section {
             Button(role: .destructive) {
                 showingPurgeConfirmation = true
             } label: {
@@ -52,7 +52,7 @@ struct SecuritySettingsSection: View {
             Text("Only KagiStore-owned temporary workspaces are removed; imported and signed Library files are kept.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Workspace Cleanup") }
         .confirmationDialog(
             "Purge temporary workspace files?",
             isPresented: $showingPurgeConfirmation,

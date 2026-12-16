@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import SwiftUI
+import Foundation
 
 struct SettingsAdvancedSettingsView: View {
     let page: SettingsAdvancedPage
@@ -23,12 +24,12 @@ struct SettingsAdvancedSettingsView: View {
                 if let container { AdvancedBundleControls(container: container) }
             case .tweaks:
                 if let container {
-                    Section("Tweak Vault & Injection Path") {
+                    Section {
                         LabeledContent("Supported packages", value: ".deb · .dylib · .framework · .bundle · .appex")
                         LabeledContent("Tweak Vault", value: container.tweakVaultDirectory.lastPathComponent)
                         NavigationLink { GamesView(container: container) } label: { Label("JIT Scripts & Pairing", systemImage: "bolt.fill") }
                         NavigationLink { VirtualContainerListView(container: container) } label: { Label("Guest Container Profiles", systemImage: "shippingbox") }
-                    }
+                    } header: { Text("Tweak Vault & Injection Path") }
                 }
             case .catalog:
                 if let container {
@@ -40,9 +41,9 @@ struct SettingsAdvancedSettingsView: View {
                 }
             case .transfer:
                 if let container {
-                    Section("Transfer Directory & Snapshots") {
+                    Section {
                         NavigationLink { FilesView(container: container) } label: { Label("Open Files Transfer Controls", systemImage: "wifi.router") }
-                    }
+                    } header: { Text("Transfer Directory & Snapshots") }
                     ConnectivitySettingsSection(container: container)
                 }
             case .studio:
@@ -185,18 +186,18 @@ struct AboutScreen: View {
                 Text("KagiStore")
             }
 
-            Section("Compatibility & Engines") {
+            Section {
                 LabeledContent("Signing Engines", value: "Core • Native • Standard (Standalone)")
                 LabeledContent("iOS Compatibility", value: "iOS 17.0 – 27+")
-            }
+            } header: { Text("Compatibility & Engines") }
 
-            Section("Open-Source Acknowledgments") {
+            Section {
                 Button("Open-Source Acknowledgments") { showingAcknowledgments = true }
                 if let repositoryURL = container.configuration.repositoryURL {
                     Link("Source repository", destination: repositoryURL)
                     Link("Feedback & issue reports", destination: repositoryURL.appendingPathComponent("issues"))
                 }
-            }
+            } header: { Text("Open-Source Acknowledgments") }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

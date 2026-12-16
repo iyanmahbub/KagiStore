@@ -53,7 +53,7 @@ struct IPATweakExtractorSheet: View {
                 }
 
                 if !extractedArtifacts.isEmpty {
-                    Section("Discovered Tweaks (\(extractedArtifacts.count))") {
+                    Section {
                         ForEach(extractedArtifacts) { artifact in
                             Button {
                                 if selectedArtifactIDs.contains(artifact.id) {
@@ -88,7 +88,7 @@ struct IPATweakExtractorSheet: View {
                             }
                             .buttonStyle(.plain)
                         }
-                    }
+                    } header: { Text("Discovered Tweaks (\(extractedArtifacts.count))") }
                 }
             }
             .navigationTitle("Extract Tweaks")

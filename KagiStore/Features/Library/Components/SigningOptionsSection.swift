@@ -14,16 +14,16 @@ struct SigningOptionsSection: View {
     @Binding var stripsLocalizations: Bool
 
     var body: some View {
-        Section("App Identity") {
+        Section {
             TextField("Display Name", text: $displayName)
             TextField("Bundle Identifier", text: $bundleIdentifier)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             TextField("Version", text: $version)
                 .textInputAutocapitalization(.never)
-        }
+        } header: { Text("App Identity") }
 
-        Section("App Cloner, PPQ & IPA Slimmer") {
+        Section {
             Toggle("App Cloner (Side-by-Side Install)", isOn: $enablesCloning)
             if enablesCloning {
                 TextField("Clone Suffix (e.g. work, 2)", text: $cloneSuffix)
@@ -33,6 +33,6 @@ struct SigningOptionsSection: View {
             Toggle("PPQ Anti-Revoke Bundle Protection", isOn: $enablesPPQ)
             Toggle("Strip Embedded Watch/ Companion Apps", isOn: $stripsWatchApps)
             Toggle("Strip Unused .lproj Localizations", isOn: $stripsLocalizations)
-        }
+        } header: { Text("App Cloner, PPQ & IPA Slimmer") }
     }
 }

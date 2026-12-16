@@ -18,7 +18,7 @@ struct SettingsTweakWorkflowSection: View {
     }
 
     var body: some View {
-        Section("TWEAKS, JIT & CONTAINERS") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.tweaks") {
                 SettingsWorkflowRow("Tweak Vault & Injection Path", detail: "Manage .deb, .dylib, .framework, .bundle, and .appex files", symbol: "puzzlepiece.extension.fill", tint: .purple) {
                     SettingsAdvancedSettingsView(page: .tweaks, container: container)
@@ -33,7 +33,7 @@ struct SettingsTweakWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.tweaks"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("TWEAKS, JIT & CONTAINERS") }
         .id("settings.tweaks")
     }
 }
@@ -45,7 +45,7 @@ struct SettingsSourcesWorkflowSection: View {
     @AppStorage(ClipboardWatcher.enabledKey) private var clipboardPrompt = false
 
     var body: some View {
-        Section("SOURCES & DOWNLOADS") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.sources") {
                 SettingsWorkflowToggleRow(title: "Wi-Fi Only Downloads", detail: "Pause new downloads on cellular data", symbol: "wifi", tint: .blue, isOn: $wifiOnlyDownloads)
                 SettingsRowSeparator()
@@ -64,7 +64,7 @@ struct SettingsSourcesWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.sources"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("SOURCES & DOWNLOADS") }
         .id("settings.sources")
     }
 }
@@ -88,7 +88,7 @@ struct SettingsPairingWorkflowSection: View {
     }
 
     var body: some View {
-        Section("PAIRING & INSTALL") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.pairing") {
                 SettingsWorkflowToggleRow(title: "Loopback Tunnel", detail: loopbackEnabled ? "Local DNS responder · enabled" : "Local DNS responder · stopped", symbol: "point.3.connected.trianglepath.dotted", tint: .teal, isOn: $loopbackEnabled)
                     .disabled(isLoopbackWorking)
@@ -145,7 +145,7 @@ struct SettingsPairingWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.pairing"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("PAIRING & INSTALL") }
         .id("settings.pairing")
         .task {
             if loopbackEnabled {
@@ -169,7 +169,7 @@ struct SettingsLocalTransferWorkflowSection: View {
     @State private var isWorking = false
 
     var body: some View {
-        Section("LOCAL TRANSFER") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.transfer") {
                 SettingsWorkflowToggleRow(title: "Wi-Fi / WebDAV Server", detail: statusMessage, symbol: "wifi.router", tint: .blue, isOn: Binding(
                     get: { serverRunning },
@@ -186,7 +186,7 @@ struct SettingsLocalTransferWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.transfer"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        } footer: {
+        } header: { Text("LOCAL TRANSFER") } footer: {
             if !requireBasicAuth {
                 Text("HTTP transfer traffic is not encrypted. Use only a trusted local network; nearby devices may be able to access files.")
                     .foregroundStyle(.orange)
@@ -238,7 +238,7 @@ struct SettingsToolsStudioWorkflowSection: View {
     @Binding var highlightedSection: String?
 
     var body: some View {
-        Section("TOOLS & STUDIO") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.tools") {
                 SettingsWorkflowRow("UDID Inspector", detail: "View or validate the connected device identifier", symbol: "iphone.gen3", tint: .blue) {
                     CertificatesView(container: container)
@@ -271,7 +271,7 @@ struct SettingsToolsStudioWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.tools"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("TOOLS & STUDIO") }
         .id("settings.tools")
     }
 }

@@ -20,7 +20,7 @@ struct CoreEngineSettingsSection: View {
     }
 
     var body: some View {
-        Section("Signing Engine") {
+        Section {
             Picker("Preferred engine", selection: $signingEngine) {
                 Text("Auto").tag(SigningEngineMode.automatic.rawValue)
                 Text("Core").tag(SigningEngineMode.core.rawValue)
@@ -35,7 +35,7 @@ struct CoreEngineSettingsSection: View {
             Text("Use another saved signing identity when the preferred option cannot be used.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Signing Engine") }
         .id("core.signing-engine")
         .onAppear {
             let normalizedEngine = SigningEngineMode(persistedValue: signingEngine)
@@ -44,14 +44,14 @@ struct CoreEngineSettingsSection: View {
             }
         }
 
-        Section("Tweak Runtime") {
+        Section {
             LabeledContent("Runtime selection", value: "Automatic")
             LabeledContent("Modern runtime", value: "ElleKit-compatible injection")
             LabeledContent("Legacy runtime", value: "CydiaSubstrate-compatible injection")
             Text("Runtime requirements are read from each tweak package and preserved during injection.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Tweak Runtime") }
         .id("core.tweak-runtime")
     }
 }

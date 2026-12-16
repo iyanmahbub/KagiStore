@@ -18,7 +18,7 @@ struct SigningAutomationSettingsSection: View {
     }
 
     var body: some View {
-        Section("Signing Rules") {
+        Section {
             Toggle("Auto Sign on Import", isOn: $autoSign)
             Toggle("Install After Signing", isOn: $installAfterSigning)
             Toggle("Delete Unsigned IPA After Signing", isOn: $deleteAfterSigning)
@@ -41,7 +41,7 @@ struct SigningAutomationSettingsSection: View {
                 .font(.footnote)
                 .foregroundStyle(.orange)
             }
-        }
+        } header: { Text("Signing Rules") }
         .id("automation.signing-rules")
     }
 }

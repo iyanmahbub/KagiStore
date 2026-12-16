@@ -17,14 +17,14 @@ public struct DebugMenuView: View {
     public var body: some View {
         NavigationStack {
             List {
-                Section("Build") {
+                Section {
                     LabeledContent(
                         "Configuration",
                         value: Bundle.main.object(forInfoDictionaryKey: "AppEnvironment") as? String ?? "Unknown"
                     )
                     LabeledContent("Bundle", value: Bundle.main.bundleIdentifier ?? "Unknown")
-                }
-                Section("Recent Events") {
+                } header: { Text("Build") }
+                Section {
                     if entries.isEmpty {
                         Text("No diagnostic events have been recorded.")
                             .foregroundStyle(.secondary)
@@ -34,7 +34,7 @@ public struct DebugMenuView: View {
                                 .font(.system(.footnote, design: .monospaced))
                         }
                     }
-                }
+                } header: { Text("Recent Events") }
                 Section {
                     Button("Clear Diagnostic Events", role: .destructive) {
                         Task {

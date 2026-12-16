@@ -101,7 +101,7 @@ struct ActivityLogsView: View {
                         description: Text("Operations and sanitized failure details appear here as they occur.")
                     )
                 } else {
-                    Section("\(visibleEvents.count) Events") {
+                    Section {
                         ForEach(visibleEvents) { event in
                             DiagnosticEventRow(
                                 event: event,
@@ -118,7 +118,7 @@ struct ActivityLogsView: View {
                             )
                             .id(event.id)
                         }
-                    }
+                    } header: { Text("\(visibleEvents.count) Events") }
                 }
             }
             .listStyle(.insetGrouped)

@@ -12,7 +12,7 @@ struct LibrarySearchResultView: View {
 
     var body: some View {
         List {
-            Section("Application") {
+            Section {
                 LabeledContent("Name", value: app.name)
                 LabeledContent("Bundle ID", value: app.bundleIdentifier)
                     .textSelection(.enabled)
@@ -27,9 +27,9 @@ struct LibrarySearchResultView: View {
                 if !app.injectedTweakNames.isEmpty {
                     LabeledContent("Injected tweaks", value: app.injectedTweakNames.joined(separator: ", "))
                 }
-            }
+            } header: { Text("Application") }
 
-            Section("Actions") {
+            Section {
                 Button {
                     showingSigning = true
                 } label: {
@@ -44,7 +44,7 @@ struct LibrarySearchResultView: View {
                         Label("Share IPA", systemImage: "square.and.arrow.up")
                     }
                 }
-            }
+            } header: { Text("Actions") }
         }
         .navigationTitle(app.name)
         .navigationBarTitleDisplayMode(.inline)

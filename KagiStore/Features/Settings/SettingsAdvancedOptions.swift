@@ -32,7 +32,7 @@ struct AdvancedCatalogControls: View {
     var body: some View {
         Group {
             GeneralPreferencesSection(container: container)
-            Section("Catalog & Ingest") {
+            Section {
                 NavigationLink {
                     SourcesRootView(container: container)
                 } label: {
@@ -43,7 +43,7 @@ struct AdvancedCatalogControls: View {
                 } label: {
                     Label("Downloads & Queue", systemImage: "arrow.down.circle")
                 }
-            }
+            } header: { Text("Catalog & Ingest") }
         }
     }
 }

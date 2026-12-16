@@ -10,7 +10,7 @@ struct DiagnosticsPreferencesSection: View {
     @AppStorage("diagnosticsLogRetention") private var retainedEntryLimit = 200
 
     var body: some View {
-        Section("Spotlight") {
+        Section {
             Toggle("Spotlight indexing", isOn: $spotlightEnabled)
                 .onChange(of: spotlightEnabled) { _, _ in
                     Task { await container.indexLibraryForSpotlight() }
@@ -18,10 +18,10 @@ struct DiagnosticsPreferencesSection: View {
             Text("Spotlight stores app names, bundle identifiers, versions, and origin labels only.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Spotlight") }
         .id("diagnostics.spotlight")
 
-        Section("Activity Ledger") {
+        Section {
             Stepper(
                 "Retain up to \(retainedEntryLimit) events",
                 value: $retainedEntryLimit,
@@ -37,7 +37,7 @@ struct DiagnosticsPreferencesSection: View {
             Text("The bounded ledgers retain sanitized operation stages without credentials or local file paths.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Activity Ledger") }
         .id("diagnostics.ledger")
         .task {
             await container.logger.setCapacity(retainedEntryLimit)

@@ -7,13 +7,13 @@ struct AboutSettingsSection: View {
     let container: AppContainer
 
     var body: some View {
-        Section("About") {
+        Section {
             NavigationLink {
                 AboutScreen(container: container)
             } label: {
                 Label("About KagiStore", systemImage: "info.circle")
             }
-        }
+        } header: { Text("About") }
         .id("about.details")
     }
 }

@@ -52,7 +52,7 @@ struct TransferHistoryView: View {
                         countStyle: .file
                     ))
                 }
-                Section("Received") {
+                Section {
                     ForEach(entries) { entry in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
@@ -82,7 +82,7 @@ struct TransferHistoryView: View {
                             }
                         }
                     }
-                }
+                } header: { Text("Received") }
             }
         }
         .navigationTitle("Received Files")

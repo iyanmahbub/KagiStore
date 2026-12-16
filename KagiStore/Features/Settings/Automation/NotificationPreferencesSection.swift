@@ -2,6 +2,7 @@
 
 import SwiftUI
 import UserNotifications
+import Foundation
 
 /// Notification and interaction feedback preferences consumed by the app shell and download manager.
 struct NotificationPreferencesSection: View {
@@ -15,7 +16,7 @@ struct NotificationPreferencesSection: View {
     @AppStorage("expiryRemindersEnabled") private var expiryRemindersEnabled = false
 
     var body: some View {
-        Section("Activity & Feedback") {
+        Section {
             Toggle("Download Live Activities", isOn: $liveActivitiesEnabled)
                 .onChange(of: liveActivitiesEnabled) { _, enabled in
                     container.downloads.setLiveActivitiesEnabled(enabled)
@@ -40,7 +41,7 @@ struct NotificationPreferencesSection: View {
             Text("Navigation, button, completion, and error feedback are controlled independently.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Activity & Feedback") }
         .id("notifications.feedback")
         .onAppear(perform: migrateLegacyHaptics)
     }

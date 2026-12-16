@@ -142,7 +142,7 @@ struct InstallationSettingsSection: View {
             await refreshReadiness()
         }
 
-        Section("Installer Trust & Manifests") {
+        Section {
             TextField("Remote OTA HTTPS manifest URL", text: $externalManifestURL)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
@@ -169,10 +169,10 @@ struct InstallationSettingsSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Installer Trust & Manifests") }
         .id("installation.trust")
 
-        Section("Pairing & Isolated Workflows") {
+        Section {
             LabeledContent("Classic pairing records", value: hasPairingRecord ? "Available" : "Not imported")
             NavigationLink {
                 GamesView(container: container)
@@ -188,17 +188,17 @@ struct InstallationSettingsSection: View {
             } label: {
                 Label("Manage Virtual Containers", systemImage: "shippingbox")
             }
-        }
+        } header: { Text("Pairing & Isolated Workflows") }
         .id("installation.workflows")
 
-        Section("Local Transfer Security") {
+        Section {
             Text(
                 "The Files console manages transfer authentication and the server lifecycle. "
                     + "Unencrypted HTTP does not protect credentials or files; use a trusted local network."
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Local Transfer Security") }
     }
 
     @MainActor

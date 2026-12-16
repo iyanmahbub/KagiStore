@@ -7,7 +7,7 @@ struct AutomationPreferenceSettingsSection: View {
     let container: AppContainer
 
     var body: some View {
-        Section("Update & Download Queues") {
+        Section {
             NavigationLink {
                 UpdatesView(container: container)
             } label: {
@@ -18,7 +18,7 @@ struct AutomationPreferenceSettingsSection: View {
             } label: {
                 Label("Download Queue", systemImage: "arrow.down.circle")
             }
-        }
+        } header: { Text("Update & Download Queues") }
         .id("automation.queues")
     }
 }

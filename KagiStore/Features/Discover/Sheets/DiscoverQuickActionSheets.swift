@@ -13,7 +13,7 @@ struct DiscoverLinkResolverSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("App Store or IPA link") {
+                Section {
                     TextField("Paste a link", text: $link, axis: .vertical)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
@@ -22,7 +22,7 @@ struct DiscoverLinkResolverSheet: View {
                         link = values.first ?? ""
                     }
                     .labelStyle(.titleAndIcon)
-                }
+                } header: { Text("App Store or IPA link") }
                 Section {
                     Text(
                         "App Store links are matched to listings from your configured sources. "
@@ -64,7 +64,7 @@ struct SourceEncryptionKeySheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("AES-GCM feed key") {
+                Section {
                     SecureField("Hex, base64, or raw key", text: $keyText)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -81,7 +81,7 @@ struct SourceEncryptionKeySheet: View {
                             .font(.footnote)
                             .foregroundStyle(.red)
                     }
-                }
+                } header: { Text("AES-GCM feed key") }
                 if hasSavedKey {
                     Section {
                         Button("Remove saved key", role: .destructive) {

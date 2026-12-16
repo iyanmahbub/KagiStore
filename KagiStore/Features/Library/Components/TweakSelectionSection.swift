@@ -11,7 +11,7 @@ struct TweakSelectionSection: View {
     @Binding var enableElleKit: Bool
 
     var body: some View {
-        Section("Tweak Runtime & Injector (\(selectedTweakIDs.count) Selected)") {
+        Section {
             Text(
                 "Auto detects package requirements. Modern (ElleKit) and Classic (Substrate) "
                     + "compatibility is preserved during injection."
@@ -54,6 +54,6 @@ struct TweakSelectionSection: View {
                     }
                 }
             }
-        }
+        } header: { Text("Tweak Runtime & Injector (\(selectedTweakIDs.count) Selected)") }
     }
 }

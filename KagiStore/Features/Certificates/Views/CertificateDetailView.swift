@@ -119,7 +119,7 @@ struct CertificateDetailView: View {
     }
 
     private var ocspStatusSection: some View {
-        Section("Live Apple OCSP Status") {
+        Section {
             HStack {
                 Label("Revocation State", systemImage: "network.badge.shield.half.filled")
                 Spacer()
@@ -146,11 +146,11 @@ struct CertificateDetailView: View {
                 }
             }
             .disabled(isCheckingOCSP)
-        }
+        } header: { Text("Live Apple OCSP Status") }
     }
 
     private var distributionSection: some View {
-        Section("UDID & Distribution") {
+        Section {
             LabeledContent("Distribution", value: certificate.distributionKindRaw.capitalized)
             if let teamID = certificate.teamIdentifier {
                 LabeledContent("Team ID", value: teamID)
@@ -168,11 +168,11 @@ struct CertificateDetailView: View {
                 Text(udidStatusDescription.detail)
                     .font(.subheadline)
             }
-        }
+        } header: { Text("UDID & Distribution") }
     }
 
     private var x509Section: some View {
-        Section("X.509 Certificate") {
+        Section {
             LabeledContent(
                 "Serial Number",
                 value: x509Summary?.serialNumberHex ?? certificate.serialNumberHex ?? "—"
@@ -193,11 +193,11 @@ struct CertificateDetailView: View {
                 .font(.caption2.monospaced())
             LabeledContent("SHA-256", value: fingerprintSHA256.isEmpty ? "Unavailable" : fingerprintSHA256)
                 .font(.caption2.monospaced())
-        }
+        } header: { Text("X.509 Certificate") }
     }
 
     private var signedAppsSection: some View {
-        Section("Signed Apps (\(signedApps.count))") {
+        Section {
             if signedApps.isEmpty {
                 Text("No Library apps currently reference this certificate.")
                     .foregroundStyle(.secondary)
@@ -209,11 +209,11 @@ struct CertificateDetailView: View {
                     container.tabs.select(.library)
                 }
             }
-        }
+        } header: { Text("Signed Apps (\(signedApps.count))") }
     }
 
     private var capabilitiesSection: some View {
-        Section("Capabilities & Entitlements (\(certificate.entitlementKeys.count))") {
+        Section {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading) {
                 ForEach(Array(capabilityStates.enumerated()), id: \.offset) { item in
                     let capability = item.element
@@ -250,17 +250,17 @@ struct CertificateDetailView: View {
                     }
                 }
             }
-        }
+        } header: { Text("Capabilities & Entitlements (\(certificate.entitlementKeys.count))") }
     }
 
     private var securitySection: some View {
-        Section("Security & Backup") {
+        Section {
             Button {
                 Task { await authenticateAndExportP12() }
             } label: {
                 Label("Export .p12 Certificate (Face ID)", systemImage: "faceid")
             }
-        }
+        } header: { Text("Security & Backup") }
     }
 
     @MainActor

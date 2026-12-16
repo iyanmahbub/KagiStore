@@ -10,7 +10,7 @@ struct GeneralPreferencesSection: View {
     @AppStorage("libraryFileLayout") private var libraryFileLayout = LibraryFileLayout.list.rawValue
 
     var body: some View {
-        Section("Import & Clipboard") {
+        Section {
             Toggle("Clipboard .ipa Prompt", isOn: $clipboardSuggestionsEnabled)
                 .onChange(of: clipboardSuggestionsEnabled) { _, enabled in
                     container.clipboardWatcher.setEnabled(enabled)
@@ -23,10 +23,10 @@ struct GeneralPreferencesSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Import & Clipboard") }
         .id("general.import")
 
-        Section("Library Presentation") {
+        Section {
             Picker("File browser layout", selection: $libraryFileLayout) {
                 Text("List").tag(LibraryFileLayout.list.rawValue)
                 Text("Grid").tag(LibraryFileLayout.grid.rawValue)
@@ -35,7 +35,7 @@ struct GeneralPreferencesSection: View {
             Text("The selected layout is also used the next time you open the Library file browser.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Library Presentation") }
         .id("general.library")
     }
 }

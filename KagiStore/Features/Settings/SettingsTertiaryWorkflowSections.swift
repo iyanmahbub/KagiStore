@@ -20,7 +20,7 @@ struct SettingsAppearanceWorkflowSection: View {
     }
 
     var body: some View {
-        Section("APPEARANCE") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.appearance") {
                 SettingsWorkflowToggleRow(title: "Liquid Glass Surface", detail: "Switch between native glass and OLED Matrix surfaces", symbol: "square.3.layers.3d", tint: .cyan, isOn: forceGlass)
                 SettingsRowSeparator()
@@ -43,7 +43,7 @@ struct SettingsAppearanceWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.appearance"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("APPEARANCE") }
         .id("settings.appearance")
     }
 }
@@ -59,7 +59,7 @@ struct SettingsNavigationWorkflowSection: View {
     @AppStorage("appLanguage") private var language = SettingsLanguage.system.rawValue
 
     var body: some View {
-        Section("NAVIGATION & LANGUAGE") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.navigation") {
                 SettingsWorkflowInfoRow(title: "Default Launch Tab", value: AppTab(rawValue: launchTab)?.title ?? "Home", symbol: "house.fill", tint: .blue)
                 SettingsRowSeparator()
@@ -85,7 +85,7 @@ struct SettingsNavigationWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.navigation"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("NAVIGATION & LANGUAGE") }
         .id("settings.navigation")
     }
 }
@@ -99,7 +99,7 @@ struct SettingsPrivacyWorkflowSection: View {
     @AppStorage("liveActivitiesEnabled") private var liveActivities = true
 
     var body: some View {
-        Section("PRIVACY & NOTIFICATIONS") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.privacy") {
                 SettingsWorkflowToggleRow(title: "Face ID App Lock", detail: "Require device-owner authentication", symbol: "faceid", tint: .green, isOn: $appLockEnabled)
                 SettingsRowSeparator()
@@ -118,7 +118,7 @@ struct SettingsPrivacyWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.privacy"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("PRIVACY & NOTIFICATIONS") }
         .id("settings.privacy")
     }
 }
@@ -128,7 +128,7 @@ struct SettingsBackupStorageWorkflowSection: View {
     @Binding var highlightedSection: String?
 
     var body: some View {
-        Section("BACKUP & STORAGE") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.backup") {
                 SettingsWorkflowRow("Backup & Restore Preferences", detail: "Encrypted backup excludes secrets from ordinary preference exports", symbol: "lock.doc.fill", tint: .green) {
                     SettingsAdvancedSettingsView(page: .backup, container: container)
@@ -141,7 +141,7 @@ struct SettingsBackupStorageWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.backup"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("BACKUP & STORAGE") }
         .id("settings.backup")
     }
 }
@@ -154,7 +154,7 @@ struct SettingsUpdatesDiagnosticsWorkflowSection: View {
     @AppStorage("kagistore.update.channel") private var updateChannel = "stable"
 
     var body: some View {
-        Section("UPDATES & DIAGNOSTICS") {
+        Section {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.updates") {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("Software Update Channel").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -189,7 +189,7 @@ struct SettingsUpdatesDiagnosticsWorkflowSection: View {
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.updates"))
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("UPDATES & DIAGNOSTICS") }
         .id("settings.updates")
     }
 }
@@ -198,7 +198,7 @@ struct SettingsAboutAndResetWorkflowSection: View {
     let container: AppContainer
 
     var body: some View {
-        Section("ABOUT KAGISTORE") {
+        Section {
             SettingsWorkflowCard {
                 SettingsWorkflowRow("About KagiStore", detail: "Version, build, branch, signing engines, and acknowledgments", symbol: "info.circle.fill", tint: .blue) {
                     AboutScreen(container: container)
@@ -210,7 +210,7 @@ struct SettingsAboutAndResetWorkflowSection: View {
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 8, trailing: 14))
-        }
+        } header: { Text("ABOUT KAGISTORE") }
 
         Section {
             SettingsPreferenceResetButton(container: container)

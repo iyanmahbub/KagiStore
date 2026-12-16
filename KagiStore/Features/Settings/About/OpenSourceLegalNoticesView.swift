@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import SwiftUI
+import Foundation
 
 private struct LegalNoticeDocument: Identifiable {
     let title: String
@@ -25,12 +26,12 @@ struct OpenSourceLegalNoticesView: View {
                     )
                 } else {
                     ForEach(documents) { document in
-                        Section(document.title) {
+                        Section {
                             Text(document.contents)
                                 .font(.system(.footnote, design: .monospaced))
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                        } header: { Text(document.title) }
                     }
                 }
             }

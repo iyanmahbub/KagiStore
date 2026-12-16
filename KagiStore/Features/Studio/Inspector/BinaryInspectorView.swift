@@ -34,7 +34,7 @@ struct BinaryInspectorView: View {
             }
 
             if let report {
-                Section("Encryption") {
+                Section {
                     LabeledContent("Slices", value: "\(report.slices.count)")
                     LabeledContent("Encrypted", value: "\(report.encryptedCount)")
                     LabeledContent("Status", value: report.isFairPlayEncrypted ? "FairPlay-encrypted" : "Decrypted")
@@ -46,7 +46,7 @@ struct BinaryInspectorView: View {
                                 .foregroundStyle(slice.isEncrypted ? Color.orange : Color.secondary)
                         }
                     }
-                }
+                } header: { Text("Encryption") }
             }
 
             if let archiveAudit {
@@ -54,7 +54,7 @@ struct BinaryInspectorView: View {
             }
 
             if let machOReport {
-                Section("Dependencies") {
+                Section {
                     if machOReport.linkedLibraries.isEmpty {
                         Text("No dynamic libraries are linked.").font(.footnote).foregroundStyle(.secondary)
                     } else {
@@ -67,7 +67,7 @@ struct BinaryInspectorView: View {
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
-                }
+                } header: { Text("Dependencies") }
             }
 
             if fileName == nil {
@@ -108,7 +108,7 @@ struct BinaryInspectorView: View {
     }
 
     private func archiveAuditSection(_ audit: SignedArchiveAuditor.Report) -> some View {
-        Section("IPA Archive Audit") {
+        Section {
             LabeledContent("Bundle ID", value: audit.bundleIdentifier)
                 .textSelection(.enabled)
             LabeledContent("Provisioning profile", value: audit.hasProvisioningProfile ? "Present" : "Missing")
@@ -125,7 +125,7 @@ struct BinaryInspectorView: View {
                     .foregroundStyle(finding.severity == .error ? Color.red : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }
+        } header: { Text("IPA Archive Audit") }
     }
 
     private func inspect(_ result: Result<[URL], any Error>) async {

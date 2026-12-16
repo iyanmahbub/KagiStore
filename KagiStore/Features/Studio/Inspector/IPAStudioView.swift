@@ -59,7 +59,7 @@ struct IPAStudioView: View {
     // This grouped metadata section mirrors the archive report's visible fields.
     // swiftlint:disable:next function_body_length
     private func reportSection(_ report: IPAStudioReport, index: Int) -> some View {
-        Section(index == 0 ? "Archive A · \(report.fileName)" : "Archive B · \(report.fileName)") {
+        Section {
             if let imageData = report.appIconData, let image = UIImage(data: imageData) {
                 Image(uiImage: image)
                     .resizable()
@@ -115,11 +115,11 @@ struct IPAStudioView: View {
             if !report.profileAppGroups.isEmpty {
                 LabeledContent("Profile App Groups", value: report.profileAppGroups.joined(separator: ", "))
             }
-        }
+        } header: { Text(index == 0 ? "Archive A · \(report.fileName)" : "Archive B · \(report.fileName)") }
     }
 
     private func diffSection(_ diff: IPAStudioDiffReport) -> some View {
-        Section("Comparison · \(diff.changes.count) changes") {
+        Section {
             LabeledContent("Archive size delta", value: signedByteCount(diff.archiveSizeDelta))
             if diff.changes.isEmpty {
                 Text("No metadata differences were found.")
@@ -141,7 +141,7 @@ struct IPAStudioView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-        }
+        } header: { Text("Comparison · \(diff.changes.count) changes") }
     }
 
     private func formattedBytes(_ bytes: Int64) -> String {

@@ -31,7 +31,7 @@ struct SigningAccountPreferencesSection: View {
     @AppStorage("defaultStripUnusedLocalizations") private var stripUnusedLocalizations = false
 
     var body: some View {
-        Section("Accounts & Identity") {
+        Section {
             Toggle("Allow switching between saved Apple IDs", isOn: $multiAppleIDEnabled)
             Picker("Default certificate", selection: $defaultCertificateID) {
                 Text("Choose automatically").tag("")
@@ -53,10 +53,10 @@ struct SigningAccountPreferencesSection: View {
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
             LabeledContent("Apple weekly App ID cap", value: "10 per team")
-        }
+        } header: { Text("Accounts & Identity") }
         .id("core.signing-identity")
 
-        Section("Default Signing Modifiers") {
+        Section {
             TextField("Bundle ID prefix", text: $bundleIDPrefix)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -70,10 +70,10 @@ struct SigningAccountPreferencesSection: View {
             Text("Defaults are copied into each new signing sheet and can be changed before signing.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Default Signing Modifiers") }
         .id("core.signing-default-modifiers")
 
-        Section("Signing Policies") {
+        Section {
             Toggle("Enable PPQ protection by default", isOn: $ppqProtection)
             Picker("Entitlements preset", selection: $entitlementPreset) {
                 ForEach(SigningEntitlementPreset.allCases) { preset in
@@ -95,7 +95,7 @@ struct SigningAccountPreferencesSection: View {
             Text("Presets only copy entitlements authorized by the selected provisioning profile.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Signing Policies") }
         .onAppear {
             revocationGuardrail = RevocationGuardrail(persistedValue: revocationGuardrail).rawValue
         }

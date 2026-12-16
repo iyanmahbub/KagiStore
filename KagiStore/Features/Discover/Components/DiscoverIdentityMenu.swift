@@ -45,7 +45,7 @@ struct DiscoverIdentityMenu: View {
             NavigationStack {
                 List {
                     if !accounts.isEmpty {
-                        Section("Apple ID accounts") {
+                        Section {
                             ForEach(accounts) { account in
                                 Button {
                                     selectedTeamID = account.teamIdentifier
@@ -79,10 +79,10 @@ struct DiscoverIdentityMenu: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                        }
+                        } header: { Text("Apple ID accounts") }
                     }
                     if !certificates.isEmpty {
-                        Section("Signing certificates") {
+                        Section {
                             ForEach(certificates) { certificate in
                                 Button {
                                     selectedTeamID = certificate.teamIdentifier ?? ""
@@ -103,7 +103,7 @@ struct DiscoverIdentityMenu: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                        }
+                        } header: { Text("Signing certificates") }
                     }
                     Section {
                         Button {

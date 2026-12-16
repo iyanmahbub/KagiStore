@@ -15,7 +15,7 @@ extension SourcesRootView {
                 )
             }
         } else {
-            Section("Across \(Set(uniqueNews.map(\.sourceID)).count) source(s)") {
+            Section {
                 ForEach(uniqueNews) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title).font(.subheadline.weight(.semibold))
@@ -33,7 +33,7 @@ extension SourcesRootView {
                         .foregroundStyle(.tertiary)
                     }
                 }
-            }
+            } header: { Text("Across \(Set(uniqueNews.map(\.sourceID)).count) source(s)") }
         }
     }
 

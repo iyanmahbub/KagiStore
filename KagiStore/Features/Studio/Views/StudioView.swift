@@ -58,7 +58,7 @@ struct StudioView: View { // swiftlint:disable:this type_body_length
                 .buttonStyle(.plain)
             }
 
-            Section("Tweak Vault (\(filteredTweaks.count))") {
+            Section {
                 if filteredTweaks.isEmpty {
                     StatusCardView(
                         title: "No tweaks in Vault",
@@ -77,7 +77,7 @@ struct StudioView: View { // swiftlint:disable:this type_body_length
                             }
                     }
                 }
-            }
+            } header: { Text("Tweak Vault (\(filteredTweaks.count))") }
 
             moreToolsSection
         }
@@ -126,7 +126,7 @@ struct StudioView: View { // swiftlint:disable:this type_body_length
     }
 
     private var quickWorkbenchSection: some View {
-        Section("Workbench") {
+        Section {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 workbenchTile(title: "IPA Explorer", detail: "Inspect archive metadata", symbol: "doc.zipper") {
                     IPAStudioView()
@@ -148,11 +148,11 @@ struct StudioView: View { // swiftlint:disable:this type_body_length
                 }
             }
             .padding(.vertical, 6)
-        }
+        } header: { Text("Workbench") }
     }
 
     private var moreToolsSection: some View {
-        Section("More Tools") {
+        Section {
             NavigationLink {
                 BinaryInspectorView(container: container)
             } label: {
@@ -188,7 +188,7 @@ struct StudioView: View { // swiftlint:disable:this type_body_length
             } label: {
                 workflowLabel(title: "Diagnostics & Logs", detail: "Redacted reports and runtime logs", symbol: "stethoscope")
             }
-        }
+        } header: { Text("More Tools") }
     }
 
     private func workbenchTile<Destination: View>(

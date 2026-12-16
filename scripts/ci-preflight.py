@@ -476,6 +476,7 @@ PACKAGE_TYPE_MODULES = {
     "KagiStoreMachO": "KagiStoreCore/Sources/MachO",
     "CoreSigner": "KagiStoreCore/Sources/Core",
     "Storage": "KagiStoreCore/Sources/Storage",
+    "SigningModels": "KagiStoreCore/Sources/Native/Optimization/SigningModels.swift",
     "Signing": "KagiStoreCore/Sources/Native",
     "KagiStoreNetwork": "KagiStoreCore/Sources/Network",
 }
@@ -491,9 +492,16 @@ def package_type_modules() -> dict[str, str]:
     )
     for module, relative_root in PACKAGE_TYPE_MODULES.items():
         root = ROOT / relative_root
-        if not root.is_dir():
+        if root.is_file():
+            paths = [root]
+        elif root.is_dir():
+            paths = sorted(root.rglob("*.swift"))
+        else:
             continue
-        for path in root.rglob("*.swift"):
+        for path in paths:
+            if module == "Signing" and path == ROOT / PACKAGE_TYPE_MODULES["SigningModels"]:
+                # SigningModels is a separately declared target excluded from Signing.
+                continue
             try:
                 code = swift_code_without_comments_or_strings(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError):
@@ -589,10 +597,6 @@ def fix_swift_source(relative_path: str, source: str) -> str:
     return normalize_trailing_whitespace(source)
 
 
-def _is_string_literal_argument(argument: str) -> bool:
-    return re.match(r"\s*(?:#+)?(?:\"|\"\"\")", argument) is not None
-
-
 def check_section_initializer_source(path: Path, source: str) -> list[str]:
     code = swift_code_without_comments_or_strings(source)
     issues: list[str] = []
@@ -605,7 +609,8 @@ def check_section_initializer_source(path: Path, source: str) -> list[str]:
         if not arguments:
             continue
         first_start, first_end = arguments[0]
-        if not _is_string_literal_argument(source[first_start:first_end]):
+        first_argument = source[first_start:first_end].strip()
+        if re.match(r"[A-Za-z_]\w*\s*:", first_argument):
             continue
         tail = closing + 1
         while tail < len(code) and code[tail].isspace():
@@ -731,6 +736,19 @@ def check_swift_static_guards(paths: list[Path]) -> list[str]:
         issues.extend(check_section_initializer_source(relative, source))
         issues.extend(check_spotlight_callback_source(relative, source))
         issues.extend(check_bare_switch_return_source(relative, source))
+    return issues
+
+
+def check_repository_section_headers() -> list[str]:
+    """Enforce explicit Section content/header builders across the entire app source tree."""
+    issues: list[str] = []
+    source_root = ROOT / "KagiStore"
+    for path in sorted(source_root.rglob("*.swift")):
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        issues.extend(check_section_initializer_source(path.relative_to(ROOT), source))
     return issues
 
 
@@ -1380,10 +1398,19 @@ def plist_check() -> list[str]:
     return issues
 
 
+def is_git_ignored_path(path: Path) -> bool:
+    relative = path.relative_to(ROOT).as_posix()
+    return subprocess.run(
+        ["git", "check-ignore", "-q", "--", relative],
+        cwd=ROOT,
+        check=False,
+    ).returncode == 0
+
+
 def localization_check() -> list[str]:
     issues: list[str] = []
     for folder in sorted(ROOT.rglob("*.lproj")):
-        if not folder.is_dir():
+        if not folder.is_dir() or is_git_ignored_path(folder):
             continue
         if not list(folder.glob("*.strings")) and not list(folder.glob("*.stringsdict")):
             issues.append(f"Localization directory has no strings resources: {folder.relative_to(ROOT)}")
@@ -1444,6 +1471,7 @@ def main() -> int:
     complexity_warnings = swift_view_property_complexity_warnings()
     issues = security_check(paths)
     issues.extend(check_swift_static_guards(static_guard_swift_paths(args.staged)))
+    issues.extend(check_repository_section_headers())
     issues.extend(check_pasteboard_detection_callbacks())
     issues.extend(check_swift6_concurrency_guards(args.staged))
     issues.extend(check_cross_file_symbol_guards(args.staged))

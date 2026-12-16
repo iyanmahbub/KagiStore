@@ -9,7 +9,7 @@ struct SigningSettingsSection: View {
     @AppStorage("signingRetryCount") private var retryCount = 1
 
     var body: some View {
-        Section("Signing & Revocation Checks") {
+        Section {
             Picker("OCSP check frequency", selection: $ocspFrequencyHours) {
                 Text("Every Refresh").tag(0)
                 Text("Hourly").tag(1)
@@ -29,7 +29,7 @@ struct SigningSettingsSection: View {
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        }
+        } header: { Text("Signing & Revocation Checks") }
         .id("core.signing-policies")
     }
 }

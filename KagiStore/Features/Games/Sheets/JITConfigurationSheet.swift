@@ -27,7 +27,7 @@ struct JITConfigurationSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Pairing Record") {
+                Section {
                     if pairingFiles.isEmpty {
                         Text("Import a pairing file in the Games console first.")
                             .foregroundStyle(.secondary)
@@ -39,16 +39,16 @@ struct JITConfigurationSheet: View {
                             }
                         }
                     }
-                }
+                } header: { Text("Pairing Record") }
 
-                Section("Target App") {
+                Section {
                     TextField("App bundle identifier", text: $bundleIdentifier)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Text("Attaches debugserver over the authorized device tunnel to grant the selected app JIT.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Target App") }
             }
             .navigationTitle("Enable JIT")
             .navigationBarTitleDisplayMode(.inline)

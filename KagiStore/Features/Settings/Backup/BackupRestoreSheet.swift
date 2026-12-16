@@ -27,15 +27,15 @@ struct BackupRestoreSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Secure Vault") {
+                Section {
                     Toggle("Restore \(contents.secrets.count) Keychain secrets", isOn: $selection.vaultSecrets)
                     Text("Secrets are restored only after you confirm this selection.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Secure Vault") }
 
                 if let metadata {
-                    Section("App Data") {
+                    Section {
                         if !metadata.repositories.isEmpty {
                             Toggle(
                                 "Repository sources (\(metadata.repositories.count))",
@@ -63,7 +63,7 @@ struct BackupRestoreSheet: View {
                                 isOn: $selection.preferences
                             )
                         }
-                    }
+                    } header: { Text("App Data") }
                 } else {
                     ContentUnavailableView(
                         "Vault-only backup",

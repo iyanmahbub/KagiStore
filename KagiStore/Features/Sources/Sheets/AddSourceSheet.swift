@@ -22,7 +22,7 @@ struct AddSourceSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Repository URLs") {
+                Section {
                     TextField("Optional name for a single source", text: $name)
                     TextEditor(text: $urlText)
                         .frame(minHeight: 130)
@@ -42,10 +42,10 @@ struct AddSourceSheet: View {
                     Text("Accepts feed URLs, GitHub repositories, and supported source links. Duplicates are removed.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("Repository URLs") }
 
                 if !validationResults.isEmpty {
-                    Section("Feed validation") {
+                    Section {
                         ForEach(validationResults) { result in
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: result.isValid ? "checkmark.circle.fill" : "xmark.circle.fill")
@@ -58,7 +58,7 @@ struct AddSourceSheet: View {
                                 }
                             }
                         }
-                    }
+                    } header: { Text("Feed validation") }
                 }
                 if let validationError {
                     Text(validationError).foregroundStyle(.red)

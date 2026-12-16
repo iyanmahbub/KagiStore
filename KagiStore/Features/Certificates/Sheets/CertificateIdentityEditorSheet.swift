@@ -14,7 +14,7 @@ struct CertificateIdentityEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Identity") {
+                Section {
                     TextField("Nickname", text: $profile.nickname)
                         .textInputAutocapitalization(.words)
                     TextField("Identity Group", text: $profile.groupName)
@@ -27,11 +27,11 @@ struct CertificateIdentityEditorSheet: View {
                     }
                     TextField("Private notes", text: $profile.notes, axis: .vertical)
                         .lineLimit(3...6)
-                }
-                Section("Certificate") {
+                } header: { Text("Identity") }
+                Section {
                     LabeledContent("Identity", value: certificate.name)
                     LabeledContent("Team", value: certificate.teamName ?? certificate.teamIdentifier ?? "—")
-                }
+                } header: { Text("Certificate") }
                 Section {
                     Text("Nickname, group, color, and notes are stored on this device only.")
                         .font(.footnote)

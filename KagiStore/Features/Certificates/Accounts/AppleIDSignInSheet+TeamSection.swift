@@ -13,7 +13,7 @@ struct AppleIDSignedInTeamSection: View {
     let onStartUDIDEnrollment: () -> Void
 
     var body: some View {
-        Section("Team") {
+        Section {
             LabeledContent("Team name", value: teamName)
             HStack {
                 Label("Free Developer", systemImage: "person.crop.circle.badge.checkmark")
@@ -55,6 +55,6 @@ struct AppleIDSignedInTeamSection: View {
                 Text(enrollmentMessage)
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }
+        } header: { Text("Team") }
     }
 }

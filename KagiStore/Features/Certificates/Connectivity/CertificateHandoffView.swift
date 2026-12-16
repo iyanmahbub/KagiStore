@@ -7,6 +7,7 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
+import Foundation
 
 /// Creates password-protected certificate files and direct in-app handoff links.
 struct CertificateHandoffView: View {
@@ -22,7 +23,7 @@ struct CertificateHandoffView: View {
 
     var body: some View {
         List {
-            Section("Certificate Handoff") {
+            Section {
                 Picker("Signing certificate", selection: $selectedCertificateID) {
                     Text("Choose a certificate").tag(nil as UUID?)
                     ForEach(certificates) { certificate in
@@ -53,7 +54,7 @@ struct CertificateHandoffView: View {
                 Text("The export uses PBES2 with AES-256 and SHA-256 integrity. A handoff link contains the archive and its password; share it only through a trusted channel.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-            }
+            } header: { Text("Certificate Handoff") }
         }
         .navigationTitle("Certificate Handoff")
         .onChange(of: selectedCertificateID) { _, _ in discardExport() }

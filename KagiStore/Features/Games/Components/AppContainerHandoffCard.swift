@@ -18,7 +18,7 @@ struct AppContainerHandoffCard: View {
     let onOpenJIT: () -> Void
 
     var body: some View {
-        Section("App Container Handoff") {
+        Section {
             Picker("App container", selection: $variant) {
                 ForEach(AppContainerHost.allCases) { target in
                     Text(target.rawValue).tag(target)
@@ -35,6 +35,6 @@ struct AppContainerHandoffCard: View {
 
             Button("Open JIT in \(variant.rawValue)", action: onOpenJIT)
                 .disabled(bundleIdentifier.isEmpty)
-        }
+        } header: { Text("App Container Handoff") }
     }
 }

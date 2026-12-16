@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import SwiftUI
+import Foundation
 
 /// A safe handoff surface for testing HTTP links and installed app URL schemes.
 struct URLSchemeTesterView: View {
@@ -20,7 +21,7 @@ struct URLSchemeTesterView: View {
 
     var body: some View {
         Form {
-            Section("Target Address") {
+            Section {
                 TextField("https:// or app-scheme://", text: $address)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -33,7 +34,7 @@ struct URLSchemeTesterView: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
-            }
+            } header: { Text("Target Address") }
 
             Section {
                 Button {

@@ -4,6 +4,7 @@ import KagiStoreNetwork
 import Storage
 import SwiftUI
 import UniformTypeIdentifiers
+import Foundation
 
 /// Requests JIT for one Library app over an already-imported trusted pairing record.
 struct LibraryJITQuickActionSheet: View {
@@ -22,14 +23,14 @@ struct LibraryJITQuickActionSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Target App") {
+                Section {
                     LabeledContent("Name", value: app.name)
                     Text(app.bundleIdentifier)
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
-                }
-                Section("Trusted Device") {
+                } header: { Text("Target App") }
+                Section {
                     if pairingFiles.isEmpty {
                         Text("Import a Lockdown pairing record in Games & JIT before requesting JIT.")
                             .font(.footnote)
@@ -42,8 +43,8 @@ struct LibraryJITQuickActionSheet: View {
                             }
                         }
                     }
-                }
-                Section("JIT Script") {
+                } header: { Text("Trusted Device") }
+                Section {
                     Picker("Assigned script", selection: $selectedScriptID) {
                         Text("None").tag(nil as String?)
                         ForEach(jitScripts) { script in
@@ -57,13 +58,13 @@ struct LibraryJITQuickActionSheet: View {
                     Text("The selected script is verified by SHA-256 and included in the launch handoff.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
+                } header: { Text("JIT Script") }
                 if let statusMessage {
-                    Section("Status") {
+                    Section {
                         Text(statusMessage)
                             .font(.footnote)
                             .foregroundStyle(statusMessage == "JIT request completed." ? Color.green : Color.secondary)
-                    }
+                    } header: { Text("Status") }
                 }
             }
             .navigationTitle("Enable JIT")
