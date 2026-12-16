@@ -3,7 +3,7 @@
 import Foundation
 
 /// Lightweight storefront categories inferred from package names until feeds publish genres.
-enum DiscoverCategory: String, CaseIterable, Identifiable {
+enum DiscoverCategory: String, CaseIterable, Identifiable, Sendable {
     case all
     case games
     case apps

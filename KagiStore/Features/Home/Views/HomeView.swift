@@ -677,6 +677,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
 
     @MainActor
     private func measureStorage() async {
+        await Task.yield()
         let directories: [HomeStorageCategory: URL] = [
             .signedArchives: container.signedArchivesDirectory,
             .downloadedArchives: container.importedArchivesDirectory,

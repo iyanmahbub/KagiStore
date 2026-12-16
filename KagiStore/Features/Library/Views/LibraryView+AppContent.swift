@@ -30,7 +30,7 @@ extension LibraryView {
                 archivedCount: apps.filter { $0.deactivatedDataArchiveURL != nil }.count,
                 containerCount: liveContainerGuests.count,
                 importedCount: apps.filter { $0.originKind == "imported" }.count,
-                updateCount: apps.filter { hasPendingOrAvailableUpdate(for: $0) }.count,
+                updateCount: availableUpdateCount,
                 selection: $selectedFilter
             )
             ForEach(activeImports) { importJob in

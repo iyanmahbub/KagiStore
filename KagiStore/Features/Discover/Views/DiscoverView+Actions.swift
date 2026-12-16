@@ -75,7 +75,8 @@ extension DiscoverView {
               cellularMonitor.hasResolvedPath,
               cellularMonitor.isConnected else { return }
         let now = Date.now.timeIntervalSince1970
-        guard now - lastBackgroundSyncAt >= 15 * 60 else { return }
+        let latestSuccessfulRefresh = sources.map { $0.lastRefreshedAt.timeIntervalSince1970 }.max() ?? 0
+        guard now - max(lastBackgroundSyncAt, latestSuccessfulRefresh) >= 60 else { return }
         await refreshSources()
     }
 

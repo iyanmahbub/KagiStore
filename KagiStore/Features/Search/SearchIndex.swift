@@ -1,21 +1,77 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
-import Storage
 
-/// Builds ranked local matches while keeping the SwiftUI screen focused on navigation.
-struct SearchIndex {
-    let sources: [StoredRepoSource]
-    let cachedApps: [StoredDiscoverApp]
-    let libraryApps: [StoredLibraryApp]
-    let tweaks: [StoredTweak]
-    let certificates: [StoredCertificate]
-    let accounts: [StoredAppleIDAccount]
+struct SearchCatalogSnapshot: Sendable {
+    let name: String
+    let bundleIdentifier: String
+    let version: String
+    let updatedAt: Date
+    let sourceID: UUID
+}
+
+struct SearchLibrarySnapshot: Sendable {
+    let id: UUID
+    let name: String
+    let bundleIdentifier: String
+    let version: String
+    let originKind: String
+}
+
+struct SearchTweakSnapshot: Sendable {
+    let id: UUID
+    let name: String
+    let kindRaw: String
+    let dependencies: [String]
+    let architectures: [String]
+}
+
+struct SearchSourceSnapshot: Sendable {
+    let id: UUID
+    let name: String
+    let url: URL
+    let healthTitle: String
+    let healthDetail: String
+}
+
+struct SearchCertificateSnapshot: Sendable {
+    let id: UUID
+    let name: String
+    let teamName: String?
+    let teamIdentifier: String?
+    let serialNumberHex: String?
+    let ocspStatusRaw: String
+    let entitlementKeys: [String]
+    let expirationDate: Date?
+}
+
+struct SearchAccountSnapshot: Sendable {
+    let id: UUID
+    let appleIDEmail: String
+    let teamName: String
+    let teamIdentifier: String
+    let maxWeeklyAppIDs: Int
+    let registeredAppIDCount: Int
+}
+
+struct SearchIndexSnapshot: Sendable {
+    let sources: [SearchSourceSnapshot]
+    let cachedApps: [SearchCatalogSnapshot]
+    let libraryApps: [SearchLibrarySnapshot]
+    let tweaks: [SearchTweakSnapshot]
+    let certificates: [SearchCertificateSnapshot]
+    let accounts: [SearchAccountSnapshot]
     let query: String
     let scope: SearchFeature.Scope
+}
+
+/// Builds ranked local matches from an immutable snapshot so filtering and sorting stay off-main.
+struct SearchIndex {
+    let snapshot: SearchIndexSnapshot
 
     var results: [SearchFeature.Result] {
-        allResults
+        guard !Task.isCancelled else { return [] }
+        return allResults
             .filter(matchesScope)
             .sorted { lhs, rhs in
                 let titleOrder = lhs.title.localizedStandardCompare(rhs.title)
@@ -25,14 +81,15 @@ struct SearchIndex {
     }
 
     private var allResults: [SearchFeature.Result] {
-        guard !query.isEmpty else { return [] }
+        guard !snapshot.query.isEmpty else { return [] }
         return catalogResults + libraryResults + tweakResults + sourceResults + certificateResults + accountResults
             + settingsResults
     }
 
     private var catalogResults: [SearchFeature.Result] {
-        Dictionary(grouping: cachedApps, by: { $0.bundleIdentifier.lowercased() })
+        Dictionary(grouping: snapshot.cachedApps, by: { $0.bundleIdentifier.lowercased() })
             .compactMap { bundleID, versions in
+                guard !Task.isCancelled else { return nil }
                 let latest = versions.max { $0.updatedAt < $1.updatedAt } ?? versions[0]
                 guard matches(latest.name)
                         || matches(bundleID)
@@ -53,7 +110,8 @@ struct SearchIndex {
     }
 
     private var libraryResults: [SearchFeature.Result] {
-        libraryApps.compactMap { app in
+        snapshot.libraryApps.compactMap { app in
+            guard !Task.isCancelled else { return nil }
             guard matches(app.name) || matches(app.bundleIdentifier) else { return nil }
             return SearchFeature.Result(
                 id: "library-\(app.id.uuidString)",
@@ -67,7 +125,8 @@ struct SearchIndex {
     }
 
     private var tweakResults: [SearchFeature.Result] {
-        tweaks.compactMap { tweak in
+        snapshot.tweaks.compactMap { tweak in
+            guard !Task.isCancelled else { return nil }
             guard matches(tweak.name)
                     || matches(tweak.kindRaw)
                     || tweak.dependencies.contains(where: matches) else { return nil }
@@ -82,26 +141,27 @@ struct SearchIndex {
     }
 
     private var sourceResults: [SearchFeature.Result] {
-        sources.compactMap { source in
-            let health = SourceHealthState(source: source)
+        snapshot.sources.compactMap { source in
+            guard !Task.isCancelled else { return nil }
             guard matches(source.name)
                     || matches("Repository source")
                     || matches(source.url.host ?? "")
                     || matches(source.url.absoluteString)
-                    || matches(health.title)
-                    || matches(health.detail) else { return nil }
+                    || matches(source.healthTitle)
+                    || matches(source.healthDetail) else { return nil }
             return SearchFeature.Result(
                 id: "repository-\(source.id.uuidString)",
                 kind: .repository,
                 title: source.name,
-                subtitle: "\(source.url.host ?? source.url.absoluteString) · \(health.title)",
+                subtitle: "\(source.url.host ?? source.url.absoluteString) · \(source.healthTitle)",
                 context: source.id.uuidString
             )
         }
     }
 
     private var certificateResults: [SearchFeature.Result] {
-        certificates.compactMap { certificate in
+        snapshot.certificates.compactMap { certificate in
+            guard !Task.isCancelled else { return nil }
             guard matches(certificate.name)
                     || matches("Developer certificate")
                     || matches(certificate.teamName ?? "")
@@ -123,7 +183,8 @@ struct SearchIndex {
     }
 
     private var accountResults: [SearchFeature.Result] {
-        accounts.compactMap { account in
+        snapshot.accounts.compactMap { account in
+            guard !Task.isCancelled else { return nil }
             guard matches(account.appleIDEmail)
                     || matches(account.teamName)
                     || matches(account.teamIdentifier)
@@ -141,7 +202,7 @@ struct SearchIndex {
     }
 
     private var settingsResults: [SearchFeature.Result] {
-        SettingsSearchIndex.search(query).map { entry in
+        SettingsSearchIndex.search(snapshot.query).map { entry in
             SearchFeature.Result(
                 id: "setting-\(entry.id)",
                 kind: .setting,
@@ -153,18 +214,18 @@ struct SearchIndex {
     }
 
     private func matchesScope(_ result: SearchFeature.Result) -> Bool {
-        switch scope {
-        case .all: return true
-        case .storeApps: return result.kind == .catalogApp || result.kind == .repository
-        case .library: return result.kind == .libraryApp
-        case .tweaks: return result.kind == .tweak
-        case .news: return result.kind == .news
-        case .identities: return result.kind == .certificate || result.kind == .account
-        case .settings: return result.kind == .setting
+        switch snapshot.scope {
+        case .all: true
+        case .storeApps: result.kind == .catalogApp || result.kind == .repository
+        case .library: result.kind == .libraryApp
+        case .tweaks: result.kind == .tweak
+        case .news: result.kind == .news
+        case .identities: result.kind == .certificate || result.kind == .account
+        case .settings: result.kind == .setting
         }
     }
 
     private func matches(_ value: String) -> Bool {
-        value.localizedCaseInsensitiveContains(query)
+        value.localizedCaseInsensitiveContains(snapshot.query)
     }
 }

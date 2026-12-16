@@ -5,6 +5,11 @@ import KagiStoreNetwork
 import Signing
 import Storage
 
+struct DiscoverLibraryVersionSnapshot: Sendable {
+    let bundleIdentifier: String
+    let version: String
+}
+
 extension StoredDiscoverApp {
     var storefrontPackage: AppPackage {
         AppPackage(

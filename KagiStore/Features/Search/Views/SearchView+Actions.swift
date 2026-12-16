@@ -47,14 +47,147 @@ extension SearchView {
 
     @MainActor
     func refreshUniversalSearch() async {
-        let documents = searchDocuments
-        let pinnedIDs = Set(sources.filter(\.isFavorite).map(\.id))
-        await universalSearchEngine.replaceIndex(with: documents, pinnedSourceIDs: pinnedIDs)
+        let inputSignature = searchDocumentsInputSignature
+        if cachedDocumentSignature != inputSignature {
+            let documentSnapshot = UniversalSearchIndexBuilder.snapshot(
+                apps: cachedApps,
+                library: libraryApps,
+                tweaks: tweaks,
+                news: cachedNews,
+                sources: sources
+            )
+            let documentTask = Task.detached(priority: .utility) {
+                UniversalSearchIndexBuilder.documents(from: documentSnapshot)
+            }
+            let documents = await withTaskCancellationHandler {
+                await documentTask.value
+            } onCancel: {
+                documentTask.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            searchDocuments = documents
+            cachedDocumentSignature = inputSignature
+            let pinnedIDs = Set(sources.filter(\.isFavorite).map(\.id))
+            await universalSearchEngine.replaceIndex(with: documents, pinnedSourceIDs: pinnedIDs)
+        }
+
+        let localSnapshot = makeLocalSearchSnapshot(query: normalizedQuery, scope: scope)
+        let searchTask = Task.detached(priority: .utility) {
+            SearchIndex(snapshot: localSnapshot).results.filter {
+                [.repository, .certificate, .account, .setting].contains($0.kind)
+            }
+        }
+        let localResults = await withTaskCancellationHandler {
+            await searchTask.value
+        } onCancel: {
+            searchTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        localSearchResults = localResults
         guard !normalizedQuery.isEmpty else {
             universalMatches = []
             return
         }
-        universalMatches = await universalSearchEngine.search(normalizedQuery, filters: activeFilters)
+        let matches = await universalSearchEngine.search(normalizedQuery, filters: activeFilters)
+        guard !Task.isCancelled else { return }
+        universalMatches = matches
+    }
+
+    @MainActor
+    private func makeLocalSearchSnapshot(query: String, scope: SearchFeature.Scope) -> SearchIndexSnapshot {
+        SearchIndexSnapshot(
+            sources: localSourceSnapshots(),
+            cachedApps: localCatalogSnapshots(),
+            libraryApps: localLibrarySnapshots(),
+            tweaks: localTweakSnapshots(),
+            certificates: localCertificateSnapshots(),
+            accounts: localAccountSnapshots(),
+            query: query,
+            scope: scope
+        )
+    }
+
+    @MainActor
+    private func localSourceSnapshots() -> [SearchSourceSnapshot] {
+        sources.map { source in
+            let health = SourceHealthState(source: source)
+            return SearchSourceSnapshot(
+                id: source.id,
+                name: source.name,
+                url: source.url,
+                healthTitle: health.title,
+                healthDetail: health.detail
+            )
+        }
+    }
+
+    @MainActor
+    private func localCatalogSnapshots() -> [SearchCatalogSnapshot] {
+        cachedApps.map {
+            SearchCatalogSnapshot(
+                name: $0.name,
+                bundleIdentifier: $0.bundleIdentifier,
+                version: $0.version,
+                updatedAt: $0.updatedAt,
+                sourceID: $0.sourceID
+            )
+        }
+    }
+
+    @MainActor
+    private func localLibrarySnapshots() -> [SearchLibrarySnapshot] {
+        libraryApps.map {
+            SearchLibrarySnapshot(
+                id: $0.id,
+                name: $0.name,
+                bundleIdentifier: $0.bundleIdentifier,
+                version: $0.version,
+                originKind: $0.originKind
+            )
+        }
+    }
+
+    @MainActor
+    private func localTweakSnapshots() -> [SearchTweakSnapshot] {
+        tweaks.map {
+            SearchTweakSnapshot(
+                id: $0.id,
+                name: $0.name,
+                kindRaw: $0.kindRaw,
+                dependencies: $0.dependencies,
+                architectures: $0.architectures
+            )
+        }
+    }
+
+    @MainActor
+    private func localCertificateSnapshots() -> [SearchCertificateSnapshot] {
+        certificates.map {
+            SearchCertificateSnapshot(
+                id: $0.id,
+                name: $0.name,
+                teamName: $0.teamName,
+                teamIdentifier: $0.teamIdentifier,
+                serialNumberHex: $0.serialNumberHex,
+                ocspStatusRaw: $0.ocspStatusRaw,
+                entitlementKeys: $0.entitlementKeys,
+                expirationDate: $0.expirationDate
+            )
+        }
+    }
+
+    @MainActor
+    private func localAccountSnapshots() -> [SearchAccountSnapshot] {
+        accounts.map {
+            SearchAccountSnapshot(
+                id: $0.id,
+                appleIDEmail: $0.appleIDEmail,
+                teamName: $0.teamName,
+                teamIdentifier: $0.teamIdentifier,
+                maxWeeklyAppIDs: $0.maxWeeklyAppIDs,
+                registeredAppIDCount: $0.registeredAppIDCount
+            )
+        }
     }
 
     func appStoreListing(for url: URL, appID: String?) -> GroupedAppListing? {

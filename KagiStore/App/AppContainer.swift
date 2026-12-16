@@ -194,11 +194,14 @@ public final class AppContainer {
         return TimeInterval(min(max(storedValue, 10), 60))
     }
 
-    func makeJITScriptStore() throws -> JITScriptStore {
+    var jitScriptStoreDirectory: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? documentsDirectory
-        let directory = support.appendingPathComponent("KagiStore/JITScripts", isDirectory: true)
-        return try JITScriptStore(directory: directory)
+        return support.appendingPathComponent("KagiStore/JITScripts", isDirectory: true)
+    }
+
+    func makeJITScriptStore() throws -> JITScriptStore {
+        try JITScriptStore(directory: jitScriptStoreDirectory)
     }
 
     var pairingFilesDirectory: URL {

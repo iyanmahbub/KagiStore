@@ -124,6 +124,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             }
         }
         .task {
+            await Task.yield()
             await refreshPairingFiles()
             await refreshAssignedJITScripts()
         }
@@ -134,8 +135,14 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                 .map(\.storefrontPackage)
             let filters = selectedGameFilters
             let category = selectedGameCategory
-            let computed = await Task.detached(priority: .utility) {
+            let computationTask = Task.detached(priority: .utility) {
+                guard !Task.isCancelled else {
+                    return ([GroupedAppListing](), [GroupedAppListing](), [GroupedAppListing]())
+                }
                 let listings = GamesCatalogResolver.resolve(packages: packages, filters: filters, category: category)
+                guard !Task.isCancelled else {
+                    return ([GroupedAppListing](), [GroupedAppListing](), [GroupedAppListing]())
+                }
                 let top = listings.sorted { left, right in
                     if left.sourceCount != right.sourceCount { return left.sourceCount > right.sourceCount }
                     return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
@@ -147,7 +154,13 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                     return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
                 }
                 return (listings, top, recent)
-            }.value
+            }
+            let computed = await withTaskCancellationHandler {
+                await computationTask.value
+            } onCancel: {
+                computationTask.cancel()
+            }
+            guard !Task.isCancelled else { return }
             gameListings = computed.0
             chartPages = [("Top Games & Emulators", computed.1), ("Recently Updated", computed.2)]
         }
@@ -166,7 +179,8 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
         let appSignature = cachedApps.map {
             "\($0.id):\($0.name):\($0.bundleIdentifier):\($0.category ?? ""):\($0.appDescription ?? ""):"
                 + "\($0.capabilities ?? []):\($0.isFreeAccountCompatible ?? false):\($0.sourceID.uuidString):"
-                + "\($0.version):\($0.updatedAt.timeIntervalSinceReferenceDate):\($0.releaseDate?.timeIntervalSinceReferenceDate ?? 0)"
+                + "\($0.version):\($0.updatedAt.timeIntervalSinceReferenceDate):"
+                + "\($0.releaseDate?.timeIntervalSinceReferenceDate ?? 0)"
         }.joined(separator: "|")
         let sourceSignature = sources.map { "\($0.id):\($0.isHiddenFromDiscover == true)" }.joined(separator: "|")
         let filterSignature = selectedGameFilters.map(\.rawValue).sorted().joined(separator: ",")
@@ -175,13 +189,25 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
 
     @MainActor
     private func refreshAssignedJITScripts() async {
-        guard let store = try? container.makeJITScriptStore() else { return }
-        var assigned = Set<String>()
-        for app in libraryApps {
-            guard let script = try? await store.assignedScript(for: app.bundleIdentifier),
-                  script.record.fileName.lowercased().hasSuffix(".js") else { continue }
-            assigned.insert(app.bundleIdentifier)
+        let storeDirectory = container.jitScriptStoreDirectory
+        let bundleIdentifiers = Set(libraryApps.map(\.bundleIdentifier))
+        let scanTask = Task.detached(priority: .utility) {
+            guard let store = try? JITScriptStore(directory: storeDirectory) else { return Set<String>() }
+            var matches = Set<String>()
+            for bundleIdentifier in bundleIdentifiers {
+                guard !Task.isCancelled,
+                      let script = try? await store.assignedScript(for: bundleIdentifier),
+                      script.record.fileName.lowercased().hasSuffix(".js") else { continue }
+                matches.insert(bundleIdentifier)
+            }
+            return matches
         }
+        let assigned = await withTaskCancellationHandler {
+            await scanTask.value
+        } onCancel: {
+            scanTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
         assignedJITBundles = assigned
     }
 
@@ -404,14 +430,16 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     }
 
     private func gameArtwork(_ iconURL: URL?, size: CGFloat) -> some View {
-        AsyncImage(url: iconURL) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            Image(systemName: "gamecontroller.fill")
-                .font(.title2)
-                .foregroundStyle(.white.opacity(0.86))
-                .frame(width: size, height: size)
-                .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
+        DownsampledRemoteImage(url: iconURL, pixelSize: CGSize(width: size, height: size)) { image in
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "gamecontroller.fill")
+                    .font(.title2)
+                    .foregroundStyle(.white.opacity(0.86))
+                    .frame(width: size, height: size)
+                    .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
+            }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

@@ -38,6 +38,10 @@ struct DiscoverView: View {
     @State var pendingSandboxDownloadURL: URL?
     @State var pendingSandboxDownloadID: UUID?
     @State var sandboxedBundleIdentifiers: Set<String> = []
+    @State var cachedAllAppGroups: [GroupedAppListing] = []
+    @State var cachedAppUpdatedDateEntries: [DiscoverPackageDateSnapshot] = []
+    @State var cachedFilteredAppGroups: [GroupedAppListing] = []
+    @State var cachedUpdateBundleIdentifiers: Set<String> = []
     @State var cellularMonitor = CellularDownloadMonitor()
     @AppStorage(DiscoverPreferenceStore.watchlistKey) var watchlistStorage = ""
     @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
@@ -104,8 +108,15 @@ struct DiscoverView: View {
             }
         }
         .refreshable { await refreshSources() }
+        .task(id: discoverCatalogInputSignature) {
+            await rebuildDiscoverGroups()
+        }
+        .task(id: discoverListingFilterInputSignature) {
+            await rebuildDiscoverListings()
+        }
         .task {
             seedCuratedSourcesIfNeeded()
+            await Task.yield()
             refreshSandboxedBundleIdentifiers()
             consumeSandboxImportRequest()
             await refreshSourcesIfDue()

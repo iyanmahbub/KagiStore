@@ -30,6 +30,9 @@ struct SearchView: View {
     @State var searchIsPresented = false
     @State var newsSectionExpanded = false
     @State var universalMatches: [UniversalSearchResult] = []
+    @State var searchDocuments: [UniversalSearchDocument] = []
+    @State var cachedDocumentSignature = ""
+    @State var localSearchResults: [SearchFeature.Result] = []
     @State var universalSearchEngine = UniversalSearchEngine()
     @State var filters = UniversalSearchFilters()
     @State var connectivity = CellularDownloadMonitor()
@@ -62,16 +65,6 @@ struct SearchView: View {
             .filter { !$0.isEmpty }
     }
 
-    var searchDocuments: [UniversalSearchDocument] {
-        UniversalSearchIndexBuilder.documents(
-            apps: cachedApps,
-            library: libraryApps,
-            tweaks: tweaks,
-            news: cachedNews,
-            sources: sources
-        )
-    }
-
     var activeFilters: UniversalSearchFilters {
         var value = filters
         value.scope = switch scope {
@@ -84,33 +77,54 @@ struct SearchView: View {
         return value
     }
 
+    var searchDocumentsInputSignature: String {
+        let catalogRevision = cachedApps.map {
+            "\($0.id):\($0.name):\($0.bundleIdentifier):\($0.version):"
+                + "\($0.updatedAt.timeIntervalSince1970):\($0.sourceID):"
+                + "\($0.developerName ?? ""):\($0.subtitle ?? ""):\($0.appDescription ?? ""):"
+                + "\($0.releaseDate?.timeIntervalSince1970 ?? 0):\($0.fileSizeBytes ?? 0):"
+                + "\($0.minimumOSVersion ?? ""):\($0.isFreeAccountCompatible ?? false):\($0.isTweaked ?? false):"
+                + "\($0.iconURL?.absoluteString ?? ""):\($0.downloadURL?.absoluteString ?? ""):\($0.category ?? ""):"
+                + "\($0.appStoreID ?? ""):\($0.appStoreURL?.absoluteString ?? "")"
+        }.joined(separator: ",")
+        let libraryRevision = libraryApps.map {
+            "\($0.id):\($0.name):\($0.bundleIdentifier):\($0.version):"
+                + "\($0.addedAt.timeIntervalSince1970):\($0.originKind):\($0.injectedTweakNames)"
+        }.joined(separator: ",")
+        let tweakRevision = tweaks.map {
+            "\($0.id):\($0.name):\($0.kindRaw):\($0.dependencies):\($0.architectures):"
+                + "\($0.importedAt.timeIntervalSince1970):\($0.sizeBytes):\($0.fileURL.absoluteString)"
+        }.joined(separator: ",")
+        let newsRevision = cachedNews.map {
+            "\($0.id):\($0.title):\($0.date?.timeIntervalSince1970 ?? 0):\($0.detail ?? ""):"
+                + "\($0.sourceID):\($0.sourceName):\($0.appBundleIdentifier ?? ""):\($0.url?.absoluteString ?? "")"
+        }.joined(separator: ",")
+        let sourceRevision = sources.map {
+            "\($0.id):\($0.name):\($0.url.absoluteString):\($0.isFavorite):\($0.isVerifiedOfficial ?? false):"
+                + "\($0.lastRefreshedAt.timeIntervalSince1970):\($0.lastRefreshFailed ?? false)"
+        }.joined(separator: ",")
+        return [catalogRevision, libraryRevision, tweakRevision, newsRevision, sourceRevision].joined(separator: "|")
+    }
+
     var searchTaskKey: String {
-        let catalogRevision = cachedApps.map { "\($0.id.uuidString):\($0.updatedAt.timeIntervalSince1970)" }
-            .joined(separator: ",")
-        let libraryRevision = libraryApps.map { $0.id.uuidString }.joined(separator: ",")
-        let tweakRevision = tweaks.map { $0.id.uuidString }.joined(separator: ",")
-        let newsRevision = cachedNews.map(\.id).joined(separator: ",")
-        let sourceRevision = sources.map { "\($0.id.uuidString):\($0.isFavorite):\($0.isVerifiedOfficial ?? false)" }
-            .joined(separator: ",")
-        return [normalizedQuery, scope.rawValue, String(filters.hashValue), catalogRevision,
-                libraryRevision, tweakRevision, newsRevision, sourceRevision].joined(separator: "|")
+        let certificatesKey = certificates.map {
+            "\($0.id):\($0.name):\($0.teamName ?? ""):\($0.teamIdentifier ?? ""):"
+                + "\($0.serialNumberHex ?? ""):\($0.ocspStatusRaw):\($0.expirationDate?.timeIntervalSince1970 ?? 0):"
+                + "\($0.entitlementKeys)"
+        }.joined(separator: ",")
+        let accountsKey = accounts.map {
+            "\($0.id):\($0.appleIDEmail):\($0.teamName):\($0.teamIdentifier):"
+                + "\($0.registeredAppIDCount):\($0.maxWeeklyAppIDs)"
+        }.joined(separator: ",")
+        return [normalizedQuery, scope.rawValue, String(filters.hashValue), searchDocumentsInputSignature,
+                certificatesKey, accountsKey].joined(separator: "|")
     }
 
     var results: [SearchFeature.Result] {
         let indexed = (scope == .identities || scope == .settings)
             ? []
             : universalMatches.map(searchResult(from:))
-        let local = SearchIndex(
-            sources: sources,
-            cachedApps: cachedApps,
-            libraryApps: libraryApps,
-            tweaks: tweaks,
-            certificates: certificates,
-            accounts: accounts,
-            query: normalizedQuery,
-            scope: scope
-        ).results.filter { [.repository, .certificate, .account, .setting].contains($0.kind) }
-        return (indexed + local).sorted { lhs, rhs in
+        return (indexed + localSearchResults).sorted { lhs, rhs in
             if lhs.score != rhs.score { return lhs.score > rhs.score }
             return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
         }

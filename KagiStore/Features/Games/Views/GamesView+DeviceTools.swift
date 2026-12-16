@@ -265,7 +265,16 @@ extension GamesView {
 
     func refreshPairingFiles() async {
         do {
-            pairingFiles = try await container.pairingFileStore.records()
+            let store = container.pairingFileStore
+            let enumerationTask = Task.detached(priority: .utility) {
+                try await store.records()
+            }
+            pairingFiles = try await withTaskCancellationHandler {
+                try await enumerationTask.value
+            } onCancel: {
+                enumerationTask.cancel()
+            }
+            guard !Task.isCancelled else { return }
             if let selectedPairingFileURL {
                 if !pairingFiles.contains(selectedPairingFileURL) {
                     self.selectedPairingFileURL = pairingFiles.first
@@ -273,6 +282,8 @@ extension GamesView {
             } else {
                 selectedPairingFileURL = pairingFiles.first
             }
+        } catch is CancellationError {
+            return
         } catch {
             statusMessage = error.localizedDescription
         }

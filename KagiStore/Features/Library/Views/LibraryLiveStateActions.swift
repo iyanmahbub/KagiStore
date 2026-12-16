@@ -18,20 +18,31 @@ extension LibraryView {
     }
 
     func refreshAssignedJITScripts() async {
-        guard let store = try? container.makeJITScriptStore() else {
-            assignedJITBundleIdentifiers = []
-            return
-        }
-        var assigned = Set<String>()
-        for bundleIdentifier in Set(apps.map(\.bundleIdentifier)) {
-            do {
-                guard let script = try await store.assignedScript(for: bundleIdentifier),
-                      URL(fileURLWithPath: script.record.fileName).pathExtension.lowercased() == "js" else { continue }
-                assigned.insert(bundleIdentifier)
-            } catch {
-                continue
+        let storeDirectory = container.jitScriptStoreDirectory
+        let bundleIdentifiers = Set(apps.map(\.bundleIdentifier))
+        let scanTask = Task.detached(priority: .utility) {
+            guard let store = try? JITScriptStore(directory: storeDirectory) else { return Set<String>() }
+            var matches = Set<String>()
+            for bundleIdentifier in bundleIdentifiers {
+                do {
+                    guard !Task.isCancelled,
+                          let script = try await store.assignedScript(for: bundleIdentifier),
+                          URL(fileURLWithPath: script.record.fileName).pathExtension.lowercased() == "js" else {
+                        continue
+                    }
+                    matches.insert(bundleIdentifier)
+                } catch {
+                    continue
+                }
             }
+            return matches
         }
+        let assigned = await withTaskCancellationHandler {
+            await scanTask.value
+        } onCancel: {
+            scanTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
         assignedJITBundleIdentifiers = assigned
     }
 }

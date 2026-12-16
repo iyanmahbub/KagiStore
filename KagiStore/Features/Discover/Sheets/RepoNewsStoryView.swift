@@ -4,6 +4,7 @@ import Foundation
 import KagiStoreNetwork
 import Storage
 import SwiftUI
+import UIKit
 
 struct RepoNewsStoryView: View {
     let story: StoredRepoNews
@@ -142,10 +143,12 @@ struct RepoNewsStoryView: View {
     @ViewBuilder
     private func appArtwork(_ url: URL?) -> some View {
         if let url {
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                SkeletonShimmerView(cornerRadius: 11)
+            DownsampledRemoteImage(url: url, pixelSize: CGSize(width: 44, height: 44)) { image in
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    SkeletonShimmerView(cornerRadius: 11)
+                }
             }
             .frame(width: 44, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))

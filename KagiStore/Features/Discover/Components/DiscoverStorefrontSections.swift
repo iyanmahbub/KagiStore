@@ -154,10 +154,12 @@ struct DiscoverHeroCarousel: View {
     @ViewBuilder
     private func featuredArtwork(_ iconURL: URL?) -> some View {
         if let iconURL {
-            AsyncImage(url: iconURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                SkeletonShimmerView(cornerRadius: 17, tint: .white)
+            DownsampledRemoteImage(url: iconURL, pixelSize: CGSize(width: 76, height: 76)) { image in
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    SkeletonShimmerView(cornerRadius: 17, tint: .white)
+                }
             }
             .frame(width: 76, height: 76)
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
@@ -400,10 +402,12 @@ private struct DiscoverAppListingRow: View {
     @ViewBuilder
     private var artwork: some View {
         if let url = package?.iconURL {
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                SkeletonShimmerView(cornerRadius: 12)
+            DownsampledRemoteImage(url: url, pixelSize: CGSize(width: 56, height: 56)) { image in
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    SkeletonShimmerView(cornerRadius: 12)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         } else {
@@ -451,10 +455,12 @@ struct DiscoverAdaptiveGradient: View {
                 endPoint: .bottomTrailing
             )
             if let iconURL {
-                AsyncImage(url: iconURL) { image in
-                    image.resizable().scaledToFill().blur(radius: 25)
-                } placeholder: {
-                    Color.clear
+                DownsampledRemoteImage(url: iconURL, pixelSize: CGSize(width: 190, height: 190)) { image in
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill().blur(radius: 25)
+                    } else {
+                        Color.clear
+                    }
                 }
                 .frame(width: 190, height: 190)
                 .opacity(0.2)

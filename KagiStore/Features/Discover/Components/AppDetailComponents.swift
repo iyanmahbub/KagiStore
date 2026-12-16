@@ -4,32 +4,37 @@ import Foundation
 import KagiStoreNetwork
 import Storage
 import SwiftUI
+import UIKit
 
 struct ProductAppIcon: View {
     let url: URL?
     let seed: String
 
     var body: some View {
-        ZStack {
-            DiscoverAdaptiveGradient(seed: seed, iconURL: url)
-            if let url {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
+        GeometryReader { geometry in
+            ZStack {
+                DiscoverAdaptiveGradient(seed: seed, iconURL: url)
+                if let url {
+                    DownsampledRemoteImage(url: url, pixelSize: geometry.size) { image in
+                        if let image {
+                            Image(uiImage: image).resizable().scaledToFill()
+                        } else {
+                            Image(systemName: "app.fill")
+                                .font(.largeTitle)
+                                .foregroundStyle(.white.opacity(0.8))
+                        }
+                    }
+                } else {
                     Image(systemName: "app.fill")
                         .font(.largeTitle)
                         .foregroundStyle(.white.opacity(0.8))
                 }
-            } else {
-                Image(systemName: "app.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(.white.opacity(0.8))
             }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(.white.opacity(0.24))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(.white.opacity(0.24))
+            }
         }
     }
 }
@@ -118,10 +123,15 @@ struct AppScreenshotStrip: View {
                 LazyHStack(spacing: 12) {
                     ForEach(Array(urls.enumerated()), id: \.offset) { entry in
                         Button { onSelect(entry.element) } label: {
-                            AsyncImage(url: entry.element) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: {
-                                SkeletonShimmerView(cornerRadius: 14)
+                            DownsampledRemoteImage(
+                                url: entry.element,
+                                pixelSize: CGSize(width: 224, height: 380)
+                            ) { image in
+                                if let image {
+                                    Image(uiImage: image).resizable().scaledToFill()
+                                } else {
+                                    SkeletonShimmerView(cornerRadius: 14)
+                                }
                             }
                             .frame(width: 224, height: 380)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

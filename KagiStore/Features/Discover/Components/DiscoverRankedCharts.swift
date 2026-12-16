@@ -375,10 +375,12 @@ private struct DiscoverRankedChartRow: View {
     @ViewBuilder
     private var artwork: some View {
         if let iconURL = package?.iconURL {
-            AsyncImage(url: iconURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                SkeletonShimmerView(cornerRadius: 12)
+            DownsampledRemoteImage(url: iconURL, pixelSize: CGSize(width: 64, height: 64)) { image in
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    SkeletonShimmerView(cornerRadius: 12)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         } else {

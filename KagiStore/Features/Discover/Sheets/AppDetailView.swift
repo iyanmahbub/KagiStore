@@ -5,6 +5,7 @@ import KagiStoreNetwork
 import Storage
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct AppDetailView: View {
     let listing: GroupedAppListing
@@ -125,11 +126,13 @@ struct AppDetailView: View {
         }
         .fullScreenCover(item: $previewScreenshot) { preview in
             NavigationStack {
-                AsyncImage(url: preview.url) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                DownsampledRemoteImage(url: preview.url, pixelSize: CGSize(width: 430, height: 930)) { image in
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFit()
+                    } else {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
                 .background(.black)
                 .toolbar {

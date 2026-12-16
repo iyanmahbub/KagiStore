@@ -215,10 +215,85 @@ extension DiscoverView {
     }
 
     var allAppGroups: [GroupedAppListing] {
+        cachedAllAppGroups
+    }
+
+    var discoverCatalogInputSignature: String {
+        let appInputs = cachedApps.map {
+            "\($0.id):\($0.name):\($0.bundleIdentifier):\($0.version):\($0.category ?? ""):"
+                + "\($0.developerName ?? ""):\($0.updatedAt.timeIntervalSinceReferenceDate):"
+                + "\($0.sourceID):\($0.releaseDate?.timeIntervalSinceReferenceDate ?? 0)"
+        }.joined(separator: "|")
+        let sourceInputs = sources.map { "\($0.id):\($0.isHiddenFromDiscover == true)" }.joined(separator: "|")
+        return "\(appInputs)#\(sourceInputs)"
+    }
+
+    var discoverListingFilterInputSignature: String {
+        let groups = cachedAllAppGroups.map { listing in
+            "\(listing.id):" + listing.apps.map {
+                "\($0.id):\($0.version):\($0.name):\($0.category ?? ""):"
+                    + "\($0.developerName ?? ""):\($0.iconURL?.absoluteString ?? ""):"
+                    + "\($0.releaseDate?.timeIntervalSinceReferenceDate ?? 0)"
+            }.joined(separator: ",")
+        }.joined(separator: "|")
+        let dates = cachedAppUpdatedDateEntries.map {
+            "\($0.bundleIdentifier):\($0.updatedAt.timeIntervalSinceReferenceDate)"
+        }.joined(separator: "|")
+        let library = libraryApps.map { "\($0.bundleIdentifier):\($0.version)" }.joined(separator: "|")
+        return "\(groups)#\(dates)#\(library)#\(selectedCategory.rawValue)#"
+            + "\(selectedSourceID?.uuidString ?? "")#\(searchQuery)"
+    }
+
+    @MainActor
+    func rebuildDiscoverGroups() async {
         let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
-        let visibleApps = cachedApps.filter { !hiddenSourceIDs.contains($0.sourceID) }
-        let packages = visibleApps.map(\.storefrontPackage)
-        return DiscoverListingDeduplicator.grouped(packages)
+        let packages = cachedApps.filter { !hiddenSourceIDs.contains($0.sourceID) }.map(\.storefrontPackage)
+        let updatedDates = cachedApps.map {
+            DiscoverPackageDateSnapshot(bundleIdentifier: $0.bundleIdentifier, updatedAt: $0.updatedAt)
+        }
+        let groupingTask = Task.detached(priority: .utility) {
+            DiscoverListingDeduplicator.grouped(packages)
+        }
+        let groups = await withTaskCancellationHandler {
+            await groupingTask.value
+        } onCancel: {
+            groupingTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        cachedAllAppGroups = groups
+        cachedAppUpdatedDateEntries = updatedDates
+    }
+
+    @MainActor
+    func rebuildDiscoverListings() async {
+        let groups = cachedAllAppGroups
+        let updatedDates = cachedAppUpdatedDateEntries
+        let libraryVersions = libraryApps.map {
+            DiscoverLibraryVersionSnapshot(bundleIdentifier: $0.bundleIdentifier, version: $0.version)
+        }
+        let requestedSourceID = selectedSourceID.flatMap { id in
+            discoverSources.contains(where: { $0.id == id }) ? id : nil
+        }
+        let category = selectedCategory
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filteringTask = Task.detached(priority: .utility) {
+            DiscoverListingFilter.compute(
+                groups: groups,
+                updatedDates: updatedDates,
+                libraryVersions: libraryVersions,
+                category: category,
+                query: query,
+                sourceID: requestedSourceID
+            )
+        }
+        let result = await withTaskCancellationHandler {
+            await filteringTask.value
+        } onCancel: {
+            filteringTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        cachedFilteredAppGroups = result.filteredGroups
+        cachedUpdateBundleIdentifiers = result.updateBundleIdentifiers
     }
 
     func rankedPackages(_ packages: [AppPackage]) -> [AppPackage] {
@@ -243,59 +318,10 @@ extension DiscoverView {
     }
 
     var appGroups: [GroupedAppListing] {
-        let updates = updateBundleIdentifiers
-        let selectedSource = selectedSourceID.flatMap { selectedID in
-            discoverSources.contains(where: { $0.id == selectedID }) ? selectedID : nil
-        }
-        return allAppGroups.compactMap { group in
-            let packages = selectedSource.map { sourceID in
-                group.apps.filter { $0.sourceID == sourceID }
-            } ?? group.apps
-            guard let titlePackage = packages.first else { return nil }
-            let title = titlePackage.name
-            let matchesCategory = selectedCategory == .updates
-                ? updates.contains(group.bundleIdentifier)
-                : selectedCategory.matches(
-                    name: title,
-                    bundleIdentifier: group.bundleIdentifier,
-                    declaredCategory: titlePackage.category
-                )
-            guard matchesCategory else { return nil }
-            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !query.isEmpty {
-                let matchesQuery = title.localizedCaseInsensitiveContains(query)
-                    || group.bundleIdentifier.localizedCaseInsensitiveContains(query)
-                    || (titlePackage.developerName?.localizedCaseInsensitiveContains(query) ?? false)
-                guard matchesQuery else { return nil }
-            }
-            return GroupedAppListing(bundleIdentifier: group.bundleIdentifier, apps: packages)
-        }
-        .sorted {
-            let leftDate = latestDates[normalizedBundleIdentifier($0.bundleIdentifier)] ?? .distantPast
-            let rightDate = latestDates[normalizedBundleIdentifier($1.bundleIdentifier)] ?? .distantPast
-            if leftDate != rightDate { return leftDate > rightDate }
-            return $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending
-        }
+        cachedFilteredAppGroups
     }
 
-    var updateBundleIdentifiers: Set<String> {
-        let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
-        let selectedSource = selectedSourceID.flatMap { selectedID in
-            discoverSources.contains(where: { $0.id == selectedID }) ? selectedID : nil
-        }
-        let candidates = cachedApps.filter { app in
-            !hiddenSourceIDs.contains(app.sourceID)
-                && (selectedSource.map { app.sourceID == $0 } ?? true)
-        }
-        return Set(libraryApps.compactMap { libraryApp in
-            let baseID = baseBundleIdentifier(libraryApp.bundleIdentifier)
-            let hasUpdate = candidates.contains { candidate in
-                normalizedBundleIdentifier(candidate.bundleIdentifier) == baseID
-                    && PreSignValidator.compareVersions(libraryApp.version, isLessThan: candidate.version)
-            }
-            return hasUpdate ? baseID : nil
-        })
-    }
+    var updateBundleIdentifiers: Set<String> { cachedUpdateBundleIdentifiers }
 
     var uniqueNews: [StoredRepoNews] {
         let hiddenSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover == true }.map(\.id))
@@ -346,11 +372,6 @@ extension DiscoverView {
         }
     }
 
-    private var latestDates: [String: Date] {
-        Dictionary(grouping: cachedApps, by: { normalizedBundleIdentifier($0.bundleIdentifier) })
-            .mapValues { $0.map(\.updatedAt).max() ?? .distantPast }
-    }
-
     private func listings(with identifiers: [String]) -> [GroupedAppListing] {
         let index = Dictionary(uniqueKeysWithValues: allAppGroups.map { ($0.bundleIdentifier, $0) })
         return identifiers.compactMap { index[normalizedBundleIdentifier($0)] }
@@ -358,10 +379,6 @@ extension DiscoverView {
 
     func normalizedBundleIdentifier(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
-    private func baseBundleIdentifier(_ value: String) -> String {
-        normalizedBundleIdentifier(value.components(separatedBy: ".clone.").first ?? value)
     }
 
     private func toggled(_ identifier: String, in storedValue: String) -> String {

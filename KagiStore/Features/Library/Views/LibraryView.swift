@@ -55,6 +55,11 @@ struct LibraryView: View {
     @State var isCleaningLibrarySpace = false
     @State var liveContainerGuests: [LibraryContainerGuest] = []
     @State var assignedJITBundleIdentifiers: Set<String> = []
+    @State var cachedFilteredApps: [StoredLibraryApp] = []
+    @State var cachedOrderedApps: [StoredLibraryApp] = []
+    @State var cachedAffectedSignedApps: [StoredLibraryApp] = []
+    @State var availableArchiveAppIDs: Set<UUID> = []
+    @State var availableUpdateCount = 0
     @State var statusMessage: String?
     @State var activeImports: [LibraryImportController] = []
 
@@ -65,7 +70,7 @@ struct LibraryView: View {
         var id: String { rawValue }
     }
 
-    enum LibraryBucket: String, CaseIterable, Identifiable {
+    enum LibraryBucket: String, CaseIterable, Identifiable, Sendable {
         case all = "All"
         case installed = "Installed"
         case archived = "Archived"
@@ -77,34 +82,9 @@ struct LibraryView: View {
         var id: String { rawValue }
     }
 
-    var filteredApps: [StoredLibraryApp] {
-        apps.filter { app in
-            let matchesBucket: Bool
-            switch selectedFilter {
-            case .all: matchesBucket = true
-            case .installed, .signed: matchesBucket = app.originKind == "signed"
-            case .archived: matchesBucket = app.deactivatedDataArchiveURL != nil
-            case .containers: matchesBucket = false
-            case .imported: matchesBucket = app.originKind == "imported"
-            case .updates: matchesBucket = hasPendingOrAvailableUpdate(for: app)
-            }
-            let matchesSearch = searchText.isEmpty
-                || app.name.localizedCaseInsensitiveContains(searchText)
-                || app.bundleIdentifier.localizedCaseInsensitiveContains(searchText)
-                || app.version.localizedCaseInsensitiveContains(searchText)
-                || (app.signingIdentityName?.localizedCaseInsensitiveContains(searchText) ?? false)
-            return matchesBucket && matchesSearch
-        }
-    }
+    var filteredApps: [StoredLibraryApp] { cachedFilteredApps }
 
-    var orderedApps: [StoredLibraryApp] {
-        filteredApps.sorted { lhs, rhs in
-            if sortByName {
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-            }
-            return lhs.addedAt > rhs.addedAt
-        }
-    }
+    var orderedApps: [StoredLibraryApp] { cachedOrderedApps }
 
     private var activeCertificate: StoredCertificate? {
         if let id = UUID(uuidString: activeCertificateIdentityID),
@@ -182,20 +162,7 @@ struct LibraryView: View {
         }
     }
 
-    var affectedSignedApps: [StoredLibraryApp] {
-        apps.filter { app in
-            guard app.originKind == "signed" else { return false }
-            if let exp = app.expirationDate, exp.timeIntervalSinceNow <= 2 * 86_400 {
-                return true
-            }
-            if let certID = app.signedCertificateID,
-               let cert = certificates.first(where: { $0.id == certID }),
-               !cert.revocationStatus.isUsableForSigning {
-                return true
-            }
-            return false
-        }
-    }
+    var affectedSignedApps: [StoredLibraryApp] { cachedAffectedSignedApps }
 
     private var modePicker: some View {
         HStack(spacing: 4) {
@@ -472,7 +439,11 @@ struct LibraryView: View {
 
     private func applyLibraryLifecycle<Content: View>(to content: Content) -> some View {
         content
+            .task(id: libraryListInputSignature) {
+                await rebuildLibraryLists()
+            }
             .task {
+                await Task.yield()
                 refreshLiveContainerGuests()
                 await refreshAssignedJITScripts()
                 ingestCompletedDownloads()
@@ -536,7 +507,7 @@ struct LibraryView: View {
         guard let latestImportedApp = apps.first(where: {
             ["imported", "downloaded"].contains($0.originKind)
                 && !$0.isFairPlayEncrypted
-                && $0.resolvedArchiveURL.map { FileManager.default.fileExists(atPath: $0.path) } == true
+                && availableArchiveAppIDs.contains($0.id)
         }) else {
             statusMessage = "Import an unencrypted IPA before using Sign Latest IPA."
             return

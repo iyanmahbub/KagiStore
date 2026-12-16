@@ -2,6 +2,7 @@
 
 import Foundation
 import SwiftUI
+import UIKit
 
 /// Compact result row for indexed catalog, Library, tweak, and editorial matches.
 struct SearchResultRow: View {
@@ -47,9 +48,9 @@ struct SearchResultRow: View {
     @ViewBuilder
     private var artwork: some View {
         if let iconURL = result.iconURL {
-            AsyncImage(url: iconURL) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
+            DownsampledRemoteImage(url: iconURL, pixelSize: CGSize(width: 46, height: 46)) { image in
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
                 } else {
                     Image(systemName: result.symbol)
                         .font(.headline)

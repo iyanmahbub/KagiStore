@@ -5,7 +5,7 @@ import Foundation
 /// Search domain entry point and result models.
 public enum SearchFeature {
     /// The kind of local or repository-backed result.
-    public enum ResultKind: String, Hashable {
+    public enum ResultKind: String, Hashable, Sendable {
         case catalogApp, libraryApp, tweak, repository, news, certificate, account, setting
     }
 
@@ -42,7 +42,7 @@ public enum SearchFeature {
     }
 
     /// A ranked row with enough context to navigate to its native destination.
-    public struct Result: Identifiable, Hashable {
+    public struct Result: Identifiable, Hashable, Sendable {
         public let id: String
         public let kind: ResultKind
         public let title: String
