@@ -201,7 +201,6 @@ jobs:
     needs: [detect-changes, preflight-hygiene]
     if: >-
       needs.preflight-hygiene.outputs.superseded != 'true' &&
-      needs.detect-changes.outputs.docs_only != 'true' &&
       (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'test-only')
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner_label || 'xcode-27' }}
     timeout-minutes: 30
@@ -412,7 +411,6 @@ jobs:
       needs.preflight-hygiene.outputs.superseded != 'true' &&
       (needs.core-test.result == 'success' ||
        (needs.core-test.result == 'skipped' && github.event_name == 'workflow_dispatch' && inputs.action_mode == 'build-ipa-only')) &&
-      needs.detect-changes.outputs.docs_only != 'true' &&
       (github.event_name != 'workflow_dispatch' || inputs.action_mode == 'full-pipeline' || inputs.action_mode == 'build-ipa-only')
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner_label || 'xcode-27' }}
     timeout-minutes: 60
@@ -442,6 +440,13 @@ jobs:
           save-cache: 'false'
           generate-project: 'true'
           setup-log: ${{ runner.temp }}/ipa-setup.log
+      - name: Enforce shell and SwiftLint guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/*.sh .githooks/*
+          python3 scripts/ci_workflow_audit.py
+          swiftlint lint --strict
       - name: Resolve build channel
         id: channel
         shell: bash

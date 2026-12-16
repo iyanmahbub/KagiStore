@@ -51,6 +51,8 @@ for executable in xcodegen swiftlint xz; do
 done
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Install the repository's commit guards for this checkout when dependencies are set up.
+git -C "${ROOT_DIR}" config --local core.hooksPath .githooks
 VENDOR_DIR="${ROOT_DIR}/Vendor"
 ELLEKIT_DIR="${VENDOR_DIR}/ElleKit"
 ELLEKIT_DEB_PATH="${ROOT_DIR}/KagiStoreCore/Dependencies/ElleKit/ellekit_1.2_iphoneos-arm64.deb"

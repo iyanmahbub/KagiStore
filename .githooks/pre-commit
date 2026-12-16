@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
@@ -29,17 +29,26 @@ if conflicts:
     raise SystemExit(1)
 PY
 
-staged_swift="$(git diff --cached --name-only --diff-filter=ACMR -- '*.swift')"
-if [ -n "$staged_swift" ]; then
-    set +e
-    python3 scripts/ci-preflight.py --staged --fix
-    preflight_status=$?
-    set -e
+bash -n scripts/*.sh .githooks/*
 
-    # Re-stage just the staged Swift paths after safe fixes, even when a guard blocks commit.
-    git diff --cached --name-only -z --diff-filter=ACMR -- '*.swift' | xargs -0 git add --
-    [ "$preflight_status" -eq 0 ] || exit "$preflight_status"
+staged_swift=()
+while IFS= read -r path; do
+    staged_swift+=("$path")
+done < <(git diff --cached --name-only --diff-filter=ACMR -- '*.swift')
+if ((${#staged_swift[@]})); then
+    if ! command -v swiftlint >/dev/null 2>&1; then
+        echo "swiftlint is required for commits that change Swift files. Run make setup first." >&2
+        exit 1
+    fi
+    # Apply deterministic preflight and SwiftLint corrections, then verify the final staged files.
+    python3 scripts/ci-preflight.py --staged --fix
+    git add -- "${staged_swift[@]}"
+    swiftlint lint --fix --quiet "${staged_swift[@]}"
+    git add -- "${staged_swift[@]}"
+    swiftlint lint --strict "${staged_swift[@]}"
+    python3 scripts/ci-preflight.py --staged
 fi
 
-# Run all repository-wide checks even when this commit does not touch Swift sources.
+# Run repository-wide deterministic checks even when this commit does not touch Swift.
 python3 scripts/ci-preflight.py
+python3 scripts/ci_workflow_audit.py

@@ -47,6 +47,38 @@ custom_rules:
       - 'KagiStoreCore/Sources/.*\.swift$'
     excluded:
       - 'KagiStoreCore/Tests/.*\.swift$'
+  no_on_exit_command:
+    name: "Avoid platform-specific exit command"
+    regex: '(?s)(?:\A|#endif)(?:(?!#if\s+os\(macOS\)\s*\|\|\s*os\(tvOS\)).)*?\.onExitCommand\s*\('
+    match_kinds:
+      - identifier
+    message: "Do not use onExitCommand in this iOS app target unless it is platform-guarded."
+    severity: error
+    included:
+      - 'KagiStore/.*\.swift$'
+      - 'KagiStoreShare/.*\.swift$'
+      - 'KagiStoreWidgets/.*\.swift$'
+  signing_configuration_argument_order:
+    name: "Signing configuration argument order"
+    regex: 'customIconPNGData\s*:[\s\S]{0,500}?customVersion\s*:'
+    match_kinds:
+      - identifier
+    message: "customVersion must appear before customIconPNGData in SigningConfiguration calls."
+    severity: error
+    included:
+      - 'KagiStore/.*\.swift$'
+      - 'KagiStoreShare/.*\.swift$'
+      - 'KagiStoreWidgets/.*\.swift$'
+  no_application_shared_in_extensions:
+    name: "No UIApplication.shared in app extensions"
+    regex: '\bUIApplication\s*\.\s*shared\b'
+    match_kinds:
+      - identifier
+    message: "UIApplication.shared is unavailable or unsafe in app extensions."
+    severity: error
+    included:
+      - 'KagiStoreShare/.*\.swift$'
+      - 'KagiStoreWidgets/.*\.swift$'
 
 disabled_rules:
   - trailing_whitespace

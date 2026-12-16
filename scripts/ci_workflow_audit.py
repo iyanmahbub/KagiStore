@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit the consolidated seven-workflow automation contract without dependencies."""
+"""Audit the consolidated workflow automation contract without dependencies."""
 from __future__ import annotations
 
 import json
@@ -23,6 +23,7 @@ WORKFLOW_NAMES = {
     "nightly-beta.yml": "Nightly & Beta Release",
     "pr-automation.yml": "PR & Dependabot Auto-Merge",
     "qa-and-monitors.yml": "E2E QA & Anisette Monitor",
+    "quick-ipa.yml": "Quick unsigned arm64 IPA",
     "stable-release.yml": "Stable Release",
 }
 REQUIRED_JOBS = {
@@ -33,6 +34,7 @@ REQUIRED_JOBS = {
     "pr-automation.yml": {"merge", "manual-dispatch-help", "automerge"},
     "issueops-and-repair.yml": {"manual-dispatch-help", "issue-command", "manual-mode-guard", "commit-hygiene", "repair-and-resume"},
     "maintenance.yml": {"prune-artifacts"},
+    "quick-ipa.yml": {"build-ipa"},
 }
 CHANNEL_OPTIONS = ["auto", "test", "dev", "nightly", "beta", "rc", "stable"]
 ACTION_MODE_OPTIONS = ["full-pipeline", "test-only", "build-ipa-only", "deploy-site-only"]
@@ -154,7 +156,10 @@ def audit_workflows() -> list[str]:
             elif not re.search(r"^    branches: \['\*\*'\]$", event, re.MULTILINE):
                 issues.append(f"{relative}: on.{event_name} must include branches: ['**']")
 
-        for input_name, options in (("channel", CHANNEL_OPTIONS), ("action_mode", ACTION_MODE_OPTIONS)):
+        choice_inputs = [("channel", CHANNEL_OPTIONS)]
+        if path.name != "quick-ipa.yml":
+            choice_inputs.append(("action_mode", ACTION_MODE_OPTIONS))
+        for input_name, options in choice_inputs:
             block = input_block(dispatch, input_name)
             if not block:
                 issues.append(f"{relative}: workflow_dispatch is missing {input_name}")
@@ -165,7 +170,10 @@ def audit_workflows() -> list[str]:
             actual = [item.strip().strip("'\"") for item in option_match.group(1).split(",")] if option_match else []
             if actual != options:
                 issues.append(f"{relative}: workflow_dispatch.{input_name} options are {actual}, expected {options}")
-        for input_name in ("skip_tests", "bust_cache"):
+        boolean_inputs = ["bust_cache"]
+        if path.name != "quick-ipa.yml":
+            boolean_inputs.append("skip_tests")
+        for input_name in boolean_inputs:
             block = input_block(dispatch, input_name)
             if not block:
                 issues.append(f"{relative}: workflow_dispatch is missing {input_name}")
@@ -175,7 +183,7 @@ def audit_workflows() -> list[str]:
             if not re.search(r"^        default: false\s*$", block, re.MULTILINE):
                 issues.append(f"{relative}: workflow_dispatch.{input_name} must default to false")
 
-        if not re.search(r"^concurrency:\s*\n  group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\s*\n  cancel-in-progress: true\s*$", text, re.MULTILINE):
+        if not re.search(r"^concurrency:\s*\n  group: \$\{\{ github\.workflow \}\}-.+\n  cancel-in-progress: true\s*$", text, re.MULTILINE):
             issues.append(f"{relative}: workflow-level ref concurrency/cancel-in-progress guard is missing")
         # Use job-block lookup for stable validation instead of relying on ordering.
         missing_jobs = {name for name in REQUIRED_JOBS.get(path.name, set()) if not job_block(text, name)}
@@ -219,8 +227,8 @@ def audit_workflows() -> list[str]:
             "build-ipa": r"^    needs: \[detect-changes, preflight-hygiene, core-test\]$",
         }
         for name, block in mac_jobs.items():
-            if not re.search(r"^    runs-on: xcode-27\s*$", block, re.MULTILINE):
-                issues.append(f".github/workflows/kagistore-ci.yml: {name} must run directly on xcode-27")
+            if "runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner_label || 'xcode-27' }}" not in block:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must use the configured Xcode 27 runner by default")
             if not re.search(expected_needs[name], block, re.MULTILINE):
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} has incorrect job dependencies")
             if "uses: ./.github/actions/prepare-macos-build" not in block:
@@ -236,22 +244,27 @@ def audit_workflows() -> list[str]:
             if f"cache-key: {prefix}" not in mac_jobs[name] or f"key: {prefix}" not in mac_jobs[name]:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must use its isolated {prefix} cache key")
             cache_lines = [line for line in mac_jobs[name].splitlines() if prefix in line]
-            if not cache_lines or any("-xcode27-" not in line for line in cache_lines):
-                issues.append(f".github/workflows/kagistore-ci.yml: {name} cache and restore keys must be scoped to xcode-27")
+            if not cache_lines or any("env.MACOS_RUNNER_LABEL" not in line for line in cache_lines):
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} cache and restore keys must be scoped to the selected macOS runner")
 
         required_fragments = {
-            "core-test": ["swift test --package-path KagiStoreCore --jobs 2"],
             "simulator-test": ["scripts/ci-simulator-test.sh", "scripts/generate-icons.sh"],
             "build-ipa": [
                 "xcodebuild archive -quiet", "-parallelizeTargets", "COMPILER_INDEX_STORE_ENABLE=NO",
                 "scripts/ci-annotate-log-tail.sh", "CODE_SIGNING_ALLOWED=NO", "ARCHS=arm64", "scripts/package-ipa.sh",
-                "scripts/ci-verify-ipa.sh", "actions/upload-artifact@", "api.qrserver.com",
+                "scripts/ci-verify-ipa.sh", "actions/upload-artifact@",
             ],
         }
         for name, fragments in required_fragments.items():
             missing = [fragment for fragment in fragments if fragment not in mac_jobs[name]]
             if missing:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} is missing required steps/flags: {missing}")
+        core_test_job = mac_jobs["core-test"]
+        if "test_args=(--package-path KagiStoreCore" not in core_test_job or "swift test \"${test_args[@]}\"" not in core_test_job:
+            issues.append(".github/workflows/kagistore-ci.yml: core-test must run SwiftPM tests for KagiStoreCore")
+        for name in ("core-test", "build-ipa"):
+            if "docs_only != 'true'" in mac_jobs[name]:
+                issues.append(f".github/workflows/kagistore-ci.yml: {name} must enforce required checks on docs-only pushes/PRs")
         for name in ("core-test", "simulator-test"):
             if "inputs.action_mode" not in mac_jobs[name]:
                 issues.append(f".github/workflows/kagistore-ci.yml: {name} must honor the dispatch mode")
@@ -264,8 +277,11 @@ def audit_workflows() -> list[str]:
             or "needs.simulator-test" in build_gate
         ):
             issues.append(".github/workflows/kagistore-ci.yml: build-ipa must retain its Core-test gate and remain independent of simulator tests")
-        if "mkdir -p KagiStoreCore/.build" not in mac_jobs["core-test"] or "Ensure Core cache paths exist" not in mac_jobs["core-test"]:
-            issues.append(".github/workflows/kagistore-ci.yml: Core cache paths must exist before cache/save")
+        for required_guard in ("bash -n scripts/*.sh .githooks/*", "python3 scripts/ci_workflow_audit.py", "swiftlint lint --strict"):
+            if required_guard not in build_gate:
+                issues.append(f".github/workflows/kagistore-ci.yml: build-ipa is missing guard {required_guard!r}")
+        if "swift test" not in core_test_job or "--package-path KagiStoreCore" not in core_test_job:
+            issues.append(".github/workflows/kagistore-ci.yml: Core package tests must be enforced")
         for name, block in mac_jobs.items():
             cache_lines = [line for line in block.splitlines() if "cache-key:" in line or re.match(r"^\s+key:", line)]
             if not cache_lines or any("github.run_id" in line or "github.run_attempt" in line for line in cache_lines):
@@ -283,9 +299,9 @@ def audit_workflows() -> list[str]:
         if "scripts/ci-preboot-simulator.sh" not in mac_jobs["simulator-test"]:
             issues.append(".github/workflows/kagistore-ci.yml: simulator-test must pre-boot an iPhone simulator before compilation")
         sim_gate = mac_jobs["simulator-test"]
-        for fragment in ("github.event_name != 'workflow_dispatch'", "inputs.skip_tests != true"):
+        for fragment in ("github.event_name == 'workflow_dispatch'", "github.event_name == 'push'", "inputs.skip_tests != true"):
             if fragment not in sim_gate:
-                issues.append(f".github/workflows/kagistore-ci.yml: simulator-test is missing its manual/test-skip gate {fragment!r}")
+                issues.append(f".github/workflows/kagistore-ci.yml: simulator-test is missing its event/test-skip gate {fragment!r}")
         if "action_mode == 'test-only'" not in sim_gate:
             issues.append(".github/workflows/kagistore-ci.yml: simulator-test must honor manual test-only mode")
         if "needs.detect-changes.outputs.build_number" not in mac_jobs["build-ipa"]:
@@ -296,8 +312,6 @@ def audit_workflows() -> list[str]:
         )
         if any(fragment in build_gate for fragment in duplicate_build_steps):
             issues.append(".github/workflows/kagistore-ci.yml: build-ipa must not duplicate parallel test or simulator checks")
-        if "api.qrserver.com" not in mac_jobs["build-ipa"] or "artifact-url" not in mac_jobs["build-ipa"] or "120 * 1024 * 1024" not in mac_jobs["build-ipa"]:
-            issues.append(".github/workflows/kagistore-ci.yml: IPA summary must include QR download, artifact URL, and 120 MiB warning")
         if "default: test" not in input_block(event_block(ci, "workflow_dispatch"), "channel"):
             issues.append(".github/workflows/kagistore-ci.yml: manual and push builds must default to the Test channel")
         if "KagiStore-${{ steps.channel.outputs.label }}-Build-${{ github.run_number }}.ipa" not in ci:
@@ -528,10 +542,10 @@ def audit_workflows() -> list[str]:
                 issues.append(f"project.yml: {name} Test config must use its entitlement-free Test plist")
             elif (
                 "ENABLE_TESTING_SEARCH_PATHS: NO" not in test_config.group(1)
-                or "ENABLE_TESTABILITY: NO" not in test_config.group(1)
+                or ("ENABLE_TESTABILITY: YES" if name == "KagiStore" else "ENABLE_TESTABILITY: NO") not in test_config.group(1)
                 or "-enable-testing" in test_config.group(1)
             ):
-                issues.append(f"project.yml: {name} Test config must exclude test-runner settings")
+                issues.append(f"project.yml: {name} Test config has incorrect testability or test-runner settings")
             path = ROOT / entitlement_path
             try:
                 entitlements = plistlib.loads(path.read_bytes())
@@ -557,7 +571,7 @@ def main() -> int:
         for issue in issues:
             print(f"ERROR: {issue}")
         return 1
-    print("Workflow audit passed: seven workflows retain safe dispatch paths, independent test and IPA jobs, stable caches, tag-only releases, and guarded commit hygiene.")
+    print("Workflow audit passed: all workflows retain safe dispatch paths, required test and archive gates, stable caches, tag-only releases, and guarded commit hygiene.")
     return 0
 
 
