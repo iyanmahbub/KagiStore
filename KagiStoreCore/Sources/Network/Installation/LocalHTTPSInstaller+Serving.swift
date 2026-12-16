@@ -37,8 +37,12 @@ extension LocalHTTPSInstaller {
         connections.append(connection)
         connection.start(queue: queue)
         defer {
-            connection.cancel()
-            connections.removeAll { $0 === connection }
+            // stopSession removes and cancels tracked connections first; only the path that
+            // still owns the entry performs teardown, avoiding a second cancel from serve's exit.
+            if connections.contains(where: { $0 === connection }) {
+                connections.removeAll { $0 === connection }
+                connection.cancel()
+            }
         }
         do {
             while activeSessionID == sessionID, !Task.isCancelled {
