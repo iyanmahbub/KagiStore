@@ -47,7 +47,7 @@ public struct DebugMenuView: View {
             }
             .navigationTitle("Debug")
             .task {
-                entries = await logger?.snapshot() ?? []
+                entries = await logger?.snapshot(limit: 500) ?? []
             }
         }
     }

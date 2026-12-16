@@ -14,9 +14,15 @@ struct SettingsWorkflowHeader: View {
     let certificate: StoredCertificate?
     let configuredAnisetteHost: String?
     let searchText: Binding<String>
+    let searchFocused: FocusState<Bool>.Binding
+    let recentChips: [String]
     let results: [SettingsSearchEntry]
     @Binding var highlightedSection: String?
     let onOpenSearchResult: (SettingsSearchEntry) -> Void
+    let onSelectRecentChip: (String) -> Void
+    let onCommitSearch: (String) -> Void
+    let onOpenSigner: () -> Void
+    let onOpenGames: () -> Void
     let cooldown: TimeInterval
     let onSwitchServer: () -> Void
 
@@ -38,84 +44,11 @@ struct SettingsWorkflowHeader: View {
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    SettingsWorkflowBadge(symbol: "person.crop.circle.badge.checkmark", tint: .blue)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(hidden ? "Account hidden" : (account?.appleIDEmail ?? "No saved Apple ID"))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                            .lineLimit(1)
-                        Text(hidden ? "Team hidden" : (account.map { "\($0.teamName) · \($0.teamIdentifier)" } ?? (selectedTeam.isEmpty ? "No active developer team" : selectedTeam)))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Text("\(quota.0)/\(quota.1) App IDs · \(maskedHost)")
-                            .font(.caption2.weight(.medium)).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    Spacer(minLength: 4)
-                    if let certificate {
-                        Image(systemName: certificate.revocationStatus == .valid ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
-                            .foregroundStyle(certificate.revocationStatus == .valid ? Color.green : Color.orange)
-                            .accessibilityLabel("Certificate \(certificate.revocationStatus.displayTitle)")
-                    }
-                }
-                .padding(13)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.13), lineWidth: 1))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Active account and team. \(hidden ? "Details hidden by Privacy Mask." : "\(quota.0) of \(quota.1) App IDs remaining.")")
-
-                HStack(spacing: 9) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                    TextField("Search Settings", text: searchText)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
-                        .accessibilityIdentifier("settings.searchField")
-                    if !searchText.wrappedValue.isEmpty {
-                        Button { searchText.wrappedValue = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Clear Settings search")
-                    }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 11)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.13), lineWidth: 1))
-
-                if !searchText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    if results.isEmpty {
-                        ContentUnavailableView.search(text: searchText.wrappedValue)
-                            .frame(minHeight: 70)
-                    } else {
-                        VStack(spacing: 0) {
-                            ForEach(results.prefix(6)) { entry in
-                                Button { onOpenSearchResult(entry) } label: {
-                                    SettingsSearchResultRow(entry: entry)
-                                }
-                                .buttonStyle(.plain)
-                                if entry.id != results.prefix(6).last?.id { SettingsRowSeparator() }
-                            }
-                        }
-                        .padding(8)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
-                    }
-                }
-
-                if cooldown > 0 {
-                    HStack(spacing: 10) {
-                        Label("Apple service is cooling down · \(Int(cooldown / 60)) min", systemImage: "clock.badge.exclamationmark")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.primary)
-                        Spacer(minLength: 4)
-                        Button("Switch Server", action: onSwitchServer).font(.caption.weight(.semibold))
-                    }
-                    .padding(11)
-                    .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.orange.opacity(0.55), lineWidth: 1))
-                    .accessibilityElement(children: .contain)
-                } else if let certificate, case .revoked = certificate.revocationStatus {
-                    Label("The selected signing certificate is revoked. Review certificate policy.", systemImage: "exclamationmark.shield.fill")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.primary)
-                        .padding(11).background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.red.opacity(0.55), lineWidth: 1))
-                }
-
+                accountSummary
+                searchField
+                recentSearches
+                searchResultsContent
+                statusNotice
                 SettingsWorkflowCapsulePicker(
                     title: "Quick preference preset",
                     options: [
@@ -135,6 +68,118 @@ struct SettingsWorkflowHeader: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 6, leading: 14, bottom: 8, trailing: 14))
         .id("settings.header")
+    }
+
+    private var accountSummary: some View {
+        HStack(spacing: 12) {
+            SettingsWorkflowBadge(symbol: "person.crop.circle.badge.checkmark", tint: .blue)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(hidden ? "Account hidden" : (account?.appleIDEmail ?? "No saved Apple ID"))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                Text(hidden ? "Team hidden" : (account.map { "\($0.teamName) · \($0.teamIdentifier)" } ?? (selectedTeam.isEmpty ? "No active developer team" : selectedTeam)))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text("\(quota.0)/\(quota.1) App IDs · \(maskedHost)")
+                    .font(.caption2.weight(.medium)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            if let certificate {
+                Image(systemName: certificate.revocationStatus == .valid ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                    .foregroundStyle(certificate.revocationStatus == .valid ? Color.green : Color.orange)
+                    .accessibilityLabel("Certificate \(certificate.revocationStatus.displayTitle)")
+            }
+        }
+        .padding(13)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.13), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Active account and team. \(hidden ? "Details hidden by Privacy Mask." : "\(quota.0) of \(quota.1) App IDs remaining.")")
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField("Search Settings", text: searchText)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
+                .focused(searchFocused)
+                .onSubmit { onCommitSearch(searchText.wrappedValue) }
+                .accessibilityIdentifier("settings.searchField")
+            if !searchText.wrappedValue.isEmpty {
+                Button { searchText.wrappedValue = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain).accessibilityLabel("Clear Settings search")
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.13), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private var recentSearches: some View {
+        if !recentChips.isEmpty && searchText.wrappedValue.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(recentChips, id: \.self) { chip in
+                        Button(chip) { onSelectRecentChip(chip) }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("settings.recentSearch.\(chip)")
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private var searchResultsContent: some View {
+        if !searchText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if results.isEmpty {
+                VStack(spacing: 10) {
+                    ContentUnavailableView.search(text: searchText.wrappedValue)
+                    HStack(spacing: 10) {
+                        Button("Open Signer", action: onOpenSigner).buttonStyle(.bordered)
+                        Button("Open Games", action: onOpenGames).buttonStyle(.bordered)
+                    }
+                }
+                .frame(minHeight: 70)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(results.prefix(6)) { entry in
+                        Button { onOpenSearchResult(entry) } label: {
+                            SettingsSearchResultRow(entry: entry)
+                        }
+                        .buttonStyle(.plain)
+                        if entry.id != results.prefix(6).last?.id { SettingsRowSeparator() }
+                    }
+                }
+                .padding(8)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var statusNotice: some View {
+        if cooldown > 0 {
+            HStack(spacing: 10) {
+                Label("Apple service is cooling down · \(Int(cooldown / 60)) min", systemImage: "clock.badge.exclamationmark")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                Button("Switch Server", action: onSwitchServer).font(.caption.weight(.semibold))
+            }
+            .padding(11)
+            .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.orange.opacity(0.55), lineWidth: 1))
+            .accessibilityElement(children: .contain)
+        } else if let certificate, case .revoked = certificate.revocationStatus {
+            Label("The selected signing certificate is revoked. Review certificate policy.", systemImage: "exclamationmark.shield.fill")
+                .font(.caption.weight(.semibold)).foregroundStyle(.primary)
+                .padding(11).background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.red.opacity(0.55), lineWidth: 1))
+        }
     }
 
     private func applyPreset(_ value: String) {

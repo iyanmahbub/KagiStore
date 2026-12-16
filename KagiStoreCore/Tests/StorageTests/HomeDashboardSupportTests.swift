@@ -51,8 +51,13 @@ final class HomeDashboardSupportTests: XCTestCase {
         await logger.record(.installationCompleted)
 
         let entries = await logger.timelineSnapshot(limit: 2)
+        let tail = await logger.snapshot(limit: 1)
+        let timestampedTail = await logger.timestampedSnapshot(limit: 1).joined(separator: "\n")
         let log = await logger.timestampedSnapshot().joined(separator: "\n")
 
+        XCTAssertEqual(tail, ["installationCompleted"])
+        XCTAssertTrue(timestampedTail.contains("installationCompleted"))
+        XCTAssertFalse(timestampedTail.contains("automaticRenewalFailed"))
         XCTAssertEqual(entries.map(\.event), [.installationCompleted, .automaticRenewalFailed])
         XCTAssertEqual(entries.first?.status, .success)
         XCTAssertFalse(log.contains("sourceRefreshCompleted"))

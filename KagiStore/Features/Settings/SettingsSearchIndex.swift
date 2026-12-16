@@ -378,11 +378,31 @@ public enum SettingsSearchIndex {
         return entries.filter { entry in
             guard group == nil || entry.group == group else { return false }
             let searchableText = Self.normalize(entry.searchableText)
-            return tokens.allSatisfy { token in searchableText.contains(token) }
+            return tokens.allSatisfy { token in
+                Self.aliases(for: token).contains { searchableText.contains($0) }
+            }
         }
     }
 
     private static func normalize(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     }
+
+    private static func aliases(for token: String) -> [String] {
+        let aliases: [String: [String]] = [
+            "appleid": ["apple id", "account"],
+            "wifi": ["wi-fi", "network"],
+            "2fa": ["two-factor", "authentication"],
+            "mfa": ["multi-factor", "authentication"],
+            "logs": ["diagnostics", "activity"],
+            "backup": ["export", "restore"],
+            "restore": ["import", "backup"],
+            "theme": ["appearance", "color"],
+            "jit": ["just-in-time", "pairing"],
+            "ocsp": ["certificate", "revocation"],
+            "idfa": ["identifier", "app"]
+        ]
+        return [token] + (aliases[token] ?? [])
+    }
+
 }

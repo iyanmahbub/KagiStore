@@ -8,12 +8,16 @@ import SwiftData
 import SwiftUI
 
 /// Native inset-grouped settings dashboard with direct searchable section jumps.
-struct SettingsFeatureView: View {
+struct SettingsView: View {
     let container: AppContainer
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var searchText = ""
+    @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var searchFocused: Bool
+    @SceneStorage("settings.session.query") private var searchText = ""
+    @SceneStorage("settings.session.scrollAnchor") private var lastScrollAnchor = "settings.header"
+    @SceneStorage("settings.session.recentChips") private var recentChipStorage = ""
     @State private var highlightedSection: String?
     @State private var anisetteCooldownRemaining: TimeInterval = 0
     @State private var logEntries: [String] = []
@@ -50,6 +54,10 @@ struct SettingsFeatureView: View {
         preferredAccount?.anisetteServerURL.host ?? container.configuration.anisetteServerURL?.host
     }
 
+    private var recentChips: [String] {
+        Array(recentChipStorage.split(separator: "\n").map(String.init).prefix(3))
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             List {
@@ -58,9 +66,21 @@ struct SettingsFeatureView: View {
                     certificate: preferredCertificate,
                     configuredAnisetteHost: anisetteHost,
                     searchText: $searchText,
+                    searchFocused: $searchFocused,
+                    recentChips: recentChips,
                     results: searchResults,
                     highlightedSection: $highlightedSection,
                     onOpenSearchResult: { entry in jump(to: entry, using: proxy) },
+                    onSelectRecentChip: { searchText = $0; searchFocused = true },
+                    onCommitSearch: { rememberChip($0); searchFocused = false },
+                    onOpenSigner: {
+                        dismiss()
+                        container.tabs.select(.library)
+                    },
+                    onOpenGames: {
+                        dismiss()
+                        container.tabs.select(.games)
+                    },
                     cooldown: anisetteCooldownRemaining,
                     onSwitchServer: { jumpToSection("settings.account", using: proxy) }
                 )
@@ -88,14 +108,53 @@ struct SettingsFeatureView: View {
             .scrollContentBackground(.hidden)
             .background { AppTheme.canvasBackground.ignoresSafeArea() }
             .scrollDismissesKeyboard(.interactively)
+            .overlay(alignment: .top) {
+                LinearGradient(
+                    colors: [AppTheme.canvasBackground.opacity(0.92), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 14)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .overlay(alignment: .bottom) {
+                LinearGradient(
+                    colors: [.clear, AppTheme.canvasBackground.opacity(0.88)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 24)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .tint(AppTheme.accent)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        searchFocused = true
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Focus Settings search")
+                    .accessibilityIdentifier("settings.searchCapsule")
+                    .keyboardShortcut("f", modifiers: .command)
+                    .hoverEffect(.highlight)
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .tint(AppTheme.accent)
-                        .accessibilityIdentifier("settings.done")
+                    Button(searchText.isEmpty ? "Done" : "Clear Search") {
+                        if searchText.isEmpty {
+                            dismiss()
+                        } else {
+                            searchText = ""
+                            searchFocused = false
+                        }
+                    }
+                    .tint(AppTheme.accent)
+                    .accessibilityIdentifier("settings.done")
+                    .keyboardShortcut(.cancelAction)
                 }
             }
             .sheet(isPresented: $showingLogs) {
@@ -104,7 +163,26 @@ struct SettingsFeatureView: View {
             .task(id: preferredAccount?.anisetteServerURL.absoluteString) {
                 await refreshAnisetteCooldownPeriodically()
             }
+            .task {
+                await Task.yield()
+                proxy.scrollTo(lastScrollAnchor, anchor: .top)
+                await refreshOnActivation()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await refreshOnActivation() }
+            }
         }
+    }
+
+    @MainActor
+    private func refreshOnActivation() async {
+        if let serverURL = preferredAccount?.anisetteServerURL {
+            anisetteCooldownRemaining = await AnisetteServerCircuitBreaker.shared.cooldownRemaining(for: serverURL)
+        } else {
+            anisetteCooldownRemaining = 0
+        }
+        do { _ = try await container.checkCertificateHealth() } catch { }
     }
 
     @MainActor
@@ -120,8 +198,9 @@ struct SettingsFeatureView: View {
     }
 
     private func jump(to entry: SettingsSearchEntry, using proxy: ScrollViewProxy) {
-        let target = sectionID(for: entry)
-        jumpToSection(target, using: proxy)
+        rememberChip(entry.title)
+        lastScrollAnchor = sectionID(for: entry)
+        jumpToSection(lastScrollAnchor, using: proxy)
     }
 
     private func sectionID(for entry: SettingsSearchEntry) -> String {
@@ -148,6 +227,7 @@ struct SettingsFeatureView: View {
     }
 
     private func jumpToSection(_ target: String, using proxy: ScrollViewProxy) {
+        lastScrollAnchor = target
         highlightedSection = nil
         Task { @MainActor in
             await Task.yield()
@@ -164,4 +244,13 @@ struct SettingsFeatureView: View {
         }
     }
 
+    private func rememberChip(_ value: String) {
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return }
+        var values = recentChipStorage.split(separator: "\n").map(String.init).filter { $0 != normalized }
+        values.insert(normalized, at: 0)
+        recentChipStorage = values.prefix(3).joined(separator: "\n")
+    }
 }
+
+typealias SettingsFeatureView = SettingsView

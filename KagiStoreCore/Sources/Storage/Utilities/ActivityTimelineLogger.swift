@@ -151,7 +151,11 @@ public actor KagiLogger {
         }
     }
 
-    public func snapshot() -> [String] { entries.map { $0.event.rawValue } }
+    /// Returns the newest requested events, or all retained events when no limit is specified.
+    public func snapshot(limit: Int? = nil) -> [String] {
+        guard let limit else { return entries.map { $0.event.rawValue } }
+        return entries.suffix(max(0, limit)).map { $0.event.rawValue }
+    }
 
     public func timelineSnapshot(limit: Int = 50) -> [ActivityTimelineEntry] {
         Array(entries.suffix(max(0, limit)).reversed())
@@ -170,9 +174,10 @@ public actor KagiLogger {
     }
 
     /// Timestamped export; fixed event names are metadata-free by construction.
-    public func timestampedSnapshot() -> [String] {
+    public func timestampedSnapshot(limit: Int? = nil) -> [String] {
         let formatter = ISO8601DateFormatter()
-        return entries.map { entry in
+        let tail = limit.map { Array(entries.suffix(max(0, $0))) } ?? entries
+        return tail.map { entry in
             "\(formatter.string(from: entry.timestamp)) \(entry.event.rawValue)"
         }
     }

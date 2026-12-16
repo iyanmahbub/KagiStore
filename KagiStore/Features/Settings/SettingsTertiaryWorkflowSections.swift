@@ -12,6 +12,8 @@ struct SettingsAppearanceWorkflowSection: View {
     @AppStorage(AppTheme.pureBlackDarkThemeStorageKey) private var oledBlack = false
     @AppStorage("reduceMotionInApp") private var reduceMotionOverride = false
     @AppStorage(AppTheme.surfaceThemeStorageKey) private var surfaceTheme = AppTheme.SurfaceTheme.crystalLiquidGlass.rawValue
+    @AppStorage(AppTheme.preferredImportActionStorageKey)
+    private var preferredImportAction = ThemeVisualProfile.PreferredImportAction.browseFiles.rawValue
 
     private var forceGlass: Binding<Bool> {
         Binding(get: { surfaceTheme == AppTheme.SurfaceTheme.crystalLiquidGlass.rawValue }, set: { enabled in
@@ -39,6 +41,24 @@ struct SettingsAppearanceWorkflowSection: View {
                 SettingsWorkflowRow("Tool Tile Style", detail: "Choose the visual treatment for tool tiles", symbol: "square.grid.2x2.fill", tint: .indigo) {
                     SettingsAdvancedSettingsView(page: .appearance, container: nil)
                 }
+                SettingsRowSeparator()
+                HStack(spacing: 11) {
+                    SettingsWorkflowBadge(symbol: "hand.tap.fill", tint: .teal)
+                    Text("Preferred + action")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 4)
+                    Picker("Preferred + action", selection: $preferredImportAction) {
+                        ForEach(ThemeVisualProfile.PreferredImportAction.allCases) { action in
+                            Text(action.title).tag(action.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("settings.preferredImportAction")
+                }
+                .frame(minHeight: 48)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
             }
             .modifier(SettingsJumpPulse(isActive: highlightedSection == "settings.appearance"))
             .listRowBackground(Color.clear)
@@ -157,6 +177,7 @@ struct SettingsUpdatesDiagnosticsWorkflowSection: View {
     @Binding var logEntries: [String]
     @Binding var showingLogs: Bool
     @AppStorage("kagistore.update.channel") private var updateChannel = "stable"
+    @AppStorage("autoRefreshEnabled") private var backgroundSyncEnabled = true
 
     var body: some View {
         Section {
@@ -168,6 +189,11 @@ struct SettingsUpdatesDiagnosticsWorkflowSection: View {
                         SettingsWorkflowChoice(title: "Beta-RC", value: "betaRC"),
                         SettingsWorkflowChoice(title: "Nightly-Dev", value: "nightlyDev")
                     ], selection: $updateChannel)
+                    Toggle("Background Sync", isOn: $backgroundSyncEnabled)
+                        .onChange(of: backgroundSyncEnabled) { _, enabled in
+                            container.autoRefreshScheduler.setEnabled(enabled)
+                        }
+                        .accessibilityIdentifier("settings.backgroundSync")
                 }
                 .padding(.vertical, 5)
                 SettingsRowSeparator()
@@ -176,7 +202,7 @@ struct SettingsUpdatesDiagnosticsWorkflowSection: View {
                 }
                 SettingsRowSeparator()
                 SettingsWorkflowButtonRow(title: "Activity Logs", detail: "Open the redacted operation ledger", symbol: "waveform.path.ecg", tint: .purple, isDisabled: false) {
-                    Task { logEntries = await container.logger.snapshot(); showingLogs = true }
+                    Task { logEntries = await container.logger.snapshot(limit: 500); showingLogs = true }
                 }
                 SettingsRowSeparator()
                 SettingsWorkflowRow("Run Self-Test", detail: "Check core local workflows", symbol: "checkmark.seal", tint: .green) {

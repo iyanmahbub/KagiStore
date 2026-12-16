@@ -29,7 +29,7 @@ struct DiagnosticsSettingsSection: View {
         Section {
             Button("Activity & Diagnostic Logs") {
                 Task {
-                    logEntries = await container.logger.snapshot()
+                    logEntries = await container.logger.snapshot(limit: 500)
                     showingLogs = true
                 }
             }
@@ -40,7 +40,7 @@ struct DiagnosticsSettingsSection: View {
             Button("Clear Diagnostic Buffer", role: .destructive) {
                 Task {
                     await container.logger.clear()
-                    logEntries = await container.logger.snapshot()
+                    logEntries = await container.logger.snapshot(limit: 500)
                     removeLogExport()
                 }
             }
@@ -61,7 +61,7 @@ struct DiagnosticsSettingsSection: View {
 
     private func exportLog() async {
         removeLogExport()
-        let entries = await container.logger.timestampedSnapshot()
+        let entries = await container.logger.timestampedSnapshot(limit: 500)
         let text: String
         let fileExtension: String
         if markdownSummary {

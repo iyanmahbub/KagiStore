@@ -154,7 +154,7 @@ struct ActivityLogsView: View {
                 }
             }
             .task {
-                events = await logger.snapshot()
+                events = await logger.snapshot(limit: 500)
                 if let initialEventID, events.contains(where: { $0.id == initialEventID }) {
                     expandedIDs.insert(initialEventID)
                     await Task.yield()

@@ -7,6 +7,8 @@ struct SettingsWorkflowBadge: View {
     let symbol: String
     let tint: Color
 
+    @Environment(\.accessibilityContrast) private var accessibilityContrast
+
     private var foreground: Color {
         let color = UIColor(tint)
         var red: CGFloat = 0
@@ -26,6 +28,10 @@ struct SettingsWorkflowBadge: View {
             .foregroundStyle(foreground)
             .frame(width: 34, height: 34)
             .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(accessibilityContrast == .increased ? 0.8 : 0.14), lineWidth: accessibilityContrast == .increased ? 1.5 : 0.75)
+            }
             .accessibilityHidden(true)
     }
 }
@@ -97,6 +103,8 @@ struct SettingsWorkflowRow<Destination: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityIdentifier("settings.navigationRow.\(title)")
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
     }
@@ -142,6 +150,7 @@ struct SettingsWorkflowCapsulePicker: View {
             HStack(spacing: 3) {
                 ForEach(options) { option in
                     Button {
+                        UISelectionFeedbackGenerator().selectionChanged()
                         if reduceMotion {
                             selection = option.value
                         } else {
@@ -252,16 +261,42 @@ struct SettingsWorkflowInfoRow: View {
     let tint: Color
 
     var body: some View {
-        HStack(spacing: 11) {
-            SettingsWorkflowBadge(symbol: symbol, tint: tint)
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-            Spacer(minLength: 4)
-            Text(value).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
+        ViewThatFits(in: .horizontal) {
+            horizontalLayout
+            verticalLayout
         }
         .frame(minHeight: 48)
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings.infoRow.\(title)")
+    }
+
+    private var horizontalLayout: some View {
+        HStack(spacing: 11) {
+            SettingsWorkflowBadge(symbol: symbol, tint: tint)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+            Spacer(minLength: 4)
+            Text(value).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .lineLimit(2)
+        }
+        .frame(minHeight: 48)
+    }
+
+    private var verticalLayout: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 9) {
+                SettingsWorkflowBadge(symbol: symbol, tint: tint)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            }
+            Text(value).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 43)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
