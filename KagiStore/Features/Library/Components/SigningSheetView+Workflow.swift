@@ -4,6 +4,7 @@ import Foundation
 import KagiFoundation
 import KagiStoreMachO
 import KagiStoreNetwork
+import SigningModels
 import Signing
 import Storage
 import SwiftData
@@ -513,8 +514,8 @@ extension SigningSheetView {
         return SigningConfiguration(
             customBundleIdentifier: configuredBundleID,
             customDisplayName: customDisplayName,
-            customIconPNGData: customIconPNGData,
             customVersion: customVersion,
+            customIconPNGData: customIconPNGData,
             customEntitlementsXML: entitlements.isEmpty ? nil : customEntitlementsXML,
             selectedAppGroups: method == .certificate ? selectedAppGroups.sorted() : nil,
             appearanceOverride: appearanceOverride,

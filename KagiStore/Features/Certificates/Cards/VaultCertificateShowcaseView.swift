@@ -2,6 +2,7 @@
 
 import SwiftUI
 import UIKit
+import Foundation
 
 struct VaultCertificateDisplayItem: Identifiable, Sendable, Equatable {
     enum Kind: Sendable, Equatable {
@@ -246,7 +247,7 @@ struct VaultCertificateShowcaseSection: View {
                     copyableRow("Devices", copyLabel: String(localized: "Devices"), value: item.devices)
                     copyableRow("OCSP", copyLabel: String(localized: "OCSP"), value: item.ocsp)
                     copyableRow("Entitlements", copyLabel: String(localized: "Entitlements"), value: item.entitlements)
-                    if let copiedLabel {
+                    if copiedLabel != nil {
                         Label("Copied to clipboard", systemImage: "checkmark.circle.fill")
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(.green)

@@ -4,6 +4,7 @@ import Foundation
 import KagiFoundation
 import KagiStoreNetwork
 import PhotosUI
+import SigningModels
 import Signing
 import Storage
 import SwiftData
@@ -50,6 +51,7 @@ extension SigningSheetView {
     }
 
     private var appCustomizationControls: some View {
+        let hasCustomIcon = customIconPNGData != nil
         VStack(alignment: .leading, spacing: 10) {
             TextField("Display name", text: $customDisplayName)
             TextField("Bundle identifier", text: $customBundleID)
@@ -61,7 +63,7 @@ extension SigningSheetView {
                     Image(uiImage: image).resizable().scaledToFill().frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 9))
                 }
                 PhotosPicker(selection: $selectedIconPickerItem, matching: .images) {
-                    Label(customIconPNGData == nil ? "Choose app icon" : "Replace app icon", systemImage: "photo")
+                    Label(hasCustomIcon ? "Replace app icon" : "Choose app icon", systemImage: "photo")
                 }
                 if customIconPNGData != nil {
                     Button("Remove") { customIconPNGData = nil; selectedIconPickerItem = nil }

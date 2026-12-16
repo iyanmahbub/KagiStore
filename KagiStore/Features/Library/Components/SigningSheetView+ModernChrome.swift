@@ -125,7 +125,7 @@ struct SigningSheetAppHeader: View {
         }
     }
 
-    private static func loadArchiveIcon(at archiveURL: URL) -> Data? {
+    private nonisolated static func loadArchiveIcon(at archiveURL: URL) -> Data? {
         do {
             let entries = try ZipArchiveService.listEntriesStreaming(at: archiveURL)
             guard let infoPath = entries.first(where: { path in
@@ -318,7 +318,7 @@ struct SigningGlassActionBar: View {
             } else {
                 Toggle("Install After Signing", isOn: Binding(
                     get: { installAfterSigning },
-                    set: onInstallChange
+                    set: { onInstallChange($0) }
                 ))
                 .font(.caption)
                 .tint(AppTheme.accent)

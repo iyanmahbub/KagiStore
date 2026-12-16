@@ -195,6 +195,7 @@ extension SigningSheetView {
 
     @ViewBuilder
     private var proSigningSections: some View {
+        let hasCustomIcon = customIconPNGData != nil
         SigningOptionsSection(
             displayName: $customDisplayName,
             bundleIdentifier: $customBundleID,
@@ -207,7 +208,7 @@ extension SigningSheetView {
         )
         Section {
             PhotosPicker(selection: $selectedIconPickerItem, matching: .images) {
-                Label(customIconPNGData == nil ? "Choose app icon" : "Replace app icon", systemImage: "photo")
+                Label(hasCustomIcon ? "Replace app icon" : "Choose app icon", systemImage: "photo")
             }
             if customIconPNGData != nil { Button("Remove icon") { customIconPNGData = nil; selectedIconPickerItem = nil } }
         } header: { Text("App Icon") }
@@ -353,7 +354,6 @@ extension SigningSheetView {
                     }
                 }
                 .toolbar { signingToolbarItems }
-                .onExitCommand(perform: requestDismiss)
                 .sheet(isPresented: $showingIdentitySwitcher) {
                     SigningIdentitySwitcherSheet(
                         certificates: certificates,

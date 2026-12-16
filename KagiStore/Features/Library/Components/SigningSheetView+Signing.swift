@@ -3,6 +3,7 @@
 import CoreSigner
 import Foundation
 import KagiFoundation
+import SigningModels
 import Signing
 import Storage
 import SwiftData
@@ -83,6 +84,8 @@ extension SigningSheetView {
                              .revocationConfirmationRequired:
                             coreRevokedCurrentCertificate = true
                         case .liveRevocationCheckFailed:
+                            break
+                        case .preflight(_), .coreFailure(_):
                             break
                         }
                     }
