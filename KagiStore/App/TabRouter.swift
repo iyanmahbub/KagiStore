@@ -124,10 +124,10 @@ public final class TabRouter {
         let visibleTabs = Self.primaryTabs.filter { !decodedHiddenTabs.contains($0) }
         let configuredDefault = defaults.string(forKey: "defaultLaunchTab")
             .flatMap { AppTab(rawValue: $0) }
-            .filter { Self.defaultVisible.contains($0) }
+            .flatMap { Self.defaultVisible.contains($0) ? $0 : nil }
         let storedSelection = defaults.string(forKey: "selectedPrimaryTab")
             .flatMap { AppTab(rawValue: $0) }
-            .filter { Self.defaultVisible.contains($0) }
+            .flatMap { Self.defaultVisible.contains($0) ? $0 : nil }
         let initialSelection: AppTab
         if let configuredDefault {
             initialSelection = visibleTabs.contains(configuredDefault)
