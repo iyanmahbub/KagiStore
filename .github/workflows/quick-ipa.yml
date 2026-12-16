@@ -1,6 +1,8 @@
 name: Quick unsigned arm64 IPA
 
 on:
+  push:
+    branches: ['**']
   workflow_dispatch:
     inputs:
       runner:
@@ -34,12 +36,13 @@ env:
   HOMEBREW_NO_AUTO_UPDATE: '1'
   HOMEBREW_NO_INSTALLED_DEPENDENCY_CHECK: '1'
   DERIVED_DATA: build/DerivedData
+  QUICK_IPA_RUNNER: ${{ inputs.runner || 'xcode-27' }}
   KAGISTORE_CHANNEL: ${{ inputs.channel != 'auto' && inputs.channel || 'test' }}
 
 jobs:
   build-ipa:
     name: Build unsigned arm64 IPA
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 45
     steps:
       - name: Check out source
@@ -51,9 +54,9 @@ jobs:
       - name: Prepare macOS build tools and restore the IPA cache
         uses: ./.github/actions/prepare-macos-build
         with:
-          cache-key: kagistore-quick-ipa-${{ runner.os }}-${{ inputs.runner }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**') }}
+          cache-key: kagistore-quick-ipa-${{ runner.os }}-${{ env.QUICK_IPA_RUNNER }}-${{ hashFiles('KagiStoreCore/Package.swift', 'KagiStoreCore/Package.resolved', 'project.yml', 'config/**') }}
           restore-keys: |
-            kagistore-quick-ipa-${{ runner.os }}-${{ inputs.runner }}-
+            kagistore-quick-ipa-${{ runner.os }}-${{ env.QUICK_IPA_RUNNER }}-
           cache-path: |
             KagiStoreCore/.build
             ~/Library/Caches/org.swift.swiftpm
@@ -62,7 +65,7 @@ jobs:
             /opt/homebrew/Cellar/xcodegen
             /opt/homebrew/Cellar/swiftlint
             build/DerivedData
-          bust_cache: ${{ inputs.bust_cache }}
+          bust_cache: ${{ inputs.bust_cache || false }}
           save-cache: 'false'
           generate-project: 'true'
           setup-log: ${{ runner.temp }}/ipa-setup.log
