@@ -55,28 +55,28 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
     }
 
     func testClientDisconnectDuringHeaderReceptionReleasesConnection() async throws {
-        faultStep("test entered")
+        writeFaultStep("test entered")
         let (root, ipaURL) = try makePackageFixture()
         defer { try? FileManager.default.removeItem(at: root) }
-        faultStep("fixture created")
+        writeFaultStep("fixture created")
         let installer = LocalHTTPSInstaller(clientIdleTimeout: .seconds(5))
         let session = try await start(installer, ipaURL: ipaURL)
-        faultStep("listener ready")
+        writeFaultStep("listener ready")
         let connection = try await connect(to: session)
         defer { cancel(connection) }
-        faultStep("client connected")
+        writeFaultStep("client connected")
 
         try await send("GET /healthz HTTP/1.1\r\n".utf8, over: connection)
-        faultStep("partial headers sent")
+        writeFaultStep("partial headers sent")
         try await finishSending(over: connection)
-        faultStep("client half-closed")
+        writeFaultStep("client half-closed")
         await waitForNoActiveConnections(installer)
-        faultStep("server released connection")
+        writeFaultStep("server released connection")
 
         let activeCount = await installer.connections.count
         XCTAssertEqual(activeCount, 0)
         await installer.stop()
-        faultStep("installer stopped")
+        writeFaultStep("installer stopped")
     }
 
     func testDeadlineAndClientDisconnectRaceDoesNotLeakOrPoisonListener() async throws {
@@ -220,7 +220,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
         let cancellation = connectionCancellation(for: connection)
         let completion = OneShotConnectionCompletion<Void>(over: connection, cancellation: cancellation)
-        faultStep("client completion prepared")
+        writeFaultStep("client completion prepared")
         let timeoutTask = Task {
             do {
                 try await Task.sleep(for: .seconds(5))
@@ -235,31 +235,31 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                     guard completion.install(continuation) else { return }
                     completion.start {
-                        faultStep("client start registration entered")
+                        writeFaultStep("client start registration entered")
                         connection.stateUpdateHandler = { state in
                             switch state {
                             case .setup:
-                                self.faultStep("client state setup")
+                                writeFaultStep("client state setup")
                             case .preparing:
-                                self.faultStep("client state preparing")
+                                writeFaultStep("client state preparing")
                             case .ready:
-                                self.faultStep("client state ready callback")
+                                writeFaultStep("client state ready callback")
                                 completion.resume(returning: ())
-                                self.faultStep("client state readiness resumed")
+                                writeFaultStep("client state readiness resumed")
                             case .failed(let error):
-                                self.faultStep("client state failed callback")
+                                writeFaultStep("client state failed callback")
                                 completion.resume(throwing: error)
                             case .cancelled:
-                                self.faultStep("client state cancelled callback")
+                                writeFaultStep("client state cancelled callback")
                                 completion.resume(throwing: CancellationError())
                             default:
                                 break
                             }
                         }
                         connection.start(queue: DispatchQueue(label: "KagiStore-HTTPS-fault-client"))
-                        faultStep("client start call returned")
+                        writeFaultStep("client start call returned")
                     }
-                    faultStep("client continuation returned")
+                    writeFaultStep("client continuation returned")
                 }
             } onCancel: {
                 completion.cancel(throwing: CancellationError())
@@ -379,13 +379,6 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         await fulfillment(of: [closed], timeout: 5)
     }
 
-    private func faultStep(_ message: String) {
-        let line = Data("[fault-test] step \(message)\n".utf8)
-        _ = line.withUnsafeBytes { bytes in
-            write(STDERR_FILENO, bytes.baseAddress, bytes.count)
-        }
-    }
-
     private func waitForNoActiveConnections(_ installer: LocalHTTPSInstaller) async {
         for _ in 0..<100 {
             let count = await installer.connections.count
@@ -415,5 +408,12 @@ private final class OneShotContinuationGate: @unchecked Sendable {
         guard !hasClaimed else { return false }
         hasClaimed = true
         return true
+    }
+}
+
+private func writeFaultStep(_ message: String) {
+    let line = Data("[fault-test] step \(message)\n".utf8)
+    _ = line.withUnsafeBytes { bytes in
+        write(STDERR_FILENO, bytes.baseAddress, bytes.count)
     }
 }
