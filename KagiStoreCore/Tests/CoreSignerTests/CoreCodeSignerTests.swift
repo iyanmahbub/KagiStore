@@ -43,7 +43,7 @@ final class CoreCodeSignerTests: XCTestCase {
         } catch let error as CoreCodeSigner.PipelineError {
             guard case .preflight = error else { return XCTFail("Unexpected Core failure: \(error)") }
         }
-        XCTAssertFalse(FileManager.default.contentsOfDirectory(atPath: root.path).contains { $0.hasSuffix(".ipa") && $0 != "Example.ipa" })
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: root.path).contains { $0.hasSuffix(".ipa") && $0 != "Example.ipa" })
     }
 
     func testCoreIsIndependentAndAutoFallbackRemainsAtTheOrchestrator() {
