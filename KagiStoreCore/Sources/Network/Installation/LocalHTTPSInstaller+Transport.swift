@@ -12,23 +12,11 @@ extension LocalHTTPSInstaller {
         _ connection: NWConnection,
         cancellation: OneShotConnectionCancellation
     ) async throws -> Data {
-        let idleDeadline = clientIdleTimeout
-        let timeoutTask = Task {
-            do {
-                try await Task.sleep(for: idleDeadline)
-                guard !Task.isCancelled else { return }
-                cancellation.cancel()
-            } catch {
-                // The request completed or serving was cancelled before the idle deadline.
-            }
-        }
-        defer { timeoutTask.cancel() }
-
         var received = Data()
         let headerTerminator = Data("\r\n\r\n".utf8)
         while received.range(of: headerTerminator) == nil {
             try Task.checkCancellation()
-            let chunk = try await receiveChunk(connection, cancellation: cancellation)
+            let chunk = try await receiveChunk(connection, cancellation: cancellation, timeout: clientIdleTimeout)
             received.append(chunk.data)
             guard received.count <= 32_768 else {
                 throw KagiError.invalidInput("The HTTP request headers exceeded the configured limit.")
@@ -42,25 +30,43 @@ extension LocalHTTPSInstaller {
 
     func receiveChunk(
         _ connection: NWConnection,
-        cancellation: OneShotConnectionCancellation
+        cancellation: OneShotConnectionCancellation,
+        timeout: Duration? = nil
     ) async throws -> (data: Data, isComplete: Bool) {
-        try await withTaskCancellationHandler {
+        let completion = OneShotConnectionCompletion<(Data, Bool)>(
+            over: connection,
+            cancellation: cancellation
+        )
+        if let timeout {
+            let timeoutTask = Task {
+                do {
+                    try await Task.sleep(for: timeout)
+                    completion.cancel(throwing: LocalHTTPSClientError.timedOut)
+                } catch {
+                    // The operation completed or was cancelled before its deadline.
+                }
+            }
+            completion.installTimeoutTask(timeoutTask)
+        }
+        return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                let completion = OneShotConnectionContinuation(continuation)
-                connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
-                    if let error {
-                        completion.resume(throwing: error)
-                    } else if let data, !data.isEmpty {
-                        completion.resume(returning: (data, isComplete))
-                    } else if isComplete {
-                        completion.resume(throwing: LocalHTTPSClientError.disconnected)
-                    } else {
-                        completion.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
+                guard completion.install(continuation) else { return }
+                completion.start {
+                    connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
+                        if let error {
+                            completion.resume(throwing: error)
+                        } else if let data, !data.isEmpty {
+                            completion.resume(returning: (data, isComplete))
+                        } else if isComplete {
+                            completion.resume(throwing: LocalHTTPSClientError.disconnected)
+                        } else {
+                            completion.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
+                        }
                     }
                 }
             }
         } onCancel: {
-            cancellation.cancel()
+            completion.cancel(throwing: CancellationError())
         }
     }
 
@@ -105,19 +111,22 @@ extension LocalHTTPSInstaller {
     func sendData(_ data: Data, over connection: NWConnection) async throws {
         let cancellation = connectionCancellations[ObjectIdentifier(connection)]
             ?? OneShotConnectionCancellation(connection)
+        let completion = OneShotConnectionCompletion<Void>(over: connection, cancellation: cancellation)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                let completion = OneShotConnectionContinuation(continuation)
-                connection.send(content: data, completion: .contentProcessed { error in
-                    if let error {
-                        completion.resume(throwing: error)
-                    } else {
-                        completion.resume(returning: ())
-                    }
-                })
+                guard completion.install(continuation) else { return }
+                completion.start {
+                    connection.send(content: data, completion: .contentProcessed { error in
+                        if let error {
+                            completion.resume(throwing: error)
+                        } else {
+                            completion.resume(returning: ())
+                        }
+                    })
+                }
             }
         } onCancel: {
-            cancellation.cancel()
+            completion.cancel(throwing: CancellationError())
         }
     }
 
@@ -135,31 +144,7 @@ extension LocalHTTPSInstaller {
 
 enum LocalHTTPSClientError: Error, Sendable {
     case disconnected
-}
-
-final class OneShotConnectionContinuation<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Value, any Error>?
-
-    init(_ continuation: CheckedContinuation<Value, any Error>) {
-        self.continuation = continuation
-    }
-
-    func resume(returning value: Value) {
-        complete(.success(value))
-    }
-
-    func resume(throwing error: any Error) {
-        complete(.failure(error))
-    }
-
-    private func complete(_ result: Result<Value, any Error>) {
-        lock.lock()
-        let continuation = self.continuation
-        self.continuation = nil
-        lock.unlock()
-        continuation?.resume(with: result)
-    }
+    case timedOut
 }
 
 final class OneShotConnectionCancellation: @unchecked Sendable {
@@ -179,6 +164,141 @@ final class OneShotConnectionCancellation: @unchecked Sendable {
         }
         hasCancelled = true
         lock.unlock()
+        // Detach first: cancel may synchronously or asynchronously re-enter the state callback.
+        connection.stateUpdateHandler = nil
         connection.cancel()
+    }
+}
+
+/// A compact one-shot continuation adapter for the actor-isolated listener startup gate.
+final class OneShotConnectionContinuation<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Value, any Error>?
+
+    init(_ continuation: CheckedContinuation<Value, any Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(returning value: Value) {
+        finish(.success(value))
+    }
+
+    func resume(throwing error: any Error) {
+        finish(.failure(error))
+    }
+
+    private func finish(_ result: Result<Value, any Error>) {
+        lock.lock()
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(with: result)
+    }
+}
+
+private enum OneShotConnectionResult<Value> {
+    case success(Value)
+    case failure(any Error)
+
+    func resume(_ continuation: CheckedContinuation<Value, any Error>) {
+        switch self {
+        case .success(let value): continuation.resume(returning: value)
+        case .failure(let error): continuation.resume(throwing: error)
+        }
+    }
+}
+
+/// One lock arbitrates the callback, cancellation, timeout, and checked continuation for one
+/// Network.framework operation. State is detached under the lock; cleanup and resume run outside it.
+final class OneShotConnectionCompletion<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private let connection: NWConnection
+    private let cancellation: OneShotConnectionCancellation
+    private var continuation: CheckedContinuation<Value, any Error>?
+    private var resultBeforeInstall: OneShotConnectionResult<Value>?
+    private var timeoutTask: Task<Void, Never>?
+    private var isCompleted = false
+
+    init(over connection: NWConnection, cancellation: OneShotConnectionCancellation) {
+        self.connection = connection
+        self.cancellation = cancellation
+    }
+
+    /// Install before starting the Network operation. A prior cancellation is delivered here.
+    @discardableResult
+    func install(_ continuation: CheckedContinuation<Value, any Error>) -> Bool {
+        lock.lock()
+        guard !isCompleted else {
+            let result = resultBeforeInstall
+            resultBeforeInstall = nil
+            lock.unlock()
+            result?.resume(continuation)
+            return false
+        }
+        self.continuation = continuation
+        lock.unlock()
+        return true
+    }
+
+    /// Checks the terminal state before starting; never hold the lock while Network.framework
+    /// registration runs because it may invoke a state callback synchronously.
+    func start(_ operation: () -> Void) {
+        lock.lock()
+        let shouldStart = !isCompleted
+        lock.unlock()
+        guard shouldStart else { return }
+        operation()
+
+        // Cancellation can win after the initial check but before callback registration. Recheck
+        // only after Network.framework returns, keeping synchronous callbacks free to re-enter.
+        lock.lock()
+        let completedDuringStart = isCompleted
+        lock.unlock()
+        if completedDuringStart { connection.stateUpdateHandler = nil }
+    }
+
+    func installTimeoutTask(_ task: Task<Void, Never>) {
+        lock.lock()
+        guard !isCompleted else {
+            lock.unlock()
+            task.cancel()
+            return
+        }
+        timeoutTask = task
+        lock.unlock()
+    }
+
+    func resume(returning value: Value) {
+        complete(.success(value), cancelConnection: false)
+    }
+
+    func resume(throwing error: any Error) {
+        complete(.failure(error), cancelConnection: false)
+    }
+
+    func cancel(throwing error: any Error) {
+        complete(.failure(error), cancelConnection: true)
+    }
+
+    @discardableResult
+    private func complete(_ result: OneShotConnectionResult<Value>, cancelConnection: Bool) -> Bool {
+        lock.lock()
+        guard !isCompleted else {
+            lock.unlock()
+            return false
+        }
+        isCompleted = true
+        let continuation = self.continuation
+        self.continuation = nil
+        resultBeforeInstall = continuation == nil ? result : nil
+        let timeoutTask = self.timeoutTask
+        self.timeoutTask = nil
+        lock.unlock()
+
+        timeoutTask?.cancel()
+        connection.stateUpdateHandler = nil
+        if cancelConnection { cancellation.cancel() }
+        if let continuation { result.resume(continuation) }
+        return true
     }
 }

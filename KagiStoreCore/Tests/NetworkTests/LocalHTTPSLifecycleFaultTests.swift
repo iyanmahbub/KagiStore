@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Darwin
 import Foundation
 import KagiFoundation
 @preconcurrency import Network
@@ -54,20 +55,28 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
     }
 
     func testClientDisconnectDuringHeaderReceptionReleasesConnection() async throws {
+        faultStep("test entered")
         let (root, ipaURL) = try makePackageFixture()
         defer { try? FileManager.default.removeItem(at: root) }
+        faultStep("fixture created")
         let installer = LocalHTTPSInstaller(clientIdleTimeout: .seconds(5))
         let session = try await start(installer, ipaURL: ipaURL)
+        faultStep("listener ready")
         let connection = try await connect(to: session)
         defer { cancel(connection) }
+        faultStep("client connected")
 
         try await send("GET /healthz HTTP/1.1\r\n".utf8, over: connection)
+        faultStep("partial headers sent")
         try await finishSending(over: connection)
+        faultStep("client half-closed")
         await waitForNoActiveConnections(installer)
+        faultStep("server released connection")
 
         let activeCount = await installer.connections.count
         XCTAssertEqual(activeCount, 0)
         await installer.stop()
+        faultStep("installer stopped")
     }
 
     func testDeadlineAndClientDisconnectRaceDoesNotLeakOrPoisonListener() async throws {
@@ -210,37 +219,38 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let port = try XCTUnwrap(NWEndpoint.Port(rawValue: UInt16(portValue)))
         let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
         let cancellation = connectionCancellation(for: connection)
+        let completion = OneShotConnectionCompletion<Void>(over: connection, cancellation: cancellation)
+        let timeoutTask = Task {
+            do {
+                try await Task.sleep(for: .seconds(5))
+                completion.cancel(throwing: KagiError.unavailable("Timed out waiting for test TLS connection readiness."))
+            } catch {
+                // Connection readiness or task cancellation won the race.
+            }
+        }
+        completion.installTimeoutTask(timeoutTask)
         do {
             try await withTaskCancellationHandler {
-                try await withThrowingTaskGroup(of: Void.self) { group in
-                    group.addTask {
-                        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                            let completion = OneShotConnectionContinuation(continuation)
-                            connection.stateUpdateHandler = { state in
-                                switch state {
-                                case .ready:
-                                    completion.resume(returning: ())
-                                case .failed(let error):
-                                    completion.resume(throwing: error)
-                                case .cancelled:
-                                    completion.resume(throwing: CancellationError())
-                                default:
-                                    break
-                                }
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                    guard completion.install(continuation) else { return }
+                    completion.start {
+                        connection.stateUpdateHandler = { state in
+                            switch state {
+                            case .ready:
+                                completion.resume(returning: ())
+                            case .failed(let error):
+                                completion.resume(throwing: error)
+                            case .cancelled:
+                                completion.resume(throwing: CancellationError())
+                            default:
+                                break
                             }
-                            connection.start(queue: DispatchQueue(label: "KagiStore-HTTPS-fault-client"))
                         }
+                        connection.start(queue: DispatchQueue(label: "KagiStore-HTTPS-fault-client"))
                     }
-                    group.addTask {
-                        try await Task.sleep(for: .seconds(5))
-                        cancellation.cancel()
-                        throw KagiError.unavailable("Timed out waiting for test TLS connection readiness.")
-                    }
-                    _ = try await group.next()
-                    group.cancelAll()
                 }
             } onCancel: {
-                cancellation.cancel()
+                completion.cancel(throwing: CancellationError())
             }
         } catch {
             cancel(connection)
@@ -251,68 +261,75 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
 
     private func send(_ bytes: some Sequence<UInt8>, over connection: NWConnection) async throws {
         let data = Data(bytes)
-        try await withConnectionCancellation(for: connection) {
+        try await withConnectionCompletion(for: connection) { completion in
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                let completion = OneShotConnectionContinuation(continuation)
-                connection.send(content: data, completion: .contentProcessed { error in
-                    if let error {
-                        completion.resume(throwing: error)
-                    } else {
-                        completion.resume(returning: ())
-                    }
-                })
-            }
-        }
-    }
-
-    private func finishSending(over connection: NWConnection) async throws {
-        try await withConnectionCancellation(for: connection) {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                let completion = OneShotConnectionContinuation(continuation)
-                connection.send(
-                    content: nil,
-                    contentContext: .finalMessage,
-                    isComplete: true,
-                    completion: .contentProcessed { error in
+                guard completion.install(continuation) else { return }
+                completion.start {
+                    connection.send(content: data, completion: .contentProcessed { error in
                         if let error {
                             completion.resume(throwing: error)
                         } else {
                             completion.resume(returning: ())
                         }
-                    }
-                )
+                    })
+                }
+            }
+        }
+    }
+
+    private func finishSending(over connection: NWConnection) async throws {
+        try await withConnectionCompletion(for: connection) { completion in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                guard completion.install(continuation) else { return }
+                completion.start {
+                    connection.send(
+                        content: nil,
+                        contentContext: .finalMessage,
+                        isComplete: true,
+                        completion: .contentProcessed { error in
+                            if let error {
+                                completion.resume(throwing: error)
+                            } else {
+                                completion.resume(returning: ())
+                            }
+                        }
+                    )
+                }
             }
         }
     }
 
     private func receive(over connection: NWConnection) async throws -> (data: Data, isComplete: Bool) {
-        try await withConnectionCancellation(for: connection) {
+        try await withConnectionCompletion(for: connection) { completion in
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, Bool), any Error>) in
-                let completion = OneShotConnectionContinuation(continuation)
-                connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, isComplete, error in
-                    if let error {
-                        completion.resume(throwing: error)
-                    } else if let data, !data.isEmpty {
-                        completion.resume(returning: (data, isComplete))
-                    } else if isComplete {
-                        completion.resume(throwing: KagiError.unavailable("The local server closed before replying."))
-                    } else {
-                        completion.resume(throwing: KagiError.unavailable("The local server returned no response bytes."))
+                guard completion.install(continuation) else { return }
+                completion.start {
+                    connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, isComplete, error in
+                        if let error {
+                            completion.resume(throwing: error)
+                        } else if let data, !data.isEmpty {
+                            completion.resume(returning: (data, isComplete))
+                        } else if isComplete {
+                            completion.resume(throwing: KagiError.unavailable("The local server closed before replying."))
+                        } else {
+                            completion.resume(throwing: KagiError.unavailable("The local server returned no response bytes."))
+                        }
                     }
                 }
             }
         }
     }
 
-    private func withConnectionCancellation<Value: Sendable>(
+    private func withConnectionCompletion<Value: Sendable>(
         for connection: NWConnection,
-        operation: () async throws -> Value
+        operation: (OneShotConnectionCompletion<Value>) async throws -> Value
     ) async throws -> Value {
         let cancellation = connectionCancellation(for: connection)
+        let completion = OneShotConnectionCompletion<Value>(over: connection, cancellation: cancellation)
         return try await withTaskCancellationHandler {
-            try await operation()
+            try await operation(completion)
         } onCancel: {
-            cancellation.cancel()
+            completion.cancel(throwing: CancellationError())
         }
     }
 
@@ -348,6 +365,13 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
             break
         }
         await fulfillment(of: [closed], timeout: 5)
+    }
+
+    private func faultStep(_ message: String) {
+        let line = Data("[fault-test] step \(message)\n".utf8)
+        _ = line.withUnsafeBytes { bytes in
+            write(STDERR_FILENO, bytes.baseAddress, bytes.count)
+        }
     }
 
     private func waitForNoActiveConnections(_ installer: LocalHTTPSInstaller) async {
