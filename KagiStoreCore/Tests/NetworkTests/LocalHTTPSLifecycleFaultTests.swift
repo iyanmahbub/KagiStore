@@ -195,6 +195,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let port = try XCTUnwrap(NWEndpoint.Port(rawValue: UInt16(portValue)))
         let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
         let readinessGate = OneShotContinuationGate()
+        defer { connection.stateUpdateHandler = nil }
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -202,15 +203,12 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
                         switch state {
                         case .ready:
                             guard readinessGate.claim() else { return }
-                            connection.stateUpdateHandler = nil
                             continuation.resume()
                         case .failed(let error):
                             guard readinessGate.claim() else { return }
-                            connection.stateUpdateHandler = nil
                             continuation.resume(throwing: error)
                         case .cancelled:
                             guard readinessGate.claim() else { return }
-                            connection.stateUpdateHandler = nil
                             continuation.resume(throwing: CancellationError())
                         default:
                             break

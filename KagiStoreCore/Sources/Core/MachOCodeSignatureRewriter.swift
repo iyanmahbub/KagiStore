@@ -125,12 +125,21 @@ public enum MachOCodeSignatureRewriter {
                 guard !rangeOverflow, offset >= commandsEnd, end <= data.count else {
                     throw RewriteError.invalidSignatureRange
                 }
-                // After a signature is written, LC_CODE_SIGNATURE.datasize records the
-                // SuperBlob's declared length, not the original zero-filled reservation.
-                // Recover that reservation only when the signature occupies the file tail and
-                // every byte beyond the declared blob is zero padding.
+                // After a valid SuperBlob is written, LC_CODE_SIGNATURE.datasize records its
+                // declared length rather than the original zero-filled reservation. Recover the
+                // tail reservation only for that case; an empty preallocated slot's zero padding
+                // must not enlarge the capacity declared by its load command.
+                let hasDeclaredSuperBlob: Bool
+                if capacity >= 12 {
+                    let magic = try uint32(data, offset, false)
+                    let declaredLength = try uint32(data, offset + 4, false)
+                    hasDeclaredSuperBlob = magic == 0xfade0cc0 && declaredLength == capacity
+                } else {
+                    hasDeclaredSuperBlob = false
+                }
                 let reservedCapacity: Int
-                if end < data.count,
+                if hasDeclaredSuperBlob,
+                   end < data.count,
                    data[end..<data.count].allSatisfy({ $0 == 0 }) {
                     reservedCapacity = data.count - offset
                 } else {

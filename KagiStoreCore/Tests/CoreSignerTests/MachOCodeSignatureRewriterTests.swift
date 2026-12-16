@@ -7,7 +7,7 @@ import XCTest
 final class MachOCodeSignatureRewriterTests: XCTestCase {
     func testReplacesSignatureAndUpdatesDeclaredLength() throws {
         let input = signedThinMachO(signatureCapacity: 80)
-        let signature = Data([0xfa, 0xde, 0x0c, 0x00, 0, 0, 0, 12, 1, 2, 3, 4])
+        let signature = Data([0xfa, 0xde, 0x0c, 0xc0, 0, 0, 0, 12, 0, 0, 0, 0])
 
         let output = try MachOCodeSignatureRewriter.replacingSignature(in: input, with: signature)
 
@@ -20,7 +20,7 @@ final class MachOCodeSignatureRewriterTests: XCTestCase {
     }
 
     func testRecoversReservedTailAfterDeclaredSignatureLengthWasReduced() throws {
-        let signature = Data([0xfa, 0xde, 0x0c, 0x00, 0, 0, 0, 12, 1, 2, 3, 4])
+        let signature = Data([0xfa, 0xde, 0x0c, 0xc0, 0, 0, 0, 12, 0, 0, 0, 0])
         let previouslySigned = try MachOCodeSignatureRewriter.replacingSignature(
             in: signedThinMachO(signatureCapacity: 80),
             with: signature
@@ -45,7 +45,7 @@ final class MachOCodeSignatureRewriterTests: XCTestCase {
 
     func testReplacesEveryReservedSlotInUniversalMachOWithoutMovingSlices() throws {
         let fat = universalMachO()
-        let signature = Data([0xfa, 0xde, 0x0c, 0x00, 0, 0, 0, 12, 9, 8, 7, 6])
+        let signature = Data([0xfa, 0xde, 0x0c, 0xc0, 0, 0, 0, 12, 0, 0, 0, 0])
 
         let output = try MachOCodeSignatureRewriter.replacingSignature(in: fat, with: signature)
 

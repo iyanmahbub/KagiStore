@@ -33,11 +33,11 @@ extension LocalHTTPSInstaller {
     }
 
     func receiveChunk(_ connection: NWConnection) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
+        defer { connection.stateUpdateHandler = nil }
+        return try await withCheckedThrowingContinuation { continuation in
             let gate = LocalHTTPSContinuationGate()
             let finish: @Sendable (Result<Data, any Error>) -> Void = { result in
                 guard gate.claim() else { return }
-                connection.stateUpdateHandler = nil
                 continuation.resume(with: result)
             }
             connection.stateUpdateHandler = { state in
