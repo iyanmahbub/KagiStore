@@ -44,6 +44,8 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     @State private var assignedJITBundles: Set<String> = []
     @State private var selectedGameListing: GroupedAppListing?
     @State private var selectedChartPage = 0
+    @State private var gameListings: [GroupedAppListing] = []
+    @State private var chartPages: [(title: String, listings: [GroupedAppListing])] = []
     @State var pairingFiles: [URL] = []
     @State var selectedPairingFileURL: URL?
     @State var bundleIdentifier = ""
@@ -125,6 +127,30 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             await refreshPairingFiles()
             await refreshAssignedJITScripts()
         }
+        .task(id: gameCatalogInputSignature) {
+            let visibleSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+            let packages = cachedApps
+                .filter { visibleSourceIDs.contains($0.sourceID) }
+                .map(\.storefrontPackage)
+            let filters = selectedGameFilters
+            let category = selectedGameCategory
+            let computed = await Task.detached(priority: .utility) {
+                let listings = GamesCatalogResolver.resolve(packages: packages, filters: filters, category: category)
+                let top = listings.sorted { left, right in
+                    if left.sourceCount != right.sourceCount { return left.sourceCount > right.sourceCount }
+                    return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
+                }
+                let recent = listings.sorted { left, right in
+                    let leftDate = left.apps.compactMap(\.releaseDate).max() ?? .distantPast
+                    let rightDate = right.apps.compactMap(\.releaseDate).max() ?? .distantPast
+                    if leftDate != rightDate { return leftDate > rightDate }
+                    return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
+                }
+                return (listings, top, recent)
+            }.value
+            gameListings = computed.0
+            chartPages = [("Top Games & Emulators", computed.1), ("Recently Updated", computed.2)]
+        }
         .alert("Games & JIT", isPresented: Binding(
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
@@ -136,14 +162,15 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    private var gameListings: [GroupedAppListing] {
-        GamesCatalogResolver.resolve(
-            packages: cachedApps.filter { app in
-                sources.contains { $0.id == app.sourceID && $0.isHiddenFromDiscover != true }
-            }.map(\.storefrontPackage),
-            filters: selectedGameFilters,
-            category: selectedGameCategory
-        )
+    private var gameCatalogInputSignature: String {
+        let appSignature = cachedApps.map {
+            "\($0.id):\($0.name):\($0.bundleIdentifier):\($0.category ?? ""):\($0.appDescription ?? ""):"
+                + "\($0.capabilities ?? []):\($0.isFreeAccountCompatible ?? false):\($0.sourceID.uuidString):"
+                + "\($0.version):\($0.updatedAt.timeIntervalSinceReferenceDate):\($0.releaseDate?.timeIntervalSinceReferenceDate ?? 0)"
+        }.joined(separator: "|")
+        let sourceSignature = sources.map { "\($0.id):\($0.isHiddenFromDiscover == true)" }.joined(separator: "|")
+        let filterSignature = selectedGameFilters.map(\.rawValue).sorted().joined(separator: ",")
+        return "\(appSignature)#\(sourceSignature)#\(selectedGameCategory.rawValue)#\(filterSignature)"
     }
 
     @MainActor
@@ -202,20 +229,6 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
         } header: {
             Text("Browse & Filter")
         }
-    }
-
-    private var chartPages: [(title: String, listings: [GroupedAppListing])] {
-        let top = gameListings.sorted { left, right in
-            if left.sourceCount != right.sourceCount { return left.sourceCount > right.sourceCount }
-            return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
-        }
-        let recent = gameListings.sorted { left, right in
-            let leftDate = left.apps.compactMap(\.releaseDate).max() ?? .distantPast
-            let rightDate = right.apps.compactMap(\.releaseDate).max() ?? .distantPast
-            if leftDate != rightDate { return leftDate > rightDate }
-            return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
-        }
-        return [("Top Games & Emulators", top), ("Recently Updated", recent)]
     }
 
     private var gameChartsSection: some View {

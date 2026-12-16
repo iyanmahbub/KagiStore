@@ -89,7 +89,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
     var body: some View {
         ScrollView {
             TabBarScrollMarker()
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 Text(Date.now.formatted(date: .complete, time: .omitted))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -197,6 +197,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                         }
                         context.stroke(grid, with: .color(.white.opacity(0.035)), lineWidth: 0.5)
                     }
+                    .drawingGroup()
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 }

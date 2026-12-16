@@ -94,8 +94,6 @@ struct DiscoverView: View {
         .navigationTitle("Apps")
         .toolbar { discoverToolbar }
         .navigationDestination(isPresented: $isShowingAppDetail) { appDetailDestination }
-        .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: searchQuery)
-        .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: selectedCategory)
         .sheet(item: $activePresentation, onDismiss: refreshSandboxedBundleIdentifiers) { presentation in
             sheetContent(for: presentation)
         }
@@ -167,7 +165,7 @@ struct DiscoverView: View {
     private var storefrontContent: some View {
         ScrollView {
             TabBarScrollMarker()
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 if shouldShowCachedStatus {
                     DiscoverCacheStatusView(
                         lastSyncedAt: latestSuccessfulSourceSync,

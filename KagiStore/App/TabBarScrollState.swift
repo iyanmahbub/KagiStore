@@ -16,7 +16,12 @@ final class TabBarScrollState {
     func select(_ tab: AppTab) {
         activeTab = tab
         resetOffset()
-        isVisible = true
+        setVisible(true)
+    }
+
+    private func setVisible(_ visible: Bool) {
+        guard isVisible != visible else { return }
+        isVisible = visible
     }
 
     func resetOffset() {
@@ -29,7 +34,7 @@ final class TabBarScrollState {
     func appear(for tab: AppTab) {
         guard activeTab == tab else { return }
         resetOffset()
-        isVisible = true
+        setVisible(true)
     }
 
     func update(offset: CGFloat, for tab: AppTab) {
@@ -44,21 +49,21 @@ final class TabBarScrollState {
         lastOffset = normalizedOffset
 
         if normalizedOffset < 10 {
-            isVisible = true
+            setVisible(true)
             downwardDistance = 0
             upwardDistance = 0
         } else if delta > 0 {
             downwardDistance += delta
             upwardDistance = 0
             if downwardDistance >= 12 {
-                isVisible = false
+                setVisible(false)
                 downwardDistance = 0
             }
         } else if delta < 0 {
             upwardDistance -= delta
             downwardDistance = 0
             if upwardDistance >= 8 {
-                isVisible = true
+                setVisible(true)
                 upwardDistance = 0
             }
         }
