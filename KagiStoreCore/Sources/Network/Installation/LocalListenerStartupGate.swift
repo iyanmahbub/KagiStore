@@ -29,7 +29,7 @@ actor LocalListenerStartupGate {
     }
 
     private let timeout: Duration
-    private var continuation: CheckedContinuation<UInt16, any Error>?
+    private var continuation: OneShotConnectionContinuation<UInt16>?
     private var result: Result<UInt16, Failure>?
     private var timeoutTask: Task<Void, Never>?
 
@@ -41,7 +41,7 @@ actor LocalListenerStartupGate {
         if let result { return try result.get() }
         guard continuation == nil else { throw Failure.alreadyWaiting }
         return try await withCheckedThrowingContinuation { continuation in
-            self.continuation = continuation
+            self.continuation = OneShotConnectionContinuation(continuation)
             let timeout = self.timeout
             timeoutTask = Task { [weak self] in
                 do {
@@ -85,6 +85,11 @@ actor LocalListenerStartupGate {
         timeoutTask = nil
         guard let continuation else { return }
         self.continuation = nil
-        continuation.resume(with: result.mapError { $0 as any Error })
+        switch result {
+        case .success(let port):
+            continuation.resume(returning: port)
+        case .failure(let failure):
+            continuation.resume(throwing: failure)
+        }
     }
 }

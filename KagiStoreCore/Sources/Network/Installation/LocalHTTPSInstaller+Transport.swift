@@ -34,17 +34,16 @@ extension LocalHTTPSInstaller {
 
     func receiveChunk(_ connection: NWConnection) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
-            let gate = LocalHTTPSContinuationGate()
+            let completion = OneShotConnectionContinuation(continuation)
             connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
-                guard gate.claim() else { return }
                 if let error {
-                    continuation.resume(throwing: error)
+                    completion.resume(throwing: error)
                 } else if let data, !data.isEmpty {
-                    continuation.resume(returning: data)
+                    completion.resume(returning: data)
                 } else if isComplete {
-                    continuation.resume(throwing: LocalHTTPSClientError.disconnected)
+                    completion.resume(throwing: LocalHTTPSClientError.disconnected)
                 } else {
-                    continuation.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
+                    completion.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
                 }
             }
         }
@@ -90,13 +89,12 @@ extension LocalHTTPSInstaller {
 
     func sendData(_ data: Data, over connection: NWConnection) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            let gate = LocalHTTPSContinuationGate()
+            let completion = OneShotConnectionContinuation(continuation)
             connection.send(content: data, completion: .contentProcessed { error in
-                guard gate.claim() else { return }
                 if let error {
-                    continuation.resume(throwing: error)
+                    completion.resume(throwing: error)
                 } else {
-                    continuation.resume()
+                    completion.resume(returning: ())
                 }
             })
         }
@@ -118,15 +116,27 @@ enum LocalHTTPSClientError: Error, Sendable {
     case disconnected
 }
 
-private final class LocalHTTPSContinuationGate: @unchecked Sendable {
+final class OneShotConnectionContinuation<Value>: @unchecked Sendable {
     private let lock = NSLock()
-    private var completed = false
+    private var continuation: CheckedContinuation<Value, any Error>?
 
-    func claim() -> Bool {
+    init(_ continuation: CheckedContinuation<Value, any Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(returning value: Value) {
+        complete(.success(value))
+    }
+
+    func resume(throwing error: any Error) {
+        complete(.failure(error))
+    }
+
+    private func complete(_ result: Result<Value, any Error>) {
         lock.lock()
-        defer { lock.unlock() }
-        guard !completed else { return false }
-        completed = true
-        return true
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(with: result)
     }
 }

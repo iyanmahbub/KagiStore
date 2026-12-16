@@ -195,21 +195,18 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let portValue = try XCTUnwrap(session.serverURL?.port)
         let port = try XCTUnwrap(NWEndpoint.Port(rawValue: UInt16(portValue)))
         let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
-        let readinessGate = OneShotContinuationGate()
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                    let completion = OneShotConnectionContinuation(continuation)
                     connection.stateUpdateHandler = { state in
                         switch state {
                         case .ready:
-                            guard readinessGate.claim() else { return }
-                            continuation.resume()
+                            completion.resume(returning: ())
                         case .failed(let error):
-                            guard readinessGate.claim() else { return }
-                            continuation.resume(throwing: error)
+                            completion.resume(throwing: error)
                         case .cancelled:
-                            guard readinessGate.claim() else { return }
-                            continuation.resume(throwing: CancellationError())
+                            completion.resume(throwing: CancellationError())
                         default:
                             break
                         }
@@ -231,13 +228,12 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
     private func send(_ bytes: some Sequence<UInt8>, over connection: NWConnection) async throws {
         let data = Data(bytes)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            let gate = OneShotContinuationGate()
+            let completion = OneShotConnectionContinuation(continuation)
             connection.send(content: data, completion: .contentProcessed { error in
-                guard gate.claim() else { return }
                 if let error {
-                    continuation.resume(throwing: error)
+                    completion.resume(throwing: error)
                 } else {
-                    continuation.resume()
+                    completion.resume(returning: ())
                 }
             })
         }
@@ -245,17 +241,16 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
 
     private func finishSending(over connection: NWConnection) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            let gate = OneShotContinuationGate()
+            let completion = OneShotConnectionContinuation(continuation)
             connection.send(
                 content: nil,
                 contentContext: .finalMessage,
                 isComplete: true,
                 completion: .contentProcessed { error in
-                    guard gate.claim() else { return }
                     if let error {
-                        continuation.resume(throwing: error)
+                        completion.resume(throwing: error)
                     } else {
-                        continuation.resume()
+                        completion.resume(returning: ())
                     }
                 }
             )
@@ -264,17 +259,16 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
 
     private func receive(over connection: NWConnection) async throws -> Data {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, any Error>) in
-            let gate = OneShotContinuationGate()
+            let completion = OneShotConnectionContinuation(continuation)
             connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, isComplete, error in
-                guard gate.claim() else { return }
                 if let error {
-                    continuation.resume(throwing: error)
+                    completion.resume(throwing: error)
                 } else if let data, !data.isEmpty {
-                    continuation.resume(returning: data)
+                    completion.resume(returning: data)
                 } else if isComplete {
-                    continuation.resume(throwing: KagiError.unavailable("The local server closed before replying."))
+                    completion.resume(throwing: KagiError.unavailable("The local server closed before replying."))
                 } else {
-                    continuation.resume(throwing: KagiError.unavailable("The local server returned no response bytes."))
+                    completion.resume(throwing: KagiError.unavailable("The local server returned no response bytes."))
                 }
             }
         }
