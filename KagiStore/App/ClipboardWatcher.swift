@@ -5,6 +5,28 @@ import KagiStoreNetwork
 import Observation
 import UIKit
 
+private enum ClipboardPatternCompletion {
+    static func make(
+        continuation: CheckedContinuation<Bool, Never>
+    ) -> @Sendable (Set<UIPasteboard.DetectionPattern>, (any Error)?) -> Void {
+        { patterns, error in
+            continuation.resume(returning: error == nil && patterns.contains(.probableWebURL))
+        }
+    }
+}
+
+private enum ClipboardPatternDetector {
+    static func detectProbableWebURL(on pasteboard: UIPasteboard) async -> Bool {
+        await withCheckedContinuation { continuation in
+            pasteboard.detectPatterns(
+                for: [.probableWebURL],
+                in: nil,
+                completionHandler: ClipboardPatternCompletion.make(continuation: continuation)
+            )
+        }
+    }
+}
+
 /// Offers a one-time, user-confirmed import when a direct IPA URL is on the clipboard.
 @MainActor @Observable
 final class ClipboardWatcher {
@@ -34,12 +56,7 @@ final class ClipboardWatcher {
     init(pasteboard: UIPasteboard = .general, defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.detectProbableWebURL = {
-            do {
-                let patterns = try await pasteboard.detectPatterns(for: [.probableWebURL])
-                return patterns.contains(.probableWebURL)
-            } catch {
-                return false
-            }
+            await ClipboardPatternDetector.detectProbableWebURL(on: pasteboard)
         }
         self.readClipboardURL = { pasteboard.url }
         self.promptTracker = ClipboardIPAPromptTracker(

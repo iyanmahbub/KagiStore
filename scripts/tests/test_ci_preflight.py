@@ -33,6 +33,10 @@ class SafeSwiftFixTests(unittest.TestCase):
     def test_adds_foundation_even_when_uikit_is_already_imported(self) -> None:
         self.assertEqual(self.fix("import UIKit\nlet endpoint: URL\n"), "import UIKit\nimport Foundation\nlet endpoint: URL\n")
 
+    def test_observation_macro_does_not_add_unneeded_swiftui_import(self) -> None:
+        source = "import Observation\n@Observable\nfinal class Fixture {}\n"
+        self.assertEqual(self.fix(source), source)
+
     def test_adds_storage_for_swiftdata_model_types(self) -> None:
         source = "import SwiftUI\nfunc use(_ app: StoredLibraryApp) {}\n"
         fixed = self.fix(source)

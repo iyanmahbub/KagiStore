@@ -570,7 +570,7 @@ def fix_swift_source(relative_path: str, source: str) -> str:
         r"SceneStorage|FocusState|GestureState)\b|"
         r"\b(?:View|Color|VStack|HStack|ZStack|Text|TextField|Button|Image|Label|Spacer|Group|"
         r"ForEach|ScrollView|NavigationStack|NavigationSplitView|NavigationLink|ToolbarItem|"
-        r"Observable|GeometryReader|Form|Section|List|Toggle|Slider|Picker|ProgressView|AnyView|"
+        r"GeometryReader|Form|Section|List|Toggle|Slider|Picker|ProgressView|AnyView|"
         r"Font|Menu|TabView|DisclosureGroup|LazyVGrid|LazyVStack|ViewThatFits|Canvas|Shape|"
         r"RoundedRectangle|Circle|Link|ShareLink|ControlGroup)\b"
     )
