@@ -3,6 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
+import SigningModels
 import Storage
 import XCTest
 import Signing
@@ -534,28 +535,35 @@ final class SigningEngineTests: XCTestCase {
             adhoc: Bool,
             removeProvision: Bool
         ) -> Bool {
-            let infoURL = URL(fileURLWithPath: appPath).appendingPathComponent("Info.plist")
-            if !customDisplayName.isEmpty,
-               let data = try? Data(contentsOf: infoURL),
-               var plist = (try? PropertyListSerialization.propertyList(from: data, options: [.mutableContainersAndLeaves], format: nil)) as? [String: Any] {
-                plist["CFBundleDisplayName"] = customDisplayName
-                if let encoded = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
-                    try? encoded.write(to: infoURL)
-                }
+            guard customIdentifier != failingBundleIdentifier,
+                  let profileData = try? Data(contentsOf: URL(fileURLWithPath: provisionPath)),
+                  let entitlementsData = try? Data(contentsOf: URL(fileURLWithPath: entitlementsPath)) else {
+                return false
             }
-            return customIdentifier != failingBundleIdentifier
+            do {
+                try SigningTestCodeSigner.signBundle(
+                    at: URL(fileURLWithPath: appPath),
+                    provisionData: profileData,
+                    entitlementsData: entitlementsData,
+                    customIdentifier: customIdentifier,
+                    customDisplayName: customDisplayName
+                )
+                return true
+            } catch {
+                return false
+            }
         }
     }
 
     private static func makeThin64MachO(cryptID: UInt32) -> Data {
         var bytes = [UInt8](repeating: 0, count: 4096)
-        // mach_header_64: magic=0xFEEDFACF, cputype=ARM64(0x0100000C), cpusubtype=0, filetype=MH_EXECUTE(2), ncmds=2, sizeofcmds=56
+        // mach_header_64 with encryption, build-version, and reserved signature load commands.
         writeU32(&bytes, 0, 0xFEEDFACF)
         writeU32(&bytes, 4, 0x0100000C)
         writeU32(&bytes, 8, 0)
         writeU32(&bytes, 12, 2)
-        writeU32(&bytes, 16, 2)
-        writeU32(&bytes, 20, 48)
+        writeU32(&bytes, 16, 3)
+        writeU32(&bytes, 20, 64)
         writeU32(&bytes, 24, 0)
         writeU32(&bytes, 28, 0)
 
@@ -574,6 +582,13 @@ final class SigningEngineTests: XCTestCase {
         writeU32(&bytes, 68, 0x00110000)
         writeU32(&bytes, 72, 0x00120000)
         writeU32(&bytes, 76, 0)
+
+        // Command 2 at 80: LC_CODE_SIGNATURE with a file-tail reservation for the test signer.
+        writeU32(&bytes, 80, 0x0000001D)
+        writeU32(&bytes, 84, 16)
+        writeU32(&bytes, 88, 96)
+        let signatureCapacity = UInt32(bytes.count - 96)
+        writeU32(&bytes, 92, signatureCapacity)
         return Data(bytes)
     }
 

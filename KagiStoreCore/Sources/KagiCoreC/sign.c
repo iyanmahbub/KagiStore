@@ -134,6 +134,26 @@ static int verify_bundle_tree(const char *bundle) {
         return -1;
     }
     pl_free(resource_plist);
+
+    char info_path[4096], executable_path[4096];
+    path_join(info_path, sizeof info_path, bundle, "Info.plist");
+    kagi_core_pl_node *info = pl_parse_file(info_path);
+    const char *executable_name = pl_get_str(info, "CFBundleExecutable");
+    if (!executable_name || !*executable_name || !strcmp(executable_name, ".")
+        || !strcmp(executable_name, "..") || strchr(executable_name, '/') || strchr(executable_name, '\\')) {
+        pl_free(info);
+        kagi_core_set_error("missing or invalid main executable in %s", bundle);
+        return -1;
+    }
+    path_join(executable_path, sizeof executable_path, bundle, executable_name);
+    pl_free(info);
+    struct stat executable_status;
+    if (lstat(executable_path, &executable_status)
+        || !S_ISREG(executable_status.st_mode) || !file_is_macho(executable_path)) {
+        kagi_core_set_error("main executable is missing or is not a Mach-O file in %s", bundle);
+        return -1;
+    }
+
     kagi_core_strlist bundles = { 0 }, machos = { 0 };
     collect(bundle, "", &bundles, &machos);
     for (size_t i = 0; i < machos.count; i++) {

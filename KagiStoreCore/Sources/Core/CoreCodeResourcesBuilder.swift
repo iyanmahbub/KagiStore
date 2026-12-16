@@ -55,9 +55,22 @@ public struct CoreCodeResourcesBuilder: Sendable {
             options: []
         )
         while let url = enumerator?.nextObject() as? URL {
-            let relative = String(url.path.dropFirst(root.path.count + 1))
+            let enumeratedURL = url.standardizedFileURL
+            let values = try enumeratedURL.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey]
+            )
+            // Normalize parent symlinks for diagnostics while preserving a leaf symlink's
+            // in-bundle name; resolving that final component would hide the unsupported link.
+            let relativeURL: URL
+            if values.isSymbolicLink == true {
+                relativeURL = enumeratedURL.deletingLastPathComponent()
+                    .resolvingSymlinksInPath()
+                    .appendingPathComponent(enumeratedURL.lastPathComponent)
+            } else {
+                relativeURL = enumeratedURL.resolvingSymlinksInPath()
+            }
+            let relative = try bundleRelativePath(relativeURL, under: root)
             try validate(relativePath: relative)
-            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey])
             if values.isSymbolicLink == true {
                 throw BuildError.symbolicLinkUnsupported(relative)
             }
@@ -115,8 +128,24 @@ public struct CoreCodeResourcesBuilder: Sendable {
                 throw BuildError.invalidBundle
             }
         }
-        if let candidate { try validate(relativePath: candidate) }
+        guard var candidate else { return nil }
+        let rootComponent = bundleURL.lastPathComponent
+        let rootPrefix = rootComponent + "/"
+        if candidate.hasPrefix(rootPrefix) {
+            candidate.removeFirst(rootPrefix.count)
+        }
+        try validate(relativePath: candidate)
         return candidate
+    }
+
+    private func bundleRelativePath(_ childURL: URL, under rootURL: URL) throws -> String {
+        let rootComponents = rootURL.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        let childComponents = childURL.standardizedFileURL.pathComponents
+        guard childComponents.count > rootComponents.count,
+              childComponents.starts(with: rootComponents) else {
+            throw BuildError.unsafeRelativePath(childURL.path)
+        }
+        return childComponents.dropFirst(rootComponents.count).joined(separator: "/")
     }
 
     private func validate(relativePath: String) throws {

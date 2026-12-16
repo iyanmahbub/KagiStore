@@ -19,6 +19,18 @@ final class MachOCodeSignatureRewriterTests: XCTestCase {
         XCTAssertEqual(readLittleEndianUInt32(output, at: 44), UInt32(signature.count))
     }
 
+    func testRecoversReservedTailAfterDeclaredSignatureLengthWasReduced() throws {
+        let signature = Data([0xfa, 0xde, 0x0c, 0x00, 0, 0, 0, 12, 1, 2, 3, 4])
+        let previouslySigned = try MachOCodeSignatureRewriter.replacingSignature(
+            in: signedThinMachO(signatureCapacity: 80),
+            with: signature
+        )
+        let slot = try MachOCodeSignatureRewriter.signatureSlot(in: previouslySigned)
+
+        XCTAssertEqual(slot.offset, 48)
+        XCTAssertEqual(slot.capacity, 80)
+    }
+
     func testRejectsSignatureLargerThanExistingReservedRegion() {
         let input = signedThinMachO(signatureCapacity: 16)
         let signature = Data(repeating: 0xA5, count: 17)

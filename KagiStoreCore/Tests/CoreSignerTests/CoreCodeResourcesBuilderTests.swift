@@ -37,6 +37,20 @@ final class CoreCodeResourcesBuilderTests: XCTestCase {
         XCTAssertFalse(files2.keys.contains("_CodeSignature/CodeResources"))
     }
 
+    func testStripsBundleDirectoryFromRootExecutableOverride() throws {
+        let root = try temporaryBundle()
+        try Data([0xcf, 0xfa, 0xed, 0xfe] + [UInt8](repeating: 0, count: 20))
+            .write(to: root.appendingPathComponent("AppExec"))
+        try Data("payload".utf8).write(to: root.appendingPathComponent("resource.dat"))
+
+        let result = try CoreCodeResourcesBuilder().build(
+            for: root,
+            mainExecutableRelativePath: "\(root.lastPathComponent)/AppExec"
+        )
+
+        XCTAssertEqual(result.sealedPaths, ["resource.dat"])
+    }
+
     func testRefusesNestedCodeInsteadOfSealingItAsPlainFiles() throws {
         let root = try temporaryBundle()
         let nested = root.appendingPathComponent("PlugIns/Widget.appex", isDirectory: true)
@@ -73,7 +87,8 @@ final class CoreCodeResourcesBuilderTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("CoreResources-\(UUID().uuidString).app", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        addTeardownBlock { [url] in try? FileManager.default.removeItem(at: url) }
+        let path = url.path
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: path) }
         return url
     }
 }

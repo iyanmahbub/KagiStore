@@ -245,7 +245,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SigningTests",
-            dependencies: ["Signing", "KagiStoreMachO", "KagiStoreArchives", "KagiFoundation", "Storage"],
+            dependencies: ["Signing", "SigningModels", "KagiStoreMachO", "KagiStoreArchives", "KagiFoundation", "Storage"],
             path: "Tests/SigningTests",
             resources: [.process("Fixtures")],
             swiftSettings: strictConcurrency

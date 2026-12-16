@@ -4,6 +4,7 @@ import Foundation
 import KagiFoundation
 @preconcurrency import Network
 import Security
+import Signing
 import XCTest
 @testable import KagiStoreNetwork
 
@@ -193,16 +194,23 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let portValue = try XCTUnwrap(session.serverURL?.port)
         let port = try XCTUnwrap(NWEndpoint.Port(rawValue: UInt16(portValue)))
         let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
+        let readinessGate = OneShotContinuationGate()
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                     connection.stateUpdateHandler = { state in
                         switch state {
                         case .ready:
+                            guard readinessGate.claim() else { return }
+                            connection.stateUpdateHandler = nil
                             continuation.resume()
                         case .failed(let error):
+                            guard readinessGate.claim() else { return }
+                            connection.stateUpdateHandler = nil
                             continuation.resume(throwing: error)
                         case .cancelled:
+                            guard readinessGate.claim() else { return }
+                            connection.stateUpdateHandler = nil
                             continuation.resume(throwing: CancellationError())
                         default:
                             break
@@ -279,5 +287,18 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("The first startup did not reach its readiness wait")
+    }
+}
+
+private final class OneShotContinuationGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hasClaimed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !hasClaimed else { return false }
+        hasClaimed = true
+        return true
     }
 }

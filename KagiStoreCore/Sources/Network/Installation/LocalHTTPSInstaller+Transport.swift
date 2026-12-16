@@ -34,15 +34,31 @@ extension LocalHTTPSInstaller {
 
     func receiveChunk(_ connection: NWConnection) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
+            let gate = LocalHTTPSContinuationGate()
+            let finish: @Sendable (Result<Data, any Error>) -> Void = { result in
+                guard gate.claim() else { return }
+                connection.stateUpdateHandler = nil
+                continuation.resume(with: result)
+            }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .failed(let error):
+                    finish(.failure(error))
+                case .cancelled:
+                    finish(.failure(KagiError.unavailable("The client closed the connection.")))
+                default:
+                    break
+                }
+            }
             connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
                 if let error {
-                    continuation.resume(throwing: error)
+                    finish(.failure(error))
                 } else if let data, !data.isEmpty {
-                    continuation.resume(returning: data)
+                    finish(.success(data))
                 } else if isComplete {
-                    continuation.resume(throwing: KagiError.unavailable("The client closed the connection."))
+                    finish(.failure(KagiError.unavailable("The client closed the connection.")))
                 } else {
-                    continuation.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
+                    finish(.failure(KagiError.unavailable("The client sent an empty request chunk.")))
                 }
             }
         }
@@ -88,7 +104,9 @@ extension LocalHTTPSInstaller {
 
     func sendData(_ data: Data, over connection: NWConnection) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            let gate = LocalHTTPSContinuationGate()
             connection.send(content: data, completion: .contentProcessed { error in
+                guard gate.claim() else { return }
                 if let error {
                     continuation.resume(throwing: error)
                 } else {
@@ -107,5 +125,18 @@ extension LocalHTTPSInstaller {
 
     func removeContinuation(_ id: UUID) {
         continuations[id] = nil
+    }
+}
+
+private final class LocalHTTPSContinuationGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var completed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !completed else { return false }
+        completed = true
+        return true
     }
 }

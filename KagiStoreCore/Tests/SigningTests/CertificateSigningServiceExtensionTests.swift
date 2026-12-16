@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import SigningModels
 import XCTest
 @testable import Signing
 
@@ -112,7 +113,7 @@ final class CertificateSigningServiceExtensionTests: XCTestCase {
     func testPostconditionVerifierRejectsRemovalOfAnAuthorizedExtension() throws {
         let root = try temporaryDirectory()
         let appBundle = try makeAppBundle(in: root, bundleIdentifier: "com.example.reader.widget")
-        let mainProfile = try makeProfile(bundleIdentifier: "com.example.reader.*", appGroups: [])
+        let mainProfile = try makeProfile(bundleIdentifier: "com.example.reader*", appGroups: [])
         let rootInfo = try PropertyListSerialization.data(
             fromPropertyList: ["CFBundleIdentifier": "com.example.reader", "CFBundleExecutable": "ReaderBinary"],
             format: .xml,
@@ -182,7 +183,7 @@ final class CertificateSigningServiceExtensionTests: XCTestCase {
         let root = try temporaryDirectory()
         let appBundle = try makeAppBundle(in: root, bundleIdentifier: "com.example.reader.widget")
         let mainProfile = try makeProfile(
-            bundleIdentifier: "com.example.reader.*",
+            bundleIdentifier: "com.example.other.*",
             appGroups: ["group.reader.main"]
         )
         let workDirectory = root.appendingPathComponent("work", isDirectory: true)
@@ -216,7 +217,7 @@ final class CertificateSigningServiceExtensionTests: XCTestCase {
         let root = try temporaryDirectory()
         let appBundle = try makeAppBundle(in: root, bundleIdentifier: "com.example.reader.widget")
         let mainProfile = try makeProfile(
-            bundleIdentifier: "com.example.reader.*",
+            bundleIdentifier: "com.example.other.*",
             appGroups: ["group.reader.main"]
         )
         let workDirectory = root.appendingPathComponent("work", isDirectory: true)

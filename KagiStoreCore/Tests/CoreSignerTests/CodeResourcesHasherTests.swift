@@ -47,6 +47,7 @@ final class CodeResourcesHasherTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiCoreVerify-\(UUID().uuidString)", isDirectory: true)
         let app = root.appendingPathComponent("stage/Payload/Fixture.app", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(
             at: app.appendingPathComponent("_CodeSignature", isDirectory: true),
             withIntermediateDirectories: true
@@ -57,7 +58,8 @@ final class CodeResourcesHasherTests: XCTestCase {
         ]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: app.appendingPathComponent("Info.plist"))
-        try Data([0, 1, 2, 3]).write(to: app.appendingPathComponent("Fixture"))
+        try Data([0xcf, 0xfa, 0xed, 0xfe] + [UInt8](repeating: 0, count: 28))
+            .write(to: app.appendingPathComponent("Fixture"))
         try PropertyListSerialization.data(
             fromPropertyList: ["files2": [String: Any]()],
             format: .xml,
@@ -65,7 +67,6 @@ final class CodeResourcesHasherTests: XCTestCase {
         ).write(to: app.appendingPathComponent("_CodeSignature/CodeResources"))
         let ipa = root.appendingPathComponent("Fixture.ipa")
         try ZipArchiveService.createArchive(from: root.appendingPathComponent("stage"), to: ipa)
-        defer { try? FileManager.default.removeItem(at: root) }
 
         do {
             try await CoreSigningIntegrityVerifier.verifyIPA(at: ipa)

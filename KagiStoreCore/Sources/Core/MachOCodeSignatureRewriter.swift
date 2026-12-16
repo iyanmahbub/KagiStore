@@ -125,7 +125,18 @@ public enum MachOCodeSignatureRewriter {
                 guard !rangeOverflow, offset >= commandsEnd, end <= data.count else {
                     throw RewriteError.invalidSignatureRange
                 }
-                found = (SignatureSlot(offset: offset, capacity: capacity, is64Bit: is64), cursor)
+                // After a signature is written, LC_CODE_SIGNATURE.datasize records the
+                // SuperBlob's declared length, not the original zero-filled reservation.
+                // Recover that reservation only when the signature occupies the file tail and
+                // every byte beyond the declared blob is zero padding.
+                let reservedCapacity: Int
+                if end < data.count,
+                   data[end..<data.count].allSatisfy({ $0 == 0 }) {
+                    reservedCapacity = data.count - offset
+                } else {
+                    reservedCapacity = capacity
+                }
+                found = (SignatureSlot(offset: offset, capacity: reservedCapacity, is64Bit: is64), cursor)
             }
             cursor += size
         }

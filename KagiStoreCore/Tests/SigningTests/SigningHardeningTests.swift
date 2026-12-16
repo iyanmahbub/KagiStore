@@ -3,6 +3,7 @@
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
+import SigningModels
 import XCTest
 @testable import Signing
 
@@ -317,12 +318,12 @@ final class ExtensionProfileSigningTests: XCTestCase {
     }
 
     private static func makeSigningMachO() -> Data {
-        var bytes = [UInt8](repeating: 0, count: 80)
+        var bytes = [UInt8](repeating: 0, count: 4_096)
         writeUInt32(&bytes, offset: 0, value: 0xFEEDFACF)
         writeUInt32(&bytes, offset: 4, value: 0x0100000C)
         writeUInt32(&bytes, offset: 12, value: 2)
-        writeUInt32(&bytes, offset: 16, value: 2)
-        writeUInt32(&bytes, offset: 20, value: 48)
+        writeUInt32(&bytes, offset: 16, value: 3)
+        writeUInt32(&bytes, offset: 20, value: 64)
         writeUInt32(&bytes, offset: 32, value: 0x0000002C)
         writeUInt32(&bytes, offset: 36, value: 24)
         writeUInt32(&bytes, offset: 40, value: 256)
@@ -333,6 +334,11 @@ final class ExtensionProfileSigningTests: XCTestCase {
         writeUInt32(&bytes, offset: 64, value: 2)
         writeUInt32(&bytes, offset: 68, value: 0x00110200)
         writeUInt32(&bytes, offset: 72, value: 0x00120000)
+        writeUInt32(&bytes, offset: 80, value: 0x0000001D)
+        writeUInt32(&bytes, offset: 84, value: 16)
+        writeUInt32(&bytes, offset: 88, value: 96)
+        let signatureCapacity = UInt32(bytes.count - 96)
+        writeUInt32(&bytes, offset: 92, value: signatureCapacity)
         return Data(bytes)
     }
 
@@ -405,13 +411,26 @@ private struct RecordingZsignExecutor: ZsignExecuting {
         adhoc: Bool,
         removeProvision: Bool
     ) -> Bool {
-        let profileData = (try? Data(contentsOf: URL(fileURLWithPath: provisionPath))) ?? Data()
-        let entitlementsData = (try? Data(contentsOf: URL(fileURLWithPath: entitlementsPath))) ?? Data()
-        recorder.append(CapturedZsignCall(
-            appPath: appPath,
-            profileData: profileData,
-            entitlementsData: entitlementsData
-        ))
-        return true
+        guard let profileData = try? Data(contentsOf: URL(fileURLWithPath: provisionPath)),
+              let entitlementsData = try? Data(contentsOf: URL(fileURLWithPath: entitlementsPath)) else {
+            return false
+        }
+        do {
+            try SigningTestCodeSigner.signBundle(
+                at: URL(fileURLWithPath: appPath),
+                provisionData: profileData,
+                entitlementsData: entitlementsData,
+                customIdentifier: customIdentifier,
+                customDisplayName: customDisplayName
+            )
+            recorder.append(CapturedZsignCall(
+                appPath: appPath,
+                profileData: profileData,
+                entitlementsData: entitlementsData
+            ))
+            return true
+        } catch {
+            return false
+        }
     }
 }

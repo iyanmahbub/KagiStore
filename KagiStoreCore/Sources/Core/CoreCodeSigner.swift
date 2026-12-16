@@ -277,7 +277,7 @@ public actor CoreCodeSigner {
         options.min_ios = allocated[6].map { UnsafePointer($0) }
         options.min_ios_override = allocated[6] == nil ? 0 : 1
 
-        return try appURL.path.withCString { appPath in
+        return appURL.path.withCString { appPath in
             password.withCString { passwordPointer in
                 provision.withUnsafeBytes { profile in
                     p12.withUnsafeBytes { identity in
