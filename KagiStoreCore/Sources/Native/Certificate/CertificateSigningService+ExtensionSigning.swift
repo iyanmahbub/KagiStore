@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiFoundation
+import SigningModels
 
 extension CertificateSigningService {
     // MARK: - Extension Provisioning
@@ -77,7 +78,8 @@ extension CertificateSigningService {
             // Resolve that fallback in the signer too, using the same strict profile, device,
             // team, and certificate checks as an assigned profile. A missing assignment alone
             // is not a reason to strip an extension that the selected main profile authorizes.
-            if let mainProfile = context.mainProvisionData,
+            let mainProfile = context.mainProvisionData
+            if !mainProfile.isEmpty,
                Self.teamIdentifier(in: mainProfile) == mainTeamIdentifier,
                isProfileAuthorized(
                     mainProfile,

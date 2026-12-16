@@ -74,12 +74,12 @@ public struct NativeStandaloneSigningEngine: Sendable {
                 .appendingPathComponent("kagi-native-work-\(UUID().uuidString)", isDirectory: true)
             defer { try? FileManager.default.removeItem(at: work) }
             try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let result = try ipaURL.path.withCString { input in
-                try outputURL.path.withCString { output in
-                    try work.path.withCString { workPath in
-                        try password.withCString { pass in
-                            try provisioningProfile.withUnsafeBytes { profile in
-                                try pkcs12.withUnsafeBytes { p12 in
+            let result = ipaURL.path.withCString { input in
+                outputURL.path.withCString { output in
+                    work.path.withCString { workPath in
+                        password.withCString { pass in
+                            provisioningProfile.withUnsafeBytes { profile in
+                                pkcs12.withUnsafeBytes { p12 in
                                     kagi_native_sign_sign_ipa_pkcs12(
                                         input, output, workPath,
                                         profile.bindMemory(to: UInt8.self).baseAddress, profile.count,
@@ -104,10 +104,10 @@ public struct NativeStandaloneSigningEngine: Sendable {
             throw SigningError.inputMissing
         }
         try withPreparedOptions(options) { nativeOptions in
-            let result = try appURL.path.withCString { app in
-                try password.withCString { pass in
-                    try provisioningProfile.withUnsafeBytes { profile in
-                        try pkcs12.withUnsafeBytes { p12 in
+            let result = appURL.path.withCString { app in
+                password.withCString { pass in
+                    provisioningProfile.withUnsafeBytes { profile in
+                        pkcs12.withUnsafeBytes { p12 in
                             kagi_native_sign_sign_app_pkcs12(
                                 app, profile.bindMemory(to: UInt8.self).baseAddress, profile.count,
                                 p12.bindMemory(to: UInt8.self).baseAddress, p12.count,
