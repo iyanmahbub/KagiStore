@@ -116,7 +116,7 @@ enum LocalHTTPSClientError: Error, Sendable {
     case disconnected
 }
 
-final class OneShotConnectionContinuation<Value>: @unchecked Sendable {
+final class OneShotConnectionContinuation<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, any Error>?
 
