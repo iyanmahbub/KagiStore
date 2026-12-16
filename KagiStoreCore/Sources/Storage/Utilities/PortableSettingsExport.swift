@@ -19,7 +19,7 @@ public enum PortableSettingsDiff {
         persisted: [String: String],
         registeredDefaults: [String: String]
     ) -> [PortableSettingDifference] {
-        persisted.keys.sorted().compactMap { key in
+        persisted.keys.sorted().compactMap { key -> PortableSettingDifference? in
             guard let value = persisted[key],
                   let defaultValue = registeredDefaults[key],
                   value != defaultValue else { return nil }

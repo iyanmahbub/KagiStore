@@ -90,7 +90,7 @@ public enum SignedArchiveRetentionPlanner {
             $0.originKind == "signed" && $0.archiveURL != nil
         }, by: \.identity)
 
-        return groups.values.flatMap { group in
+        return groups.values.flatMap { group -> [SignedArchiveRetentionArtifact] in
             let newestFirst = group.sorted {
                 if $0.retentionDate != $1.retentionDate {
                     return $0.retentionDate > $1.retentionDate
@@ -103,7 +103,7 @@ public enum SignedArchiveRetentionPlanner {
                 by: { $0.archiveURL?.standardizedFileURL.path ?? "" }
             )
             .mapValues(\.count)
-            return newestFirst.enumerated().compactMap { index, artifact in
+            return newestFirst.enumerated().compactMap { index, artifact -> SignedArchiveRetentionArtifact? in
                 guard let archiveURL = artifact.archiveURL,
                       fileReferenceCounts[archiveURL.standardizedFileURL.path] == 1,
                       index >= limit,
