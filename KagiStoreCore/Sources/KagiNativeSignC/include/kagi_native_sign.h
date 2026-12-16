@@ -65,7 +65,7 @@ typedef struct {
     int min_ios_override;
     const char *min_ios;
     int compression_level;
-} kagi_native_sign_sign_options;
+} kagi_native_sign_options;
 
 typedef void (*kagi_native_sign_progress_fn)(void *ctx, double fraction, const char *stage);
 
@@ -75,23 +75,23 @@ int kagi_native_sign_zip_dir(const char *src_dir, const char *zip_path, int leve
 int kagi_native_sign_sign_app(const char *app_dir,
                   const uint8_t *provision, size_t provision_len,
                   const kagi_native_sign_identity *identity,
-                  const kagi_native_sign_sign_options *opts,
+                  const kagi_native_sign_options *opts,
                   kagi_native_sign_progress_fn progress, void *ctx);
 
 int kagi_native_sign_sign_ipa(const char *ipa_in, const char *ipa_out, const char *work_dir,
                   const uint8_t *provision, size_t provision_len,
                   const kagi_native_sign_identity *identity,
-                  const kagi_native_sign_sign_options *opts,
+                  const kagi_native_sign_options *opts,
                   kagi_native_sign_progress_fn progress, void *ctx);
 int kagi_native_sign_sign_ipa_pkcs12(const char *ipa_in, const char *ipa_out, const char *work_dir,
                   const uint8_t *provision, size_t provision_len,
                   const uint8_t *p12, size_t p12_len, const char *password,
-                  const kagi_native_sign_sign_options *opts,
+                  const kagi_native_sign_options *opts,
                   kagi_native_sign_progress_fn progress, void *ctx);
 int kagi_native_sign_sign_app_pkcs12(const char *app_dir,
                   const uint8_t *provision, size_t provision_len,
                   const uint8_t *p12, size_t p12_len, const char *password,
-                  const kagi_native_sign_sign_options *opts,
+                  const kagi_native_sign_options *opts,
                   kagi_native_sign_progress_fn progress, void *ctx);
 
 int kagi_native_sign_extract_deb(const char *deb_path, const char *dest_dir);

@@ -653,7 +653,7 @@ static bool needs_hook(const char *bin) {
     return need;
 }
 
-static int inject(const char *app, const char *exe_path, const kagi_native_sign_sign_options *o) {
+static int inject(const char *app, const char *exe_path, const kagi_native_sign_options *o) {
     char fw[4096];
     path_join(fw, sizeof fw, app, "Frameworks");
     mkdirs(fw);
@@ -728,9 +728,9 @@ static void set_icon(const char *app, kagi_native_sign_pl_node *info, const char
 }
 
 int kagi_native_sign_sign_app(const char *app, const uint8_t *provision, size_t provision_len,
-                  const kagi_native_sign_identity *id, const kagi_native_sign_sign_options *o,
+                  const kagi_native_sign_identity *id, const kagi_native_sign_options *o,
                   kagi_native_sign_progress_fn progress, void *pctx) {
-    static const kagi_native_sign_sign_options none = { 0 };
+    static const kagi_native_sign_options none = { 0 };
     if (!o) o = &none;
     kagi_native_sign_buf px;
     if (kagi_native_sign_provision_plist_xml(provision, provision_len, &px)) return -1;
@@ -895,7 +895,7 @@ static void sub_cb(void *v, double f, const char *stage) {
 
 int kagi_native_sign_sign_ipa(const char *ipa_in, const char *ipa_out, const char *work,
                   const uint8_t *provision, size_t provision_len,
-                  const kagi_native_sign_identity *id, const kagi_native_sign_sign_options *o,
+                  const kagi_native_sign_identity *id, const kagi_native_sign_options *o,
                   kagi_native_sign_progress_fn progress, void *pctx) {
     rmtree(work);
     if (mkdirs(work)) return -1;

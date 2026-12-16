@@ -88,7 +88,7 @@ static int security_identity(const uint8_t *p12, size_t p12_len, const char *pas
 static int sign_with_p12(const char *app_dir, const char *ipa_in, const char *ipa_out, const char *work_dir,
                          const uint8_t *provision, size_t provision_len,
                          const uint8_t *p12, size_t p12_len, const char *password,
-                         const kagi_native_sign_sign_options *opts, kagi_native_sign_progress_fn progress, void *ctx) {
+                         const kagi_native_sign_options *opts, kagi_native_sign_progress_fn progress, void *ctx) {
     kagi_native_sign_buf certificate;
     kagi_native_sign_buf_init(&certificate);
     kagi_native_sign_security_signer signer = { 0 };
@@ -110,7 +110,7 @@ static int sign_with_p12(const char *app_dir, const char *ipa_in, const char *ip
 int kagi_native_sign_sign_ipa_pkcs12(const char *ipa_in, const char *ipa_out, const char *work_dir,
                               const uint8_t *provision, size_t provision_len,
                               const uint8_t *p12, size_t p12_len, const char *password,
-                              const kagi_native_sign_sign_options *opts,
+                              const kagi_native_sign_options *opts,
                               kagi_native_sign_progress_fn progress, void *ctx) {
     return sign_with_p12(NULL, ipa_in, ipa_out, work_dir, provision, provision_len,
                          p12, p12_len, password, opts, progress, ctx);
@@ -118,7 +118,7 @@ int kagi_native_sign_sign_ipa_pkcs12(const char *ipa_in, const char *ipa_out, co
 
 int kagi_native_sign_sign_app_pkcs12(const char *app_dir, const uint8_t *provision, size_t provision_len,
                               const uint8_t *p12, size_t p12_len, const char *password,
-                              const kagi_native_sign_sign_options *opts,
+                              const kagi_native_sign_options *opts,
                               kagi_native_sign_progress_fn progress, void *ctx) {
     return sign_with_p12(app_dir, NULL, NULL, NULL, provision, provision_len,
                          p12, p12_len, password, opts, progress, ctx);
@@ -127,7 +127,7 @@ int kagi_native_sign_sign_app_pkcs12(const char *app_dir, const uint8_t *provisi
 int kagi_native_sign_sign_ipa_pkcs12(const char *ipa_in, const char *ipa_out, const char *work_dir,
                               const uint8_t *provision, size_t provision_len,
                               const uint8_t *p12, size_t p12_len, const char *password,
-                              const kagi_native_sign_sign_options *opts,
+                              const kagi_native_sign_options *opts,
                               kagi_native_sign_progress_fn progress, void *ctx) {
     (void)ipa_in; (void)ipa_out; (void)work_dir; (void)provision; (void)provision_len;
     (void)p12; (void)p12_len; (void)password; (void)opts; (void)progress; (void)ctx;
@@ -136,7 +136,7 @@ int kagi_native_sign_sign_ipa_pkcs12(const char *ipa_in, const char *ipa_out, co
 }
 int kagi_native_sign_sign_app_pkcs12(const char *app_dir, const uint8_t *provision, size_t provision_len,
                               const uint8_t *p12, size_t p12_len, const char *password,
-                              const kagi_native_sign_sign_options *opts,
+                              const kagi_native_sign_options *opts,
                               kagi_native_sign_progress_fn progress, void *ctx) {
     (void)app_dir; (void)provision; (void)provision_len; (void)p12; (void)p12_len;
     (void)password; (void)opts; (void)progress; (void)ctx;

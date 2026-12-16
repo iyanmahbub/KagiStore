@@ -121,7 +121,7 @@ public struct NativeStandaloneSigningEngine: Sendable {
         }
     }
 
-    private func withPreparedOptions<T>(_ source: Options, body: (inout kagi_native_sign_sign_options) throws -> T) throws -> T {
+    private func withPreparedOptions<T>(_ source: Options, body: (inout kagi_native_sign_options) throws -> T) throws -> T {
         let fm = FileManager.default
         let configDir = fm.temporaryDirectory.appendingPathComponent("kagi-native-options-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: configDir, withIntermediateDirectories: true)
@@ -184,7 +184,12 @@ public struct NativeStandaloneSigningEngine: Sendable {
     private func ownCStringArray(_ values: [String]) -> CStringArray {
         guard !values.isEmpty else { return CStringArray(pointer: nil, count: 0, storage: nil) }
         let storage = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: values.count)
-        for (index, value) in values.enumerated() { storage[index] = value.withCString { strdup($0) } }
+        for (index, value) in values.enumerated() {
+            let duplicated: UnsafeMutablePointer<CChar>? = value.withCString { cString in
+                strdup(cString)
+            }
+            storage[index] = duplicated.map { UnsafePointer($0) }
+        }
         return CStringArray(pointer: UnsafePointer(storage), count: values.count, storage: storage)
     }
 }

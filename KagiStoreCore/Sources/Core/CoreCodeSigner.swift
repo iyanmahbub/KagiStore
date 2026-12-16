@@ -440,7 +440,12 @@ public actor CoreCodeSigner {
     private func makeCStringArray(_ values: [String]) -> (pointer: UnsafePointer<UnsafePointer<CChar>?>?, count: Int) {
         guard !values.isEmpty else { return (nil, 0) }
         let buffer = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(capacity: values.count)
-        for (index, value) in values.enumerated() { buffer[index] = value.withCString { strdup($0) } }
+        for (index, value) in values.enumerated() {
+            let duplicated: UnsafeMutablePointer<CChar>? = value.withCString { cString in
+                strdup(cString)
+            }
+            buffer[index] = duplicated.map { UnsafePointer($0) }
+        }
         return (UnsafePointer(buffer), values.count)
     }
 
