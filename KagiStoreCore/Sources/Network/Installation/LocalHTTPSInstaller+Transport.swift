@@ -296,7 +296,6 @@ final class OneShotConnectionCompletion<Value: Sendable>: @unchecked Sendable {
         lock.unlock()
 
         timeoutTask?.cancel()
-        connection.stateUpdateHandler = nil
         if cancelConnection { cancellation.cancel() }
         if let continuation { result.resume(continuation) }
         return true

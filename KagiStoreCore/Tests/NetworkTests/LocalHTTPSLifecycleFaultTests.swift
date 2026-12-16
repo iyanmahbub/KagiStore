@@ -238,19 +238,11 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
                         writeFaultStep("client start registration entered")
                         connection.stateUpdateHandler = { state in
                             switch state {
-                            case .setup:
-                                writeFaultStep("client state setup")
-                            case .preparing:
-                                writeFaultStep("client state preparing")
                             case .ready:
-                                writeFaultStep("client state ready callback")
                                 completion.resume(returning: ())
-                                writeFaultStep("client state readiness resumed")
                             case .failed(let error):
-                                writeFaultStep("client state failed callback")
                                 completion.resume(throwing: error)
                             case .cancelled:
-                                writeFaultStep("client state cancelled callback")
                                 completion.resume(throwing: CancellationError())
                             default:
                                 break
