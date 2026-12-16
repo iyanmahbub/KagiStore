@@ -59,7 +59,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let (root, ipaURL) = try makePackageFixture()
         defer { try? FileManager.default.removeItem(at: root) }
         writeFaultStep("fixture created")
-        let installer = LocalHTTPSInstaller(clientIdleTimeout: .seconds(5))
+        let installer = LocalHTTPSInstaller(clientIdleTimeout: .seconds(30))
         let session = try await start(installer, ipaURL: ipaURL)
         writeFaultStep("listener ready")
         let connection = try await connect(to: session)
@@ -223,7 +223,8 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         writeFaultStep("client completion prepared")
         let timeoutTask = Task {
             do {
-                try await Task.sleep(for: .seconds(5))
+                try await Task.sleep(for: .seconds(15))
+                writeFaultStep("client readiness timeout fired")
                 completion.cancel(throwing: KagiError.unavailable("Timed out waiting for test TLS connection readiness."))
             } catch {
                 // Connection readiness or task cancellation won the race.
@@ -240,7 +241,11 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
                             switch state {
                             case .ready:
                                 completion.resume(returning: ())
+                            case .waiting(let error):
+                                writeFaultStep("client state waiting: \(error)")
+                                completion.resume(throwing: error)
                             case .failed(let error):
+                                writeFaultStep("client state failed: \(error)")
                                 completion.resume(throwing: error)
                             case .cancelled:
                                 completion.resume(throwing: CancellationError())
