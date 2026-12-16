@@ -1,11 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import KagiFoundation
 import LocalAuthentication
 import Signing
 import Storage
 import SwiftUI
-import Foundation
 
 struct SigningIdentityCard: View {
     let method: SigningMethod

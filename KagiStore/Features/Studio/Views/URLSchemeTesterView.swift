@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import SwiftUI
 import Foundation
+import SwiftUI
 
 /// A safe handoff surface for testing HTTP links and installed app URL schemes.
 struct URLSchemeTesterView: View {

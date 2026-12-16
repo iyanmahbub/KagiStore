@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import KagiFoundation
 import KagiStoreNetwork
 import LocalAuthentication
@@ -7,7 +8,6 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
-import Foundation
 
 /// Creates password-protected certificate files and direct in-app handoff links.
 struct CertificateHandoffView: View {

@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import SwiftUI
 import Foundation
+import SwiftUI
 
 private struct LegalNoticeDocument: Identifiable {
     let title: String

@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import SwiftUI
 import UserNotifications
-import Foundation
 
 /// Notification and interaction feedback preferences consumed by the app shell and download manager.
 struct NotificationPreferencesSection: View {

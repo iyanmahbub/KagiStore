@@ -1,10 +1,10 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import KagiStoreNetwork
 import Storage
 import SwiftUI
 import UniformTypeIdentifiers
-import Foundation
 
 /// Requests JIT for one Library app over an already-imported trusted pairing record.
 struct LibraryJITQuickActionSheet: View {

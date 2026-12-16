@@ -1,7 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import SwiftUI
 import Foundation
+import SwiftUI
 
 struct SettingsAdvancedSettingsView: View {
     let page: SettingsAdvancedPage

@@ -1,8 +1,8 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import KagiNativeSignC
 import Darwin
 import Foundation
+import KagiNativeSignC
 
 /// Independent local IPA and bundle signer backed only by the additive prefixed C engine.
 public struct NativeStandaloneSigningEngine: Sendable {

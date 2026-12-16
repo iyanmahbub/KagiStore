@@ -1,9 +1,9 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import Storage
 import SwiftData
 import SwiftUI
-import Foundation
 
 struct SafeRecoveryView: View {
     let onContinue: () -> Void
