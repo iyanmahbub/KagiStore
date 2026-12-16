@@ -3,6 +3,7 @@
 import Foundation
 import Observation
 import Storage
+import SwiftUI
 
 /// Schedules package and tweak downloads, persists queue state, mirrors active work to
 /// Live Activities, and reports speed/ETA for the Downloads console.
