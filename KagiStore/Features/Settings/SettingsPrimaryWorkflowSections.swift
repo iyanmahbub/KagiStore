@@ -255,8 +255,7 @@ struct SettingsTrustWorkflowSection: View {
         guard !checking else { return }
         checking = true
         defer { checking = false }
-        do { message = "Checked health for \(try await container.checkCertificateHealth()) certificate(s)." }
-        catch { message = error.localizedDescription }
+        do { message = "Checked health for \(try await container.checkCertificateHealth()) certificate(s)." } catch { message = error.localizedDescription }
     }
 }
 

@@ -372,11 +372,7 @@ struct SigningGlassActionBar: View {
                 guard event.timestamp >= startedAt, event.domain == .library, event.operation == "signing" else { continue }
                 let stage = event.stage
                 let index: Int
-                if stage.hasPrefix("archive-validation") || stage.hasPrefix("pre-flight-validation") { index = 0 }
-                else if stage.hasPrefix("bundle-patch") { index = 1 }
-                else if stage.hasPrefix("extension-signing") || stage.hasPrefix("code-signature") { index = 2 }
-                else if stage.hasPrefix("archive-repack") { index = 3 }
-                else { continue }
+                if stage.hasPrefix("archive-validation") || stage.hasPrefix("pre-flight-validation") { index = 0 } else if stage.hasPrefix("bundle-patch") { index = 1 } else if stage.hasPrefix("extension-signing") || stage.hasPrefix("code-signature") { index = 2 } else if stage.hasPrefix("archive-repack") { index = 3 } else { continue }
                 if index > activeStage {
                     AppHaptics.navigationSelection()
                     if !reduceMotion {

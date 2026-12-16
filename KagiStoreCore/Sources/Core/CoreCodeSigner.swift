@@ -64,10 +64,7 @@ public actor CoreCodeSigner {
         let value = min(max(fraction, 0), 1)
         let rawStage = stage.map { String(cString: $0) } ?? ""
         let label: String
-        if value >= 0.9 { label = "Completing" }
-        else if value < 0.2 { label = "Preparing IPA" }
-        else if rawStage == "prepare" { label = "Processing Application" }
-        else { label = "Signing" }
+        if value >= 0.9 { label = "Completing" } else if value < 0.2 { label = "Preparing IPA" } else if rawStage == "prepare" { label = "Processing Application" } else { label = "Signing" }
         progress.handler?(value, label)
     }
 

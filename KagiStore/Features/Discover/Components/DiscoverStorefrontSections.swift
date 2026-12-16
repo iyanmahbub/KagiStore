@@ -227,7 +227,7 @@ struct DiscoverAppListingSection: View {
     let onRequestDownload: (AppPackage) -> Void
     let onRequestInstall: (AppPackage, StoreInstallMode) -> Void
     @Binding var selection: GroupedAppListing?
-    var totalCount: Int? = nil
+    var totalCount: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

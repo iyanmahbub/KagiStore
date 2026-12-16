@@ -3,12 +3,12 @@
 import Foundation
 import KagiFoundation
 import KagiStoreNetwork
+import PhotosUI
 import Signing
 import Storage
 import SwiftData
 import SwiftUI
 import UIKit
-import PhotosUI
 
 extension SigningSheetView {
     var sheetIsPro: Bool { signingSheetMode.lowercased() == "pro" }
@@ -128,8 +128,7 @@ extension SigningSheetView {
                     Toggle(isOn: Binding(
                         get: { !strippedExtensionIdentifiers.contains(identifier) },
                         set: { keep in
-                            if keep { strippedExtensionIdentifiers.remove(identifier) }
-                            else { strippedExtensionIdentifiers.insert(identifier) }
+                            if keep { strippedExtensionIdentifiers.remove(identifier) } else { strippedExtensionIdentifiers.insert(identifier) }
                         }
                     )) {
                         Text(identifier).font(.caption.monospaced()).lineLimit(2)
@@ -184,8 +183,7 @@ extension SigningSheetView {
                     Toggle(isOn: Binding(
                         get: { selectedTweakIDs.contains(tweak.id) },
                         set: { selected in
-                            if selected { selectedTweakIDs.insert(tweak.id) }
-                            else { selectedTweakIDs.remove(tweak.id) }
+                            if selected { selectedTweakIDs.insert(tweak.id) } else { selectedTweakIDs.remove(tweak.id) }
                         }
                     )) {
                         VStack(alignment: .leading) {
@@ -229,8 +227,7 @@ extension SigningSheetView {
                     Toggle(isOn: Binding(
                         get: { selectedAppGroups.contains(group) },
                         set: { enabled in
-                            if enabled { selectedAppGroups.insert(group) }
-                            else { selectedAppGroups.remove(group) }
+                            if enabled { selectedAppGroups.insert(group) } else { selectedAppGroups.remove(group) }
                             hasUnauthorizedManualAppGroup = false
                         }
                     )) {

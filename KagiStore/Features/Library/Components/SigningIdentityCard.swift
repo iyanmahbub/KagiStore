@@ -319,8 +319,7 @@ struct SigningIdentitySwitcherSheet: View {
             }
             .buttonStyle(.plain)
             Button {
-                if pinnedIdentityKeys.contains(key) { pinnedIdentityKeys.remove(key) }
-                else { pinnedIdentityKeys.insert(key) }
+                if pinnedIdentityKeys.contains(key) { pinnedIdentityKeys.remove(key) } else { pinnedIdentityKeys.insert(key) }
                 UserDefaults.standard.set(pinnedIdentityKeys.sorted(), forKey: "signingPinnedIdentityKeys")
             } label: {
                 Image(systemName: pinnedIdentityKeys.contains(key) ? "pin.fill" : "pin")

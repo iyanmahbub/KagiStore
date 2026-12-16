@@ -1,5 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import KagiStoreNetwork
 import Signing
 import Storage
@@ -7,7 +8,6 @@ import SwiftData
 import SwiftUI
 import UIKit
 import UserNotifications
-import Foundation
 
 extension CertificatesView {
     var vaultBackgroundColor: Color {

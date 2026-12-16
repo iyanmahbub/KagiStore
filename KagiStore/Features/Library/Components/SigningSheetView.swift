@@ -3,12 +3,12 @@
 import Foundation
 import KagiFoundation
 import KagiStoreMachO
+import PhotosUI
 import Signing
 import Storage
 import SwiftData
 import SwiftUI
 import UIKit
-import PhotosUI
 import UniformTypeIdentifiers
 
 /// Signing configuration sheet: Certificate or Free Apple ID selection, App Cloner,

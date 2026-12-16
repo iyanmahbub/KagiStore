@@ -61,7 +61,7 @@ enum JSON5FeedDecoder {
                 var lookahead = index + 1
                 while lookahead < bytes.count, isWhitespace(bytes[lookahead]) { lookahead += 1 }
                 if lookahead < bytes.count,
-                   (bytes[lookahead] == 0x7d || bytes[lookahead] == 0x5d) {
+                   bytes[lookahead] == 0x7d || bytes[lookahead] == 0x5d {
                     index += 1
                     continue
                 }

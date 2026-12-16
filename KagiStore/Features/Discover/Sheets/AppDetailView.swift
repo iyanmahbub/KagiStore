@@ -1,10 +1,10 @@
 // Copyright (c) KagiStore. All rights reserved.
 
+import Foundation
 import KagiStoreNetwork
 import Storage
 import SwiftData
 import SwiftUI
-import Foundation
 
 struct AppDetailView: View {
     let listing: GroupedAppListing
