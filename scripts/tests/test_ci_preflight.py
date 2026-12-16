@@ -256,6 +256,28 @@ class DuplicateSwiftDeclarationGuardTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
 
+class CrossTargetCGlobalSymbolGuardTests(unittest.TestCase):
+    def test_reports_duplicate_external_functions_across_targets(self) -> None:
+        manifest = '''let package = Package(targets: [
+            .target(name: "First", path: "Sources/First"),
+            .target(name: "Second", path: "Sources/Second")
+        ])'''
+        sources = {
+            "First": {"one.c": "int shared_function(void) { return 1; }\nint shared_object = 1;\nstatic int private_symbol(void) { return 0; }\n"},
+            "Second": {"two.c": "int shared_function(void) { return 2; }\nint shared_object = 2;\nstatic int private_symbol(void) { return 0; }\n"},
+        }
+        issues = ci_preflight.cross_target_c_global_symbol_issues(
+            manifest, Path("/fixture"), source_overrides=sources
+        )
+        self.assertEqual(len(issues), 2)
+        self.assertTrue(any("Duplicate external C symbol 'shared_function'" in issue for issue in issues))
+        self.assertTrue(any("Duplicate external C symbol 'shared_object'" in issue for issue in issues))
+        self.assertTrue(all("'First'" in issue and "'Second'" in issue for issue in issues))
+
+    def test_repository_native_targets_have_unique_c_symbols(self) -> None:
+        self.assertEqual(ci_preflight.check_cross_target_c_global_symbols(), [])
+
+
 class SwiftPMMixedLanguageGuardTests(unittest.TestCase):
     def test_rejects_swift_and_c_sources_in_a_target(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

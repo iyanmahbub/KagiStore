@@ -1700,6 +1700,123 @@ def mixed_language_swiftpm_target_issues(manifest: str, package_root: Path) -> l
     return issues
 
 
+def c_global_function_definitions(source: str) -> set[str]:
+    """Return externally linked C function and file-scope object definitions."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", " ", source, flags=re.DOTALL)
+    code = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', code)
+    # Blank function/struct bodies. This keeps only file-scope declarations visible to the
+    # patterns below, so calls and local variables cannot masquerade as global definitions.
+    top_level = list(code)
+    brace_depth = 0
+    for index, char in enumerate(code):
+        if char == "{":
+            brace_depth += 1
+        elif char == "}":
+            if brace_depth:
+                brace_depth -= 1
+            top_level[index] = " "
+        elif brace_depth:
+            if char != "\n":
+                top_level[index] = " "
+    code = "".join(top_level)
+    definitions: set[str] = set()
+    signature = re.compile(
+        r"(?m)^[ \t]*(?!static\b|typedef\b|if\b|while\b|for\b|switch\b|else\b|return\b)"
+        r"(?:[A-Za-z_]\w*|\*)[\w\s*]*?\b([A-Za-z_]\w*)[ \t]*\("
+    )
+    for match in signature.finditer(code):
+        opening = code.find("(", match.start(), match.end())
+        depth = 0
+        closing = None
+        for index in range(opening, len(code)):
+            if code[index] == "(":
+                depth += 1
+            elif code[index] == ")":
+                depth -= 1
+                if depth == 0:
+                    closing = index
+                    break
+        if closing is not None and re.match(r"\s*(?:__attribute__\s*\(.*?\)\s*)*\{", code[closing + 1:], re.DOTALL):
+            definitions.add(match.group(1))
+    # File-scope object definitions are externally visible by default. Limit this to ordinary
+    # one-line declarations; prototypes, typedefs, and explicitly static/extern objects skip.
+    objects = re.compile(
+        r"(?m)^(?!static\b|extern\b|typedef\b|struct\b|union\b|enum\b|#)"
+        r"(?:const\s+|volatile\s+|unsigned\s+|signed\s+|long\s+|short\s+)*"
+        r"[A-Za-z_]\w*(?:[ \t]+|[ \t]*\*[ \t]*)"
+        r"([A-Za-z_]\w*)[ \t]*(?:\[[^;]*?\])?[ \t]*(?:=[^;]*)?;"
+    )
+    definitions.update(match.group(1) for match in objects.finditer(code))
+    return definitions
+
+
+def cross_target_c_global_symbol_issues(
+    manifest: str, package_root: Path, source_overrides: dict[str, dict[str, str]] | None = None
+) -> list[str]:
+    """Reject duplicate external C symbols defined by distinct SwiftPM targets."""
+    owners: dict[str, tuple[str, str]] = {}
+    issues: list[str] = []
+    for block in _swiftpm_target_blocks(manifest):
+        name_match = re.search(r'\bname\s*:\s*"([^"]+)"', block)
+        path_match = re.search(r'\bpath\s*:\s*"([^"]+)"', block)
+        if name_match is None:
+            continue
+        target = name_match.group(1)
+        target_dir = package_root / (path_match.group(1) if path_match else f"Sources/{target}")
+        if source_overrides is not None:
+            contents = source_overrides.get(target, {})
+            sources = [(Path(path), text) for path, text in contents.items() if Path(path).suffix.lower() == ".c"]
+        else:
+            sources_match = re.search(r'\bsources\s*:\s*\[([^]]*)\]', block, re.DOTALL)
+            exclude_match = re.search(r'\bexclude\s*:\s*\[([^]]*)\]', block, re.DOTALL)
+            exclusions = re.findall(r'"([^"]+)"', exclude_match.group(1)) if exclude_match else []
+            candidates = (
+                [target_dir / item for item in re.findall(r'"([^"]+)"', sources_match.group(1))]
+                if sources_match else list(target_dir.rglob("*.c")) if target_dir.is_dir() else []
+            )
+            sources = []
+            for path in candidates:
+                if path.suffix.lower() != ".c" or not path.is_file():
+                    continue
+                relative = path.relative_to(target_dir).as_posix()
+                if any(relative == excluded or relative.startswith(excluded.rstrip("/") + "/") for excluded in exclusions):
+                    continue
+                try:
+                    sources.append((path, path.read_text(encoding="utf-8")))
+                except OSError:
+                    continue
+        aliases: dict[str, str] = {}
+        if source_overrides is None and target_dir.is_dir():
+            for header in target_dir.rglob("*.h"):
+                try:
+                    header_text = header.read_text(encoding="utf-8")
+                except OSError:
+                    continue
+                aliases.update(re.findall(r"(?m)^\s*#\s*define\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*$", header_text))
+        for path, source in sources:
+            for symbol in c_global_function_definitions(source):
+                emitted = aliases.get(symbol, symbol)
+                location = path.as_posix()
+                previous = owners.get(emitted)
+                if previous is not None and previous[0] != target:
+                    issues.append(
+                        f"Duplicate external C symbol '{emitted}' is defined in SwiftPM targets "
+                        f"'{previous[0]}' ({previous[1]}) and '{target}' ({location}); rename or isolate the symbol."
+                    )
+                else:
+                    owners[emitted] = (target, location)
+    return issues
+
+def check_cross_target_c_global_symbols() -> list[str]:
+    package_root = ROOT / "KagiStoreCore"
+    manifest_path = package_root / "Package.swift"
+    try:
+        manifest = manifest_path.read_text(encoding="utf-8")
+    except OSError as error:
+        return [f"Could not read SwiftPM manifest {manifest_path.relative_to(ROOT)}: {error}"]
+    return cross_target_c_global_symbol_issues(manifest, package_root)
+
+
 def check_mixed_language_swiftpm_targets() -> list[str]:
     package_root = ROOT / "KagiStoreCore"
     manifest_path = package_root / "Package.swift"
@@ -1723,6 +1840,7 @@ def main() -> int:
     complexity_warnings = swift_view_property_complexity_warnings()
     issues = security_check(paths)
     issues.extend(check_mixed_language_swiftpm_targets())
+    issues.extend(check_cross_target_c_global_symbols())
     issues.extend(check_swift_static_guards(static_guard_swift_paths(args.staged)))
     issues.extend(check_repository_duplicate_swift_declarations())
     issues.extend(check_repository_section_headers())

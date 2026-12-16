@@ -97,7 +97,7 @@ let package = Package(
             path: "Sources/CCompression",
             publicHeadersPath: "include",
             linkerSettings: [
-                .linkedLibrary("compression")
+                .linkedFramework("Compression")
             ]
         ),
         .target(
