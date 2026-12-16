@@ -11,7 +11,7 @@ extension NavigationShell {
     }
 
     var usesNativeSearchTab: Bool {
-        if #available(iOS 26.0, *), !isUITesting { return true }
+        if #available(iOS 18.0, *), !isUITesting { return true }
         return false
     }
 
@@ -88,36 +88,15 @@ extension NavigationShell {
     }
 
     var primaryNavigationControls: some View {
-        HStack(spacing: 8) {
-            floatingTabBar
-            Button {
-                container.tabs.openSearch()
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 48, height: 48)
-                    .background {
-                        Circle().fill(.clear).crystalGlass(in: Circle())
-                    }
-                    .overlay {
-                        Circle().strokeBorder(Color.primary.opacity(0.24), lineWidth: 1)
-                    }
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Search")
-            .accessibilityIdentifier("universal-search-button")
-            .accessibilityHint("Opens universal Search without changing the selected tab.")
-        }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: 620)
-        .frame(maxWidth: .infinity)
-        .fixedSize(horizontal: false, vertical: true)
+        floatingTabBar
+            .padding(.horizontal, 8)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var visiblePrimaryTabs: [AppTab] {
-        container.tabs.visibleTabs.filter { TabRouter.defaultVisible.contains($0) }
+        TabRouter.defaultVisible
     }
 
     private var additionalVisibleTabs: [AppTab] {

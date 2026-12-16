@@ -4,21 +4,21 @@ import XCTest
 
 @MainActor
 final class LaunchUITests: XCTestCase {
-    func testFourPrimaryTabsAreAvailable() {
+    func testFiveStorefrontTabsAndCertificateVaultAreAvailable() {
         let app = launchApp()
-        for tab in ["Discover", "Library", "Home", "Certificates"] {
-            XCTAssertTrue(primaryTabButton(tab, in: app).waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
+        for tab in ["Today", "Games", "Apps", "Signer", "Search"] {
+            XCTAssertTrue(primaryTabButton(tab, in: app).waitForExistence(timeout: 8), "Missing storefront tab: \(tab)")
         }
-        tapPrimaryTab("Library", in: app)
+        tapPrimaryTab("Signer", in: app)
         XCTAssertTrue(app.staticTexts["Library Fixture"].waitForExistence(timeout: 8))
-        tapPrimaryTab("Certificates", in: app)
+        openCertificateVault(in: app)
         let identity = app.buttons["vault.identity.certificate:3DF16AE5-4C9E-4E1C-BF71-5A3F0164AA6A"]
         XCTAssertTrue(identity.waitForExistence(timeout: 15))
     }
 
     func testDiscoverStorefrontOpensProductPageOffline() {
         let app = launchApp()
-        tapPrimaryTab("Discover", in: app)
+        tapPrimaryTab("Apps", in: app)
         let fixture = app.buttons["discover.app.com.kagistore.fixture"]
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
@@ -33,11 +33,9 @@ final class LaunchUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Bundle inspection"].exists)
     }
 
-    func testDetachedSearchPillOpensSearchAndFiltersRespond() {
+    func testNativeSearchTabOpensSearchAndFiltersRespond() {
         let app = launchApp()
-        let searchButton = app.buttons["universal-search-button"]
-        XCTAssertTrue(searchButton.waitForExistence(timeout: 8))
-        searchButton.tap()
+        tapPrimaryTab("Search", in: app)
         XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 5))
         let searchField = app.searchFields.firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
@@ -54,21 +52,22 @@ final class LaunchUITests: XCTestCase {
 
     func testLibrarySigningSheetAndFileTransferSheetOpen() {
         let app = launchApp()
-        tapPrimaryTab("Library", in: app)
+        tapPrimaryTab("Signer", in: app)
         let sign = app.buttons["Sign"].firstMatch
         XCTAssertTrue(sign.waitForExistence(timeout: 5))
         sign.tap()
         XCTAssertTrue(app.navigationBars["Sign Library Fixture"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
 
-        app.descendants(matching: .any)["library.more-actions"].tap()
-        app.buttons["LAN / WebDAV Transfer"].tap()
+        app.buttons["Import"].tap()
+        app.buttons["Wi-Fi / WebDAV Transfer"].tap()
         XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 5))
     }
 
     func testCertificatesHealthFixtureAndSettingsLiveLogToggle() {
         let app = launchApp()
-        tapPrimaryTab("Certificates", in: app)
+        tapPrimaryTab("Signer", in: app)
+        openCertificateVault(in: app)
         let identity = app.buttons["vault.identity.certificate:3DF16AE5-4C9E-4E1C-BF71-5A3F0164AA6A"]
         XCTAssertTrue(identity.waitForExistence(timeout: 15))
         XCTAssertTrue(identity.label.localizedCaseInsensitiveContains("Active"))
@@ -125,7 +124,24 @@ final class LaunchUITests: XCTestCase {
     }
 
     private func primaryTabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons["primary-tab.\(title.lowercased())"]
+        let tabID = switch title {
+        case "Today": "home"
+        case "Games": "games"
+        case "Apps": "discover"
+        case "Signer": "library"
+        case "Search": "search"
+        default: title.lowercased()
+        }
+        return app.buttons["primary-tab.\(tabID)"]
+    }
+
+    private func openCertificateVault(in app: XCUIApplication) {
+        let profileButton = app.buttons["profile-avatar"]
+        XCTAssertTrue(profileButton.waitForExistence(timeout: 8))
+        profileButton.tap()
+        let vaultLink = app.buttons["Certificates & Identity Vault"]
+        XCTAssertTrue(vaultLink.waitForExistence(timeout: 8))
+        vaultLink.tap()
     }
 
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {

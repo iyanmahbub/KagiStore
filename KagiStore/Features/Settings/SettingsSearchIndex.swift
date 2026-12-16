@@ -147,8 +147,8 @@ private enum GeneralSettingsSearchCatalog {
         SettingsSearchEntry(
             id: "general.tabs",
             title: "Tabs, visibility, and order",
-            detail: "Show or hide and drag to reorder Discover, Library, Home, Certificates, "
-                + "Search, Studio, and Updates.",
+            detail: "Today, Games, Apps, Signer, and Search stay in a fixed five-tab order; optional utility "
+                + "destinations can be configured for supported fallback navigation.",
             group: .appearancePrivacyStorage,
             anchor: "general.tabs",
             symbol: "rectangle.3.group",
@@ -157,7 +157,7 @@ private enum GeneralSettingsSearchCatalog {
         SettingsSearchEntry(
             id: "general.launch",
             title: "Launch destination",
-            detail: "Choose which visible destination opens when KagiStore launches.",
+            detail: "Choose one of the five storefront tabs to open when KagiStore launches.",
             group: .appearancePrivacyStorage,
             anchor: "general.navigation",
             symbol: "house",

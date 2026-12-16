@@ -174,24 +174,20 @@ struct CertificatesView: View {
         .navigationTitle("Certificates")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                if container.tabs.selection == .certificates {
-                    HStack(spacing: 10) {
-                        CertificatesImportToolbarMenu(
-                            onImportCertificate: {
-                                startsWithZIPImport = false
-                                showingImportSheet = true
-                            },
-                            onImportArchive: {
-                                startsWithZIPImport = true
-                                showingImportSheet = true
-                            },
-                            onAppleID: { showingAppleIDSheet = true },
-                            onPairingRecord: { showingPairingImport = true },
-                            onVaultBackup: { showingVaultBackup = true },
-                            onSwitchIdentity: { showingProfileSwitcher = true }
-                        )
-                    }
-                }
+                CertificatesImportToolbarMenu(
+                    onImportCertificate: {
+                        startsWithZIPImport = false
+                        showingImportSheet = true
+                    },
+                    onImportArchive: {
+                        startsWithZIPImport = true
+                        showingImportSheet = true
+                    },
+                    onAppleID: { showingAppleIDSheet = true },
+                    onPairingRecord: { showingPairingImport = true },
+                    onVaultBackup: { showingVaultBackup = true },
+                    onSwitchIdentity: { showingProfileSwitcher = true }
+                )
             }
         }
         .task {

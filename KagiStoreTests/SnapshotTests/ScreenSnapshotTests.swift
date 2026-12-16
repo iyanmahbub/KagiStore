@@ -4,6 +4,7 @@ import KagiStoreNetwork
 import Storage
 import XCTest
 import KagiStore
+import Foundation
 
 /// Renders the shell entry points and asserts each domain view builds with live state.
 ///
@@ -24,8 +25,9 @@ final class ScreenSnapshotTests: XCTestCase {
         XCTAssertEqual(AppTab.allCases.count, 12, "The app retains twelve total destinations")
     }
 
-    func testDefaultShellHasFourPrimaryTabsAndHomeSelection() {
-        XCTAssertEqual(TabRouter.defaultVisible, [.discover, .library, .home, .certificates])
+    func testDefaultShellHasFiveStorefrontTabsInOrderAndStartsOnToday() {
+        XCTAssertEqual(TabRouter.defaultVisible, [.home, .games, .discover, .library, .search])
+        XCTAssertEqual(TabRouter.defaultVisible.map(\.title), ["Today", "Games", "Apps", "Signer", "Search"])
         XCTAssertEqual(TabRouter(defaults: UserDefaults()).selection, .home)
     }
 
@@ -34,7 +36,7 @@ final class ScreenSnapshotTests: XCTestCase {
         let summary = AppUpdateTracker().summary(installed: [], catalog: [], sources: [])
         XCTAssertEqual(summary.badgeCount, 0)
         XCTAssertTrue(summary.entries.isEmpty)
-        XCTAssertEqual(container.tabs.visibleTabs, [.discover, .library, .home, .certificates])
+        XCTAssertEqual(container.tabs.visibleTabs, [.home, .games, .discover, .library, .search])
         XCTAssertEqual(container.tabs.selection, .home)
     }
 

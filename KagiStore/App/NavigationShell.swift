@@ -101,7 +101,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         @Bindable var router = container.tabs
         rootTabView
             .accessibilityHidden(router.searchPresented)
-            .toolbar(usesIPadSidebar ? .visible : .hidden, for: .tabBar)
+            .toolbar(usesIPadSidebar || usesNativeSearchTab ? .visible : .hidden, for: .tabBar)
             .toolbar {
                 if usesIPadSidebar && !usesNativeSearchTab {
                     ToolbarItem(placement: .topBarLeading) {
@@ -130,12 +130,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 } else if isUITesting {
                     EmptyView()
                 } else if #available(iOS 18.0, *) {
-                    if container.downloads.activeCount > 0 {
-                        DownloadProgressOverlay(manager: container.downloads, activities: container.signingTasks) {
-                            router.downloadsPresented = true
-                        }
-                        .padding(.bottom, 8)
-                    }
+                    EmptyView()
                 } else {
                     legacyBottomBar(router: router)
                 }
@@ -169,6 +164,14 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     private var sheetShell: some View {
         @Bindable var router = container.tabs
         baseShell
+            .sheet(isPresented: $router.accountPresented, onDismiss: { router.accountShowsCertificates = false }) {
+                AccountHubSheet(
+                    container: container,
+                    showCertificatesInitially: router.accountShowsCertificates
+                ) { router.accountPresented = false }
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
             .sheet(
                 isPresented: $router.commandPalettePresented,
                 onDismiss: performPendingCommandPaletteAction
@@ -202,12 +205,48 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 .modifier(AppScrollEdgeFade())
                 .presentationDragIndicator(.visible)
             }
+            .sheet(isPresented: $router.updatesPresented) {
+                NavigationStack {
+                    UpdatesView(container: container)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { router.updatesPresented = false }
+                            }
+                        }
+                }
+                .modifier(AppScrollEdgeFade())
+                .presentationDragIndicator(.visible)
+            }
             .sheet(isPresented: $router.downloadsPresented) {
                 NavigationStack {
                     DownloadsView(container: container)
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) {
                                 Button("Done") { router.downloadsPresented = false }
+                            }
+                        }
+                }
+                .modifier(AppScrollEdgeFade())
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $router.filesPresented) {
+                NavigationStack {
+                    FilesView(container: container)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { router.filesPresented = false }
+                            }
+                        }
+                }
+                .modifier(AppScrollEdgeFade())
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $router.sourcesPresented) {
+                NavigationStack {
+                    SourcesRootView(container: container)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { router.sourcesPresented = false }
                             }
                         }
                 }
@@ -393,12 +432,30 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                     modernTabContent
                 }
                 .minimizeTabBarOnScroll()
-                .toolbar(.hidden, for: .tabBar)
+                .overlay(alignment: .bottomTrailing) {
+                    if container.downloads.activeCount > 0 {
+                        DownloadProgressOverlay(manager: container.downloads, activities: container.signingTasks) {
+                            container.tabs.downloadsPresented = true
+                        }
+                        .padding(.trailing, 18)
+                        .padding(.bottom, 86)
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                }
             } else {
                 TabView(selection: navigationSelection) {
                     modernTabContent
                 }
-                .toolbar(.hidden, for: .tabBar)
+                .overlay(alignment: .bottomTrailing) {
+                    if container.downloads.activeCount > 0 {
+                        DownloadProgressOverlay(manager: container.downloads, activities: container.signingTasks) {
+                            container.tabs.downloadsPresented = true
+                        }
+                        .padding(.trailing, 18)
+                        .padding(.bottom, 86)
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                }
             }
         }
     }
@@ -407,26 +464,17 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         Binding(
             get: { container.tabs.selection },
             set: { tab in
-                if tab == .search {
-                    container.tabs.openSearch()
-                } else {
-                    container.tabs.select(tab)
-                }
+                container.tabs.select(tab)
             }
         )
     }
 
-    private var nativeNavigationTabs: [AppTab] {
-        if #available(iOS 26.0, *), !isUITesting {
-            return container.tabs.visibleTabs.filter { $0 != .search } + [.search]
-        }
-        return container.tabs.visibleTabs
-    }
+    private var nativeNavigationTabs: [AppTab] { TabRouter.defaultVisible }
 
     @available(iOS 18.0, *)
     private var modernTabContent: some TabContent<AppTab> {
         ForEach(nativeNavigationTabs) { tab in
-            if #available(iOS 26.0, *), tab == .search {
+            if tab == .search {
                 Tab(tab.title, systemImage: tab.symbol, value: tab, role: .search) {
                     primaryTabRoot(for: tab)
                 }
@@ -441,7 +489,7 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     private var legacyTabView: some View {
         @Bindable var router = container.tabs
         return TabView(selection: $router.selection) {
-            ForEach(router.visibleTabs) { tab in
+            ForEach(TabRouter.defaultVisible) { tab in
                 primaryTabRoot(for: tab)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)

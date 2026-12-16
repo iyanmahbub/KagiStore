@@ -13,27 +13,29 @@ final class FullAppNavigationUITests: XCTestCase {
     func testTwelveDomainNavigationCrawlInLightAndDarkWithScreenshots() {
         for appearance in ["light", "dark"] {
             let app = launchApp(appearance: appearance)
-            XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 10))
-            attachScreenshot(of: app, named: "\(appearance)-home")
+            XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+            attachScreenshot(of: app, named: "\(appearance)-today")
 
-            for tab in ["Discover", "Library", "Certificates"] {
+            for tab in ["Games", "Apps", "Signer", "Search"] {
                 let tabButton = primaryTabButton(tab, in: app)
                 XCTAssertTrue(tabButton.waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
                 tapPrimaryTab(tab, in: app)
                 attachScreenshot(of: app, named: "\(appearance)-\(slug(tab))")
             }
-            let searchButton = app.buttons["universal-search-button"]
-            XCTAssertTrue(searchButton.waitForExistence(timeout: 8), "Missing detached Search action")
-            searchButton.tap()
-            XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 8))
-            attachScreenshot(of: app, named: "\(appearance)-search")
+            tapPrimaryTab("Today", in: app)
+            app.buttons["profile-avatar"].tap()
+            XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 8))
+            app.buttons["Certificates & Identity Vault"].tap()
+            XCTAssertTrue(app.navigationBars["Certificates"].waitForExistence(timeout: 8))
+            attachScreenshot(of: app, named: "\\(appearance)-certificates")
+            goBack(in: app)
             app.buttons["Done"].tap()
 
-            // Downloads is a real sheet reached from the Library action menu.
-            tapPrimaryTab("Library", in: app)
-            let libraryActions = app.descendants(matching: .any)["library.more-actions"]
-            XCTAssertTrue(libraryActions.waitForExistence(timeout: 8))
-            libraryActions.tap()
+            // Downloads remains available from the Signer import/tools menu.
+            tapPrimaryTab("Signer", in: app)
+            let importMenu = app.buttons["Import"]
+            XCTAssertTrue(importMenu.waitForExistence(timeout: 8))
+            importMenu.tap()
             let downloadsAction = app.buttons["Downloads"]
             XCTAssertTrue(downloadsAction.waitForExistence(timeout: 5))
             downloadsAction.tap()
@@ -41,13 +43,15 @@ final class FullAppNavigationUITests: XCTestCase {
             attachScreenshot(of: app, named: "\(appearance)-downloads")
             app.buttons["Done"].tap()
 
-            // Settings is reached from the actual profile/settings toolbar control on Home.
-            tapPrimaryTab("Home", in: app)
-            let settingsButton = app.buttons.matching(
-                NSPredicate(format: "label CONTAINS[c] %@", "Settings")
-            ).firstMatch
-            XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Home must expose Settings")
-            settingsButton.tap()
+            // Account is reached from the profile control and exposes every settings group.
+            tapPrimaryTab("Today", in: app)
+            let profileButton = app.buttons["profile-avatar"]
+            XCTAssertTrue(profileButton.waitForExistence(timeout: 8), "Today must expose the account profile")
+            profileButton.tap()
+            XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 8))
+            let settingsLink = app.buttons["All Settings & More Tools"]
+            XCTAssertTrue(settingsLink.waitForExistence(timeout: 8))
+            settingsLink.tap()
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
             attachScreenshot(of: app, named: "\(appearance)-settings")
 
@@ -59,7 +63,7 @@ final class FullAppNavigationUITests: XCTestCase {
 
             // The real More Tools settings section links to the secondary app domains.
             for (linkTitle, navigationTitle) in [
-                ("Games, Pairing & JIT", "Games & JIT"),
+                ("Games, Pairing & JIT", "Games"),
                 ("App Studio", "App Studio"),
                 ("Files & Transfer", "Files"),
                 ("Updates", "Updates"),
@@ -80,14 +84,16 @@ final class FullAppNavigationUITests: XCTestCase {
             goBack(in: app)
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 6))
             app.buttons["Done"].tap()
-            XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 6))
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 6))
             app.terminate()
         }
     }
 
     func testLibrarySigningAndClonePreflightStayRecoverableWithoutARealIdentity() {
         let app = launchApp()
-        tapPrimaryTab("Library", in: app)
+        tapPrimaryTab("Signer", in: app)
         XCTAssertTrue(app.staticTexts["Library Fixture"].waitForExistence(timeout: 8))
 
         let signButton = app.buttons["library-app.sign.com.kagistore.libraryfixture"]
@@ -96,7 +102,7 @@ final class FullAppNavigationUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Sign Library Fixture"].waitForExistence(timeout: 8))
         attachScreenshot(of: app, named: "signing-preflight-without-credential-fixture")
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Signer"].waitForExistence(timeout: 5))
 
         let rowActions = app.buttons["More app actions"].firstMatch
         XCTAssertTrue(rowActions.waitForExistence(timeout: 5))
@@ -109,14 +115,14 @@ final class FullAppNavigationUITests: XCTestCase {
 
     func testOfflineFixtureSurvivesBackgroundForegroundAndFixtureReseed() {
         let app = launchApp()
-        tapPrimaryTab("Discover", in: app)
+        tapPrimaryTab("Apps", in: app)
         let fixture = app.buttons["discover.app.com.kagistore.fixture"]
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
 
         XCUIDevice.shared.press(.home)
         app.activate()
-        XCTAssertTrue(primaryTabButton("Discover", in: app).waitForExistence(timeout: 8))
+        XCTAssertTrue(primaryTabButton("Apps", in: app).waitForExistence(timeout: 8))
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
 
@@ -126,14 +132,14 @@ final class FullAppNavigationUITests: XCTestCase {
         let fixtureStatus = app.staticTexts["ui-test-fixtures-ready"]
         XCTAssertTrue(fixtureStatus.waitForExistence(timeout: 15))
         XCTAssertEqual(fixtureStatus.label, "UI Test Fixtures Ready 1/1/1/1")
-        tapPrimaryTab("Discover", in: app)
+        tapPrimaryTab("Apps", in: app)
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 20))
     }
 
-    func testPrimaryNavigationAccessibilityAndDetachedSearch() {
+    func testFivePrimaryNavigationTabsAreAccessibleInOrder() {
         let app = launchApp()
-        for tab in ["Home", "Discover", "Library", "Certificates"] {
+        for tab in ["Today", "Games", "Apps", "Signer", "Search"] {
             let button = primaryTabButton(tab, in: app)
             XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing primary destination: \(tab)")
             XCTAssertEqual(button.label, tab)
@@ -143,19 +149,15 @@ final class FullAppNavigationUITests: XCTestCase {
                 "Primary destination disappeared after selection: \(tab)"
             )
         }
-        let searchButton = app.buttons["universal-search-button"]
-        XCTAssertTrue(searchButton.waitForExistence(timeout: 8))
-        XCTAssertEqual(searchButton.label, "Search")
-        searchButton.tap()
         XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 8))
     }
 
     func testLaunchAndPrimaryNavigationPerformance() {
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric(), XCTCPUMetric()]) {
             let app = launchApp()
-            XCTAssertTrue(primaryTabButton("Home", in: app).waitForExistence(timeout: 10))
-            tapPrimaryTab("Discover", in: app)
-            XCTAssertTrue(app.staticTexts["Discover"].waitForExistence(timeout: 5))
+            XCTAssertTrue(primaryTabButton("Today", in: app).waitForExistence(timeout: 10))
+            tapPrimaryTab("Apps", in: app)
+            XCTAssertTrue(app.staticTexts["Apps"].waitForExistence(timeout: 5))
             XCTAssertEqual(app.state, .runningForeground)
             app.terminate()
         }
@@ -163,7 +165,7 @@ final class FullAppNavigationUITests: XCTestCase {
 
     func testFortyFiveSecondDeterministicChaosMonkeyDoesNotCrash() {
         let app = launchApp()
-        let destinations = ["Home", "Discover", "Library", "Certificates"]
+        let destinations = ["Today", "Games", "Apps", "Signer", "Search"]
         let deadline = Date().addingTimeInterval(45)
         var state: UInt64 = 0x4B414749
 
@@ -186,7 +188,15 @@ final class FullAppNavigationUITests: XCTestCase {
     }
 
     private func primaryTabButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons["primary-tab.\(title.lowercased())"]
+        let tabID = switch title {
+        case "Today": "home"
+        case "Games": "games"
+        case "Apps": "discover"
+        case "Signer": "library"
+        case "Search": "search"
+        default: title.lowercased()
+        }
+        return app.buttons["primary-tab.\(tabID)"]
     }
 
     private func tapPrimaryTab(_ title: String, in app: XCUIApplication) {

@@ -57,12 +57,14 @@ struct KagiTabRootLayoutModifier: ViewModifier {
                         .accessibilityHint("Opens available app updates")
                     }
 
-                    ProfileAvatarButton {
-                        container.tabs.settingsPresented = true
+                    if [.home, .games, .discover, .library].contains(tab) {
+                        ProfileAvatarButton {
+                            container.tabs.accountPresented = true
+                        }
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                        .accessibilityIdentifier("profile-avatar")
                     }
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .accessibilityIdentifier("profile-avatar")
                 }
             }
     }

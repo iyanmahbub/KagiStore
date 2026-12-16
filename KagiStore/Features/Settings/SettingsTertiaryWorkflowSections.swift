@@ -63,7 +63,12 @@ struct SettingsNavigationWorkflowSection: View {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.navigation") {
                 SettingsWorkflowInfoRow(title: "Default Launch Tab", value: AppTab(rawValue: launchTab)?.title ?? "Home", symbol: "house.fill", tint: .blue)
                 SettingsRowSeparator()
-                SettingsWorkflowRow("Primary Capsule Destinations", detail: "Discover, Library, Home, Certificates, plus optional Studio and Updates", symbol: "rectangle.bottomthird.inset.filled", tint: .teal) {
+                SettingsWorkflowRow(
+                    "Storefront Navigation",
+                    detail: "Today, Games, Apps, Signer, and Search in a fixed five-tab layout",
+                    symbol: "rectangle.bottomthird.inset.filled",
+                    tint: .teal
+                ) {
                     SettingsAdvancedSettingsView(page: .navigation, container: container)
                 }
                 SettingsRowSeparator()

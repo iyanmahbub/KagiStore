@@ -89,15 +89,15 @@ struct AppDetailView: View {
                 sourceAndVariantSelection
                 productStatusBadges
                 AppMetadataStrip(package: current, sourceCount: listing.sourceCount)
-                trustAndCompatibilityBadges
-                patreonSection
-                descriptionSection
-                screenshotSection
                 releaseNotesSection
+                screenshotSection
+                descriptionSection
+                developerShelf
+                patreonSection
+                trustAndCompatibilityBadges
                 capabilitiesSection
                 privacySection
                 informationSection
-                developerShelf
                 similarAppsShelf
             }
             .padding(.vertical, 16)

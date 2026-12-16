@@ -11,8 +11,8 @@ extension AppDetailView {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 16) {
                 ProductAppIcon(url: current.iconURL, seed: current.bundleIdentifier)
-                    .frame(width: 84, height: 84)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .frame(width: 100, height: 100)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 VStack(alignment: .leading, spacing: 5) {
                     Text(current.name)
                         .font(.title2.bold())
@@ -41,6 +41,7 @@ extension AppDetailView {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
+        .contextMenu { productContextActions }
     }
 
     @ViewBuilder
@@ -119,33 +120,44 @@ extension AppDetailView {
         }
     }
 
+    @ViewBuilder
+    var productContextActions: some View {
+        Button(
+            isWatchlisted ? "Remove from Watchlist" : "Add to Watchlist",
+            systemImage: isWatchlisted ? "bookmark.slash" : "bookmark"
+        ) {
+            toggleWatchlist()
+        }
+        .accessibilityLabel(isWatchlisted ? "Remove from Watchlist" : "Add to Watchlist")
+        Button(
+            hasUpdateAlert ? "Turn off update alerts" : "Notify on updates",
+            systemImage: hasUpdateAlert ? "bell.slash" : "bell"
+        ) {
+            toggleUpdateAlert()
+        }
+        .accessibilityLabel(hasUpdateAlert ? "Turn off update alerts" : "Notify on updates")
+        Divider()
+        Button("Copy Bundle ID", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = current.bundleIdentifier
+        }
+        Button("Clone in Library", systemImage: "square.on.square") {
+            showingCloneGuidance = true
+        }
+        if let developerURL = current.developerURL {
+            Link(destination: developerURL) {
+                Label("Developer website", systemImage: "safari")
+            }
+        }
+        if let appStoreURL = current.appStoreURL {
+            Link(destination: appStoreURL) {
+                Label("App Store listing", systemImage: "arrow.up.right.square")
+            }
+        }
+    }
+
     var moreActions: some View {
         Menu {
-            Button(isWatchlisted ? "Remove from Watchlist" : "Add to Watchlist", systemImage: isWatchlisted ? "bookmark.slash" : "bookmark") {
-                toggleWatchlist()
-            }
-            .accessibilityLabel(isWatchlisted ? "Remove from Watchlist" : "Add to Watchlist")
-            Button(hasUpdateAlert ? "Turn off update alerts" : "Notify on updates", systemImage: hasUpdateAlert ? "bell.slash" : "bell") {
-                toggleUpdateAlert()
-            }
-            .accessibilityLabel(hasUpdateAlert ? "Turn off update alerts" : "Notify on updates")
-            Divider()
-            Button("Copy Bundle ID", systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = current.bundleIdentifier
-            }
-            Button("Clone in Library", systemImage: "square.on.square") {
-                showingCloneGuidance = true
-            }
-            if let developerURL = current.developerURL {
-                Link(destination: developerURL) {
-                    Label("Developer website", systemImage: "safari")
-                }
-            }
-            if let appStoreURL = current.appStoreURL {
-                Link(destination: appStoreURL) {
-                    Label("App Store listing", systemImage: "arrow.up.right.square")
-                }
-            }
+            productContextActions
         } label: {
             Image(systemName: "ellipsis")
                 .font(.headline)

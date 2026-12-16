@@ -248,7 +248,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var activeCertificateBanner: some View {
         Button {
-            container.tabs.settingsPresented = true
+            container.tabs.select(.certificates)
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.seal.fill")
@@ -400,7 +400,7 @@ struct LibraryView: View {
 
     private func applyLibraryNavigation<Content: View>(to content: Content) -> some View {
         content
-            .navigationTitle("Library")
+            .navigationTitle("Signer")
             .toolbar { libraryToolbar }
     }
 

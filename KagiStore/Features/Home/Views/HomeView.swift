@@ -90,6 +90,10 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         ScrollView {
             TabBarScrollMarker()
             VStack(alignment: .leading, spacing: 20) {
+                Text(Date.now.formatted(date: .complete, time: .omitted))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
                 activeIdentityHero
                 deviceOverview
                 connectionBanners
@@ -133,7 +137,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         }
         .tracksTabBarScroll(for: .home)
         .background(homeBackground)
-        .navigationTitle("Home")
+        .navigationTitle("Today")
         .task {
             networkMonitor.start()
             await reload()
@@ -213,39 +217,55 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
     @ViewBuilder
     private var renewalBanner: some View {
         if let app = expiringAppleIDApps.first {
-            Button {
-                Task { await renewExpiringApps() }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "clock.badge.exclamationmark")
-                        .font(.title2)
-                        .foregroundStyle(.orange)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Free signing profile expires within 24 hours")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Text(expiringAppleIDApps.count == 1
-                            ? "Renew All (1-Tap) · \(app.name)"
-                            : "\(expiringAppleIDApps.count) apps need renewal · start with \(app.name)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button {
+                    Task { await renewExpiringApps() }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "clock.badge.exclamationmark")
+                            .font(.title2)
+                            .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Free signing profile expires within 24 hours")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(expiringAppleIDApps.count == 1
+                                ? "Renew All (1-Tap) · \(app.name)"
+                                : "\(expiringAppleIDApps.count) apps need renewal · start with \(app.name)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        if isRenewingAll {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                    Spacer(minLength: 0)
-                    if isRenewingAll {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
+                    .contentShape(Rectangle())
                 }
-                .padding(14)
-                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .padding(.horizontal)
+                .buttonStyle(.plain)
+                .disabled(isRenewingAll)
+                .accessibilityHint("Renews all eligible expiring apps using configured healthy signing identities.")
+
+                Button {
+                    container.tabs.accountPresented = true
+                } label: {
+                    Image(systemName: "person.crop.circle")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Manage signing identity")
+                .accessibilityHint("Opens account, signing identity, and certificate settings.")
             }
-            .buttonStyle(.plain)
-            .disabled(isRenewingAll)
-            .accessibilityHint("Renews all eligible expiring apps using configured healthy signing identities.")
+            .padding(14)
+            .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal)
         }
     }
 
@@ -336,7 +356,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
             certificate: certificate,
             account: selectedAccount ?? (certificate == nil ? activeAppleIDAccount : nil),
             certificateStatus: certificate?.ocspStatusRaw,
-            onChange: { container.tabs.select(.certificates) }
+            onChange: { container.tabs.accountPresented = true }
         )
     }
 
@@ -403,8 +423,8 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                    NavigationLink {
-                        CertificatesView(container: container)
+                    Button {
+                        container.tabs.accountPresented = true
                     } label: {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.bold))

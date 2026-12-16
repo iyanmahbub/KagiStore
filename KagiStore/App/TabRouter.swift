@@ -9,7 +9,22 @@ public enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
     case home, discover, search, library, games, studio, certificates, files, downloads, updates, sources, settings
 
     public var id: String { rawValue }
-    public var title: String { rawValue.capitalized }
+    public var title: String {
+        switch self {
+        case .home: "Today"
+        case .games: "Games"
+        case .discover: "Apps"
+        case .library: "Signer"
+        case .search: "Search"
+        case .studio: "Studio"
+        case .certificates: "Certificates"
+        case .files: "Files"
+        case .downloads: "Downloads"
+        case .updates: "Updates"
+        case .sources: "Sources"
+        case .settings: "Settings"
+        }
+    }
 
     public var symbol: String {
         switch self {
@@ -32,12 +47,14 @@ public enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
 /// Owns primary-tab order, visibility, pinning, and app-wide presentations.
 @MainActor @Observable
 public final class TabRouter {
-    /// Orderable destinations. Search remains optional and opens as a detached presentation by default.
-    public static let primaryTabs: [AppTab] = [.discover, .library, .home, .certificates, .search, .studio, .updates]
-    /// Four stable destinations live in the primary capsule; Search is a separate action.
-    public static let defaultVisible: [AppTab] = [.discover, .library, .home, .certificates]
-    private static let newlyIntroducedOptionalTabs: Set<AppTab> = [.studio, .updates, .search]
-    private static let navigationSchemaVersion = 3
+    /// All feature destinations remain addressable; the storefront shell presents the first five tabs.
+    public static let primaryTabs: [AppTab] = [
+        .home, .games, .discover, .library, .search,
+        .certificates, .files, .downloads, .sources, .studio, .updates, .settings
+    ]
+    /// Native storefront order shared by iOS 18+ and the legacy fallback.
+    public static let defaultVisible: [AppTab] = [.home, .games, .discover, .library, .search]
+    private static let navigationSchemaVersion = 4
     private static let defaultHiddenTabs = Set(primaryTabs.filter { !defaultVisible.contains($0) })
 
     public private(set) var tabOrder: [AppTab]
@@ -46,8 +63,8 @@ public final class TabRouter {
 
     public var selection: AppTab {
         didSet {
-            guard visibleTabs.contains(selection) else {
-                selection = visibleTabs.first ?? .home
+            guard Self.defaultVisible.contains(selection) else {
+                selection = .home
                 return
             }
             defaults.set(selection.rawValue, forKey: selectionStorageKey)
@@ -57,9 +74,14 @@ public final class TabRouter {
     public var searchPresented = false
     public var searchScope: SearchFeature.Scope = .all
     var searchQuery = ""
+    var accountPresented = false
+    var accountShowsCertificates = false
     var settingsPresented = false
     var studioPresented = false
     var downloadsPresented = false
+    var updatesPresented = false
+    var filesPresented = false
+    var sourcesPresented = false
     var commandPalettePresented = false
     var libraryImportRequested = false
     var libraryDownloadCopiedLinkRequested = false
@@ -94,19 +116,18 @@ public final class TabRouter {
         if defaults.string(forKey: hiddenStorageKey) != nil {
             decodedHiddenTabs = Self.decodeTabSet(defaults.string(forKey: hiddenStorageKey))
         }
-        if storedSchemaVersion == 0 {
+        if storedSchemaVersion < Self.navigationSchemaVersion {
             decodedHiddenTabs.formUnion(Self.defaultHiddenTabs)
         }
-        if storedSchemaVersion < Self.navigationSchemaVersion {
-            decodedHiddenTabs.formUnion(Self.newlyIntroducedOptionalTabs)
-        }
-        if decodedHiddenTabs.count == Self.primaryTabs.count {
-            decodedHiddenTabs.remove(.home)
-        }
+        decodedHiddenTabs.subtract(Self.defaultVisible)
         let decodedPinnedTabs = Self.decodeTabSet(defaults.string(forKey: pinnedStorageKey))
         let visibleTabs = Self.primaryTabs.filter { !decodedHiddenTabs.contains($0) }
-        let configuredDefault = defaults.string(forKey: "defaultLaunchTab").flatMap { AppTab(rawValue: $0) }
-        let storedSelection = defaults.string(forKey: "selectedPrimaryTab").flatMap { AppTab(rawValue: $0) }
+        let configuredDefault = defaults.string(forKey: "defaultLaunchTab")
+            .flatMap { AppTab(rawValue: $0) }
+            .filter { Self.defaultVisible.contains($0) }
+        let storedSelection = defaults.string(forKey: "selectedPrimaryTab")
+            .flatMap { AppTab(rawValue: $0) }
+            .filter { Self.defaultVisible.contains($0) }
         let initialSelection: AppTab
         if let configuredDefault {
             initialSelection = visibleTabs.contains(configuredDefault)
@@ -122,7 +143,7 @@ public final class TabRouter {
         hiddenTabs = decodedHiddenTabs
         pinnedTabs = decodedPinnedTabs
         selection = initialSelection
-        if let configuredDefault, !visibleTabs.contains(configuredDefault) {
+        if defaults.string(forKey: "defaultLaunchTab") != initialSelection.rawValue {
             defaults.set(initialSelection.rawValue, forKey: "defaultLaunchTab")
         }
         if storedSchemaVersion < Self.navigationSchemaVersion {
@@ -132,12 +153,25 @@ public final class TabRouter {
     }
 
     public func select(_ tab: AppTab) {
-        if tab == .search {
-            openSearch()
-            return
+        switch tab {
+        case .home, .games, .discover, .library, .search:
+            selection = tab
+        case .certificates:
+            accountShowsCertificates = true
+            accountPresented = true
+        case .settings:
+            settingsPresented = true
+        case .studio:
+            studioPresented = true
+        case .downloads:
+            downloadsPresented = true
+        case .updates:
+            updatesPresented = true
+        case .files:
+            filesPresented = true
+        case .sources:
+            sourcesPresented = true
         }
-        guard visibleTabs.contains(tab) else { return }
-        selection = tab
     }
 
     public func openSearch() {
@@ -226,7 +260,7 @@ public final class TabRouter {
     }
 
     public func setVisible(_ isVisible: Bool, for tab: AppTab) {
-        guard Self.primaryTabs.contains(tab) else { return }
+        guard Self.primaryTabs.contains(tab), !Self.defaultVisible.contains(tab) else { return }
         if isVisible {
             hiddenTabs.remove(tab)
         } else {
@@ -243,7 +277,7 @@ public final class TabRouter {
     }
 
     public func setPinned(_ isPinned: Bool, for tab: AppTab) {
-        guard Self.primaryTabs.contains(tab), tab != .search else { return }
+        guard Self.primaryTabs.contains(tab), !Self.defaultVisible.contains(tab) else { return }
         if isPinned {
             pinnedTabs.insert(tab)
         } else {

@@ -91,7 +91,7 @@ struct DiscoverView: View {
         storefrontContent
         .tracksTabBarScroll(for: .discover)
         .background { AppTheme.canvasBackground.ignoresSafeArea() }
-        .navigationTitle("Discover")
+        .navigationTitle("Apps")
         .toolbar { discoverToolbar }
         .navigationDestination(isPresented: $isShowingAppDetail) { appDetailDestination }
         .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: searchQuery)

@@ -89,7 +89,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             )
             sessionSection
         }
-        .navigationTitle("Games & JIT")
+        .navigationTitle("Games")
         .sheet(isPresented: $showingPairingImporter) {
             PairingImportSheet(onPick: importPairingFile)
         }

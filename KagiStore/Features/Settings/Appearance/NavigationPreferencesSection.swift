@@ -16,14 +16,14 @@ struct NavigationPreferencesSection: View {
         return Group {
             Section {
                 Picker("Default launch tab", selection: $launchTab) {
-                    ForEach(router.visibleTabs) { tab in
+                    ForEach(TabRouter.defaultVisible) { tab in
                         Text(tab.title).tag(tab.rawValue)
                     }
                 }
                 Toggle("Use iPad sidebar layout", isOn: $useIPadSidebarLayout)
                 Text(
-                    "Search opens from its detached pill. On regular-width layouts, the system sidebar "
-                        + "adapts to the visible destinations."
+                    "Search is integrated as the fifth tab on iOS 18 and later. On iOS 17, the fallback "
+                        + "navigation keeps the same five storefront destinations."
                 )
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -50,8 +50,9 @@ struct NavigationPreferencesSection: View {
                 }
             } footer: {
                 Text(
-                    "Discover, Library, Home, and Certificates stay in the primary capsule. Search is separate; "
-                        + "Studio and Updates remain optional destinations for adaptive navigation. Drag handles to reorder."
+                    "Today, Games, Apps, Signer, and Search stay in this fixed order. Other destinations "
+                        + "remain available through contextual actions; optional destinations and legacy "
+                        + "fallback order can still be configured here."
                 )
             }
             .id("general.tabs")
@@ -71,7 +72,10 @@ struct NavigationPreferencesSection: View {
             Button("Reset Navigation", role: .destructive) { router.resetNavigation() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Restore the four default destinations, show the default tabs, and launch on Home.")
+            Text(
+                "Restore the five storefront tabs in their required order, show the default destinations, "
+                    + "and launch on Today."
+            )
         }
     }
 
@@ -95,7 +99,8 @@ struct NavigationPreferencesSection: View {
             )
             .labelsHidden()
             .accessibilityLabel("Show \(tab.title) in tabs")
-            if tab != .search {
+            .disabled(TabRouter.defaultVisible.contains(tab))
+            if !TabRouter.defaultVisible.contains(tab) {
                 Menu {
                     Toggle(
                         "Pin to navigation top",
@@ -114,6 +119,7 @@ struct NavigationPreferencesSection: View {
                 .accessibilityLabel("Configure \(tab.title) tab")
             }
         }
+        .moveDisabled(TabRouter.defaultVisible.contains(tab))
         .contentShape(Rectangle())
     }
 }
