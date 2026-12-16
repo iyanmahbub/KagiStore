@@ -17,6 +17,7 @@ public actor LocalHTTPSInstaller {
     let queue = DispatchQueue(label: "com.kagistore.installer.https")
     var listener: NWListener?
     var connections: [NWConnection] = []
+    var connectionCancellations: [ObjectIdentifier: OneShotConnectionCancellation] = [:]
     var workDirectory: URL?
     var ipaURL: URL?
     var iconURL: URL?
@@ -187,7 +188,8 @@ public actor LocalHTTPSInstaller {
         startupGate = nil
         let listenerToCancel = listener
         listener = nil
-        let connectionsToCancel = connections
+        let connectionCancellationsToRun = Array(connectionCancellations.values)
+        connectionCancellations.removeAll()
         connections.removeAll()
         let directoryToRemove = workDirectory
         workDirectory = nil
@@ -195,8 +197,8 @@ public actor LocalHTTPSInstaller {
         ipaURL = nil
         iconURL = nil
         listenerToCancel?.cancel()
-        for connection in connectionsToCancel {
-            connection.cancel()
+        for cancellation in connectionCancellationsToRun {
+            cancellation.cancel()
         }
         if let directoryToRemove {
             try? fileManager.removeItem(at: directoryToRemove)

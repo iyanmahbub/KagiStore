@@ -30,23 +30,26 @@ extension LocalHTTPSInstaller {
     }
 
     func serve(_ connection: NWConnection, sessionID: UUID) async {
+        let cancellation = OneShotConnectionCancellation(connection)
         guard activeSessionID == sessionID, listener != nil else {
-            connection.cancel()
+            cancellation.cancel()
             return
         }
+        let connectionID = ObjectIdentifier(connection)
         connections.append(connection)
+        connectionCancellations[connectionID] = cancellation
         connection.start(queue: queue)
         defer {
-            // stopSession removes and cancels tracked connections first; only the path that
-            // still owns the entry performs teardown, avoiding a second cancel from serve's exit.
-            if connections.contains(where: { $0 === connection }) {
+            // stopSession takes and cancels the shared one-shot handle first. Only the path
+            // that still owns this entry performs teardown when serving exits normally.
+            if connectionCancellations.removeValue(forKey: connectionID) != nil {
                 connections.removeAll { $0 === connection }
-                connection.cancel()
+                cancellation.cancel()
             }
         }
         do {
             while activeSessionID == sessionID, !Task.isCancelled {
-                let requestData = try await receiveRequest(connection)
+                let requestData = try await receiveRequest(connection, cancellation: cancellation)
                 try await serveRequest(requestData, over: connection)
             }
         } catch {

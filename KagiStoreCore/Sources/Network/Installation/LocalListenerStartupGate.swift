@@ -40,17 +40,21 @@ actor LocalListenerStartupGate {
     func waitForPort() async throws -> UInt16 {
         if let result { return try result.get() }
         guard continuation == nil else { throw Failure.alreadyWaiting }
-        return try await withCheckedThrowingContinuation { continuation in
-            self.continuation = OneShotConnectionContinuation(continuation)
-            let timeout = self.timeout
-            timeoutTask = Task { [weak self] in
-                do {
-                    try await Task.sleep(for: timeout)
-                } catch {
-                    return
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                self.continuation = OneShotConnectionContinuation(continuation)
+                let timeout = self.timeout
+                timeoutTask = Task { [weak self] in
+                    do {
+                        try await Task.sleep(for: timeout)
+                    } catch {
+                        return
+                    }
+                    await self?.finish(.failure(.timedOut))
                 }
-                await self?.finish(.failure(.timedOut))
             }
+        } onCancel: {
+            Task { await self.cancel() }
         }
     }
 

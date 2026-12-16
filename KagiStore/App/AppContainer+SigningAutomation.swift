@@ -2,6 +2,7 @@
 
 import Foundation
 import Signing
+import SigningModels
 import Storage
 import SwiftData
 
@@ -229,14 +230,14 @@ extension AppContainer {
             customBundleIdentifier: bundleIdentifier,
             customDisplayName: app.name,
             customVersion: app.version,
-            removeUncoveredExtensions: defaults.string(forKey: "extensionSigningPolicy") == "removeUncovered",
             enableFilesAccess: defaults.bool(forKey: "defaultEnableFilesAccess"),
             enableLiquidGlassCompatibility: defaults.bool(forKey: "defaultLiquidGlassCompatibility"),
             slimmingOptions: IPASlimmingOptions(
                 stripWatchApps: defaults.object(forKey: "defaultStripWatchApps") as? Bool ?? false,
                 stripUnusedLocalizations: defaults.bool(forKey: "defaultStripUnusedLocalizations"),
                 enablePPQProtection: defaults.bool(forKey: "ppqProtectionEnabled")
-            )
+            ),
+            removeUncoveredExtensions: defaults.string(forKey: "extensionSigningPolicy") == "removeUncovered"
         )
     }
 
