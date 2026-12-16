@@ -1,6 +1,6 @@
 // Copyright (c) KagiStore. All rights reserved.
 
-import CNativeSigningEngine
+import KagiNativeSignC
 import Darwin
 import Foundation
 
@@ -121,7 +121,7 @@ public struct NativeStandaloneSigningEngine: Sendable {
         }
     }
 
-    private func withPreparedOptions<T>(_ source: Options, body: (inout kagi_native_sign_options) throws -> T) throws -> T {
+    private func withPreparedOptions<T>(_ source: Options, body: (inout kagi_native_sign_sign_options) throws -> T) throws -> T {
         let fm = FileManager.default
         let configDir = fm.temporaryDirectory.appendingPathComponent("kagi-native-options-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: configDir, withIntermediateDirectories: true)

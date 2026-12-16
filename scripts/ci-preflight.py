@@ -1458,6 +1458,91 @@ def local_build_inputs_check() -> list[str]:
     return issues
 
 
+def _swiftpm_target_blocks(manifest: str) -> list[str]:
+    """Extract .target(...) and .testTarget(...) declarations without matching nested calls."""
+    blocks: list[str] = []
+    declaration = re.compile(r"\.(?:test)?target\s*\(")
+    for match in declaration.finditer(manifest):
+        opening = manifest.find("(", match.start())
+        depth = 0
+        in_string = False
+        escaped = False
+        for index in range(opening, len(manifest)):
+            char = manifest[index]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+                continue
+            if char == '"':
+                in_string = True
+            elif char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    blocks.append(manifest[opening + 1:index])
+                    break
+    return blocks
+
+
+def mixed_language_swiftpm_target_issues(manifest: str, package_root: Path) -> list[str]:
+    """Report SwiftPM targets that include both Swift and C-family implementations."""
+    swift_suffixes = {".swift"}
+    c_family_suffixes = {".c", ".cc", ".cpp", ".m", ".mm"}
+    issues: list[str] = []
+    for block in _swiftpm_target_blocks(manifest):
+        name_match = re.search(r'\bname\s*:\s*"([^"]+)"', block)
+        path_match = re.search(r'\bpath\s*:\s*"([^"]+)"', block)
+        if name_match is None:
+            continue
+        name = name_match.group(1)
+        target_dir = package_root / (path_match.group(1) if path_match else f"Sources/{name}")
+        sources_match = re.search(r'\bsources\s*:\s*\[([^]]*)\]', block, re.DOTALL)
+        exclude_match = re.search(r'\bexclude\s*:\s*\[([^]]*)\]', block, re.DOTALL)
+        exclusions = re.findall(r'"([^"]+)"', exclude_match.group(1)) if exclude_match else []
+        if sources_match:
+            candidates = [target_dir / item for item in re.findall(r'"([^"]+)"', sources_match.group(1))]
+        elif target_dir.is_dir():
+            candidates = list(target_dir.rglob("*"))
+        else:
+            candidates = []
+        language_kinds: set[str] = set()
+        for source in candidates:
+            if not source.is_file():
+                continue
+            try:
+                relative = source.relative_to(target_dir).as_posix()
+            except ValueError:
+                continue
+            if any(relative == excluded or relative.startswith(excluded.rstrip("/") + "/") for excluded in exclusions):
+                continue
+            suffix = source.suffix.lower()
+            if suffix in swift_suffixes:
+                language_kinds.add("Swift")
+            elif suffix in c_family_suffixes:
+                language_kinds.add("C-family")
+        if len(language_kinds) > 1:
+            issues.append(
+                f"SwiftPM target '{name}' mixes Swift and C-family source files under "
+                f"{target_dir.relative_to(package_root).as_posix()}; split the sources into separate targets."
+            )
+    return issues
+
+
+def check_mixed_language_swiftpm_targets() -> list[str]:
+    package_root = ROOT / "KagiStoreCore"
+    manifest_path = package_root / "Package.swift"
+    try:
+        manifest = manifest_path.read_text(encoding="utf-8")
+    except OSError as error:
+        return [f"Could not read SwiftPM manifest {manifest_path.relative_to(ROOT)}: {error}"]
+    return mixed_language_swiftpm_target_issues(manifest, package_root)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--staged", action="store_true", help="Scan staged files only (for local hooks).")
@@ -1470,6 +1555,7 @@ def main() -> int:
     paths = tracked_paths(args.staged)
     complexity_warnings = swift_view_property_complexity_warnings()
     issues = security_check(paths)
+    issues.extend(check_mixed_language_swiftpm_targets())
     issues.extend(check_swift_static_guards(static_guard_swift_paths(args.staged)))
     issues.extend(check_repository_section_headers())
     issues.extend(check_pasteboard_detection_callbacks())

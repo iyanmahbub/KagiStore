@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -219,6 +220,57 @@ func publish() {
         self.assertEqual(ci_preflight.check_bare_switch_return_source(self.path, implicit_single_expression), [])
         self.assertEqual(ci_preflight.check_bare_switch_return_source(self.path, explicit_return), [])
         self.assertEqual(ci_preflight.check_bare_switch_return_source(self.path, void_with_closure_parameter), [])
+
+
+class SwiftPMMixedLanguageGuardTests(unittest.TestCase):
+    def test_rejects_swift_and_c_sources_in_a_target(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "Sources/Mixed"
+            target.mkdir(parents=True)
+            (target / "Feature.swift").write_text("struct Feature {}\n", encoding="utf-8")
+            (target / "engine.c").write_text("int engine(void) { return 0; }\n", encoding="utf-8")
+            manifest = '''let package = Package(targets: [
+                .target(name: "Mixed", path: "Sources/Mixed")
+            ])'''
+            issues = ci_preflight.mixed_language_swiftpm_target_issues(manifest, root)
+            self.assertEqual(len(issues), 1)
+            self.assertIn("target 'Mixed' mixes Swift and C-family", issues[0])
+
+    def test_checks_cpp_objective_c_and_swiftpm_declared_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "Sources/Explicit"
+            target.mkdir(parents=True)
+            filenames = ("feature.swift", "engine.cc", "engine.cpp", "engine.m", "engine.mm", "ignored.c")
+            for filename in filenames:
+                (target / filename).write_text("", encoding="utf-8")
+            manifest = '''let package = Package(targets: [
+                .target(name: "Explicit", path: "Sources/Explicit",
+                        sources: ["feature.swift", "engine.cc", "engine.cpp", "engine.m", "engine.mm"],
+                        exclude: ["ignored.c"])
+            ])'''
+            self.assertEqual(
+                len(ci_preflight.mixed_language_swiftpm_target_issues(manifest, root)),
+                1,
+            )
+
+    def test_accepts_separate_swift_and_c_targets_and_excludes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mixed = root / "Sources/SwiftOnly"
+            mixed.mkdir(parents=True)
+            (mixed / "feature.swift").write_text("", encoding="utf-8")
+            (mixed / "Native").mkdir()
+            (mixed / "Native/engine.cpp").write_text("", encoding="utf-8")
+            manifest = '''let package = Package(targets: [
+                .target(name: "SwiftOnly", path: "Sources/SwiftOnly", exclude: ["Native"]),
+                .target(name: "Native", path: "Sources/Native")
+            ])'''
+            self.assertEqual(
+                ci_preflight.mixed_language_swiftpm_target_issues(manifest, root),
+                [],
+            )
 
 
 if __name__ == "__main__":

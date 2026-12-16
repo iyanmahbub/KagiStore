@@ -28,7 +28,7 @@ compile_tree() {
 }
 
 compile_tree "$ROOT/Sources/KagiCoreC" "$ROOT/Sources/KagiCoreC/include" core CORE
-compile_tree "$ROOT/Sources/Native/SigningCore" "$ROOT/Sources/Native/SigningCore/include" native NATIVE
+compile_tree "$ROOT/Sources/KagiNativeSignC" "$ROOT/Sources/KagiNativeSignC/include" native NATIVE
 
 gcc -r "${CORE[@]}" -o "$BUILD/core-combined.o"
 gcc -r "${NATIVE[@]}" -o "$BUILD/native-combined.o"
@@ -45,8 +45,8 @@ printf 'LINK relocatable engines: OK (Core=%s Native=%s; 0 duplicates)\n' "$(wc 
 for test_source in smoke.c native_smoke.c combined_smoke_main.c; do
     printf 'CC Tests/KagiCoreCTests/%s\n' "$test_source"
     gcc -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror "${ZLIB_CFLAGS[@]}" -I"$ROOT/Sources/KagiCoreC/include" \
-        -I"$ROOT/Sources/Native/SigningCore/include" -I"$ROOT/Sources/KagiCoreC" \
-        -I"$ROOT/Sources/Native/SigningCore" -c "$ROOT/Tests/KagiCoreCTests/$test_source" \
+        -I"$ROOT/Sources/KagiNativeSignC/include" -I"$ROOT/Sources/KagiCoreC" \
+        -I"$ROOT/Sources/KagiNativeSignC" -c "$ROOT/Tests/KagiCoreCTests/$test_source" \
         -o "$BUILD/${test_source%.c}.o"
 done
 printf '%s\n' 'LINK combined Core + Native C smoke binary'

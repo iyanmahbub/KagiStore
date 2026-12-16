@@ -62,8 +62,8 @@ let package = Package(
             swiftSettings: strictConcurrency
         ),
         .target(
-            name: "CNativeSigningEngine",
-            path: "Sources/Native/SigningCore",
+            name: "KagiNativeSignC",
+            path: "Sources/KagiNativeSignC",
             publicHeadersPath: "include",
             cSettings: [
                 .headerSearchPath("include"),
@@ -78,7 +78,7 @@ let package = Package(
         ),
         .target(
             name: "NativeStandaloneSigner",
-            dependencies: ["CNativeSigningEngine"],
+            dependencies: ["KagiNativeSignC"],
             path: "Sources/Native/Standalone",
             swiftSettings: strictConcurrency,
             linkerSettings: [.linkedFramework("Security")]
@@ -147,7 +147,7 @@ let package = Package(
         ),
         .target(
             name: "CNativeSigner",
-            path: "Sources/Native/CCore",
+            path: "Sources/CNativeSigner",
             publicHeadersPath: "include",
             linkerSettings: [
                 .linkedFramework("CoreFoundation"),
@@ -188,14 +188,14 @@ let package = Package(
                 "KagiFoundation",
                 "Storage",
                 "SigningModels",
-                "CNativeSigningEngine",
+                "KagiNativeSignC",
                 "CZsignEngine",
                 "CNativeSigner",
                 "CPKCS12Fallback",
                 .product(name: "OpenSSL", package: "OpenSSL")
             ],
             path: "Sources/Native",
-            exclude: ["CCore", "Optimization/SigningModels.swift"],
+            exclude: ["Standalone", "Optimization/SigningModels.swift"],
             swiftSettings: strictConcurrency
         ),
         // Keep Apple's `Network` framework unambiguous inside this package target.
@@ -254,4 +254,3 @@ let package = Package(
     ],
     swiftLanguageModes: [.v6]
 )
-

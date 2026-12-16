@@ -1,7 +1,7 @@
 # Third-party notices
 
 The C implementations under `KagiStoreCore/Sources/KagiCoreC/` and
-`KagiStoreCore/Sources/Native/SigningCore/` are separately prefixed adaptations of the Core
+`KagiStoreCore/Sources/KagiNativeSignC/` are separately prefixed adaptations of the Core
 subsystem of the GPL-3.0-licensed SayoSign project at commit
 `69fb936b56992dc6d287c0fce56408de76374344`. Local symbol, header, and application-branding
 changes are maintained separately; the full GPL-3.0 text is in [`GPL-3.0.txt`](GPL-3.0.txt).
