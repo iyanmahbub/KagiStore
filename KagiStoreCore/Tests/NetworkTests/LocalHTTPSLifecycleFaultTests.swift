@@ -211,7 +211,11 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         // Test-only trust override; production TLS identity validation remains unchanged.
         sec_protocol_options_set_verify_block(
             tls.securityProtocolOptions,
-            { _, _, complete in complete(true) },
+            { _, _, complete in
+                writeFaultStep("client trust verification callback")
+                complete(true)
+                writeFaultStep("client trust verification completed")
+            },
             DispatchQueue.global()
         )
         let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
