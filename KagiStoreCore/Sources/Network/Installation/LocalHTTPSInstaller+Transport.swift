@@ -33,7 +33,7 @@ extension LocalHTTPSInstaller {
         cancellation: OneShotConnectionCancellation,
         timeout: Duration? = nil
     ) async throws -> (data: Data, isComplete: Bool) {
-        let completion = OneShotConnectionCompletion<(Data, Bool)>(
+        let completion = OneShotConnectionCompletion<(data: Data, isComplete: Bool)>(
             over: connection,
             cancellation: cancellation
         )
@@ -56,7 +56,7 @@ extension LocalHTTPSInstaller {
                         if let error {
                             completion.resume(throwing: error)
                         } else if let data, !data.isEmpty {
-                            completion.resume(returning: (data, isComplete))
+                            completion.resume(returning: (data: data, isComplete: isComplete))
                         } else if isComplete {
                             completion.resume(throwing: LocalHTTPSClientError.disconnected)
                         } else {

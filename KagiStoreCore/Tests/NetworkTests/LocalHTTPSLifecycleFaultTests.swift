@@ -301,14 +301,14 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
 
     private func receive(over connection: NWConnection) async throws -> (data: Data, isComplete: Bool) {
         try await withConnectionCompletion(for: connection) { completion in
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, Bool), any Error>) in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(data: Data, isComplete: Bool), any Error>) in
                 guard completion.install(continuation) else { return }
                 completion.start {
                     connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, isComplete, error in
                         if let error {
                             completion.resume(throwing: error)
                         } else if let data, !data.isEmpty {
-                            completion.resume(returning: (data, isComplete))
+                            completion.resume(returning: (data: data, isComplete: isComplete))
                         } else if isComplete {
                             completion.resume(throwing: KagiError.unavailable("The local server closed before replying."))
                         } else {
