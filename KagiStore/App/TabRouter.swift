@@ -55,6 +55,7 @@ public final class TabRouter {
     }
 
     public var searchPresented = false
+    public var searchScope: SearchFeature.Scope = .all
     var searchQuery = ""
     var settingsPresented = false
     var studioPresented = false
@@ -140,7 +141,31 @@ public final class TabRouter {
     }
 
     public func openSearch() {
+        searchScope = Self.contextualSearchScope(for: selection)
         searchPresented = true
+    }
+
+    public func toggleSearch() {
+        if searchPresented {
+            dismissSearch()
+        } else {
+            openSearch()
+        }
+    }
+
+    public func dismissSearch() {
+        searchPresented = false
+    }
+
+    static func contextualSearchScope(for tab: AppTab) -> SearchFeature.Scope {
+        switch tab {
+        case .discover: .storeApps
+        case .library: .library
+        case .certificates: .identities
+        case .studio: .tweaks
+        case .updates: .news
+        case .home, .games, .files, .downloads, .sources, .settings, .search: .all
+        }
     }
 
     func requestSandboxImport(_ url: URL) {

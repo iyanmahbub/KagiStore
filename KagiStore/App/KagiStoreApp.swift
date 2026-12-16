@@ -104,7 +104,7 @@ struct KagiStoreApp: App {
                         container.migratePersistedAnisetteEndpoints()
                         container.clipboardWatcher.migrateToOptInDefaultIfNeeded()
                         container.clipboardWatcher.start()
-                        container.clipboardWatcher.inspectOnForeground()
+                        await container.clipboardWatcher.inspectOnForeground()
                         appDelegate.register(downloadManager: container.downloads)
                         await container.diagnostics.record(
                             domain: .appLifecycle,
@@ -123,7 +123,7 @@ struct KagiStoreApp: App {
                     }
                     .onChange(of: scenePhase) { _, phase in
                         if phase == .active {
-                            container.clipboardWatcher.inspectOnForeground()
+                            Task { await container.clipboardWatcher.inspectOnForeground() }
                         }
                         Task {
                             let stage = phase == .active ? "active" : phase == .background ? "background" : "inactive"

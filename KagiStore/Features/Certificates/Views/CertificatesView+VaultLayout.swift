@@ -31,27 +31,6 @@ extension CertificatesView {
         .ignoresSafeArea()
     }
 
-    var vaultTitle: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Certificates").font(.system(size: 30, weight: .bold, design: .rounded)).tracking(-0.6)
-                Text("\(AppConfiguration().displayName) Vault").font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            HStack(spacing: 5) {
-                Image(systemName: appLockEnabled ? "faceid" : "lock.shield.fill").font(.caption.weight(.bold))
-                Text(appLockEnabled ? "Vault Protected · Face ID" : "Keychain Protected")
-                    .font(.caption2.weight(.semibold))
-            }
-            .foregroundStyle(.green)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color.green.opacity(0.10), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.green.opacity(0.18), lineWidth: 1))
-        }
-        .padding(.bottom, 2)
-    }
-
     var emptyVaultCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "wallet.bifold.fill").font(.system(size: 34)).foregroundStyle(.cyan)

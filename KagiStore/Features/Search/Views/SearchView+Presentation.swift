@@ -295,7 +295,7 @@ extension SearchView {
         Section {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(SearchFeature.Scope.primaryCases) { item in
+                    ForEach(orderedScopeOptions) { item in
                         Button {
                             scope = item
                         } label: {
@@ -303,11 +303,14 @@ extension SearchView {
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
-                                .foregroundStyle(scope == item ? Color.white : Color.primary)
+                                .foregroundStyle(Color.primary)
                                 .background(
-                                    scope == item ? Color.accentColor : Color.secondary.opacity(0.12),
+                                    Color(uiColor: scope == item ? .secondarySystemBackground : .tertiarySystemBackground),
                                     in: Capsule()
                                 )
+                                .overlay {
+                                    Capsule().strokeBorder(Color.primary.opacity(scope == item ? 0.72 : 0.18), lineWidth: scope == item ? 1.5 : 1)
+                                }
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(scope == item ? .isSelected : [])

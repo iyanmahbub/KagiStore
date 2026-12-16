@@ -16,17 +16,30 @@ public actor LocalHTTPSInstaller {
     let fileManager: FileManager
     let queue = DispatchQueue(label: "com.kagistore.installer.https")
     var listener: NWListener?
+    var connections: [NWConnection] = []
     var workDirectory: URL?
     var ipaURL: URL?
     var iconURL: URL?
     var manifestData: Data?
     var state: LocalInstallationState = .idle
     var continuations: [UUID: AsyncStream<LocalInstallationState>.Continuation] = [:]
-    var startupContinuation: CheckedContinuation<UInt16, any Error>?
+    var startupGate: LocalListenerStartupGate?
+    /// Identifies one local session so stale startup tasks cannot tear down a newer start.
+    var activeSessionID: UUID?
+    let startupTimeout: Duration
+    /// Maximum time a connected client may take to finish one request header block.
+    let clientIdleTimeout: Duration
 
-    public init(identity: sending sec_identity_t? = nil, fileManager: FileManager = .default) {
+    public init(
+        identity: sending sec_identity_t? = nil,
+        fileManager: FileManager = .default,
+        startupTimeout: Duration = .seconds(15),
+        clientIdleTimeout: Duration = .seconds(30)
+    ) {
         self.suppliedIdentity = identity
         self.fileManager = fileManager
+        self.startupTimeout = startupTimeout
+        self.clientIdleTimeout = clientIdleTimeout
     }
 
     /// Returns state changes until the stream is cancelled.
@@ -51,35 +64,47 @@ public actor LocalHTTPSInstaller {
         customEntitlementsAvailable: Bool = false,
         externalManifestURL: URL? = nil
     ) async throws -> LocalInstallationSession {
-        await DiagnosticLogger.shared.record(
-            domain: .files,
-            operation: "local-https-install",
-            stage: "start-requested",
-            severity: .info,
-            humanSummary: "Local installation session start was requested."
-        )
-        guard listener == nil, workDirectory == nil else {
+        guard activeSessionID == nil, listener == nil, workDirectory == nil else {
             throw KagiError.unavailable("An installation session is already active.")
         }
-        if let externalSession = try await startExternalSessionIfAvailable(
-            customEntitlementsAvailable: customEntitlementsAvailable,
-            externalManifestURL: externalManifestURL
-        ) {
-            return externalSession
-        }
-        guard sourceIPA.isFileURL, fileManager.fileExists(atPath: sourceIPA.path) else {
-            throw KagiError.invalidInput("Select an existing signed IPA before starting local installation.")
-        }
-        let normalizedHost = try validatedHost(advertisedHost)
-        publish(.preparing)
+        let sessionID = UUID()
+        activeSessionID = sessionID
+        do {
+            await DiagnosticLogger.shared.record(
+                domain: .files,
+                operation: "local-https-install",
+                stage: "start-requested",
+                severity: .info,
+                humanSummary: "Local installation session start was requested."
+            )
+            if let externalSession = try await startExternalSessionIfAvailable(
+                customEntitlementsAvailable: customEntitlementsAvailable,
+                externalManifestURL: externalManifestURL
+            ) {
+                guard activeSessionID == sessionID else { throw CancellationError() }
+                activeSessionID = nil
+                return externalSession
+            }
+            try Task.checkCancellation()
+            guard activeSessionID == sessionID else { throw CancellationError() }
+            guard sourceIPA.isFileURL, fileManager.fileExists(atPath: sourceIPA.path) else {
+                throw KagiError.invalidInput("Select an existing signed IPA before starting local installation.")
+            }
+            let normalizedHost = try validatedHost(advertisedHost)
+            publish(.preparing)
 
-        return try await startLocalSessionWithLogging(
-            ipaURL: sourceIPA,
-            metadata: metadata,
-            iconURL: sourceIcon,
-            host: normalizedHost,
-            requestedPort: port
-        )
+            return try await startLocalSessionWithLogging(
+                ipaURL: sourceIPA,
+                metadata: metadata,
+                iconURL: sourceIcon,
+                host: normalizedHost,
+                requestedPort: port,
+                sessionID: sessionID
+            )
+        } catch {
+            await stopSession(ifMatching: sessionID)
+            throw error
+        }
     }
 
     private func startExternalSessionIfAvailable(
@@ -106,7 +131,8 @@ public actor LocalHTTPSInstaller {
         metadata: LocalInstallManifestMetadata,
         iconURL: URL?,
         host: String,
-        requestedPort: UInt16?
+        requestedPort: UInt16?,
+        sessionID: UUID
     ) async throws -> LocalInstallationSession {
         do {
             let session = try await startLocalSession(
@@ -114,7 +140,8 @@ public actor LocalHTTPSInstaller {
                 metadata: metadata,
                 iconURL: iconURL,
                 host: host,
-                requestedPort: requestedPort
+                requestedPort: requestedPort,
+                sessionID: sessionID
             )
             await DiagnosticLogger.shared.record(
                 domain: .files,
@@ -127,6 +154,7 @@ public actor LocalHTTPSInstaller {
                     "port": String(session.serverURL?.port ?? 0)
                 ]
             )
+            guard activeSessionID == sessionID else { throw CancellationError() }
             return session
         } catch {
             let nsError = error as NSError
@@ -139,28 +167,42 @@ public actor LocalHTTPSInstaller {
                 humanSummary: "Local TLS installation server failed to start.",
                 technicalDetail: error.localizedDescription
             )
-            await stop()
-            publish(.failed(error.localizedDescription))
+            if activeSessionID == sessionID {
+                publish(.failed(error.localizedDescription))
+                await stopSession(ifMatching: sessionID)
+            }
             throw error
         }
     }
 
     /// Stops the listener and deletes the session's temporary IPA and icon copies.
     public func stop() async {
-        startupContinuation?.resume(
-            throwing: KagiError.unavailable("The local HTTPS listener stopped before becoming ready.")
-        )
-        startupContinuation = nil
-        listener?.cancel()
+        await stopSession(ifMatching: nil)
+    }
+
+    func stopSession(ifMatching expectedSessionID: UUID?) async {
+        if let expectedSessionID, activeSessionID != expectedSessionID { return }
+        activeSessionID = nil
+        let gateToCancel = startupGate
+        startupGate = nil
+        let listenerToCancel = listener
         listener = nil
+        let connectionsToCancel = connections
+        connections.removeAll()
+        let directoryToRemove = workDirectory
+        workDirectory = nil
         manifestData = nil
         ipaURL = nil
         iconURL = nil
-        if let workDirectory {
-            try? fileManager.removeItem(at: workDirectory)
-            self.workDirectory = nil
+        listenerToCancel?.cancel()
+        for connection in connectionsToCancel {
+            connection.cancel()
+        }
+        if let directoryToRemove {
+            try? fileManager.removeItem(at: directoryToRemove)
         }
         publish(.stopped)
+        await gateToCancel?.cancel()
         await DiagnosticLogger.shared.record(
             domain: .files,
             operation: "local-https-install",

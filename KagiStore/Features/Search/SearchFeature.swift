@@ -13,14 +13,14 @@ public enum SearchFeature {
     public enum Scope: String, CaseIterable, Identifiable, Hashable, Sendable {
         case all, storeApps, library, tweaks, news, identities, settings
 
-        public static let primaryCases: [Scope] = [.all, .storeApps, .library, .tweaks, .news]
+        public static let primaryCases: [Scope] = [.all, .storeApps, .library, .tweaks, .news, .identities, .settings]
         public var id: String { rawValue }
 
         public var title: String {
             switch self {
             case .all: "All"
-            case .storeApps: "Store Apps"
-            case .library: "My Library"
+            case .storeApps: "Discover"
+            case .library: "Library"
             case .tweaks: "Tweaks"
             case .news: "News"
             case .identities: "Identities"

@@ -100,10 +100,11 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     private var baseShell: some View {
         @Bindable var router = container.tabs
         rootTabView
+            .accessibilityHidden(router.searchPresented)
             .toolbar(usesIPadSidebar ? .visible : .hidden, for: .tabBar)
             .toolbar {
                 if usesIPadSidebar && !usesNativeSearchTab {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .topBarLeading) {
                         Button(action: container.tabs.openSearch) {
                             Label("Search", systemImage: "magnifyingglass")
                         }
@@ -152,6 +153,16 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                     )
                 }
             }
+            .overlay {
+                if router.searchPresented {
+                    KagiSearchOverlay(container: container, reduceMotion: effectiveReduceMotion)
+                        .zIndex(10)
+                }
+            }
+            .animation(
+                effectiveReduceMotion ? .easeInOut(duration: 0.12) : .snappy(duration: 0.22, extraBounce: 0.03),
+                value: router.searchPresented
+            )
     }
 
     @ViewBuilder
@@ -167,18 +178,6 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 }
                 .modifier(AppScrollEdgeFade())
                 .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-            .sheet(isPresented: $router.searchPresented) {
-                NavigationStack {
-                    SearchView(container: container)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Done") { router.searchPresented = false }
-                            }
-                        }
-                }
-                .modifier(AppScrollEdgeFade())
                 .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $router.settingsPresented) {
@@ -475,28 +474,8 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     private func primaryTabRoot(for tab: AppTab) -> some View {
         NavigationStack {
             destination(for: tab)
+                .modifier(KagiTabRootLayoutModifier(tab: tab, container: container))
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if tab == .discover {
-                    Button {
-                        if !container.tabs.visibleTabs.contains(.updates) {
-                            container.tabs.setVisible(true, for: .updates)
-                        }
-                        container.tabs.select(.updates)
-                    } label: {
-                        Label("Updates", systemImage: AppTab.updates.symbol)
-                            .labelStyle(.titleAndIcon)
-                    }
-                    .accessibilityLabel("Updates")
-                    .accessibilityHint("Opens available app updates")
-                }
-                ProfileAvatarButton {
-                    container.tabs.settingsPresented = true
-                }
-            }
-        }
-        .toolbarBackground(.hidden, for: .navigationBar)
         .background(AppTheme.canvasBackground.ignoresSafeArea())
         .modifier(AppScrollEdgeFade())
     }

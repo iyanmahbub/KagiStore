@@ -21,7 +21,7 @@ extension DiscoverView {
                 onRefresh: { Task { await refreshSources() } }
             )
         }
-        ToolbarItemGroup(placement: .topBarTrailing) {
+        ToolbarItemGroup(placement: .topBarLeading) {
             Button {
                 Task { await refreshSources() }
             } label: {
@@ -388,17 +388,6 @@ private struct QueueRingMotion: ViewModifier {
             } animation: { _ in
                 .linear(duration: 1.15)
             }
-        }
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func discoverLargeNavigationTitleDisplayMode() -> some View {
-        if #available(iOS 26.0, *) {
-            toolbarTitleDisplayMode(.large)
-        } else {
-            navigationBarTitleDisplayMode(.large)
         }
     }
 }

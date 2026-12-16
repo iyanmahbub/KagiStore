@@ -268,7 +268,6 @@ extension AppleIDSigningService {
         var updatedConfiguration = configuration
         updatedConfiguration.customBundleIdentifier = scopedBundleID
         if updatedConfiguration.extensionProfiles.isEmpty {
-            updatedConfiguration.removeUncoveredExtensions = true
             var slimming = updatedConfiguration.slimmingOptions
             slimming.stripWatchApps = true
             updatedConfiguration.slimmingOptions = slimming

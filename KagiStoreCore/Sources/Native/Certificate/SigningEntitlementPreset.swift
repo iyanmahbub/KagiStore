@@ -14,6 +14,7 @@ public enum SigningEntitlementPreset: String, CaseIterable, Identifiable, Sendab
     case associatedDomains
     case increasedMemoryLimit
     case jitAndNetworkTools
+    case emulator
     case custom
 
     public var id: String { rawValue }
@@ -26,6 +27,7 @@ public enum SigningEntitlementPreset: String, CaseIterable, Identifiable, Sendab
         case .associatedDomains: "Associated Domains"
         case .increasedMemoryLimit: "Increased Memory Limit"
         case .jitAndNetworkTools: "JIT & Network Tools"
+        case .emulator: "Emulator (JIT + Memory)"
         case .custom: "Custom XML"
         }
     }
@@ -55,6 +57,12 @@ public enum SigningEntitlementPreset: String, CaseIterable, Identifiable, Sendab
                 let hasNetwork = (entitlements["com.apple.security.network.client"] as? Bool) == true
                     || (entitlements["com.apple.security.network.server"] as? Bool) == true
                 return hasJIT && hasNetwork
+            case .emulator:
+                let hasJIT = (entitlements["get-task-allow"] as? Bool) == true
+                let hasNetwork = (entitlements["com.apple.security.network.client"] as? Bool) == true
+                    || (entitlements["com.apple.security.network.server"] as? Bool) == true
+                return hasJIT && hasNetwork
+                    && (entitlements["com.apple.developer.kernel.increased-memory-limit"] as? Bool) == true
             }
         }
     }
@@ -137,6 +145,21 @@ public enum SigningEntitlementPreset: String, CaseIterable, Identifiable, Sendab
                 values[key] = true
             }
             guard values.count > 1 else { throw PresetError.missingProfileValue("network access") }
+            return values
+        case .emulator:
+            guard (entitlements["get-task-allow"] as? Bool) == true else {
+                throw PresetError.missingProfileValue("JIT")
+            }
+            let memoryKey = "com.apple.developer.kernel.increased-memory-limit"
+            guard (entitlements[memoryKey] as? Bool) == true else {
+                throw PresetError.missingProfileValue("increased memory limit")
+            }
+            var values: [String: Any] = ["get-task-allow": true, memoryKey: true]
+            for key in ["com.apple.security.network.client", "com.apple.security.network.server"]
+                where (entitlements[key] as? Bool) == true {
+                values[key] = true
+            }
+            guard values.count > 2 else { throw PresetError.missingProfileValue("network access") }
             return values
         }
     }

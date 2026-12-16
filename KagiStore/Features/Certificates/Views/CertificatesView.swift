@@ -130,14 +130,11 @@ struct CertificatesView: View {
             vaultBackground
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    vaultTitle
                     vaultCertificateShowcase
                     deviceTools
                     appIDQuotaTracker
                     utilityRows
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
                 .padding(.bottom, 120)
                 .frame(maxWidth: 620)
                 .frame(maxWidth: .infinity)
@@ -174,11 +171,9 @@ struct CertificatesView: View {
     private var certificateBase: some View {
         certificateCanvas
         .background(vaultBackgroundColor.ignoresSafeArea())
-        .preferredColorScheme(.dark)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Certificates")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarLeading) {
                 if container.tabs.selection == .certificates {
                     HStack(spacing: 10) {
                         CertificatesImportToolbarMenu(

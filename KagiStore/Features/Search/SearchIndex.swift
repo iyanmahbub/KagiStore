@@ -141,14 +141,13 @@ struct SearchIndex {
     }
 
     private var settingsResults: [SearchFeature.Result] {
-        SettingsGroup.allCases.compactMap { group in
-            guard group.matches(query) else { return nil }
-            return SearchFeature.Result(
-                id: "setting-\(group.rawValue)",
+        SettingsSearchIndex.search(query).map { entry in
+            SearchFeature.Result(
+                id: "setting-\(entry.id)",
                 kind: .setting,
-                title: group.title,
-                subtitle: group.subtitle,
-                context: group.rawValue
+                title: entry.title,
+                subtitle: entry.detail,
+                context: entry.group.rawValue
             )
         }
     }

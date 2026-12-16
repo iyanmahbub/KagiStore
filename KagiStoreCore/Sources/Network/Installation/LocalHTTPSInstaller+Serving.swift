@@ -9,34 +9,38 @@ import Security
 import Storage
 
 extension LocalHTTPSInstaller {
-    func handleListenerState(_ listenerState: NWListener.State) {
+    func handleListenerState(
+        _ listenerState: NWListener.State,
+        listener expectedListener: NWListener,
+        startupGate: LocalListenerStartupGate
+    ) async {
+        guard listener === expectedListener else { return }
         switch listenerState {
         case .ready:
-            guard let port = listener?.port?.rawValue,
-                  let continuation = startupContinuation else { return }
-            startupContinuation = nil
-            continuation.resume(returning: port)
+            await startupGate.listenerBecameReady(port: expectedListener.port?.rawValue)
         case .failed(let error):
-            startupContinuation?.resume(throwing: error)
-            startupContinuation = nil
+            await startupGate.listenerFailed(error.localizedDescription)
             publish(.failed(error.localizedDescription))
         case .cancelled:
-            if let continuation = startupContinuation {
-                startupContinuation = nil
-                continuation.resume(
-                    throwing: KagiError.unavailable("The local HTTPS listener was cancelled.")
-                )
-            }
+            await startupGate.listenerWasCancelled()
         default:
             break
         }
     }
 
-    func serve(_ connection: NWConnection) async {
+    func serve(_ connection: NWConnection, sessionID: UUID) async {
+        guard activeSessionID == sessionID, listener != nil else {
+            connection.cancel()
+            return
+        }
+        connections.append(connection)
         connection.start(queue: queue)
-        defer { connection.cancel() }
+        defer {
+            connection.cancel()
+            connections.removeAll { $0 === connection }
+        }
         do {
-            while !Task.isCancelled {
+            while activeSessionID == sessionID, !Task.isCancelled {
                 let requestData = try await receiveRequest(connection)
                 try await serveRequest(requestData, over: connection)
             }
@@ -84,6 +88,10 @@ extension LocalHTTPSInstaller {
             }
         let rangeHeader = requestHeaders.first(where: { $0.0 == "range" })?.1
         switch path {
+        case "/healthz":
+            // A bounded, body-bearing probe lets a client verify the live listener separately
+            // from TLS setup or package delivery; it is not an installation-success signal.
+            try await send(status: 200, contentType: "text/plain", body: Data("ok\n".utf8), over: connection)
         case "/manifest.plist":
             try await serveManifest(over: connection)
         case "/app.ipa":

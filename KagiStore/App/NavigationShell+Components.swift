@@ -93,24 +93,22 @@ extension NavigationShell {
             Button {
                 container.tabs.openSearch()
             } label: {
-                Label("Search", systemImage: "magnifyingglass")
-                    .font(.subheadline.weight(.semibold))
-                    .labelStyle(.titleAndIcon)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .frame(height: 50)
-                    .padding(.horizontal, 14)
+                    .frame(width: 48, height: 48)
                     .background {
-                        Capsule().fill(.clear).crystalGlass(in: Capsule())
+                        Circle().fill(.clear).crystalGlass(in: Circle())
                     }
                     .overlay {
-                        Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                        Circle().strokeBorder(Color.primary.opacity(0.24), lineWidth: 1)
                     }
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Search")
             .accessibilityIdentifier("universal-search-button")
-            .accessibilityHint("Opens app-wide search.")
+            .accessibilityHint("Opens universal Search without changing the selected tab.")
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: 620)

@@ -17,8 +17,7 @@ struct DiscoverAppShelf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(title)
-                    .font(.title3.bold())
+                KagiTabSectionHeading(title)
                 Spacer()
                 Text("\(DiscoverListingDeduplicator.unique(listings).count)")
                     .font(.caption.monospacedDigit())

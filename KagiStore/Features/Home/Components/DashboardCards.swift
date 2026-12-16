@@ -39,9 +39,7 @@ struct SectionHeader: View {
     let systemImage: String
 
     var body: some View {
-        Label(title, systemImage: systemImage)
-            .font(.system(.headline, design: AppTheme.headingDesign))
-            .foregroundStyle(.primary)
+        KagiTabSectionHeading(title, systemImage: systemImage)
     }
 }
 

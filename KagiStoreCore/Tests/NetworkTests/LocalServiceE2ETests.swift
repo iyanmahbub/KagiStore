@@ -92,6 +92,68 @@ final class LocalServiceE2ETests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Uploaded.ipa").path))
     }
 
+    func testLiveLocalHTTPSInstallerServesManifestAndIPAAndStopsCleanly() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiStore-Local-HTTPS-E2E-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceIPA = root.appendingPathComponent("fixture.ipa")
+        let packageData = Data("test package bytes".utf8)
+        try packageData.write(to: sourceIPA)
+
+        let installer = LocalHTTPSInstaller()
+        let installSession = try await installer.start(
+            ipaURL: sourceIPA,
+            metadata: LocalInstallManifestMetadata(
+                bundleIdentifier: "org.example.fixture",
+                displayName: "Fixture",
+                version: "1.0"
+            ),
+            advertisedHost: "127.0.0.1",
+            customEntitlementsAvailable: true
+        )
+        defer { Task { await installer.stop() } }
+        let serverURL = try XCTUnwrap(installSession.serverURL)
+        XCTAssertEqual(serverURL.scheme, "https")
+        XCTAssertNotNil(serverURL.port)
+
+        let rootData = try LocalHTTPSCertificateAuthority.rootCertificateData()
+        let delegate = try TrustingTestTLSDelegate(rootCertificateData: rootData)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 2
+        configuration.timeoutIntervalForResource = 5
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+
+        let healthURL = try XCTUnwrap(URL(string: "healthz", relativeTo: serverURL))
+        let (healthData, healthResponse) = try await session.data(from: healthURL)
+        XCTAssertEqual((healthResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(String(decoding: healthData, as: UTF8.self), "ok\n")
+
+        let (manifestData, manifestResponse) = try await session.data(from: installSession.manifestURL)
+        XCTAssertEqual((manifestResponse as? HTTPURLResponse)?.statusCode, 200)
+        let manifest = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: manifestData, options: [], format: nil) as? [String: Any]
+        )
+        XCTAssertNotNil(manifest["items"] as? [[String: Any]])
+
+        let packageURL = try XCTUnwrap(URL(string: "app.ipa", relativeTo: serverURL))
+        let (servedPackage, packageResponse) = try await session.data(from: packageURL)
+        XCTAssertEqual((packageResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(servedPackage, packageData)
+
+        await installer.stop()
+        let stoppedState = await installer.currentState()
+        XCTAssertEqual(stoppedState, .stopped)
+
+        do {
+            _ = try await session.data(from: installSession.manifestURL)
+            XCTFail("A stopped local server must not continue serving the manifest")
+        } catch {
+            // Expected: the listener was cancelled and its temporary response assets were removed.
+        }
+    }
+
     func testLiveUDIDProfileServiceUsesTLSAndRedirectsEnrollmentCallback() async throws {
         let expectedUDID = "00008130-0011223344556677"
         let host = "127.0.0.1"

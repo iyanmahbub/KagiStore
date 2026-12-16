@@ -89,7 +89,7 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
     var body: some View {
         ScrollView {
             TabBarScrollMarker()
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 20) {
                 activeIdentityHero
                 deviceOverview
                 connectionBanners
@@ -129,12 +129,11 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                         .padding(.horizontal)
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.bottom, 12)
         }
         .tracksTabBarScroll(for: .home)
         .background(homeBackground)
         .navigationTitle("Home")
-        .modifier(HomeLargeTitleCompatibility())
         .task {
             networkMonitor.start()
             await reload()
@@ -692,16 +691,5 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
             statusMessage = error.localizedDescription
         }
         await measureStorage()
-    }
-}
-
-private struct HomeLargeTitleCompatibility: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.toolbarTitleDisplayMode(.large)
-        } else {
-            content.navigationBarTitleDisplayMode(.large)
-        }
     }
 }

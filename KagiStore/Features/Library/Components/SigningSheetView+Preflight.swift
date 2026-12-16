@@ -80,6 +80,7 @@ extension SigningSheetView {
                 ?? "The source IPA failed structural audit."
             throw KagiError.invalidInput(message)
         }
+        try validateArchiveCaseCollisions(at: sourceArchive)
 
         var configuration = initialConfiguration ?? makeConfiguration()
         var stagedForCleanup: StagedExtensionProfileAssignments?
@@ -194,6 +195,24 @@ extension SigningSheetView {
         try? FileManager.default.removeItem(at: directory)
     }
 
+}
+
+private func validateArchiveCaseCollisions(at archiveURL: URL) throws {
+    let entries = try ZipArchiveService.listEntriesStreaming(at: archiveURL)
+    var seen = Set<String>()
+    for entry in entries {
+        let slashNormalized = entry.path.replacingOccurrences(of: "\\", with: "/")
+        let components = slashNormalized.split(separator: "/").filter { $0 != "." }
+        guard !components.contains("..") else {
+            throw KagiError.invalidInput("The IPA contains a path traversal entry.")
+        }
+        let normalized = components
+            .map { String($0).precomposedStringWithCanonicalMapping.lowercased(with: Locale(identifier: "en_US_POSIX")) }
+            .joined(separator: "/")
+        guard seen.insert(normalized).inserted else {
+            throw KagiError.invalidInput("The IPA contains case-colliding paths that may overwrite one another on an Apple filesystem.")
+        }
+    }
 }
 
 private struct SigningPreflightInputs: Sendable {

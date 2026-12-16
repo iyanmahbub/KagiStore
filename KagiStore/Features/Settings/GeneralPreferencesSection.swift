@@ -11,13 +11,15 @@ struct GeneralPreferencesSection: View {
 
     var body: some View {
         Section("Import & Clipboard") {
-            Toggle("Clipboard import suggestions", isOn: $clipboardSuggestionsEnabled)
+            Toggle("Clipboard .ipa Prompt", isOn: $clipboardSuggestionsEnabled)
                 .onChange(of: clipboardSuggestionsEnabled) { _, enabled in
                     container.clipboardWatcher.setEnabled(enabled)
                 }
+            SettingsOSSettingsLinkRow(title: "Open Settings", detail: "Manage this app in iOS Settings", symbol: "gearshape")
+            SettingsWorkflowPastePermissionRow()
             Text(
-                "KagiStore inspects supported pasteboard types for repository, IPA, or pairing links. "
-                    + "It reads a payload only after you choose the suggestion."
+                "When enabled, KagiStore detects probable web URLs before reading a pasteboard value. "
+                    + "Only direct IPA links are offered, and no transfer starts until you accept the prompt."
             )
                 .font(.footnote)
                 .foregroundStyle(.secondary)

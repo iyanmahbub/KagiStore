@@ -76,9 +76,13 @@ extension AppContainer {
         artifact: SignedArchiveArtifact,
         sourceArchive: URL,
         installRequested: Bool,
+        deleteUnsignedAfterSigning: Bool? = nil,
         in modelContext: ModelContext
     ) async throws -> [String] {
-        let rules = SigningAutomationRules.stored()
+        var rules = SigningAutomationRules.stored()
+        if let deleteUnsignedAfterSigning {
+            rules.deleteAfterSigning = deleteUnsignedAfterSigning
+        }
         let afterSigning = SigningAutomationPlanner.actions(after: .signed, rules: rules)
         var notes: [String] = []
         var verificationState: InstallVerificationState?

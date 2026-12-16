@@ -8,6 +8,7 @@ import Storage
 import SwiftData
 import SwiftUI
 import UIKit
+import PhotosUI
 import UniformTypeIdentifiers
 
 /// Signing configuration sheet: Certificate or Free Apple ID selection, App Cloner,
@@ -45,6 +46,27 @@ struct SigningSheetView: View {
     @AppStorage("multiAppleIDEnabled") var multiAppleIDEnabled = true
     @AppStorage("extensionSigningPolicy") var extensionSigningPolicy = "keepMatch"
     @AppStorage("certificateRevocationGuardrail") var revocationGuardrailRaw = RevocationGuardrail.warnBeforeSigning.rawValue
+    @AppStorage("signingSheetMode") var signingSheetMode = "simple"
+    @AppStorage("signingSheetSectionOrder") var signingSheetSectionOrder = "App Customization|Extensions & App Groups|Capabilities & Tweaks|Post-Sign"
+    @AppStorage("signingSheetPinnedSections") var signingSheetPinnedSections = "App Customization,Extensions & App Groups,Capabilities & Tweaks,Post-Sign"
+    @AppStorage("deleteUnsignedAfterSigning") var deleteUnsignedAfterSigning = false
+
+    @State var installAfterSigning = false
+    @State var showingIdentitySwitcher = false
+    @State var showingCustomizeSheet = false
+    @State var showingResetConfirmation = false
+    @State var showingDismissConfirmation = false
+    @State var hasUnauthorizedManualAppGroup = false
+    @State var manualAppGroupInput = ""
+    @State var manualAppGroupMessage: String?
+    @State var hasPairingRecord = false
+    @State var hasRemotePairingRecord = false
+    @State var signingOperation: Task<Void, Never>?
+    @State var liveRevocationStatusForCard: RevocationStatus?
+    @State var lastSigningIdentityKey: String?
+    @State var isRestoringSigningDraft = false
+    @State var hasIdentityChangedFromSignedArtifact = false
+    @State var appleIDCooldownUntil: Date?
 
     @State var method: SigningMethod = .certificate
     @State var selectedCertificateID: UUID?
@@ -52,6 +74,8 @@ struct SigningSheetView: View {
     @State var customDisplayName = ""
     @State var customBundleID = ""
     @State var customVersion = ""
+    @State var customIconPNGData: Data?
+    @State var selectedIconPickerItem: PhotosPickerItem?
     @State var enableAppCloner = false
     @State var cloneSuffix = "2"
     @State var enablePPQProtection = false
@@ -69,6 +93,7 @@ struct SigningSheetView: View {
     @State var selectedExtensionProfileIDs: [String: UUID] = [:]
     @State var strippedExtensionIdentifiers: Set<String> = []
     @State var removeUncoveredExtensions = false
+    @State var extensionProfileMode = "separateProfiles"
     @State var preflightReport: PreSignValidationReport?
     @State var preflightErrorMessage: String?
     @State var preflightEstimatedDuration: String?
@@ -92,6 +117,8 @@ struct SigningSheetView: View {
     @State var stripsUnauthorizedExtensionsByPolicy = false
     @State var successfulSigningEngine: SigningEngineMode?
     @State var coreRevokedCurrentCertificate = false
+    @State var lastSignedArtifact: SignedArchiveArtifact?
+    @State var lastSignedRecord: StoredLibraryApp?
 
     var signingSummary: String {
         let identity: String
@@ -113,9 +140,9 @@ struct SigningSheetView: View {
         case .native:
             "Native handles Free Apple ID authentication and development-profile provisioning."
         case .core:
-            "Core orchestrates certificate-based IPA signing through its internal Standard fallback."
+            "Core is an independent C-based IPA signing pipeline with profile-aware nested bundle handling."
         case .automatic:
-            "Auto prefers Core when active, then Native for Free Apple ID provisioning, then Standard."
+            "Auto selects an eligible engine and performs fallback only at the app-level coordinator."
         }
     }
 

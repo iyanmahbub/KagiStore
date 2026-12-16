@@ -22,6 +22,7 @@ final class ClipboardWatcher {
     private(set) var isWatching = false
 
     private let defaults: UserDefaults
+    private let detectProbableWebURL: @MainActor () async -> Bool
     private let readClipboardURL: @MainActor () -> URL?
     private var promptTracker: ClipboardIPAPromptTracker
 
@@ -32,15 +33,28 @@ final class ClipboardWatcher {
 
     init(pasteboard: UIPasteboard = .general, defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        self.detectProbableWebURL = {
+            do {
+                let patterns = try await pasteboard.detectPatterns(for: [.probableWebURL])
+                return patterns.contains(.probableWebURL)
+            } catch {
+                return false
+            }
+        }
         self.readClipboardURL = { pasteboard.url }
         self.promptTracker = ClipboardIPAPromptTracker(
             promptedURLKeys: Self.savedPromptedURLKeys(from: defaults)
         )
     }
 
-    /// Injection seam for deterministic app-level tests; production reads only UIPasteboard's URL item.
-    init(defaults: UserDefaults = .standard, readClipboardURL: @escaping @MainActor () -> URL?) {
+    /// Injection seams make it possible to verify that detection precedes any pasteboard read.
+    init(
+        defaults: UserDefaults = .standard,
+        detectProbableWebURL: @escaping @MainActor () async -> Bool = { true },
+        readClipboardURL: @escaping @MainActor () -> URL?
+    ) {
         self.defaults = defaults
+        self.detectProbableWebURL = detectProbableWebURL
         self.readClipboardURL = readClipboardURL
         self.promptTracker = ClipboardIPAPromptTracker(
             promptedURLKeys: Self.savedPromptedURLKeys(from: defaults)
@@ -84,10 +98,11 @@ final class ClipboardWatcher {
         suggestion = nil
     }
 
-    /// Checks only on foreground activation, and never downloads until the user accepts the banner.
-    func inspectOnForeground() {
-        guard isEnabled, isWatching,
-              let clipboardURL = readClipboardURL(),
+    /// Detects URL-shaped content without reading pasteboard values; only opted-in sessions inspect a URL.
+    func inspectOnForeground() async {
+        guard isEnabled, isWatching else { return }
+        guard await detectProbableWebURL() else { return }
+        guard let clipboardURL = readClipboardURL(),
               let url = promptTracker.nextPromptURL(for: clipboardURL.absoluteString) else {
             return
         }

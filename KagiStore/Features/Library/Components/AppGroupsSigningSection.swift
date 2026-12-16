@@ -8,6 +8,7 @@ import SwiftUI
 struct AppGroupsSigningSection: View {
     let authorizedPatterns: [String]
     @Binding var selectedGroups: Set<String>
+    @Binding var hasUnauthorizedManualGroup: Bool
     @State private var groupInput = ""
     @State private var validationMessage: String?
 
@@ -51,7 +52,11 @@ struct AppGroupsSigningSection: View {
                 Button("Add", action: addGroup)
                     .disabled(groupInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            if let validationMessage {
+            if hasUnauthorizedManualGroup {
+                Label("Not authorized by the selected profile. Remove the value or choose an authorized group to unlock signing.", systemImage: "lock.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.red)
+            } else if let validationMessage {
                 Text(validationMessage)
                     .font(.footnote)
                     .foregroundStyle(.red)
@@ -66,15 +71,18 @@ struct AppGroupsSigningSection: View {
     private func addGroup() {
         let identifier = groupInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard MobileProvisionParser.isValidAppGroupIdentifier(identifier) else {
+            hasUnauthorizedManualGroup = true
             validationMessage = "Use a concrete group.* identifier without wildcards."
             return
         }
         guard MobileProvisionParser.isAppGroupIdentifierAuthorized(identifier, by: authorizedPatterns) else {
+            hasUnauthorizedManualGroup = true
             validationMessage = "This App Group is not authorized by the selected profile."
             return
         }
         selectedGroups.insert(identifier)
         groupInput = ""
+        hasUnauthorizedManualGroup = false
         validationMessage = nil
     }
 }

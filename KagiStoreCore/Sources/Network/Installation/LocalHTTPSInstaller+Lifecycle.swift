@@ -45,7 +45,8 @@ extension LocalHTTPSInstaller {
         metadata: LocalInstallManifestMetadata,
         iconURL sourceIcon: URL?,
         host: String,
-        requestedPort: UInt16?
+        requestedPort: UInt16?,
+        sessionID: UUID
     ) async throws -> LocalInstallationSession {
         let clock = ContinuousClock()
         let started = clock.now
@@ -56,8 +57,9 @@ extension LocalHTTPSInstaller {
             severity: .trace,
             humanSummary: "Staging the signed package for local installation."
         )
+        guard activeSessionID == sessionID else { throw CancellationError() }
         let directory = fileManager.temporaryDirectory
-            .appendingPathComponent("KagiStore-Install-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("KagiStore-Install-\(sessionID.uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         workDirectory = directory
 
@@ -73,7 +75,10 @@ extension LocalHTTPSInstaller {
             humanSummary: "Installation package staging completed.",
             state: ["byteCount": String(stagedBytes), "hasIcon": String(staged.iconURL != nil)]
         )
-        let listeningPort = try await startListener(host: host, requestedPort: requestedPort)
+        try Task.checkCancellation()
+        guard activeSessionID == sessionID else { throw CancellationError() }
+        let listeningPort = try await startListener(host: host, requestedPort: requestedPort, sessionID: sessionID)
+        guard activeSessionID == sessionID else { throw CancellationError() }
         let session = try makeSession(
             metadata: metadata,
             host: host,
@@ -123,7 +128,7 @@ extension LocalHTTPSInstaller {
         return (stagedIPA, stagedIcon)
     }
 
-    func startListener(host: String, requestedPort: UInt16?) async throws -> UInt16 {
+    func startListener(host: String, requestedPort: UInt16?, sessionID: UUID) async throws -> UInt16 {
         await DiagnosticLogger.shared.record(
             domain: .files,
             operation: "local-tls-listener",
@@ -132,6 +137,8 @@ extension LocalHTTPSInstaller {
             humanSummary: "Binding the local TLS installation listener.",
             state: ["host": host, "requestedPort": String(requestedPort ?? 0)]
         )
+        try Task.checkCancellation()
+        guard activeSessionID == sessionID else { throw CancellationError() }
         let identity: sec_identity_t
         if let suppliedIdentity {
             identity = suppliedIdentity
@@ -146,18 +153,18 @@ extension LocalHTTPSInstaller {
             createdListener = try NWListener(using: parameters, on: .any)
         }
         listener = createdListener
+        let startupGate = LocalListenerStartupGate(timeout: startupTimeout)
+        self.startupGate = startupGate
         createdListener.newConnectionHandler = { [weak self] connection in
-            Task { await self?.serve(connection) }
+            Task { await self?.serve(connection, sessionID: sessionID) }
         }
         createdListener.stateUpdateHandler = { [weak self] listenerState in
-            Task { await self?.handleListenerState(listenerState) }
+            Task { await self?.handleListenerState(listenerState, listener: createdListener, startupGate: startupGate) }
         }
-        let listeningPort = try await withCheckedThrowingContinuation { continuation in
-            startupContinuation = continuation
-            createdListener.start(queue: queue)
-        }
-        guard listener === createdListener else {
-            throw KagiError.unavailable("The local HTTPS listener stopped before its address was resolved.")
+        createdListener.start(queue: queue)
+        let listeningPort = try await startupGate.waitForPort()
+        guard activeSessionID == sessionID, listener === createdListener else {
+            throw CancellationError()
         }
         await DiagnosticLogger.shared.record(
             domain: .files,

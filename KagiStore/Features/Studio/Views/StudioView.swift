@@ -86,7 +86,7 @@ struct StudioView: View { // swiftlint:disable:this type_body_length
         .navigationTitle("Studio")
         .searchable(text: $searchText, prompt: "Filter tweaks by name or type")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarLeading) {
                 Menu {
                     Button {
                         showingImportPicker = true

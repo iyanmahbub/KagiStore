@@ -66,6 +66,45 @@ final class NavigationConfigurationTests: XCTestCase {
         XCTAssertNotEqual(router.selection, .search)
     }
 
+    func testContextualSearchKeepsTheSelectedRootAndOffersMatchingScope() throws {
+        let router = TabRouter(defaults: try makeDefaults())
+        let cases: [(AppTab, SearchFeature.Scope)] = [
+            (.discover, .storeApps),
+            (.library, .library),
+            (.home, .all),
+            (.certificates, .identities),
+            (.studio, .tweaks),
+            (.updates, .news)
+        ]
+
+        for (tab, expectedScope) in cases {
+            router.setVisible(true, for: tab)
+            router.select(tab)
+            router.openSearch()
+
+            XCTAssertEqual(router.selection, tab)
+            XCTAssertTrue(router.searchPresented)
+            XCTAssertEqual(router.searchScope, expectedScope)
+
+            router.dismissSearch()
+            XCTAssertEqual(router.selection, tab, "Closing Search must restore the same root tab.")
+        }
+    }
+
+    func testSearchShortcutToggleOpensThenDismissesWithoutChangingTabs() throws {
+        let router = TabRouter(defaults: try makeDefaults())
+        router.select(.library)
+
+        router.toggleSearch()
+        XCTAssertTrue(router.searchPresented)
+        XCTAssertEqual(router.searchScope, .library)
+        XCTAssertEqual(router.selection, .library)
+
+        router.toggleSearch()
+        XCTAssertFalse(router.searchPresented)
+        XCTAssertEqual(router.selection, .library)
+    }
+
     func testImportRequestSelectsLibraryAndIsConsumedOnce() throws {
         let router = TabRouter(defaults: try makeDefaults())
         router.setVisible(false, for: .library)

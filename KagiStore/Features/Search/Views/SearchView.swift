@@ -50,6 +50,11 @@ struct SearchView: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    var orderedScopeOptions: [SearchFeature.Scope] {
+        guard scope != .all else { return SearchFeature.Scope.primaryCases }
+        return [scope, .all] + SearchFeature.Scope.primaryCases.filter { $0 != scope && $0 != .all }
+    }
+
     var recentQueries: [String] {
         recentQueriesStorage
             .split(separator: "\n")
@@ -92,7 +97,9 @@ struct SearchView: View {
     }
 
     var results: [SearchFeature.Result] {
-        let indexed = universalMatches.map(searchResult(from:))
+        let indexed = (scope == .identities || scope == .settings)
+            ? []
+            : universalMatches.map(searchResult(from:))
         let local = SearchIndex(
             sources: sources,
             cachedApps: cachedApps,
@@ -102,7 +109,7 @@ struct SearchView: View {
             accounts: accounts,
             query: normalizedQuery,
             scope: scope
-        ).results.filter { [.certificate, .account, .setting].contains($0.kind) }
+        ).results.filter { [.repository, .certificate, .account, .setting].contains($0.kind) }
         return (indexed + local).sorted { lhs, rhs in
             if lhs.score != rhs.score { return lhs.score > rhs.score }
             return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
@@ -241,10 +248,17 @@ struct SearchView: View {
         }
         .onAppear {
             connectivity.start()
-            if container.tabs.selection == .search || container.tabs.searchPresented {
+            if container.tabs.searchPresented {
+                scope = container.tabs.searchScope
+                searchIsPresented = true
+            } else if container.tabs.selection == .search {
+                scope = container.tabs.searchScope
                 searchIsPresented = true
             }
             applyPendingSearchQuery()
+        }
+        .onChange(of: scope) { _, newScope in
+            container.tabs.searchScope = newScope
         }
         .onDisappear { connectivity.stop() }
         .onChange(of: connectivity.isUsingWiFi) { _, isOnWiFi in

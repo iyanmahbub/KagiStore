@@ -8,84 +8,126 @@ import Storage
 import SwiftData
 import SwiftUI
 import UIKit
+import PhotosUI
 import UniformTypeIdentifiers
 
 extension SigningSheetView {
     private var signingForm: some View {
         Form {
-            Section("Signing Engine") {
-                Text(signingSummary)
+            Section {
+                HStack(alignment: .top, spacing: 8) {
+                    SigningSheetAppHeader(
+                        app: app,
+                        archiveURL: app.resolveArchiveURL(for: app.originalArchiveURL) ?? app.resolvedArchiveURL
+                    )
+                    Menu {
+                        Button("Reset to Original IPA", systemImage: "arrow.uturn.backward") {
+                            showingResetConfirmation = true
+                        }
+                        Button("Customize Sheet", systemImage: "slider.horizontal.3") {
+                            showingCustomizeSheet = true
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 34, height: 44)
+                    }
+                    .accessibilityLabel("More signing sheet options")
+                }
+            }
+            Section("Signing Mode") {
+                SigningCapsuleSelector(
+                    title: "Signing sheet mode",
+                    options: [SigningCapsuleOption(title: "Simple", value: "simple"), SigningCapsuleOption(title: "Pro", value: "pro")],
+                    selection: $signingSheetMode
+                )
+                SigningCapsuleSelector(
+                    title: "Signing engine",
+                    options: [
+                        SigningCapsuleOption(title: "Auto", value: SigningEngineMode.automatic.rawValue),
+                        SigningCapsuleOption(title: "Core", value: SigningEngineMode.core.rawValue),
+                        SigningCapsuleOption(title: "Native", value: SigningEngineMode.native.rawValue),
+                        SigningCapsuleOption(title: "Standard", value: SigningEngineMode.standard.rawValue)
+                    ],
+                    selection: $preferredSigningEngine
+                )
+                Text(signingEngineDescription)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Picker("Engine", selection: $preferredSigningEngine) {
-                    Text("Auto").tag(SigningEngineMode.automatic.rawValue)
-                    Text("Core").tag(SigningEngineMode.core.rawValue)
-                    Text("Native").tag(SigningEngineMode.native.rawValue)
-                    Text("Standard").tag(SigningEngineMode.standard.rawValue)
+                if sheetIsPro {
+                    Toggle("Allow Auto to try the next available engine", isOn: $autoFallbackEnabled)
+                        .font(.caption)
                 }
-                Text(signingEngineDescription)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Toggle("Auto-Fallback", isOn: $autoFallbackEnabled)
             }
-            SigningIdentitySection(
-                certificates: certificates,
-                appleIDAccounts: appleIDAccounts,
-                method: $method,
-                selectedCertificateID: $selectedCertificateID,
-                selectedAppleIDAccountID: $selectedAppleIDAccountID,
-                deviceUDID: $deviceUDID,
-                allowMultipleAppleIDs: multiAppleIDEnabled
-            )
-            if startsWithTweaks {
-                Section("Discover · Tweak Signing") {
-                    Text(
-                        "Review enabled tweaks before signing. No new tweak is added without your selection."
-                    )
+            Section("Identity") {
+                SigningIdentityCard(
+                    method: method,
+                    certificate: certificates.first(where: { $0.id == selectedCertificateID }),
+                    account: appleIDAccounts.first(where: { $0.id == selectedAppleIDAccountID }),
+                    liveRevocationStatus: liveRevocationStatusForCard,
+                    onTap: { showingIdentitySwitcher = true }
+                )
+                if hasIdentityChangedFromSignedArtifact {
+                    Label("This identity differs from the one used for the saved signed app. App data may not carry over when installed.", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if method == .certificate, selectedCertificateIsRevoked, let healthyAlternateCertificate {
+                    Button("Switch to healthy certificate: \(healthyAlternateCertificate.name)", systemImage: "arrow.triangle.swap") {
+                        selectSigningIdentity(.certificate, healthyAlternateCertificate.id)
+                    }
+                    .font(.caption.weight(.semibold))
                 }
             }
-            SigningOptionsSection(
-                displayName: $customDisplayName,
-                bundleIdentifier: $customBundleID,
-                version: $customVersion,
-                enablesCloning: $enableAppCloner,
-                cloneSuffix: $cloneSuffix,
-                enablesPPQ: $enablePPQProtection,
-                stripsWatchApps: $stripWatchApps,
-                stripsLocalizations: $stripUnusedLocalizations
-            )
-            RuntimePatchSigningSection(
-                appearanceOverride: $appearanceOverride,
-                enableFilesAccess: $enableFilesAccess,
-                enableLiquidGlassCompatibility: $enableLiquidGlassCompat,
-                patchMinimumOS: $patchMinimumOS,
-                minimumOSVersion: $minimumOSVersion
-            )
-            TweakSelectionSection(
-                tweaks: tweaks,
-                selectedTweakIDs: $selectedTweakIDs,
-                enableElleKit: $enableElleKitForSigning
-            )
-            appGroupsSection
-            extensionProfilesSection
-            entitlementsSection
-            Section {
-                Button("Sign Only", systemImage: "signature") {
-                    Task { await runSigning() }
-                }
-                .disabled(isSigning || isPreflighting || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
+            Section("Quick Presets") {
+                SigningQuickPresetBar(apply: applyQuickPreset)
             }
-            SigningPreflightSection(
-                report: preflightReport,
-                issueMessage: preflightErrorMessage,
-                estimatedDuration: preflightEstimatedDuration,
-                isRunning: isPreflighting || isSigning,
-                onRun: { Task { await runPreflight() } }
-            )
+            if sheetIsPro {
+                proSigningSections
+            } else {
+                simpleSigningAccordions
+            }
+            if let appleIDCooldownUntil, appleIDCooldownUntil > .now {
+                Section {
+                    SigningServiceCooldownCard(
+                        until: appleIDCooldownUntil,
+                        canSwitchOffline: offlineSigningCertificate != nil,
+                        onSwitchOffline: {
+                            if let certificate = offlineSigningCertificate {
+                                selectSigningIdentity(.certificate, certificate.id)
+                            }
+                        }
+                    )
+                }
+            }
+            Section("Preflight & Route") {
+                SigningPreflightStatusPill(
+                    report: preflightReport,
+                    issueMessage: preflightErrorMessage,
+                    diskSpaceMessage: diskSpaceStatusMessage,
+                    onRun: { Task { await runPreflight() } },
+                    onCleanup: cleanSigningCache
+                )
+                SigningInstallRouteBar(
+                    osVersion: UIDevice.current.systemVersion,
+                    hasPairingRecord: hasPairingRecord,
+                    hasRemotePairingRecord: hasRemotePairingRecord
+                )
+                Text("Install After Signing is off by default. The selected route is confirmed at handoff time.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            if sheetIsPro {
+                SigningPreflightSection(
+                    report: preflightReport,
+                    issueMessage: preflightErrorMessage,
+                    estimatedDuration: preflightEstimatedDuration,
+                    isRunning: isPreflighting || isSigning,
+                    onRun: { Task { await runPreflight() } }
+                )
+            }
             if let signingInfoMessage {
                 Section("Signing Note") {
                     Label(signingInfoMessage, systemImage: "info.circle")
@@ -95,20 +137,13 @@ extension SigningSheetView {
             }
             if let installTriggeredBundleIdentifier {
                 Section("Installation Started") {
-                    Text(
-                        "The installation request was handed to iOS. "
-                            + "You can open the app after installation completes."
-                    )
+                    Text("The installation request was handed to iOS. You can open the app after installation completes.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Button("Open App", systemImage: "arrow.up.forward.app") {
                         Task {
-                            let opened = await container.installationCoordinator.openApp(
-                                bundleIdentifier: installTriggeredBundleIdentifier
-                            )
-                            if !opened {
-                                errorMessage = "This app has no URL scheme available for the Open App action."
-                            }
+                            let opened = await container.installationCoordinator.openApp(bundleIdentifier: installTriggeredBundleIdentifier)
+                            if !opened { errorMessage = "This app has no URL scheme available for the Open App action." }
                         }
                     }
                 }
@@ -117,7 +152,7 @@ extension SigningSheetView {
                 SigningProgressStagesView(
                     logger: container.diagnostics,
                     startedAt: signingStartedAt,
-                    onRetry: { Task { await runSigning(installAfterSign: retryInstallsAfterSigning) } }
+                    onRetry: retryFailedSigningStep
                 )
             }
             if showLiveInstallLogs && (isSigning || isPreflighting) {
@@ -126,15 +161,95 @@ extension SigningSheetView {
             if preflightErrorMessage != nil || errorMessage != nil {
                 Section {
                     if let errorMessage {
-                        Text(errorMessage)
-                            .foregroundStyle(.red)
-                            .font(.footnote)
+                        Text(errorMessage).foregroundStyle(.red).font(.footnote)
                     }
-                    Button("View Diagnostic Log", systemImage: "text.alignleft") {
-                        showingDiagnosticLog = true
+                    if retryInstallsAfterSigning, lastSignedArtifact != nil {
+                        Button("Retry Installation Without Re-signing", systemImage: "arrow.clockwise", action: retryFailedSigningStep)
                     }
+                    Button("View Diagnostic Log", systemImage: "text.alignleft") { showingDiagnosticLog = true }
+                    Button("Copy Redacted Diagnostic", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = redactedSigningDiagnostic
+                    }
+                    .font(.footnote)
                 }
             }
+        }
+        .disabled(isSigning || isPreflighting)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            SigningGlassActionBar(
+                isSigning: isSigning,
+                isPreflighting: isPreflighting,
+                canSign: hasSelectedIdentity && !isLoadingExtensionIdentifiers && !hasUnauthorizedManualAppGroup
+                    && !(diskSpaceStatusMessage?.hasPrefix("Not enough") ?? false)
+                    && !(method == .appleID && (appleIDCooldownUntil ?? .distantPast) > .now),
+                installAfterSigning: installAfterSigning,
+                startedAt: signingStartedAt,
+                logger: container.diagnostics,
+                onInstallChange: { installAfterSigning = $0 },
+                onSign: { startSigning(installAfterSign: installAfterSigning) },
+                onCancel: cancelSigning
+            )
+            .disabled(false)
+        }
+    }
+
+    @ViewBuilder
+    private var proSigningSections: some View {
+        SigningOptionsSection(
+            displayName: $customDisplayName,
+            bundleIdentifier: $customBundleID,
+            version: $customVersion,
+            enablesCloning: $enableAppCloner,
+            cloneSuffix: $cloneSuffix,
+            enablesPPQ: $enablePPQProtection,
+            stripsWatchApps: $stripWatchApps,
+            stripsLocalizations: $stripUnusedLocalizations
+        )
+        Section("App Icon") {
+            PhotosPicker(selection: $selectedIconPickerItem, matching: .images) {
+                Label(customIconPNGData == nil ? "Choose app icon" : "Replace app icon", systemImage: "photo")
+            }
+            if customIconPNGData != nil { Button("Remove icon") { customIconPNGData = nil; selectedIconPickerItem = nil } }
+        }
+        RuntimePatchSigningSection(
+            appearanceOverride: $appearanceOverride,
+            enableFilesAccess: $enableFilesAccess,
+            enableLiquidGlassCompatibility: $enableLiquidGlassCompat,
+            patchMinimumOS: $patchMinimumOS,
+            minimumOSVersion: $minimumOSVersion
+        )
+        TweakSelectionSection(tweaks: tweaks, selectedTweakIDs: $selectedTweakIDs, enableElleKit: $enableElleKitForSigning)
+        appGroupsSection
+        if let entitlementTeamPrefixPreview {
+            Section("Entitlement Remap Preview") {
+                Text(entitlementTeamPrefixPreview)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        Section("Extension Profile Mode") {
+            Picker("Mode", selection: Binding(
+                get: { extensionProfileMode },
+                set: { mode in
+                    extensionProfileMode = mode
+                    applyExtensionProfileMode(mode)
+                }
+            )) {
+                Text("Separate Profiles").tag("separateProfiles")
+                Text("Main Profile").tag("mainProfile")
+                Text("Remove Extensions").tag("removeExtensions")
+            }
+        }
+        extensionProfilesSection
+        entitlementsSection
+        Section("Advanced safety") {
+            Picker("Revocation policy", selection: $revocationGuardrailRaw) {
+                Text("Warn").tag(RevocationGuardrail.warnBeforeSigning.rawValue)
+                Text("Block").tag(RevocationGuardrail.blockSigning.rawValue)
+                Text("Allow").tag(RevocationGuardrail.allowSigning.rawValue)
+            }
+            Toggle("Show live signing and installation logs", isOn: $showLiveInstallLogs)
         }
     }
 
@@ -152,7 +267,7 @@ extension SigningSheetView {
             ) {
                 Button("Continue Anyway", role: .destructive) {
                     confirmedRevokedSigning = true
-                    Task { await runSigning() }
+                    startSigning()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -163,14 +278,16 @@ extension SigningSheetView {
     @ViewBuilder
     private var signingTaskView: some View {
         signingIdentityChangesView
-            .task(id: "\(method.rawValue)-\(selectedCertificateID?.uuidString ?? "none")") {
+            .task(id: "\(method.rawValue)-\(selectedCertificateID?.uuidString ?? selectedAppleIDAccountID?.uuidString ?? "none")") {
                 await loadAuthorizedAppGroups()
+                await refreshSigningIdentityHealth()
             }
             .task(id: app.resolvedOriginalArchiveURL?.absoluteString ?? app.resolvedArchiveURL?.absoluteString ?? "missing-archive") {
                 await Task.yield()
                 await loadExtensionIdentifiers()
                 if startsWithInstall, !Task.isCancelled {
-                    await runSigning(installAfterSign: true)
+                    installAfterSigning = true
+                    startSigning(installAfterSign: true)
                 }
             }
     }
@@ -202,14 +319,32 @@ extension SigningSheetView {
             .onChange(of: autoFallbackEnabled) { _, _ in
                 applyPreferredSigningEngine()
             }
+            .onChange(of: isSigning) { _, active in
+                UIAccessibility.post(notification: .announcement, argument: active ? "Signing started" : "Signing finished")
+            }
+            .onChange(of: errorMessage) { _, message in
+                if let message { UIAccessibility.post(notification: .announcement, argument: message) }
+            }
             .onAppear(perform: configureSigningForm)
+            .onChange(of: signingDraftData) { _, _ in persistSigningDraft() }
+            .onChange(of: selectedIconPickerItem) { _, item in
+                guard let item else { return }
+                Task {
+                    guard let data = try? await item.loadTransferable(type: Data.self),
+                          let image = UIImage(data: data) else { return }
+                    customIconPNGData = image.pngData()
+                }
+            }
+            .task {
+                await refreshInstallRouteState()
+                await refreshSigningIdentityHealth()
+            }
     }
 
     @ViewBuilder
     private var signingNavigationStack: some View {
         NavigationStack {
             signingForm
-                .disabled(isSigning || isPreflighting)
                 .navigationTitle("Sign \(app.name)")
                 .navigationBarTitleDisplayMode(.inline)
                 .sheet(isPresented: $showingDiagnosticLog) {
@@ -218,14 +353,37 @@ extension SigningSheetView {
                     }
                 }
                 .toolbar { signingToolbarItems }
+                .onExitCommand(perform: requestDismiss)
+                .sheet(isPresented: $showingIdentitySwitcher) {
+                    SigningIdentitySwitcherSheet(
+                        certificates: certificates,
+                        appleIDAccounts: appleIDAccounts,
+                        currentMethod: method,
+                        currentCertificateID: selectedCertificateID,
+                        currentAppleIDAccountID: selectedAppleIDAccountID,
+                        onSelect: selectSigningIdentity
+                    )
+                }
+                .sheet(isPresented: $showingCustomizeSheet) { SigningSectionCustomizationSheet() }
+                .confirmationDialog("Reset signing options?", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
+                    Button("Reset to Original IPA", role: .destructive) { resetSigningOptions() }
+                    Button("Cancel", role: .cancel) {}
+                } message: { Text("Custom name, bundle ID, version, clone, entitlements, and profile choices will be cleared.") }
+                .confirmationDialog("Signing is active", isPresented: $showingDismissConfirmation, titleVisibility: .visible) {
+                    Button("Cancel Signing and Close", role: .destructive) { cancelSigning(); dismiss() }
+                    Button("Keep Signing", role: .cancel) {}
+                } message: { Text("The current job will be asked to cancel and its temporary profile staging will be cleaned up.") }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(.regularMaterial)
+                .presentationCornerRadius(30)
         }
     }
 
     @ToolbarContentBuilder
     private var signingToolbarItems: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }
-                .disabled(isSigning || isPreflighting)
+            Button("Cancel") { requestDismiss() }
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
@@ -237,12 +395,13 @@ extension SigningSheetView {
             .accessibilityHint("Controls the optional live signing and installation console.")
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button {
-                Task { await runSigning(installAfterSign: true) }
-            } label: {
-                if isSigning { ProgressView() } else { Text("Express Sign & Install") }
+            Button { startSigning(installAfterSign: true) } label: {
+                if isSigning { ProgressView() } else { Text("Sign & Install") }
             }
-            .disabled(isSigning || isPreflighting || isLoadingExtensionIdentifiers || !hasSelectedIdentity)
+            .disabled(isSigning || isPreflighting || isLoadingExtensionIdentifiers || !hasSelectedIdentity
+                || hasUnauthorizedManualAppGroup
+                || (method == .appleID && (appleIDCooldownUntil ?? .distantPast) > .now))
+            .keyboardShortcut(.return, modifiers: [.command])
         }
     }
 
@@ -276,6 +435,14 @@ extension SigningSheetView {
             .flatMap { id in certificates.first(where: { $0.id == id })?.id }
         let configuredAccountID = UUID(uuidString: defaultAppleIDAccountID)
             .flatMap { id in appleIDAccounts.first(where: { $0.id == id })?.id }
+        let signedAppleIDEmail = app.signingIdentityName?
+            .replacingOccurrences(of: "Apple ID (", with: "")
+            .replacingOccurrences(of: ")", with: "")
+        let appStickyIdentityID: UUID? = app.originKind == "signed"
+            ? (app.signedViaAppleID
+                ? appleIDAccounts.first(where: { $0.appleIDEmail == signedAppleIDEmail })?.id
+                : app.signedCertificateID.flatMap { id in certificates.first(where: { $0.id == id })?.id })
+            : nil
         let preferredTeamCertificateID = certificates.first {
             $0.teamIdentifier == preferredTeam && $0.revocationStatus.isUsableForSigning
         }?.id
@@ -293,7 +460,8 @@ extension SigningSheetView {
                   let id = UUID(uuidString: String(value.dropFirst("apple-id:".count))) else { return nil }
             return appleIDAccounts.first(where: { $0.id == id })?.id
         }
-        let preferredID = rememberedCertificateID
+        let preferredID = appStickyIdentityID
+            ?? rememberedCertificateID
             ?? rememberedAccountID
             ?? activeVaultCertificateID
             ?? activeVaultAccountID
@@ -306,7 +474,15 @@ extension SigningSheetView {
             appleIDAccounts.first(where: { $0.id == id })?.id
         }
         selectSigningIdentityAutomatically(preferredID: preferredID)
+        let resolvedIdentityKey = method == .certificate
+            ? selectedCertificateID.map { "certificate:\($0.uuidString)" }
+            : selectedAppleIDAccountID.map { "apple-id:\($0.uuidString)" }
+        hasIdentityChangedFromSignedArtifact = app.originKind == "signed"
+            && signedArtifactIdentityKey.map { $0 != resolvedIdentityKey } == true
+        lastSigningIdentityKey = resolvedIdentityKey
         selectedTweakIDs = Set(tweaks.filter(\.isEnabled).map(\.id))
+        applyPreferredSigningEngine()
+        restoreSigningDraft()
         applyPreferredSigningEngine()
         Task { await adoptExplicitProfileAppIDAsDefault() }
     }

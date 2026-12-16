@@ -231,8 +231,8 @@ struct DiscoverAppListingSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title).font(.title3.bold())
+            HStack(alignment: .center, spacing: 8) {
+                KagiTabSectionHeading(title)
                 if !apps.isEmpty {
                     Text("\(totalCount ?? apps.count)")
                         .font(.caption)

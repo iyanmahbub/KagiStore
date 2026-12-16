@@ -78,6 +78,7 @@ extension SigningSheetView {
 
     @MainActor
     func loadAuthorizedAppGroups() async {
+        manualAppGroupMessage = nil
         guard method == .certificate,
               let certificateID = selectedCertificateID,
               let profileData = try? await container.vault.data(
@@ -86,10 +87,18 @@ extension SigningSheetView {
               let groups = try? MobileProvisionParser.authorizedAppGroups(from: profileData) else {
             authorizedAppGroups = []
             selectedAppGroups = []
+            hasUnauthorizedManualAppGroup = method == .certificate && !manualAppGroupInput.isEmpty
             return
         }
         authorizedAppGroups = groups
-        selectedAppGroups = Set(groups.filter(MobileProvisionParser.isValidAppGroupIdentifier))
+        let typedGroup = manualAppGroupInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        hasUnauthorizedManualAppGroup = !typedGroup.isEmpty
+            && (!MobileProvisionParser.isValidAppGroupIdentifier(typedGroup)
+                || !MobileProvisionParser.isAppGroupIdentifierAuthorized(typedGroup, by: groups))
+        let authorizedSelections = Set(groups.filter(MobileProvisionParser.isValidAppGroupIdentifier))
+        selectedAppGroups = selectedAppGroups.isEmpty
+            ? authorizedSelections
+            : selectedAppGroups.intersection(authorizedSelections)
         let availableProfileIDs = Set(extensionProfileCandidates.map(\.id))
         selectedExtensionProfileIDs = selectedExtensionProfileIDs.reduce(into: [:]) { result, entry in
             if availableProfileIDs.contains(entry.value) {
@@ -114,6 +123,9 @@ extension SigningSheetView {
             }.value
             guard !Task.isCancelled else { return }
             embeddedExtensionIdentifiers = identifiers
+            if extensionProfileMode == "removeExtensions" {
+                strippedExtensionIdentifiers = Set(identifiers)
+            }
             selectedExtensionProfileIDs = selectedExtensionProfileIDs.reduce(into: [:]) { result, entry in
                 if identifiers.contains(entry.key) {
                     result[entry.key] = entry.value
@@ -131,7 +143,8 @@ extension SigningSheetView {
         if method == .certificate {
             AppGroupsSigningSection(
                 authorizedPatterns: authorizedAppGroups,
-                selectedGroups: $selectedAppGroups
+                selectedGroups: $selectedAppGroups,
+                hasUnauthorizedManualGroup: $hasUnauthorizedManualAppGroup
             )
         } else {
             Section {
@@ -161,6 +174,18 @@ extension SigningSheetView {
 
     @MainActor
     func runSigning(installAfterSign: Bool = false) async {
+        if method == .appleID, let appleIDCooldownUntil, appleIDCooldownUntil > .now {
+            errorMessage = "Apple ID signing is paused until \(appleIDCooldownUntil.formatted(date: .omitted, time: .shortened)). You can switch to an imported certificate."
+            return
+        }
+        guard !hasUnauthorizedManualAppGroup else {
+            errorMessage = "An App Group is not authorized by the selected profile. Remove it or select an authorized group before signing."
+            return
+        }
+        guard !(diskSpaceStatusMessage?.hasPrefix("Not enough") ?? false) else {
+            errorMessage = diskSpaceStatusMessage
+            return
+        }
         guard await shouldProceedWithRevocationPolicy() else { return }
         guard let sourceArchive = app.resolveArchiveURL(for: app.originalArchiveURL)
             ?? app.resolvedArchiveURL else {
@@ -177,6 +202,8 @@ extension SigningSheetView {
         preflightErrorMessage = nil
         successfulSigningEngine = nil
         coreRevokedCurrentCertificate = false
+        lastSignedArtifact = nil
+        lastSignedRecord = nil
         let signingActivityID = container.beginSigningActivity(name: app.name)
         await container.diagnostics.record(
             domain: .library,
@@ -195,11 +222,14 @@ extension SigningSheetView {
         }
         do {
             let signed = try await signAndPersist(sourceArchive: sourceArchive)
+            lastSignedArtifact = signed.artifact
+            lastSignedRecord = signed.record
             let followUpNotes = try await container.completeSigning(
                 signed: signed.record,
                 artifact: signed.artifact,
                 sourceArchive: sourceArchive,
                 installRequested: installAfterSign,
+                deleteUnsignedAfterSigning: deleteUnsignedAfterSigning,
                 in: modelContext
             )
             if installAfterSign {
@@ -220,8 +250,16 @@ extension SigningSheetView {
             )
             AppHaptics.completion()
             if !installAfterSign { dismiss() }
+        } catch is CancellationError {
+            preflightErrorMessage = nil
+            errorMessage = "Signing was cancelled. Temporary extension-profile staging was removed."
         } catch {
-            await reportSigningFailure(error)
+            if Task.isCancelled {
+                preflightErrorMessage = nil
+                errorMessage = "Signing was cancelled. Temporary extension-profile staging was removed."
+            } else {
+                await reportSigningFailure(error)
+            }
         }
     }
 
@@ -298,10 +336,19 @@ extension SigningSheetView {
         if let blockingIssue = report.issues.first(where: { $0.severity == .error }) {
             throw KagiError.invalidInput(blockingIssue.message)
         }
-        let outcome = try await performSignature(
+        var outcome = try await performSignature(
             sourceArchive: sourceArchive,
             configuration: configuration
         )
+        if Task.isCancelled {
+            let removable = ArchiveCleanupPolicy.removable(
+                [outcome.artifact.signedIPAURL],
+                within: [container.signedArchivesDirectory]
+            )
+            if !removable.isEmpty { try? FileManager.default.removeItem(at: removable[0]) }
+            throw CancellationError()
+        }
+        outcome.artifact = try renameSignedArtifact(outcome.artifact)
         if outcome.artifact.signedViaAppleID {
             await refreshAppleIDUsageIfNeeded()
         }
@@ -314,7 +361,12 @@ extension SigningSheetView {
     }
 
     @MainActor
-    private func reportSigningFailure(_ error: any Error) async {
+    func reportSigningFailure(_ error: any Error) async {
+        if method == .appleID,
+           let statusError = error as? any HTTPStatusCodeProviding,
+           statusError.httpStatusCode == 503 {
+            appleIDCooldownUntil = Date().addingTimeInterval(10 * 60)
+        }
         let mapped = InstallErrorMapper.map(error)
         let message = mapped.category == .other
             ? error.localizedDescription
@@ -342,6 +394,38 @@ extension SigningSheetView {
             container: container,
             modelContext: modelContext
         )
+    }
+
+    private func renameSignedArtifact(_ artifact: SignedArchiveArtifact) throws -> SignedArchiveArtifact {
+        let invalid = CharacterSet(charactersIn: "/\\\\:?%*|\"<>\0")
+        let cleanName = artifact.displayName
+            .components(separatedBy: invalid)
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanVersion = artifact.version
+            .components(separatedBy: invalid)
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let stem = [cleanName.isEmpty ? "Signed App" : cleanName, cleanVersion]
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        let source = artifact.signedIPAURL
+        var destination = source.deletingLastPathComponent().appendingPathComponent("\(stem).ipa")
+        let fileManager = FileManager.default
+        var suffix = 2
+        while fileManager.fileExists(atPath: destination.path)
+            && destination.standardizedFileURL != source.standardizedFileURL {
+            destination = source.deletingLastPathComponent().appendingPathComponent("\(stem) (\(suffix)).ipa")
+            suffix += 1
+        }
+        if destination.standardizedFileURL != source.standardizedFileURL {
+            try fileManager.moveItem(at: source, to: destination)
+        }
+        var renamed = artifact
+        renamed.signedIPAURL = destination
+        return renamed
     }
 
     private func persistSignedApp(
@@ -429,6 +513,7 @@ extension SigningSheetView {
         return SigningConfiguration(
             customBundleIdentifier: configuredBundleID,
             customDisplayName: customDisplayName,
+            customIconPNGData: customIconPNGData,
             customVersion: customVersion,
             customEntitlementsXML: entitlements.isEmpty ? nil : customEntitlementsXML,
             selectedAppGroups: method == .certificate ? selectedAppGroups.sorted() : nil,

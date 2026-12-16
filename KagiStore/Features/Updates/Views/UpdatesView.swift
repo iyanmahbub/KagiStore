@@ -69,7 +69,7 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
                 headerContent
             } header: {
                 HStack {
-                    Text("Update status")
+                    KagiTabSectionHeading("Update status")
                     Spacer()
                     Button {
                         withAnimation(reduceMotion ? nil : .snappy) {

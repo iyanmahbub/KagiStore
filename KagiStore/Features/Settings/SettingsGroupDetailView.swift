@@ -219,13 +219,6 @@ struct SettingsGroupDetailView: View {
                 logExportURL: $logExportURL,
                 showingLogs: $showingLogs
             )
-            Section {
-                NavigationLink {
-                    AboutSettingsSection(container: container)
-                } label: {
-                    Label("Reset All Settings", systemImage: "arrow.counterclockwise")
-                }
-            }
         }
     }
 }

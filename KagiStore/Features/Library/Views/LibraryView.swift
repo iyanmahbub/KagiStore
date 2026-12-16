@@ -394,7 +394,6 @@ struct LibraryView: View {
                 }
         }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(.horizontal, 16)
         .padding(.bottom, 12)
         .background { AppTheme.canvasBackground.ignoresSafeArea() }
     }
@@ -402,7 +401,6 @@ struct LibraryView: View {
     private func applyLibraryNavigation<Content: View>(to content: Content) -> some View {
         content
             .navigationTitle("Library")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar { libraryToolbar }
     }
 

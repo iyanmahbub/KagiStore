@@ -93,6 +93,7 @@ public struct AFCTunnelInstaller: Sendable {
             humanSummary: "Package signature and install readiness audit completed.",
             state: ["bundleIdentifier": audit.bundleIdentifier]
         )
+        try Task.checkCancellation()
         guard audit.isInstallReady,
               audit.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame else {
             let finding = audit.findings.first(where: { $0.severity == .error })?.message
@@ -118,16 +119,20 @@ public struct AFCTunnelInstaller: Sendable {
         progress?(.connecting)
         do {
             try await transport.connect(host: host, pairingRecord: pairing)
+            try Task.checkCancellation()
             currentStage = "archive-upload"
             try await transport.startHeartbeat()
+            try Task.checkCancellation()
             let remotePath = "\(Self.stagingDirectory)/\(UUID().uuidString).ipa"
             do {
                 progress?(.uploading(0))
                 try await transport.uploadIPA(from: archiveURL, to: remotePath)
+                try Task.checkCancellation()
                 currentStage = "device-installation"
                 progress?(.uploading(1))
                 progress?(.installing)
                 try await transport.install(remotePath: remotePath, bundleIdentifier: bundleIdentifier)
+                try Task.checkCancellation()
                 try? await transport.removeItem(at: remotePath)
                 progress?(.completed)
                 await DiagnosticLogger.shared.record(
@@ -143,21 +148,32 @@ public struct AFCTunnelInstaller: Sendable {
                 throw error
             }
         } catch {
-            let nsError = error as NSError
-            await DiagnosticLogger.shared.record(
-                domain: .games,
-                operation: "device-tunnel-install",
-                stage: "failed",
-                severity: .error,
-                errorCode: "\(nsError.domain):\(nsError.code)",
-                humanSummary: "Device tunnel installation failed during \(currentStage).",
-                technicalDetail: error.localizedDescription,
-                state: ["failedStage": currentStage]
-            )
-            progress?(.failed(error.localizedDescription))
+            let cancelled = Task.isCancelled || Self.isCancellation(error)
+            if !cancelled {
+                let nsError = error as NSError
+                await DiagnosticLogger.shared.record(
+                    domain: .games,
+                    operation: "device-tunnel-install",
+                    stage: "failed",
+                    severity: .error,
+                    errorCode: "\(nsError.domain):\(nsError.code)",
+                    humanSummary: "Device tunnel installation failed during \(currentStage).",
+                    technicalDetail: error.localizedDescription,
+                    state: ["failedStage": currentStage]
+                )
+                progress?(.failed(error.localizedDescription))
+            }
             await transport.disconnect()
+            if cancelled { throw CancellationError() }
             throw error
         }
+    }
+
+    private static func isCancellation(_ error: any Error) -> Bool {
+        if error is CancellationError { return true }
+        if (error as? URLError)?.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 
     /// Renews one app's profile through the connected installation service.

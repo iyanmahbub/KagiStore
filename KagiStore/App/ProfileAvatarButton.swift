@@ -16,6 +16,7 @@ struct ProfileAvatarButton: View {
     private var certificates: [StoredCertificate]
     @AppStorage("defaultSigningTeamID") private var defaultTeamID = ""
     @AppStorage("defaultCertificateID") private var defaultCertificateID = ""
+    @AppStorage("privacyBlurWhenInactive") private var privacyMask = false
 
     private var activeAccount: StoredAppleIDAccount? {
         accounts.first(where: { $0.id == activeAccountID })
@@ -79,12 +80,12 @@ struct ProfileAvatarButton: View {
     var body: some View {
         Button(action: action) {
             Group {
-                if let activeAccount {
+                if let activeAccount, !privacyMask {
                     Text(monogram(for: activeAccount.appleIDEmail))
                         .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.accent)
+                        .foregroundStyle(.primary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(AppTheme.accent.opacity(0.14))
+                        .background(Color(uiColor: .secondarySystemBackground))
                 } else {
                     Image("LaunchMark")
                         .resizable()
@@ -92,7 +93,7 @@ struct ProfileAvatarButton: View {
                         .accessibilityHidden(true)
                 }
             }
-            .frame(width: 36, height: 36)
+            .frame(width: 32, height: 32)
             .clipShape(Circle())
             .overlay {
                 Circle()
@@ -102,11 +103,14 @@ struct ProfileAvatarButton: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .frame(width: 44, height: 44)
+        .contentShape(Circle())
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint("Opens Settings")
     }
 
     private var accessibilityLabel: String {
+        guard !privacyMask else { return "Settings. Signing identity hidden by Privacy Mask." }
         let identity = activeAccount.map { ", signed in as \($0.appleIDEmail)" } ?? ""
         return "Settings\(identity). \(healthDescription)."
     }

@@ -92,7 +92,6 @@ struct DiscoverView: View {
         .tracksTabBarScroll(for: .discover)
         .background { AppTheme.canvasBackground.ignoresSafeArea() }
         .navigationTitle("Discover")
-        .discoverLargeNavigationTitleDisplayMode()
         .toolbar { discoverToolbar }
         .navigationDestination(isPresented: $isShowingAppDetail) { appDetailDestination }
         .animation(reduceMotionEnabled ? nil : .snappy(duration: 0.24), value: searchQuery)
@@ -168,7 +167,7 @@ struct DiscoverView: View {
     private var storefrontContent: some View {
         ScrollView {
             TabBarScrollMarker()
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 20) {
                 if shouldShowCachedStatus {
                     DiscoverCacheStatusView(
                         lastSyncedAt: latestSuccessfulSourceSync,
@@ -243,7 +242,7 @@ struct DiscoverView: View {
                     onAddSources: addSources
                 )
             }
-            .padding(.vertical, 8)
+            .padding(.bottom, 8)
         }
     }
 

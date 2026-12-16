@@ -9,8 +9,21 @@ import Storage
 
 extension LocalHTTPSInstaller {
     func receiveRequest(_ connection: NWConnection) async throws -> Data {
+        let idleDeadline = clientIdleTimeout
+        let timeoutTask = Task {
+            do {
+                try await Task.sleep(for: idleDeadline)
+                guard !Task.isCancelled else { return }
+                connection.cancel()
+            } catch {
+                // The request completed or serving was cancelled before the idle deadline.
+            }
+        }
+        defer { timeoutTask.cancel() }
+
         var received = Data()
         while received.range(of: Data("\r\n\r\n".utf8)) == nil {
+            try Task.checkCancellation()
             received.append(try await receiveChunk(connection))
             guard received.count <= 32_768 else {
                 throw KagiError.invalidInput("The HTTP request headers exceeded the configured limit.")
