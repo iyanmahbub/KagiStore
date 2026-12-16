@@ -55,9 +55,10 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let installer = LocalHTTPSInstaller(clientIdleTimeout: .seconds(5))
         let session = try await start(installer, ipaURL: ipaURL)
         let connection = try await connect(to: session)
+        defer { connection.cancel() }
 
         try await send("GET /healthz HTTP/1.1\r\n".utf8, over: connection)
-        connection.cancel()
+        try await finishSending(over: connection)
         await waitForNoActiveConnections(installer)
 
         let activeCount = await installer.connections.count
@@ -239,6 +240,25 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
                     continuation.resume()
                 }
             })
+        }
+    }
+
+    private func finishSending(over connection: NWConnection) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            let gate = OneShotContinuationGate()
+            connection.send(
+                content: nil,
+                contentContext: .finalMessage,
+                isComplete: true,
+                completion: .contentProcessed { error in
+                    guard gate.claim() else { return }
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume()
+                    }
+                }
+            )
         }
     }
 
