@@ -2,6 +2,7 @@
 
 import Foundation
 import KagiStoreNetwork
+import Signing
 import Storage
 import SwiftData
 import SwiftUI
@@ -137,7 +138,7 @@ struct SettingsFeatureView: View {
         if anchor.contains("privacy") || anchor.contains("notification") || anchor.contains("spotlight") { return "settings.privacy" }
         if anchor.contains("storage") || anchor.contains("backup") { return "settings.backup" }
         if anchor.contains("diagnostic") || anchor.contains("update") || anchor.contains("about") { return "settings.updates" }
-        switch entry.group {
+        return switch entry.group {
         case .general: "settings.appearance"
         case .signingProtection: "settings.signing"
         case .connectivityServer: "settings.pairing"

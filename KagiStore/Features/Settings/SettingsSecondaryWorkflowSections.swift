@@ -78,7 +78,7 @@ struct SettingsPairingWorkflowSection: View {
     @State private var isLoopbackWorking = false
 
     private var osRecommendedMode: String {
-        let parts = UIDevice.current.systemVersion.split(separator: ".").prefix(2).compactMap(Int.init)
+        let parts = UIDevice.current.systemVersion.split(separator: ".").prefix(2).compactMap { Int($0) }
         guard parts.count >= 2 else { return "Automatic" }
         let version = parts[0] * 100 + parts[1]
         if version >= 2700 { return "Self-Pair" }
