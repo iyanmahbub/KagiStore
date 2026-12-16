@@ -447,7 +447,7 @@ private enum FaultTestConnectionCallbacks {
         { state in
             switch state {
             case .failed, .cancelled:
-                Task { @MainActor in signal.fulfillOnce() }
+                signal.fulfillOnce()
             default:
                 break
             }
@@ -463,9 +463,11 @@ private final class OneShotConnectionCloseExpectation: @unchecked Sendable {
         self.expectation = expectation
     }
 
-    @MainActor
-    func fulfillOnce() {
-        if gate.claim() { expectation.fulfill() }
+    nonisolated func fulfillOnce() {
+        guard gate.claim() else { return }
+        Task { @MainActor in
+            self.expectation.fulfill()
+        }
     }
 }
 
