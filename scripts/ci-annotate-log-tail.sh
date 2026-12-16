@@ -14,7 +14,7 @@ if [[ ! -f "$log_file" ]]; then
 fi
 
 {
-  grep -E -i '(^|[[:space:]])(error:|fatal error)|Test Case .*failed|Test Suite .*failed|\[FAILED\]' "$log_file" \
+  grep -E -i '(^|[[:space:]])(error:|fatal error)|Test Case .*failed|Test Suite .*failed|\[FAILED\]|\[fault-test\]' "$log_file" \
     | tail -n "$line_count" || true
   if grep -q 'SwiftCompile normal .* failed' "$log_file"; then
     grep -n -B 20 -A 4 'SwiftCompile normal .* failed' "$log_file" | tail -n "$((line_count * 2))" || true
