@@ -196,7 +196,7 @@ final class OneShotConnectionContinuation<Value: Sendable>: @unchecked Sendable 
     }
 }
 
-private enum OneShotConnectionResult<Value> {
+private enum OneShotConnectionResult<Value: Sendable>: Sendable {
     case success(Value)
     case failure(any Error)
 
