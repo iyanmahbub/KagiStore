@@ -1,5 +1,12 @@
 # Third-party notices
 
+The C implementations under `KagiStoreCore/Sources/KagiCoreC/` and
+`KagiStoreCore/Sources/Native/SigningCore/` are separately prefixed adaptations of the Core
+subsystem of the GPL-3.0-licensed SayoSign project at commit
+`69fb936b56992dc6d287c0fce56408de76374344`. Local symbol, header, and application-branding
+changes are maintained separately; the full GPL-3.0 text is in [`GPL-3.0.txt`](GPL-3.0.txt).
+The upstream license did not include a distinct source copyright notice beyond its GPL text.
+
 The standard signing engine under `KagiStoreCore/Sources/Standard/Native/` is adapted
 from MIT-licensed Zsign source, branch `package`, commit
 `2f6dc7aec937bb993c1c07384c25d391dc344c80`. The original MIT license and copyright notice

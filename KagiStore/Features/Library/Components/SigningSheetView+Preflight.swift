@@ -90,7 +90,7 @@ extension SigningSheetView {
             stagedForCleanup = staged
             configuration.extensionProfiles = staged.assignments
             configuration.strippedExtensionIdentifiers = strippedExtensionIdentifiers.sorted()
-            configuration.removeUncoveredExtensions = method == .appleID || removeUncoveredExtensions
+            configuration.removeUncoveredExtensions = removeUncoveredExtensions
         }
         defer {
             if let stagedForCleanup { removeStagedExtensionProfiles(stagedForCleanup) }

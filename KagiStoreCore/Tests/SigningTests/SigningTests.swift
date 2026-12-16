@@ -10,6 +10,10 @@ import Signing
 @testable import Signing
 
 final class SigningEngineTests: XCTestCase {
+    func testUncoveredExtensionRemovalIsOptInByDefault() {
+        XCTAssertFalse(SigningConfiguration().removeUncoveredExtensions)
+    }
+
     func testAnisetteGeneratorDerivesStableIdentifiers() {
         let identifier = Data(repeating: 0xAB, count: 16)
         XCTAssertEqual(AnisetteGenerator.deviceIdentifier(from: identifier).count, 36)
@@ -263,6 +267,28 @@ final class SigningEngineTests: XCTestCase {
         )
         XCTAssertTrue(assigned.canProceed)
         XCTAssertFalse(assigned.issues.contains { $0.code == .extensionProfileMissing })
+
+        let wildcardMainProfile: [String: Any] = [
+            "TeamIdentifier": ["TEAM123456"],
+            "ExpirationDate": Date().addingTimeInterval(86_400),
+            "Entitlements": ["application-identifier": "TEAM123456.com.example.*"]
+        ]
+        let wildcardMainXML = try PropertyListSerialization.data(
+            fromPropertyList: wildcardMainProfile,
+            format: .xml,
+            options: 0
+        )
+        let wildcardMainData = Data([0x30, 0x80]) + wildcardMainXML
+        let parentProfileFallback = try validator.validate(
+            appBundleURL: appURL,
+            hostOSVersion: "18.0",
+            mobileProvisionData: wildcardMainData
+        )
+        XCTAssertTrue(parentProfileFallback.canProceed)
+        XCTAssertTrue(parentProfileFallback.issues.contains {
+            $0.code == .extensionProfileFallback && $0.severity == .warning
+        })
+        XCTAssertFalse(parentProfileFallback.issues.contains { $0.code == .extensionProfileMissing })
 
         var x86Bytes = Array(Self.makeThin64MachO(cryptID: 0))
         Self.writeU32(&x86Bytes, 4, 0x01000007)

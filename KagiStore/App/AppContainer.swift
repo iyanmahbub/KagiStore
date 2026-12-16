@@ -142,7 +142,7 @@ public final class AppContainer {
             ipaSlimmer: self.ipaSlimmer,
             tweakService: self.tweakService
         )
-        self.coreCodeSigner = CoreCodeSigner(standardFallback: self.certificateSigner)
+        self.coreCodeSigner = CoreCodeSigner()
         self.appleIDSigner = AppleIDSigningService(certificateSigner: self.certificateSigner)
 
         let fileManager = FileManager.default

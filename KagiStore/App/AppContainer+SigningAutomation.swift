@@ -179,7 +179,6 @@ extension AppContainer {
                let profileData = try? await vault.data(for: CertificateVaultKeys.provision(certificate.id)),
                let explicitIdentifier = try? MobileProvisionParser.explicitBundleIdentifier(from: profileData) {
                 configuration.customBundleIdentifier = explicitIdentifier
-                configuration.removeUncoveredExtensions = true
                 var slimming = configuration.slimmingOptions
                 slimming.stripWatchApps = true
                 configuration.slimmingOptions = slimming
@@ -204,8 +203,7 @@ extension AppContainer {
             if let lastFailure { throw lastFailure }
             return nil
         }
-        var configuration = automaticSigningConfiguration(for: app)
-        configuration.removeUncoveredExtensions = true
+        let configuration = automaticSigningConfiguration(for: app)
         return try await signHeadless(
             archiveURL: sourceArchive,
             credentials: credentials,
@@ -227,6 +225,7 @@ extension AppContainer {
             customBundleIdentifier: bundleIdentifier,
             customDisplayName: app.name,
             customVersion: app.version,
+            removeUncoveredExtensions: defaults.string(forKey: "extensionSigningPolicy") == "removeUncovered",
             enableFilesAccess: defaults.bool(forKey: "defaultEnableFilesAccess"),
             enableLiquidGlassCompatibility: defaults.bool(forKey: "defaultLiquidGlassCompatibility"),
             slimmingOptions: IPASlimmingOptions(

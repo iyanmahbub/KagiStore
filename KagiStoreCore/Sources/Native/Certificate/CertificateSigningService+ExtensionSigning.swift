@@ -65,13 +65,34 @@ extension CertificateSigningService {
             try context.fileManager.removeItem(at: extensionURL)
             return
         }
-        let assignment = context.extensionProfiles.first { profile in
-            profile.extensionIdentifier == bundleIdentifier
-                || profile.extensionIdentifier == sourceIdentifier
-                || profile.extensionIdentifier == fileName
-        }
+        let assignment = try ExtensionProvisioningAssignmentResolver.resolve(
+            bundleIdentifier: bundleIdentifier,
+            sourceBundleIdentifier: sourceIdentifier,
+            bundleFileName: fileName,
+            assignments: context.extensionProfiles
+        )
 
         guard let assignment else {
+            // The extension profile picker explicitly offers "Use main profile if authorized".
+            // Resolve that fallback in the signer too, using the same strict profile, device,
+            // team, and certificate checks as an assigned profile. A missing assignment alone
+            // is not a reason to strip an extension that the selected main profile authorizes.
+            if let mainProfile = context.mainProvisionData,
+               Self.teamIdentifier(in: mainProfile) == mainTeamIdentifier,
+               isProfileAuthorized(
+                    mainProfile,
+                    for: bundleIdentifier,
+                    context: context
+               ) {
+                try signExtension(
+                    at: extensionURL,
+                    bundleIdentifier: bundleIdentifier,
+                    profileData: mainProfile,
+                    context: context,
+                    failureMessage: "Failed to sign extension \(fileName) with the main app profile."
+                )
+                return
+            }
             if context.removeUncoveredExtensions {
                 try context.fileManager.removeItem(at: extensionURL)
                 return
@@ -85,6 +106,26 @@ extension CertificateSigningService {
             mainTeamIdentifier: mainTeamIdentifier,
             context: context
         )
+    }
+
+    private func isProfileAuthorized(
+        _ profileData: Data,
+        for bundleIdentifier: String,
+        context: ExtensionSigningContext
+    ) -> Bool {
+        do {
+            try SigningEntitlements.validateProfile(
+                profileData,
+                bundleIdentifier: bundleIdentifier,
+                deviceUDID: context.deviceUDID
+            )
+            if let certificates = context.p12Certificates {
+                try SigningEntitlements.validateCertificate(certificates.leaf, against: profileData)
+            }
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func signAssignedExtension(

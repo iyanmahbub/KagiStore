@@ -147,21 +147,6 @@ extension SigningSheetView {
         }
     }
 
-    @ViewBuilder
-    var extensionProfilesSection: some View {
-        if method == .certificate {
-            ExtensionProfilesSigningSection(
-                identifiers: embeddedExtensionIdentifiers,
-                candidates: extensionProfileCandidates,
-                isLoading: isLoadingExtensionIdentifiers,
-                loadError: extensionProfileLoadError,
-                selectedProfileIDs: $selectedExtensionProfileIDs,
-                strippedExtensionIdentifiers: $strippedExtensionIdentifiers,
-                removeUncoveredExtensions: $removeUncoveredExtensions
-            )
-        }
-    }
-
     var entitlementsSection: some View {
         EntitlementPresetSection(
             method: method,
@@ -301,12 +286,10 @@ extension SigningSheetView {
             slimming.stripWatchApps = true
             configuration.slimmingOptions = slimming
         }
-        stripsUnauthorizedExtensionsByPolicy = method == .appleID || profileHasExplicitAppID
         configuration.extensionProfiles = staged.assignments
         configuration.strippedExtensionIdentifiers = strippedExtensionIdentifiers.sorted()
-        configuration.removeUncoveredExtensions = method == .appleID
-            || profileHasExplicitAppID
-            || removeUncoveredExtensions
+        configuration.removeUncoveredExtensions = removeUncoveredExtensions
+        stripsUnauthorizedExtensionsByPolicy = configuration.removeUncoveredExtensions
         let report = try await inspectSigningPlan(
             configuration: configuration,
             stagedAssignments: staged

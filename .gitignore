@@ -23,6 +23,7 @@ RELEASE_NOTES.md
 .DS_Store
 
 # Assistant / editor artifacts
+.cache/signing-audit/
 .cursorrules
 .cursor/
 .github/copilot-instructions.md

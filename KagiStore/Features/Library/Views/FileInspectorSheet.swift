@@ -8,6 +8,7 @@ import UIKit
 /// Bounded text inspection, safe editing, and streamed checksums for one workspace file.
 struct FileInspectorSheet: View {
     let fileURL: URL
+    var startsInEditMode = false
 
     @Environment(\.dismiss) private var dismiss
     @State private var textContent = ""
@@ -19,6 +20,10 @@ struct FileInspectorSheet: View {
 
     private var supportsText: Bool {
         ["txt", "log", "json", "plist"].contains(fileURL.pathExtension.lowercased())
+    }
+
+    private var isInfoPlist: Bool {
+        fileURL.lastPathComponent.caseInsensitiveCompare("Info.plist") == .orderedSame
     }
 
     var body: some View {
@@ -34,7 +39,12 @@ struct FileInspectorSheet: View {
                     }
                 }
                 if supportsText {
-                    Section("Contents") {
+                    Section(isInfoPlist ? "Info.plist XML" : "Contents") {
+                        if isInfoPlist {
+                            Text("Edits are saved to this workspace file only; they do not rewrite a separate IPA archive.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                         TextEditor(text: $textContent)
                             .font(.system(.footnote, design: .monospaced))
                             .frame(minHeight: 260)
@@ -62,7 +72,7 @@ struct FileInspectorSheet: View {
                     }
                 }
             }
-            .navigationTitle("Inspect File")
+            .navigationTitle(isInfoPlist ? "Edit Info.plist" : "Inspect File")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -78,7 +88,10 @@ struct FileInspectorSheet: View {
                     }
                 }
             }
-            .task { loadFile() }
+            .task {
+                isEditing = startsInEditMode && isInfoPlist
+                loadFile()
+            }
         }
     }
 
@@ -145,6 +158,10 @@ private enum FileTextDocument {
         switch url.pathExtension.lowercased() {
         case "plist":
             let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+            if url.lastPathComponent.caseInsensitiveCompare("Info.plist") == .orderedSame,
+               !(object is [String: Any] || object is NSDictionary) {
+                throw CocoaError(.propertyListReadCorrupt)
+            }
             let xml = try PropertyListSerialization.data(fromPropertyList: object, format: .xml, options: 0)
             guard let text = String(data: xml, encoding: .utf8) else {
                 throw CocoaError(.fileReadCorruptFile)
@@ -169,7 +186,12 @@ private enum FileTextDocument {
         let data = Data(text.utf8)
         switch url.pathExtension.lowercased() {
         case "json": _ = try JSONSerialization.jsonObject(with: data)
-        case "plist": _ = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+        case "plist":
+            let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+            if url.lastPathComponent.caseInsensitiveCompare("Info.plist") == .orderedSame,
+               !(object is [String: Any] || object is NSDictionary) {
+                throw CocoaError(.propertyListWriteInvalid)
+            }
         default: break
         }
         try data.write(to: url, options: .atomic)

@@ -11,6 +11,7 @@ struct ExtensionProfilesSigningSection: View {
     let candidates: [StoredCertificate]
     let isLoading: Bool
     let loadError: String?
+    let allowsProfileAssignment: Bool
     @Binding var selectedProfileIDs: [String: UUID]
     @Binding var strippedExtensionIdentifiers: Set<String>
     @Binding var removeUncoveredExtensions: Bool
@@ -40,10 +41,17 @@ struct ExtensionProfilesSigningSection: View {
         } header: {
             Text("App Extension Profiles")
         } footer: {
-            Text(
-                "Choose which extensions to keep. Assign a profile when the main profile does not authorize "
-                    + "its bundle ID; the certificate and team must be trusted by every assigned profile."
-            )
+            if allowsProfileAssignment {
+                Text(
+                    "Choose which extensions to keep. Assign a profile when the main profile does not authorize "
+                        + "its bundle ID; the certificate and team must be trusted by every assigned profile."
+                )
+            } else {
+                Text(
+                    "Keep extensions only when the Apple ID main profile authorizes them. Unresolved extensions "
+                        + "block signing unless you explicitly select removal above or strip each extension."
+                )
+            }
         }
     }
 
@@ -58,7 +66,7 @@ struct ExtensionProfilesSigningSection: View {
                 Label("Will be removed before signing", systemImage: "trash")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else {
+            } else if allowsProfileAssignment {
                 Picker("Provisioning profile", selection: profileBinding(for: identifier)) {
                     Text("Use main profile if authorized")
                         .tag(Optional<UUID>.none)
@@ -68,6 +76,13 @@ struct ExtensionProfilesSigningSection: View {
                     }
                 }
                 .pickerStyle(.menu)
+            } else {
+                Text(
+                    "Apple ID signing uses the main profile only; unresolved extensions must be kept "
+                        + "and signing will stop, or you can explicitly remove them above."
+                )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 3)

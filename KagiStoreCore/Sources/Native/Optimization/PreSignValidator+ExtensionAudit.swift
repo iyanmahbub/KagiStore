@@ -288,7 +288,13 @@ extension PreSignValidator {
                 message: "Extension \(identity.bundleIdentifier) is not authorized by the main profile and \(action)."
             )]
         }
-        return mainProfileCertificateIssues(
+        let fallbackNotice = PreSignIssue(
+            severity: .warning,
+            code: .extensionProfileFallback,
+            message: "Extension \(identity.bundleIdentifier) has no extension-specific profile; "
+                + "the selected main profile authorizes it and will be used."
+        )
+        return [fallbackNotice] + mainProfileCertificateIssues(
             mainProvisionData,
             identifier: identity.bundleIdentifier,
             certificateDER: configuration.signingCertificateDER

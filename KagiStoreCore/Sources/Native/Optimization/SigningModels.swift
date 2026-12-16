@@ -82,6 +82,7 @@ public struct PreSignIssue: Codable, Identifiable, Equatable, Hashable, Sendable
         case unsupportedArchitecture
         case extensionBundleInvalid
         case extensionProfileMissing
+        case extensionProfileFallback
         case extensionProfileInvalid
         case certificateNotAuthorized
     }

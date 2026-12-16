@@ -32,6 +32,7 @@ targets:
           - "Resources/KagiStore-Test.entitlements"
     resources:
       - path: KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md
+      - path: KagiStoreCore/Legal/GPL-3.0.txt
       - path: KagiStoreCore/Legal/StandardSigner-MIT.txt
     configFiles:
       Test: config/Test.xcconfig
@@ -59,7 +60,7 @@ targets:
         Test:
           CODE_SIGN_ENTITLEMENTS: KagiStore/Resources/KagiStore-Test.entitlements
           ENABLE_TESTING_SEARCH_PATHS: NO
-          ENABLE_TESTABILITY: NO
+          ENABLE_TESTABILITY: YES
     dependencies:
       - package: KagiStoreCore
         product: KagiFoundation
@@ -71,6 +72,10 @@ targets:
         product: Signing
       - package: KagiStoreCore
         product: CoreSigner
+      - package: KagiStoreCore
+        product: SigningModels
+      - package: KagiStoreCore
+        product: NativeStandaloneSigner
       - package: KagiStoreCore
         product: KagiStoreNetwork
       - package: KagiStoreCore
@@ -165,6 +170,7 @@ targets:
       - KagiStoreTests/PackageLinkageTests.swift
       - KagiStoreTests/AutomaticInstallWindowAppTests.swift
       - KagiStoreTests/ExternalGuestStorefrontAccountDiagnosticsTests.swift
+      - KagiStoreTests/InstallationCoordinatorFallbackTests.swift
       - KagiStoreTests/SnapshotTests
     configFiles:
       Test: config/Test.xcconfig

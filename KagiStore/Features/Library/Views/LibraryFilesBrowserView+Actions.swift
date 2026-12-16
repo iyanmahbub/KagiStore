@@ -82,8 +82,16 @@ extension LibraryFilesBrowserView {
 
     @ViewBuilder
     func fileActions(for file: URL) -> some View {
+        if file.lastPathComponent.caseInsensitiveCompare("Info.plist") == .orderedSame {
+            Button("Edit Info.plist", systemImage: "slider.horizontal.3") {
+                inspectionURL = file
+                startsEditingInspection = true
+                showingInspection = true
+            }
+        }
         Button("Inspect and Checksum", systemImage: "number") {
             inspectionURL = file
+            startsEditingInspection = false
             showingInspection = true
         }
         if canPreview(file) {

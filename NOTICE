@@ -7,10 +7,10 @@ pinned sources, are listed in KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md.
 
 Reference projects
 ------------------
-The Free Apple ID sign-in, Anisette v3, signing, import, and install workflows are
-implemented independently in Swift and C. The following open-source projects, all
-licensed under GPL-3.0, were studied to compare protocol behavior and feature scope.
-KagiStore does not copy their source files.
+The Free Apple ID sign-in, Anisette v3, signing, import, and install workflows combine
+local code and separately attributed open-source components. The Core C subsystem adapted
+from SayoSign is GPL-3.0 and is identified with its revision in
+KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md. Other projects below were consulted as references.
 
   SayoSign   https://github.com/murk-sus/SayoSign
   Quill      https://github.com/NuzProjects/Quill

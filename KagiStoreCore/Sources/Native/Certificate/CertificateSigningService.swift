@@ -198,6 +198,18 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
                 severity: .trace,
                 summary: "Signing app extensions."
             )
+            let expectedRetainedExtensionIdentifiers = try SignedBundlePostconditionVerifier
+                .expectedRetainedExtensionIdentifiers(
+                appBundleURL: workspace.appBundleURL,
+                mainProfileData: request.mobileProvisionData,
+                extensionProfiles: request.configuration.extensionProfiles,
+                strippedExtensionIdentifiers: request.configuration.strippedExtensionIdentifiers,
+                removeUncoveredExtensions: request.configuration.removeUncoveredExtensions,
+                originalBundleIdentifier: preparation.slimReport.originalBundleIdentifier,
+                effectiveBundleIdentifier: preparation.slimReport.effectiveBundleIdentifier,
+                deviceUDID: request.deviceUDID,
+                signingCertificateDER: preparation.p12Certificates?.leaf
+            )
             try signExtensions(for: request, preparation: preparation, credentials: credentials, in: workspace)
             await recordSigningStage(
                 currentStage,
@@ -224,6 +236,36 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
                 state: ["durationMilliseconds": Self.elapsedMilliseconds(since: signatureStart, clock: clock)]
             )
 
+            currentStage = "post-sign-verification"
+            await recordSigningStage(
+                currentStage,
+                stage: "started",
+                severity: .trace,
+                summary: "Verifying embedded profiles, bundle IDs, developer teams, certificate authorization, "
+                    + "profile-derived entitlements, and extension preservation."
+            )
+            try SignedBundlePostconditionVerifier.verify(
+                appBundleURL: workspace.appBundleURL,
+                mainProfileData: request.mobileProvisionData,
+                expectedBundleIdentifier: preparation.slimReport.effectiveBundleIdentifier,
+                expectedRetainedExtensionIdentifiers: expectedRetainedExtensionIdentifiers,
+                extensionProfiles: request.configuration.extensionProfiles,
+                strippedExtensionIdentifiers: request.configuration.strippedExtensionIdentifiers,
+                removeUncoveredExtensions: request.configuration.removeUncoveredExtensions,
+                originalBundleIdentifier: preparation.slimReport.originalBundleIdentifier,
+                effectiveBundleIdentifier: preparation.slimReport.effectiveBundleIdentifier,
+                deviceUDID: request.deviceUDID,
+                signingCertificateDER: preparation.p12Certificates?.leaf,
+                customEntitlementsXML: request.configuration.customEntitlementsXML,
+                selectedAppGroups: request.configuration.selectedAppGroups
+            )
+            await recordSigningStage(
+                currentStage,
+                stage: "completed",
+                severity: .info,
+                summary: "Embedded provisioning profiles and bundle identities verified."
+            )
+
             currentStage = "archive-repack"
             let repackStart = clock.now
             await recordSigningStage(
@@ -233,12 +275,18 @@ public struct CertificateSigningService: SigningEngine.Service, Sendable {
                 summary: "Repacking signed archive."
             )
             let artifact = try createSignedArtifact(request, preparation: preparation, in: workspace)
+            do {
+                try await CoreSigningIntegrityVerifier.verifyIPA(at: artifact.signedIPAURL)
+            } catch {
+                try? workspace.fileManager.removeItem(at: artifact.signedIPAURL)
+                throw error
+            }
             let outputBytes = (try? artifact.signedIPAURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             await recordSigningStage(
                 currentStage,
                 stage: "completed",
                 severity: .info,
-                summary: "Signed archive created.",
+                summary: "Signed archive created; resource seals and CodeDirectory hashes verified.",
                 state: [
                     "durationMilliseconds": Self.elapsedMilliseconds(since: repackStart, clock: clock),
                     "byteCount": String(outputBytes)

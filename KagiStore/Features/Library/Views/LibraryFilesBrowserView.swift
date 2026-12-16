@@ -23,6 +23,7 @@ struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_lengt
     @State var isExternalFolderAccessActive = false
     @State var showingExternalFolderImporter = false
     @State var inspectionURL: URL?
+    @State var startsEditingInspection = false
     @State var showingInspection = false
     @State var temporaryMetrics = WorkspaceCleaner.TemporaryWorkspaceMetrics(itemCount: 0, byteCount: 0)
     @AppStorage("libraryFileLayout") private var layoutRawValue = LibraryFileLayout.list.rawValue
@@ -235,7 +236,7 @@ struct LibraryFilesBrowserView: View { // swiftlint:disable:this type_body_lengt
         .quickLookPreview($previewURL)
         .sheet(isPresented: $showingInspection) {
             if let inspectionURL {
-                FileInspectorSheet(fileURL: inspectionURL)
+                FileInspectorSheet(fileURL: inspectionURL, startsInEditMode: startsEditingInspection)
             }
         }
         .sheet(isPresented: $showingShareSheet) {

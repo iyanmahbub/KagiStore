@@ -2,208 +2,8 @@
 
 import CryptoKit
 import Foundation
-import KagiStoreArchives
 
-/// Verifies the signed bundle's CodeResources SHA-256 entries and Mach-O CodeDirectory page hashes.
-public enum CoreSigningIntegrityVerifier {
-    public enum VerificationError: Error, Equatable {
-        case missingSignedBundle
-        case missingCodeResources(String)
-        case invalidCodeResources(String)
-        case resourceHashMismatch(String)
-        case missingCodeDirectory(String)
-        case invalidCodeDirectory(String)
-        case codeDirectoryHashMismatch(String)
-    }
-
-    public static func verifyIPA(at archiveURL: URL) async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("CoreVerify-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try ZipArchiveService.extractArchive(at: archiveURL, to: root)
-        let fileManager = FileManager.default
-        let bundleURLs = collectBundleURLs(in: root)
-        guard !bundleURLs.isEmpty else { throw VerificationError.missingSignedBundle }
-        var verifiedCodeDirectory = false
-        for bundleURL in bundleURLs {
-            let codeResourcesURL = bundleURL.appendingPathComponent("_CodeSignature/CodeResources")
-            guard fileManager.fileExists(atPath: codeResourcesURL.path) else {
-                throw VerificationError.missingCodeResources(bundleURL.lastPathComponent)
-            }
-            try await verifyCodeResources(at: codeResourcesURL, bundleURL: bundleURL)
-            if let executable = try executableURL(in: bundleURL) {
-                try verifyCodeDirectories(
-                    at: executable,
-                    bundleURL: bundleURL,
-                    codeResourcesURL: codeResourcesURL
-                )
-                if bundleURL.pathExtension.lowercased() == "app" { verifiedCodeDirectory = true }
-            }
-        }
-        guard verifiedCodeDirectory else {
-            throw VerificationError.missingCodeDirectory("Main application executable was not found.")
-        }
-    }
-
-    private static func collectBundleURLs(in rootURL: URL) -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
-        var bundleURLs: [URL] = []
-        for case let url as URL in enumerator {
-            guard ["app", "appex", "framework"].contains(url.pathExtension.lowercased()) else { continue }
-            bundleURLs.append(url)
-        }
-        return bundleURLs
-    }
-
-    private static func verifyCodeResources(at url: URL, bundleURL: URL) async throws {
-        let plistData = try Data(contentsOf: url)
-        guard let plist = try PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any],
-              let files2 = plist["files2"] as? [String: Any] else {
-            throw VerificationError.invalidCodeResources(url.path)
-        }
-        var digests: [String: String] = [:]
-        for (path, value) in files2 {
-            guard let dictionary = value as? [String: Any] else {
-                throw VerificationError.invalidCodeResources(url.path)
-            }
-            if let hash = dictionary["hash2"] as? String, hash.hasPrefix("data:") {
-                digests[path] = String(hash.dropFirst("data:".count))
-            } else if let hash = dictionary["hash2"] as? Data {
-                digests[path] = hash.base64EncodedString()
-            } else if dictionary["cdhash"] == nil {
-                throw VerificationError.invalidCodeResources(url.path)
-            }
-        }
-        let paths = digests.keys.sorted()
-        let calculated = try await CodeResourcesHasher.hashFiles(under: bundleURL, relativePaths: paths)
-        for digest in calculated {
-            guard let expected = digests[digest.relativePath], expected == digest.base64 else {
-                throw VerificationError.resourceHashMismatch(digest.relativePath)
-            }
-        }
-    }
-
-    private static func executableURL(in bundleURL: URL) throws -> URL? {
-        let infoURL = bundleURL.appendingPathComponent("Info.plist")
-        guard let data = try? Data(contentsOf: infoURL),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let name = plist["CFBundleExecutable"] as? String,
-              !name.isEmpty,
-              !name.contains("/") else { return nil }
-        return bundleURL.appendingPathComponent(name)
-    }
-
-    private static func verifyCodeDirectories(
-        at executableURL: URL,
-        bundleURL: URL,
-        codeResourcesURL: URL
-    ) throws {
-        let data = try Data(contentsOf: executableURL, options: [.mappedIfSafe])
-        let slices = try MachOSignatureSlices.slices(in: data)
-        let specialFiles = [
-            -1: bundleURL.appendingPathComponent("Info.plist"),
-            -3: codeResourcesURL
-        ]
-        for slice in slices {
-            try MachOSignatureSlices.verifyCodeDirectory(
-                in: slice,
-                name: executableURL.lastPathComponent,
-                specialFiles: specialFiles
-            )
-        }
-    }
-}
-
-private enum MachOSignatureSlices {
-    static func slices(in data: Data) throws -> [Data] {
-        let bytes = Array(data)
-        guard bytes.count >= 4 else {
-            throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory("Short Mach-O header")
-        }
-        let magic = Array(bytes.prefix(4))
-        if magic == [0xCA, 0xFE, 0xBA, 0xBE] || magic == [0xCA, 0xFE, 0xBA, 0xBF] {
-            return try fatSlices(data, bigEndian: true, is64Bit: magic[3] == 0xBF)
-        }
-        if magic == [0xBE, 0xBA, 0xFE, 0xCA] || magic == [0xBF, 0xBA, 0xFE, 0xCA] {
-            return try fatSlices(data, bigEndian: false, is64Bit: magic[0] == 0xBF)
-        }
-        return [data]
-    }
-
-    private static func fatSlices(_ data: Data, bigEndian: Bool, is64Bit: Bool) throws -> [Data] {
-        let count = Int(try read32(data, at: 4, bigEndian: bigEndian))
-        guard count > 0, count <= 64 else {
-            throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory("Invalid fat Mach-O slice count")
-        }
-        let recordSize = is64Bit ? 32 : 20
-        var slices: [Data] = []
-        for index in 0..<count {
-            let record = 8 + index * recordSize
-            let offset: UInt64
-            let size: UInt64
-            if is64Bit {
-                offset = try read64(data, at: record + 8, bigEndian: bigEndian)
-                size = try read64(data, at: record + 16, bigEndian: bigEndian)
-            } else {
-                offset = UInt64(try read32(data, at: record + 8, bigEndian: bigEndian))
-                size = UInt64(try read32(data, at: record + 12, bigEndian: bigEndian))
-            }
-            guard offset <= UInt64(data.count), size <= UInt64(data.count) - offset else {
-                throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
-                    "Fat Mach-O slice exceeds file bounds"
-                )
-            }
-            slices.append(data.subdata(in: Int(offset)..<Int(offset + size)))
-        }
-        return slices
-    }
-
-    static func verifyCodeDirectory(in data: Data, name: String, specialFiles: [Int: URL]) throws {
-        try MachOCodeDirectoryVerifier.verifyCodeDirectory(
-            in: data,
-            name: name,
-            specialFiles: specialFiles
-        )
-    }
-
-    private static func read32(_ data: Data, at offset: Int, bigEndian: Bool) throws -> UInt32 {
-        guard offset >= 0, offset + 4 <= data.count else {
-            throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory("Truncated fat header")
-        }
-        let bytes = [UInt8](data[offset..<(offset + 4)])
-        return bigEndian
-            ? UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16 | UInt32(bytes[2]) << 8 | UInt32(bytes[3])
-            : UInt32(bytes[3]) << 24 | UInt32(bytes[2]) << 16 | UInt32(bytes[1]) << 8 | UInt32(bytes[0])
-    }
-
-    private static func read64(_ data: Data, at offset: Int, bigEndian: Bool) throws -> UInt64 {
-        let first = offset + (bigEndian ? 0 : 4)
-        let second = offset + (bigEndian ? 4 : 0)
-        return UInt64(try read32(data, at: first, bigEndian: bigEndian)) << 32
-            | UInt64(try read32(data, at: second, bigEndian: bigEndian))
-    }
-}
-
-private enum MachOCodeDirectoryVerifier {
-    static func verifyCodeDirectory(in data: Data, name: String, specialFiles: [Int: URL]) throws {
-        let signatureRange = try embeddedSignatureRange(in: data, name: name)
-        let blob = data.subdata(in: signatureRange)
-        let codeDirectoryOffset = try codeDirectoryOffset(in: blob, name: name)
-        try verifyCodeDirectoryBlob(
-            blob,
-            offset: codeDirectoryOffset,
-            executable: data,
-            specialFiles: specialFiles,
-            name: name
-        )
-    }
-
+enum MachOCodeDirectoryVerifier {
     private static func embeddedSignatureRange(in data: Data, name: String) throws -> Range<Int> {
         let magic = Array(data.prefix(4))
         let isLittleEndian: Bool
@@ -283,7 +83,7 @@ private enum MachOCodeDirectoryVerifier {
         _ blob: Data,
         offset: Int,
         executable: Data,
-        specialFiles: [Int: URL],
+        specialFiles: [Int: Data],
         name: String
     ) throws {
         let layout = try codeDirectoryLayout(
@@ -422,19 +222,18 @@ private enum MachOCodeDirectoryVerifier {
 
     private static func verifySpecialFileHashes(
         _ blob: Data,
-        specialFiles: [Int: URL],
+        specialFiles: [Int: Data],
         layout: CodeDirectoryLayout,
         name: String
     ) throws {
         let bytes = Array(blob)
-        for (specialSlot, fileURL) in specialFiles {
+        for (specialSlot, specialData) in specialFiles {
             let hashSlot = -specialSlot
             guard hashSlot <= layout.specialSlots else {
                 throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
                     "CodeDirectory omits required special slot \(specialSlot): \(name)"
                 )
             }
-            let specialData = try Data(contentsOf: fileURL)
             let digest = Data(SHA256.hash(data: specialData))
             let hashStart = layout.offset + layout.hashOffset - hashSlot * layout.hashSize
             let expected = Data(bytes[hashStart..<(hashStart + layout.hashSize)])
@@ -473,4 +272,152 @@ private enum MachOCodeDirectoryVerifier {
     private static func readBigEndian64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
         UInt64(readBigEndian32(bytes, at: offset)) << 32 | UInt64(readBigEndian32(bytes, at: offset + 4))
     }
+}
+
+extension MachOCodeDirectoryVerifier {
+    static func verifyEmbeddedEntitlements(
+        in data: Data,
+        expectedXML: Data,
+        expectedDER: Data,
+        name: String
+    ) throws {
+        let signatureRange = try embeddedSignatureRange(in: data, name: name)
+        let superBlob = data.subdata(in: signatureRange)
+        let bytes = Array(superBlob)
+        let declaredLength = Int(readBigEndian32(bytes, at: 4))
+        let count = Int(readBigEndian32(bytes, at: 8))
+        guard readBigEndian32(bytes, at: 0) == 0xFADE0CC0,
+              declaredLength >= 12,
+              declaredLength <= bytes.count,
+              count > 0,
+              count <= 256,
+              12 + count * 8 <= declaredLength else {
+            throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                "Malformed embedded signature while reading entitlements: \(name)"
+            )
+        }
+
+        var foundEntitlements = false
+        var seenEntitlementSlots = Set<UInt32>()
+        for index in 0..<count {
+            let entry = 12 + index * 8
+            let slot = readBigEndian32(bytes, at: entry)
+            guard slot == 5 || slot == 7 else { continue }
+            guard seenEntitlementSlots.insert(slot).inserted else {
+                throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                    "Duplicate entitlement blob slot: \(name)"
+                )
+            }
+            let offset = Int(readBigEndian32(bytes, at: entry + 4))
+            guard offset >= 12 + count * 8, offset + 8 <= declaredLength else {
+                throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                    "Invalid entitlement blob offset: \(name)"
+                )
+            }
+            let magic = readBigEndian32(bytes, at: offset)
+            let blobLength = Int(readBigEndian32(bytes, at: offset + 4))
+            guard blobLength >= 8, blobLength <= declaredLength - offset else {
+                throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                    "Invalid entitlement blob length: \(name)"
+                )
+            }
+            let payload = superBlob.subdata(in: (offset + 8)..<(offset + blobLength))
+            if slot == 5 {
+                guard magic == 0xFADE7171,
+                      propertyList(payload, equals: expectedXML) else {
+                    throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                        "Embedded XML entitlements are not authorized for \(name)"
+                    )
+                }
+            } else {
+                guard magic == 0xFADE7172, payload == expectedDER else {
+                    throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                        "Embedded DER entitlements are not authorized for \(name)"
+                    )
+                }
+            }
+            foundEntitlements = true
+        }
+        guard foundEntitlements else {
+            throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                "Missing embedded entitlements: \(name)"
+            )
+        }
+    }
+
+    private static func propertyList(_ data: Data, equals expectedData: Data) -> Bool {
+        guard let actualValue = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let expectedValue = try? PropertyListSerialization.propertyList(
+                from: expectedData,
+                options: [],
+                format: nil
+              ),
+              let actual = actualValue as? NSObject,
+              let expected = expectedValue as? NSObject else { return false }
+        return actual.isEqual(expected)
+    }
+
+    static func verifyCodeDirectory(in data: Data, name: String, specialFiles: [Int: URL]) throws {
+        let signatureRange = try embeddedSignatureRange(in: data, name: name)
+        let blob = data.subdata(in: signatureRange)
+        let codeDirectoryOffset = try codeDirectoryOffset(in: blob, name: name)
+        var specialFileData = try specialFiles.mapValues { try Data(contentsOf: $0) }
+        for (slot, entitlementBlob) in try embeddedEntitlementBlobs(in: data, name: name) {
+            specialFileData[slot] = entitlementBlob
+        }
+        try verifyCodeDirectoryBlob(
+            blob,
+            offset: codeDirectoryOffset,
+            executable: data,
+            specialFiles: specialFileData,
+            name: name
+        )
+    }
+
+    private static func embeddedEntitlementBlobs(in data: Data, name: String) throws -> [Int: Data] {
+        let signatureRange = try embeddedSignatureRange(in: data, name: name)
+        let signature = data.subdata(in: signatureRange)
+        let bytes = Array(signature)
+        let declaredLength = Int(readBigEndian32(bytes, at: 4))
+        let count = Int(readBigEndian32(bytes, at: 8))
+        guard readBigEndian32(bytes, at: 0) == 0xFADE0CC0,
+              declaredLength >= 12,
+              declaredLength <= bytes.count,
+              count > 0,
+              count <= 256,
+              12 + count * 8 <= declaredLength else {
+            throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                "Malformed signature while verifying entitlement hashes: \(name)"
+            )
+        }
+        var blobs: [Int: Data] = [:]
+        for index in 0..<count {
+            let entry = 12 + index * 8
+            let slot = readBigEndian32(bytes, at: entry)
+            guard slot == 5 || slot == 7 else { continue }
+            let offset = Int(readBigEndian32(bytes, at: entry + 4))
+            guard offset >= 12 + count * 8, offset + 8 <= declaredLength else {
+                throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                    "Invalid entitlement blob offset: \(name)"
+                )
+            }
+            let magic = readBigEndian32(bytes, at: offset)
+            let length = Int(readBigEndian32(bytes, at: offset + 4))
+            guard length >= 8, length <= declaredLength - offset,
+                  (slot == 5 && magic == 0xFADE7171) || (slot == 7 && magic == 0xFADE7172) else {
+                throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                    "Invalid entitlement blob: \(name)"
+                )
+            }
+            let hashSlot = slot == 5 ? -5 : -7
+            guard blobs[hashSlot] == nil else {
+                throw CoreSigningIntegrityVerifier.VerificationError.invalidCodeDirectory(
+                    "Duplicate entitlement blob slot: \(name)"
+                )
+            }
+            blobs[hashSlot] = signature.subdata(in: offset..<(offset + length))
+        }
+        return blobs
+    }
+
 }

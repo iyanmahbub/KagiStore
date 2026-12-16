@@ -15,7 +15,9 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "KagiFoundation", targets: ["KagiFoundation"]),
+        .library(name: "SigningModels", targets: ["SigningModels"]),
         .library(name: "CoreSigner", targets: ["CoreSigner"]),
+        .library(name: "NativeStandaloneSigner", targets: ["NativeStandaloneSigner"]),
         .library(name: "CZstd", targets: ["CZstd"]),
         .library(name: "Archives", targets: ["KagiStoreArchives"]),
         .library(name: "KagiStoreMachO", targets: ["KagiStoreMachO"]),
@@ -33,10 +35,53 @@ let package = Package(
             path: "Sources/KagiFoundation"
         ),
         .target(
+            name: "SigningModels",
+            dependencies: ["KagiFoundation", "Storage"],
+            path: "Sources/Native/Optimization",
+            sources: ["SigningModels.swift"],
+            swiftSettings: strictConcurrency
+        ),
+        .target(
+            name: "KagiCoreC",
+            path: "Sources/KagiCoreC",
+            publicHeadersPath: "include",
+            cSettings: [
+                .headerSearchPath("include"),
+                .define("_GNU_SOURCE", to: "1")
+            ],
+            linkerSettings: [
+                .linkedLibrary("z"),
+                .linkedFramework("Compression"),
+                .linkedFramework("Security")
+            ]
+        ),
+        .target(
             name: "CoreSigner",
-            dependencies: ["KagiFoundation", "Signing", "KagiStoreArchives", "Storage"],
+            dependencies: ["KagiCoreC", "KagiFoundation", "SigningModels"],
             path: "Sources/Core",
             swiftSettings: strictConcurrency
+        ),
+        .target(
+            name: "CNativeSigningEngine",
+            path: "Sources/Native/SigningCore",
+            publicHeadersPath: "include",
+            cSettings: [
+                .headerSearchPath("include"),
+                .define("_GNU_SOURCE", to: "1")
+            ],
+            linkerSettings: [
+                .linkedLibrary("z"),
+                .linkedFramework("Compression"),
+                .linkedFramework("Security"),
+                .linkedFramework("CoreFoundation")
+            ]
+        ),
+        .target(
+            name: "NativeStandaloneSigner",
+            dependencies: ["CNativeSigningEngine"],
+            path: "Sources/Native/Standalone",
+            swiftSettings: strictConcurrency,
+            linkerSettings: [.linkedFramework("Security")]
         ),
         .target(
             name: "CZstd",
@@ -142,13 +187,15 @@ let package = Package(
                 "KagiStoreMachO",
                 "KagiFoundation",
                 "Storage",
+                "SigningModels",
+                "CNativeSigningEngine",
                 "CZsignEngine",
                 "CNativeSigner",
                 "CPKCS12Fallback",
                 .product(name: "OpenSSL", package: "OpenSSL")
             ],
             path: "Sources/Native",
-            exclude: ["CCore"],
+            exclude: ["CCore", "Optimization/SigningModels.swift"],
             swiftSettings: strictConcurrency
         ),
         // Keep Apple's `Network` framework unambiguous inside this package target.
@@ -192,7 +239,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CoreSignerTests",
-            dependencies: ["CoreSigner", "Signing", "KagiStoreArchives", "KagiFoundation"],
+            dependencies: ["CoreSigner", "KagiCoreC", "Signing", "SigningModels", "KagiStoreArchives", "KagiFoundation"],
             path: "Tests/CoreSignerTests",
             swiftSettings: strictConcurrency
         ),

@@ -5,6 +5,20 @@ import XCTest
 @testable import Signing
 
 final class SigningEntitlementsTests: XCTestCase {
+    func testMalformedProvisioningProfileCannotProduceSigningEntitlements() {
+        XCTAssertThrowsError(try SigningEntitlements.data(
+            profileData: Data("not a provisioning profile".utf8),
+            bundleIdentifier: "com.example.fixture"
+        )) { error in
+            guard let parseError = error as? MobileProvisionParser.ParseError else {
+                XCTFail("Unexpected profile parsing error: \(error)")
+                return
+            }
+            if case .missingPropertyList = parseError { return }
+            XCTFail("Expected missing embedded plist, got \(parseError)")
+        }
+    }
+
     func testExplicitProfileAppIDProvidesDefaultBundleIdentifier() throws {
         let profile = try makeProfile(
             applicationIdentifier: "TEAM123456.com.example.profiled",
@@ -74,6 +88,49 @@ final class SigningEntitlementsTests: XCTestCase {
             XCTAssertEqual(
                 error as? SigningEntitlements.ValidationError,
                 .unauthorizedAppGroup("group.attacker.private")
+            )
+        }
+    }
+
+    func testKeychainAccessGroupsAreRestrictedToProfilePatterns() throws {
+        let profile = try makeProfile(
+            applicationIdentifier: "TEAM123456.*",
+            entitlements: [
+                "application-identifier": "TEAM123456.*",
+                "keychain-access-groups": [
+                    "TEAM123456.com.example.*",
+                    "TEAM123456.com.example.shared"
+                ]
+            ]
+        )
+        let authorizedCustomEntitlements = try plistXML([
+            "keychain-access-groups": [
+                "TEAM123456.com.example.reader",
+                "TEAM123456.com.example.shared"
+            ]
+        ])
+        let resolvedData = try SigningEntitlements.data(
+            profileData: profile,
+            customEntitlementsXML: authorizedCustomEntitlements,
+            bundleIdentifier: "com.example.reader"
+        )
+        let resolved = try PropertyListSerialization.propertyList(from: resolvedData, format: nil) as? [String: Any]
+        XCTAssertEqual(
+            resolved?["keychain-access-groups"] as? [String],
+            ["TEAM123456.com.example.reader", "TEAM123456.com.example.shared"]
+        )
+
+        let unauthorizedCustomEntitlements = try plistXML([
+            "keychain-access-groups": ["TEAM123456.com.attacker.reader"]
+        ])
+        XCTAssertThrowsError(try SigningEntitlements.data(
+            profileData: profile,
+            customEntitlementsXML: unauthorizedCustomEntitlements,
+            bundleIdentifier: "com.example.reader"
+        )) { error in
+            XCTAssertEqual(
+                error as? SigningEntitlements.ValidationError,
+                .unauthorizedEntitlement("keychain-access-groups")
             )
         }
     }
