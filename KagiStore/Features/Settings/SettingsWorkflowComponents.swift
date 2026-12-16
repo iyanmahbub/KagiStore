@@ -7,7 +7,7 @@ struct SettingsWorkflowBadge: View {
     let symbol: String
     let tint: Color
 
-    @Environment(\.accessibilityContrast) private var accessibilityContrast
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     private var foreground: Color {
         let color = UIColor(tint)
@@ -30,7 +30,7 @@ struct SettingsWorkflowBadge: View {
             .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(accessibilityContrast == .increased ? 0.8 : 0.14), lineWidth: accessibilityContrast == .increased ? 1.5 : 0.75)
+                    .strokeBorder(Color.primary.opacity(colorSchemeContrast == .increased ? 0.8 : 0.14), lineWidth: colorSchemeContrast == .increased ? 1.5 : 0.75)
             }
             .accessibilityHidden(true)
     }
