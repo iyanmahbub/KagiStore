@@ -38,6 +38,18 @@ let package = Package(
             name: "SigningModels",
             dependencies: ["KagiFoundation", "Storage"],
             path: "Sources/Native/Optimization",
+            exclude: [
+                "AppCloner.swift",
+                "BatchSigningCoordinator.swift",
+                "IPASlimmer.swift",
+                "IPAStudioAnalyzer.swift",
+                "IPAStudioDiffer.swift",
+                "PreSignValidator+ExtensionAudit.swift",
+                "PreSignValidator+MainAudit.swift",
+                "PreSignValidator.swift",
+                "SigningDurationEstimator.swift",
+                "UDIDMatcher.swift"
+            ],
             sources: ["SigningModels.swift"],
             swiftSettings: strictConcurrency
         ),
@@ -51,7 +63,7 @@ let package = Package(
             ],
             linkerSettings: [
                 .linkedLibrary("z"),
-                .linkedFramework("Compression"),
+                .linkedLibrary("compression"),
                 .linkedFramework("Security")
             ]
         ),
@@ -71,7 +83,7 @@ let package = Package(
             ],
             linkerSettings: [
                 .linkedLibrary("z"),
-                .linkedFramework("Compression"),
+                .linkedLibrary("compression"),
                 .linkedFramework("Security"),
                 .linkedFramework("CoreFoundation")
             ]
@@ -97,7 +109,7 @@ let package = Package(
             path: "Sources/CCompression",
             publicHeadersPath: "include",
             linkerSettings: [
-                .linkedFramework("Compression")
+                .linkedLibrary("compression")
             ]
         ),
         .target(
@@ -135,6 +147,7 @@ let package = Package(
                 .unsafeFlags(["-std=c++17"])
             ],
             linkerSettings: [
+                .linkedLibrary("c++"),
                 .linkedFramework("Foundation"),
                 .linkedFramework("OpenSSL")
             ]

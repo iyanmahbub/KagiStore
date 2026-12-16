@@ -256,6 +256,23 @@ class DuplicateSwiftDeclarationGuardTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
 
+class CompressionLinkerSettingGuardTests(unittest.TestCase):
+    def test_rejects_framework_and_requires_system_library_linkage(self) -> None:
+        invalid = 'linkerSettings: [.linkedFramework("Compression")]'
+        issues = ci_preflight.compression_linker_setting_issues(invalid)
+        self.assertEqual(len(issues), 2)
+        self.assertIn('.linkedLibrary("compression")', issues[0])
+        self.assertIn("missing .linkedLibrary", issues[1])
+
+    def test_accepts_the_compression_system_library(self) -> None:
+        valid = 'linkerSettings: [.linkedLibrary("compression")]'
+        self.assertEqual(ci_preflight.compression_linker_setting_issues(valid), [])
+
+    def test_repository_package_uses_compression_library(self) -> None:
+        manifest = (ci_preflight.ROOT / "KagiStoreCore/Package.swift").read_text(encoding="utf-8")
+        self.assertEqual(ci_preflight.compression_linker_setting_issues(manifest), [])
+
+
 class CrossTargetCGlobalSymbolGuardTests(unittest.TestCase):
     def test_reports_duplicate_external_functions_across_targets(self) -> None:
         manifest = '''let package = Package(targets: [

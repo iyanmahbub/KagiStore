@@ -87,7 +87,7 @@ final class BackgroundSigningQueueTests: XCTestCase {
             let attempts = AttemptCounter()
             do {
                 _ = try await BackgroundSigningRetryPolicy.perform(baseDelay: .zero) {
-                    attempts.increment()
+                    _ = attempts.increment()
                     throw failure
                 } as String
                 XCTFail("Expected \(failure)")
@@ -136,4 +136,3 @@ final class BackgroundSigningQueueTests: XCTestCase {
         XCTFail("Timed out waiting for the queue state", file: file, line: line)
     }
 }
-

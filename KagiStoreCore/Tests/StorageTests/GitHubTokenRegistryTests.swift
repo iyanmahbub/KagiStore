@@ -6,7 +6,7 @@ import XCTest
 
 final class GitHubTokenRegistryTests: XCTestCase {
     func testNamedTokenCRUDDefaultAndPerAppOverride() async throws {
-        let fixture = try RegistryFixture()
+        let fixture = RegistryFixture()
         defer { fixture.remove() }
         let registry = GitHubTokenRegistry(vault: fixture.vault, metadataKey: fixture.key)
         let first = try await registry.add(name: "Work", token: "ghp-work")
@@ -36,7 +36,7 @@ final class GitHubTokenRegistryTests: XCTestCase {
     }
 
     func testDeletingReferencedTokenRequiresAndAppliesReplacement() async throws {
-        let fixture = try RegistryFixture()
+        let fixture = RegistryFixture()
         defer { fixture.remove() }
         let registry = GitHubTokenRegistry(vault: fixture.vault, metadataKey: fixture.key)
         let oldToken = try await registry.add(name: "Old", token: "old-value")

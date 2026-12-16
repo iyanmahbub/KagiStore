@@ -1807,6 +1807,28 @@ def cross_target_c_global_symbol_issues(
                     owners[emitted] = (target, location)
     return issues
 
+def compression_linker_setting_issues(manifest: str) -> list[str]:
+    """Require the Compression system library rather than a nonexistent framework."""
+    issues: list[str] = []
+    if re.search(r'\.linkedFramework\s*\(\s*"Compression"\s*\)', manifest):
+        issues.append(
+            'KagiStoreCore must link Compression as .linkedLibrary("compression"), '
+            'not .linkedFramework("Compression").'
+        )
+    if not re.search(r'\.linkedLibrary\s*\(\s*"compression"\s*\)', manifest):
+        issues.append('KagiStoreCore is missing .linkedLibrary("compression") for Apple Compression APIs.')
+    return issues
+
+
+def check_compression_linker_setting() -> list[str]:
+    manifest_path = ROOT / "KagiStoreCore/Package.swift"
+    try:
+        manifest = manifest_path.read_text(encoding="utf-8")
+    except OSError as error:
+        return [f"Could not read SwiftPM manifest {manifest_path.relative_to(ROOT)}: {error}"]
+    return compression_linker_setting_issues(manifest)
+
+
 def check_cross_target_c_global_symbols() -> list[str]:
     package_root = ROOT / "KagiStoreCore"
     manifest_path = package_root / "Package.swift"
@@ -1841,6 +1863,7 @@ def main() -> int:
     issues = security_check(paths)
     issues.extend(check_mixed_language_swiftpm_targets())
     issues.extend(check_cross_target_c_global_symbols())
+    issues.extend(check_compression_linker_setting())
     issues.extend(check_swift_static_guards(static_guard_swift_paths(args.staged)))
     issues.extend(check_repository_duplicate_swift_declarations())
     issues.extend(check_repository_section_headers())
