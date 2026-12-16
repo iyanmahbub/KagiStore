@@ -52,17 +52,7 @@ extension LocalHTTPSInstaller {
             try await withCheckedThrowingContinuation { continuation in
                 guard completion.install(continuation) else { return }
                 completion.start {
-                    connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
-                        if let error {
-                            completion.resume(throwing: error)
-                        } else if let data, !data.isEmpty {
-                            completion.resume(returning: (data: data, isComplete: isComplete))
-                        } else if isComplete {
-                            completion.resume(throwing: LocalHTTPSClientError.disconnected)
-                        } else {
-                            completion.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
-                        }
-                    }
+                    LocalHTTPSReceiveCallback.start(on: connection, box: completion)
                 }
             }
         } onCancel: {
@@ -116,13 +106,7 @@ extension LocalHTTPSInstaller {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 guard completion.install(continuation) else { return }
                 completion.start {
-                    connection.send(content: data, completion: .contentProcessed { error in
-                        if let error {
-                            completion.resume(throwing: error)
-                        } else {
-                            completion.resume(returning: ())
-                        }
-                    })
+                    LocalHTTPSSendCallback.start(on: connection, data: data, box: completion)
                 }
             }
         } onCancel: {
@@ -299,5 +283,40 @@ final class OneShotConnectionCompletion<Value: Sendable>: @unchecked Sendable {
         if cancelConnection { cancellation.cancel() }
         if let continuation { result.resume(continuation) }
         return true
+    }
+}
+
+private enum LocalHTTPSReceiveCallback {
+    nonisolated static func start(
+        on connection: NWConnection,
+        box: OneShotConnectionCompletion<(data: Data, isComplete: Bool)>
+    ) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
+            if let error {
+                box.resume(throwing: error)
+            } else if let data, !data.isEmpty {
+                box.resume(returning: (data: data, isComplete: isComplete))
+            } else if isComplete {
+                box.resume(throwing: LocalHTTPSClientError.disconnected)
+            } else {
+                box.resume(throwing: KagiError.unavailable("The client sent an empty request chunk."))
+            }
+        }
+    }
+}
+
+private enum LocalHTTPSSendCallback {
+    nonisolated static func start(
+        on connection: NWConnection,
+        data: Data,
+        box: OneShotConnectionCompletion<Void>
+    ) {
+        connection.send(content: data, completion: .contentProcessed { error in
+            if let error {
+                box.resume(throwing: error)
+            } else {
+                box.resume(returning: ())
+            }
+        })
     }
 }

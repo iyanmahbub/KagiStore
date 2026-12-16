@@ -2,6 +2,13 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreMachO
+@preconcurrency import Network
+import Storage
+
+import KagiStoreMachO
+import Foundation
+import KagiFoundation
 @preconcurrency import Network
 import Storage
 
@@ -52,12 +59,8 @@ public actor TransferHubServer: TransferServerProviding {
         try fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
         let networkListener = try NWListener(using: .tcp, on: .any)
         listener = networkListener
-        networkListener.newConnectionHandler = { [weak self] connection in
-            Task { await self?.serve(connection) }
-        }
-        networkListener.stateUpdateHandler = { [weak self] state in
-            Task { await self?.handleListenerState(state) }
-        }
+        networkListener.newConnectionHandler = Self.newConnectionHandler(self)
+        networkListener.stateUpdateHandler = Self.listenerStateHandler(self)
 
         let port: UInt16
         do {
@@ -129,6 +132,22 @@ public actor TransferHubServer: TransferServerProviding {
 
     public func requiresAuthentication() -> Bool {
         credentials != nil
+    }
+
+    private nonisolated static func newConnectionHandler(
+        _ server: TransferHubServer
+    ) -> @Sendable (NWConnection) -> Void {
+        { [weak server] connection in
+            Task { await server?.serve(connection) }
+        }
+    }
+
+    private nonisolated static func listenerStateHandler(
+        _ server: TransferHubServer
+    ) -> @Sendable (NWListener.State) -> Void {
+        { [weak server] state in
+            Task { await server?.handleListenerState(state) }
+        }
     }
 
     private func handleListenerState(_ state: NWListener.State) {

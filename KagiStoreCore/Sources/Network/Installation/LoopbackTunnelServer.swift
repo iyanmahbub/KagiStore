@@ -1,6 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreMachO
+@preconcurrency import Network
+
+import KagiStoreMachO
+import Foundation
 @preconcurrency import Network
 
 /// UDP loopback endpoint that reflects authenticated IPv4 packets for 10.7.1.1.
@@ -59,12 +64,8 @@ public actor LoopbackTunnelServer {
             )
             let createdListener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!)
             listener = createdListener
-            createdListener.newConnectionHandler = { [weak self] connection in
-                Task { await self?.serve(connection) }
-            }
-            createdListener.stateUpdateHandler = { [weak self] state in
-                Task { await self?.listenerChanged(state, listener: createdListener) }
-            }
+            createdListener.newConnectionHandler = Self.newConnectionHandler(self)
+            createdListener.stateUpdateHandler = Self.listenerStateHandler(self, listener: createdListener)
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 startContinuation = continuation
                 createdListener.start(queue: queue)
@@ -91,6 +92,23 @@ public actor LoopbackTunnelServer {
         connections.removeAll()
         noise = nil
         currentStatus = .stopped
+    }
+
+    private nonisolated static func newConnectionHandler(
+        _ server: LoopbackTunnelServer
+    ) -> @Sendable (NWConnection) -> Void {
+        { [weak server] connection in
+            Task { await server?.serve(connection) }
+        }
+    }
+
+    private nonisolated static func listenerStateHandler(
+        _ server: LoopbackTunnelServer,
+        listener: NWListener
+    ) -> @Sendable (NWListener.State) -> Void {
+        { [weak server] state in
+            Task { await server?.listenerChanged(state, listener: listener) }
+        }
     }
 
     private func listenerChanged(_ state: NWListener.State, listener expectedListener: NWListener) {
@@ -138,23 +156,13 @@ public actor LoopbackTunnelServer {
 
     private func receiveMessage(from connection: NWConnection) async throws -> Data? {
         try await withCheckedThrowingContinuation { continuation in
-            connection.receiveMessage { content, _, isComplete, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if isComplete, content == nil {
-                    continuation.resume(returning: nil)
-                } else {
-                    continuation.resume(returning: content ?? Data())
-                }
-            }
+            LoopbackTunnelNetworkCallbacks.receiveMessage(from: connection, continuation: continuation)
         }
     }
 
     private func send(_ data: Data, over connection: NWConnection) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-            })
+            LoopbackTunnelNetworkCallbacks.send(data, over: connection, continuation: continuation)
         }
     }
 
@@ -162,5 +170,30 @@ public actor LoopbackTunnelServer {
         guard let networkError = error as? NWError,
               case .posix(let code) = networkError else { return false }
         return code == .EADDRINUSE
+    }
+}
+
+
+private enum LoopbackTunnelNetworkCallbacks {
+    nonisolated static func receiveMessage(
+        from connection: NWConnection,
+        continuation: CheckedContinuation<Data?, any Error>
+    ) {
+        connection.receiveMessage { content, _, isComplete, error in
+            if let error { continuation.resume(throwing: error) }
+            else if isComplete, content == nil { continuation.resume(returning: nil) }
+            else { continuation.resume(returning: content ?? Data()) }
+        }
+    }
+
+    nonisolated static func send(
+        _ data: Data,
+        over connection: NWConnection,
+        continuation: CheckedContinuation<Void, any Error>
+    ) {
+        connection.send(content: data, completion: .contentProcessed { error in
+            if let error { continuation.resume(throwing: error) }
+            else { continuation.resume() }
+        })
     }
 }

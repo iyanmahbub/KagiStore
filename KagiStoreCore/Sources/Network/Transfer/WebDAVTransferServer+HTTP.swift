@@ -27,17 +27,7 @@ extension WebDAVTransferServer {
 
     func readChunk(from connection: NWConnection) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if let data, !data.isEmpty {
-                    continuation.resume(returning: data)
-                } else if isComplete {
-                    continuation.resume(returning: Data())
-                } else {
-                    continuation.resume(throwing: HTTPFailure(status: 400, message: "Incomplete request body"))
-                }
-            }
+            WebDAVNetworkCallbacks.receive(connection, continuation: continuation)
         }
     }
 
@@ -59,13 +49,33 @@ extension WebDAVTransferServer {
 
     func send(_ data: Data, over connection: NWConnection) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            })
+            WebDAVNetworkCallbacks.send(data, over: connection, continuation: continuation)
         }
+    }
+}
+
+
+private enum WebDAVNetworkCallbacks {
+    nonisolated static func receive(
+        _ connection: NWConnection,
+        continuation: CheckedContinuation<Data, any Error>
+    ) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
+            if let error { continuation.resume(throwing: error) }
+            else if let data, !data.isEmpty { continuation.resume(returning: data) }
+            else if isComplete { continuation.resume(returning: Data()) }
+            else { continuation.resume(throwing: HTTPFailure(status: 400, message: "Incomplete request body")) }
+        }
+    }
+
+    nonisolated static func send(
+        _ data: Data,
+        over connection: NWConnection,
+        continuation: CheckedContinuation<Void, any Error>
+    ) {
+        connection.send(content: data, completion: .contentProcessed { error in
+            if let error { continuation.resume(throwing: error) }
+            else { continuation.resume() }
+        })
     }
 }

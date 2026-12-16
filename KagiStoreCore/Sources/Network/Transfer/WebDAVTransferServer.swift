@@ -2,6 +2,12 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreMachO
+@preconcurrency import Network
+
+import KagiStoreMachO
+import Foundation
+import KagiFoundation
 @preconcurrency import Network
 
 /// Local `NWListener` HTTP/WebDAV console that accepts browser uploads and Finder/Files mounting.
@@ -63,12 +69,8 @@ public actor WebDAVTransferServer {
             networkListener = try NWListener(using: .tcp, on: .any)
         }
         listener = networkListener
-        networkListener.newConnectionHandler = { [weak self] connection in
-            Task { await self?.serve(connection) }
-        }
-        networkListener.stateUpdateHandler = { [weak self] state in
-            Task { await self?.handleState(state) }
-        }
+        networkListener.newConnectionHandler = Self.newConnectionHandler(self)
+        networkListener.stateUpdateHandler = Self.listenerStateHandler(self)
 
         let port: UInt16
         do {
@@ -112,6 +114,22 @@ public actor WebDAVTransferServer {
     /// Finder and Files display the directory listing returned by PROPFIND at the root mount point.
     public func mountPathDescription() -> String {
         "http://\(address?.host ?? "kagistore.local"):\(address?.port ?? 8080)/"
+    }
+
+    private nonisolated static func newConnectionHandler(
+        _ server: WebDAVTransferServer
+    ) -> @Sendable (NWConnection) -> Void {
+        { [weak server] connection in
+            Task { await server?.serve(connection) }
+        }
+    }
+
+    private nonisolated static func listenerStateHandler(
+        _ server: WebDAVTransferServer
+    ) -> @Sendable (NWListener.State) -> Void {
+        { [weak server] state in
+            Task { await server?.handleState(state) }
+        }
     }
 
     private func handleState(_ state: NWListener.State) {

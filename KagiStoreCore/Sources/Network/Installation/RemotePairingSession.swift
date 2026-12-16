@@ -3,6 +3,16 @@
 import CryptoKit
 import Dispatch
 import Foundation
+import KagiStoreMachO
+import Network
+import Security
+import Signing
+
+import KagiStoreMachO
+import Signing
+import CryptoKit
+import Dispatch
+import Foundation
 import Network
 import Security
 
@@ -677,18 +687,7 @@ actor RemotePairingWireConnection {
     func start(timeout: TimeInterval) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             let gate = RemotePairingContinuationGate()
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    gate.resume(.success(()), continuation: continuation)
-                case .failed(let error):
-                    gate.resume(.failure(error), continuation: continuation)
-                case .cancelled:
-                    gate.resume(.failure(RemotePairingSessionError.invalidFrame), continuation: continuation)
-                default:
-                    break
-                }
-            }
+            connection.stateUpdateHandler = RemotePairingNetworkCallbacks.stateUpdate(gate, continuation)
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + max(0.1, timeout)) {
                 gate.resume(.failure(RemotePairingSessionError.invalidFrame), continuation: continuation)
@@ -702,9 +701,7 @@ actor RemotePairingWireConnection {
 
     func sendRaw(_ data: Data) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-            })
+            RemotePairingNetworkCallbacks.send(data, over: connection, continuation: continuation)
         }
     }
 
@@ -737,18 +734,56 @@ actor RemotePairingWireConnection {
     private func receiveChunk(timeout: TimeInterval) async throws -> Data {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, any Error>) in
             let gate = RemotePairingDataContinuationGate()
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1_024) { data, _, complete, error in
-                if let error {
-                    gate.resume(.failure(error), continuation: continuation)
-                } else if let data, !data.isEmpty {
-                    gate.resume(.success(data), continuation: continuation)
-                } else if complete {
-                    gate.resume(.success(Data()), continuation: continuation)
-                } else {
-                    gate.resume(.failure(RemotePairingSessionError.invalidFrame), continuation: continuation)
-                }
-            }
+            RemotePairingNetworkCallbacks.receive(from: connection, gate: gate, continuation: continuation)
             queue.asyncAfter(deadline: .now() + max(0.1, timeout)) {
+                gate.resume(.failure(RemotePairingSessionError.invalidFrame), continuation: continuation)
+            }
+        }
+    }
+}
+
+private enum RemotePairingNetworkCallbacks {
+    nonisolated static func stateUpdate(
+        _ gate: RemotePairingContinuationGate,
+        _ continuation: CheckedContinuation<Void, any Error>
+    ) -> @Sendable (NWConnection.State) -> Void {
+        { state in
+            switch state {
+            case .ready:
+                gate.resume(.success(()), continuation: continuation)
+            case .failed(let error):
+                gate.resume(.failure(error), continuation: continuation)
+            case .cancelled:
+                gate.resume(.failure(RemotePairingSessionError.invalidFrame), continuation: continuation)
+            default:
+                break
+            }
+        }
+    }
+
+    nonisolated static func send(
+        _ data: Data,
+        over connection: NWConnection,
+        continuation: CheckedContinuation<Void, any Error>
+    ) {
+        connection.send(content: data, completion: .contentProcessed { error in
+            if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        })
+    }
+
+    nonisolated static func receive(
+        from connection: NWConnection,
+        gate: RemotePairingDataContinuationGate,
+        continuation: CheckedContinuation<Data, any Error>
+    ) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1_024) { data, _, complete, error in
+            if let error {
+                gate.resume(.failure(error), continuation: continuation)
+            } else if let data, !data.isEmpty {
+                gate.resume(.success(data), continuation: continuation)
+            } else if complete {
+                gate.resume(.success(Data()), continuation: continuation)
+            } else {
                 gate.resume(.failure(RemotePairingSessionError.invalidFrame), continuation: continuation)
             }
         }

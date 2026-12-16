@@ -2,6 +2,14 @@
 
 import Foundation
 import KagiFoundation
+import KagiStoreMachO
+import Network
+import Signing
+
+import KagiStoreMachO
+import Signing
+import Foundation
+import KagiFoundation
 import Network
 
 /// Serializes the ready, failure, and timeout callbacks so they resume once.
@@ -140,25 +148,13 @@ public actor LockdownConnection {
         let queue = DispatchQueue(label: "com.kagistore.lockdown")
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             let resumeGate = LockdownContinuationGate()
-            let resumeOnce: @Sendable (Result<Void, any Error>) -> Void = { result in
-                guard resumeGate.claim() else { return }
-                continuation.resume(with: result)
-            }
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    resumeOnce(.success(()))
-                case .failed(let error):
-                    resumeOnce(.failure(error))
-                case .cancelled:
-                    resumeOnce(.failure(LockdownCodec.LockdownError.connectionClosed))
-                default:
-                    break
-                }
-            }
+            connection.stateUpdateHandler = LockdownNetworkCallbacks.stateUpdate(
+                gate: resumeGate,
+                continuation: continuation
+            )
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + timeout) {
-                resumeOnce(.failure(LockdownCodec.LockdownError.connectionClosed))
+                LockdownNetworkCallbacks.timeout(gate: resumeGate, continuation: continuation)
             }
         }
     }
@@ -169,13 +165,7 @@ public actor LockdownConnection {
 
     public func sendRaw(_ data: Data) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            })
+            LockdownNetworkCallbacks.send(data, over: connection, continuation: continuation)
         }
     }
 
@@ -209,22 +199,62 @@ public actor LockdownConnection {
     /// One `NWConnection.receive` call, bridged to async. `nil` means the peer closed.
     private func receiveChunk() async throws -> Data? {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, any Error>) in
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1_024) { data, _, isComplete, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if let data, !data.isEmpty {
-                    continuation.resume(returning: data)
-                } else if isComplete {
-                    continuation.resume(returning: nil)
-                } else {
-                    // Empty, incomplete fragment: treat as a closed tunnel rather than spinning.
-                    continuation.resume(returning: nil)
-                }
-            }
+            LockdownNetworkCallbacks.receive(from: connection, continuation: continuation)
         }
     }
 
     public func close() {
         withExtendedLifetime(tlsIdentity) { connection.cancel() }
+    }
+}
+
+
+private enum LockdownNetworkCallbacks {
+    nonisolated static func timeout(
+        gate: LockdownContinuationGate,
+        continuation: CheckedContinuation<Void, any Error>
+    ) {
+        guard gate.claim() else { return }
+        continuation.resume(throwing: LockdownCodec.LockdownError.connectionClosed)
+    }
+
+    nonisolated static func stateUpdate(
+        gate: LockdownContinuationGate,
+        continuation: CheckedContinuation<Void, any Error>
+    ) -> @Sendable (NWConnection.State) -> Void {
+        { state in
+            let result: Result<Void, any Error>
+            switch state {
+            case .ready: result = .success(())
+            case .failed(let error): result = .failure(error)
+            case .cancelled: result = .failure(LockdownCodec.LockdownError.connectionClosed)
+            default: return
+            }
+            guard gate.claim() else { return }
+            continuation.resume(with: result)
+        }
+    }
+
+    nonisolated static func send(
+        _ data: Data,
+        over connection: NWConnection,
+        continuation: CheckedContinuation<Void, any Error>
+    ) {
+        connection.send(content: data, completion: .contentProcessed { error in
+            if let error { continuation.resume(throwing: error) }
+            else { continuation.resume() }
+        })
+    }
+
+    nonisolated static func receive(
+        from connection: NWConnection,
+        continuation: CheckedContinuation<Data?, any Error>
+    ) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1_024) { data, _, isComplete, error in
+            if let error { continuation.resume(throwing: error) }
+            else if let data, !data.isEmpty { continuation.resume(returning: data) }
+            else if isComplete { continuation.resume(returning: nil) }
+            else { continuation.resume(returning: nil) }
+        }
     }
 }

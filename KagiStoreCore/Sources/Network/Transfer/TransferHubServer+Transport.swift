@@ -9,19 +9,7 @@ import Network
 extension TransferHubServer {
     func receiveChunk(from connection: NWConnection) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if let data, !data.isEmpty {
-                    continuation.resume(returning: data)
-                } else if isComplete {
-                    continuation.resume(throwing: HTTPFailure(status: 400,
-                                                              message: "The client closed the request early"))
-                } else {
-                    continuation.resume(throwing: HTTPFailure(status: 400,
-                                                              message: "The client sent an empty request chunk"))
-                }
-            }
+            TransferHubNetworkCallbacks.receive(connection, continuation: continuation)
         }
     }
 
@@ -56,14 +44,40 @@ extension TransferHubServer {
 
     func sendData(_ data: Data, over connection: NWConnection) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            })
+            TransferHubNetworkCallbacks.send(data, over: connection, continuation: continuation)
         }
     }
 
+}
+
+
+private enum TransferHubNetworkCallbacks {
+    nonisolated static func receive(
+        _ connection: NWConnection,
+        continuation: CheckedContinuation<Data, any Error>
+    ) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
+            if let error { continuation.resume(throwing: error) }
+            else if let data, !data.isEmpty { continuation.resume(returning: data) }
+            else if isComplete {
+                continuation.resume(throwing: HTTPFailure(status: 400, message: "The client closed the request early"))
+            } else {
+                continuation.resume(throwing: HTTPFailure(
+                    status: 400,
+                    message: "The client sent an empty request chunk"
+                ))
+            }
+        }
+    }
+
+    nonisolated static func send(
+        _ data: Data,
+        over connection: NWConnection,
+        continuation: CheckedContinuation<Void, any Error>
+    ) {
+        connection.send(content: data, completion: .contentProcessed { error in
+            if let error { continuation.resume(throwing: error) }
+            else { continuation.resume() }
+        })
+    }
 }

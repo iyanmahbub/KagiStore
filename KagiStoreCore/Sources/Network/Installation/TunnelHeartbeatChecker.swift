@@ -1,6 +1,11 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import Foundation
+import KagiStoreMachO
+@preconcurrency import Network
+
+import KagiStoreMachO
+import Foundation
 @preconcurrency import Network
 
 /// Performs a short TCP reachability check for the local device tunnel endpoint.
@@ -16,17 +21,10 @@ public actor TunnelHeartbeatChecker {
         let connection = NWConnection(host: host, port: port, using: .tcp)
         return await withCheckedContinuation { continuation in
             let completion = TunnelProbeCompletion(continuation)
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    completion.finish(true)
-                    connection.cancel()
-                case .failed, .cancelled:
-                    completion.finish(false)
-                default:
-                    break
-                }
-            }
+            connection.stateUpdateHandler = TunnelHeartbeatNetworkCallbacks.stateUpdate(
+                for: connection,
+                box: completion
+            )
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + max(0.1, timeout)) {
                 completion.finish(false)
@@ -50,5 +48,24 @@ private final class TunnelProbeCompletion: @unchecked Sendable {
         continuation = nil
         lock.unlock()
         pending?.resume(returning: isAvailable)
+    }
+}
+
+private enum TunnelHeartbeatNetworkCallbacks {
+    nonisolated static func stateUpdate(
+        for connection: NWConnection,
+        box: TunnelProbeCompletion
+    ) -> @Sendable (NWConnection.State) -> Void {
+        { state in
+            switch state {
+            case .ready:
+                box.finish(true)
+                connection.cancel()
+            case .failed, .cancelled:
+                box.finish(false)
+            default:
+                break
+            }
+        }
     }
 }

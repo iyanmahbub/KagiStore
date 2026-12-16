@@ -3,6 +3,15 @@
 import Foundation
 import KagiFoundation
 import KagiStoreArchives
+import KagiStoreMachO
+@preconcurrency import Network
+import Security
+import Storage
+
+import KagiStoreMachO
+import Foundation
+import KagiFoundation
+import KagiStoreArchives
 @preconcurrency import Network
 import Security
 import Storage
@@ -155,12 +164,15 @@ extension LocalHTTPSInstaller {
         listener = createdListener
         let startupGate = LocalListenerStartupGate(timeout: startupTimeout)
         self.startupGate = startupGate
-        createdListener.newConnectionHandler = { [weak self] connection in
-            Task { await self?.serve(connection, sessionID: sessionID) }
-        }
-        createdListener.stateUpdateHandler = { [weak self] listenerState in
-            Task { await self?.handleListenerState(listenerState, listener: createdListener, startupGate: startupGate) }
-        }
+        createdListener.newConnectionHandler = LocalHTTPSInstallerNetworkCallbacks.newConnection(
+            installer: self,
+            sessionID: sessionID
+        )
+        createdListener.stateUpdateHandler = LocalHTTPSInstallerNetworkCallbacks.listenerState(
+            installer: self,
+            listener: createdListener,
+            startupGate: startupGate
+        )
         createdListener.start(queue: queue)
         let listeningPort = try await startupGate.waitForPort()
         guard activeSessionID == sessionID, listener === createdListener else {
@@ -204,5 +216,32 @@ extension LocalHTTPSInstaller {
         )
         publish(.serving(manifestURL: manifestURL, installationURL: handoff))
         return session
+    }
+}
+
+private enum LocalHTTPSInstallerNetworkCallbacks {
+    nonisolated static func newConnection(
+        installer: LocalHTTPSInstaller,
+        sessionID: UUID
+    ) -> @Sendable (NWConnection) -> Void {
+        { [weak installer] connection in
+            Task { await installer?.serve(connection, sessionID: sessionID) }
+        }
+    }
+
+    nonisolated static func listenerState(
+        installer: LocalHTTPSInstaller,
+        listener: NWListener,
+        startupGate: LocalListenerStartupGate
+    ) -> @Sendable (NWListener.State) -> Void {
+        { [weak installer] state in
+            Task {
+                await installer?.handleListenerState(
+                    state,
+                    listener: listener,
+                    startupGate: startupGate
+                )
+            }
+        }
     }
 }

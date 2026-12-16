@@ -208,53 +208,10 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
     }
 
     private func connect(to session: LocalInstallationSession) async throws -> NWConnection {
-        let tls = NWProtocolTLS.Options()
-        // Test-only trust override; production TLS identity validation remains unchanged.
-        sec_protocol_options_set_verify_block(
-            tls.securityProtocolOptions,
-            { _, _, complete in
-                writeFaultStep("client trust verification callback")
-                complete(true)
-                writeFaultStep("client trust verification completed")
-            },
-            DispatchQueue.global()
-        )
-        let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
         let portValue = try XCTUnwrap(session.serverURL?.port)
         let port = try XCTUnwrap(NWEndpoint.Port(rawValue: UInt16(portValue)))
-        let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
-        let cancellation = connectionCancellation(for: connection)
-        let completion = OneShotConnectionCompletion<Void>(over: connection, cancellation: cancellation)
-        writeFaultStep("client completion prepared")
-        let timeoutTask = Task {
-            do {
-                try await Task.sleep(for: .seconds(15))
-                writeFaultStep("client readiness timeout fired")
-                completion.cancel(throwing: KagiError.unavailable("Timed out waiting for test TLS connection readiness."))
-            } catch {
-                // Connection readiness or task cancellation won the race.
-            }
-        }
-        completion.installTimeoutTask(timeoutTask)
-        do {
-            try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                    guard completion.install(continuation) else { return }
-                    completion.start {
-                        writeFaultStep("client start registration entered")
-                        connection.stateUpdateHandler = FaultTestConnectionCallbacks.readiness(completion)
-                        connection.start(queue: DispatchQueue(label: "KagiStore-HTTPS-fault-client"))
-                        writeFaultStep("client start call returned")
-                    }
-                    writeFaultStep("client continuation returned")
-                }
-            } onCancel: {
-                completion.cancel(throwing: CancellationError())
-            }
-        } catch {
-            cancel(connection)
-            throw error
-        }
+        let (connection, cancellation) = try await FaultTestNetworkClient.connect(to: port)
+        connectionCancellations[ObjectIdentifier(connection)] = cancellation
         return connection
     }
 
@@ -264,13 +221,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 guard completion.install(continuation) else { return }
                 completion.start {
-                    connection.send(content: data, completion: .contentProcessed { error in
-                        if let error {
-                            completion.resume(throwing: error)
-                        } else {
-                            completion.resume(returning: ())
-                        }
-                    })
+                    FaultTestNetworkClient.send(data, over: connection, box: completion)
                 }
             }
         }
@@ -281,18 +232,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 guard completion.install(continuation) else { return }
                 completion.start {
-                    connection.send(
-                        content: nil,
-                        contentContext: .finalMessage,
-                        isComplete: true,
-                        completion: .contentProcessed { error in
-                            if let error {
-                                completion.resume(throwing: error)
-                            } else {
-                                completion.resume(returning: ())
-                            }
-                        }
-                    )
+                    FaultTestNetworkClient.finishSending(over: connection, box: completion)
                 }
             }
         }
@@ -303,17 +243,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(data: Data, isComplete: Bool), any Error>) in
                 guard completion.install(continuation) else { return }
                 completion.start {
-                    connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, isComplete, error in
-                        if let error {
-                            completion.resume(throwing: error)
-                        } else if let data, !data.isEmpty {
-                            completion.resume(returning: (data: data, isComplete: isComplete))
-                        } else if isComplete {
-                            completion.resume(throwing: KagiError.unavailable("The local server closed before replying."))
-                        } else {
-                            completion.resume(throwing: KagiError.unavailable("The local server returned no response bytes."))
-                        }
-                    }
+                    FaultTestNetworkClient.receive(from: connection, box: completion)
                 }
             }
         }
@@ -353,13 +283,7 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         if case .failed = connection.state { return }
         let closed = expectation(description: "TLS connection closed")
         let closeSignal = OneShotConnectionCloseExpectation(closed)
-        connection.stateUpdateHandler = FaultTestConnectionCallbacks.closed(closeSignal)
-        switch connection.state {
-        case .failed, .cancelled:
-            closeSignal.fulfillOnce()
-        default:
-            break
-        }
+        FaultTestNetworkClient.observeClose(of: connection, signal: closeSignal)
         await fulfillment(of: [closed], timeout: 5)
     }
 
@@ -379,6 +303,118 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("The first startup did not reach its readiness wait")
+    }
+}
+
+private enum FaultTestNetworkClient {
+    nonisolated static func connect(
+        to port: NWEndpoint.Port
+    ) async throws -> (NWConnection, OneShotConnectionCancellation) {
+        let tls = NWProtocolTLS.Options()
+        sec_protocol_options_set_verify_block(
+            tls.securityProtocolOptions,
+            { _, _, complete in
+                writeFaultStep("client trust verification callback")
+                complete(true)
+                writeFaultStep("client trust verification completed")
+            },
+            DispatchQueue.global()
+        )
+        let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+        let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
+        let cancellation = OneShotConnectionCancellation(connection)
+        let completion = OneShotConnectionCompletion<Void>(over: connection, cancellation: cancellation)
+        writeFaultStep("client completion prepared")
+
+        let timeoutTask = Task {
+            do {
+                try await Task.sleep(for: .seconds(15))
+                writeFaultStep("client readiness timeout fired")
+                completion.cancel(throwing: KagiError.unavailable(
+                    "Timed out waiting for test TLS connection readiness."
+                ))
+            } catch {
+                // Connection readiness or task cancellation won the race.
+            }
+        }
+        completion.installTimeoutTask(timeoutTask)
+
+        do {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                    guard completion.install(continuation) else { return }
+                    completion.start {
+                        writeFaultStep("client start registration entered")
+                        let stateHandler: @Sendable (NWConnection.State) -> Void =
+                            FaultTestConnectionCallbacks.readiness(completion)
+                        connection.stateUpdateHandler = stateHandler
+                        connection.start(queue: DispatchQueue(label: "KagiStore-HTTPS-fault-client"))
+                        writeFaultStep("client start call returned")
+                    }
+                    writeFaultStep("client continuation returned")
+                }
+            } onCancel: {
+                completion.cancel(throwing: CancellationError())
+            }
+        } catch {
+            cancellation.cancel()
+            throw error
+        }
+        return (connection, cancellation)
+    }
+
+    nonisolated static func send(
+        _ data: Data,
+        over connection: NWConnection,
+        box: OneShotConnectionCompletion<Void>
+    ) {
+        connection.send(content: data, completion: .contentProcessed { error in
+            if let error { box.resume(throwing: error) }
+            else { box.resume(returning: ()) }
+        })
+    }
+
+    nonisolated static func finishSending(
+        over connection: NWConnection,
+        box: OneShotConnectionCompletion<Void>
+    ) {
+        connection.send(
+            content: nil,
+            contentContext: .finalMessage,
+            isComplete: true,
+            completion: .contentProcessed { error in
+                if let error { box.resume(throwing: error) }
+                else { box.resume(returning: ()) }
+            }
+        )
+    }
+
+    nonisolated static func observeClose(
+        of connection: NWConnection,
+        signal: OneShotConnectionCloseExpectation
+    ) {
+        connection.stateUpdateHandler = FaultTestConnectionCallbacks.closed(signal)
+        switch connection.state {
+        case .failed, .cancelled: signal.fulfillOnce()
+        default: break
+        }
+    }
+
+    nonisolated static func receive(
+        from connection: NWConnection,
+        box: OneShotConnectionCompletion<(data: Data, isComplete: Bool)>
+    ) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, isComplete, error in
+            if let error {
+                box.resume(throwing: error)
+            } else if let data, !data.isEmpty {
+                box.resume(returning: (data: data, isComplete: isComplete))
+            } else if isComplete {
+                box.resume(throwing: KagiError.unavailable("The local server closed before replying."))
+            } else {
+                box.resume(throwing: KagiError.unavailable("The local server returned no response bytes."))
+            }
+        }
     }
 }
 
