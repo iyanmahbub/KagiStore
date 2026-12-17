@@ -13,7 +13,7 @@ import UIKit
 import UniformTypeIdentifiers
 import os
 
-private typealias SigningSheetTask = Task<Void, Never>
+typealias SigningSheetTask = Task<Void, Never>
 
 private struct SigningIdentitySelectionFact: Sendable {
     let id: UUID

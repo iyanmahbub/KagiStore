@@ -188,14 +188,3 @@ private struct SearchSettingsDestination: View {
         )
     }
 }
-
-extension View {
-    @ViewBuilder
-    func scrollClipDisabledIfAvailable() -> some View {
-        if #available(iOS 17.0, *) {
-            scrollClipDisabled()
-        } else {
-            self
-        }
-    }
-}
