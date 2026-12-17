@@ -339,8 +339,14 @@ final class PairingAndInstallationTests: XCTestCase {
             password: "handoff secret",
             applicationScheme: "custom-brand"
         )
-        let route = URLSchemeRouter(applicationScheme: "custom-brand").route(for: link)
+        let router = URLSchemeRouter(applicationScheme: "custom-brand")
+        let components = try XCTUnwrap(URLComponents(url: link, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.queryItems?.map(\.name), ["handoff"])
+        XCTAssertFalse(link.absoluteString.contains("handoff secret"))
+        XCTAssertFalse(link.absoluteString.contains(archive.base64EncodedString()))
+        let route = router.route(for: link)
         XCTAssertEqual(route, .importCertificateHandoff(archive, password: "handoff secret"))
+        XCTAssertNil(router.route(for: link), "A certificate handoff token must be consumed only once.")
     }
 
     func testRoutesLocalPairingTIPAAndCertificateBundleImports() throws {

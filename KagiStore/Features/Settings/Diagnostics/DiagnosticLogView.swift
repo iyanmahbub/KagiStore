@@ -209,7 +209,8 @@ struct ActivityLogsView: View {
                 case .text:
                     content = Data(events.map(Self.exportLine).joined(separator: "\n").utf8)
                 case .json:
-                    content = try await logger.jsonData()
+                    let records = events.map(Self.sanitizedRecord)
+                    content = try JSONSerialization.data(withJSONObject: records, options: [.prettyPrinted, .sortedKeys])
                 }
                 removeExport()
                 let suffix = format == .text ? "txt" : "json"
@@ -231,9 +232,44 @@ struct ActivityLogsView: View {
     }
 
     private static func exportLine(_ event: DiagnosticEvent) -> String {
-        let detail = event.technicalDetail.map { " · \($0)" } ?? ""
-        let code = event.errorCode.map { " · code \($0)" } ?? ""
-        return "\(event.consoleLine)\(code)\(detail) [\(event.sourceFile):\(event.sourceLine)]"
+        let detail = event.technicalDetail.map { " · \(redact($0))" } ?? ""
+        let code = event.errorCode.map { " · code \(redact($0))" } ?? ""
+        return redact("\(event.consoleLine)\(code)\(detail) [\(event.sourceFile):\(event.sourceLine)]")
+    }
+
+    private static func sanitizedRecord(_ event: DiagnosticEvent) -> [String: Any] {
+        [
+            "id": event.id.uuidString,
+            "timestamp": ISO8601DateFormatter().string(from: event.timestamp),
+            "domain": event.domain.rawValue,
+            "operation": redact(event.operation),
+            "stage": redact(event.stage),
+            "severity": event.severity.rawValue,
+            "humanSummary": redact(event.humanSummary),
+            "technicalDetail": event.technicalDetail.map(redact) as Any? ?? NSNull(),
+            "errorCode": event.errorCode.map(redact) as Any? ?? NSNull(),
+            "engineUsed": event.engineUsed.map(redact) as Any? ?? NSNull(),
+            "sourceFile": redact(event.sourceFile),
+            "sourceFunction": redact(event.sourceFunction),
+            "sourceLine": event.sourceLine,
+            "state": event.state.reduce(into: [String: String]()) { result, entry in
+                result[redact(entry.key)] = redact(entry.value)
+            }
+        ]
+    }
+
+    /// Redacts credential-like query values and device identifiers while retaining error codes/stages.
+    private static func redact(_ value: String) -> String {
+        var result = value
+        let patterns: [(pattern: String, replacement: String)] = [
+            (#"(?i)([?&](?:data|password|passphrase|token|access[-_]?token|refresh[-_]?token|authorization|api[-_]?key|secret|anisette|handoff|jit-script)=)[^&\s]+"#, "$1<redacted>"),
+            (#"(?i)(\b(?:password|passphrase|apple[-_ ]?id[-_ ]?token|anisette[-_ ]?(?:header|token)|access[-_]?token|refresh[-_]?token|api[-_]?key|secret|authorization)\s*[:=]\s*)(?:bearer\s+)?[^,;\s]+"#, "$1<redacted>"),
+            (#"\b[0-9A-Fa-f]{40}\b"#, "<redacted-device-udid>")
+        ]
+        for item in patterns {
+            result = result.replacingOccurrences(of: item.pattern, with: item.replacement, options: .regularExpression)
+        }
+        return DiagnosticRedactor.sanitize(result)
     }
 
     private enum ExportFormat: Equatable {

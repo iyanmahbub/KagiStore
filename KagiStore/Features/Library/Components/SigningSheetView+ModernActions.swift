@@ -65,8 +65,9 @@ extension SigningSheetView {
     }
 
     func restoreSigningDraft() {
+        let wasRestoringDraft = isRestoringSigningDraft
         isRestoringSigningDraft = true
-        defer { isRestoringSigningDraft = false }
+        defer { isRestoringSigningDraft = wasRestoringDraft }
         guard let data = UserDefaults.standard.data(forKey: "signingSheetDraft.\(app.bundleIdentifier.lowercased())"),
               let draft = try? JSONDecoder().decode(SigningSheetDraft.self, from: data) else { return }
         customDisplayName = draft.displayName
@@ -127,23 +128,6 @@ extension SigningSheetView {
             ?? certificates.first(where: { $0.id == selectedCertificateID })?.revocationStatus else { return false }
         if case .revoked = status { return true }
         return false
-    }
-
-    var diskSpaceStatusMessage: String? {
-        guard let archive = app.resolveArchiveURL(for: app.originalArchiveURL) ?? app.resolvedArchiveURL,
-              let size = try? archive.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-              size > 0,
-              let attributes = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory()),
-              let free = attributes[.systemFreeSize] as? NSNumber else {
-            return nil
-        }
-        let required = Double(size) * 2.5
-        let available = Double(free.int64Value)
-        let availableText = ByteCountFormatter.string(fromByteCount: free.int64Value, countStyle: .file)
-        guard available >= required else {
-            return "Not enough free space for a safe signing workspace (\(availableText) available; about \(ByteCountFormatter.string(fromByteCount: Int64(required), countStyle: .file)) recommended)."
-        }
-        return "Free space: \(availableText) · safe workspace estimate met."
     }
 
     var redactedSigningDiagnostic: String {
@@ -241,7 +225,7 @@ extension SigningSheetView {
         guard retryInstallsAfterSigning,
               let artifact = lastSignedArtifact,
               let record = lastSignedRecord,
-              let sourceArchive = app.resolveArchiveURL(for: app.originalArchiveURL) ?? app.resolvedArchiveURL else {
+              let sourceArchive = resolvedSigningArchiveURL else {
             startSigning(installAfterSign: retryInstallsAfterSigning)
             return
         }
@@ -329,13 +313,16 @@ extension SigningSheetView {
         hasUnauthorizedManualAppGroup = false
     }
 
+    @MainActor
     func cleanSigningCache() {
-        do {
-            try StorageCleaner.clearCache()
-            errorMessage = nil
-            Task { await runPreflight() }
-        } catch {
-            errorMessage = "Disposable cache could not be cleared: \(error.localizedDescription)"
+        Task { @MainActor in
+            do {
+                try await Task.detached(priority: .utility) { try StorageCleaner.clearCache() }.value
+                errorMessage = nil
+                startPreflight()
+            } catch {
+                errorMessage = "Disposable cache could not be cleared: \(error.localizedDescription)"
+            }
         }
     }
 
@@ -345,7 +332,10 @@ extension SigningSheetView {
         hasPairingRecord = record != nil
     }
 
+    @MainActor
     func refreshSigningIdentityHealth() async {
+        SigningSheetPresentationTrace.record("ocsp-start", appID: app.id)
+        defer { SigningSheetPresentationTrace.record("ocsp-end", appID: app.id) }
         guard method == .certificate,
               let id = selectedCertificateID,
               let certificate = certificates.first(where: { $0.id == id }),
@@ -353,14 +343,23 @@ extension SigningSheetView {
             liveRevocationStatusForCard = nil
             return
         }
+        guard !Task.isCancelled else { return }
         let passwordData = try? await container.vault.data(for: CertificateVaultKeys.password(id))
+        guard !Task.isCancelled else { return }
         let profile = try? await container.vault.data(for: CertificateVaultKeys.provision(id))
-        guard let passwordData else { return }
-        liveRevocationStatusForCard = await container.ocspChecker.checkPKCS12(
-            data: p12,
-            password: String(data: passwordData, encoding: .utf8) ?? "",
-            mobileProvisionData: profile ?? nil
-        )
+        guard !Task.isCancelled, let passwordData else { return }
+        let checker = container.ocspChecker
+        let password = String(data: passwordData, encoding: .utf8) ?? ""
+        let statusTask = Task.detached(priority: .utility) {
+            await checker.checkPKCS12(data: p12, password: password, mobileProvisionData: profile ?? nil)
+        }
+        let status = await withTaskCancellationHandler {
+            await statusTask.value
+        } onCancel: {
+            statusTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        liveRevocationStatusForCard = status
         if liveRevocationStatusForCard == .valid { return }
         if liveRevocationStatusForCard == nil { liveRevocationStatusForCard = certificate.revocationStatus }
     }

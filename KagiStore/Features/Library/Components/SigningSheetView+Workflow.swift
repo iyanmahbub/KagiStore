@@ -9,6 +9,33 @@ import Signing
 import Storage
 import SwiftData
 import SwiftUI
+import UIKit
+
+private struct SigningExtensionScanResult: Sendable {
+    let identifiers: [String]
+    let iconData: Data?
+}
+
+/// Ends one UIKit background task exactly once, including expiration and normal completion races.
+private final class SigningBackgroundTaskLease: @unchecked Sendable {
+    private let lock = NSLock()
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+    func install(_ identifier: UIBackgroundTaskIdentifier) {
+        lock.lock()
+        self.identifier = identifier
+        lock.unlock()
+    }
+
+    func end() {
+        lock.lock()
+        let identifier = self.identifier
+        self.identifier = .invalid
+        lock.unlock()
+        guard identifier != .invalid else { return }
+        Task { @MainActor in UIApplication.shared.endBackgroundTask(identifier) }
+    }
+}
 
 extension SigningSheetView {
     @MainActor
@@ -22,9 +49,18 @@ extension SigningSheetView {
         }
         guard let profileData = try? await container.vault.data(
             for: CertificateVaultKeys.provision(selectedCertificateID)
-        ),
-        let explicitIdentifier = try? MobileProvisionParser.explicitBundleIdentifier(from: profileData),
-        customBundleID == app.bundleIdentifier else {
+        ) else { return }
+        guard !Task.isCancelled else { return }
+        let profileParseTask = Task.detached(priority: .utility) {
+            try MobileProvisionParser.explicitBundleIdentifier(from: profileData)
+        }
+        guard let explicitIdentifier = try? await withTaskCancellationHandler {
+            try await profileParseTask.value
+        } onCancel: {
+            profileParseTask.cancel()
+        },
+        customBundleID == app.bundleIdentifier,
+        !Task.isCancelled else {
             return
         }
         customBundleID = explicitIdentifier
@@ -79,17 +115,49 @@ extension SigningSheetView {
 
     @MainActor
     func loadAuthorizedAppGroups() async {
+        SigningSheetPresentationTrace.record("profile-groups-start", appID: app.id)
+        defer { SigningSheetPresentationTrace.record("profile-groups-end", appID: app.id) }
         manualAppGroupMessage = nil
         guard method == .certificate,
               let certificateID = selectedCertificateID,
               let profileData = try? await container.vault.data(
                   for: CertificateVaultKeys.provision(certificateID)
               ),
-              let groups = try? MobileProvisionParser.authorizedAppGroups(from: profileData) else {
+              !Task.isCancelled else {
             authorizedAppGroups = []
             selectedAppGroups = []
+            profileLockedBundleIdentifier = nil
             hasUnauthorizedManualAppGroup = method == .certificate && !manualAppGroupInput.isEmpty
             return
+        }
+        let profileParseTask = Task.detached(priority: .utility) {
+            (
+                try MobileProvisionParser.authorizedAppGroups(from: profileData),
+                try MobileProvisionParser.explicitBundleIdentifier(from: profileData)
+            )
+        }
+        let parsedProfile = try? await withTaskCancellationHandler {
+            try await profileParseTask.value
+        } onCancel: {
+            profileParseTask.cancel()
+        }
+        guard !Task.isCancelled, let (groups, explicitBundleIdentifier) = parsedProfile else {
+            authorizedAppGroups = []
+            selectedAppGroups = []
+            profileLockedBundleIdentifier = nil
+            hasUnauthorizedManualAppGroup = method == .certificate && !manualAppGroupInput.isEmpty
+            return
+        }
+        if profileLockedBundleIdentifier != explicitBundleIdentifier,
+           let previousLock = profileLockedBundleIdentifier,
+           customBundleID == previousLock {
+            customBundleID = app.bundleIdentifier
+        }
+        profileLockedBundleIdentifier = explicitBundleIdentifier
+        if let explicitBundleIdentifier {
+            customBundleID = explicitBundleIdentifier
+            enableAppCloner = false
+            enablePPQProtection = false
         }
         authorizedAppGroups = groups
         let typedGroup = manualAppGroupInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -110,26 +178,36 @@ extension SigningSheetView {
 
     @MainActor
     func loadExtensionIdentifiers() async {
-        guard let archiveURL = app.resolveArchiveURL(for: app.originalArchiveURL)
-            ?? app.resolvedArchiveURL else {
+        SigningSheetPresentationTrace.record("extension-scan-start", appID: app.id)
+        defer { SigningSheetPresentationTrace.record("extension-scan-end", appID: app.id) }
+        isLoadingExtensionIdentifiers = true
+        defer { isLoadingExtensionIdentifiers = false }
+        extensionProfileLoadError = nil
+        guard let archiveURL = resolvedSigningArchiveURL else {
             embeddedExtensionIdentifiers = []
+            signingArchiveIconData = nil
             return
         }
-        isLoadingExtensionIdentifiers = true
-        extensionProfileLoadError = nil
-        defer { isLoadingExtensionIdentifiers = false }
         do {
-            let identifiers = try await Task.detached(priority: .userInitiated) {
-                try EmbeddedProvisioningProfileReader.extensionBundleIdentifiers(in: archiveURL)
-            }.value
-            guard !Task.isCancelled else { return }
-            embeddedExtensionIdentifiers = identifiers
-            if extensionProfileMode == "removeExtensions" {
-                strippedExtensionIdentifiers = Set(identifiers)
+            let identifierTask = Task.detached(priority: .userInitiated) {
+                let identifiers = try EmbeddedProvisioningProfileReader.extensionBundleIdentifiers(in: archiveURL)
+                let iconData = SigningSheetAppHeader.loadArchiveIcon(at: archiveURL)
+                return SigningExtensionScanResult(identifiers: identifiers, iconData: iconData)
             }
-            selectedExtensionProfileIDs = selectedExtensionProfileIDs.reduce(into: [:]) { result, entry in
-                if identifiers.contains(entry.key) {
-                    result[entry.key] = entry.value
+            let scan = try await withTaskCancellationHandler {
+                try await identifierTask.value
+            } onCancel: {
+                identifierTask.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            embeddedExtensionIdentifiers = scan.identifiers
+            signingArchiveIconData = scan.iconData
+            if extensionProfileMode == "removeExtensions" {
+                strippedExtensionIdentifiers = Set(scan.identifiers)
+            }
+            selectedExtensionProfileIDs = selectedExtensionProfileIDs.reduce(into: [:]) { filtered, entry in
+                if scan.identifiers.contains(entry.key) {
+                    filtered[entry.key] = entry.value
                 }
             }
         } catch {
@@ -188,8 +266,7 @@ extension SigningSheetView {
             return
         }
         guard await shouldProceedWithRevocationPolicy() else { return }
-        guard let sourceArchive = app.resolveArchiveURL(for: app.originalArchiveURL)
-            ?? app.resolvedArchiveURL else {
+        guard let sourceArchive = resolvedSigningArchiveURL else {
             errorMessage = "Source .ipa file could not be found in local storage."
             return
         }
@@ -205,6 +282,18 @@ extension SigningSheetView {
         coreRevokedCurrentCertificate = false
         lastSignedArtifact = nil
         lastSignedRecord = nil
+        let previousIdleTimerState = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = true
+        let backgroundTaskLease = SigningBackgroundTaskLease()
+        let activeSigningOperation = signingOperation
+        let backgroundTaskIdentifier = UIApplication.shared.beginBackgroundTask(
+            withName: "KagiStore signing \(app.id.uuidString)",
+            expirationHandler: {
+                activeSigningOperation?.cancel()
+                backgroundTaskLease.end()
+            }
+        )
+        backgroundTaskLease.install(backgroundTaskIdentifier)
         let signingActivityID = container.beginSigningActivity(name: app.name)
         await container.diagnostics.record(
             domain: .library,
@@ -219,6 +308,8 @@ extension SigningSheetView {
             isPreflighting = false
             isSigning = false
             confirmedRevokedSigning = false
+            UIApplication.shared.isIdleTimerDisabled = previousIdleTimerState
+            backgroundTaskLease.end()
             container.endSigningActivity(signingActivityID)
         }
         do {
@@ -277,11 +368,16 @@ extension SigningSheetView {
         let provision = try? await container.vault.data(for: CertificateVaultKeys.provision(selectedCertificateID))
         let liveStatus: RevocationStatus
         if let p12, let passwordData {
-            liveStatus = await container.ocspChecker.checkPKCS12(
-                data: p12,
-                password: String(data: passwordData, encoding: .utf8) ?? "",
-                mobileProvisionData: provision
-            )
+            let checker = container.ocspChecker
+            let password = String(data: passwordData, encoding: .utf8) ?? ""
+            let statusTask = Task.detached(priority: .utility) {
+                await checker.checkPKCS12(data: p12, password: password, mobileProvisionData: provision)
+            }
+            liveStatus = await withTaskCancellationHandler {
+                await statusTask.value
+            } onCancel: {
+                statusTask.cancel()
+            }
         } else {
             liveStatus = certificate.revocationStatus
         }
@@ -305,21 +401,32 @@ extension SigningSheetView {
     private func signAndPersist(
         sourceArchive: URL
     ) async throws -> (artifact: SignedArchiveArtifact, record: StoredLibraryApp) {
+        var profileHasExplicitAppID = false
+        if method == .certificate, let selectedCertificateID,
+           let profileData = try await container.vault.data(
+            for: CertificateVaultKeys.provision(selectedCertificateID)
+           ) {
+            let profileParseTask = Task.detached(priority: .utility) {
+                try MobileProvisionParser.explicitBundleIdentifier(from: profileData)
+            }
+            let explicitIdentifier = try? await withTaskCancellationHandler {
+                try await profileParseTask.value
+            } onCancel: {
+                profileParseTask.cancel()
+            }
+            if let explicitIdentifier {
+                profileHasExplicitAppID = true
+                profileLockedBundleIdentifier = explicitIdentifier
+                customBundleID = explicitIdentifier
+                enableAppCloner = false
+                enablePPQProtection = false
+            } else {
+                profileLockedBundleIdentifier = nil
+            }
+        }
         let staged = try await stageExtensionProfiles()
         defer { removeStagedExtensionProfiles(staged) }
         var configuration = makeConfiguration()
-        var profileHasExplicitAppID = false
-        if method == .certificate,
-           let selectedCertificateID,
-           let profileData = try await container.vault.data(
-            for: CertificateVaultKeys.provision(selectedCertificateID)
-           ),
-           let explicitIdentifier = try? MobileProvisionParser.explicitBundleIdentifier(from: profileData) {
-            profileHasExplicitAppID = true
-            if configuration.customBundleIdentifier == nil {
-                configuration.customBundleIdentifier = explicitIdentifier
-            }
-        }
         if (method == .appleID && staged.assignments.isEmpty) || profileHasExplicitAppID {
             var slimming = configuration.slimmingOptions
             slimming.stripWatchApps = true
@@ -346,10 +453,22 @@ extension SigningSheetView {
                 [outcome.artifact.signedIPAURL],
                 within: [container.signedArchivesDirectory]
             )
-            if !removable.isEmpty { try? FileManager.default.removeItem(at: removable[0]) }
+            if let fileURL = removable.first {
+                try? await Task.detached(priority: .utility) {
+                    try FileManager.default.removeItem(at: fileURL)
+                }.value
+            }
             throw CancellationError()
         }
-        outcome.artifact = try renameSignedArtifact(outcome.artifact)
+        let artifactToRename = outcome.artifact
+        let renameTask = Task.detached(priority: .utility) {
+            try renameSignedArtifact(artifactToRename)
+        }
+        outcome.artifact = try await withTaskCancellationHandler {
+            try await renameTask.value
+        } onCancel: {
+            renameTask.cancel()
+        }
         if outcome.artifact.signedViaAppleID {
             await refreshAppleIDUsageIfNeeded()
         }
@@ -395,38 +514,6 @@ extension SigningSheetView {
             container: container,
             modelContext: modelContext
         )
-    }
-
-    private func renameSignedArtifact(_ artifact: SignedArchiveArtifact) throws -> SignedArchiveArtifact {
-        let invalid = CharacterSet(charactersIn: "/\\\\:?%*|\"<>\0")
-        let cleanName = artifact.displayName
-            .components(separatedBy: invalid)
-            .filter { !$0.isEmpty }
-            .joined(separator: "-")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanVersion = artifact.version
-            .components(separatedBy: invalid)
-            .filter { !$0.isEmpty }
-            .joined(separator: "-")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let stem = [cleanName.isEmpty ? "Signed App" : cleanName, cleanVersion]
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        let source = artifact.signedIPAURL
-        var destination = source.deletingLastPathComponent().appendingPathComponent("\(stem).ipa")
-        let fileManager = FileManager.default
-        var suffix = 2
-        while fileManager.fileExists(atPath: destination.path)
-            && destination.standardizedFileURL != source.standardizedFileURL {
-            destination = source.deletingLastPathComponent().appendingPathComponent("\(stem) (\(suffix)).ipa")
-            suffix += 1
-        }
-        if destination.standardizedFileURL != source.standardizedFileURL {
-            try fileManager.moveItem(at: source, to: destination)
-        }
-        var renamed = artifact
-        renamed.signedIPAURL = destination
-        return renamed
     }
 
     private func persistSignedApp(
@@ -491,8 +578,8 @@ extension SigningSheetView {
             stripWatchApps: stripWatchApps,
             stripUnusedLocalizations: stripUnusedLocalizations,
             retainedLocalizations: ["Base", "en"],
-            cloneSuffix: enableAppCloner ? cloneSuffix : nil,
-            enablePPQProtection: enablePPQProtection
+            cloneSuffix: profileLockedBundleIdentifier == nil && enableAppCloner ? cloneSuffix : nil,
+            enablePPQProtection: profileLockedBundleIdentifier == nil && enablePPQProtection
         )
         let entitlements = customEntitlementsXML
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -528,4 +615,36 @@ extension SigningSheetView {
         )
     }
 
+}
+
+private func renameSignedArtifact(_ artifact: SignedArchiveArtifact) throws -> SignedArchiveArtifact {
+    let invalid = CharacterSet(charactersIn: "/\\\\:?%*|\"<>\0")
+    let cleanName = artifact.displayName
+        .components(separatedBy: invalid)
+        .filter { !$0.isEmpty }
+        .joined(separator: "-")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    let cleanVersion = artifact.version
+        .components(separatedBy: invalid)
+        .filter { !$0.isEmpty }
+        .joined(separator: "-")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    let stem = [cleanName.isEmpty ? "Signed App" : cleanName, cleanVersion]
+        .filter { !$0.isEmpty }
+        .joined(separator: " ")
+    let source = artifact.signedIPAURL
+    var destination = source.deletingLastPathComponent().appendingPathComponent("\(stem).ipa")
+    let fileManager = FileManager.default
+    var suffix = 2
+    while fileManager.fileExists(atPath: destination.path)
+        && destination.standardizedFileURL != source.standardizedFileURL {
+        destination = source.deletingLastPathComponent().appendingPathComponent("\(stem) (\(suffix)).ipa")
+        suffix += 1
+    }
+    if destination.standardizedFileURL != source.standardizedFileURL {
+        try fileManager.moveItem(at: source, to: destination)
+    }
+    var renamed = artifact
+    renamed.signedIPAURL = destination
+    return renamed
 }

@@ -120,6 +120,21 @@ struct AccountHubSheet: View {
 
                 Section {
                     NavigationLink {
+                        HomeView(container: container)
+                    } label: {
+                        Label("Legacy Home Dashboard", systemImage: "rectangle.grid.2x2")
+                    }
+                    NavigationLink {
+                        DiscoverView(container: container)
+                    } label: {
+                        Label("Legacy Apps Catalog", systemImage: "safari")
+                    }
+                    NavigationLink {
+                        LibraryView(container: container)
+                    } label: {
+                        Label("Full Library & Signing Tools", systemImage: "square.stack.3d.up")
+                    }
+                    NavigationLink {
                         SettingsFeatureView(container: container)
                     } label: {
                         Label("All Settings & More Tools", systemImage: "slider.horizontal.3")

@@ -73,32 +73,26 @@ struct SigningCapsuleSelector: View {
 
 struct SigningSheetAppHeader: View {
     let app: StoredLibraryApp
-    let archiveURL: URL?
-    @State private var archiveIconData: Data?
+    let fileSizeBytes: Int64?
+    let archiveIconData: Data?
+    var progress: Double? = nil
+
+    private var accent: Color { SigningIconAccent.color(from: archiveIconData) }
 
     private var fileSizeText: String {
-        let size = archiveURL.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
-        guard let size else { return "IPA size unavailable" }
-        return ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
+        guard let fileSizeBytes, fileSizeBytes >= 0 else { return "IPA size pending" }
+        return ByteCountFormatter.string(fromByteCount: fileSizeBytes, countStyle: .file)
     }
 
     var body: some View {
         HStack(spacing: 13) {
-            Group {
-                if let archiveIconData, let icon = UIImage(data: archiveIconData) {
-                    Image(uiImage: icon).resizable().scaledToFill()
-                } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 15, style: .continuous).fill(AppTheme.accent.gradient)
-                        Text(String(app.name.prefix(1)).uppercased())
-                            .font(.title2.bold())
-                            .foregroundStyle(SigningContrast.foreground(on: AppTheme.accent))
-                    }
-                }
-            }
-            .frame(width: 54, height: 54)
-            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .accessibilityHidden(true)
+            AppIconProgressRing(
+                iconData: archiveIconData,
+                fallbackTitle: app.name,
+                accent: accent,
+                progress: progress,
+                size: 54
+            )
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.name).font(.headline).lineLimit(1)
                 Text(app.bundleIdentifier)
@@ -115,17 +109,11 @@ struct SigningSheetAppHeader: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .crystalSurface(cornerRadius: 19, tint: AppTheme.accent)
+        .crystalSurface(cornerRadius: 19, tint: accent)
         .accessibilityElement(children: .combine)
-        .task(id: archiveURL?.absoluteString) {
-            guard let archiveURL else { return }
-            archiveIconData = await Task.detached(priority: .utility) {
-                Self.loadArchiveIcon(at: archiveURL)
-            }.value
-        }
     }
 
-    private nonisolated static func loadArchiveIcon(at archiveURL: URL) -> Data? {
+    nonisolated static func loadArchiveIcon(at archiveURL: URL) -> Data? {
         do {
             let entries = try ZipArchiveService.listEntriesStreaming(at: archiveURL)
             guard let infoPath = entries.first(where: { path in
@@ -172,12 +160,13 @@ struct SigningSheetAppHeader: View {
 }
 
 struct SigningQuickPresetBar: View {
+    var isSigning = false
     let apply: (SigningQuickPreset) -> Void
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(SigningQuickPreset.allCases) { preset in
+                ForEach(SigningQuickPreset.allCases.filter { $0 != .minimalQuota }) { preset in
                     Button { apply(preset) } label: {
                         Label(preset.title, systemImage: preset.symbol)
                             .font(.caption.weight(.semibold))
@@ -188,6 +177,7 @@ struct SigningQuickPresetBar: View {
                             .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                    .disabled(isSigning)
                     .accessibilityHint(preset.hint)
                 }
             }
@@ -206,9 +196,9 @@ enum SigningQuickPreset: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .clean: "Clean"
-        case .clone: "Clone"
-        case .emulator: "Emulator"
+        case .clean: "Safe Update"
+        case .clone: "Clone App"
+        case .emulator: "Tweak Build"
         case .minimalQuota: "Minimal Quota"
         }
     }
@@ -279,6 +269,30 @@ struct SigningSectionCustomizationSheet: View {
     }
 }
 
+struct SigningSmokedGlassSurface: View {
+    let accent: Color
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.black.opacity(0.80))
+            .overlay {
+                #if compiler(>=6.2)
+                if #available(iOS 26.0, *) {
+                    RoundedRectangle(cornerRadius: 34, style: .continuous)
+                        .fill(Color.black.opacity(0.24))
+                        .glassEffect(.regular.tint(accent.opacity(0.24)), in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+                } else {
+                    Rectangle().fill(.ultraThinMaterial).opacity(0.58)
+                }
+                #else
+                Rectangle().fill(.ultraThinMaterial).opacity(0.58)
+                #endif
+            }
+            .overlay(Color.black.opacity(0.28))
+            .accessibilityHidden(true)
+    }
+}
+
 struct SigningGlassActionBar: View {
     let isSigning: Bool
     let isPreflighting: Bool
@@ -296,25 +310,19 @@ struct SigningGlassActionBar: View {
     private let stages = ["Preparing IPA", "Processing Application", "Signing", "Completing"]
 
     var body: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 10) {
             if isSigning {
-                HStack(spacing: 4) {
-                    ForEach(stages.indices, id: \.self) { index in
-                        Capsule()
-                            .fill(index < activeStage ? Color.green : (index == activeStage ? AppTheme.accent : Color.secondary.opacity(0.22)))
-                            .overlay {
-                                if isSigning && index == activeStage && !reduceMotion {
-                                    SigningActiveShimmer()
-                                }
-                            }
-                            .clipShape(Capsule())
-                            .frame(height: 3)
-                    }
+                Button(action: onCancel) {
+                    Text("Cancel")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(Color.primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
                 }
-                Text(stages[min(activeStage, stages.count - 1)])
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
+                .accessibilityHint("Cancels the active signing operation.")
             } else {
                 Toggle("Install After Signing", isOn: Binding(
                     get: { installAfterSigning },
@@ -322,15 +330,12 @@ struct SigningGlassActionBar: View {
                 ))
                 .font(.caption)
                 .tint(AppTheme.accent)
-            }
-            HStack(spacing: 10) {
-                Button {
-                    onSign()
-                } label: {
+
+                Button(action: onSign) {
                     HStack(spacing: 8) {
-                        if isSigning || isPreflighting { ProgressView().tint(.white) }
+                        if isPreflighting { ProgressView().tint(.white) }
                         Image(systemName: installAfterSigning ? "arrow.down.app.fill" : "signature")
-                        Text(isSigning ? "Signing…" : (isPreflighting ? "Checking…" : (installAfterSigning ? "Sign & Install" : "Sign IPA")))
+                        Text(isPreflighting ? "Checking…" : (installAfterSigning ? "Sign & Install" : "Sign IPA"))
                             .font(.headline.weight(.semibold))
                     }
                     .foregroundStyle(SigningContrast.foreground(on: AppTheme.accent))
@@ -338,51 +343,18 @@ struct SigningGlassActionBar: View {
                     .padding(.vertical, 14)
                     .background(AppTheme.accent.gradient, in: Capsule())
                     .overlay(Capsule().strokeBorder(Color.white.opacity(0.30), lineWidth: 1))
-                    .shadow(color: AppTheme.accent.opacity(0.30), radius: 12, x: 0, y: 6)
                 }
                 .buttonStyle(GlassActionPressStyle())
-                .disabled(!canSign || isSigning || isPreflighting)
+                .disabled(!canSign || isPreflighting)
                 .keyboardShortcut(.return, modifiers: [])
-                .accessibilityHint("Starts the preflight checks and signs using the selected engine.")
-
-                if isSigning {
-                    Button(action: onCancel) {
-                        Image(systemName: "xmark")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(SigningContrast.foreground(on: .red))
-                            .frame(width: 48, height: 48)
-                            .background(Color.red.gradient, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Cancel signing")
-                }
+                .accessibilityHint("Starts preflight checks and signs using the selected engine.")
             }
         }
         .padding(.horizontal, 15)
-        .padding(.top, 10)
+        .padding(.top, 8)
         .padding(.bottom, 8)
         .background(.ultraThinMaterial)
         .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1) }
-        .task(id: "\(startedAt.timeIntervalSince1970)-\(isSigning)") {
-            guard isSigning else { activeStage = 0; return }
-            activeStage = 0
-            let stream = await logger.stream(replayExisting: true)
-            for await event in stream {
-                guard !Task.isCancelled else { break }
-                guard event.timestamp >= startedAt, event.domain == .library, event.operation == "signing" else { continue }
-                let stage = event.stage
-                let index: Int
-                if stage.hasPrefix("archive-validation") || stage.hasPrefix("pre-flight-validation") { index = 0 } else if stage.hasPrefix("bundle-patch") { index = 1 } else if stage.hasPrefix("extension-signing") || stage.hasPrefix("code-signature") { index = 2 } else if stage.hasPrefix("archive-repack") { index = 3 } else { continue }
-                if index > activeStage {
-                    AppHaptics.navigationSelection()
-                    if !reduceMotion {
-                        withAnimation(.easeInOut(duration: 0.22)) { activeStage = index }
-                    } else {
-                        activeStage = index
-                    }
-                }
-            }
-        }
     }
 }
 

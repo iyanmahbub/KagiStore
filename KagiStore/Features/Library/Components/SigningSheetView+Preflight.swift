@@ -5,6 +5,7 @@ import KagiFoundation
 import KagiStoreArchives
 import KagiStoreMachO
 import Signing
+import SigningModels
 import Storage
 import UIKit
 
@@ -18,18 +19,29 @@ private struct SigningPreflightCredentials {
 
 extension SigningSheetView {
     @MainActor
-    func runPreflight() async {
+    func startPreflight() {
         guard !isSigning, !isPreflighting else { return }
+        preflightTask?.cancel()
+        preflightTask = Task { @MainActor in await runPreflight() }
+    }
+
+    @MainActor
+    func runPreflight() async {
+        guard !Task.isCancelled, !isSigning, !isPreflighting else { return }
+        SigningSheetPresentationTrace.record("preflight-start", appID: app.id)
         isPreflighting = true
         preflightErrorMessage = nil
         preflightEstimatedDuration = nil
         errorMessage = nil
-        if let sourceArchive = app.resolveArchiveURL(for: app.originalArchiveURL) ?? app.resolvedArchiveURL,
-           let fileSize = (try? sourceArchive.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
-           fileSize >= 0 {
-            preflightEstimatedDuration = SigningDurationEstimator.displayEstimate(forByteCount: UInt64(fileSize))
+        if let signingArchiveSizeBytes, signingArchiveSizeBytes >= 0 {
+            preflightEstimatedDuration = SigningDurationEstimator.displayEstimate(
+                forByteCount: UInt64(signingArchiveSizeBytes)
+            )
         }
-        defer { isPreflighting = false }
+        defer {
+            isPreflighting = false
+            SigningSheetPresentationTrace.record("preflight-end", appID: app.id)
+        }
         await container.diagnostics.record(
             domain: .library,
             operation: "signing-preflight",
@@ -40,6 +52,7 @@ extension SigningSheetView {
         )
         do {
             let report = try await inspectSigningPlan()
+            guard !Task.isCancelled else { return }
             preflightReport = report
             await container.diagnostics.record(
                 domain: .library,
@@ -50,6 +63,7 @@ extension SigningSheetView {
                 state: ["issueCount": String(report.issues.count)]
             )
         } catch {
+            guard !Task.isCancelled else { return }
             let nsError = error as NSError
             preflightReport = nil
             preflightErrorMessage = error.localizedDescription
@@ -70,17 +84,24 @@ extension SigningSheetView {
         configuration initialConfiguration: SigningConfiguration? = nil,
         stagedAssignments: StagedExtensionProfileAssignments? = nil
     ) async throws -> PreSignValidationReport {
-        guard let sourceArchive = app.resolveArchiveURL(for: app.originalArchiveURL)
-            ?? app.resolvedArchiveURL else {
+        guard let sourceArchive = resolvedSigningArchiveURL else {
             throw KagiError.invalidInput("Source .ipa file could not be found in local storage.")
         }
-        let archiveAudit = try SignedArchiveAuditor().audit(libraryApp: app, useOriginalArchive: true)
+        let archiveAuditTask = Task.detached(priority: .userInitiated) {
+            let audit = try SignedArchiveAuditor().audit(archiveURL: sourceArchive)
+            try validateArchiveCaseCollisions(at: sourceArchive)
+            return audit
+        }
+        let archiveAudit = try await withTaskCancellationHandler {
+            try await archiveAuditTask.value
+        } onCancel: {
+            archiveAuditTask.cancel()
+        }
         guard archiveAudit.isStructurallyValid else {
             let message = archiveAudit.findings.first(where: { $0.severity == .error })?.message
                 ?? "The source IPA failed structural audit."
             throw KagiError.invalidInput(message)
         }
-        try validateArchiveCaseCollisions(at: sourceArchive)
 
         var configuration = initialConfiguration ?? makeConfiguration()
         var stagedForCleanup: StagedExtensionProfileAssignments?
@@ -104,14 +125,19 @@ extension SigningSheetView {
         let validator = container.preSignValidator
         let slimmer = container.ipaSlimmer
         let tweakService = container.tweakService
-        return try await Task.detached(priority: .userInitiated) {
+        let archiveInspectionTask = Task.detached(priority: .userInitiated) {
             try auditPreflightArchive(
                 inputs,
                 validator: validator,
                 slimmer: slimmer,
                 tweakService: tweakService
             )
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await archiveInspectionTask.value
+        } onCancel: {
+            archiveInspectionTask.cancel()
+        }
     }
 
     @MainActor
@@ -120,11 +146,20 @@ extension SigningSheetView {
         configuration: SigningConfiguration
     ) async throws -> SigningPreflightInputs {
         let credentials = try await preflightSigningCredentials()
-        var extensionProfileData: [String: Data] = [:]
-        for assignment in configuration.extensionProfiles {
-            extensionProfileData[assignment.extensionIdentifier] = try Data(
-                contentsOf: assignment.mobileProvisionURL
-            )
+        let profileReadTask = Task.detached(priority: .userInitiated) {
+            var dataByIdentifier: [String: Data] = [:]
+            for assignment in configuration.extensionProfiles {
+                try Task.checkCancellation()
+                dataByIdentifier[assignment.extensionIdentifier] = try Data(
+                    contentsOf: assignment.mobileProvisionURL
+                )
+            }
+            return dataByIdentifier
+        }
+        let extensionProfileData = try await withTaskCancellationHandler {
+            try await profileReadTask.value
+        } onCancel: {
+            profileReadTask.cancel()
         }
         return SigningPreflightInputs(
             sourceArchive: sourceArchive,
@@ -182,17 +217,36 @@ extension SigningSheetView {
         let selectedProfiles = selectedExtensionProfileIDs.filter { entry in
             !strippedExtensionIdentifiers.contains(entry.key)
         }
-        return try await ExtensionProfileAssignmentStager.stage(
-            selectedProfileIDs: selectedProfiles,
-            extensionIdentifiers: embeddedExtensionIdentifiers,
-            eligibleProfileIDs: Set(extensionProfileCandidates.map(\.id)),
-            vault: container.vault
-        )
+        let extensionIdentifiers = embeddedExtensionIdentifiers
+        let eligibleProfileIDs = Set(extensionProfileCandidates.map(\.id))
+        let vault = container.vault
+        let stagingTask = Task.detached(priority: .userInitiated) {
+            try await ExtensionProfileAssignmentStager.stage(
+                selectedProfileIDs: selectedProfiles,
+                extensionIdentifiers: extensionIdentifiers,
+                eligibleProfileIDs: eligibleProfileIDs,
+                vault: vault
+            )
+        }
+        let staged = try await withTaskCancellationHandler {
+            try await stagingTask.value
+        } onCancel: {
+            stagingTask.cancel()
+        }
+        guard !Task.isCancelled else {
+            if let directory = staged.directory {
+                Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: directory) }
+            }
+            throw CancellationError()
+        }
+        return staged
     }
 
     func removeStagedExtensionProfiles(_ staged: StagedExtensionProfileAssignments) {
         guard let directory = staged.directory else { return }
-        try? FileManager.default.removeItem(at: directory)
+        Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
 }
@@ -201,6 +255,7 @@ private func validateArchiveCaseCollisions(at archiveURL: URL) throws {
     let entries = try ZipArchiveService.listEntriesStreaming(at: archiveURL)
     var seen = Set<String>()
     for entry in entries {
+        try Task.checkCancellation()
         let slashNormalized = entry.path.replacingOccurrences(of: "\\", with: "/")
         let components = slashNormalized.split(separator: "/").filter { $0 != "." }
         guard !components.contains("..") else {
@@ -234,6 +289,7 @@ private func auditPreflightArchive(
     slimmer: IPASlimmer,
     tweakService: TweakLibraryService
 ) throws -> PreSignValidationReport {
+    try Task.checkCancellation()
     let fileManager = FileManager.default
     let workDirectory = fileManager.temporaryDirectory.appendingPathComponent(
         "KagiPreflight-\(UUID().uuidString)",
@@ -249,6 +305,7 @@ private func auditPreflightArchive(
         maximumUncompressedBytes: ZipArchiveService.defaultMaximumUncompressedBytes,
         fileManager: fileManager
     )
+    try Task.checkCancellation()
     guard let appBundleURL = extractedDirectory.firstPayloadAppBundle(fileManager: fileManager) else {
         throw KagiError.invalidInput("The IPA does not contain a Payload application bundle.")
     }
@@ -258,6 +315,7 @@ private func auditPreflightArchive(
         options: inputs.configuration.slimmingOptions,
         fileManager: fileManager
     )
+    try Task.checkCancellation()
     let report = try validatePreflightBundle(
         appBundleURL,
         inputs: inputs,

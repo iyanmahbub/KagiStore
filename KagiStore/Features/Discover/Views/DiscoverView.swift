@@ -190,6 +190,7 @@ struct DiscoverView: View {
                     manager: container.downloads,
                     onRequestDownload: { presentQuickActions(for: $0) },
                     onRequestInstall: requestInstall,
+                    onSendToContainer: installToSandbox,
                     selection: selectedAppBinding
                 )
                 DiscoverFiltersBar(
@@ -205,6 +206,7 @@ struct DiscoverView: View {
                     manager: container.downloads,
                     onRequestDownload: { presentQuickActions(for: $0) },
                     onRequestInstall: requestInstall,
+                    onSendToContainer: installToSandbox,
                     selection: selectedAppBinding,
                     totalCount: appGroups.count
                 )

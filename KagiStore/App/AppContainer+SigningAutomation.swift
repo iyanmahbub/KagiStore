@@ -78,7 +78,10 @@ extension AppContainer {
 
     private func applyImportRulesQueued(to app: StoredLibraryApp, in modelContext: ModelContext) async -> String? {
         let rules = SigningAutomationRules.stored()
-        guard rules.autoSign, app.originKind != "signed", let sourceArchive = app.resolvedArchiveURL else { return nil }
+        guard rules.autoSign,
+              app.originKind != "signed",
+              app.originKind != "guest",
+              let sourceArchive = app.resolvedArchiveURL else { return nil }
         let apps = (try? modelContext.fetch(FetchDescriptor<StoredLibraryApp>())) ?? []
         guard !apps.contains(where: {
             $0.originKind == "signed" && $0.resolvedOriginalArchiveURL == sourceArchive
@@ -169,7 +172,8 @@ extension AppContainer {
             notes.append("Removed the unsigned archive.")
         }
         let afterInstalling = SigningAutomationPlanner.actions(after: .installed, rules: rules)
-        if verificationState?.canDeleteSignedCopy == true,
+        if signed.originKind == "signed",
+           verificationState?.canDeleteSignedCopy == true,
            afterInstalling.contains(.deleteSignedArchive),
            discardSignedArchive(artifact.signedIPAURL, in: modelContext) {
             libraryChanged = true

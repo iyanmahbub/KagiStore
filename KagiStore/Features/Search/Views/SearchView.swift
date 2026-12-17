@@ -177,7 +177,7 @@ struct SearchView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background { AppTheme.canvasBackground.ignoresSafeArea() }
+        .background { StorefrontStyle.canvas.ignoresSafeArea() }
         .navigationTitle("Search")
         .searchable(
             text: $query,

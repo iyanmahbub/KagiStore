@@ -18,7 +18,8 @@ extension SigningSheetView {
                 HStack(alignment: .top, spacing: 8) {
                     SigningSheetAppHeader(
                         app: app,
-                        archiveURL: app.resolveArchiveURL(for: app.originalArchiveURL) ?? app.resolvedArchiveURL
+                        fileSizeBytes: signingArchiveSizeBytes,
+                        archiveIconData: signingArchiveIconData
                     )
                     Menu {
                         Button("Reset to Original IPA", systemImage: "arrow.uturn.backward") {
@@ -107,7 +108,7 @@ extension SigningSheetView {
                     report: preflightReport,
                     issueMessage: preflightErrorMessage,
                     diskSpaceMessage: diskSpaceStatusMessage,
-                    onRun: { Task { await runPreflight() } },
+                    onRun: startPreflight,
                     onCleanup: cleanSigningCache
                 )
                 SigningInstallRouteBar(
@@ -125,7 +126,7 @@ extension SigningSheetView {
                     issueMessage: preflightErrorMessage,
                     estimatedDuration: preflightEstimatedDuration,
                     isRunning: isPreflighting || isSigning,
-                    onRun: { Task { await runPreflight() } }
+                    onRun: startPreflight
                 )
             }
             if let signingInfoMessage {
@@ -174,12 +175,12 @@ extension SigningSheetView {
                 }
             }
         }
-        .disabled(isSigning || isPreflighting)
+        .disabled(isSigning || isPreflighting || isLoadingSigningContext)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SigningGlassActionBar(
                 isSigning: isSigning,
                 isPreflighting: isPreflighting,
-                canSign: hasSelectedIdentity && !isLoadingExtensionIdentifiers && !hasUnauthorizedManualAppGroup
+                canSign: hasSelectedIdentity && !isLoadingSigningContext && !isLoadingExtensionIdentifiers && !hasUnauthorizedManualAppGroup
                     && !(diskSpaceStatusMessage?.hasPrefix("Not enough") ?? false)
                     && !(method == .appleID && (appleIDCooldownUntil ?? .distantPast) > .now),
                 installAfterSigning: installAfterSigning,
@@ -204,7 +205,8 @@ extension SigningSheetView {
             cloneSuffix: $cloneSuffix,
             enablesPPQ: $enablePPQProtection,
             stripsWatchApps: $stripWatchApps,
-            stripsLocalizations: $stripUnusedLocalizations
+            stripsLocalizations: $stripUnusedLocalizations,
+            isBundleIdentifierLocked: profileLockedBundleIdentifier != nil
         )
         Section {
             PhotosPicker(selection: $selectedIconPickerItem, matching: .images) {
@@ -255,7 +257,201 @@ extension SigningSheetView {
     }
 
     var body: some View {
-        signingLifecycleView
+        SigningSheetPresentationTrace.recordFirstBodyEvaluation(appID: app.id)
+        return signingLifecycleView
+    }
+
+    var shouldAutoExpandSigningSheet: Bool {
+        preflightErrorMessage != nil
+            || preflightReport?.issues.contains(where: { $0.severity == .error }) == true
+            || hasUnauthorizedManualAppGroup
+            || (appleIDCooldownUntil ?? .distantPast) > .now
+            || selectedCertificateIsRevoked
+    }
+
+    private var compactProgressSubtitle: String {
+        guard isSigning else {
+            let size = signingArchiveSizeBytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "IPA size pending"
+            let eta = preflightEstimatedDuration.map { " · ETA \($0)" } ?? " · Ready to sign"
+            return "v\(app.version) · \(size)\(eta)"
+        }
+        let percent = Int((min(max(signingProgressFraction, 0), 1) * 100).rounded())
+        let elapsed = Date.now.timeIntervalSince(signingStartedAt)
+        let remaining = signingProgressFraction > 0.05
+            ? max(1, Int((elapsed * (1 - signingProgressFraction) / signingProgressFraction).rounded()))
+            : 0
+        let eta = remaining > 0 ? "~\(remaining)s left" : "estimating…"
+        return "\(signingProgressStage) · \(percent.formatted())% · \(eta)"
+    }
+
+    private var compactSigningView: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 12) {
+                AppIconProgressRing(
+                    iconData: signingArchiveIconData,
+                    fallbackTitle: app.name,
+                    accent: SigningIconAccent.color(from: signingArchiveIconData),
+                    progress: isSigning ? signingProgressFraction : nil,
+                    size: 58
+                )
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(app.name).font(.headline.weight(.bold)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if container.signingTasks.count > 1 {
+                            Text("1 of \(container.signingTasks.count)")
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(.white.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    Text(compactProgressSubtitle)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.76))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                }
+            }
+            SigningQuickPresetBar(isSigning: isSigning, apply: applyQuickPreset)
+            SigningGlassActionBar(
+                isSigning: isSigning,
+                isPreflighting: isPreflighting,
+                canSign: hasSelectedIdentity && !isLoadingSigningContext && !isLoadingExtensionIdentifiers
+                    && !hasUnauthorizedManualAppGroup
+                    && !(diskSpaceStatusMessage?.hasPrefix("Not enough") ?? false)
+                    && !(method == .appleID && (appleIDCooldownUntil ?? .distantPast) > .now),
+                installAfterSigning: installAfterSigning,
+                startedAt: signingStartedAt,
+                logger: container.diagnostics,
+                onInstallChange: { installAfterSigning = $0 },
+                onSign: { startSigning(installAfterSign: installAfterSigning) },
+                onCancel: cancelSigning
+            )
+            .padding(.horizontal, -12)
+            Button("Customize Signing", systemImage: "slider.horizontal.3") {
+                selectedSigningDetent = .large
+            }
+            .font(.caption.weight(.semibold))
+            .frame(maxWidth: .infinity)
+            .disabled(isSigning || isPreflighting)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background {
+            SigningSmokedGlassSurface(accent: SigningIconAccent.color(from: signingArchiveIconData))
+                .ignoresSafeArea()
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @MainActor
+    private func trackCompactProgress() async {
+        guard isSigning else { signingProgressFraction = 0; return }
+        let stream = await container.diagnostics.stream(replayExisting: true)
+        for await event in stream {
+            guard !Task.isCancelled else { break }
+            guard event.timestamp >= signingStartedAt, event.domain == .library,
+                  event.operation == "signing" else { continue }
+            let stage = event.stage
+            let progress: Double
+            if stage.hasPrefix("archive-validation") || stage.hasPrefix("pre-flight-validation") {
+                progress = 0.15; signingProgressStage = "Preparing IPA"
+            } else if stage.hasPrefix("bundle-patch") {
+                progress = 0.35; signingProgressStage = "Processing"
+            } else if stage.hasPrefix("extension-signing") {
+                progress = 0.58; signingProgressStage = "Signing"
+            } else if stage.hasPrefix("code-signature") {
+                progress = 0.76; signingProgressStage = "Signing"
+            } else if stage.hasPrefix("archive-repack") {
+                progress = 0.9; signingProgressStage = "Completing"
+            } else if stage.hasSuffix(".completed") {
+                progress = 1; signingProgressStage = "Finishing"
+            } else {
+                continue
+            }
+            signingProgressFraction = max(signingProgressFraction, progress)
+        }
+    }
+
+    @MainActor
+    private func loadDeferredSigningState() async {
+        SigningSheetPresentationTrace.record("deferred-start", appID: app.id)
+        defer {
+            isLoadingSigningContext = false
+            SigningSheetPresentationTrace.record("deferred-end", appID: app.id)
+            SigningSheetPresentationTrace.clear(appID: app.id)
+        }
+        await Task.yield()
+        guard !Task.isCancelled else { return }
+
+        let archiveReferences = SigningArchiveReferences(
+            archiveURL: app.archiveURL,
+            originalArchiveURL: app.originalArchiveURL,
+            archiveRelativePath: app.archiveRelativePath,
+            originalArchiveRelativePath: app.originalArchiveRelativePath
+        )
+        SigningSheetPresentationTrace.record("archive-metadata-start", appID: app.id)
+        let archiveTask = Task.detached(priority: .userInitiated) {
+            archiveReferences.loadPresentation()
+        }
+        let presentation = await withTaskCancellationHandler {
+            await configureSigningForm()
+            return await archiveTask.value
+        } onCancel: {
+            archiveTask.cancel()
+        }
+        SigningSheetPresentationTrace.record("archive-metadata-end", appID: app.id)
+        guard !Task.isCancelled else { return }
+        resolvedSigningArchiveURL = presentation.archiveURL
+        signingArchiveSizeBytes = presentation.sizeBytes
+        diskSpaceStatusMessage = presentation.diskSpaceMessage
+
+        isLoadingExtensionIdentifiers = true
+        profileLoaderTask = Task { await loadAuthorizedAppGroups() }
+        extensionLoaderTask = Task { await loadExtensionIdentifiers() }
+        identityHealthTask = Task { await refreshSigningIdentityHealth() }
+        await profileLoaderTask?.value
+        await extensionLoaderTask?.value
+        await refreshInstallRouteState()
+
+        guard !Task.isCancelled else { return }
+        isLoadingSigningContext = false
+        if startsWithInstall {
+            installAfterSigning = true
+            startSigning(installAfterSign: true)
+        }
+    }
+
+    @MainActor
+    private func restartIdentityDependentLoads() {
+        guard !isRestoringSigningDraft else { return }
+        profileLoaderTask?.cancel()
+        identityHealthTask?.cancel()
+        profileLoaderTask = Task {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            await loadAuthorizedAppGroups()
+        }
+        identityHealthTask = Task {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            await refreshSigningIdentityHealth()
+        }
+    }
+
+    @MainActor
+    private func cancelSheetWork() {
+        preflightTask?.cancel()
+        preflightTask = nil
+        profileLoaderTask?.cancel()
+        profileLoaderTask = nil
+        extensionLoaderTask?.cancel()
+        extensionLoaderTask = nil
+        identityHealthTask?.cancel()
+        identityHealthTask = nil
     }
 
     @ViewBuilder
@@ -274,51 +470,77 @@ extension SigningSheetView {
             } message: {
                 Text(revocationConfirmationMessage)
             }
+            .task(id: app.id) {
+                await loadDeferredSigningState()
+            }
+            .onAppear {
+                SigningSheetPresentationTrace.record("onAppear", appID: app.id)
+                if dynamicTypeSize.isAccessibilitySize || shouldAutoExpandSigningSheet {
+                    selectedSigningDetent = .large
+                }
+            }
+            .onChange(of: shouldAutoExpandSigningSheet) { _, shouldExpand in
+                if shouldExpand { selectedSigningDetent = .large }
+            }
+            .onChange(of: dynamicTypeSize) { _, size in
+                if size.isAccessibilitySize { selectedSigningDetent = .large }
+            }
+            .task(id: isSigning) { await trackCompactProgress() }
+            .onDisappear(perform: cancelSheetWork)
     }
 
     @ViewBuilder
     private var signingTaskView: some View {
         signingIdentityChangesView
-            .task(id: "\(method.rawValue)-\(selectedCertificateID?.uuidString ?? selectedAppleIDAccountID?.uuidString ?? "none")") {
-                await loadAuthorizedAppGroups()
-                await refreshSigningIdentityHealth()
-            }
-            .task(id: app.resolvedOriginalArchiveURL?.absoluteString ?? app.resolvedArchiveURL?.absoluteString ?? "missing-archive") {
-                await Task.yield()
-                await loadExtensionIdentifiers()
-                if startsWithInstall, !Task.isCancelled {
-                    installAfterSigning = true
-                    startSigning(installAfterSign: true)
-                }
-            }
     }
 
     @ViewBuilder
     private var signingIdentityChangesView: some View {
         signingNavigationStack
-            .onChange(of: selectedCertificateID) { _, id in
-                guard let id else { return }
-                let identity = "certificate:\(id.uuidString)"
-                activeVaultIdentityID = identity
-                UserDefaults.standard.set(
-                    identity,
-                    forKey: "signingIdentityForBundle.\(app.bundleIdentifier.lowercased())"
-                )
+            .onChange(of: selectedCertificateID) { oldID, id in
+                guard !isRestoringSigningDraft, !isLoadingSigningContext, oldID != id else { return }
+                if let id {
+                    let identity = "certificate:\(id.uuidString)"
+                    activeVaultIdentityID = identity
+                    UserDefaults.standard.set(
+                        identity,
+                        forKey: "signingIdentityForBundle.\(app.bundleIdentifier.lowercased())"
+                    )
+                }
+                restartIdentityDependentLoads()
             }
-            .onChange(of: selectedAppleIDAccountID) { _, id in
-                guard let id else { return }
-                let identity = "apple-id:\(id.uuidString)"
-                activeVaultIdentityID = identity
-                UserDefaults.standard.set(
-                    identity,
-                    forKey: "signingIdentityForBundle.\(app.bundleIdentifier.lowercased())"
-                )
+            .onChange(of: selectedAppleIDAccountID) { oldID, id in
+                guard !isRestoringSigningDraft, !isLoadingSigningContext, oldID != id else { return }
+                if let id {
+                    let identity = "apple-id:\(id.uuidString)"
+                    activeVaultIdentityID = identity
+                    UserDefaults.standard.set(
+                        identity,
+                        forKey: "signingIdentityForBundle.\(app.bundleIdentifier.lowercased())"
+                    )
+                }
+                restartIdentityDependentLoads()
             }
-            .onChange(of: preferredSigningEngine) { _, _ in
+            .onChange(of: method) { oldValue, newValue in
+                guard !isRestoringSigningDraft, !isLoadingSigningContext, oldValue != newValue else { return }
+                restartIdentityDependentLoads()
+            }
+            .onChange(of: preferredSigningEngine) { oldValue, newValue in
+                guard !isRestoringSigningDraft, !isLoadingSigningContext,
+                      SigningEngineMode(persistedValue: oldValue) != SigningEngineMode(persistedValue: newValue) else { return }
                 applyPreferredSigningEngine()
             }
-            .onChange(of: autoFallbackEnabled) { _, _ in
+            .onChange(of: autoFallbackEnabled) { oldValue, newValue in
+                guard !isRestoringSigningDraft, !isLoadingSigningContext, oldValue != newValue else { return }
                 applyPreferredSigningEngine()
+            }
+            .onChange(of: customBundleID) { oldValue, newValue in
+                guard !isRestoringSigningDraft, !isLoadingSigningContext, oldValue != newValue else { return }
+                preflightReport = nil
+            }
+            .onChange(of: enablePPQProtection) { oldValue, newValue in
+                guard !isRestoringSigningDraft, !isLoadingSigningContext, oldValue != newValue else { return }
+                preflightReport = nil
             }
             .onChange(of: isSigning) { _, active in
                 UIAccessibility.post(notification: .announcement, argument: active ? "Signing started" : "Signing finished")
@@ -326,7 +548,6 @@ extension SigningSheetView {
             .onChange(of: errorMessage) { _, message in
                 if let message { UIAccessibility.post(notification: .announcement, argument: message) }
             }
-            .onAppear(perform: configureSigningForm)
             .onChange(of: signingDraftData) { _, _ in persistSigningDraft() }
             .onChange(of: selectedIconPickerItem) { _, item in
                 guard let item else { return }
@@ -336,16 +557,18 @@ extension SigningSheetView {
                     customIconPNGData = image.pngData()
                 }
             }
-            .task {
-                await refreshInstallRouteState()
-                await refreshSigningIdentityHealth()
-            }
     }
 
     @ViewBuilder
     private var signingNavigationStack: some View {
         NavigationStack {
-            signingForm
+            Group {
+                if selectedSigningDetent == .height(250) && !dynamicTypeSize.isAccessibilitySize {
+                    compactSigningView
+                } else {
+                    signingForm
+                }
+            }
                 .navigationTitle("Sign \(app.name)")
                 .navigationBarTitleDisplayMode(.inline)
                 .sheet(isPresented: $showingDiagnosticLog) {
@@ -373,10 +596,13 @@ extension SigningSheetView {
                     Button("Cancel Signing and Close", role: .destructive) { cancelSigning(); dismiss() }
                     Button("Keep Signing", role: .cancel) {}
                 } message: { Text("The current job will be asked to cancel and its temporary profile staging will be cleaned up.") }
-                .presentationDetents([.large])
+                .toolbar(selectedSigningDetent == .height(250) ? .hidden : .visible, for: .navigationBar)
+                .presentationDetents([.height(250), .large], selection: $selectedSigningDetent)
                 .presentationDragIndicator(.visible)
-                .presentationBackground(.regularMaterial)
-                .presentationCornerRadius(30)
+                .presentationBackground {
+                    SigningSmokedGlassSurface(accent: SigningIconAccent.color(from: signingArchiveIconData))
+                }
+                .presentationCornerRadius(34)
         }
     }
 
@@ -398,14 +624,18 @@ extension SigningSheetView {
             Button { startSigning(installAfterSign: true) } label: {
                 if isSigning { ProgressView() } else { Text("Sign & Install") }
             }
-            .disabled(isSigning || isPreflighting || isLoadingExtensionIdentifiers || !hasSelectedIdentity
+            .disabled(isSigning || isPreflighting || isLoadingSigningContext || isLoadingExtensionIdentifiers || !hasSelectedIdentity
                 || hasUnauthorizedManualAppGroup
                 || (method == .appleID && (appleIDCooldownUntil ?? .distantPast) > .now))
             .keyboardShortcut(.return, modifiers: [.command])
         }
     }
 
-    private func configureSigningForm() {
+    @MainActor
+    private func configureSigningForm() async {
+        let wasRestoringDraft = isRestoringSigningDraft
+        isRestoringSigningDraft = true
+        defer { isRestoringSigningDraft = wasRestoringDraft }
         enableAppCloner = startsWithAppCloner
         customDisplayName = app.name
         let prefix = defaultBundleIDPrefix.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
@@ -473,7 +703,8 @@ extension SigningSheetView {
         selectedAppleIDAccountID = preferredID.flatMap { id in
             appleIDAccounts.first(where: { $0.id == id })?.id
         }
-        selectSigningIdentityAutomatically(preferredID: preferredID)
+        await selectSigningIdentityAutomatically(preferredID: preferredID)
+        guard !Task.isCancelled else { return }
         let resolvedIdentityKey = method == .certificate
             ? selectedCertificateID.map { "certificate:\($0.uuidString)" }
             : selectedAppleIDAccountID.map { "apple-id:\($0.uuidString)" }
@@ -481,10 +712,58 @@ extension SigningSheetView {
             && signedArtifactIdentityKey.map { $0 != resolvedIdentityKey } == true
         lastSigningIdentityKey = resolvedIdentityKey
         selectedTweakIDs = Set(tweaks.filter(\.isEnabled).map(\.id))
-        applyPreferredSigningEngine()
         restoreSigningDraft()
+        isRestoringSigningDraft = wasRestoringDraft
         applyPreferredSigningEngine()
-        Task { await adoptExplicitProfileAppIDAsDefault() }
+        await adoptExplicitProfileAppIDAsDefault()
+    }
+}
+
+private struct SigningArchivePresentation: Sendable {
+    let archiveURL: URL?
+    let sizeBytes: Int64?
+    let diskSpaceMessage: String?
+}
+
+private struct SigningArchiveReferences: Sendable {
+    let archiveURL: URL?
+    let originalArchiveURL: URL?
+    let archiveRelativePath: String?
+    let originalArchiveRelativePath: String?
+
+    func loadPresentation() -> SigningArchivePresentation {
+        let resolvedOriginal = resolve(originalArchiveURL, relativePath: originalArchiveRelativePath)
+        let resolvedCurrent = resolve(archiveURL, relativePath: archiveRelativePath)
+        let resolved = resolvedOriginal ?? resolvedCurrent
+        let sizeBytes = resolved.flatMap { url -> Int64? in
+            guard let fileSize = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return nil }
+            return Int64(fileSize)
+        }
+        let diskSpaceMessage = Self.diskSpaceMessage(for: sizeBytes)
+        return SigningArchivePresentation(
+            archiveURL: resolved,
+            sizeBytes: sizeBytes,
+            diskSpaceMessage: diskSpaceMessage
+        )
     }
 
+    private func resolve(_ storedURL: URL?, relativePath: String?) -> URL? {
+        LibraryArchiveURLResolver.resolve(relativePath: relativePath)
+            ?? LibraryArchiveURLResolver.resolve(storedURL)
+    }
+
+    private static func diskSpaceMessage(for size: Int64?) -> String? {
+        guard let size, size > 0,
+              let attributes = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory()),
+              let free = attributes[.systemFreeSize] as? NSNumber else { return nil }
+        let required = Double(size) * 2.5
+        let available = Double(free.int64Value)
+        let availableText = ByteCountFormatter.string(fromByteCount: free.int64Value, countStyle: .file)
+        guard available >= required else {
+            let requiredBytes = required >= Double(Int64.max) ? Int64.max : Int64(required.rounded(.up))
+            return "Not enough free space for a safe signing workspace (\(availableText) available; about "
+                + "\(ByteCountFormatter.string(fromByteCount: requiredBytes, countStyle: .file)) recommended)."
+        }
+        return "Free space: \(availableText) · safe workspace estimate met."
+    }
 }

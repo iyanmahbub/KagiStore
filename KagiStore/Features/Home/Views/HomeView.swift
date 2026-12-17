@@ -594,6 +594,27 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
                 }
         }
         .padding(.vertical, 9)
+        .contextMenu {
+            if let package = entry.available,
+               let url = package.downloadURL,
+               !url.isFileURL,
+               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+               url.host != nil {
+                Button("Download & Sign", systemImage: "signature") {
+                    enqueueUpdate(entry)
+                    container.tabs.select(.library)
+                }
+                Button("Send to Container", systemImage: "shippingbox") {
+                    container.tabs.requestSandboxImport(url)
+                    container.tabs.select(.discover)
+                }
+                .disabled(package.requiresPatreon == true)
+                Button("Choose Version / Source", systemImage: "list.bullet.rectangle") {
+                    container.tabs.searchQuery = package.bundleIdentifier
+                    container.tabs.openSearch()
+                }
+            }
+        }
     }
 
     @MainActor

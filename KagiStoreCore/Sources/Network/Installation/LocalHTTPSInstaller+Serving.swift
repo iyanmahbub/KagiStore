@@ -29,30 +29,33 @@ extension LocalHTTPSInstaller {
         }
     }
 
-    func serve(_ connection: NWConnection, sessionID: UUID) async {
-        let cancellation = OneShotConnectionCancellation(connection)
-        guard activeSessionID == sessionID, listener != nil else {
-            cancellation.cancel()
+    func serve(
+        _ connection: NWConnection,
+        sessionID: UUID,
+        cancellation: OneShotConnectionCancellation
+    ) async {
+        guard activeSessionID == sessionID, listener != nil,
+              connectionRegistry.contains(connection, sessionID: sessionID) else {
+            connectionWasReleased(connection)
+            cancellation.forceCancel()
             return
         }
         let connectionID = ObjectIdentifier(connection)
         connections.append(connection)
         connectionCancellations[connectionID] = cancellation
         connection.start(queue: queue)
-        defer {
-            // stopSession takes and cancels the shared one-shot handle first. Only the path
-            // that still owns this entry performs teardown when serving exits normally.
-            if connectionCancellations.removeValue(forKey: connectionID) != nil {
-                connections.removeAll { $0 === connection }
-                cancellation.cancel()
-            }
-        }
+        defer { releaseConnection(connection, sessionID: sessionID, cancellation: cancellation) }
         do {
             while activeSessionID == sessionID, !Task.isCancelled {
-                let requestData = try await receiveRequest(connection, cancellation: cancellation)
+                let requestData = try await receiveRequest(
+                    connection,
+                    cancellation: cancellation,
+                    sessionID: sessionID
+                )
                 try await serveRequest(requestData, over: connection)
             }
         } catch {
+            releaseConnection(connection, sessionID: sessionID, cancellation: cancellation)
             if Task.isCancelled || isClientDisconnect(error) { return }
             let nsError = error as NSError
             await DiagnosticLogger.shared.record(
@@ -66,6 +69,26 @@ extension LocalHTTPSInstaller {
             )
             publish(.failed(error.localizedDescription))
         }
+    }
+
+    /// Completes actor-side bookkeeping after a timer has already atomically removed and
+    /// force-cancelled the registry entry.
+    func connectionWasReleased(_ connection: NWConnection) {
+        let identifier = ObjectIdentifier(connection)
+        connectionCancellations[identifier] = nil
+        connections.removeAll { $0 === connection }
+    }
+
+    /// Idempotent terminal path for EOF, Network.framework errors, and normal teardown.
+    func releaseConnection(
+        _ connection: NWConnection,
+        sessionID: UUID,
+        cancellation: OneShotConnectionCancellation
+    ) {
+        let entry = connectionRegistry.release(connection, sessionID: sessionID)
+        entry?.deadline?.cancel()
+        connectionWasReleased(connection)
+        cancellation.forceCancel()
     }
 
     private func isClientDisconnect(_ error: any Error) -> Bool {

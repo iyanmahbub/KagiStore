@@ -31,6 +31,7 @@ struct AppDetailView: View {
     @State var cellularMonitor = CellularDownloadMonitor()
     @State var isDescriptionExpanded = false
     @State var isShowingVersionHistory = false
+    @State var isShowingSourceChooser = false
     @State var previewScreenshot: ScreenshotPreview?
     @AppStorage(DiscoverPreferenceStore.watchlistKey) var watchlistStorage = ""
     @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
@@ -85,26 +86,25 @@ struct AppDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: StorefrontStyle.screenSpacing) {
                 hero
                 sourceAndVariantSelection
-                productStatusBadges
-                AppMetadataStrip(package: current, sourceCount: listing.sourceCount)
+                StorefrontProductFacts(package: current, sourceCount: listing.sourceCount)
                 releaseNotesSection
                 screenshotSection
                 descriptionSection
                 developerShelf
                 patreonSection
-                trustAndCompatibilityBadges
                 capabilitiesSection
                 privacySection
                 informationSection
                 similarAppsShelf
             }
+            .padding(.horizontal, 16)
             .padding(.vertical, 16)
         }
         .modifier(AppScrollEdgeFade())
-        .background(AppTheme.backgroundGradient.ignoresSafeArea())
+        .background(StorefrontStyle.canvas.ignoresSafeArea())
         .navigationTitle(current.name)
         .appDetailInlineNavigationTitleDisplayMode()
         .toolbar {
@@ -123,6 +123,13 @@ struct AppDetailView: View {
             versionHistorySheet
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .confirmationDialog("Choose Version / Source", isPresented: $isShowingSourceChooser, titleVisibility: .visible) {
+            ForEach(listing.apps) { package in
+                Button("v\(package.version) · \(sources.first(where: { $0.id == package.sourceID })?.name ?? "Source")") {
+                    selectedVersion = package
+                }
+            }
         }
         .fullScreenCover(item: $previewScreenshot) { preview in
             NavigationStack {

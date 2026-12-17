@@ -2,6 +2,7 @@
 
 import CoreSpotlight
 import Foundation
+import KagiStoreMachO
 import Storage
 import SwiftData
 import SwiftUI
@@ -103,8 +104,10 @@ struct KagiStoreApp: App {
                         }
                         container.migratePersistedAnisetteEndpoints()
                         container.clipboardWatcher.migrateToOptInDefaultIfNeeded()
-                        container.clipboardWatcher.start()
-                        await container.clipboardWatcher.inspectOnForeground()
+                        if container.clipboardWatcher.isEnabled {
+                            container.clipboardWatcher.start()
+                            await container.clipboardWatcher.inspectOnForeground()
+                        }
                         appDelegate.register(downloadManager: container.downloads)
                         await container.diagnostics.record(
                             domain: .appLifecycle,
@@ -122,7 +125,7 @@ struct KagiStoreApp: App {
                         crashLoopLaunchCount = 0
                     }
                     .onChange(of: scenePhase) { _, phase in
-                        if phase == .active {
+                        if phase == .active, container.clipboardWatcher.isEnabled {
                             Task { await container.clipboardWatcher.inspectOnForeground() }
                         }
                         Task {

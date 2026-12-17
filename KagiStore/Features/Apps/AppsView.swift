@@ -1,0 +1,256 @@
+// Copyright (c) KagiStore. All rights reserved.
+
+import Foundation
+import KagiStoreNetwork
+import Storage
+import SwiftData
+import SwiftUI
+
+struct AppsView: View {
+    let container: AppContainer
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
+
+    @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var cachedApps: [StoredDiscoverApp]
+    @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
+    @State private var selectedCategory = "All"
+    @State private var selectedListing: GroupedAppListing?
+    @State private var containerImportURL: URL?
+    @State private var isShowingContainerImport = false
+    @State private var pendingSandboxDownloadURL: URL?
+    @State private var containerImportError: String?
+    @Namespace private var productZoom
+
+    private var packages: [AppPackage] {
+        let visible = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+        return cachedApps.filter { visible.contains($0.sourceID) }.map(\.storefrontPackage)
+    }
+
+    private var listings: [GroupedAppListing] {
+        DiscoverListingDeduplicator.grouped(packages)
+    }
+
+    private var categories: [String] {
+        Array(Set(packages.compactMap { package -> String? in
+            guard let value = package.category?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
+                return nil
+            }
+            return value
+        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    private var filteredListings: [GroupedAppListing] {
+        guard selectedCategory != "All" else { return listings }
+        return listings.filter { $0.apps.contains { $0.category?.localizedCaseInsensitiveCompare(selectedCategory) == .orderedSame } }
+    }
+
+    private var featuredListings: [GroupedAppListing] {
+        Array(filteredListings.sorted { lhs, rhs in
+            (lhs.apps.compactMap(\.releaseDate).max() ?? .distantPast)
+                > (rhs.apps.compactMap(\.releaseDate).max() ?? .distantPast)
+        }.prefix(6))
+    }
+
+    private var popularListings: [GroupedAppListing] {
+        Array(filteredListings.sorted { lhs, rhs in
+            if lhs.sourceCount != rhs.sourceCount { return lhs.sourceCount > rhs.sourceCount }
+            return lhs.bundleIdentifier.localizedStandardCompare(rhs.bundleIdentifier) == .orderedAscending
+        }.prefix(18))
+    }
+
+    var body: some View {
+        StorefrontScreen {
+            if !categories.isEmpty {
+                categoryPicker
+            }
+            if !featuredListings.isEmpty {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(featuredListings) { listing in
+                            if let package = listing.apps.first {
+                                StorefrontHeroCard(package: package, eyebrow: "Featured release") {
+                                    openProductPage(for: listing)
+                                }
+                                .containerRelativeFrame(.horizontal, count: 1, spacing: 12)
+                                .storefrontTransitionSource(id: listing.id, in: productZoom)
+                                .accessibilityIdentifier("apps-featured-product")
+                            }
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollClipDisabledIfAvailable()
+            }
+            StorefrontHorizontalShelf(title: "Popular", listings: popularListings, open: openProductPage)
+            StorefrontHorizontalShelf(title: "Recently Updated", listings: featuredListings, open: openProductPage)
+            if !filteredListings.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    StorefrontSectionTitle("All Apps", subtitle: "\(filteredListings.count) apps from your sources")
+                    ForEach(filteredListings) { listing in
+                        if let package = listing.apps.first {
+                            StorefrontAppRow(
+                                package: package,
+                                sourceCount: listing.sourceCount,
+                                onOpen: { openProductPage(for: listing) },
+                                onDownloadAndSign: { download(package) },
+                                onSendToContainer: { sendToContainer(package) },
+                                onChooseVersion: { openProductPage(for: listing) }
+                            )
+                            .storefrontTransitionSource(id: listing.id, in: productZoom)
+                        }
+                    }
+                }
+            } else {
+                ContentUnavailableView(
+                    "No apps in this category",
+                    systemImage: "square.stack.3d.up",
+                    description: Text("Refresh your sources or choose another category.")
+                )
+                .padding(.vertical, 28)
+            }
+        }
+        .navigationTitle("Apps")
+        .navigationDestination(item: $selectedListing) { listing in
+            AppDetailView(
+                listing: listing,
+                container: container,
+                manager: container.downloads,
+                relatedListings: listings
+            )
+            .modifier(StorefrontZoomNavigation(sourceID: listing.id, namespace: productZoom))
+        }
+        .sheet(isPresented: $isShowingContainerImport, onDismiss: { containerImportURL = nil }) {
+            NavigationStack {
+                VirtualContainerListView(container: container, initialArchiveURL: containerImportURL)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { isShowingContainerImport = false }
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
+        .onAppear(perform: consumeContainerImport)
+        .onChange(of: container.tabs.sandboxImportURL) { _, _ in consumeContainerImport() }
+        .onChange(of: container.downloads.downloads) { _, downloads in handlePendingSandboxDownload(downloads) }
+        .alert("Send to Container", isPresented: Binding(
+            get: { containerImportError != nil },
+            set: { if !$0 { containerImportError = nil } }
+        )) {
+            Button("OK", role: .cancel) { containerImportError = nil }
+        } message: {
+            Text(containerImportError ?? "")
+        }
+        .onChange(of: categories) { _, updatedCategories in
+            if selectedCategory != "All" && !updatedCategories.contains(selectedCategory) {
+                selectedCategory = "All"
+            }
+        }
+    }
+
+    private var categoryPicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            StorefrontSectionTitle("Browse Categories")
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(["All"] + categories, id: \.self) { category in
+                        Button(category) { selectedCategory = category }
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(selectedCategory == category ? StorefrontStyle.blue.opacity(0.22) : StorefrontStyle.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(selectedCategory == category ? StorefrontStyle.blue.opacity(0.45) : StorefrontStyle.hairline))
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabledIfAvailable()
+        }
+    }
+
+    private func openProductPage(for listing: GroupedAppListing) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+            selectedListing = listing
+        }
+        AppHaptics.buttonTap()
+    }
+
+    private func download(_ package: AppPackage) {
+        guard package.requiresPatreon != true,
+              let url = package.downloadURL,
+              ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.host != nil else { return }
+        _ = container.downloads.enqueue(
+            name: package.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
+        container.tabs.select(.library)
+    }
+
+    private func sendToContainer(_ package: AppPackage) {
+        guard package.requiresPatreon != true, let url = package.downloadURL else { return }
+        if url.isFileURL {
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                containerImportError = "The local app archive is no longer available."
+                return
+            }
+            openContainerImport(at: url)
+            return
+        }
+        guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return }
+        if let completed = container.downloads.downloads.first(where: {
+            $0.remoteURL == url && $0.status == .completed
+        }), let archiveURL = completed.localURL {
+            openContainerImport(at: archiveURL)
+            return
+        }
+        pendingSandboxDownloadURL = url
+        if let active = container.downloads.downloads.first(where: {
+            $0.remoteURL == url && $0.status != .failed
+        }) {
+            if active.status == .paused { container.downloads.resume(active.id) }
+            handlePendingSandboxDownload(container.downloads.downloads)
+            return
+        }
+        _ = container.downloads.enqueue(
+            name: package.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
+    }
+
+    private func handlePendingSandboxDownload(_ downloads: [ManagedDownload]) {
+        guard let url = pendingSandboxDownloadURL,
+              let transfer = downloads.first(where: { $0.remoteURL == url }) else { return }
+        if transfer.status == .completed, let archiveURL = transfer.localURL {
+            pendingSandboxDownloadURL = nil
+            openContainerImport(at: archiveURL)
+        } else if transfer.status == .failed {
+            pendingSandboxDownloadURL = nil
+            containerImportError = "The app archive could not be downloaded. Open Downloads for details."
+        }
+    }
+
+    private func openContainerImport(at url: URL) {
+        container.tabs.requestSandboxImport(url)
+        container.tabs.select(.discover)
+    }
+
+    private func consumeContainerImport() {
+        guard let url = container.tabs.sandboxImportURL else { return }
+        container.tabs.sandboxImportURL = nil
+        if url.isFileURL {
+            containerImportURL = url
+            isShowingContainerImport = true
+        } else if let package = packages.first(where: { $0.downloadURL == url }) {
+            sendToContainer(package)
+        } else {
+            containerImportError = "Choose a catalog listing before sending its app archive to a Container."
+        }
+    }
+}

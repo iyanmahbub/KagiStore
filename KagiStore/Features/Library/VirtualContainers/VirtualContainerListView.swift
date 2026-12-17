@@ -44,7 +44,9 @@ struct VirtualContainerListView: View {
     )
     @State private var showingImporter = false
     @State private var showingCreateProfile = false
+    @State private var showingRenameProfile = false
     @State private var newProfileName = ""
+    @State private var renamedProfileName = ""
     @State private var pendingGuestRemoval: AppContainerRuntime.GuestApp?
     @State private var pendingProfileRemoval: VirtualContainerProfile?
     @State private var statusMessage: String?
@@ -103,6 +105,13 @@ struct VirtualContainerListView: View {
             Button("Create", action: createProfile)
         } message: {
             Text("Each profile has its own guest index, files, launch preference, and Keychain service.")
+        }
+        .alert("Rename container profile", isPresented: $showingRenameProfile) {
+            TextField("Profile name", text: $renamedProfileName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save", action: renameSelectedProfile)
+        } message: {
+            Text("Choose a unique name with 1–32 characters.")
         }
         .confirmationDialog(
             "Remove \(pendingGuestRemoval?.name ?? "guest")?",
@@ -164,9 +173,15 @@ private extension VirtualContainerListView {
                         newProfileName = ""
                         showingCreateProfile = true
                     }
-                    if let selectedProfile, !selectedProfile.isDefault {
-                        Button("Remove profile…", systemImage: "trash", role: .destructive) {
-                            pendingProfileRemoval = selectedProfile
+                    if let selectedProfile {
+                        Button("Rename profile…", systemImage: "pencil") {
+                            renamedProfileName = selectedProfile.name
+                            showingRenameProfile = true
+                        }
+                        if !selectedProfile.isDefault {
+                            Button("Remove profile…", systemImage: "trash", role: .destructive) {
+                                pendingProfileRemoval = selectedProfile
+                            }
                         }
                     }
                 } label: {
@@ -360,6 +375,19 @@ private extension VirtualContainerListView {
     func updateLaunchMode(_ mode: VirtualContainerLaunchMode, for profile: VirtualContainerProfile) {
         do {
             profiles = try container.virtualContainerProfileStore.setLaunchMode(mode, for: profile.id)
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func renameSelectedProfile() {
+        guard let selectedProfile else { return }
+        do {
+            profiles = try container.virtualContainerProfileStore.renameProfile(
+                id: selectedProfile.id,
+                to: renamedProfileName
+            )
+            statusMessage = "Renamed the container profile to \(selectedProfile.name)."
         } catch {
             statusMessage = error.localizedDescription
         }

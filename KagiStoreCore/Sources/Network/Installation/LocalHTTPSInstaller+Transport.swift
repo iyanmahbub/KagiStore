@@ -10,18 +10,21 @@ import Storage
 extension LocalHTTPSInstaller {
     func receiveRequest(
         _ connection: NWConnection,
-        cancellation: OneShotConnectionCancellation
+        cancellation: OneShotConnectionCancellation,
+        sessionID: UUID
     ) async throws -> Data {
         var received = Data()
         let headerTerminator = Data("\r\n\r\n".utf8)
         while received.range(of: headerTerminator) == nil {
             try Task.checkCancellation()
-            let chunk = try await receiveChunk(connection, cancellation: cancellation, timeout: clientIdleTimeout)
+            let chunk = try await receiveChunk(connection, cancellation: cancellation)
             received.append(chunk.data)
             guard received.count <= 32_768 else {
                 throw KagiError.invalidInput("The HTTP request headers exceeded the configured limit.")
             }
-            if received.range(of: headerTerminator) == nil, chunk.isComplete {
+            if received.range(of: headerTerminator) != nil {
+                connectionRegistry.cancelHeaderDeadline(for: connection, sessionID: sessionID)
+            } else if chunk.isComplete {
                 throw LocalHTTPSClientError.disconnected
             }
         }
@@ -140,7 +143,11 @@ final class OneShotConnectionCancellation: @unchecked Sendable {
         self.connection = connection
     }
 
-    func cancel() {
+    func cancel() { finish(force: false) }
+
+    func forceCancel() { finish(force: true) }
+
+    private func finish(force: Bool) {
         lock.lock()
         guard !hasCancelled else {
             lock.unlock()
@@ -148,9 +155,102 @@ final class OneShotConnectionCancellation: @unchecked Sendable {
         }
         hasCancelled = true
         lock.unlock()
-        // Detach first: cancel may synchronously or asynchronously re-enter the state callback.
+        // Detach first: cancellation may synchronously or asynchronously re-enter the state callback.
         connection.stateUpdateHandler = nil
-        connection.cancel()
+        if force { connection.forceCancel() }
+        else { connection.cancel() }
+    }
+}
+
+/// Synchronous admission/lifecycle gate for listener callbacks, which arrive outside the actor.
+/// Entries are installed before dispatching to `LocalHTTPSInstaller`, so stop cannot miss a
+/// connection accepted concurrently with actor scheduling.
+final class LocalHTTPSConnectionRegistry: @unchecked Sendable {
+    struct Entry: @unchecked Sendable {
+        let sessionID: UUID
+        let connection: NWConnection
+        let cancellation: OneShotConnectionCancellation
+        var deadline: DispatchSourceTimer?
+    }
+
+    private let lock = NSLock()
+    private var activeSessionID: UUID?
+    private var entries: [ObjectIdentifier: Entry] = [:]
+
+    func beginSession(_ sessionID: UUID) {
+        lock.lock()
+        activeSessionID = sessionID
+        entries.removeAll()
+        lock.unlock()
+    }
+
+    @discardableResult
+    func register(_ entry: Entry) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard activeSessionID == entry.sessionID else { return false }
+        entries[ObjectIdentifier(entry.connection)] = entry
+        return true
+    }
+
+    func contains(_ connection: NWConnection, sessionID: UUID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries[ObjectIdentifier(connection)]?.sessionID == sessionID
+    }
+
+    /// Stops the header timer but keeps the live connection registered for response handling.
+    func cancelHeaderDeadline(for connection: NWConnection, sessionID: UUID) {
+        lock.lock()
+        let id = ObjectIdentifier(connection)
+        let timer = entries[id]?.deadline
+        if var entry = entries[id], entry.sessionID == sessionID {
+            entry.deadline = nil
+            entries[id] = entry
+        }
+        lock.unlock()
+        timer?.cancel()
+    }
+
+    /// Claims only a still-armed deadline. This prevents a timer callback already queued on
+    /// Network's dispatch queue from expiring a request after complete headers cancelled it.
+    func expire(_ connection: NWConnection, sessionID: UUID) -> Entry? {
+        lock.lock()
+        let id = ObjectIdentifier(connection)
+        guard let entry = entries[id], entry.sessionID == sessionID, entry.deadline != nil else {
+            lock.unlock()
+            return nil
+        }
+        entries[id] = nil
+        lock.unlock()
+        return entry
+    }
+
+    /// Removes a connection once. The returned entry owns all cleanup for its timer/cancellation.
+    func release(_ connection: NWConnection, sessionID: UUID) -> Entry? {
+        lock.lock()
+        let id = ObjectIdentifier(connection)
+        guard let entry = entries[id], entry.sessionID == sessionID else {
+            lock.unlock()
+            return nil
+        }
+        entries[id] = nil
+        lock.unlock()
+        return entry
+    }
+
+    /// Atomically closes admission and takes all currently accepted connections for stop().
+    func stopSession(expectedSessionID: UUID?) -> [Entry] {
+        lock.lock()
+        if let expectedSessionID, activeSessionID != expectedSessionID {
+            lock.unlock()
+            return []
+        }
+        activeSessionID = nil
+        let snapshot = Array(entries.values)
+        entries.removeAll()
+        lock.unlock()
+        return snapshot
     }
 }
 

@@ -116,6 +116,11 @@ public struct URLSchemeRouter: Sendable {
     }
 
     private func applicationCertificateRoute(query: [String: String]) -> StoreURLRoute? {
+        if let token = query["handoff"],
+           let payload = AppContainerBridge.consumeCertificateHandoff(token: token),
+           !payload.data.isEmpty {
+            return .importCertificateHandoff(payload.data, password: payload.password)
+        }
         if let file = queryFileURL(named: "url", from: query, extensions: ["p12", "pfx"]) {
             return .importCertificateFromURL(file)
         }

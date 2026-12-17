@@ -165,8 +165,8 @@ private enum GeneralSettingsSearchCatalog {
         ),
         SettingsSearchEntry(
             id: "general.clipboard",
-            title: "Clipboard import suggestions",
-            detail: "Enable or disable typed URL and pairing suggestions from the pasteboard.",
+            title: "Detect Copied Links",
+            detail: "Enable direct IPA import suggestions after iOS detects a probable web URL.",
             group: .general,
             anchor: "general.import",
             symbol: "doc.on.clipboard",

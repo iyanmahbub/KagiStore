@@ -28,11 +28,11 @@ public enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     public var symbol: String {
         switch self {
-        case .home: "house"
-        case .discover: "safari"
+        case .home: "doc.text.image"
+        case .discover: "square.stack.3d.up"
         case .search: "magnifyingglass"
-        case .library: "square.stack"
-        case .games: "gamecontroller"
+        case .library: "signature"
+        case .games: "rocket"
         case .studio: "slider.horizontal.3"
         case .certificates: "checkmark.seal"
         case .files: "folder"

@@ -115,6 +115,24 @@ final class OCSPAndUDIDTests: XCTestCase {
         let validStatus = await goodChecker.checkCertificate(leafDER: leafDER, additionalIssuerCertificatesDER: [issuerDER])
         XCTAssertEqual(validStatus, .valid)
 
+        let requestCounter = OCSPRequestCounter()
+        let coalescingChecker = OCSPRevocationChecker(
+            transport: CountingOCSPTransport(payload: goodOCSP, counter: requestCounter)
+        )
+        async let firstCoalescedStatus = coalescingChecker.checkCertificate(
+            leafDER: leafDER,
+            additionalIssuerCertificatesDER: [issuerDER]
+        )
+        async let secondCoalescedStatus = coalescingChecker.checkCertificate(
+            leafDER: leafDER,
+            additionalIssuerCertificatesDER: [issuerDER]
+        )
+        let coalescedStatuses = await (firstCoalescedStatus, secondCoalescedStatus)
+        XCTAssertEqual(coalescedStatuses.0, .valid)
+        XCTAssertEqual(coalescedStatuses.1, .valid)
+        let coalescedRequestCount = await requestCounter.value
+        XCTAssertEqual(coalescedRequestCount, 1)
+
         let sameSerialWrongIssuerHashOCSP = try Self.makeSignedBasicOCSPResponseDER(
             leaf: leafSummary,
             issuer: issuerSummary,
@@ -155,6 +173,29 @@ final class OCSPAndUDIDTests: XCTestCase {
     }
 
     // MARK: - Test X.509 & OCSP DER Builders
+
+    private actor OCSPRequestCounter {
+        private(set) var value = 0
+        func increment() { value += 1 }
+    }
+
+    private struct CountingOCSPTransport: OCSPTransporting {
+        let payload: Data
+        let counter: OCSPRequestCounter
+
+        func send(request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            await counter.increment()
+            try await Task.sleep(for: .milliseconds(100))
+            let url = request.url ?? URL(fileURLWithPath: "/")
+            guard let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: nil
+            ) else { throw URLError(.badServerResponse) }
+            return (payload, response)
+        }
+    }
 
     private struct MockOCSPTransport: OCSPTransporting {
         let payload: Data

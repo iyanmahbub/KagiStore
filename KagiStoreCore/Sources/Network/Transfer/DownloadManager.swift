@@ -221,6 +221,21 @@ public final class DownloadManager {
         scheduleQueuedDownloads()
     }
 
+    /// Drops completed queue records whose staged artifact has disappeared, avoiding stale
+    /// IPA entries being handed to signing or repeatedly considered for import.
+    @discardableResult
+    public func removeCompletedDownloadsWithMissingFiles() -> Int {
+        let originalCount = downloads.count
+        downloads.removeAll { download in
+            guard download.status == .completed else { return false }
+            guard let localURL = download.localURL else { return true }
+            return !fileManager.fileExists(atPath: localURL.path)
+        }
+        let removedCount = originalCount - downloads.count
+        if removedCount > 0 { persist() }
+        return removedCount
+    }
+
     public func cancel(_ id: UUID) {
         tasks[id]?.cancel()
         tasks[id] = nil

@@ -76,6 +76,7 @@ extension DiscoverView {
                     manager: container.downloads,
                     onRequestDownload: { presentQuickActions(for: $0) },
                     onRequestInstall: requestInstall,
+                    onSendToContainer: installToSandbox,
                     selection: selectedAppBinding
                 )
             }
@@ -87,6 +88,7 @@ extension DiscoverView {
                 manager: container.downloads,
                 onRequestDownload: { presentQuickActions(for: $0) },
                 onRequestInstall: requestInstall,
+                onSendToContainer: installToSandbox,
                 selection: selectedAppBinding
             )
         }

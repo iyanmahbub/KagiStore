@@ -49,7 +49,10 @@ struct SettingsSourcesWorkflowSection: View {
             SettingsWorkflowCard(isHighlighted: highlightedSection == "settings.sources") {
                 SettingsWorkflowToggleRow(title: "Wi-Fi Only Downloads", detail: "Pause new downloads on cellular data", symbol: "wifi", tint: .blue, isOn: $wifiOnlyDownloads)
                 SettingsRowSeparator()
-                SettingsWorkflowToggleRow(title: "Clipboard .ipa Prompt", detail: "Off by default; URL patterns are detected before reading a value", symbol: "doc.on.clipboard", tint: .orange, isOn: $clipboardPrompt)
+                SettingsWorkflowToggleRow(title: "Detect Copied Links", detail: "Off by default; only supported links can trigger a prompt", symbol: "doc.on.clipboard", tint: .orange, isOn: $clipboardPrompt)
+                    .onChange(of: clipboardPrompt) { _, enabled in
+                        container.clipboardWatcher.setEnabled(enabled)
+                    }
                 SettingsOSSettingsLinkRow(title: "Open Settings", detail: "Manage this app in iOS Settings", symbol: "gearshape")
                 SettingsWorkflowPastePermissionRow()
                 SettingsRowSeparator()

@@ -166,7 +166,10 @@ extension LocalHTTPSInstaller {
         self.startupGate = startupGate
         createdListener.newConnectionHandler = LocalHTTPSInstallerNetworkCallbacks.newConnection(
             installer: self,
-            sessionID: sessionID
+            sessionID: sessionID,
+            registry: connectionRegistry,
+            headerTimeout: clientIdleTimeout,
+            queue: queue
         )
         createdListener.stateUpdateHandler = LocalHTTPSInstallerNetworkCallbacks.listenerState(
             installer: self,
@@ -222,10 +225,39 @@ extension LocalHTTPSInstaller {
 private enum LocalHTTPSInstallerNetworkCallbacks {
     nonisolated static func newConnection(
         installer: LocalHTTPSInstaller,
-        sessionID: UUID
+        sessionID: UUID,
+        registry: LocalHTTPSConnectionRegistry,
+        headerTimeout: Duration,
+        queue: DispatchQueue
     ) -> @Sendable (NWConnection) -> Void {
         { [weak installer] connection in
-            Task { await installer?.serve(connection, sessionID: sessionID) }
+            let cancellation = OneShotConnectionCancellation(connection)
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            let components = headerTimeout.components
+            let totalNanoseconds = Double(components.seconds) * 1_000_000_000
+                + Double(components.attoseconds) / 1_000_000_000
+            let timeoutNanoseconds = Int(max(1, min(totalNanoseconds, Double(Int.max))))
+            timer.schedule(deadline: .now() + .nanoseconds(timeoutNanoseconds))
+            timer.setEventHandler {
+                guard let expired = registry.expire(connection, sessionID: sessionID) else { return }
+                expired.deadline?.cancel()
+                expired.cancellation.forceCancel()
+                Task { await installer?.connectionWasReleased(connection) }
+            }
+            let entry = LocalHTTPSConnectionRegistry.Entry(
+                sessionID: sessionID,
+                connection: connection,
+                cancellation: cancellation,
+                deadline: timer
+            )
+            guard registry.register(entry) else {
+                timer.cancel()
+                timer.resume()
+                cancellation.forceCancel()
+                return
+            }
+            timer.resume()
+            Task { await installer?.serve(connection, sessionID: sessionID, cancellation: cancellation) }
         }
     }
 

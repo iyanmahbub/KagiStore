@@ -474,12 +474,13 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     @available(iOS 18.0, *)
     private var modernTabContent: some TabContent<AppTab> {
         ForEach(nativeNavigationTabs) { tab in
+            let symbol = primaryTabSymbol(for: tab, selected: container.tabs.selection == tab)
             if tab == .search {
-                Tab(tab.title, systemImage: tab.symbol, value: tab, role: .search) {
+                Tab(tab.title, systemImage: symbol, value: tab, role: .search) {
                     primaryTabRoot(for: tab)
                 }
             } else {
-                Tab(tab.title, systemImage: tab.symbol, value: tab) {
+                Tab(tab.title, systemImage: symbol, value: tab) {
                     primaryTabRoot(for: tab)
                 }
             }
@@ -491,7 +492,9 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
         return TabView(selection: $router.selection) {
             ForEach(TabRouter.defaultVisible) { tab in
                 primaryTabRoot(for: tab)
-                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    .tabItem {
+                        Label(tab.title, systemImage: primaryTabSymbol(for: tab, selected: router.selection == tab))
+                    }
                     .tag(tab)
             }
         }

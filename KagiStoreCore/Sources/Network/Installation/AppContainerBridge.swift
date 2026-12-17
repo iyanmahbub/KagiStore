@@ -135,20 +135,24 @@ public enum AppContainerBridge {
         )
     }
 
-    /// Builds an app-configured, password-bearing certificate route for a direct installation handoff.
+    /// Creates a one-time, protected local certificate handoff. The URL contains only an opaque token.
     public static func certificateHandoffURL(data: Data, password: String, applicationScheme: String) throws -> URL {
         guard !data.isEmpty, !password.isEmpty,
+              Int64(data.count) <= Int64(URLSchemeRouter.maximumCertificateFileSize),
               !applicationScheme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw BridgeError.invalidPayload
         }
+        let token = try CertificateHandoffRegistry.shared.store(data: data, password: password)
         return try makeURL(
             scheme: applicationScheme,
             host: "certificate",
-            queryItems: [
-                URLQueryItem(name: "data", value: base64URL(data)),
-                URLQueryItem(name: "password", value: password)
-            ]
+            queryItems: [URLQueryItem(name: "handoff", value: token)]
         )
+    }
+
+    /// Consumes a handoff token exactly once; secrets never travel in URL query items.
+    public static func consumeCertificateHandoff(token: String) -> (data: Data, password: String)? {
+        CertificateHandoffRegistry.shared.consume(token: token)
     }
 
     public static func kagistorePairingURL(data: Data, scheme: String) throws -> URL {
@@ -182,5 +186,50 @@ public enum AppContainerBridge {
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+/// Synchronized one-shot secret handoff storage. The protected file is removed when consumed or expired.
+private final class CertificateHandoffRegistry: @unchecked Sendable {
+    private struct Entry: Sendable {
+        let fileURL: URL
+        let password: String
+        let createdAt: Date
+    }
+
+    static let shared = CertificateHandoffRegistry()
+    private let lock = NSLock()
+    private var entries: [String: Entry] = [:]
+    private let lifetime: TimeInterval = 5 * 60
+
+    func store(data: Data, password: String) throws -> String {
+        let token = UUID().uuidString.lowercased()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiStore-Certificate-Handoffs", isDirectory: true)
+        let fileURL = directory.appendingPathComponent("\(token).p12")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
+
+        lock.lock()
+        let cutoff = Date().addingTimeInterval(-lifetime)
+        let expired = entries.filter { $0.value.createdAt < cutoff }.map(\.value.fileURL)
+        entries = entries.filter { $0.value.createdAt >= cutoff }
+        entries[token] = Entry(fileURL: fileURL, password: password, createdAt: .now)
+        lock.unlock()
+        for url in expired { try? FileManager.default.removeItem(at: url) }
+        return token
+    }
+
+    func consume(token: String) -> (data: Data, password: String)? {
+        lock.lock()
+        let entry = entries.removeValue(forKey: token)
+        lock.unlock()
+        guard let entry, Date.now.timeIntervalSince(entry.createdAt) <= lifetime else {
+            if let entry { try? FileManager.default.removeItem(at: entry.fileURL) }
+            return nil
+        }
+        defer { try? FileManager.default.removeItem(at: entry.fileURL) }
+        guard let data = try? Data(contentsOf: entry.fileURL), !data.isEmpty else { return nil }
+        return (data, entry.password)
     }
 }

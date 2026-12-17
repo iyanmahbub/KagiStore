@@ -7,6 +7,24 @@ import KagiFoundation
 import Security
 import Storage
 
+/// Coalesces simultaneous checks for the same leaf and issuer set into one responder request.
+private actor OCSPRequestCoalescer {
+    static let shared = OCSPRequestCoalescer()
+    private var inFlight: [String: Task<RevocationStatus, Never>] = [:]
+
+    func value(
+        for key: String,
+        operation: @escaping @Sendable () async -> RevocationStatus
+    ) async -> RevocationStatus {
+        if let task = inFlight[key] { return await task.value }
+        let task = Task.detached { await operation() }
+        inFlight[key] = task
+        let result = await task.value
+        inFlight[key] = nil
+        return result
+    }
+}
+
 /// Queries the certificate revocation responder and cryptographically verifies
 /// the signed `BasicOCSPResponse`.
 public struct OCSPRevocationChecker: Sendable {
@@ -53,6 +71,19 @@ public struct OCSPRevocationChecker: Sendable {
     public func checkCertificate(
         leafDER: Data,
         additionalIssuerCertificatesDER: [Data] = []
+    ) async -> RevocationStatus {
+        let key = Self.coalescingKey(leafDER: leafDER, issuerCandidates: additionalIssuerCertificatesDER)
+        return await OCSPRequestCoalescer.shared.value(for: key) { [self] in
+            await performCertificateCheck(
+                leafDER: leafDER,
+                additionalIssuerCertificatesDER: additionalIssuerCertificatesDER
+            )
+        }
+    }
+
+    private func performCertificateCheck(
+        leafDER: Data,
+        additionalIssuerCertificatesDER: [Data]
     ) async -> RevocationStatus {
         await DiagnosticLogger.shared.record(
             domain: .certificates,
@@ -106,6 +137,21 @@ public struct OCSPRevocationChecker: Sendable {
             issuerDER: issuerDER,
             issuer: issuer
         )
+    }
+
+    private static func coalescingKey(leafDER: Data, issuerCandidates: [Data]) -> String {
+        var hasher = SHA256()
+        var leafLength = UInt64(leafDER.count).bigEndian
+        withUnsafeBytes(of: &leafLength) { hasher.update(bufferPointer: $0) }
+        hasher.update(data: leafDER)
+        var candidateCount = UInt64(issuerCandidates.count).bigEndian
+        withUnsafeBytes(of: &candidateCount) { hasher.update(bufferPointer: $0) }
+        for candidate in issuerCandidates {
+            var length = UInt64(candidate.count).bigEndian
+            withUnsafeBytes(of: &length) { hasher.update(bufferPointer: $0) }
+            hasher.update(data: candidate)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     private static func request(with body: Data, to responderURL: URL) -> URLRequest {

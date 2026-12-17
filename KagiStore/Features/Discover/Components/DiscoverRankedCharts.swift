@@ -293,7 +293,7 @@ private struct DiscoverRankedChartRow: View {
     }
 
     private var actionTitle: String {
-        if isSandboxed { return "SANDBOX" }
+        if isSandboxed { return "CONTAINER" }
         if updateAvailable { return "UPDATE" }
         if libraryApp != nil || stage.isCompleted { return "OPEN" }
         return stage.title.uppercased()
@@ -316,8 +316,14 @@ private struct DiscoverRankedChartRow: View {
             onCloneSideBySide(listing)
         }
         if let package, let downloadURL = package.downloadURL, !downloadURL.isFileURL {
+            Button("Download & Sign", systemImage: "signature") {
+                onRequestInstall(package, .downloadAndSign)
+            }
+            Button("Send to Container", systemImage: "shippingbox") {
+                onInstallToSandbox(listing)
+            }
             Menu("Install Options", systemImage: "arrow.down.app") {
-                ForEach(StoreInstallMode.allCases) { mode in
+                ForEach(StoreInstallMode.allCases.filter { $0 != .downloadAndSign }) { mode in
                     Button(mode.title, systemImage: mode.symbol) {
                         onRequestInstall(package, mode)
                     }
@@ -327,15 +333,10 @@ private struct DiscoverRankedChartRow: View {
                 UIPasteboard.general.string = downloadURL.absoluteString
             }
         }
-        if listing.apps.count > 1 {
-            Button("Choose Version or Source", systemImage: "list.bullet.rectangle") {
-                selection = listing
-            }
+        Button("Choose Version / Source", systemImage: "list.bullet.rectangle") {
+            selection = listing
         }
-        Button("Install to Virtual Sandbox", systemImage: "shippingbox.and.arrow.backward") {
-            onInstallToSandbox(listing)
-        }
-        Button("Open Virtual Sandbox", systemImage: "shippingbox") { onOpenSandbox() }
+        Button("Open Container", systemImage: "shippingbox") { onOpenSandbox() }
         Divider()
         Button(
             isWatchlisted(listing.bundleIdentifier) ? "Remove from Watchlist" : "Add to Watchlist",

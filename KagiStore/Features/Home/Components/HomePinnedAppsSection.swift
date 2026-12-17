@@ -56,7 +56,7 @@ struct HomePinnedAppsSection: View {
                         }
                     }
                     if !guests.isEmpty {
-                        Menu("Sandbox Apps") {
+                        Menu("Container Apps") {
                             ForEach(guests) { item in
                                 Button {
                                     togglePin(item.pinID)
@@ -79,7 +79,7 @@ struct HomePinnedAppsSection: View {
             if pinnedLibraryApps.isEmpty && pinnedGuests.isEmpty {
                 EmptyStateRow(
                     title: "No pinned apps",
-                    message: "Use the Pin menu to keep signed and sandboxed apps close at hand."
+                    message: "Use the Pin menu to keep signed apps and apps in Containers close at hand."
                 )
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -160,9 +160,6 @@ struct HomePinnedAppsSection: View {
                 launch(item, requiresJIT: true)
             }
             profileMenu
-            Button("Fast Renew Profile", systemImage: "arrow.clockwise") {
-                Task { await renewEligibleApps() }
-            }
             Button("Unpin", systemImage: "pin.slash", role: .destructive) {
                 togglePin(item.pinID)
             }
@@ -170,7 +167,7 @@ struct HomePinnedAppsSection: View {
     }
 
     private var profileMenu: some View {
-        Menu("Switch Sandbox Profile") {
+        Menu("Switch Container Profile") {
             ForEach(profiles) { profile in
                 Button {
                     activeProfileID = profile.id.uuidString
@@ -231,16 +228,6 @@ struct HomePinnedAppsSection: View {
             return
         }
         UIApplication.shared.open(url)
-    }
-
-    @MainActor
-    private func renewEligibleApps() async {
-        do {
-            _ = try await container.performAutomaticRefresh()
-            statusMessage = "Eligible signed apps were checked for renewal."
-        } catch {
-            statusMessage = error.localizedDescription
-        }
     }
 
     private func togglePin(_ identifier: String) {

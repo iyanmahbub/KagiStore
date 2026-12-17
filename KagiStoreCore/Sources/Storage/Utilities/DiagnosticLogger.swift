@@ -128,13 +128,18 @@ public enum DiagnosticRedactor {
     private static let queryStringPattern = #"(?i)(https?://[^\s?#]+)(?:\?[^\s#]*)"#
     private static let emailAddressPattern = #"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"#
     private static let localPathPattern = #"(?<![A-Za-z0-9])/(?:Users|private|var|tmp|home)/[^\s,;]+"#
+    private static let anisetteHeaderPattern =
+        #"(?i)(X-Apple-I-[A-Za-z0-9-]+|anisette(?:[_ -]?[A-Za-z0-9-]+)?)\s*([=:])\s*("[^"\n]*"|'[^'\n]*'|[^\s,;&]+)"#
+    private static let fullUDIDPattern = #"(?i)\b[0-9a-f]{40}\b"#
 
-    /// Removes credentials, query strings, PEM keys, and local absolute paths from text.
+    /// Removes credentials, query strings, PEM keys, UDIDs, and local absolute paths from text.
     public static func sanitize(_ value: String) -> String {
         var output = replacing(privateKeyBlockPattern, in: value, with: "[REDACTED PRIVATE KEY]")
         output = replacing(cookieHeaderPattern, in: output, with: "$1$2[REDACTED]")
         output = replacing(bearerCredentialPattern, in: output, with: "$1 [REDACTED]")
         output = replacing(sensitiveAssignmentPattern, in: output, with: "$1$2[REDACTED]")
+        output = replacing(anisetteHeaderPattern, in: output, with: "$1$2[REDACTED]")
+        output = replacing(fullUDIDPattern, in: output, with: "[REDACTED UDID]")
         output = replacing(urlCredentialPattern, in: output, with: "$1[REDACTED]@")
         output = replacing(queryStringPattern, in: output, with: "$1?[REDACTED]")
         output = replacing(emailAddressPattern, in: output, with: "[REDACTED EMAIL]")

@@ -2,6 +2,7 @@
 
 import Foundation
 import Signing
+import SigningModels
 import Storage
 
 struct StagedExtensionProfileAssignments: Sendable {
@@ -44,6 +45,7 @@ enum ExtensionProfileAssignmentStager {
         do {
             var assignments: [ExtensionProvisioningAssignment] = []
             for (extensionIdentifier, certificateID) in selections {
+                try Task.checkCancellation()
                 guard eligibleProfileIDs.contains(certificateID) else {
                     throw ExtensionProfileAssignmentError.teamMismatch
                 }
@@ -53,7 +55,7 @@ enum ExtensionProfileAssignmentStager {
                     throw ExtensionProfileAssignmentError.profileUnavailable(certificateID)
                 }
                 let profileURL = directory.appendingPathComponent("extension-\(UUID().uuidString).mobileprovision")
-                try profileData.write(to: profileURL, options: .atomic)
+                try profileData.write(to: profileURL, options: [.atomic, .completeFileProtection])
                 assignments.append(ExtensionProvisioningAssignment(
                     extensionIdentifier: extensionIdentifier,
                     mobileProvisionURL: profileURL

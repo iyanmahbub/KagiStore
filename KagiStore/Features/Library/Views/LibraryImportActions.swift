@@ -10,6 +10,7 @@ import UIKit
 extension LibraryView {
     @MainActor
     func ingestCompletedDownloads() {
+        _ = container.downloads.removeCompletedDownloadsWithMissingFiles()
         var ingested: [StoredLibraryApp] = []
         for item in container.downloads.downloads where item.status == .completed {
             guard let localURL = item.localURL else { continue }

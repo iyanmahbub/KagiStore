@@ -35,6 +35,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     let container: AppContainer
 
     @Environment(\.openURL) var openURL
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var libraryApps: [StoredLibraryApp]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) var cachedApps: [StoredDiscoverApp]
     @Query(sort: \StoredRepoSource.name) var sources: [StoredRepoSource]
@@ -43,6 +44,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     @State private var selectedSourceListing: GroupedAppListing?
     @State private var assignedJITBundles: Set<String> = []
     @State private var selectedGameListing: GroupedAppListing?
+    @Namespace private var productZoom
     @State private var selectedChartPage = 0
     @State private var gameListings: [GroupedAppListing] = []
     @State private var chartPages: [(title: String, listings: [GroupedAppListing])] = []
@@ -62,16 +64,62 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     @State var diagnosticEventID: UUID?
 
     var body: some View {
+        attachGameLifecycle(to: attachGameSheets(to: gameStorefrontList))
+    }
+
+    private var gameStorefrontList: some View {
         List {
-            if let spotlight = gameListings.first {
+            if !gameListings.isEmpty {
                 Section {
-                    spotlightCard(spotlight)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 12) {
+                            ForEach(Array(gameListings.prefix(6))) { listing in
+                                if let package = listing.apps.first {
+                                    StorefrontHeroCard(package: package, eyebrow: "Games & emulators") {
+                                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                                            selectedGameListing = listing
+                                        }
+                                        AppHaptics.buttonTap()
+                                    }
+                                    .containerRelativeFrame(.horizontal, count: 1, spacing: 12)
+                                    .storefrontTransitionSource(id: listing.id, in: productZoom)
+                                    .contextMenu { gameGetActions(for: listing) }
+                                }
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollTargetBehavior(.viewAligned)
+                    .scrollClipDisabledIfAvailable()
                 } header: {
-                    Text("Today Spotlight")
+                    Text("Featured")
                 }
             }
-            gameFilterSection
-            gameChartsSection
+            storefrontCategorySection
+            StorefrontShelfSection(
+                title: "Popular",
+                listings: gameListings.sorted {
+                    if $0.sourceCount != $1.sourceCount { return $0.sourceCount > $1.sourceCount }
+                    return $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending
+                },
+                open: openGameListing,
+                download: queueGamePackage,
+                send: sendGamePackage,
+                choose: { selectedSourceListing = $0 },
+                namespace: productZoom
+            )
+            StorefrontShelfSection(
+                title: "Recently Updated",
+                listings: gameListings.sorted {
+                    ($0.apps.compactMap(\.releaseDate).max() ?? .distantPast)
+                        > ($1.apps.compactMap(\.releaseDate).max() ?? .distantPast)
+                },
+                open: openGameListing,
+                download: queueGamePackage,
+                send: sendGamePackage,
+                choose: { selectedSourceListing = $0 },
+                namespace: productZoom
+            )
             pairingSection
             PairingTunnelInstallCard(
                 libraryApps: libraryApps,
@@ -91,88 +139,166 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             )
             sessionSection
         }
-        .navigationTitle("Games")
-        .sheet(isPresented: $showingPairingImporter) {
-            PairingImportSheet(onPick: importPairingFile)
-        }
-        .sheet(item: $selectedGameListing) { listing in
-            AppDetailView(listing: listing, container: container, manager: container.downloads)
-        }
-        .sheet(item: $selectedSourceListing) { listing in
-            GameSourcesPickerSheet(
-                listing: listing,
-                sourceNames: Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
-            ) { package in
-                selectedGameListing = GroupedAppListing(
-                    bundleIdentifier: listing.bundleIdentifier,
-                    apps: [package] + listing.apps.filter { $0.id != package.id }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(StorefrontStyle.canvas.ignoresSafeArea())
+    }
+
+    private func attachGameSheets<Content: View>(to content: Content) -> some View {
+        content
+            .navigationTitle("Games")
+            .sheet(isPresented: $showingPairingImporter) {
+                PairingImportSheet(onPick: importPairingFile)
+            }
+            .navigationDestination(item: $selectedGameListing) { listing in
+                AppDetailView(listing: listing, container: container, manager: container.downloads)
+                    .modifier(StorefrontZoomNavigation(sourceID: listing.id, namespace: productZoom))
+            }
+            .sheet(item: $selectedSourceListing) { listing in
+                GameSourcesPickerSheet(
+                    listing: listing,
+                    sourceNames: Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+                ) { package in
+                    selectedGameListing = GroupedAppListing(
+                        bundleIdentifier: listing.bundleIdentifier,
+                        apps: [package] + listing.apps.filter { $0.id != package.id }
+                    )
+                }
+            }
+            .sheet(isPresented: $showingJITSheet) {
+                JITConfigurationSheet(
+                    pairingFiles: pairingFiles,
+                    selectedPairingFileURL: $selectedPairingFileURL,
+                    bundleIdentifier: $bundleIdentifier,
+                    isWorking: isWorking,
+                    onSubmit: { Task { await enableJIT() } }
                 )
             }
-        }
-        .sheet(isPresented: $showingJITSheet) {
-            JITConfigurationSheet(
-                pairingFiles: pairingFiles,
-                selectedPairingFileURL: $selectedPairingFileURL,
-                bundleIdentifier: $bundleIdentifier,
-                isWorking: isWorking,
-                onSubmit: { Task { await enableJIT() } }
-            )
-        }
-        .sheet(isPresented: $showingDiagnosticLog) {
-            ActivityLogsView(logger: container.diagnostics, initialEventID: diagnosticEventID) {
-                showingDiagnosticLog = false
+            .sheet(isPresented: $showingDiagnosticLog) {
+                ActivityLogsView(logger: container.diagnostics, initialEventID: diagnosticEventID) {
+                    showingDiagnosticLog = false
+                }
             }
-        }
-        .task {
-            await Task.yield()
-            await refreshPairingFiles()
-            await refreshAssignedJITScripts()
-        }
-        .task(id: gameCatalogInputSignature) {
-            let visibleSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
-            let packages = cachedApps
-                .filter { visibleSourceIDs.contains($0.sourceID) }
-                .map(\.storefrontPackage)
-            let filters = selectedGameFilters
-            let category = selectedGameCategory
-            let computationTask = Task.detached(priority: .utility) {
-                guard !Task.isCancelled else {
-                    return ([GroupedAppListing](), [GroupedAppListing](), [GroupedAppListing]())
-                }
-                let listings = GamesCatalogResolver.resolve(packages: packages, filters: filters, category: category)
-                guard !Task.isCancelled else {
-                    return ([GroupedAppListing](), [GroupedAppListing](), [GroupedAppListing]())
-                }
-                let top = listings.sorted { left, right in
-                    if left.sourceCount != right.sourceCount { return left.sourceCount > right.sourceCount }
-                    return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
-                }
-                let recent = listings.sorted { left, right in
-                    let leftDate = left.apps.compactMap(\.releaseDate).max() ?? .distantPast
-                    let rightDate = right.apps.compactMap(\.releaseDate).max() ?? .distantPast
-                    if leftDate != rightDate { return leftDate > rightDate }
-                    return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
-                }
-                return (listings, top, recent)
+    }
+
+    private func attachGameLifecycle<Content: View>(to content: Content) -> some View {
+        content
+            .task {
+                await Task.yield()
+                await refreshPairingFiles()
+                await refreshAssignedJITScripts()
             }
-            let computed = await withTaskCancellationHandler {
-                await computationTask.value
-            } onCancel: {
-                computationTask.cancel()
+            .task(id: gameCatalogInputSignature) {
+                let visibleSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+                let packages = cachedApps
+                    .filter { visibleSourceIDs.contains($0.sourceID) }
+                    .map(\.storefrontPackage)
+                let filters = selectedGameFilters
+                let category = selectedGameCategory
+                let computationTask = Task.detached(priority: .utility) {
+                    guard !Task.isCancelled else {
+                        return ([GroupedAppListing](), [GroupedAppListing](), [GroupedAppListing]())
+                    }
+                    let listings = GamesCatalogResolver.resolve(packages: packages, filters: filters, category: category)
+                    guard !Task.isCancelled else {
+                        return ([GroupedAppListing](), [GroupedAppListing](), [GroupedAppListing]())
+                    }
+                    let top = listings.sorted { left, right in
+                        if left.sourceCount != right.sourceCount { return left.sourceCount > right.sourceCount }
+                        return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
+                    }
+                    let recent = listings.sorted { left, right in
+                        let leftDate = left.apps.compactMap(\.releaseDate).max() ?? .distantPast
+                        let rightDate = right.apps.compactMap(\.releaseDate).max() ?? .distantPast
+                        if leftDate != rightDate { return leftDate > rightDate }
+                        return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
+                    }
+                    return (listings, top, recent)
+                }
+                let computed = await withTaskCancellationHandler {
+                    await computationTask.value
+                } onCancel: {
+                    computationTask.cancel()
+                }
+                guard !Task.isCancelled else { return }
+                gameListings = computed.0
+                chartPages = [("Top Games & Emulators", computed.1), ("Recently Updated", computed.2)]
             }
-            guard !Task.isCancelled else { return }
-            gameListings = computed.0
-            chartPages = [("Top Games & Emulators", computed.1), ("Recently Updated", computed.2)]
+            .alert("Games & JIT", isPresented: Binding(
+                get: { statusMessage != nil },
+                set: { if !$0 { statusMessage = nil } }
+            )) {
+                Button("View Diagnostic Log") { showingDiagnosticLog = true }
+                Button("OK", role: .cancel) { statusMessage = nil }
+            } message: {
+                Text(statusMessage ?? "")
+            }
+    }
+
+    private var visibleGamePackages: [AppPackage] {
+        let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+        return cachedApps.filter { enabledSourceIDs.contains($0.sourceID) }.map(\.storefrontPackage)
+    }
+
+    private var populatedGameCategories: [GameBrowseCategory] {
+        GameBrowseCategory.allCases.filter { category in
+            !GamesCatalogResolver.resolve(packages: visibleGamePackages, filters: selectedGameFilters, category: category).isEmpty
         }
-        .alert("Games & JIT", isPresented: Binding(
-            get: { statusMessage != nil },
-            set: { if !$0 { statusMessage = nil } }
-        )) {
-            Button("View Diagnostic Log") { showingDiagnosticLog = true }
-            Button("OK", role: .cancel) { statusMessage = nil }
-        } message: {
-            Text(statusMessage ?? "")
+    }
+
+    private var storefrontCategorySection: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(populatedGameCategories) { category in
+                        Button(category.title) { selectedGameCategory = category }
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 13).padding(.vertical, 8)
+                            .background(selectedGameCategory == category ? StorefrontStyle.blue.opacity(0.2) : StorefrontStyle.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(StorefrontStyle.hairline))
+                    }
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(GameCatalogFilter.allCases) { filter in
+                        let selected = selectedGameFilters.contains(filter)
+                        Button {
+                            if selected { selectedGameFilters.remove(filter) } else { selectedGameFilters.insert(filter) }
+                        } label: {
+                            Label(filter.title, systemImage: filter.symbol)
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 10).padding(.vertical, 7)
+                                .background(selected ? StorefrontStyle.blue.opacity(0.18) : StorefrontStyle.card, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        } header: {
+            Text("Browse Games")
         }
+    }
+
+    private func openGameListing(_ listing: GroupedAppListing) {
+        selectedGameListing = listing
+    }
+
+    private func queueGamePackage(_ package: AppPackage) {
+        guard package.requiresPatreon != true, let url = package.downloadURL else { return }
+        _ = container.downloads.enqueue(
+            name: package.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
+        container.tabs.select(.library)
+    }
+
+    private func sendGamePackage(_ package: AppPackage) {
+        guard package.requiresPatreon != true, let url = package.downloadURL else { return }
+        container.tabs.requestSandboxImport(url)
+        container.tabs.select(.discover)
     }
 
     private var gameCatalogInputSignature: String {
@@ -290,6 +416,64 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
         }
     }
 
+    private struct StorefrontShelfSection: View {
+        let title: String
+        let listings: [GroupedAppListing]
+        let open: (GroupedAppListing) -> Void
+        let download: (AppPackage) -> Void
+        let send: (AppPackage) -> Void
+        let choose: (GroupedAppListing) -> Void
+        let namespace: Namespace.ID
+
+        var body: some View {
+            Section {
+                if listings.isEmpty {
+                    Text("No matching games in your enabled sources.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 10) {
+                            ForEach(Array(stride(from: 0, to: min(listings.count, 18), by: 3)), id: \.self) { start in
+                                VStack(spacing: 9) {
+                                    ForEach(listings[start..<min(start + 3, min(listings.count, 18))]) { listing in
+                                        if let package = listing.apps.first {
+                                            Button { open(listing) } label: {
+                                                HStack(spacing: 9) {
+                                                    StorefrontAppIcon(url: package.iconURL, seed: package.bundleIdentifier, size: 44)
+                                                    VStack(alignment: .leading, spacing: 3) {
+                                                        Text(package.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                                        Text("Version \(package.version)").font(.caption).foregroundStyle(.secondary)
+                                                    }
+                                                    Spacer(minLength: 0)
+                                                }
+                                                .padding(9).frame(width: 270, alignment: .leading)
+                                                .background(StorefrontStyle.surface())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .storefrontTransitionSource(id: listing.id, in: namespace)
+                                            .contextMenu {
+                                                Button("Download & Sign", systemImage: "signature") { download(package) }
+                                                    .disabled(package.downloadURL == nil || package.requiresPatreon == true)
+                                                Button("Send to Container", systemImage: "shippingbox") { send(package) }
+                                                    .disabled(package.downloadURL == nil || package.requiresPatreon == true)
+                                                Button("Choose Version / Source", systemImage: "list.bullet.rectangle") { choose(listing) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollTargetBehavior(.viewAligned)
+                    .scrollClipDisabledIfAvailable()
+                }
+            } header: {
+                Text(title)
+            }
+        }
+    }
+
     private func spotlightCard(_ listing: GroupedAppListing) -> some View {
         let package = listing.apps.first
         return Button { selectedGameListing = listing } label: {
@@ -323,6 +507,32 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             )
         }
         .buttonStyle(.plain)
+        .contextMenu { gameGetActions(for: listing) }
+    }
+
+    @ViewBuilder
+    private func gameGetActions(for listing: GroupedAppListing) -> some View {
+        let package = listing.apps.first
+        let validURL: URL? = {
+            guard let url = package?.downloadURL,
+                  !url.isFileURL,
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.host != nil else { return nil }
+            return url
+        }()
+        Button("Download & Sign", systemImage: "signature") {
+            guard let package, validURL != nil else { return }
+            queueGamePackage(package)
+        }
+        .disabled(package == nil || validURL == nil || package?.requiresPatreon == true)
+        Button("Send to Container", systemImage: "shippingbox") {
+            guard let package, validURL != nil else { return }
+            sendGamePackage(package)
+        }
+        .disabled(package == nil || validURL == nil || package?.requiresPatreon == true)
+        Button("Choose Version / Source", systemImage: "list.bullet.rectangle") {
+            selectedSourceListing = listing
+        }
     }
 
     private func gameRow(_ listing: GroupedAppListing, rank: Int) -> some View {
@@ -376,6 +586,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             }
         }
         .padding(.vertical, 5)
+        .contextMenu { gameGetActions(for: listing) }
     }
 
     @MainActor

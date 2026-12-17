@@ -13,6 +13,7 @@ struct DiscoverHeroCarousel: View {
     let manager: DownloadManager
     let onRequestDownload: (AppPackage) -> Void
     let onRequestInstall: (AppPackage, StoreInstallMode) -> Void
+    let onSendToContainer: (GroupedAppListing) -> Void
     @Binding var selection: GroupedAppListing?
     @State private var selectedPage = 0
 
@@ -127,7 +128,13 @@ struct DiscoverHeroCarousel: View {
         }
         .contextMenu {
             if let package, let url = package.downloadURL, !url.isFileURL {
-                ForEach(StoreInstallMode.allCases) { mode in
+                Button("Download & Sign", systemImage: "signature") {
+                    onRequestInstall(package, .downloadAndSign)
+                }
+                Button("Send to Container", systemImage: "shippingbox") {
+                    onSendToContainer(listing)
+                }
+                ForEach(StoreInstallMode.allCases.filter { $0 != .downloadAndSign }) { mode in
                     Button(mode.title, systemImage: mode.symbol) {
                         onRequestInstall(package, mode)
                     }
@@ -136,7 +143,7 @@ struct DiscoverHeroCarousel: View {
                     UIPasteboard.general.string = url.absoluteString
                 }
             }
-            Button("Choose Version or Source", systemImage: "list.bullet.rectangle") {
+            Button("Choose Version / Source", systemImage: "list.bullet.rectangle") {
                 selection = listing
             }
         }
@@ -228,6 +235,7 @@ struct DiscoverAppListingSection: View {
     let manager: DownloadManager
     let onRequestDownload: (AppPackage) -> Void
     let onRequestInstall: (AppPackage, StoreInstallMode) -> Void
+    let onSendToContainer: (GroupedAppListing) -> Void
     @Binding var selection: GroupedAppListing?
     var totalCount: Int?
 
@@ -272,6 +280,7 @@ struct DiscoverAppListingSection: View {
             onSelect: { selection = listing },
             onRequestDownload: onRequestDownload,
             onRequestInstall: onRequestInstall,
+            onSendToContainer: onSendToContainer,
             onCancel: { cancelDownload(for: listing) }
         )
     }
@@ -292,6 +301,7 @@ private struct DiscoverAppListingRow: View {
     let onSelect: () -> Void
     let onRequestDownload: (AppPackage) -> Void
     let onRequestInstall: (AppPackage, StoreInstallMode) -> Void
+    let onSendToContainer: (GroupedAppListing) -> Void
     let onCancel: () -> Void
 
     private var package: AppPackage? { listing.apps.first }
@@ -347,7 +357,13 @@ private struct DiscoverAppListingRow: View {
         .padding(.horizontal, 4)
         .contextMenu {
             if let package, let url = package.downloadURL, !url.isFileURL {
-                ForEach(StoreInstallMode.allCases) { mode in
+                Button("Download & Sign", systemImage: "signature") {
+                    onRequestInstall(package, .downloadAndSign)
+                }
+                Button("Send to Container", systemImage: "shippingbox") {
+                    onSendToContainer(listing)
+                }
+                ForEach(StoreInstallMode.allCases.filter { $0 != .downloadAndSign }) { mode in
                     Button(mode.title, systemImage: mode.symbol) {
                         onRequestInstall(package, mode)
                     }
@@ -356,9 +372,7 @@ private struct DiscoverAppListingRow: View {
                     UIPasteboard.general.string = url.absoluteString
                 }
             }
-            if listing.apps.count > 1 {
-                Button("Choose Version or Source", systemImage: "list.bullet.rectangle", action: onSelect)
-            }
+            Button("Choose Version / Source", systemImage: "list.bullet.rectangle", action: onSelect)
             Button("View Details", systemImage: "info.circle", action: onSelect)
         }
     }

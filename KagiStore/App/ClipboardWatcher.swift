@@ -51,6 +51,8 @@ final class ClipboardWatcher {
     private let defaults: UserDefaults
     private let detectProbableWebURL: @MainActor () async -> Bool
     private let readClipboardURL: @MainActor () -> URL?
+    private let clipboardChangeCount: @MainActor () -> Int
+    private var lastInspectedChangeCount: Int?
     private var promptTracker: ClipboardIPAPromptTracker
 
     static let enabledKey = "clipboardWatcherEnabled"
@@ -64,6 +66,7 @@ final class ClipboardWatcher {
             await ClipboardPatternDetector.detectProbableWebURL(on: pasteboard)
         }
         self.readClipboardURL = { pasteboard.url }
+        self.clipboardChangeCount = { pasteboard.changeCount }
         self.promptTracker = ClipboardIPAPromptTracker(
             promptedURLKeys: Self.savedPromptedURLKeys(from: defaults)
         )
@@ -73,11 +76,13 @@ final class ClipboardWatcher {
     init(
         defaults: UserDefaults = .standard,
         detectProbableWebURL: @escaping @MainActor () async -> Bool = { true },
-        readClipboardURL: @escaping @MainActor () -> URL?
+        readClipboardURL: @escaping @MainActor () -> URL?,
+        clipboardChangeCount: @escaping @MainActor () -> Int = { 0 }
     ) {
         self.defaults = defaults
         self.detectProbableWebURL = detectProbableWebURL
         self.readClipboardURL = readClipboardURL
+        self.clipboardChangeCount = clipboardChangeCount
         self.promptTracker = ClipboardIPAPromptTracker(
             promptedURLKeys: Self.savedPromptedURLKeys(from: defaults)
         )
@@ -123,6 +128,9 @@ final class ClipboardWatcher {
     /// Detects URL-shaped content without reading pasteboard values; only opted-in sessions inspect a URL.
     func inspectOnForeground() async {
         guard isEnabled, isWatching else { return }
+        let changeCount = clipboardChangeCount()
+        guard lastInspectedChangeCount != changeCount else { return }
+        lastInspectedChangeCount = changeCount
         guard await detectProbableWebURL() else { return }
         guard let clipboardURL = readClipboardURL(),
               let url = promptTracker.nextPromptURL(for: clipboardURL.absoluteString) else {

@@ -512,6 +512,7 @@ struct LibraryView: View {
             statusMessage = "Import an unencrypted IPA before using Sign Latest IPA."
             return
         }
+        SigningSheetPresentationTrace.record("tap-trigger", appID: latestImportedApp.id)
         signAndInstallOnOpen = false
         appToSign = latestImportedApp
     }

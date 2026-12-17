@@ -12,6 +12,7 @@ struct DiscoverAppShelf: View {
     let manager: DownloadManager
     let onRequestDownload: (AppPackage) -> Void
     let onRequestInstall: (AppPackage, StoreInstallMode) -> Void
+    let onSendToContainer: (GroupedAppListing) -> Void
     @Binding var selection: GroupedAppListing?
 
     var body: some View {
@@ -69,7 +70,13 @@ struct DiscoverAppShelf: View {
             .buttonStyle(.plain)
             .contextMenu {
                 if let package, let url = package.downloadURL, !url.isFileURL {
-                    ForEach(StoreInstallMode.allCases) { mode in
+                    Button("Download & Sign", systemImage: "signature") {
+                        onRequestInstall(package, .downloadAndSign)
+                    }
+                    Button("Send to Container", systemImage: "shippingbox") {
+                        onSendToContainer(listing)
+                    }
+                    ForEach(StoreInstallMode.allCases.filter { $0 != .downloadAndSign }) { mode in
                         Button(mode.title, systemImage: mode.symbol) {
                             onRequestInstall(package, mode)
                         }
@@ -78,7 +85,7 @@ struct DiscoverAppShelf: View {
                         UIPasteboard.general.string = url.absoluteString
                     }
                 }
-                Button("Choose Version or Source", systemImage: "list.bullet.rectangle") {
+                Button("Choose Version / Source", systemImage: "list.bullet.rectangle") {
                     selection = listing
                 }
             }

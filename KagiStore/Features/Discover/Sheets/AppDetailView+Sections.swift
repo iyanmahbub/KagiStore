@@ -66,7 +66,7 @@ extension AppDetailView {
             }
             .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
+            .background(StorefrontStyle.surface())
         }
         .buttonStyle(.plain)
     }
@@ -150,7 +150,7 @@ extension AppDetailView {
                 }
             }
             .padding(15)
-            .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
+            .background(StorefrontStyle.surface())
         }
     }
 
@@ -178,7 +178,7 @@ extension AppDetailView {
             }
             .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .crystalSurface(cornerRadius: 18, tint: .pink)
+            .background(StorefrontStyle.surface())
         }
     }
 
@@ -198,7 +198,7 @@ extension AppDetailView {
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
+        .background(StorefrontStyle.surface())
     }
 
     var informationSection: some View {

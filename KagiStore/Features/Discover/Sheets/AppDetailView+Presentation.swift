@@ -41,7 +41,6 @@ extension AppDetailView {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
-        .contextMenu { productContextActions }
     }
 
     @ViewBuilder
@@ -122,6 +121,23 @@ extension AppDetailView {
 
     @ViewBuilder
     var productContextActions: some View {
+        if let url = current.downloadURL,
+           !url.isFileURL,
+           ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+           url.host != nil {
+            Button("Download & Sign", systemImage: "signature") {
+                performInstallMode(.downloadAndSign)
+            }
+            .disabled(current.requiresPatreon == true)
+            Button("Send to Container", systemImage: "shippingbox") {
+                container.tabs.requestSandboxImport(url)
+                container.tabs.select(.discover)
+            }
+            .disabled(current.requiresPatreon == true)
+        }
+        Button("Choose Version / Source", systemImage: "list.bullet.rectangle") {
+            isShowingSourceChooser = true
+        }
         Button(
             isWatchlisted ? "Remove from Watchlist" : "Add to Watchlist",
             systemImage: isWatchlisted ? "bookmark.slash" : "bookmark"
@@ -242,7 +258,7 @@ extension AppDetailView {
                     .foregroundStyle(.secondary)
             }
             .padding(14)
-            .crystalSurface(cornerRadius: 18, tint: AppTheme.accent)
+            .background(StorefrontStyle.surface())
         }
     }
 

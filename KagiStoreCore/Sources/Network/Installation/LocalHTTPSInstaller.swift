@@ -18,6 +18,7 @@ public actor LocalHTTPSInstaller {
     var listener: NWListener?
     var connections: [NWConnection] = []
     var connectionCancellations: [ObjectIdentifier: OneShotConnectionCancellation] = [:]
+    let connectionRegistry = LocalHTTPSConnectionRegistry()
     var workDirectory: URL?
     var ipaURL: URL?
     var iconURL: URL?
@@ -70,6 +71,7 @@ public actor LocalHTTPSInstaller {
         }
         let sessionID = UUID()
         activeSessionID = sessionID
+        connectionRegistry.beginSession(sessionID)
         do {
             await DiagnosticLogger.shared.record(
                 domain: .files,
@@ -188,7 +190,7 @@ public actor LocalHTTPSInstaller {
         startupGate = nil
         let listenerToCancel = listener
         listener = nil
-        let connectionCancellationsToRun = Array(connectionCancellations.values)
+        let connectionsToCancel = connectionRegistry.stopSession(expectedSessionID: expectedSessionID)
         connectionCancellations.removeAll()
         connections.removeAll()
         let directoryToRemove = workDirectory
@@ -197,8 +199,9 @@ public actor LocalHTTPSInstaller {
         ipaURL = nil
         iconURL = nil
         listenerToCancel?.cancel()
-        for cancellation in connectionCancellationsToRun {
-            cancellation.cancel()
+        for entry in connectionsToCancel {
+            entry.deadline?.cancel()
+            entry.cancellation.forceCancel()
         }
         if let directoryToRemove {
             try? fileManager.removeItem(at: directoryToRemove)

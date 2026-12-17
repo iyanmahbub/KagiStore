@@ -136,6 +136,19 @@ final class DiagnosticLoggerTests: XCTestCase {
         XCTAssertTrue(safe.contains("[LOCAL PATH]"))
     }
 
+    func testRedactorRemovesAnisetteHeadersAndFullUDIDsButKeepsProfileIdentifiers() {
+        let udid = "0123456789ABCDEF0123456789ABCDEF01234567"
+        let input = "X-Apple-I-MD: anisette-secret X-Apple-I-MD-M=other-secret "
+            + "device=\(udid) profileID=ABCDE12345/com.example.app error=-999"
+        let safe = DiagnosticRedactor.sanitize(input)
+
+        XCTAssertFalse(safe.contains("anisette-secret"))
+        XCTAssertFalse(safe.contains("other-secret"))
+        XCTAssertFalse(safe.contains(udid))
+        XCTAssertTrue(safe.contains("ABCDE12345/com.example.app"))
+        XCTAssertTrue(safe.contains("error=-999"))
+    }
+
     func testLiveInstallConsolePreferenceDefaultsToOff() throws {
         let suiteName = "diagnostic-preference.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

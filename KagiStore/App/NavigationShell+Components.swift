@@ -133,24 +133,29 @@ extension NavigationShell {
         .padding(6)
         .frame(minWidth: 0, maxWidth: .infinity)
         .layoutPriority(1)
-        .animation(
-            effectiveReduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82),
-            value: container.tabs.selection
-        )
         .background(floatingTabBarBackground)
         .padding(.top, 6)
+    }
+
+    func primaryTabSymbol(for tab: AppTab, selected: Bool) -> String {
+        switch tab {
+        case .home: "doc.text.image"
+        case .games: selected ? "rocket.fill" : "rocket"
+        case .discover: selected ? "square.stack.3d.up.fill" : "square.stack.3d.up"
+        case .library: "signature"
+        case .search: "magnifyingglass"
+        default: tab.symbol
+        }
     }
 
     private func primaryTabButton(for tab: AppTab) -> some View {
         let isSelected = container.tabs.selection == tab
         let foreground: Color = isSelected ? accentColor : .secondary
-        let background = isSelected ? accentColor.opacity(0.14) : .clear
         return Button {
             container.tabs.select(tab)
         } label: {
             VStack(spacing: 3) {
-                Image(systemName: tab.symbol)
-                    .symbolVariant(isSelected ? .fill : .none)
+                Image(systemName: primaryTabSymbol(for: tab, selected: isSelected))
                     .font(.system(size: 17, weight: .semibold))
                 Text(tab.title)
                     .font(.caption.weight(.semibold))
@@ -161,7 +166,6 @@ extension NavigationShell {
             }
             .foregroundStyle(foreground)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Capsule().fill(background))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -174,24 +178,17 @@ extension NavigationShell {
     private var floatingTabBarBackground: some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *), !reduceTransparency, colorSchemeContrast != .increased {
-            Capsule()
-                .fill(.ultraThickMaterial)
-                .overlay(Capsule().fill(Color(uiColor: .secondarySystemBackground).opacity(0.78)))
-                .glassEffect(.regular.interactive(), in: Capsule())
+            Capsule().glassEffect(.regular.interactive(), in: Capsule())
         } else if reduceTransparency || colorSchemeContrast == .increased {
             Capsule().fill(Color(uiColor: .secondarySystemBackground))
         } else {
-            Capsule()
-                .fill(.ultraThickMaterial)
-                .overlay(Capsule().fill(Color(uiColor: .secondarySystemBackground).opacity(0.78)))
+            Capsule().fill(.ultraThinMaterial)
         }
         #else
-        if reduceTransparency {
+        if reduceTransparency || colorSchemeContrast == .increased {
             Capsule().fill(Color(uiColor: .secondarySystemBackground))
         } else {
-            Capsule()
-                .fill(.ultraThickMaterial)
-                .overlay(Capsule().fill(Color(uiColor: .secondarySystemBackground).opacity(0.78)))
+            Capsule().fill(.ultraThinMaterial)
         }
         #endif
     }
@@ -201,10 +198,10 @@ extension NavigationShell {
     @ViewBuilder
     func destination(for tab: AppTab) -> some View {
         switch tab {
-        case .home: HomeView(container: container)
-        case .discover: DiscoverView(container: container)
+        case .home: TodayView(container: container)
+        case .discover: AppsView(container: container)
         case .search: SearchView(container: container)
-        case .library: LibraryView(container: container)
+        case .library: SignerView(container: container)
         case .games: GamesView(container: container)
         case .studio: StudioView(container: container)
         case .certificates: CertificatesView(container: container)

@@ -9,7 +9,12 @@ final class ClipboardWatcherTests: XCTestCase {
     func testForegroundInspectionPromptsOnlyForIPAAndRequiresExplicitImportTap() async throws {
         let defaults = try makeDefaults()
         var clipboardURL = URL(string: "https://downloads.example/guide.pdf")
-        let watcher = ClipboardWatcher(defaults: defaults) { clipboardURL }
+        var changeCount = 1
+        let watcher = ClipboardWatcher(
+            defaults: defaults,
+            readClipboardURL: { clipboardURL },
+            clipboardChangeCount: { changeCount }
+        )
         watcher.start()
 
         await watcher.inspectOnForeground()
@@ -17,6 +22,7 @@ final class ClipboardWatcherTests: XCTestCase {
 
         let archiveURL = try XCTUnwrap(URL(string: "https://downloads.example/App.IPA?token=abc#download"))
         clipboardURL = archiveURL
+        changeCount += 1
         await watcher.inspectOnForeground()
         let suggestion = try XCTUnwrap(watcher.suggestion)
         guard case .ipaArchive(let offeredURL) = suggestion.payload else {
@@ -30,19 +36,29 @@ final class ClipboardWatcherTests: XCTestCase {
     func testDismissedIPAURLDoesNotPromptAgainAfterRestartOrQueryChanges() async throws {
         let defaults = try makeDefaults()
         var clipboardURL = try XCTUnwrap(URL(string: "https://downloads.example/App.ipa?token=first"))
-        let firstWatcher = ClipboardWatcher(defaults: defaults) { clipboardURL }
+        var changeCount = 1
+        let firstWatcher = ClipboardWatcher(
+            defaults: defaults,
+            readClipboardURL: { clipboardURL },
+            clipboardChangeCount: { changeCount }
+        )
         firstWatcher.start()
         await firstWatcher.inspectOnForeground()
         XCTAssertNotNil(firstWatcher.suggestion)
         firstWatcher.dismiss()
 
         clipboardURL = try XCTUnwrap(URL(string: "https://downloads.example/Other.ipa"))
+        changeCount += 1
         await firstWatcher.inspectOnForeground()
         XCTAssertNotNil(firstWatcher.suggestion)
         firstWatcher.dismiss()
 
         let refreshedURL = try XCTUnwrap(URL(string: "https://downloads.example/App.ipa?token=rotated"))
-        let restartedWatcher = ClipboardWatcher(defaults: defaults) { refreshedURL }
+        let restartedWatcher = ClipboardWatcher(
+            defaults: defaults,
+            readClipboardURL: { refreshedURL },
+            clipboardChangeCount: { changeCount + 1 }
+        )
         restartedWatcher.start()
         await restartedWatcher.inspectOnForeground()
 
@@ -53,15 +69,18 @@ final class ClipboardWatcherTests: XCTestCase {
         let defaults = try makeDefaults(enabled: nil)
         var detectorCalled = false
         var readerCalled = false
+        var changeCountCalled = false
         let watcher = ClipboardWatcher(
             defaults: defaults,
             detectProbableWebURL: { detectorCalled = true; return true },
-            readClipboardURL: { readerCalled = true; return nil }
+            readClipboardURL: { readerCalled = true; return nil },
+            clipboardChangeCount: { changeCountCalled = true; return 1 }
         )
 
         XCTAssertFalse(watcher.isEnabled)
         watcher.start()
         await watcher.inspectOnForeground()
+        XCTAssertFalse(changeCountCalled, "Disabled clipboard prompts must not inspect the pasteboard")
         XCTAssertFalse(detectorCalled, "Disabled clipboard prompts must not inspect pasteboard patterns")
         XCTAssertFalse(readerCalled, "Disabled clipboard prompts must not read pasteboard values")
         XCTAssertNil(watcher.suggestion)
@@ -100,9 +119,29 @@ final class ClipboardWatcherTests: XCTestCase {
         XCTAssertNil(watcher.suggestion)
     }
 
+    func testUnchangedClipboardChangeCountSkipsDetectionAndContentRead() async throws {
+        let defaults = try makeDefaults(enabled: true)
+        var detectorCalls = 0
+        var readCalls = 0
+        let watcher = ClipboardWatcher(
+            defaults: defaults,
+            detectProbableWebURL: { detectorCalls += 1; return true },
+            readClipboardURL: { readCalls += 1; return URL(string: "https://downloads.example/App.ipa") },
+            clipboardChangeCount: { 42 }
+        )
+        watcher.start()
+
+        await watcher.inspectOnForeground()
+        await watcher.inspectOnForeground()
+
+        XCTAssertEqual(detectorCalls, 1)
+        XCTAssertEqual(readCalls, 1)
+        XCTAssertNotNil(watcher.suggestion)
+    }
+
     func testMigrationDisablesPreviousDefaultOnButPreservesLaterOptIn() throws {
         let defaults = try makeDefaults()
-        let watcher = ClipboardWatcher(defaults: defaults) { nil }
+        let watcher = ClipboardWatcher(defaults: defaults, readClipboardURL: { nil })
 
         watcher.migrateToOptInDefaultIfNeeded()
         XCTAssertFalse(watcher.isEnabled)

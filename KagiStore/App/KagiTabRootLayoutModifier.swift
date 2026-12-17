@@ -34,37 +34,19 @@ struct KagiTabRootLayoutModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         largeTitle(content)
-            .contentMargins(.horizontal, 16, for: .scrollContent)
-            .contentMargins(.top, 8, for: .scrollContent)
-            .listSectionSpacing(20)
+            .contentMargins(.horizontal, [.home, .discover, .library].contains(tab) ? 0 : 16, for: .scrollContent)
+            .contentMargins(.top, [.home, .discover, .library].contains(tab) ? 0 : 8, for: .scrollContent)
+            .listSectionSpacing(16)
+            .preferredColorScheme(.dark)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if tab == .discover {
-                        Button {
-                            if !container.tabs.visibleTabs.contains(.updates) {
-                                container.tabs.setVisible(true, for: .updates)
-                            }
-                            container.tabs.select(.updates)
-                        } label: {
-                            Label("Updates", systemImage: AppTab.updates.symbol)
-                                .labelStyle(.iconOnly)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .foregroundStyle(.primary)
-                        .accessibilityLabel("Updates")
-                        .accessibilityHint("Opens available app updates")
+                ToolbarItem(placement: .topBarTrailing) {
+                    ProfileAvatarButton {
+                        container.tabs.accountPresented = true
                     }
-
-                    if [.home, .games, .discover, .library].contains(tab) {
-                        ProfileAvatarButton {
-                            container.tabs.accountPresented = true
-                        }
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                        .accessibilityIdentifier("profile-avatar")
-                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .accessibilityIdentifier("profile-avatar")
                 }
             }
     }

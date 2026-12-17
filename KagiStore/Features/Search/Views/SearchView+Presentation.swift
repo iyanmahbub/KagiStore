@@ -439,7 +439,14 @@ extension SearchView {
     }
 
     private var searchCategories: [String] {
-        ["Emulators", "Utilities", "Social", "Entertainment", "Developer Tools", "Tweaks", "Open Source"]
+        let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+        let catalogCategories = Set(cachedApps.filter { enabledSourceIDs.contains($0.sourceID) }.compactMap { app -> String? in
+            guard let value = app.category?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+            return value
+        })
+        var categories = catalogCategories.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        if !tweaks.isEmpty { categories.append("Tweaks") }
+        return categories
     }
 
     var keywordAlerts: [String] {

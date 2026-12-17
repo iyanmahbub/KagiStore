@@ -458,29 +458,33 @@ extension SearchView {
     }
 
     @ViewBuilder
-    private func catalogResultActions(for result: SearchFeature.Result) -> some View {
-        if let bundleIdentifier = result.bundleIdentifier {
-            Button("Download Raw IPA", systemImage: "arrow.down.circle") {
+    private func catalogResultActions(for result: SearchFeature.Result) {
+        let listing = result.bundleIdentifier.flatMap { catalogListing(for: $0) }
+        let package = listing?.apps.first
+        let downloadURL = package?.downloadURL
+        Button("Download & Sign", systemImage: "signature") {
+            guard let package else { return }
+            if let app = libraryApp(for: package.bundleIdentifier) {
+                openSigning(app, withTweaks: false, asClone: false)
+            } else {
                 queuePackage(for: result)
-            }
-            Button("Notify on Update", systemImage: "bell.badge") {
-                toggleUpdateAlert(bundleIdentifier)
-            }
-            Button("Copy Bundle ID", systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = bundleIdentifier
-            }
-            if let app = libraryApp(for: bundleIdentifier) {
-                Button("Sign with Tweaks", systemImage: "slider.horizontal.3") {
-                    openSigning(app, withTweaks: true, asClone: false)
-                }
-                Button("Get as Clone", systemImage: "square.on.square") {
-                    openSigning(app, withTweaks: false, asClone: true)
-                }
-                Button("Install to Virtual Sandbox", systemImage: "shippingbox") {
-                    requestSandboxInstall(for: app)
-                }
+                container.tabs.select(.library)
             }
         }
+        .disabled(package == nil || package?.requiresPatreon == true || downloadURL == nil)
+        Button("Send to Container", systemImage: "shippingbox") {
+            guard let downloadURL else { return }
+            container.tabs.requestSandboxImport(downloadURL)
+            container.tabs.select(.discover)
+        }
+        .disabled(package == nil || package?.requiresPatreon == true || downloadURL == nil)
+        Button("Choose Version / Source", systemImage: "list.bullet.rectangle") {
+            guard let package else { return }
+            query = package.bundleIdentifier
+            scope = .storeApps
+            searchIsPresented = true
+        }
+        .disabled(package == nil)
     }
 
     @ViewBuilder
@@ -498,7 +502,7 @@ extension SearchView {
                 openSigning(app, withTweaks: false, asClone: true)
             }
             .disabled(app.resolvedArchiveURL == nil)
-            Button("Install to Virtual Sandbox", systemImage: "shippingbox") {
+            Button("Send to Container", systemImage: "shippingbox") {
                 requestSandboxInstall(for: app)
             }
             if let archiveURL = app.resolvedArchiveURL {

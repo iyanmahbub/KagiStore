@@ -126,10 +126,12 @@ extension LibraryView {
                                 hasAssignedJITScript: assignedJITBundleIdentifiers.contains(app.bundleIdentifier),
                                 onJITTap: { launchAssignedJIT(for: app) },
                                 onSignTap: {
+                                    SigningSheetPresentationTrace.record("tap-trigger", appID: app.id)
                                     signAndInstallOnOpen = false
                                     appToSign = app
                                 },
                                 onSignAndInstallTap: {
+                                    SigningSheetPresentationTrace.record("tap-trigger", appID: app.id)
                                     signAndInstallOnOpen = true
                                     appToSign = app
                                 },

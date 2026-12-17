@@ -3,6 +3,90 @@
 import Foundation
 import Storage
 import SwiftUI
+import UIKit
+
+/// A lightweight ring that keeps progress visually attached to the app being signed.
+/// The percentage is intentionally spoken/rendered by the subtitle, never stamped on the ring.
+struct AppIconProgressRing: View {
+    let iconData: Data?
+    let fallbackTitle: String
+    let accent: Color
+    let progress: Double?
+    var size: CGFloat = 58
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.white.opacity(0.14), lineWidth: max(2, size * 0.055))
+            if let progress {
+                Circle()
+                    .trim(from: 0, to: min(max(progress, 0), 1))
+                    .stroke(accent, style: StrokeStyle(lineWidth: max(2, size * 0.055), lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: progress)
+            } else {
+                Circle().stroke(accent.opacity(0.85), lineWidth: max(2, size * 0.055))
+            }
+            Group {
+                if let iconData, let image = UIImage(data: iconData) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).fill(accent.gradient)
+                        Text(String(fallbackTitle.prefix(1)).uppercased())
+                            .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
+                            .foregroundStyle(SigningContrast.foreground(on: accent))
+                    }
+                }
+            }
+            .frame(width: size * 0.76, height: size * 0.76)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("App icon with signing progress")
+    }
+}
+
+/// Extracts a representative icon hue and clamps its luminance for dark-glass contrast.
+enum SigningIconAccent {
+    static func color(from data: Data?) -> Color {
+        guard let data, let image = UIImage(data: data), let cgImage = image.cgImage else { return AppTheme.accent }
+        let width = 1
+        let height = 1
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let pixelData = context.data?.assumingMemoryBound(to: UInt8.self) else { return AppTheme.accent }
+        context.interpolationQuality = .high
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let sampled = UIColor(
+            red: CGFloat(pixelData[0]) / 255,
+            green: CGFloat(pixelData[1]) / 255,
+            blue: CGFloat(pixelData[2]) / 255,
+            alpha: 1
+        )
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard sampled.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return AppTheme.accent
+        }
+        return Color(UIColor(
+            hue: hue,
+            saturation: min(max(saturation, 0.42), 0.9),
+            brightness: min(max(brightness, 0.34), 0.62),
+            alpha: 1
+        ))
+    }
+}
 
 @MainActor
 private enum SigningProgressStatus: Equatable {

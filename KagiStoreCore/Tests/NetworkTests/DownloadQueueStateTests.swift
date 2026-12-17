@@ -56,6 +56,30 @@ final class DownloadQueueStateTests: XCTestCase {
         XCTAssertEqual(manager.maximumConcurrentDownloads, 3)
     }
 
+    func testMissingCompletedArtifactIsRemovedWithoutTouchingExistingFile() throws {
+        let suiteName = "download-stale.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("download-stale-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let existingURL = directory.appendingPathComponent("keep.ipa")
+        try Data("ipa".utf8).write(to: existingURL)
+        let remoteURL = try XCTUnwrap(URL(string: "https://example.test/app.ipa"))
+        var missing = ManagedDownload(name: "Missing", remoteURL: remoteURL, status: .completed)
+        missing.localURL = directory.appendingPathComponent("gone.ipa")
+        var existing = ManagedDownload(name: "Existing", remoteURL: remoteURL, status: .completed)
+        existing.localURL = existingURL
+        let manager = DownloadManager(defaults: defaults, usesBackgroundSession: false)
+        manager.downloads = [missing, existing]
+
+        XCTAssertEqual(manager.removeCompletedDownloadsWithMissingFiles(), 1)
+        XCTAssertEqual(manager.downloads.map(\.id), [existing.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: existingURL.path))
+    }
+
     func testMirrorFallbackAdvancesInOrderAndClearsPartialProgress() throws {
         let primary = try XCTUnwrap(URL(string: "https://primary.test/app.ipa"))
         let firstMirror = try XCTUnwrap(URL(string: "https://mirror-one.test/app.ipa"))
