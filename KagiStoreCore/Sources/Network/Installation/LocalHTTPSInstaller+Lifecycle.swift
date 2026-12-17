@@ -240,9 +240,7 @@ private enum LocalHTTPSInstallerNetworkCallbacks {
             timer.schedule(deadline: .now() + .nanoseconds(timeoutNanoseconds))
             timer.setEventHandler {
                 guard let expired = registry.expire(connection, sessionID: sessionID) else { return }
-                expired.deadline?.cancel()
-                expired.cancellation.forceCancel()
-                Task { await installer?.connectionWasReleased(connection) }
+                LocalHTTPSConnectionRelease.finish(expired, installer: installer)
             }
             let entry = LocalHTTPSConnectionRegistry.Entry(
                 sessionID: sessionID,
@@ -255,6 +253,20 @@ private enum LocalHTTPSInstallerNetworkCallbacks {
                 timer.resume()
                 cancellation.forceCancel()
                 return
+            }
+            connection.stateUpdateHandler = { [weak installer] state in
+                switch state {
+                case .failed(_), .cancelled:
+                    LocalHTTPSConnectionRelease.release(
+                        connection,
+                        cancellation: cancellation,
+                        sessionID: sessionID,
+                        registry: registry,
+                        installer: installer
+                    )
+                default:
+                    break
+                }
             }
             timer.resume()
             Task { await installer?.serve(connection, sessionID: sessionID, cancellation: cancellation) }

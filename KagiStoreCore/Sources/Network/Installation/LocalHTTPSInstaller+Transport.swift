@@ -13,28 +13,35 @@ extension LocalHTTPSInstaller {
         cancellation: OneShotConnectionCancellation,
         sessionID: UUID
     ) async throws -> Data {
-        var received = Data()
-        let headerTerminator = Data("\r\n\r\n".utf8)
-        while received.range(of: headerTerminator) == nil {
+        let headerRead = LocalHTTPSHeaderReadState(
+            connection: connection,
+            cancellation: cancellation,
+            sessionID: sessionID,
+            registry: connectionRegistry,
+            installer: self
+        )
+        while !headerRead.hasTerminator {
             try Task.checkCancellation()
-            let chunk = try await receiveChunk(connection, cancellation: cancellation)
-            received.append(chunk.data)
+            let chunk = try await receiveChunk(
+                connection,
+                cancellation: cancellation,
+                headerReadState: headerRead
+            )
+            let received = headerRead.snapshot()
             guard received.count <= 32_768 else {
                 throw KagiError.invalidInput("The HTTP request headers exceeded the configured limit.")
             }
-            if received.range(of: headerTerminator) != nil {
-                connectionRegistry.cancelHeaderDeadline(for: connection, sessionID: sessionID)
-            } else if chunk.isComplete {
-                throw LocalHTTPSClientError.disconnected
-            }
+            if headerRead.hasTerminator { return received }
+            if chunk.isComplete { throw LocalHTTPSClientError.disconnected }
         }
-        return received
+        return headerRead.snapshot()
     }
 
     func receiveChunk(
         _ connection: NWConnection,
         cancellation: OneShotConnectionCancellation,
-        timeout: Duration? = nil
+        timeout: Duration? = nil,
+        headerReadState: LocalHTTPSHeaderReadState? = nil
     ) async throws -> (data: Data, isComplete: Bool) {
         let completion = OneShotConnectionCompletion<(data: Data, isComplete: Bool)>(
             over: connection,
@@ -55,7 +62,11 @@ extension LocalHTTPSInstaller {
             try await withCheckedThrowingContinuation { continuation in
                 guard completion.install(continuation) else { return }
                 completion.start {
-                    LocalHTTPSReceiveCallback.start(on: connection, box: completion)
+                    LocalHTTPSReceiveCallback.start(
+                        on: connection,
+                        box: completion,
+                        headerReadState: headerReadState
+                    )
                 }
             }
         } onCancel: {
@@ -199,6 +210,12 @@ final class LocalHTTPSConnectionRegistry: @unchecked Sendable {
         return entries[ObjectIdentifier(connection)]?.sessionID == sessionID
     }
 
+    var activeConnections: [NWConnection] {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.values.map(\.connection)
+    }
+
     /// Stops the header timer but keeps the live connection registered for response handling.
     func cancelHeaderDeadline(for connection: NWConnection, sessionID: UUID) {
         lock.lock()
@@ -251,6 +268,92 @@ final class LocalHTTPSConnectionRegistry: @unchecked Sendable {
         entries.removeAll()
         lock.unlock()
         return snapshot
+    }
+}
+
+/// Thread-safe header accumulator shared with Network.framework's receive callback.
+final class LocalHTTPSHeaderReadState: @unchecked Sendable {
+    private let lock = NSLock()
+    private let connection: NWConnection
+    private let cancellation: OneShotConnectionCancellation
+    private let sessionID: UUID
+    private let registry: LocalHTTPSConnectionRegistry
+    private weak var installer: LocalHTTPSInstaller?
+    private let terminator = Data("\r\n\r\n".utf8)
+    private var received = Data()
+
+    init(
+        connection: NWConnection,
+        cancellation: OneShotConnectionCancellation,
+        sessionID: UUID,
+        registry: LocalHTTPSConnectionRegistry,
+        installer: LocalHTTPSInstaller
+    ) {
+        self.connection = connection
+        self.cancellation = cancellation
+        self.sessionID = sessionID
+        self.registry = registry
+        self.installer = installer
+    }
+
+    var hasTerminator: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return received.range(of: terminator) != nil
+    }
+
+    func append(_ content: Data?) -> (count: Int, hasTerminator: Bool) {
+        lock.lock()
+        if let content, !content.isEmpty { received.append(content) }
+        let result = (received.count, received.range(of: terminator) != nil)
+        lock.unlock()
+        return result
+    }
+
+    func snapshot() -> Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return received
+    }
+
+    func cancelDeadline() {
+        registry.cancelHeaderDeadline(for: connection, sessionID: sessionID)
+    }
+
+    func release() {
+        LocalHTTPSConnectionRelease.release(
+            connection,
+            cancellation: cancellation,
+            sessionID: sessionID,
+            registry: registry,
+            installer: installer
+        )
+    }
+}
+
+/// Shared terminal path for receive EOF, connection state changes, and header deadlines.
+enum LocalHTTPSConnectionRelease {
+    nonisolated static func release(
+        _ connection: NWConnection,
+        cancellation: OneShotConnectionCancellation,
+        sessionID: UUID,
+        registry: LocalHTTPSConnectionRegistry,
+        installer: LocalHTTPSInstaller?
+    ) {
+        guard let entry = registry.release(connection, sessionID: sessionID) else {
+            cancellation.forceCancel()
+            return
+        }
+        finish(entry, installer: installer)
+    }
+
+    nonisolated static func finish(
+        _ entry: LocalHTTPSConnectionRegistry.Entry,
+        installer: LocalHTTPSInstaller?
+    ) {
+        entry.deadline?.cancel()
+        Task { await installer?.connectionWasReleased(entry.connection) }
+        entry.cancellation.forceCancel()
     }
 }
 
@@ -389,9 +492,21 @@ final class OneShotConnectionCompletion<Value: Sendable>: @unchecked Sendable {
 private enum LocalHTTPSReceiveCallback {
     nonisolated static func start(
         on connection: NWConnection,
-        box: OneShotConnectionCompletion<(data: Data, isComplete: Bool)>
+        box: OneShotConnectionCompletion<(data: Data, isComplete: Bool)>,
+        headerReadState: LocalHTTPSHeaderReadState?
     ) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, isComplete, error in
+            if let headerReadState {
+                let headerState = headerReadState.append(data)
+                if headerState.hasTerminator {
+                    headerReadState.cancelDeadline()
+                } else if isComplete || error != nil || (data?.isEmpty ?? true) {
+                    headerReadState.release()
+                    box.resume(throwing: LocalHTTPSClientError.disconnected)
+                    return
+                }
+            }
+
             if let error {
                 box.resume(throwing: error)
             } else if let data, !data.isEmpty {

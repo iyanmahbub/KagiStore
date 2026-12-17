@@ -41,7 +41,6 @@ extension LocalHTTPSInstaller {
             return
         }
         let connectionID = ObjectIdentifier(connection)
-        connections.append(connection)
         connectionCancellations[connectionID] = cancellation
         connection.start(queue: queue)
         defer { releaseConnection(connection, sessionID: sessionID, cancellation: cancellation) }
@@ -74,9 +73,7 @@ extension LocalHTTPSInstaller {
     /// Completes actor-side bookkeeping after a timer has already atomically removed and
     /// force-cancelled the registry entry.
     func connectionWasReleased(_ connection: NWConnection) {
-        let identifier = ObjectIdentifier(connection)
-        connectionCancellations[identifier] = nil
-        connections.removeAll { $0 === connection }
+        connectionCancellations[ObjectIdentifier(connection)] = nil
     }
 
     /// Idempotent terminal path for EOF, Network.framework errors, and normal teardown.
@@ -85,10 +82,13 @@ extension LocalHTTPSInstaller {
         sessionID: UUID,
         cancellation: OneShotConnectionCancellation
     ) {
-        let entry = connectionRegistry.release(connection, sessionID: sessionID)
-        entry?.deadline?.cancel()
+        guard let entry = connectionRegistry.release(connection, sessionID: sessionID) else {
+            cancellation.forceCancel()
+            return
+        }
+        entry.deadline?.cancel()
         connectionWasReleased(connection)
-        cancellation.forceCancel()
+        entry.cancellation.forceCancel()
     }
 
     private func isClientDisconnect(_ error: any Error) -> Bool {
