@@ -54,13 +54,14 @@ extension SigningSheetView {
         let profileParseTask = Task.detached(priority: .utility) {
             try MobileProvisionParser.explicitBundleIdentifier(from: profileData)
         }
-        guard let explicitIdentifier = try? await withTaskCancellationHandler {
+        let parsedIdentifier = try? await withTaskCancellationHandler {
             try await profileParseTask.value
         } onCancel: {
             profileParseTask.cancel()
-        },
-        customBundleID == app.bundleIdentifier,
-        !Task.isCancelled else {
+        }
+        guard let explicitIdentifier = parsedIdentifier,
+              customBundleID == app.bundleIdentifier,
+              !Task.isCancelled else {
             return
         }
         customBundleID = explicitIdentifier

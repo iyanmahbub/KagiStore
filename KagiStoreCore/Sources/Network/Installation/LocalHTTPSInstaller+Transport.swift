@@ -170,7 +170,7 @@ final class LocalHTTPSConnectionRegistry: @unchecked Sendable {
         let sessionID: UUID
         let connection: NWConnection
         let cancellation: OneShotConnectionCancellation
-        var deadline: DispatchSourceTimer?
+        var deadline: (any DispatchSourceTimer)?
     }
 
     private let lock = NSLock()
