@@ -88,6 +88,7 @@ struct AppDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: StorefrontStyle.screenSpacing) {
                 hero
+                trustAndCompatibilityBadges
                 sourceAndVariantSelection
                 StorefrontProductFacts(package: current, sourceCount: listing.sourceCount)
                 releaseNotesSection

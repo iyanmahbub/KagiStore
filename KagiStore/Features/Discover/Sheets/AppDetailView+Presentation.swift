@@ -296,7 +296,7 @@ extension AppDetailView {
                         tint: freeAccount ? .green : .orange
                     )
                 } else if !accounts.isEmpty {
-                    ProductBadge(title: "Signing available", symbol: "signature", tint: .secondary)
+                    ProductBadge(title: "Saved Apple ID", symbol: "person.crop.circle.badge.checkmark", tint: .secondary)
                 }
                 if current.isTweaked == true {
                     ProductBadge(title: "Tweaked build", symbol: "slider.horizontal.3", tint: .purple)

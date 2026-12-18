@@ -132,6 +132,22 @@ final class FullAppNavigationUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    func testAppDetailShowsSideloadingReadinessBadges() {
+        let app = launchApp()
+        tapPrimaryTab("Apps", in: app)
+        let fixture = app.buttons["discover.app.com.kagistore.fixture"]
+        scrollTo(fixture, in: app)
+        XCTAssertTrue(fixture.waitForExistence(timeout: 8))
+        fixture.tap()
+
+        XCTAssertTrue(app.navigationBars["Fixture App"].waitForExistence(timeout: 8))
+        let compatibilityBadge = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Compatible with this iOS version"))
+            .firstMatch
+        XCTAssertTrue(compatibilityBadge.waitForExistence(timeout: 5))
+        attachScreenshot(of: app, named: "app-detail-sideloading-readiness")
+    }
+
     func testOfflineFixtureSurvivesBackgroundForegroundAndFixtureReseed() {
         let app = launchApp()
         tapPrimaryTab("Apps", in: app)
