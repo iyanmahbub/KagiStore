@@ -19,6 +19,7 @@ enum StorefrontStyle {
     static let rowSpacing: CGFloat = 12
 
     /// Uses the shared adaptive Liquid Glass treatment and its accessibility-safe fallback.
+    @MainActor
     static func surface(radius: CGFloat = 16) -> some View {
         Color.clear.crystalSurface(cornerRadius: radius, tint: .accentColor)
     }
