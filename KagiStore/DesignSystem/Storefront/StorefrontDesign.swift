@@ -31,7 +31,7 @@ struct StorefrontScreen<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: StorefrontStyle.screenSpacing) {
+            LazyVStack(alignment: .leading, spacing: StorefrontStyle.screenSpacing) {
                 content
             }
             .padding(.horizontal, 16)

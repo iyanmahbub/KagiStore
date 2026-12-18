@@ -194,7 +194,7 @@ struct AppsView: View {
     @ViewBuilder
     private var catalogListingSection: some View {
         if !filteredListings.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 StorefrontSectionTitle(title: "All Apps", subtitle: "\(filteredListings.count) apps from your sources")
                 ForEach(filteredListings) { listing in
                     if let package = listing.apps.first {
