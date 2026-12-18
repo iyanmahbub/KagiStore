@@ -194,11 +194,11 @@ extension AppDetailView {
             return "Starts signing and installation. A trusted pairing enables the silent device-tunnel route; otherwise iOS shows its install prompt."
         }
         switch installStage {
-        case .available: "Downloads the archive and continues to signing and installation."
-        case .completed: "The archive is ready; signing and installation will start next."
-        case .failed(let message): message
-        case .unavailable(let reason): reason
-        case .downloading: "Transfer in progress."
+        case .available: return "Downloads the archive and continues to signing and installation."
+        case .completed: return "The archive is ready; signing and installation will start next."
+        case .failed(let message): return message
+        case .unavailable(let reason): return reason
+        case .downloading: return "Transfer in progress."
         }
     }
 
