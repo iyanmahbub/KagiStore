@@ -32,6 +32,14 @@ final class SourceListTransferTests: XCTestCase {
         XCTAssertEqual(try codec.encodeText(input), url.absoluteString)
     }
 
+    func testUnsupportedDocumentVersionIsRejected() throws {
+        let data = Data(#"{"formatVersion":2,"sources":[{"name":"Main","url":"https://feed.example.org/repo.json"}]}"#.utf8)
+
+        XCTAssertThrowsError(try SourceListTransfer().parse(data: data)) { error in
+            XCTAssertEqual(error as? SourceListTransfer.TransferError, .unsupportedFormatVersion(2))
+        }
+    }
+
     func testMirrorFetchPlanTriesPrimaryBeforeDistinctBackup() throws {
         let primary = try SourceFeedParser().normalizeSourceURL("https://feed.example.org/main.json")
         let mirror = try SourceFeedParser().normalizeSourceURL("https://backup.example.org/main.json")

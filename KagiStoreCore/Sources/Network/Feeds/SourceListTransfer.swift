@@ -31,11 +31,14 @@ public struct SourceListTransfer: Sendable {
     public enum TransferError: LocalizedError, Equatable, Sendable {
         case invalidTextEncoding
         case noValidSources
+        case unsupportedFormatVersion(Int)
 
         public var errorDescription: String? {
             switch self {
             case .invalidTextEncoding: "The selected source list is not valid UTF-8 text."
             case .noValidSources: "No valid repository URLs were found in the source list."
+            case .unsupportedFormatVersion(let version):
+                "Source list format version \(version) is not supported."
             }
         }
     }
@@ -54,6 +57,9 @@ public struct SourceListTransfer: Sendable {
     /// Parses JSON source lists, plain URL arrays, or newline-separated links.
     public func parse(data: Data) throws -> SourceListImportResult {
         if let document = try? JSONDecoder().decode(Document.self, from: data) {
+            guard document.formatVersion == 1 else {
+                throw TransferError.unsupportedFormatVersion(document.formatVersion)
+            }
             return try normalize(document.sources)
         }
         if let entries = try? JSONDecoder().decode([SourceTransferEntry].self, from: data) {
