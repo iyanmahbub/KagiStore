@@ -251,7 +251,7 @@ struct DiscoverView: View {
                 SourceListView(
                     sources: sources,
                     container: container,
-                    onRefresh: refreshSources,
+                    onRefresh: { await refreshSources() },
                     onRequestDownloads: { requestDownloads($0) },
                     onAddSources: addSources
                 )

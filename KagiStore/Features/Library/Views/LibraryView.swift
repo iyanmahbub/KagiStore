@@ -530,7 +530,7 @@ struct LibraryView: View {
             }
             .onAppear {
                 refreshLiveContainerGuests()
-                consumePendingStoreInstallIfReady()
+                _ = consumePendingStoreInstallIfReady()
                 consumeLibraryImportRequest()
                 consumeDownloadCopiedLinkRequest()
                 consumeSignLatestIPARequest()
