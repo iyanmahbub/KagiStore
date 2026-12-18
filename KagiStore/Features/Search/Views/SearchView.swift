@@ -217,22 +217,26 @@ struct SearchView: View {
                     }
                     .accessibilityLabel("Search App Store versions")
                     Menu {
-                    if !normalizedQuery.isEmpty {
-                        Button("Save Recent Search", systemImage: "clock") { recordSearch() }
-                        Button("Save Keyword Alert", systemImage: "bell.badge") {
-                            saveKeywordAlert(normalizedQuery)
+                        if !normalizedQuery.isEmpty {
+                            Button("Save Recent Search", systemImage: "clock") { recordSearch() }
+                            Button("Save Keyword Alert", systemImage: "bell.badge") {
+                                saveKeywordAlert(normalizedQuery)
+                            }
+                            Button("Clear Search", systemImage: "xmark.circle") { query = "" }
                         }
-                        Button("Clear Search", systemImage: "xmark.circle") { query = "" }
-                    }
-                    if !recentQueries.isEmpty {
-                        Button("Clear Recent Searches", systemImage: "trash", role: .destructive) {
-                            recentQueriesStorage = ""
+                        if !recentQueries.isEmpty {
+                            Button("Clear Recent Searches", systemImage: "trash", role: .destructive) {
+                                recentQueriesStorage = ""
+                            }
                         }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
                     }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
                     .accessibilityLabel("Search actions")
+                    ProfileAvatarButton {
+                        container.tabs.settingsPresented = true
+                    }
+                    .accessibilityIdentifier("search.settings")
                 }
             }
         }

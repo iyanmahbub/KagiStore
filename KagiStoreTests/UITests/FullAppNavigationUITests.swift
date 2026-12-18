@@ -196,6 +196,19 @@ final class FullAppNavigationUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 8))
     }
 
+    func testDiscoverAndSearchOfferSettingsFromTheTopBar() {
+        let app = launchApp()
+        for (tab, identifier) in [("Apps", "discover.settings"), ("Search", "search.settings")] {
+            tapPrimaryTab(tab, in: app)
+            let settingsButton = app.buttons[identifier]
+            XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings shortcut in \(tab)")
+            settingsButton.tap()
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 8))
+        }
+    }
+
     func testLaunchAndPrimaryNavigationPerformance() {
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric(), XCTCPUMetric()]) {
             let app = launchApp()

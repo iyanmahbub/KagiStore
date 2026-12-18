@@ -33,6 +33,12 @@ extension DiscoverView {
             .accessibilityLabel(isRefreshing ? "Refreshing sources" : "Refresh sources")
             .accessibilityHint("Refreshes app listings and release information")
         }
+        ToolbarItem(placement: .topBarTrailing) {
+            ProfileAvatarButton {
+                container.tabs.settingsPresented = true
+            }
+            .accessibilityIdentifier("discover.settings")
+        }
     }
 
     @ViewBuilder
@@ -147,10 +153,16 @@ extension DiscoverView {
                     }
                 }
                 .accessibilityHidden(true)
-            }
-            Button("Add a repository", systemImage: "plus") { activeModal = .addSource }
-                .buttonStyle(.borderedProminent)
+                Button("Add a repository", systemImage: "plus") { activeModal = .addSource }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Button("Clear Search", systemImage: "xmark.circle") {
+                    searchQuery = ""
+                }
+                .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity)
+            }
         }
         .padding(.horizontal)
         .transition(.opacity.combined(with: .move(edge: .bottom)))

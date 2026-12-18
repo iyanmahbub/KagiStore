@@ -47,7 +47,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
     @Namespace private var productZoom
     @State private var selectedChartPage = 0
     @State private var gameListings: [GroupedAppListing] = []
-    @State private var chartPages: [(title: String, listings: [GroupedAppListing])] = []
+    @State private var chartPages: [(title: String, subtitle: String, listings: [GroupedAppListing])] = []
     @State var pairingFiles: [URL] = []
     @State var selectedPairingFileURL: URL?
     @State var bundleIdentifier = ""
@@ -222,7 +222,10 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                 }
                 guard !Task.isCancelled else { return }
                 gameListings = computed.0
-                chartPages = [("Top Games & Emulators", computed.1), ("Recently Updated", computed.2)]
+                chartPages = [
+                    ("Widely Available", "Listed by more of your game sources", computed.1),
+                    ("Recently Updated", "Sorted by source-reported release date", computed.2)
+                ]
             }
             .alert("Games & JIT", isPresented: Binding(
                 get: { statusMessage != nil },
@@ -394,9 +397,15 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                 TabView(selection: $selectedChartPage) {
                     ForEach(Array(chartPages.enumerated()), id: \.offset) { page in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(page.element.title)
-                                .font(.headline)
-                                .padding(.horizontal, 6)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(page.element.title)
+                                    .font(.headline)
+                                Text(page.element.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 6)
                             ForEach(Array(page.element.listings.prefix(3).enumerated()), id: \.element.id) { row in
                                 gameRow(row.element, rank: row.offset + 1)
                             }
@@ -411,7 +420,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                 .frame(height: 340)
             }
         } header: {
-            Text("Charts")
+            Text("Explore Games")
         }
     }
 
@@ -487,7 +496,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                     Text("\(listing.sourceCount) sources · \(package?.version ?? "Unknown")")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.82))
-                    Text("TODAY'S SPOTLIGHT")
+                    Text("FEATURED FROM YOUR SOURCES")
                         .font(.caption2.weight(.bold))
                         .tracking(0.8)
                         .foregroundStyle(.white.opacity(0.75))
