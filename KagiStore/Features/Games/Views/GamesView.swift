@@ -97,7 +97,8 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             }
             storefrontCategorySection
             StorefrontShelfSection(
-                title: "Popular",
+                title: "Widely Available",
+                subtitle: "Listed by more of your game sources",
                 listings: gameListings.sorted {
                     if $0.sourceCount != $1.sourceCount { return $0.sourceCount > $1.sourceCount }
                     return $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending
@@ -416,6 +417,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
 
     private struct StorefrontShelfSection: View {
         let title: String
+        var subtitle: String? = nil
         let listings: [GroupedAppListing]
         let open: (GroupedAppListing) -> Void
         let download: (AppPackage) -> Void
@@ -467,7 +469,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                     .scrollClipDisabledIfAvailable()
                 }
             } header: {
-                Text(title)
+                StorefrontSectionTitle(title: title, subtitle: subtitle)
             }
         }
     }

@@ -139,6 +139,7 @@ struct StorefrontAppRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("storefront.app.\(package.bundleIdentifier)")
             if showsCatalogActions {
                 Button(action: onDownloadAndSign) {
                     Text("Get")
@@ -208,13 +209,14 @@ struct StorefrontHeroCard: View {
 /// Horizontally paged shelves with three compact app rows per page.
 struct StorefrontHorizontalShelf: View {
     let title: String
+    var subtitle: String? = nil
     let listings: [GroupedAppListing]
     let open: (GroupedAppListing) -> Void
 
     var body: some View {
         if !listings.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                StorefrontSectionTitle(title: title)
+                StorefrontSectionTitle(title: title, subtitle: subtitle)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(Array(stride(from: 0, to: listings.count, by: 3)), id: \.self) { start in

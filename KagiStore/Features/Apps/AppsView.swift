@@ -12,6 +12,7 @@ struct AppsView: View {
 
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) private var cachedApps: [StoredDiscoverApp]
     @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
+    @AppStorage(DiscoverPreferenceStore.recentlyViewedKey) private var recentlyViewedStorage = ""
     @State private var selectedCategory = "All"
     @State private var selectedListing: GroupedAppListing?
     @State private var containerImportURL: URL?
@@ -57,6 +58,13 @@ struct AppsView: View {
         }.prefix(18))
     }
 
+    private var recentlyViewedListings: [GroupedAppListing] {
+        let index = Dictionary(uniqueKeysWithValues: filteredListings.map {
+            ($0.bundleIdentifier.lowercased(), $0)
+        })
+        return DiscoverPreferenceStore.identifiers(from: recentlyViewedStorage).compactMap { index[$0] }
+    }
+
     var body: some View {
         StorefrontScreen {
             if !categories.isEmpty {
@@ -81,8 +89,14 @@ struct AppsView: View {
                 .scrollTargetBehavior(.viewAligned)
                 .scrollClipDisabledIfAvailable()
             }
-            StorefrontHorizontalShelf(title: "Popular", listings: popularListings, open: openProductPage)
+            StorefrontHorizontalShelf(
+                title: "Widely Available",
+                subtitle: "Listed by more of your sources",
+                listings: popularListings,
+                open: openProductPage
+            )
             StorefrontHorizontalShelf(title: "Recently Updated", listings: featuredListings, open: openProductPage)
+            StorefrontHorizontalShelf(title: "Recently Viewed", listings: recentlyViewedListings, open: openProductPage)
             if !filteredListings.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     StorefrontSectionTitle(title: "All Apps", subtitle: "\(filteredListings.count) apps from your sources")

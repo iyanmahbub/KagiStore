@@ -133,7 +133,7 @@ final class FullAppNavigationUITests: XCTestCase {
     func testAppDetailShowsSideloadingReadinessBadges() {
         let app = launchApp()
         tapPrimaryTab("Apps", in: app)
-        let fixture = app.buttons["discover.app.com.kagistore.fixture"]
+        let fixture = app.buttons["storefront.app.com.kagistore.fixture"]
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
         fixture.tap()
@@ -156,7 +156,7 @@ final class FullAppNavigationUITests: XCTestCase {
     func testOfflineFixtureSurvivesBackgroundForegroundAndFixtureReseed() {
         let app = launchApp()
         tapPrimaryTab("Apps", in: app)
-        let fixture = app.buttons["discover.app.com.kagistore.fixture"]
+        let fixture = app.buttons["storefront.app.com.kagistore.fixture"]
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
 

@@ -60,7 +60,11 @@ struct TodayView: View {
             }
 
             if !visibleStories.isEmpty { storyShelf }
-            appRows(title: "Popular", entries: popular)
+            appRows(
+                title: "Widely Available",
+                entries: popular,
+                subtitle: "Listed by more of your sources"
+            )
             appRows(title: "Recently Updated", entries: recent)
         }
         .navigationTitle("Today")
@@ -208,11 +212,11 @@ struct TodayView: View {
         }
     }
 
-    private func appRows(title: String, entries: [GroupedAppListing]) -> some View {
+    private func appRows(title: String, entries: [GroupedAppListing], subtitle: String? = nil) -> some View {
         Group {
             if !entries.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    StorefrontSectionTitle(title: title)
+                    StorefrontSectionTitle(title: title, subtitle: subtitle)
                     ForEach(entries.prefix(5)) { listing in
                         if let package = listing.apps.first {
                             StorefrontAppRow(
