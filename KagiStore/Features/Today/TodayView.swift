@@ -169,6 +169,19 @@ struct TodayView: View {
                 .font(.headline)
             Text("Cached apps and release stories will appear here after a source refresh.")
                 .font(.subheadline).foregroundStyle(.secondary)
+            Button {
+                if sources.isEmpty {
+                    container.tabs.sourcesPresented = true
+                } else {
+                    container.tabs.select(.discover)
+                }
+            } label: {
+                Label(
+                    sources.isEmpty ? "Add a Source" : "Browse Apps",
+                    systemImage: sources.isEmpty ? "plus" : "square.stack.3d.up"
+                )
+            }
+            .buttonStyle(.borderedProminent)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
