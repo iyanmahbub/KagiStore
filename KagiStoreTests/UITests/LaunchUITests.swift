@@ -19,6 +19,7 @@ final class LaunchUITests: XCTestCase {
     func testDiscoverStorefrontOpensProductPageOffline() {
         let app = launchApp()
         tapPrimaryTab("Apps", in: app)
+        XCTAssertTrue(app.buttons["Refresh app catalog"].waitForExistence(timeout: 5))
         let fixture = app.buttons["storefront.app.com.kagistore.fixture"]
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))

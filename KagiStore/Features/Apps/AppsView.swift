@@ -18,7 +18,9 @@ struct AppsView: View {
     @State private var containerImportURL: URL?
     @State private var isShowingContainerImport = false
     @State private var pendingSandboxDownloadURL: URL?
-    @State private var containerImportError: String?
+    @State private var statusMessage: String?
+    @State private var statusTitle = "Send to Container"
+    @State private var isRefreshingCatalog = false
     @Namespace private var productZoom
 
     private var packages: [AppPackage] {
@@ -97,45 +99,25 @@ struct AppsView: View {
             )
             StorefrontHorizontalShelf(title: "Recently Updated", listings: featuredListings, open: openProductPage)
             StorefrontHorizontalShelf(title: "Recently Viewed", listings: recentlyViewedListings, open: openProductPage)
-            if !filteredListings.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    StorefrontSectionTitle(title: "All Apps", subtitle: "\(filteredListings.count) apps from your sources")
-                    ForEach(filteredListings) { listing in
-                        if let package = listing.apps.first {
-                            StorefrontAppRow(
-                                package: package,
-                                sourceCount: listing.sourceCount,
-                                onOpen: { openProductPage(for: listing) },
-                                onDownloadAndSign: { download(package) },
-                                onSendToContainer: { sendToContainer(package) },
-                                onChooseVersion: { openProductPage(for: listing) }
-                            )
-                            .storefrontTransitionSource(id: listing.id, in: productZoom)
-                        }
+            catalogListingSection
+        }
+        .refreshable { await refreshCatalog() }
+        .navigationTitle("Apps")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    Task { await refreshCatalog() }
+                } label: {
+                    if isRefreshingCatalog {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "arrow.clockwise")
                     }
                 }
-            } else if sources.isEmpty {
-                ContentUnavailableView {
-                    Label("Add Sources to Discover Apps", systemImage: "antenna.radiowaves.left.and.right")
-                } description: {
-                    Text("Choose trusted repository feeds to build your catalog and start sideloading.")
-                } actions: {
-                    Button("Add a Source", systemImage: "plus") {
-                        container.tabs.sourcesPresented = true
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding(.vertical, 28)
-            } else {
-                ContentUnavailableView(
-                    "No apps in this category",
-                    systemImage: "square.stack.3d.up",
-                    description: Text("Refresh your sources or choose another category.")
-                )
-                .padding(.vertical, 28)
+                .disabled(isRefreshingCatalog || sources.isEmpty)
+                .accessibilityLabel("Refresh app catalog")
             }
         }
-        .navigationTitle("Apps")
         .navigationDestination(item: $selectedListing) { listing in
             AppDetailView(
                 listing: listing,
@@ -160,18 +142,59 @@ struct AppsView: View {
         .onAppear(perform: consumeContainerImport)
         .onChange(of: container.tabs.sandboxImportURL) { _, _ in consumeContainerImport() }
         .onChange(of: container.downloads.downloads) { _, downloads in handlePendingSandboxDownload(downloads) }
-        .alert("Send to Container", isPresented: Binding(
-            get: { containerImportError != nil },
-            set: { if !$0 { containerImportError = nil } }
+        .alert(Text(statusTitle), isPresented: Binding(
+            get: { statusMessage != nil },
+            set: { if !$0 { statusMessage = nil } }
         )) {
-            Button("OK", role: .cancel) { containerImportError = nil }
+            Button("OK", role: .cancel) { statusMessage = nil }
         } message: {
-            Text(containerImportError ?? "")
+            Text(statusMessage ?? "")
         }
         .onChange(of: categories) { _, updatedCategories in
             if selectedCategory != "All" && !updatedCategories.contains(selectedCategory) {
                 selectedCategory = "All"
             }
+        }
+    }
+
+    @ViewBuilder
+    private var catalogListingSection: some View {
+        if !filteredListings.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                StorefrontSectionTitle(title: "All Apps", subtitle: "\(filteredListings.count) apps from your sources")
+                ForEach(filteredListings) { listing in
+                    if let package = listing.apps.first {
+                        StorefrontAppRow(
+                            package: package,
+                            sourceCount: listing.sourceCount,
+                            onOpen: { openProductPage(for: listing) },
+                            onDownloadAndSign: { download(package) },
+                            onSendToContainer: { sendToContainer(package) },
+                            onChooseVersion: { openProductPage(for: listing) }
+                        )
+                        .storefrontTransitionSource(id: listing.id, in: productZoom)
+                    }
+                }
+            }
+        } else if sources.isEmpty {
+            ContentUnavailableView {
+                Label("Add Sources to Discover Apps", systemImage: "antenna.radiowaves.left.and.right")
+            } description: {
+                Text("Choose trusted repository feeds to build your catalog and start sideloading.")
+            } actions: {
+                Button("Add a Source", systemImage: "plus") {
+                    container.tabs.sourcesPresented = true
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(.vertical, 28)
+        } else {
+            ContentUnavailableView(
+                "No apps in this category",
+                systemImage: "square.stack.3d.up",
+                description: Text("Refresh your sources or choose another category.")
+            )
+            .padding(.vertical, 28)
         }
     }
 
@@ -190,6 +213,19 @@ struct AppsView: View {
             }
             .scrollTargetBehavior(.viewAligned)
             .scrollClipDisabledIfAvailable()
+        }
+    }
+
+    @MainActor
+    private func refreshCatalog() async {
+        guard !isRefreshingCatalog, !sources.isEmpty else { return }
+        isRefreshingCatalog = true
+        defer { isRefreshingCatalog = false }
+        statusTitle = "Catalog Refresh"
+        do {
+            statusMessage = try await container.performAutomation(.checkRepositoryUpdates)
+        } catch {
+            statusMessage = error.localizedDescription
         }
     }
 
@@ -218,7 +254,8 @@ struct AppsView: View {
         guard package.requiresPatreon != true, let url = package.downloadURL else { return }
         if url.isFileURL {
             guard FileManager.default.fileExists(atPath: url.path) else {
-                containerImportError = "The local app archive is no longer available."
+                statusTitle = "Send to Container"
+                statusMessage = "The local app archive is no longer available."
                 return
             }
             openContainerImport(at: url)
@@ -255,7 +292,8 @@ struct AppsView: View {
             openContainerImport(at: archiveURL)
         } else if transfer.status == .failed {
             pendingSandboxDownloadURL = nil
-            containerImportError = "The app archive could not be downloaded. Open Downloads for details."
+            statusTitle = "Send to Container"
+            statusMessage = "The app archive could not be downloaded. Open Downloads for details."
         }
     }
 
@@ -273,7 +311,8 @@ struct AppsView: View {
         } else if let package = packages.first(where: { $0.downloadURL == url }) {
             sendToContainer(package)
         } else {
-            containerImportError = "Choose a catalog listing before sending its app archive to a Container."
+            statusTitle = "Send to Container"
+            statusMessage = "Choose a catalog listing before sending its app archive to a Container."
         }
     }
 }
