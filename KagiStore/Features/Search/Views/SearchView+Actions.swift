@@ -458,7 +458,7 @@ extension SearchView {
     }
 
     @ViewBuilder
-    private func catalogResultActions(for result: SearchFeature.Result) {
+    private func catalogResultActions(for result: SearchFeature.Result) -> some View {
         let listing = result.bundleIdentifier.flatMap { catalogListing(for: $0) }
         let package = listing?.apps.first
         let downloadURL = package?.downloadURL
