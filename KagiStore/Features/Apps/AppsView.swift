@@ -69,6 +69,9 @@ struct AppsView: View {
 
     var body: some View {
         StorefrontScreen {
+            if !sources.isEmpty {
+                catalogCacheStatus
+            }
             if !categories.isEmpty {
                 categoryPicker
             }
@@ -155,6 +158,37 @@ struct AppsView: View {
                 selectedCategory = "All"
             }
         }
+    }
+
+    private var latestSuccessfulRefresh: Date? {
+        sources.compactMap { source in
+            source.lastRefreshedAt == .distantPast ? nil : source.lastRefreshedAt
+        }.max()
+    }
+
+    private var catalogStatusText: String {
+        if sources.contains(where: { $0.lastRefreshFailed == true }) {
+            return "Some sources failed to refresh · cached apps remain available"
+        }
+        if let latestSuccessfulRefresh {
+            return "Catalog updated \(latestSuccessfulRefresh.formatted(date: .abbreviated, time: .shortened))"
+        }
+        return "Cached catalog · pull to refresh"
+    }
+
+    private var catalogCacheStatus: some View {
+        let hasRefreshFailures = sources.contains { $0.lastRefreshFailed == true }
+        return HStack(spacing: 7) {
+            Image(systemName: hasRefreshFailures ? "exclamationmark.arrow.circlepath" : "checkmark.icloud")
+                .foregroundStyle(hasRefreshFailures ? Color.orange : Color.secondary)
+            Text(catalogStatusText)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder

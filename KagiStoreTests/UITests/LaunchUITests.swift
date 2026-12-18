@@ -20,6 +20,10 @@ final class LaunchUITests: XCTestCase {
         let app = launchApp()
         tapPrimaryTab("Apps", in: app)
         XCTAssertTrue(app.buttons["Refresh app catalog"].waitForExistence(timeout: 5))
+        let catalogStatus = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Cached catalog"))
+            .firstMatch
+        XCTAssertTrue(catalogStatus.waitForExistence(timeout: 5))
         let fixture = app.buttons["storefront.app.com.kagistore.fixture"]
         scrollTo(fixture, in: app)
         XCTAssertTrue(fixture.waitForExistence(timeout: 8))
