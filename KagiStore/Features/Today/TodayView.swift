@@ -15,51 +15,52 @@ struct TodayView: View {
     @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
     @State private var selectedListing: GroupedAppListing?
     @State private var selectedStory: StoredRepoNews?
+    @State private var catalogProjection = StorefrontCatalogProjection.empty
     @Namespace private var productZoom
 
-    private var listings: [GroupedAppListing] {
-        let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
-        return DiscoverListingDeduplicator.grouped(
-            cachedApps.filter { enabledSourceIDs.contains($0.sourceID) }.map(\.storefrontPackage)
-        )
+    private var catalogInputRevision: Int {
+        var hasher = Hasher()
+        for app in cachedApps {
+            hasher.combine(app.id)
+            hasher.combine(app.sourceID)
+            hasher.combine(app.updatedAt)
+        }
+        for source in sources {
+            hasher.combine(source.id)
+            hasher.combine(source.isHiddenFromDiscover == true)
+        }
+        return hasher.finalize()
     }
+
+    private var listings: [GroupedAppListing] { catalogProjection.listings }
 
     private var visibleStories: [StoredRepoNews] {
         let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
         return stories.filter { enabledSourceIDs.contains($0.sourceID) }
     }
 
-    private var popular: [GroupedAppListing] {
-        Array(listings.sorted { lhs, rhs in
-            if lhs.sourceCount != rhs.sourceCount { return lhs.sourceCount > rhs.sourceCount }
-            return lhs.bundleIdentifier.localizedStandardCompare(rhs.bundleIdentifier) == .orderedAscending
-        }.prefix(12))
-    }
+    private var popular: [GroupedAppListing] { Array(catalogProjection.popular.prefix(12)) }
 
-    private var recent: [GroupedAppListing] {
-        Array(listings.sorted { lhs, rhs in
-            let left = lhs.apps.compactMap(\.releaseDate).max() ?? .distantPast
-            let right = rhs.apps.compactMap(\.releaseDate).max() ?? .distantPast
-            return left == right
-                ? lhs.bundleIdentifier.localizedStandardCompare(rhs.bundleIdentifier) == .orderedAscending
-                : left > right
-        }.prefix(12))
-    }
+    private var recent: [GroupedAppListing] { Array(catalogProjection.recent.prefix(12)) }
 
-    private var featuredCategories: [String] {
-        let counts = listings.reduce(into: [String: Int]()) { result, listing in
-            let categories = Set(listing.apps.compactMap { package -> String? in
-                guard let category = package.category?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      !category.isEmpty else { return nil }
-                return category
-            })
-            for category in categories { result[category, default: 0] += 1 }
+    private var featuredCategories: [String] { catalogProjection.featuredCategories }
+
+    @MainActor
+    private func rebuildCatalogProjection() async {
+        let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+        let packages = cachedApps
+            .filter { enabledSourceIDs.contains($0.sourceID) }
+            .map(\.storefrontPackage)
+        let projectionTask = Task.detached(priority: .utility) {
+            StorefrontCatalogProjector.project(packages)
         }
-        return counts.sorted { lhs, rhs in
-            lhs.value == rhs.value
-                ? lhs.key.localizedStandardCompare(rhs.key) == .orderedAscending
-                : lhs.value > rhs.value
-        }.prefix(3).map(\.key)
+        let projection = await withTaskCancellationHandler {
+            await projectionTask.value
+        } onCancel: {
+            projectionTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        catalogProjection = projection
     }
 
     private func package(for story: StoredRepoNews) -> AppPackage? {
@@ -128,6 +129,9 @@ struct TodayView: View {
             }
 
             appRows(title: "New & Noteworthy", entries: recent)
+        }
+        .task(id: catalogInputRevision) {
+            await rebuildCatalogProjection()
         }
         .navigationTitle("Today")
         .navigationDestination(item: $selectedListing) { listing in

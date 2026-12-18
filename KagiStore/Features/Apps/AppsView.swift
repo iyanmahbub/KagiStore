@@ -21,43 +21,45 @@ struct AppsView: View {
     @State private var statusMessage: String?
     @State private var statusTitle = "Send to Container"
     @State private var isRefreshingCatalog = false
+    @State private var catalogProjection = StorefrontCatalogProjection.empty
     @Namespace private var productZoom
 
-    private var packages: [AppPackage] {
-        let visible = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
-        return cachedApps.filter { visible.contains($0.sourceID) }.map(\.storefrontPackage)
+    private var catalogInputRevision: Int {
+        var hasher = Hasher()
+        for app in cachedApps {
+            hasher.combine(app.id)
+            hasher.combine(app.sourceID)
+            hasher.combine(app.updatedAt)
+        }
+        for source in sources {
+            hasher.combine(source.id)
+            hasher.combine(source.isHiddenFromDiscover == true)
+        }
+        return hasher.finalize()
     }
 
-    private var listings: [GroupedAppListing] {
-        DiscoverListingDeduplicator.grouped(packages)
-    }
+    private var listings: [GroupedAppListing] { catalogProjection.listings }
 
-    private var categories: [String] {
-        Array(Set(packages.compactMap { package -> String? in
-            guard let value = package.category?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-                return nil
-            }
-            return value
-        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
+    private var categories: [String] { catalogProjection.categories }
 
     private var filteredListings: [GroupedAppListing] {
-        guard selectedCategory != "All" else { return listings }
-        return listings.filter { $0.apps.contains { $0.category?.localizedCaseInsensitiveCompare(selectedCategory) == .orderedSame } }
+        guard selectedCategory != "All" else { return catalogProjection.listings }
+        return catalogProjection.listings.filter {
+            $0.apps.contains { $0.category?.localizedCaseInsensitiveCompare(selectedCategory) == .orderedSame }
+        }
     }
 
     private var featuredListings: [GroupedAppListing] {
-        Array(filteredListings.sorted { lhs, rhs in
-            (lhs.apps.compactMap(\.releaseDate).max() ?? .distantPast)
-                > (rhs.apps.compactMap(\.releaseDate).max() ?? .distantPast)
-        }.prefix(6))
+        Array(catalogProjection.recent.filter { listingMatchesSelectedCategory($0) }.prefix(6))
     }
 
     private var popularListings: [GroupedAppListing] {
-        Array(filteredListings.sorted { lhs, rhs in
-            if lhs.sourceCount != rhs.sourceCount { return lhs.sourceCount > rhs.sourceCount }
-            return lhs.bundleIdentifier.localizedStandardCompare(rhs.bundleIdentifier) == .orderedAscending
-        }.prefix(18))
+        Array(catalogProjection.popular.filter { listingMatchesSelectedCategory($0) }.prefix(18))
+    }
+
+    private func listingMatchesSelectedCategory(_ listing: GroupedAppListing) -> Bool {
+        selectedCategory == "All"
+            || listing.apps.contains { $0.category?.localizedCaseInsensitiveCompare(selectedCategory) == .orderedSame }
     }
 
     private var recentlyViewedListings: [GroupedAppListing] {
@@ -118,6 +120,9 @@ struct AppsView: View {
             )
             catalogListingSection
         }
+        .task(id: catalogInputRevision) {
+            await rebuildCatalogProjection()
+        }
         .refreshable { await refreshCatalog() }
         .navigationTitle("Apps")
         .toolbar {
@@ -176,6 +181,24 @@ struct AppsView: View {
                 selectedCategory = "All"
             }
         }
+    }
+
+    @MainActor
+    private func rebuildCatalogProjection() async {
+        let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+        let packages = cachedApps
+            .filter { enabledSourceIDs.contains($0.sourceID) }
+            .map(\.storefrontPackage)
+        let projectionTask = Task.detached(priority: .utility) {
+            StorefrontCatalogProjector.project(packages)
+        }
+        let projection = await withTaskCancellationHandler {
+            await projectionTask.value
+        } onCancel: {
+            projectionTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        catalogProjection = projection
     }
 
     private var latestSuccessfulRefresh: Date? {

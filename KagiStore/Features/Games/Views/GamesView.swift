@@ -188,7 +188,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
                 await refreshPairingFiles()
                 await refreshAssignedJITScripts()
             }
-            .task(id: gameCatalogInputSignature) {
+            .task(id: gameCatalogInputRevision) {
                 let visibleSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
                 let packages = cachedApps
                     .filter { visibleSourceIDs.contains($0.sourceID) }
@@ -303,16 +303,28 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
         container.tabs.select(.discover)
     }
 
-    private var gameCatalogInputSignature: String {
-        let appSignature = cachedApps.map {
-            "\($0.id):\($0.name):\($0.bundleIdentifier):\($0.category ?? ""):\($0.appDescription ?? ""):"
-                + "\($0.capabilities ?? []):\($0.isFreeAccountCompatible ?? false):\($0.sourceID.uuidString):"
-                + "\($0.version):\($0.updatedAt.timeIntervalSinceReferenceDate):"
-                + "\($0.releaseDate?.timeIntervalSinceReferenceDate ?? 0)"
-        }.joined(separator: "|")
-        let sourceSignature = sources.map { "\($0.id):\($0.isHiddenFromDiscover == true)" }.joined(separator: "|")
-        let filterSignature = selectedGameFilters.map(\.rawValue).sorted().joined(separator: ",")
-        return "\(appSignature)#\(sourceSignature)#\(selectedGameCategory.rawValue)#\(filterSignature)"
+    private var gameCatalogInputRevision: Int {
+        var hasher = Hasher()
+        for app in cachedApps {
+            hasher.combine(app.id)
+            hasher.combine(app.sourceID)
+            hasher.combine(app.updatedAt)
+            hasher.combine(app.name)
+            hasher.combine(app.bundleIdentifier)
+            hasher.combine(app.version)
+            hasher.combine(app.category)
+            hasher.combine(app.appDescription)
+            hasher.combine(app.capabilities)
+            hasher.combine(app.isFreeAccountCompatible)
+            hasher.combine(app.releaseDate)
+        }
+        for source in sources {
+            hasher.combine(source.id)
+            hasher.combine(source.isHiddenFromDiscover == true)
+        }
+        hasher.combine(selectedGameCategory.rawValue)
+        for filter in selectedGameFilters.map(\.rawValue).sorted() { hasher.combine(filter) }
+        return hasher.finalize()
     }
 
     @MainActor
