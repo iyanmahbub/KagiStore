@@ -1,0 +1,143 @@
+import Foundation
+
+/// Fetches source feeds with conditional requests and a disk cache.
+///
+/// Feed operators publish JSON that changes rarely; `SourceClient` therefore
+/// keeps the last accepted body per feed with its ETag and Last-Modified
+/// validators, sends conditional requests, and falls back to the cached body
+/// when the network is unreachable. Parsing itself lives in
+/// `SourceManifestParser` so this type stays about transport only.
+public final class SourceClient: @unchecked Sendable {
+    /// One cached feed body with its validators.
+    public struct CacheEntry: Codable, Sendable {
+        public let body: Data
+        public let etag: String?
+        public let lastModified: String?
+        public let fetchedAt: Date
+    }
+
+    private struct CachedFeed: Codable {
+        var entry: CacheEntry
+    }
+
+    private let http: HTTPClient
+    private let parser: SourceManifestParser
+    private let cacheDirectory: URL
+    private let queue = DispatchQueue(label: "kagistore.sourceclient")
+    private let log: StoreLog
+
+    public init(http: HTTPClient = URLSessionHTTPClient(),
+                parser: SourceManifestParser = SourceManifestParser(),
+                cacheDirectory: URL? = nil,
+                log: StoreLog = .shared) {
+        self.http = http
+        self.parser = parser
+        if let cacheDirectory {
+            self.cacheDirectory = cacheDirectory
+        } else {
+            let base = FileManager.default.urls(for: .cachesDirectory,
+                                               in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            self.cacheDirectory = base.appendingPathComponent("KagiStore/Sources",
+                                                             isDirectory: true)
+        }
+        self.log = log
+    }
+
+    /// Fetches and parses a feed, using the cache when the server says the
+    /// body is unchanged or the network fails.
+    public func fetch(_ record: SourceRecord, allowCacheFallback: Bool = true) async throws -> AppSource {
+        var request = URLRequest(url: record.feedURL)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let entry = cachedFeed(for: record.feedURL) {
+            if let etag = entry.etag {
+                request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+            }
+            if let modified = entry.lastModified {
+                request.setValue(modified, forHTTPHeaderField: "If-Modified-Since")
+            }
+        }
+
+        do {
+            let (data, response) = try await http.data(for: request)
+            switch response.statusCode {
+            case 200:
+                let source = try parser.parse(data, feedURL: record.feedURL)
+                storeCache(CacheEntry(body: data,
+                                      etag: response.value(forHTTPHeaderField: "ETag"),
+                                      lastModified: response.value(forHTTPHeaderField: "Last-Modified"),
+                                      fetchedAt: Date()),
+                           for: record.feedURL)
+                log.debug("sources", "Fetched \(record.feedURL.host ?? "?") with \(source.apps.count) apps")
+                return source
+            case 304:
+                if let entry = cachedFeed(for: record.feedURL) {
+                    return try parser.parse(entry.body, feedURL: record.feedURL)
+                }
+                throw StoreError.httpStatus(code: 304, url: record.feedURL.absoluteString)
+            default:
+                throw StoreError.httpStatus(code: response.statusCode,
+                                            url: record.feedURL.absoluteString)
+            }
+        } catch {
+            guard allowCacheFallback,
+                  let entry = cachedFeed(for: record.feedURL),
+                  case StoreError.networkUnavailable = error as? StoreError ?? .cancelled
+                    || (error as? URLError) != nil else {
+                throw map(error, url: record.feedURL)
+            }
+            log.notice("sources", "Offline; using cached copy of \(record.feedURL.host ?? "?")")
+            return try parser.parse(entry.body, feedURL: record.feedURL)
+        }
+    }
+
+    /// Returns the cached body for a feed, if one exists.
+    public func cachedFeed(for url: URL) -> CacheEntry? {
+        queue.sync {
+            guard let data = try? Data(contentsOf: cacheFile(for: url)),
+                  let cached = try? JSONDecoder().decode(CachedFeed.self, from: data) else {
+                return nil
+            }
+            return cached.entry
+        }
+    }
+
+    /// Drops the cached body for a feed.
+    public func clearCache(for url: URL) {
+        queue.sync {
+            try? FileManager.default.removeItem(at: cacheFile(for: url))
+        }
+    }
+
+    // MARK: - Private
+
+    private func storeCache(_ entry: CacheEntry, for url: URL) {
+        queue.sync {
+            let file = cacheFile(for: url)
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                     withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            if let data = try? encoder.encode(CachedFeed(entry: entry)) {
+                try? data.write(to: file, options: .atomic)
+            }
+        }
+    }
+
+    private func cacheFile(for url: URL) -> URL {
+        let digest = SHA256.hash(Array(url.absoluteString.utf8)).hexEncodedString
+        return cacheDirectory.appendingPathComponent("\(digest).json")
+    }
+
+    private func map(_ error: Error, url: URL) -> Error {
+        if let storeError = error as? StoreError {
+            return storeError
+        }
+        if let urlError = error as? URLError, urlError.code != .cancelled {
+            return StoreError.networkUnavailable(urlError.localizedDescription)
+        }
+        if error is DecodingError || error is CocoaError {
+            return StoreError.decodingFailed(error.localizedDescription)
+        }
+        return StoreError.networkUnavailable("\(url.host ?? "?"): \(error.localizedDescription)")
+    }
+}

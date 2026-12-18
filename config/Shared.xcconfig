@@ -1,0 +1,10 @@
+// Shared build settings for every KagiStore channel.
+APP_DISPLAY_NAME = KagiStore
+URL_SCHEME = kagistore
+APP_REPOSITORY_URL = https://github.com/iyanmahbub/KagiStore
+APP_REPOSITORY_FEED_URL = https://iyanmahbub.github.io/KagiStore/source.json
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+SWIFT_VERSION = 6.0
+SWIFT_STRICT_CONCURRENCY = complete
+// Operator-configurable endpoints; overrides live in Settings at runtime.
+ANISETTE_SERVER_URL = https://anisette.example.invalid

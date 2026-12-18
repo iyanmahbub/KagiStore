@@ -1,0 +1,167 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// The minimal HTTP surface KagiStoreKit needs, injectable for tests.
+public protocol HTTPClient: Sendable {
+    /// Performs a request and returns the body plus response metadata.
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
+    /// Performs a request and returns only the response metadata.
+    func metadata(for request: URLRequest) async throws -> HTTPURLResponse
+    /// Opens a byte range download, used by the resumable download queue.
+    func bytes(for request: URLRequest,
+               onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse
+}
+
+public extension HTTPClient {
+    /// Convenience for simple GET requests.
+    func get(_ url: URL, headers: [String: String] = [:]) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let (data, response) = try await data(for: request)
+        guard (200..<300).contains(response.statusCode) else {
+            throw StoreError.httpStatus(code: response.statusCode, url: url.absoluteString)
+        }
+        return data
+    }
+}
+
+/// The production client, built on `URLSession`.
+///
+/// Requests carry a stable User-Agent so feed operators can identify
+/// traffic, and timeouts are kept short enough that a stalled CDN fails the
+/// pipeline instead of hanging it.
+public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
+    public static let defaultUserAgent = "KagiStore/1.0 (iOS; on-device storefront)"
+
+    private let session: URLSession
+
+    public init(timeout: TimeInterval = 30,
+                userAgent: String = URLSessionHTTPClient.defaultUserAgent) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout * 10
+        configuration.httpAdditionalHeaders = ["User-Agent": userAgent]
+        configuration.waitsForConnectivity = false
+        self.session = URLSession(configuration: configuration)
+    }
+
+    public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        #if canImport(FoundationNetworking)
+        // The Linux Foundation shim has no async URLSession entry points;
+        // bridge the callback API so the package still builds for CI.
+        return try await withCheckedThrowingContinuation { continuation in
+            let task = session.dataTask(with: request) { data, response, error in
+                if let error {
+                    continuation.resume(throwing: StoreError.networkUnavailable(error.localizedDescription))
+                } else if let http = response as? HTTPURLResponse, let data {
+                    continuation.resume(returning: (data, http))
+                } else {
+                    continuation.resume(throwing: StoreError.networkUnavailable("Malformed response"))
+                }
+            }
+            task.resume()
+        }
+        #else
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw StoreError.networkUnavailable("Non-HTTP response")
+            }
+            return (data, http)
+        } catch let error as StoreError {
+            throw error
+        } catch {
+            throw StoreError.networkUnavailable(error.localizedDescription)
+        }
+        #endif
+    }
+
+    public func metadata(for request: URLRequest) async throws -> HTTPURLResponse {
+        #if canImport(FoundationNetworking)
+        var head = request
+        head.httpMethod = "HEAD"
+        return try await withCheckedThrowingContinuation { continuation in
+            let task = session.dataTask(with: head) { _, response, error in
+                if let error {
+                    continuation.resume(throwing: StoreError.networkUnavailable(error.localizedDescription))
+                } else if let http = response as? HTTPURLResponse {
+                    continuation.resume(returning: http)
+                } else {
+                    continuation.resume(throwing: StoreError.networkUnavailable("Malformed response"))
+                }
+            }
+            task.resume()
+        }
+        #else
+        do {
+            let (_, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw StoreError.networkUnavailable("Non-HTTP response")
+            }
+            return http
+        } catch let error as StoreError {
+            throw error
+        } catch {
+            throw StoreError.networkUnavailable(error.localizedDescription)
+        }
+        #endif
+    }
+
+    public func bytes(for request: URLRequest,
+                      onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
+        #if canImport(FoundationNetworking)
+        // The Linux Foundation shim has no byte-stream API; deliver the body
+        // in one chunk so behaviour stays correct, if less granular.
+        let (data, http) = try await data(for: request)
+        guard (200..<300).contains(http.statusCode) || http.statusCode == 206 else {
+            throw StoreError.httpStatus(code: http.statusCode,
+                                        url: request.url?.absoluteString ?? "")
+        }
+        if !data.isEmpty {
+            let total = http.expectedContentLength >= 0
+                ? http.expectedContentLength
+                : Int64(data.count)
+            onChunk(data, Int64(data.count), total)
+        }
+        return http
+        #else
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw StoreError.networkUnavailable("Non-HTTP response")
+            }
+            guard (200..<300).contains(http.statusCode) || http.statusCode == 206 else {
+                // Drain so the connection can be reused, then fail.
+                for try await _ in bytes {}
+                throw StoreError.httpStatus(code: http.statusCode,
+                                            url: request.url?.absoluteString ?? "")
+            }
+            let expected = http.expectedContentLength >= 0 ? http.expectedContentLength : nil
+            var received: Int64 = 0
+            var buffer = Data()
+            buffer.reserveCapacity(64 * 1024)
+            for try await chunk in bytes {
+                buffer.append(chunk)
+                received += Int64(chunk.count)
+                if buffer.count >= 64 * 1024 {
+                    onChunk(buffer, received, expected)
+                    buffer.removeAll(keepingCapacity: true)
+                }
+            }
+            if !buffer.isEmpty {
+                onChunk(buffer, received, expected)
+            }
+            return http
+        } catch let error as StoreError {
+            throw error
+        } catch {
+            throw StoreError.networkUnavailable(error.localizedDescription)
+        }
+        #endif
+    }
+}

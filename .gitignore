@@ -1,0 +1,34 @@
+# Xcode / SwiftPM
+*.xcodeproj
+*.xcworkspace
+*.xcarchive
+*.ipa
+.xcodeproj/
+build/
+DerivedData/
+.build/
+.swiftpm/
+Package.resolved
+
+# Secrets and signing material
+*.p12
+*.mobileprovision
+*.cer
+*.certSigningRequest
+*.kagibackup
+
+# Generated release artifacts (published by CI, never committed)
+/docs/website/releases/
+/docs/website/manifests/
+/docs/website/checksums.json
+
+# Local tooling
+.DS_Store
+.cache/
+*.pyc
+__pycache__/
+
+# Assistant / editor artifacts
+.cursor/
+.cursorrules
+.github/copilot-instructions.md

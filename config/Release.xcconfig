@@ -1,0 +1,4 @@
+// Stable channel: the identity published to end users.
+#include? "Shared.xcconfig"
+APP_BUNDLE_ID = app.kagistore.ios
+APP_CHANNEL = stable
