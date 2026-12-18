@@ -2,6 +2,7 @@
 
 import Foundation
 import Signing
+import SigningModels
 import Storage
 import SwiftData
 import UIKit

@@ -101,24 +101,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
     var body: some View {
         List {
             if panel == .repositories {
-                Section {
-                    let cacheState = cachedApps.isEmpty ? "OFFLINE CACHE EMPTY" : "OFFLINE CACHE READY"
-                    Text("\(cacheState) · \(sources.count) \(sources.count == 1 ? "REPOSITORY" : "REPOSITORIES")")
-                        .font(.caption.weight(.semibold))
-                        .tracking(0.6)
-                        .foregroundStyle(.secondary)
-                    Text(lastCacheSyncTimestamp > 0
-                         ? "Offline cache last synced \(Date(timeIntervalSince1970: lastCacheSyncTimestamp).formatted(date: .abbreviated, time: .shortened))"
-                         : "Offline cache has not synced yet")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text(
-                        "Add a feed once: its apps power Today and Apps, and game or emulator listings "
-                            + "appear in Games when the feed provides game categories."
-                    )
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                offlineCacheSection
             }
             Section {
                 Picker("Sources panel", selection: $panel) {
@@ -133,20 +116,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
                 sourceHealthSection
             }
             if panel == .repositories, isRefreshing {
-                Section {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Refreshing sources")
-                                .font(.subheadline.weight(.semibold))
-                            Text("Your cached catalog remains available while feeds update.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Refreshing sources. Cached apps remain available.")
+                refreshingSourcesSection
             }
 
             switch panel {
@@ -222,6 +192,44 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
         } message: {
             Text(statusMessage ?? "")
         }
+    }
+
+    private var offlineCacheSection: some View {
+        Section {
+            let cacheState = cachedApps.isEmpty ? "OFFLINE CACHE EMPTY" : "OFFLINE CACHE READY"
+            Text("\(cacheState) · \(sources.count) \(sources.count == 1 ? "REPOSITORY" : "REPOSITORIES")")
+                .font(.caption.weight(.semibold))
+                .tracking(0.6)
+                .foregroundStyle(.secondary)
+            Text(lastCacheSyncTimestamp > 0
+                 ? "Offline cache last synced \(Date(timeIntervalSince1970: lastCacheSyncTimestamp).formatted(date: .abbreviated, time: .shortened))"
+                 : "Offline cache has not synced yet")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(
+                "Add a feed once: its apps power Today and Apps, and game or emulator listings "
+                    + "appear in Games when the feed provides game categories."
+            )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var refreshingSourcesSection: some View {
+        Section {
+            HStack(spacing: 10) {
+                ProgressView()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Refreshing sources")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Your cached catalog remains available while feeds update.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Refreshing sources. Cached apps remain available.")
     }
 
     private var sourceHealthSection: some View {
