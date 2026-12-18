@@ -33,6 +33,12 @@ extension DiscoverView {
             .accessibilityLabel(isRefreshing ? "Refreshing sources" : "Refresh sources")
             .accessibilityHint("Refreshes app listings and release information")
         }
+        ToolbarItem(placement: .topBarTrailing) {
+            ProfileAvatarButton {
+                container.tabs.accountPresented = true
+            }
+            .accessibilityIdentifier("discover.profile")
+        }
     }
 
     @ViewBuilder
@@ -147,10 +153,16 @@ extension DiscoverView {
                     }
                 }
                 .accessibilityHidden(true)
-            }
-            Button("Add a repository", systemImage: "plus") { activeModal = .addSource }
-                .buttonStyle(.borderedProminent)
+                Button("Add a repository", systemImage: "plus") { activeModal = .addSource }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
+            } else {
+                Button("Clear Search", systemImage: "xmark.circle") {
+                    searchQuery = ""
+                }
+                .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity)
+            }
         }
         .padding(.horizontal)
         .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -241,30 +253,52 @@ extension DiscoverView {
         cachedAllAppGroups
     }
 
-    var discoverCatalogInputSignature: String {
-        let appInputs = cachedApps.map {
-            "\($0.id):\($0.name):\($0.bundleIdentifier):\($0.version):\($0.category ?? ""):"
-                + "\($0.developerName ?? ""):\($0.updatedAt.timeIntervalSinceReferenceDate):"
-                + "\($0.sourceID):\($0.releaseDate?.timeIntervalSinceReferenceDate ?? 0)"
-        }.joined(separator: "|")
-        let sourceInputs = sources.map { "\($0.id):\($0.isHiddenFromDiscover == true)" }.joined(separator: "|")
-        return "\(appInputs)#\(sourceInputs)"
+    var discoverCatalogInputSignature: Int {
+        var hasher = Hasher()
+        for app in cachedApps {
+            hasher.combine(app.id)
+            hasher.combine(app.sourceID)
+            hasher.combine(app.updatedAt)
+            hasher.combine(app.name)
+            hasher.combine(app.bundleIdentifier)
+            hasher.combine(app.version)
+            hasher.combine(app.category)
+            hasher.combine(app.developerName)
+            hasher.combine(app.releaseDate)
+        }
+        for source in sources {
+            hasher.combine(source.id)
+            hasher.combine(source.isHiddenFromDiscover == true)
+        }
+        return hasher.finalize()
     }
 
-    var discoverListingFilterInputSignature: String {
-        let groups = cachedAllAppGroups.map { listing in
-            "\(listing.id):" + listing.apps.map {
-                "\($0.id):\($0.version):\($0.name):\($0.category ?? ""):"
-                    + "\($0.developerName ?? ""):\($0.iconURL?.absoluteString ?? ""):"
-                    + "\($0.releaseDate?.timeIntervalSinceReferenceDate ?? 0)"
-            }.joined(separator: ",")
-        }.joined(separator: "|")
-        let dates = cachedAppUpdatedDateEntries.map {
-            "\($0.bundleIdentifier):\($0.updatedAt.timeIntervalSinceReferenceDate)"
-        }.joined(separator: "|")
-        let library = libraryApps.map { "\($0.bundleIdentifier):\($0.version)" }.joined(separator: "|")
-        return "\(groups)#\(dates)#\(library)#\(selectedCategory.rawValue)#"
-            + "\(selectedSourceID?.uuidString ?? "")#\(searchQuery)"
+    var discoverListingFilterInputSignature: Int {
+        var hasher = Hasher()
+        for listing in cachedAllAppGroups {
+            hasher.combine(listing.bundleIdentifier)
+            for app in listing.apps {
+                hasher.combine(app.id)
+                hasher.combine(app.version)
+                hasher.combine(app.name)
+                hasher.combine(app.category)
+                hasher.combine(app.developerName)
+                hasher.combine(app.iconURL)
+                hasher.combine(app.releaseDate)
+            }
+        }
+        for entry in cachedAppUpdatedDateEntries {
+            hasher.combine(entry.bundleIdentifier)
+            hasher.combine(entry.updatedAt)
+        }
+        for app in libraryApps {
+            hasher.combine(app.bundleIdentifier)
+            hasher.combine(app.version)
+        }
+        hasher.combine(selectedCategory.rawValue)
+        hasher.combine(selectedSourceID)
+        hasher.combine(searchQuery)
+        return hasher.finalize()
     }
 
     @MainActor

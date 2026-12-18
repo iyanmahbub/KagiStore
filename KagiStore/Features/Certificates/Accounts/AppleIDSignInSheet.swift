@@ -14,7 +14,7 @@ struct AppleIDSignInSheet: View {
     let container: AppContainer
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.appReduceMotionEnabled) var reduceMotion
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) var appleIDAccounts: [StoredAppleIDAccount]
     @AppStorage("deviceUDID") var deviceUDID = ""
     @AppStorage("anisetteServerMode") var anisetteServerMode = "default"

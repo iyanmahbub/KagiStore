@@ -190,21 +190,40 @@ enum LibraryListFiltering {
 }
 
 extension LibraryView {
-    var libraryListInputSignature: String {
-        let appSignature = apps.map {
-            "\($0.id):\($0.name):\($0.bundleIdentifier):\($0.version):\($0.originKind):"
-                + "\($0.addedAt.timeIntervalSinceReferenceDate):\($0.expirationDate?.timeIntervalSinceReferenceDate ?? 0):"
-                + "\($0.signedCertificateID?.uuidString ?? ""):\($0.pendingUpdateVersion ?? ""):"
-                + "\($0.pendingUpdateArchiveRelativePath ?? ""):\($0.archiveRelativePath ?? ""):"
-                + "\($0.originalArchiveRelativePath ?? ""):\($0.archiveURL?.absoluteString ?? ""):"
-                + "\($0.originalArchiveURL?.absoluteString ?? ""):\($0.deactivatedDataArchiveURL?.absoluteString ?? ""):"
-                + "\($0.isFairPlayEncrypted):\($0.signingIdentityName ?? "")"
-        }.joined(separator: "|")
-        let catalogSignature = discoverApps.map { "\($0.bundleIdentifier):\($0.version):\($0.updatedAt.timeIntervalSinceReferenceDate)" }
-            .joined(separator: "|")
-        let certificateSignature = certificates.map { "\($0.id):\($0.ocspStatusRaw)" }.joined(separator: "|")
-        return "\(appSignature)#\(catalogSignature)#\(certificateSignature)#\(selectedFilter.rawValue)#"
-            + "\(searchText)#\(sortByName)"
+    var libraryListInputSignature: Int {
+        var hasher = Hasher()
+        for app in apps {
+            hasher.combine(app.id)
+            hasher.combine(app.name)
+            hasher.combine(app.bundleIdentifier)
+            hasher.combine(app.version)
+            hasher.combine(app.originKind)
+            hasher.combine(app.addedAt)
+            hasher.combine(app.expirationDate)
+            hasher.combine(app.signedCertificateID)
+            hasher.combine(app.pendingUpdateVersion)
+            hasher.combine(app.pendingUpdateArchiveRelativePath)
+            hasher.combine(app.archiveRelativePath)
+            hasher.combine(app.originalArchiveRelativePath)
+            hasher.combine(app.archiveURL)
+            hasher.combine(app.originalArchiveURL)
+            hasher.combine(app.deactivatedDataArchiveURL)
+            hasher.combine(app.isFairPlayEncrypted)
+            hasher.combine(app.signingIdentityName)
+        }
+        for app in discoverApps {
+            hasher.combine(app.bundleIdentifier)
+            hasher.combine(app.version)
+            hasher.combine(app.updatedAt)
+        }
+        for certificate in certificates {
+            hasher.combine(certificate.id)
+            hasher.combine(certificate.ocspStatusRaw)
+        }
+        hasher.combine(selectedFilter.rawValue)
+        hasher.combine(searchText)
+        hasher.combine(sortByName)
+        return hasher.finalize()
     }
 
     @MainActor

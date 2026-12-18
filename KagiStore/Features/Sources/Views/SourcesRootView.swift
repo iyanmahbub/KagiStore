@@ -39,13 +39,22 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
     @State private var showingAddSource = false
     @State private var showingSourceTransfer = false
     @State private var isRefreshing = false
+    @State private var pendingRefreshSources: [UUID: StoredRepoSource] = [:]
+    @State private var refreshingSourceIDs: Set<UUID> = []
     @State private var statusMessage: String?
     @State private var sourceFilter: SourceFilter = .all
     @State private var sourceSort: SourceSort = .pinnedFirst
     @State private var searchText = ""
     @State private var sourceToUnlock: StoredRepoSource?
 
+    private var cachedAppCountsBySourceID: [UUID: Int] {
+        cachedApps.reduce(into: [UUID: Int]()) { counts, app in
+            counts[app.sourceID, default: 0] += 1
+        }
+    }
+
     private var visibleSources: [StoredRepoSource] {
+        let cachedCounts = cachedAppCountsBySourceID
         let filtered = sources.filter { source in
             let matchesFilter: Bool
             switch sourceFilter {
@@ -65,8 +74,8 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
             case .name:
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             case .appCount:
-                let lhsCount = cachedApps.filter { $0.sourceID == lhs.id }.count
-                let rhsCount = cachedApps.filter { $0.sourceID == rhs.id }.count
+                let lhsCount = cachedCounts[lhs.id, default: 0]
+                let rhsCount = cachedCounts[rhs.id, default: 0]
                 if lhsCount != rhsCount { return lhsCount > rhsCount }
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             case .recentlyUpdated:
@@ -92,18 +101,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
     var body: some View {
         List {
             if panel == .repositories {
-                Section {
-                    let cacheState = cachedApps.isEmpty ? "OFFLINE CACHE EMPTY" : "OFFLINE CACHE READY"
-                    Text("\(cacheState) · \(sources.count) \(sources.count == 1 ? "REPOSITORY" : "REPOSITORIES")")
-                        .font(.caption.weight(.semibold))
-                        .tracking(0.6)
-                        .foregroundStyle(.secondary)
-                    Text(lastCacheSyncTimestamp > 0
-                         ? "Offline cache last synced \(Date(timeIntervalSince1970: lastCacheSyncTimestamp).formatted(date: .abbreviated, time: .shortened))"
-                         : "Offline cache has not synced yet")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                offlineCacheSection
             }
             Section {
                 Picker("Sources panel", selection: $panel) {
@@ -116,6 +114,9 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
 
             if panel == .repositories, !sources.isEmpty {
                 sourceHealthSection
+            }
+            if panel == .repositories, isRefreshing {
+                refreshingSourcesSection
             }
 
             switch panel {
@@ -193,6 +194,44 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
         }
     }
 
+    private var offlineCacheSection: some View {
+        Section {
+            let cacheState = cachedApps.isEmpty ? "OFFLINE CACHE EMPTY" : "OFFLINE CACHE READY"
+            Text("\(cacheState) · \(sources.count) \(sources.count == 1 ? "REPOSITORY" : "REPOSITORIES")")
+                .font(.caption.weight(.semibold))
+                .tracking(0.6)
+                .foregroundStyle(.secondary)
+            Text(lastCacheSyncTimestamp > 0
+                 ? "Offline cache last synced \(Date(timeIntervalSince1970: lastCacheSyncTimestamp).formatted(date: .abbreviated, time: .shortened))"
+                 : "Offline cache has not synced yet")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(
+                "Add a feed once: its apps power Today and Apps, and game or emulator listings "
+                    + "appear in Games when the feed provides game categories."
+            )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var refreshingSourcesSection: some View {
+        Section {
+            HStack(spacing: 10) {
+                ProgressView()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Refreshing sources")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Your cached catalog remains available while feeds update.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Refreshing sources. Cached apps remain available.")
+    }
+
     private var sourceHealthSection: some View {
         let states = sources.map { SourceHealthState(source: $0) }
         let healthyCount = states.filter { $0 == .current }.count
@@ -216,9 +255,8 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    private func sourceRow(_ source: StoredRepoSource) -> some View {
+    private func sourceRow(_ source: StoredRepoSource, cachedCount: Int) -> some View {
         let health = SourceHealthState(source: source)
-        let cachedCount = cachedApps.filter { $0.sourceID == source.id }.count
         let refreshedLabel = source.lastRefreshedAt == .distantPast
             ? "Never refreshed"
             : source.lastRefreshedAt.formatted(date: .abbreviated, time: .omitted)
@@ -262,6 +300,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
 
     @ViewBuilder
     private var sourceRows: some View {
+        let cachedCounts = cachedAppCountsBySourceID
         if sources.isEmpty {
             Section {
                 ContentUnavailableView(
@@ -288,7 +327,7 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
                             onRequestDownloads: requestDownloads
                         )
                     } label: {
-                        sourceRow(source)
+                        sourceRow(source, cachedCount: cachedCounts[source.id, default: 0])
                     }
                     .contextMenu {
                         Button("Unlock AES-GCM feed", systemImage: "lock.open") {
@@ -345,17 +384,19 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
     private func addSources(_ entries: [SourceTransferEntry]) {
         let existingURLs = Set(sources.map { $0.url.absoluteString })
         let additions = entries.filter { !existingURLs.contains($0.url.absoluteString) }
-        for entry in additions {
-            modelContext.insert(StoredRepoSource(name: entry.name, url: entry.url, mirrorURL: entry.mirrorURL))
+        let addedSources = additions.map { entry in
+            StoredRepoSource(name: entry.name, url: entry.url, mirrorURL: entry.mirrorURL)
         }
-        guard !additions.isEmpty else {
+        for source in addedSources { modelContext.insert(source) }
+        guard !addedSources.isEmpty else {
             statusMessage = "Every valid source in that batch is already configured."
             return
         }
         do {
             try modelContext.save()
-            statusMessage = "Added \(additions.count) source\(additions.count == 1 ? "" : "s"). Refreshing their cached catalogs."
-            Task { await refreshAll() }
+            statusMessage = "Added \(additions.count) source\(additions.count == 1 ? "" : "s"). "
+                + "Refreshing their cached catalogs."
+            Task { await refreshSources(addedSources) }
         } catch {
             statusMessage = "The sources could not be saved: \(error.localizedDescription)"
         }
@@ -378,21 +419,40 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
     }
 
     private func refreshAll() async {
-        guard !sources.isEmpty else { return }
+        await refreshSources(sources)
+    }
+
+    @MainActor
+    private func refreshSources(_ sourcesToRefresh: [StoredRepoSource]) async {
+        let pendingSources = sourcesToRefresh.filter { !refreshingSourceIDs.contains($0.id) }
+        guard !pendingSources.isEmpty else { return }
+        guard !isRefreshing else {
+            for source in pendingSources { pendingRefreshSources[source.id] = source }
+            return
+        }
         isRefreshing = true
-        defer { isRefreshing = false }
+        refreshingSourceIDs = Set(pendingSources.map(\.id))
+        defer {
+            isRefreshing = false
+            refreshingSourceIDs.removeAll()
+            let queuedSources = Array(pendingRefreshSources.values)
+            pendingRefreshSources.removeAll()
+            if !queuedSources.isEmpty {
+                Task { @MainActor in await refreshSources(queuedSources) }
+            }
+        }
         await container.logger.record(.sourceRefreshStarted)
         let githubTokens = await SourceGitHubTokenResolver.tokens(
-            sources: sources,
+            sources: sourcesToRefresh,
             installedApps: libraryApps,
             vault: container.vault
         )
         let outcome = await SourceRefreshCoordinator().refresh(
-            sources: sources,
+            sources: sourcesToRefresh,
             cachedApps: cachedApps,
             cachedNews: cachedNews,
             context: modelContext,
-            feedKeys: await savedFeedKeys(),
+            feedKeys: await savedFeedKeys(for: sourcesToRefresh),
             githubTokens: githubTokens
         )
         container.refreshCertificateHealthWidget()
@@ -410,9 +470,9 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
     }
 
     @MainActor
-    private func savedFeedKeys() async -> [UUID: Data] {
+    private func savedFeedKeys(for sourcesToRefresh: [StoredRepoSource]) async -> [UUID: Data] {
         var keys: [UUID: Data] = [:]
-        for source in sources {
+        for source in sourcesToRefresh {
             if let key = try? await container.vault.data(for: SourceFeedKeychainKey.key(for: source.id)) {
                 keys[source.id] = key
             }

@@ -155,7 +155,7 @@ private struct SigningIdentityProgressRing: View {
 }
 
 private struct IdentityCardPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

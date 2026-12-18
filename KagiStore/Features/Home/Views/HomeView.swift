@@ -313,9 +313,9 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         isRenewingAll = true
         defer { isRenewingAll = false }
         do {
-            _ = try await container.performAutomaticRefresh()
+            let outcome = try await container.performAutomaticRefresh()
             await reload()
-            statusMessage = "Renew All finished. Eligible apps were refreshed with available healthy identities."
+            statusMessage = "Renew All: \(outcome.renewed) renewed, \(outcome.skipped) skipped, \(outcome.failed) failed."
         } catch {
             statusMessage = "Renew All could not complete: \(error.localizedDescription)"
         }
@@ -461,9 +461,9 @@ struct HomeView: View { // swiftlint:disable:this type_body_length
         isSelfHealing = true
         defer { isSelfHealing = false }
         do {
-            _ = try await container.performAutomaticRefresh()
+            let outcome = try await container.performAutomaticRefresh()
             await reload()
-            statusMessage = "Eligible apps were re-signed and certificate health was refreshed."
+            statusMessage = "Self-Heal: \(outcome.renewed) renewed, \(outcome.skipped) skipped, \(outcome.failed) failed. Certificate health was refreshed."
         } catch {
             statusMessage = "Self-Heal could not complete: \(error.localizedDescription)"
         }

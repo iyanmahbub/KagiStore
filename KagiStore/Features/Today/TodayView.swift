@@ -15,57 +15,123 @@ struct TodayView: View {
     @Query(sort: \StoredRepoSource.name) private var sources: [StoredRepoSource]
     @State private var selectedListing: GroupedAppListing?
     @State private var selectedStory: StoredRepoNews?
+    @State private var catalogProjection = StorefrontCatalogProjection.empty
     @Namespace private var productZoom
 
-    private var listings: [GroupedAppListing] {
-        let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
-        return DiscoverListingDeduplicator.grouped(
-            cachedApps.filter { enabledSourceIDs.contains($0.sourceID) }.map(\.storefrontPackage)
-        )
+    private var catalogInputRevision: Int {
+        var hasher = Hasher()
+        for app in cachedApps {
+            hasher.combine(app.id)
+            hasher.combine(app.sourceID)
+            hasher.combine(app.updatedAt)
+        }
+        for source in sources {
+            hasher.combine(source.id)
+            hasher.combine(source.isHiddenFromDiscover == true)
+        }
+        return hasher.finalize()
     }
+
+    private var listings: [GroupedAppListing] { catalogProjection.listings }
 
     private var visibleStories: [StoredRepoNews] {
         let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
         return stories.filter { enabledSourceIDs.contains($0.sourceID) }
     }
 
-    private var popular: [GroupedAppListing] {
-        Array(listings.sorted { lhs, rhs in
-            if lhs.sourceCount != rhs.sourceCount { return lhs.sourceCount > rhs.sourceCount }
-            return lhs.bundleIdentifier.localizedStandardCompare(rhs.bundleIdentifier) == .orderedAscending
-        }.prefix(12))
+    private var popular: [GroupedAppListing] { Array(catalogProjection.popular.prefix(12)) }
+
+    private var recent: [GroupedAppListing] { Array(catalogProjection.recent.prefix(12)) }
+
+    private var featuredCategories: [String] { catalogProjection.featuredCategories }
+
+    @MainActor
+    private func rebuildCatalogProjection() async {
+        let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+        let packages = cachedApps
+            .filter { enabledSourceIDs.contains($0.sourceID) }
+            .map(\.storefrontPackage)
+        let projectionTask = Task.detached(priority: .utility) {
+            StorefrontCatalogProjector.project(packages)
+        }
+        let projection = await withTaskCancellationHandler {
+            await projectionTask.value
+        } onCancel: {
+            projectionTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        catalogProjection = projection
     }
 
-    private var recent: [GroupedAppListing] {
-        Array(listings.sorted { lhs, rhs in
-            let left = lhs.apps.compactMap(\.releaseDate).max() ?? .distantPast
-            let right = rhs.apps.compactMap(\.releaseDate).max() ?? .distantPast
-            return left == right
-                ? lhs.bundleIdentifier.localizedStandardCompare(rhs.bundleIdentifier) == .orderedAscending
-                : left > right
-        }.prefix(12))
+    private func package(for story: StoredRepoNews) -> AppPackage? {
+        let rawIdentifiers = (story.appBundleIdentifiers ?? []) + (story.appBundleIdentifier.map { [$0] } ?? [])
+        let identifiers = Set(rawIdentifiers.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        })
+        guard !identifiers.isEmpty else { return nil }
+        return listings.first { identifiers.contains($0.bundleIdentifier.lowercased()) }?.apps.first
+    }
+
+    private func sourceName(for package: AppPackage) -> String {
+        guard let sourceID = package.sourceID else { return "Featured app" }
+        return sources.first { $0.id == sourceID }?.name ?? "Featured app"
     }
 
     var body: some View {
         StorefrontScreen {
             if let story = visibleStories.first {
-                editorialCard(story)
-            } else if let package = recent.first?.apps.first, let listing = recent.first {
-                StorefrontHeroCard(package: package, eyebrow: "From your sources") {
-                    openProductPage(listing)
-                }
-                .storefrontTransitionSource(id: listing.id, in: productZoom)
-            } else {
+                editorialCard(story, package: package(for: story))
+            } else if listings.isEmpty {
                 offlineState
             }
 
-            if !visibleStories.isEmpty { storyShelf }
-            appRows(
-                title: "Widely Available",
-                entries: popular,
-                subtitle: "Listed by more of your sources"
+            if let listing = recent.first ?? popular.first, let package = listing.apps.first {
+                StorefrontHeroCard(
+                    package: package,
+                    eyebrow: sourceName(for: package)
+                ) {
+                    openProductPage(listing)
+                }
+                .storefrontTransitionSource(id: listing.id, in: productZoom)
+                .accessibilityIdentifier("today-featured-story")
+            }
+
+            StorefrontHorizontalShelf(
+                title: "Popular Apps",
+                subtitle: "Widely available across your enabled sources",
+                listings: popular,
+                open: openProductPage,
+                onGet: queue,
+                onOpenInstalled: openInstalledApp
             )
-            appRows(title: "Recently Updated", entries: recent)
+            StorefrontHorizontalShelf(
+                title: "Hot This Week",
+                subtitle: "Recent source updates",
+                listings: recent,
+                open: openProductPage,
+                onGet: queue,
+                onOpenInstalled: openInstalledApp
+            )
+
+            if !visibleStories.isEmpty { storyShelf }
+
+            ForEach(featuredCategories, id: \.self) { category in
+                StorefrontHorizontalShelf(
+                    title: category,
+                    subtitle: "A few picks from your catalog",
+                    listings: listings.filter { listing in
+                        listing.apps.contains { $0.category?.localizedCaseInsensitiveCompare(category) == .orderedSame }
+                    },
+                    open: openProductPage,
+                    onGet: queue,
+                    onOpenInstalled: openInstalledApp
+                )
+            }
+
+            appRows(title: "New & Noteworthy", entries: recent)
+        }
+        .task(id: catalogInputRevision) {
+            await rebuildCatalogProjection()
         }
         .navigationTitle("Today")
         .navigationDestination(item: $selectedListing) { listing in
@@ -115,7 +181,7 @@ struct TodayView: View {
         }
     }
 
-    private func editorialCard(_ story: StoredRepoNews) -> some View {
+    private func editorialCard(_ story: StoredRepoNews, package: AppPackage?) -> some View {
         Button {
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
                 selectedStory = story
@@ -124,10 +190,25 @@ struct TodayView: View {
         } label: {
             ZStack(alignment: .bottomLeading) {
                 StorefrontStyle.card
+                if let artworkURL = package?.screenshotURLs?.first ?? package?.iconURL {
+                    DownsampledRemoteImage(url: artworkURL, pixelSize: CGSize(width: 900, height: 500)) { image in
+                        if let image {
+                            Image(uiImage: image).resizable().scaledToFill().overlay(.black.opacity(0.42))
+                        } else {
+                            StorefrontStyle.card
+                        }
+                    }
+                } else {
+                    LinearGradient(
+                        colors: [StorefrontStyle.blue.opacity(0.72), StorefrontStyle.blue.opacity(0.16), .black.opacity(0.64)],
+                        startPoint: .topTrailing,
+                        endPoint: .bottomLeading
+                    )
+                }
                 LinearGradient(
-                    colors: [StorefrontStyle.blue.opacity(0.22), .clear, .black.opacity(0.52)],
-                    startPoint: .topTrailing,
-                    endPoint: .bottomLeading
+                    colors: [.clear, .black.opacity(0.78)],
+                    startPoint: .center,
+                    endPoint: .bottom
                 )
                 VStack(alignment: .leading, spacing: 8) {
                     Text("\(story.sourceName.uppercased())  ·  RELEASE STORY")
@@ -236,6 +317,7 @@ struct TodayView: View {
                                 package: package,
                                 sourceCount: listing.sourceCount,
                                 onOpen: { openProductPage(listing) },
+                                onOpenInstalled: { openInstalledApp(package) },
                                 onDownloadAndSign: { queue(package) },
                                 onSendToContainer: { send(package) },
                                 onChooseVersion: { openProductPage(listing) }
@@ -255,10 +337,28 @@ struct TodayView: View {
         AppHaptics.buttonTap()
     }
 
+    private func openInstalledApp(_ package: AppPackage) {
+        Task { @MainActor in
+            let didOpen = await container.installationCoordinator.openApp(bundleIdentifier: package.bundleIdentifier)
+            if !didOpen {
+                ConfirmedInstallationRegistry.remove(package.bundleIdentifier)
+                container.tabs.select(.library)
+            }
+        }
+    }
+
     private func queue(_ package: AppPackage) {
-        guard package.requiresPatreon != true, let url = package.downloadURL else { return }
-        _ = container.downloads.enqueue(name: package.name, from: url, expectedBytes: package.fileSizeBytes, expectedSHA256: package.sha256)
-        container.tabs.select(.library)
+        guard package.requiresPatreon != true,
+              let url = package.downloadURL,
+              ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.host != nil else { return }
+        _ = container.downloads.enqueue(
+            name: package.name,
+            from: url,
+            expectedBytes: package.fileSizeBytes,
+            expectedSHA256: package.sha256
+        )
+        container.tabs.requestStoreInstall(for: package.bundleIdentifier)
     }
 
     private func send(_ package: AppPackage) {

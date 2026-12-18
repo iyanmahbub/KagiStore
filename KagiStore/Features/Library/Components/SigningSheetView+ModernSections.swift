@@ -318,7 +318,7 @@ struct SigningPreflightStatusPill: View {
     let onRun: () -> Void
     let onCleanup: () -> Void
     @State private var isExpanded = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     private var isBlocked: Bool {
         report?.canProceed == false || issueMessage != nil || diskSpaceMessage?.hasPrefix("Not enough") == true

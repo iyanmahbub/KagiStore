@@ -39,7 +39,19 @@ struct KagiTabRootLayoutModifier: ViewModifier {
             .listSectionSpacing(16)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if [.home, .games, .discover].contains(tab) {
+                        Button {
+                            container.tabs.sourcesPresented = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 16, weight: .semibold))
+                                .frame(width: 40, height: 40)
+                                .background(.thinMaterial, in: Circle())
+                        }
+                        .accessibilityLabel("Add or manage sources")
+                        .accessibilityIdentifier("storefront.add-source")
+                    }
                     ProfileAvatarButton {
                         container.tabs.accountPresented = true
                     }

@@ -24,6 +24,8 @@ struct DiscoverView: View {
     @State var selectedSourceID: UUID?
     @State var searchQuery = ""
     @State var isRefreshing = false
+    @State var pendingSourceRefreshes: [UUID: StoredRepoSource] = [:]
+    @State var refreshingSourceIDs: Set<UUID> = []
     @State var showingShelfPreferences = false
     @AppStorage("discover.shelfOrder") var shelfOrderStorage = DiscoverShelfKind.defaultOrderRaw
     @AppStorage("discover.hiddenShelves") var hiddenShelvesStorage = ""
@@ -155,6 +157,7 @@ struct DiscoverView: View {
             Button("Cancel", role: .cancel) {
                 pendingLargePackages = []
                 pendingDownloadFollowUp = nil
+                container.tabs.cancelPendingStoreInstall()
                 pendingSandboxDownloadURL = nil
                 pendingSandboxDownloadID = nil
             }
@@ -248,7 +251,7 @@ struct DiscoverView: View {
                 SourceListView(
                     sources: sources,
                     container: container,
-                    onRefresh: refreshSources,
+                    onRefresh: { await refreshSources() },
                     onRequestDownloads: { requestDownloads($0) },
                     onAddSources: addSources
                 )

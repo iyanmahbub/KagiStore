@@ -50,7 +50,7 @@ extension DiscoverView {
               let catalog = try? JSONDecoder().decode(CuratedRepositoryCatalog.self, from: data) else {
             return
         }
-        for entry in catalog.repos {
+        for entry in catalog.repos where entry.pinned && entry.verifiedOfficial == true {
             guard let url = try? SourceFeedParser().normalizeSourceURL(entry.url) else { continue }
             modelContext.insert(StoredRepoSource(
                 name: entry.name,
@@ -81,23 +81,38 @@ extension DiscoverView {
     }
 
     @MainActor
-    func refreshSources() async {
-        guard !isRefreshing else { return }
+    func refreshSources(only requestedSources: [StoredRepoSource]? = nil) async {
+        let sourcesToRefresh = requestedSources ?? sources
+        let pendingSources = sourcesToRefresh.filter { !refreshingSourceIDs.contains($0.id) }
+        guard !pendingSources.isEmpty else { return }
+        guard !isRefreshing else {
+            for source in pendingSources { pendingSourceRefreshes[source.id] = source }
+            return
+        }
         isRefreshing = true
-        defer { isRefreshing = false }
+        refreshingSourceIDs = Set(pendingSources.map(\.id))
+        defer {
+            isRefreshing = false
+            refreshingSourceIDs.removeAll()
+            let queuedSources = Array(pendingSourceRefreshes.values)
+            pendingSourceRefreshes.removeAll()
+            if !queuedSources.isEmpty {
+                Task { @MainActor in await refreshSources(only: queuedSources) }
+            }
+        }
         await container.logger.record(.sourceRefreshStarted)
         let existingBundleIDs = Set(cachedApps.map { $0.bundleIdentifier.lowercased() })
         let githubTokens = await SourceGitHubTokenResolver.tokens(
-            sources: sources,
+            sources: sourcesToRefresh,
             installedApps: libraryApps,
             vault: container.vault
         )
         let outcome = await SourceRefreshCoordinator().refresh(
-            sources: sources,
+            sources: sourcesToRefresh,
             cachedApps: cachedApps,
             cachedNews: cachedNews,
             context: modelContext,
-            feedKeys: await savedFeedKeys(),
+            feedKeys: await savedFeedKeys(for: sourcesToRefresh),
             githubTokens: githubTokens
         )
         container.refreshCertificateHealthWidget()
@@ -156,17 +171,14 @@ extension DiscoverView {
             refreshMessage = "No new valid HTTPS sources were found."
             return
         }
-        for entry in additions {
-            modelContext.insert(StoredRepoSource(
-                name: entry.name,
-                url: entry.url,
-                mirrorURL: entry.mirrorURL
-            ))
+        let addedSources = additions.map { entry in
+            StoredRepoSource(name: entry.name, url: entry.url, mirrorURL: entry.mirrorURL)
         }
+        for source in addedSources { modelContext.insert(source) }
         do {
             try modelContext.save()
             activeModal = nil
-            Task { await refreshSources() }
+            Task { await refreshSources(only: addedSources) }
         } catch {
             refreshMessage = "The source list could not be saved: \(error.localizedDescription)"
         }
@@ -430,6 +442,17 @@ extension DiscoverView {
             )
             return
         }
+        if mode == .downloadSignAndInstall {
+            guard package.requiresPatreon != true,
+                  let url = package.downloadURL,
+                  !url.isFileURL,
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.host != nil else {
+                refreshMessage = "A valid downloadable archive is not available for this app."
+                return
+            }
+            container.tabs.markStoreInstall(for: package.bundleIdentifier)
+        }
         requestDownloads([package], followUpURL: package.downloadURL)
         refreshMessage = mode == .downloadSignAndInstall
             ? "The archive will open in Library for signing and device installation."
@@ -582,9 +605,9 @@ extension DiscoverView {
     }
 
     @MainActor
-    private func savedFeedKeys() async -> [UUID: Data] {
+    private func savedFeedKeys(for sourcesToRefresh: [StoredRepoSource]) async -> [UUID: Data] {
         var keys: [UUID: Data] = [:]
-        for source in sources {
+        for source in sourcesToRefresh {
             if let key = try? await container.vault.data(for: SourceFeedKeychainKey.key(for: source.id)) {
                 keys[source.id] = key
             }

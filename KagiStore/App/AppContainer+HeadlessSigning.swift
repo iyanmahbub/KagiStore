@@ -2,6 +2,7 @@
 
 import Foundation
 import Signing
+import SigningModels
 import Storage
 import SwiftData
 import UIKit
@@ -126,6 +127,9 @@ extension AppContainer {
                 displayName: displayName,
                 version: version
             )
+            if case .afcPairingTunnel = route {
+                ConfirmedInstallationRegistry.record(bundleIdentifier)
+            }
             await logger.record(.installationCompleted)
             return route
         } catch is CancellationError {

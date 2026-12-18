@@ -328,12 +328,17 @@ extension SigningSheetView {
                 onCancel: cancelSigning
             )
             .padding(.horizontal, -12)
-            Button("Customize Signing", systemImage: "slider.horizontal.3") {
-                selectedSigningDetent = .large
+            HStack(spacing: 10) {
+                Button("Customize Signing", systemImage: "slider.horizontal.3") {
+                    selectedSigningDetent = .large
+                }
+                .disabled(isSigning || isPreflighting)
+                Button("Customize Sheet", systemImage: "rectangle.3.group") {
+                    showingCustomizeSheet = true
+                }
             }
             .font(.caption.weight(.semibold))
             .frame(maxWidth: .infinity)
-            .disabled(isSigning || isPreflighting)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
@@ -587,7 +592,6 @@ extension SigningSheetView {
                         onSelect: selectSigningIdentity
                     )
                 }
-                .sheet(isPresented: $showingCustomizeSheet) { SigningSectionCustomizationSheet() }
                 .confirmationDialog("Reset signing options?", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
                     Button("Reset to Original IPA", role: .destructive) { resetSigningOptions() }
                     Button("Cancel", role: .cancel) {}
@@ -603,6 +607,11 @@ extension SigningSheetView {
                     SigningSmokedGlassSurface(accent: SigningIconAccent.color(from: signingArchiveIconData))
                 }
                 .presentationCornerRadius(34)
+        }
+        .sheet(isPresented: $showingCustomizeSheet) {
+            SigningSectionCustomizationSheet()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
     }
 

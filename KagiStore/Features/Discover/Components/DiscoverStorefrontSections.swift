@@ -15,7 +15,7 @@ struct DiscoverHeroCarousel: View {
     let onRequestInstall: (AppPackage, StoreInstallMode) -> Void
     let onSendToContainer: (GroupedAppListing) -> Void
     @Binding var selection: GroupedAppListing?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var selectedPage = 0
 
     var body: some View {

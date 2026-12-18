@@ -36,3 +36,9 @@ contains copied source code.
 - Quill — GPL-3.0 — https://github.com/NuzProjects/Quill
 - KorSign — GPL-3.0 — https://github.com/korboybeats/KorSign
 - BariStore — MIT — https://github.com/barismd/BariStore
+- RyukSign — GPL-3.0 — https://github.com/faroukbmiled/RyukSign
+
+The optional preloaded community source directory in `KagiStore/Resources/CuratedRepos.json`
+contains feed URLs gathered from `faroukbmiled/RyukSign`'s `repos.json` (GPL-3.0):
+https://github.com/faroukbmiled/RyukSign/blob/main/repos.json. URL entries are catalog data only;
+KagiStore does not verify or endorse third-party feeds. The full license is in [`GPL-3.0.txt`](GPL-3.0.txt).

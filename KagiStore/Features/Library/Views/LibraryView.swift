@@ -19,7 +19,7 @@ public enum LibraryFeature {}
 struct LibraryView: View {
     let container: AppContainer
     @Environment(\.modelContext) var modelContext
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var apps: [StoredLibraryApp]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) var discoverApps: [StoredDiscoverApp]
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) var certificates: [StoredCertificate]
@@ -27,6 +27,7 @@ struct LibraryView: View {
     @Query(sort: \StoredTweak.name) var tweaks: [StoredTweak]
     @AppStorage("deviceUDID") var deviceUDID = ""
     @AppStorage("activeCertificateIdentityID") private var activeCertificateIdentityID = ""
+    @AppStorage("activeVaultIdentityID") private var activeVaultIdentityID = ""
     @AppStorage(AppTheme.preferredImportActionStorageKey)
     var preferredImportActionRawValue = ThemeVisualProfile.PreferredImportAction.browseFiles.rawValue
 
@@ -91,6 +92,27 @@ struct LibraryView: View {
         if let id = UUID(uuidString: activeCertificateIdentityID),
            let selected = certificates.first(where: { $0.id == id }) { return selected }
         return certificates.first(where: { $0.ocspStatusRaw == "valid" }) ?? certificates.first
+    }
+
+    private var activeAppleIDAccount: StoredAppleIDAccount? {
+        guard activeVaultIdentityID.hasPrefix("apple-id:"),
+              let id = UUID(uuidString: String(activeVaultIdentityID.dropFirst("apple-id:".count))) else {
+            return nil
+        }
+        return appleIDAccounts.first { $0.id == id }
+    }
+
+    private var activeSigningIdentityName: String {
+        activeAppleIDAccount?.appleIDEmail ?? activeCertificate?.name ?? "No signing identity selected"
+    }
+
+    private var activeSigningIdentityKind: String {
+        activeAppleIDAccount == nil ? "Active Certificate" : "Active Apple ID"
+    }
+
+    private func isActive(_ certificate: StoredCertificate) -> Bool {
+        activeVaultIdentityID == "certificate:\(certificate.id.uuidString)"
+            || (activeVaultIdentityID.isEmpty && activeCertificate?.id == certificate.id)
     }
 
     private var searchPrompt: String {
@@ -215,29 +237,85 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var activeCertificateBanner: some View {
-        Button {
-            container.tabs.select(.certificates)
+        Menu {
+            Section {
+                if certificates.isEmpty {
+                    Button("Import a Certificate", systemImage: "plus") {
+                        container.tabs.select(.certificates)
+                    }
+                } else {
+                    ForEach(certificates) { certificate in
+                        Button {
+                            activeCertificateIdentityID = certificate.id.uuidString
+                            activeVaultIdentityID = "certificate:\(certificate.id.uuidString)"
+                            container.refreshCertificateHealthWidget()
+                            AppHaptics.buttonTap()
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(certificate.name)
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("\(certificate.teamName ?? certificate.teamIdentifier ?? "Developer team") · "
+                                        + (certificate.expirationDate?.formatted(date: .abbreviated, time: .omitted)
+                                            ?? "Expiry unavailable"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 6)
+                                if isActive(certificate) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Certificates")
+            }
+            if !appleIDAccounts.isEmpty {
+                Section {
+                    ForEach(appleIDAccounts) { account in
+                        Button {
+                            activeVaultIdentityID = "apple-id:\(account.id.uuidString)"
+                            container.refreshCertificateHealthWidget()
+                            AppHaptics.buttonTap()
+                        } label: {
+                            Label(
+                                account.appleIDEmail,
+                                systemImage: activeVaultIdentityID == "apple-id:\(account.id.uuidString)"
+                                    ? "checkmark.circle.fill" : "person.crop.circle"
+                            )
+                        }
+                    }
+                } header: {
+                    Text("Apple ID")
+                }
+            }
+            Divider()
+            Button("Manage Certificates & Accounts", systemImage: "checkmark.seal") {
+                container.tabs.select(.certificates)
+            }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "checkmark.seal.fill")
+                Image(systemName: activeAppleIDAccount == nil ? "checkmark.seal.fill" : "person.crop.circle.fill")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(AppTheme.accent)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Active Certificate")
+                    Text(activeSigningIdentityKind)
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
-                    Text(activeCertificate?.name ?? "No certificate selected")
+                    Text(activeSigningIdentityName)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if let activeCertificate {
+                if activeAppleIDAccount == nil, let activeCertificate {
                     OCSPBadgePill(status: activeCertificate.revocationStatus)
-                } else {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
                 }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 13)
             .padding(.vertical, 10)
@@ -245,8 +323,8 @@ struct LibraryView: View {
             .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens certificate and signing settings.")
+        .accessibilityLabel("Switch signing identity")
+        .accessibilityHint("Choose an Apple Developer certificate or Apple ID, or manage identities.")
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
     }
@@ -278,7 +356,7 @@ struct LibraryView: View {
         ToolbarItem(placement: .topBarLeading) {
             Menu {
                 Section {
-                    Button("Browse Files", systemImage: "folder") {
+                    Button("Import IPA from Files…", systemImage: "square.and.arrow.down") {
                         presentLibraryFilePicker()
                     }
                     Button("Download from URL", systemImage: "link") {
@@ -452,6 +530,7 @@ struct LibraryView: View {
             }
             .onAppear {
                 refreshLiveContainerGuests()
+                _ = consumePendingStoreInstallIfReady()
                 consumeLibraryImportRequest()
                 consumeDownloadCopiedLinkRequest()
                 consumeSignLatestIPARequest()
@@ -516,5 +595,24 @@ struct LibraryView: View {
         SigningSheetPresentationTrace.record("tap-trigger", appID: latestImportedApp.id)
         signAndInstallOnOpen = false
         appToSign = latestImportedApp
+    }
+
+    @MainActor
+    func consumePendingStoreInstallIfReady(from newlyIngested: [StoredLibraryApp] = []) -> UUID? {
+        guard let targetIdentifier = container.tabs.pendingStoreInstallBundleIdentifier else { return nil }
+        let candidates = newlyIngested + apps
+        guard let target = candidates.first(where: { app in
+            let baseIdentifier = app.bundleIdentifier.components(separatedBy: ".clone.").first?
+                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                ?? app.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return baseIdentifier == targetIdentifier && !app.isFairPlayEncrypted
+        }), container.tabs.consumeStoreInstallRequest(for: target.bundleIdentifier) else {
+            return nil
+        }
+        selectedMode = .apps
+        signAndInstallOnOpen = true
+        SigningSheetPresentationTrace.record("tap-trigger", appID: target.id)
+        appToSign = target
+        return target.id
     }
 }

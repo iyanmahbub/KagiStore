@@ -26,7 +26,7 @@ struct SettingsWorkflowHeader: View {
     let cooldown: TimeInterval
     let onSwitchServer: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @AppStorage("defaultSigningTeamID") private var selectedTeam = ""
     @AppStorage("privacyBlurWhenInactive") private var privacyMask = false
     @AppStorage("settings.workflowPreset") private var workflowPreset = "balanced"

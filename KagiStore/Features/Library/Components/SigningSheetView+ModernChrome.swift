@@ -33,7 +33,7 @@ struct SigningCapsuleSelector: View {
     let options: [SigningCapsuleOption]
     @Binding var selection: String
     @Namespace private var selectionNamespace
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 3) {
@@ -305,7 +305,7 @@ struct SigningGlassActionBar: View {
     let onCancel: () -> Void
 
     @State private var activeStage = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     private let stages = ["Preparing IPA", "Processing Application", "Signing", "Completing"]
 
@@ -360,7 +360,7 @@ struct SigningGlassActionBar: View {
 
 private struct SigningActiveShimmer: View {
     @State private var isMoving = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     var body: some View {
         Group {
@@ -390,7 +390,7 @@ private struct SigningActiveShimmer: View {
 }
 
 private struct GlassActionPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)

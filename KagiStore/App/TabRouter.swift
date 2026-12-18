@@ -32,7 +32,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .discover: "square.stack.3d.up"
         case .search: "magnifyingglass"
         case .library: "signature"
-        case .games: "rocket"
+        case .games: "rocket.fill"
         case .studio: "slider.horizontal.3"
         case .certificates: "checkmark.seal"
         case .files: "folder"
@@ -86,6 +86,7 @@ public final class TabRouter {
     var libraryImportRequested = false
     var libraryDownloadCopiedLinkRequested = false
     var librarySignLatestIPARequested = false
+    var pendingStoreInstallBundleIdentifier: String?
     var certificateBundleImportURL: URL?
     var sandboxImportURL: URL?
 
@@ -206,6 +207,33 @@ public final class TabRouter {
         sandboxImportURL = url
     }
 
+    /// Marks a catalog acquisition so the imported archive enters Sign & Install automatically.
+    public func markStoreInstall(for bundleIdentifier: String) {
+        pendingStoreInstallBundleIdentifier = Self.baseBundleIdentifier(bundleIdentifier)
+    }
+
+    /// Sends a store acquisition to Signer and starts its install-after-sign flow once imported.
+    public func requestStoreInstall(for bundleIdentifier: String) {
+        markStoreInstall(for: bundleIdentifier)
+        if !visibleTabs.contains(.library) {
+            setVisible(true, for: .library)
+        }
+        select(.library)
+    }
+
+    public func consumeStoreInstallRequest(for bundleIdentifier: String) -> Bool {
+        guard let pendingStoreInstallBundleIdentifier,
+              pendingStoreInstallBundleIdentifier == Self.baseBundleIdentifier(bundleIdentifier) else {
+            return false
+        }
+        self.pendingStoreInstallBundleIdentifier = nil
+        return true
+    }
+
+    public func cancelPendingStoreInstall() {
+        pendingStoreInstallBundleIdentifier = nil
+    }
+
     public func requestLibraryImport() {
         if !visibleTabs.contains(.library) {
             setVisible(true, for: .library)
@@ -323,6 +351,13 @@ public final class TabRouter {
     private func persistTabSet(_ tabs: Set<AppTab>, key: String) {
         let orderedValues = Self.primaryTabs.filter { tabs.contains($0) }.map(\.rawValue)
         defaults.set(orderedValues.joined(separator: ","), forKey: key)
+    }
+
+    private static func baseBundleIdentifier(_ value: String) -> String {
+        value.components(separatedBy: ".clone.").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            ?? value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     private static func decodeTabs(_ value: String?, fallback: [AppTab]) -> [AppTab] {
