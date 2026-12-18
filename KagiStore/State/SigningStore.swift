@@ -1,0 +1,216 @@
+import Foundation
+import SwiftUI
+import KagiStoreKit
+
+/// Signing identities, provisioning profiles, and the account session.
+///
+/// Imported `.p12` files are sealed into the keychain with their password;
+/// profiles are plain documents and live in the workspace. The store
+/// answers the pipeline's material request by matching a profile to the
+/// bundle identifier being installed.
+@MainActor
+final class SigningStore: ObservableObject {
+    @Published private(set) var identities: [PKCS12Identity] = []
+    @Published private(set) var profiles: [ProvisioningProfile] = []
+    @Published private(set) var account: AccountSession?
+    @Published var lastError: String?
+
+    private let vault: CredentialVault
+    private let log: StoreLog
+    private let profilesDirectory: URL
+    private let identityIndexKey = "identities"
+
+    init(vault: CredentialVault, log: StoreLog = .shared) {
+        self.vault = vault
+        self.log = log
+        self.profilesDirectory = AppEnvironment.workspaceDirectory
+            .appendingPathComponent("Profiles", isDirectory: true)
+    }
+
+    // MARK: - Loading
+
+    func load() {
+        // Profiles first: they are on disk in plain sight.
+        let manager = FileManager.default
+        if let files = try? manager.contentsOfDirectory(at: profilesDirectory,
+                                                       includingPropertiesForKeys: nil) {
+            for file in files where file.pathExtension == "mobileprovision" {
+                if let profile = try? ProvisioningProfile.parse(contentsOf: file) {
+                    profiles.append(profile)
+                }
+            }
+        }
+        profiles.sort { $0.expirationDate < $1.expirationDate }
+
+        // Then identities: each is a keychain blob keyed by index.
+        if let blob = try? vault.readString(forKey: identityIndexKey),
+           let entries = try? JSONDecoder().decode([StoredIdentity].self,
+                                                   from: Data(blob.utf8)) {
+            for entry in entries {
+                guard let p12 = Data(base64Encoded: entry.p12Base64),
+                      let profileData = Data(base64Encoded: entry.profileBase64) else { continue }
+                do {
+                    let identity = try PKCS12Identity.importFrom(p12,
+                                                                password: entry.password)
+                    identities.append(identity)
+                    _ = profileData // profiles are re-read from disk
+                } catch {
+                    log.notice("signing", "Could not restore \(entry.label): \(error)")
+                }
+            }
+        }
+    }
+
+    /// Record kept in the vault so identities can be re-imported at launch.
+    private struct StoredIdentity: Codable {
+        let label: String
+        let p12Base64: String
+        let password: String
+        let profileBase64: String
+    }
+
+    // MARK: - Import
+
+    /// Imports a `.p12` with its password and optionally a profile.
+    func importP12(data: Data, password: String, profileData: Data? = nil) {
+        do {
+            let identity = try PKCS12Identity.importFrom(data, password: password)
+            identities.removeAll { $0.certificateDER == identity.certificateDER }
+            identities.append(identity)
+
+            var stored = (try? vault.readString(forKey: identityIndexKey))
+                .flatMap { try? JSONDecoder().decode([StoredIdentity].self,
+                                                     from: Data($0.utf8)) } ?? []
+            stored.append(StoredIdentity(
+                label: identity.label,
+                p12Base64: data.base64EncodedString(),
+                password: password,
+                profileBase64: (profileData ?? Data()).base64EncodedString()))
+            if let encoded = try? JSONEncoder().encode(stored) {
+                try? vault.store(string: String(data: encoded, encoding: .utf8) ?? "[]",
+                                 forKey: identityIndexKey)
+            }
+
+            if let profileData {
+                importProfile(data: profileData)
+            }
+            lastError = nil
+            log.info("signing", "Imported certificate \(identity.label)")
+        } catch {
+            lastError = "Could not import that certificate: \(error.localizedDescription)"
+            log.error("signing", lastError ?? "")
+        }
+    }
+
+    /// Convenience for a Files import of a `.p12`.
+    func importP12(contentsOf url: URL, password: String) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            lastError = "Could not read the selected file."
+            return
+        }
+        importP12(data: data, password: password)
+    }
+
+    /// Imports a provisioning profile from Files.
+    func importProfile(contentsOf url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            lastError = "Could not read the selected profile."
+            return
+        }
+        importProfile(data: data)
+    }
+
+    func importProfile(data: Data) {
+        do {
+            let profile = try ProvisioningProfile.parse(data)
+            profiles.removeAll { $0.uuid == profile.uuid }
+            profiles.append(profile)
+            profiles.sort { $0.expirationDate < $1.expirationDate }
+            try FileManager.default.createDirectory(at: profilesDirectory,
+                                                    withIntermediateDirectories: true)
+            try data.write(to: profilesDirectory
+                .appendingPathComponent("\(profile.uuid).mobileprovision"),
+                           options: .atomic)
+            lastError = nil
+            log.info("signing", "Imported profile \(profile.name)")
+        } catch {
+            lastError = "Could not import that profile: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Account
+
+    func signIn(email: String, password: String, code: String?) async {
+        let settings = SettingsStore.snapshot
+        let anisette: AnisetteProvider = settings.anisetteServerURL.map {
+            RemoteAnisetteProvider(serverURL: $0)
+        } ?? UnconfiguredAnisetteProvider()
+        let authorizer = RelayAccountAuthorizer(relayURL: settings.accountRelayURL,
+                                                anisette: anisette)
+        do {
+            let session = try await authorizer.authorize(email: email,
+                                                         password: password,
+                                                         verificationCode: code)
+            account = session
+            lastError = nil
+            log.info("signing", "Signed in as \(StoreLog.maskedEmail(email))")
+        } catch AccountError.verificationCodeRequired {
+            lastError = "Enter the verification code Apple sent you."
+        } catch AccountError.notConfigured {
+            lastError = "Configure an account relay in Settings → Signing first."
+        } catch AccountError.invalidCredentials {
+            lastError = "Apple rejected those credentials."
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func signOut() {
+        account = nil
+    }
+
+    // MARK: - Pipeline material
+
+    /// Supplies identity + profile for a pipeline run.
+    func signingMaterial(identityReference: String?,
+                         bundleHint: String?) async throws -> InstallPipeline.SigningMaterial {
+        let identity: PKCS12Identity
+        if let reference = identityReference,
+           let match = identities.first(where: { $0.label == reference }) {
+            identity = match
+        } else if let fallback = identities.first(where: { !$0.isExpired() }) {
+            identity = fallback
+        } else {
+            throw InstallFailure.identityUnavailable(
+                "Import a certificate in Certificates first.")
+        }
+
+        guard let profile = ProfileProvisioner.bestMatch(
+            in: profiles,
+            for: bundleHint ?? profileSeed(for: identity)) else {
+            throw InstallFailure.profileRejected(
+                "No profile covers this app. Import its provisioning profile.")
+        }
+        return InstallPipeline.SigningMaterial(identity: identity, profile: profile)
+    }
+
+    /// Best-effort bundle hint when the pipeline has not inspected yet:
+    /// wildcard profiles are the only ones that fit without a bundle id.
+    private func profileSeed(for identity: PKCS12Identity) -> String {
+        identities.isEmpty ? "" : ""
+    }
+
+    /// Profiles that could sign a given bundle identifier right now.
+    func profiles(covering bundleIdentifier: String) -> [ProvisioningProfile] {
+        profiles.filter { $0.covers(bundleIdentifier: bundleIdentifier) }
+    }
+
+    /// The identity a new signing run would pick by default.
+    var preferredIdentity: PKCS12Identity? {
+        identities.first { !$0.isExpired() } ?? identities.first
+    }
+}
