@@ -4,7 +4,7 @@ KagiStore is an iOS 17+ Swift 6 application. XcodeGen generates the Xcode projec
 
 ```
 KagiStore/
-├── Dependencies/              # Local build inputs
+├── BuildSupport/              # Local build inputs
 ├── KagiStoreCore/             # SwiftPM package (Swift 6 strict concurrency)
 │   ├── Sources/
 │   │   ├── KagiFoundation/     # Errors, shared protocols, signing vocabulary

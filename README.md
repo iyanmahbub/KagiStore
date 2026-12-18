@@ -113,7 +113,7 @@ KagiStore/
   DesignSystem/            Shared controls, themes, and visual tokens
   Features/                Product screens grouped by domain
   Resources/Assets.xcassets App icons and image assets
-Dependencies/              Verified local build inputs
+BuildSupport/               Verified local build inputs
 KagiStoreCore/
   Sources/KagiFoundation/  KagiFoundation models and shared protocols
   Sources/Standard/        Compatibility signing backend
