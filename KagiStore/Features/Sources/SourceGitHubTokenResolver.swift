@@ -12,10 +12,13 @@ enum SourceGitHubTokenResolver {
         vault: any SecretVaulting
     ) async -> [UUID: String] {
         let registry = GitHubTokenRegistry(vault: vault)
+        let appsByBundleIdentifier = Dictionary(grouping: installedApps) {
+            $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
         var result: [UUID: String] = [:]
         for source in sources where source.url.host?.lowercased() == "github.com" {
             let app = source.githubBundleIdentifier.flatMap { bundleID in
-                installedApps.first { $0.bundleIdentifier.caseInsensitiveCompare(bundleID) == .orderedSame }
+                appsByBundleIdentifier[bundleID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()]?.first
             }
             if let token = try? await registry.token(for: app?.id) {
                 result[source.id] = token

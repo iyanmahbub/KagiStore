@@ -294,7 +294,7 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             expectedBytes: package.fileSizeBytes,
             expectedSHA256: package.sha256
         )
-        container.tabs.select(.library)
+        container.tabs.requestStoreInstall(for: package.bundleIdentifier)
     }
 
     private func sendGamePackage(_ package: AppPackage) {

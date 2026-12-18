@@ -18,6 +18,7 @@ struct AppDetailView: View {
     var isPresentedModallyFromDeepLink = false
 
     @Environment(\.dismiss) var dismiss
+    @Environment(\.openURL) var openURL
     @Query(sort: \StoredRepoSource.name) var sources: [StoredRepoSource]
     @Query(sort: \StoredDiscoverApp.name) var cachedApps: [StoredDiscoverApp]
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var libraryApps: [StoredLibraryApp]
@@ -37,6 +38,11 @@ struct AppDetailView: View {
     @AppStorage(DiscoverPreferenceStore.alertsKey) var alertsStorage = ""
     @AppStorage(DiscoverPreferenceStore.recentlyViewedKey) var recentlyViewedStorage = ""
     @AppStorage("defaultSigningTeamID") var defaultSigningTeamID = ""
+    @AppStorage(ConfirmedInstallationRegistry.storageKey) var confirmedInstallBundleIdentifiers = ""
+
+    var isConfirmedInstalled: Bool {
+        ConfirmedInstallationRegistry.contains(current.bundleIdentifier, in: confirmedInstallBundleIdentifiers)
+    }
 
     var current: AppPackage {
         selectedVersion ?? visiblePackages.first ?? listing.apps.first ?? AppPackage(

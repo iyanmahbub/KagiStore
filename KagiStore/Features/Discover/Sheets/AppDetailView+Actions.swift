@@ -99,6 +99,16 @@ extension AppDetailView {
         dismiss()
     }
 
+    func openInstalledApp() {
+        Task { @MainActor in
+            let didOpen = await container.installationCoordinator.openApp(bundleIdentifier: current.bundleIdentifier)
+            if !didOpen {
+                ConfirmedInstallationRegistry.remove(current.bundleIdentifier)
+                openLibrary()
+            }
+        }
+    }
+
     func toggleWatchlist() {
         watchlistStorage = toggled(current.bundleIdentifier, in: watchlistStorage)
     }

@@ -52,54 +52,33 @@ extension AppDetailView {
                 cancel: cancelCurrentDownload,
                 open: openLibrary
             )
-        } else if current.requiresPatreon != true && (installStage.isCompleted || (isInLibrary && !isUpdateAvailable)) {
-            Button(action: openLibrary) {
+        } else if current.requiresPatreon != true && isConfirmedInstalled {
+            Button(action: openInstalledApp) {
                 Label("OPEN", systemImage: "arrow.up.forward.app.fill")
                     .font(.headline)
                     .frame(minWidth: 116, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityLabel("Open")
-            .accessibilityHint("Opens the app in your Library for signing")
+            .accessibilityHint("Opens the installed app's Signer details")
         } else {
-            Menu {
+            Button {
                 if current.requiresPatreon == true {
-                    if let patreonURL = current.patreonURL {
-                        Link(destination: patreonURL) {
-                            Label("Join Patreon", systemImage: "heart.fill")
-                        }
-                    } else {
-                        Label("Creator support link unavailable", systemImage: "heart.fill")
-                    }
-                    Button("Customize…", systemImage: "slider.horizontal.3") {
-                        performInstallMode(.customize)
-                    }
+                    if let patreonURL = current.patreonURL { openURL(patreonURL) }
                 } else {
-                    Button("Download Only", systemImage: "arrow.down.circle") {
-                        performInstallMode(.downloadOnly)
-                    }
-                    Button("Download & Sign", systemImage: "signature") {
-                        performInstallMode(.downloadAndSign)
-                    }
-                    Button("Sign & Install", systemImage: "arrow.down.app") {
-                        performInstallMode(.downloadSignAndInstall)
-                    }
-                    Button("Customize…", systemImage: "slider.horizontal.3") {
-                        performInstallMode(.customize)
-                    }
+                    performInstallMode(.downloadSignAndInstall)
                 }
             } label: {
-                HStack(spacing: 10) {
-                    Text(primaryActionTitle)
-                        .font(.headline)
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.bold))
-                }
-                .frame(minWidth: 116, minHeight: 44)
-                .contentShape(Capsule())
+                Label(primaryActionTitle, systemImage: primaryActionSymbol)
+                    .font(.headline)
+                    .frame(minWidth: 116, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(!installStage.isActionable && current.requiresPatreon != true)
+            .disabled(
+                current.requiresPatreon == true
+                    ? current.patreonURL == nil
+                    : (!installStage.isActionable && !isInLibrary)
+            )
             .accessibilityLabel(primaryActionAccessibilityLabel)
             .accessibilityHint(primaryActionAccessibilityHint)
         }
@@ -184,26 +163,39 @@ extension AppDetailView {
     }
 
     var primaryActionTitle: String {
-        if current.requiresPatreon == true { return "GET" }
-        if isUpdateAvailable { return "UPDATE" }
-        if installStage.isCompleted || isInLibrary { return "OPEN" }
+        if current.requiresPatreon == true { return "SUPPORT" }
+        if isConfirmedInstalled { return "OPEN" }
+        if isUpdateAvailable || isInLibrary || installStage.isCompleted { return "SIGN & INSTALL" }
         if case .failed = installStage { return "RETRY" }
         return "GET"
     }
 
+    var primaryActionSymbol: String {
+        if current.requiresPatreon == true { return "heart.fill" }
+        if isConfirmedInstalled { return "arrow.up.forward.app.fill" }
+        if isUpdateAvailable || isInLibrary || installStage.isCompleted { return "arrow.down.app" }
+        if case .failed = installStage { return "arrow.clockwise" }
+        return "arrow.down.circle.fill"
+    }
+
     var primaryActionAccessibilityLabel: String {
-        if current.requiresPatreon == true { return "Get" }
-        if isUpdateAvailable { return "Update" }
-        if installStage.isCompleted || isInLibrary { return "Open" }
-        if case .failed = installStage { return "Retry" }
+        if current.requiresPatreon == true { return "Support \(current.name)" }
+        if isConfirmedInstalled { return "Open \(current.name)" }
+        if isUpdateAvailable || isInLibrary || installStage.isCompleted { return "Sign and install \(current.name)" }
+        if case .failed = installStage { return "Retry download for \(current.name)" }
         if case .unavailable = installStage { return "Unavailable" }
-        return "Get"
+        return "Get and install \(current.name)"
     }
 
     var primaryActionAccessibilityHint: String {
+        if current.requiresPatreon == true { return "Opens the source's creator support page." }
+        if isConfirmedInstalled { return "Opens this app's Signer details. iOS does not expose a public API for launching arbitrary installed apps." }
+        if isUpdateAvailable || isInLibrary || installStage.isCompleted {
+            return "Starts signing and installation. A trusted pairing enables the silent device-tunnel route; otherwise iOS shows its install prompt."
+        }
         switch installStage {
-        case .available: "Downloads and stages the archive for signing."
-        case .completed: "The archive is ready in your Library for signing."
+        case .available: "Downloads the archive and continues to signing and installation."
+        case .completed: "The archive is ready; signing and installation will start next."
         case .failed(let message): message
         case .unavailable(let reason): reason
         case .downloading: "Transfer in progress."

@@ -126,6 +126,9 @@ extension AppContainer {
                 displayName: displayName,
                 version: version
             )
+            if case .afcPairingTunnel = route {
+                ConfirmedInstallationRegistry.record(bundleIdentifier)
+            }
             await logger.record(.installationCompleted)
             return route
         } catch is CancellationError {

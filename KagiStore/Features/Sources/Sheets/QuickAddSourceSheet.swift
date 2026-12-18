@@ -6,9 +6,10 @@ import SwiftUI
 
 struct QuickAddSourceSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var mode: QuickAddSourceMode = .paste
+    @State private var mode: QuickAddSourceMode = .curated
     @State private var listText = ""
     @State private var curatedRepos: [CuratedRepository] = []
+    @State private var curatedSearchText = ""
     @State private var selectedCuratedURLs: Set<String> = []
     @State private var showingScanner = false
     @State private var message: String?
@@ -135,18 +136,69 @@ struct QuickAddSourceSheet: View {
         .frame(maxHeight: .infinity)
     }
 
+    private var filteredCuratedRepos: [CuratedRepository] {
+        guard !curatedSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return curatedRepos
+        }
+        return curatedRepos.filter {
+            $0.name.localizedCaseInsensitiveContains(curatedSearchText)
+                || $0.url.localizedCaseInsensitiveContains(curatedSearchText)
+        }
+    }
+
     private var curatedPicker: some View {
         List {
-            if curatedRepos.isEmpty {
-                ContentUnavailableView("No curated sources", systemImage: "books.vertical")
+            Section {
+                Text("Preloaded URL directory from RyukSign · not an endorsement by KagiStore.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Label("Community feeds are unverified. Review each source and add only feeds you trust.",
+                      systemImage: "exclamationmark.shield")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                TextField("Search preloaded feeds", text: $curatedSearchText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Text("Selected feeds are added to your source list; they are not fetched until you confirm the batch.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if filteredCuratedRepos.isEmpty {
+                ContentUnavailableView("No matching sources", systemImage: "magnifyingglass")
             } else {
-                ForEach(curatedRepos, id: \.url) { repo in
-                    Toggle(isOn: curatedBinding(for: repo)) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(repo.name).font(.subheadline.weight(.medium))
-                            Text(repo.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Section {
+                    ForEach(filteredCuratedRepos, id: \.url) { repo in
+                        Toggle(isOn: curatedBinding(for: repo)) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text(repo.name).font(.subheadline.weight(.medium))
+                                    if repo.verifiedOfficial == true {
+                                        Label("Verified", systemImage: "checkmark.seal.fill")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(.green)
+                                    } else {
+                                        Text("Third-party")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(.orange)
+                                    }
+                                }
+                                Text(repo.url).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                if let warning = repo.warning {
+                                    Text(warning)
+                                        .font(.caption2)
+                                        .foregroundStyle(.orange)
+                                } else if repo.requiresReview == true {
+                                    Text("Not verified by KagiStore · review before adding")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+                } header: {
+                    Text("Preloaded Sources")
                 }
             }
         }

@@ -98,10 +98,24 @@ struct AppsView: View {
                 title: "Widely Available",
                 subtitle: "Listed by more of your sources",
                 listings: popularListings,
-                open: openProductPage
+                open: openProductPage,
+                onGet: { enqueueArchive($0, installAfterDownload: true) },
+                onOpenInstalled: openInstalledApp
             )
-            StorefrontHorizontalShelf(title: "Recently Updated", listings: featuredListings, open: openProductPage)
-            StorefrontHorizontalShelf(title: "Recently Viewed", listings: recentlyViewedListings, open: openProductPage)
+            StorefrontHorizontalShelf(
+                title: "Recently Updated",
+                listings: featuredListings,
+                open: openProductPage,
+                onGet: { enqueueArchive($0, installAfterDownload: true) },
+                onOpenInstalled: openInstalledApp
+            )
+            StorefrontHorizontalShelf(
+                title: "Recently Viewed",
+                listings: recentlyViewedListings,
+                open: openProductPage,
+                onGet: { enqueueArchive($0, installAfterDownload: true) },
+                onOpenInstalled: openInstalledApp
+            )
             catalogListingSection
         }
         .refreshable { await refreshCatalog() }
@@ -126,7 +140,11 @@ struct AppsView: View {
                 listing: listing,
                 container: container,
                 manager: container.downloads,
-                relatedListings: listings
+                relatedListings: listings,
+                requestDownload: { package in enqueueArchive(package, installAfterDownload: false) },
+                requestInstall: { package, mode in
+                    enqueueArchive(package, installAfterDownload: mode == .downloadSignAndInstall)
+                }
             )
             .modifier(StorefrontZoomNavigation(sourceID: listing.id, namespace: productZoom))
         }
@@ -202,6 +220,7 @@ struct AppsView: View {
                             package: package,
                             sourceCount: listing.sourceCount,
                             onOpen: { openProductPage(for: listing) },
+                            onOpenInstalled: { openInstalledApp(package) },
                             onDownloadAndSign: { download(package) },
                             onSendToContainer: { sendToContainer(package) },
                             onChooseVersion: { openProductPage(for: listing) }
@@ -270,7 +289,21 @@ struct AppsView: View {
         AppHaptics.buttonTap()
     }
 
+    private func openInstalledApp(_ package: AppPackage) {
+        Task { @MainActor in
+            let didOpen = await container.installationCoordinator.openApp(bundleIdentifier: package.bundleIdentifier)
+            if !didOpen {
+                ConfirmedInstallationRegistry.remove(package.bundleIdentifier)
+                container.tabs.select(.library)
+            }
+        }
+    }
+
     private func download(_ package: AppPackage) {
+        enqueueArchive(package, installAfterDownload: true)
+    }
+
+    private func enqueueArchive(_ package: AppPackage, installAfterDownload: Bool) {
         guard package.requiresPatreon != true,
               let url = package.downloadURL,
               ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
@@ -281,7 +314,11 @@ struct AppsView: View {
             expectedBytes: package.fileSizeBytes,
             expectedSHA256: package.sha256
         )
-        container.tabs.select(.library)
+        if installAfterDownload {
+            container.tabs.requestStoreInstall(for: package.bundleIdentifier)
+        } else {
+            container.tabs.select(.library)
+        }
     }
 
     private func sendToContainer(_ package: AppPackage) {

@@ -45,9 +45,10 @@ extension LibraryView {
                 statusMessage = "Downloaded IPA could not be added to your Library: \(error.localizedDescription)"
             }
         }
+        let installRequestedAppID = consumePendingStoreInstallIfReady(from: ingested)
         guard !ingested.isEmpty else { return }
         Task { await container.indexLibraryForSpotlight() }
-        runImportAutomation(for: ingested)
+        runImportAutomation(for: ingested.filter { $0.id != installRequestedAppID })
     }
 
     @MainActor

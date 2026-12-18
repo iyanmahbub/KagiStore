@@ -100,9 +100,15 @@ struct StorefrontAppRow: View {
     var showsCatalogActions = true
     var isEmbedded = false
     var onOpen: () -> Void
+    var onOpenInstalled: (() -> Void)? = nil
     var onDownloadAndSign: () -> Void
     var onSendToContainer: () -> Void
     var onChooseVersion: () -> Void
+    @AppStorage(ConfirmedInstallationRegistry.storageKey) private var confirmedInstallBundleIdentifiers = ""
+
+    private var isConfirmedInstalled: Bool {
+        ConfirmedInstallationRegistry.contains(package.bundleIdentifier, in: confirmedInstallBundleIdentifiers)
+    }
 
     var body: some View {
         if showsCatalogActions {
@@ -142,8 +148,14 @@ struct StorefrontAppRow: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("storefront.app.\(package.bundleIdentifier)")
             if showsCatalogActions {
-                Button(action: onDownloadAndSign) {
-                    Text("Get")
+                Button {
+                    if isConfirmedInstalled {
+                        (onOpenInstalled ?? onOpen)()
+                    } else {
+                        onDownloadAndSign()
+                    }
+                } label: {
+                    Text(isConfirmedInstalled ? "Open" : "Get")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(StorefrontStyle.blue)
                         .padding(.horizontal, 15)
@@ -151,7 +163,8 @@ struct StorefrontAppRow: View {
                         .background(StorefrontStyle.blue.opacity(0.14), in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Download and sign \(package.name)")
+                .disabled(!isConfirmedInstalled && (package.downloadURL == nil || package.requiresPatreon == true))
+                .accessibilityLabel(isConfirmedInstalled ? "Open \(package.name)" : "Get and install \(package.name)")
             }
         }
         .padding(isEmbedded ? 0 : 12)
@@ -164,22 +177,30 @@ struct StorefrontAppRow: View {
 struct StorefrontHeroCard: View {
     let package: AppPackage
     let eyebrow: String
+    var height: CGFloat = 300
     let action: () -> Void
+
+    private var artworkURL: URL? {
+        package.screenshotURLs?.first ?? package.iconURL
+    }
 
     var body: some View {
         Button(action: action) {
             ZStack(alignment: .bottomLeading) {
                 StorefrontStyle.card
-                if let url = package.iconURL {
-                    DownsampledRemoteImage(url: url, pixelSize: CGSize(width: 700, height: 500)) { image in
+                if let url = artworkURL {
+                    DownsampledRemoteImage(url: url, pixelSize: CGSize(width: 900, height: 700)) { image in
                         if let image {
-                            Image(uiImage: image).resizable().scaledToFill().overlay(.black.opacity(0.58))
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .overlay(.black.opacity(package.screenshotURLs?.isEmpty == false ? 0.38 : 0.58))
                         } else {
                             StorefrontStyle.card
                         }
                     }
                 }
-                LinearGradient(colors: [.clear, .black.opacity(0.84)], startPoint: .center, endPoint: .bottom)
+                LinearGradient(colors: [.clear, .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 7) {
                     Text(eyebrow.uppercased())
                         .font(.caption.weight(.bold)).tracking(1.1)
@@ -195,7 +216,7 @@ struct StorefrontHeroCard: View {
                 }
                 .padding(20)
             }
-            .frame(height: 250)
+            .frame(height: height)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -213,6 +234,17 @@ struct StorefrontHorizontalShelf: View {
     var subtitle: String? = nil
     let listings: [GroupedAppListing]
     let open: (GroupedAppListing) -> Void
+    var onGet: ((AppPackage) -> Void)? = nil
+    var onOpenInstalled: ((AppPackage) -> Void)? = nil
+    @AppStorage(ConfirmedInstallationRegistry.storageKey) private var confirmedInstallBundleIdentifiers = ""
+
+    private func isInstalled(_ package: AppPackage?) -> Bool {
+        guard let package else { return false }
+        return ConfirmedInstallationRegistry.contains(
+            package.bundleIdentifier,
+            in: confirmedInstallBundleIdentifiers
+        )
+    }
 
     var body: some View {
         if !listings.isEmpty {
@@ -224,25 +256,46 @@ struct StorefrontHorizontalShelf: View {
                             VStack(spacing: 10) {
                                 ForEach(listings[start..<min(start + 3, listings.count)]) { listing in
                                     let package = listing.apps.first
-                                    Button { open(listing) } label: {
-                                        HStack(spacing: 10) {
-                                            StorefrontAppIcon(url: package?.iconURL, seed: listing.bundleIdentifier, size: 46)
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(package?.name ?? listing.bundleIdentifier)
-                                                    .font(.subheadline.weight(.semibold)).lineLimit(1)
-                                                    .foregroundStyle(.primary)
-                                                Text("Version \(package?.version ?? "—")")
-                                                    .font(.caption).foregroundStyle(.secondary)
+                                    HStack(spacing: 8) {
+                                        Button { open(listing) } label: {
+                                            HStack(spacing: 10) {
+                                                StorefrontAppIcon(url: package?.iconURL, seed: listing.bundleIdentifier, size: 46)
+                                                VStack(alignment: .leading, spacing: 3) {
+                                                    Text(package?.name ?? listing.bundleIdentifier)
+                                                        .font(.subheadline.weight(.semibold)).lineLimit(1)
+                                                        .foregroundStyle(.primary)
+                                                    Text("Version \(package?.version ?? "—")")
+                                                        .font(.caption).foregroundStyle(.secondary)
+                                                }
+                                                .frame(maxWidth: .infinity, alignment: .leading)
                                             }
-                                            Spacer(minLength: 0)
-                                            Image(systemName: "chevron.right")
-                                                .font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                            .contentShape(Rectangle())
                                         }
-                                        .padding(10)
-                                        .frame(width: 284, alignment: .leading)
-                                        .background(StorefrontStyle.surface())
+                                        .buttonStyle(.plain)
+                                        if let package, let onGet {
+                                            let installed = isInstalled(package)
+                                            Button {
+                                                if installed {
+                                                    (onOpenInstalled ?? { _ in open(listing) })(package)
+                                                } else {
+                                                    onGet(package)
+                                                }
+                                            } label: {
+                                                Text(installed ? "OPEN" : "GET")
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundStyle(StorefrontStyle.blue)
+                                                    .padding(.horizontal, 11)
+                                                    .padding(.vertical, 7)
+                                                    .background(StorefrontStyle.blue.opacity(0.14), in: Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .disabled(!installed && (package.downloadURL == nil || package.requiresPatreon == true))
+                                            .accessibilityLabel(installed ? "Open \(package.name)" : "Get \(package.name)")
+                                        }
                                     }
-                                    .buttonStyle(.plain)
+                                    .padding(10)
+                                    .frame(width: 284, alignment: .leading)
+                                    .background(StorefrontStyle.surface())
                                 }
                             }
                         }
