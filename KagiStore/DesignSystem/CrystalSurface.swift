@@ -234,7 +234,8 @@ struct ThemeAmbientGlow: View {
                 reduceMotion ? nil : .easeInOut(duration: 6).repeatForever(autoreverses: true),
                 value: isShifted
             )
-            .onAppear { isShifted = true }
+            .onAppear { isShifted = !reduceMotion }
+            .onChange(of: reduceMotion) { _, enabled in isShifted = !enabled }
             .accessibilityHidden(true)
             .allowsHitTesting(false)
     }
