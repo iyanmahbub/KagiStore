@@ -186,11 +186,8 @@ struct CrystalSurface: ViewModifier {
 /// Low-contrast accent bloom placed behind prominent scroll headers.
 struct ThemeAmbientGlow: View {
     var tint: Color = AppTheme.accent
-    @Environment(\.appReduceMotionEnabled) private var appReduceMotion
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var isShifted = false
-
-    private var reduceMotion: Bool { appReduceMotion || systemReduceMotion }
 
     @ViewBuilder
     private var bloom: some View {

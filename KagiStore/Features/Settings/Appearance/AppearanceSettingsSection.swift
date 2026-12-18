@@ -7,7 +7,7 @@ import Foundation
 
 /// Adaptive accent presets, coordinated Home Screen icons, and system appearance preferences.
 struct AppearanceSettingsSection: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @AppStorage(AppTheme.presetStorageKey) private var presetRawValue = AppTheme.Preset.storeBlue.rawValue
     @AppStorage(AppTheme.surfaceThemeStorageKey)
     private var surfaceThemeRawValue = AppTheme.SurfaceTheme.crystalLiquidGlass.rawValue

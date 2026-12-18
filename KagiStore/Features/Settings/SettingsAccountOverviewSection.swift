@@ -12,8 +12,7 @@ import UIKit
 struct SettingsAccountOverviewSection: View {
     let container: AppContainer
 
-    @Environment(\.appReduceMotionEnabled) private var appReduceMotionEnabled
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse)
     private var appleIDAccounts: [StoredAppleIDAccount]
@@ -318,7 +317,7 @@ struct SettingsAccountOverviewSection: View {
     }
 
     private func showToast(_ message: String) {
-        if appReduceMotionEnabled || systemReduceMotion {
+        if reduceMotion {
             toastMessage = message
         } else {
             withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
@@ -327,7 +326,7 @@ struct SettingsAccountOverviewSection: View {
         }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.8))
-            if appReduceMotionEnabled || systemReduceMotion {
+            if reduceMotion {
                 toastMessage = nil
             } else {
                 withAnimation(.easeOut(duration: 0.2)) { toastMessage = nil }

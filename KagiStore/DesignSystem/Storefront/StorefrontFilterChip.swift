@@ -9,10 +9,7 @@ struct StorefrontFilterChip: View {
     var systemImage: String?
     let action: () -> Void
 
-    @Environment(\.appReduceMotionEnabled) private var appReduceMotion
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-
-    private var reduceMotion: Bool { appReduceMotion || systemReduceMotion }
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     init(
         _ title: String,

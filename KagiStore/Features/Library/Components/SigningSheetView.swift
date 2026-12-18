@@ -51,7 +51,7 @@ struct SigningSheetView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.appReduceMotionEnabled) var reduceMotion
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) var certificates: [StoredCertificate]
     @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse) var appleIDAccounts: [StoredAppleIDAccount]
     @Query(sort: \StoredTweak.name) var tweaks: [StoredTweak]

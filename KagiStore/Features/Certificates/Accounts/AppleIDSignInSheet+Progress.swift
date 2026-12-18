@@ -62,7 +62,7 @@ private struct AppleIDSignInProgressView: View {
     let statusText: String
     let onRetry: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

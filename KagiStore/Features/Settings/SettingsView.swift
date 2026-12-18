@@ -12,7 +12,7 @@ struct SettingsView: View {
     let container: AppContainer
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var searchFocused: Bool
     @SceneStorage("settings.session.query") private var searchText = ""

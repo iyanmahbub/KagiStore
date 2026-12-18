@@ -142,7 +142,7 @@ struct SettingsWorkflowCapsulePicker: View {
     let options: [SettingsWorkflowChoice]
     @Binding var selection: String
     @Namespace private var selectionNamespace
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -312,7 +312,7 @@ struct SettingsRowSeparator: View {
 
 struct SettingsJumpPulse: ViewModifier {
     let isActive: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @State private var highlighted = false
 
     func body(content: Content) -> some View {

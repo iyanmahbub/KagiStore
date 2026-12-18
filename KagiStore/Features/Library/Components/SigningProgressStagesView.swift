@@ -13,7 +13,7 @@ struct AppIconProgressRing: View {
     let accent: Color
     let progress: Double?
     var size: CGFloat = 58
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     var body: some View {
         ZStack {
