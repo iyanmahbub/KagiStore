@@ -15,6 +15,7 @@ struct DiscoverHeroCarousel: View {
     let onRequestInstall: (AppPackage, StoreInstallMode) -> Void
     let onSendToContainer: (GroupedAppListing) -> Void
     @Binding var selection: GroupedAppListing?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedPage = 0
 
     var body: some View {
@@ -54,7 +55,7 @@ struct DiscoverHeroCarousel: View {
         HStack(spacing: 7) {
             ForEach(listings.indices, id: \.self) { index in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { selectedPage = index }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { selectedPage = index }
                 } label: {
                     Circle()
                         .fill(index == selectedPage ? Color.white : Color.white.opacity(0.34))
@@ -73,6 +74,7 @@ struct DiscoverHeroCarousel: View {
     private func featuredCard(_ listing: GroupedAppListing) -> some View {
         let package = listing.apps.first
         let sourceName = package.flatMap { item in sources.first { $0.id == item.sourceID }?.name } ?? "Your Sources"
+        let sourceCountLabel = listing.sourceCount == 1 ? "source" : "sources"
         return VStack(alignment: .leading, spacing: 0) {
             Text("FEATURED BY \(sourceName.uppercased())")
                 .font(.system(size: 10, weight: .semibold))
@@ -89,7 +91,7 @@ struct DiscoverHeroCarousel: View {
                             .font(.title2.weight(.bold))
                             .lineLimit(1)
                             .foregroundStyle(.white)
-                        Text("\(listing.sourceCount) source\(listing.sourceCount == 1 ? "" : "s") · v\(package?.version ?? "?")")
+                        Text("\(listing.sourceCount) \(sourceCountLabel) · v\(package?.version ?? "?")")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.74))
                             .lineLimit(1)

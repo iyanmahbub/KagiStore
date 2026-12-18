@@ -278,7 +278,7 @@ extension CertificatesView {
                 }
                 .onChange(of: activeIdentity?.id) { _, targetID in
                     guard let targetID, walletCarouselTargetID != targetID else { return }
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                         proxy.scrollTo(targetID, anchor: .center)
                     }
                 }
@@ -320,16 +320,20 @@ extension CertificatesView {
                 }
             }
             ForEach(appleIDAccounts) { account in
-                let records = (try? JSONDecoder().decode([AppleIDAppIDRecord].self, from: account.appIDInventoryData ?? Data())) ?? []
+                let inventoryData = account.appIDInventoryData ?? Data()
+                let records = (try? JSONDecoder().decode([AppleIDAppIDRecord].self, from: inventoryData)) ?? []
                 let items = AppleIDAppIDInventory.map(records, to: installedAppIDBundles)
                 let weeklySlotsRemaining = AppleIDAppIDUsageLedger.status(
                     teamIdentifier: account.teamIdentifier
                 ).remaining
+                let weeklyLimit = AppleIDAppIDUsageLedger.weeklyLimit
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(account.appleIDEmail).font(.caption.weight(.semibold))
-                            Text("\(weeklySlotsRemaining) of \(AppleIDAppIDUsageLedger.weeklyLimit) weekly slots remaining")
+                            Text(
+                                "\(weeklySlotsRemaining) of \(weeklyLimit) weekly slots remaining"
+                            )
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -358,7 +362,10 @@ extension CertificatesView {
                                     .font(.caption.weight(.medium))
                                 Text(item.record.identifier).font(.caption2.monospaced()).foregroundStyle(.secondary)
                                 if let expiry = item.record.expirationDate {
-                                    Text("Expires \(expiry.formatted(date: .abbreviated, time: .omitted)) · frees in \(item.daysUntilExpiry() ?? 0) days")
+                                    Text(
+                                        "Expires \(expiry.formatted(date: .abbreviated, time: .omitted)) · "
+                                            + "frees in \(item.daysUntilExpiry() ?? 0) days"
+                                    )
                                         .font(.caption2).foregroundStyle(.secondary)
                                 } else {
                                     Text("Expiry date unavailable").font(.caption2).foregroundStyle(.secondary)

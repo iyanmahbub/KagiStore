@@ -19,6 +19,7 @@ public enum LibraryFeature {}
 struct LibraryView: View {
     let container: AppContainer
     @Environment(\.modelContext) var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \StoredLibraryApp.addedAt, order: .reverse) var apps: [StoredLibraryApp]
     @Query(sort: \StoredDiscoverApp.updatedAt, order: .reverse) var discoverApps: [StoredDiscoverApp]
     @Query(sort: \StoredCertificate.importedAt, order: .reverse) var certificates: [StoredCertificate]
@@ -168,7 +169,7 @@ struct LibraryView: View {
         HStack(spacing: 4) {
             ForEach(LibraryMode.allCases) { mode in
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
                         selectedMode = mode
                         searchText = ""
                     }

@@ -1,6 +1,7 @@
 // Copyright (c) KagiStore. All rights reserved.
 
 import CoreMotion
+import Foundation
 import Storage
 import SwiftUI
 import UIKit
@@ -36,7 +37,8 @@ private final class WalletMotionModel: ObservableObject {
 
     func start() {
         guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
-        manager.deviceMotionUpdateInterval = 1.0 / 60.0
+        // A 30 Hz update is smooth enough for tilt while halving sensor/main-thread wakeups.
+        manager.deviceMotionUpdateInterval = 1.0 / 30.0
         manager.startDeviceMotionUpdates(to: .main) { @Sendable [weak self] motion, _ in
             guard let motion else { return }
             let pitch = min(8, max(-8, motion.attitude.pitch * 7))
@@ -79,9 +81,15 @@ struct WalletIdentityCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: 232, alignment: .topLeading)
                 .background { cardBackground }
-                .rotation3DEffect(.degrees(motion.pitch - Double(drag.height) * 0.04), axis: (x: 1, y: 0, z: 0))
-                .rotation3DEffect(.degrees(motion.roll + Double(drag.width) * 0.035), axis: (x: 0, y: 1, z: 0))
-                .scaleEffect(isActive ? 1 : 0.98)
+                .rotation3DEffect(
+                    .degrees(reduceMotion ? 0 : motion.pitch - Double(drag.height) * 0.04),
+                    axis: (x: 1, y: 0, z: 0)
+                )
+                .rotation3DEffect(
+                    .degrees(reduceMotion ? 0 : motion.roll + Double(drag.width) * 0.035),
+                    axis: (x: 0, y: 1, z: 0)
+                )
+                .scaleEffect(reduceMotion || isActive ? 1 : 0.98)
                 .contentShape(RoundedRectangle(cornerRadius: 28))
                 .drawingGroup()
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -90,23 +98,32 @@ struct WalletIdentityCard: View {
         .buttonStyle(.plain)
         .simultaneousGesture(
             DragGesture(minimumDistance: 8)
-                .onChanged { drag = $0.translation }
-                .onEnded { _ in withAnimation(.spring) { drag = .zero } }
+                .onChanged { if !reduceMotion { drag = $0.translation } }
+                .onEnded { _ in withAnimation(reduceMotion ? nil : .spring) { drag = .zero } }
         )
         .onTapGesture(count: 2, perform: onExpand)
         .onLongPressGesture(minimumDuration: 0.35, perform: onExpand)
-        .onAppear {
-            if isActive { motion.start() }
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true)) {
-                    glowing = true
-                }
-            }
-        }
-        .onChange(of: isActive) { _, active in active ? motion.start() : motion.stop() }
+        .onAppear(perform: updateActiveMotion)
+        .onChange(of: isActive) { _, _ in updateActiveMotion() }
+        .onChange(of: reduceMotion) { _, _ in updateActiveMotion() }
         .onDisappear { motion.stop() }
         .accessibilityIdentifier("vault.identity.\(identity.id)")
         .accessibilityAction(named: Text("Show identity details"), onExpand)
+    }
+
+    @MainActor
+    private func updateActiveMotion() {
+        guard isActive, !reduceMotion else {
+            motion.stop()
+            drag = .zero
+            glowing = false
+            return
+        }
+        motion.start()
+        guard !glowing else { return }
+        withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true)) {
+            glowing = true
+        }
     }
 
     private var cardContent: some View {

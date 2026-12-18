@@ -39,6 +39,7 @@ struct VaultCertificateShowcaseSection: View {
     let onRevokeCertificate: (VaultCertificateDisplayItem) -> Void
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var expandedIDs: Set<String> = []
     @State private var copiedLabel: String?
@@ -186,7 +187,7 @@ struct VaultCertificateShowcaseSection: View {
                         .background(AppTheme.accent.opacity(0.14), in: Capsule())
                 }
                 Button {
-                    withAnimation(.snappy(duration: 0.22)) {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
                         if isExpanded {
                             expandedIDs.remove(item.id)
                         } else {
@@ -258,7 +259,9 @@ struct VaultCertificateShowcaseSection: View {
                         Button(action: { onManageAccount(item) }) {
                             Label(
                                 item.kind == .certificate ? "View Certificate" : "Manage Account",
-                                systemImage: item.kind == .certificate ? "doc.text.magnifyingglass" : "person.crop.circle"
+                                systemImage: item.kind == .certificate
+                                    ? "doc.text.magnifyingglass"
+                                    : "person.crop.circle"
                             )
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -313,7 +316,7 @@ struct VaultCertificateShowcaseSection: View {
         .contentShape(shape)
         .accessibilityIdentifier("vault.identity.\(item.id)")
         .accessibilityAction(named: Text("Show identity details")) {
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
                 if expandedIDs.contains(item.id) {
                     expandedIDs.remove(item.id)
                 } else {
