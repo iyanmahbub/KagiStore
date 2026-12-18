@@ -363,16 +363,28 @@ private struct SigningActiveShimmer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GeometryReader { geometry in
-            Capsule()
-                .fill(LinearGradient(colors: [.clear, .white.opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing))
-                .frame(width: max(geometry.size.width * 0.45, 8))
-                .offset(x: isMoving ? geometry.size.width : -geometry.size.width * 0.45)
+        Group {
+            if !reduceMotion {
+                GeometryReader { geometry in
+                    Capsule()
+                        .fill(LinearGradient(colors: [.clear, .white.opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(geometry.size.width * 0.45, 8))
+                        .offset(x: isMoving ? geometry.size.width : -geometry.size.width * 0.45)
+                }
+                .clipped()
+            }
         }
-        .clipped()
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.linear(duration: 1.15).repeatForever(autoreverses: false)) { isMoving = true }
+        .onAppear(perform: updateMotion)
+        .onChange(of: reduceMotion) { _, _ in updateMotion() }
+    }
+
+    private func updateMotion() {
+        guard !reduceMotion else {
+            isMoving = false
+            return
+        }
+        withAnimation(.linear(duration: 1.15).repeatForever(autoreverses: false)) {
+            isMoving = true
         }
     }
 }
