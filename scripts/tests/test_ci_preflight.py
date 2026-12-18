@@ -135,6 +135,11 @@ class ReadOnlySwiftGuardTests(unittest.TestCase):
         source = (ci_preflight.ROOT / relative).read_text(encoding="utf-8")
         self.assertNotIn("Signing", ci_preflight.missing_package_imports(relative, source))
 
+    def test_swiftui_state_does_not_require_nested_macho_state_import(self) -> None:
+        relative = "KagiStore/Features/Discover/Components/DiscoverShelfPreferencesSheet.swift"
+        source = "import SwiftUI\\n@State private var value = false\\n"
+        self.assertNotIn("KagiStoreMachO", ci_preflight.missing_package_imports(relative, source))
+
     def test_core_signer_target_does_not_depend_on_signing_engine(self) -> None:
         manifest = (ci_preflight.ROOT / "KagiStoreCore/Package.swift").read_text(encoding="utf-8")
         target = re.search(

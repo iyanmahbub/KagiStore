@@ -541,7 +541,7 @@ def missing_package_imports(relative_path: str, source: str) -> list[str]:
     for symbol, module in package_type_modules().items():
         if module == current_module or module in imported or symbol in declared_locally:
             continue
-        if symbol == "Binding" and "SwiftUI" in imported:
+        if symbol in {"Binding", "State"} and "SwiftUI" in imported:
             continue
         occurrences = re.finditer(rf"\b{re.escape(symbol)}\b", code)
         if any(match.start() == 0 or code[match.start() - 1] != "@" for match in occurrences):

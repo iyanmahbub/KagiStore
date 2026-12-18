@@ -91,6 +91,19 @@ extension DiscoverView {
                 onSendToContainer: installToSandbox,
                 selection: selectedAppBinding
             )
+        case .recentlyViewed:
+            if !recentlyViewedListings.isEmpty {
+                DiscoverAppShelf(
+                    title: "Recently Viewed",
+                    listings: recentlyViewedListings,
+                    sources: sources,
+                    manager: container.downloads,
+                    onRequestDownload: { presentQuickActions(for: $0) },
+                    onRequestInstall: requestInstall,
+                    onSendToContainer: installToSandbox,
+                    selection: selectedAppBinding
+                )
+            }
         }
     }
 

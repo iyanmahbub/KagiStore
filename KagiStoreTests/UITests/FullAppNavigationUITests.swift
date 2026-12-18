@@ -146,6 +146,13 @@ final class FullAppNavigationUITests: XCTestCase {
             .firstMatch
         XCTAssertTrue(compatibilityBadge.waitForExistence(timeout: 5))
         attachScreenshot(of: app, named: "app-detail-sideloading-readiness")
+
+        goBack(in: app)
+        let recentlyViewedHeading = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Recently Viewed"))
+            .firstMatch
+        scrollTo(recentlyViewedHeading, in: app)
+        XCTAssertTrue(recentlyViewedHeading.waitForExistence(timeout: 5))
     }
 
     func testOfflineFixtureSurvivesBackgroundForegroundAndFixtureReseed() {
