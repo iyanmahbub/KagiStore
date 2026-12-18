@@ -161,7 +161,10 @@ extension DiscoverView {
                                         style: StrokeStyle(lineWidth: 2, lineCap: .round)
                                     )
                                     .rotationEffect(.degrees(-90))
-                                    .animation(.smooth(duration: 0.35), value: container.downloads.aggregateProgress)
+                                    .animation(
+                                        reduceMotionEnabled ? nil : .smooth(duration: 0.35),
+                                        value: container.downloads.aggregateProgress
+                                    )
                             } else {
                                 Circle()
                                     .trim(from: 0, to: 0.78)
@@ -189,10 +192,15 @@ extension DiscoverView {
                     "Active queue, \(container.activeWorkCount) task\(container.activeWorkCount == 1 ? "" : "s")"
                 )
                 .accessibilityHint("Opens downloads and signing activity")
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(
+                    reduceMotionEnabled ? .opacity : .move(edge: .top).combined(with: .opacity)
+                )
             }
         }
-        .animation(.snappy(duration: 0.25), value: container.activeWorkCount > 0)
+        .animation(
+            reduceMotionEnabled ? nil : .snappy(duration: 0.25),
+            value: container.activeWorkCount > 0
+        )
     }
 
     var addMenu: some View {
