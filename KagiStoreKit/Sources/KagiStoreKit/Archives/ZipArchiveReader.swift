@@ -1,0 +1,324 @@
+import Foundation
+
+/// A read-only ZIP archive reader tuned for package inspection.
+///
+/// KagiStore reads IPA and TIPA packages — both plain ZIP files — to inspect
+/// metadata, extract provisioning profiles, and unpack app bundles. The
+/// reader parses the end-of-central-directory record, the central directory,
+/// and local headers, then decompresses entries through `DeflateDecoder`.
+/// It supports the stored and deflated methods, ZIP64 directory records, and
+/// verifies each entry's CRC-32 after extraction.
+public struct ZipArchiveReader {
+    public enum ZipError: Error, Equatable {
+        case notAnArchive
+        case truncated
+        case unsupportedMethod(UInt16)
+        case unsupportedFeature(String)
+        case entryNotFound(String)
+        case crcMismatch(entry: String, expected: UInt32, actual: UInt32)
+    }
+
+    /// One member of the archive as described by the central directory.
+    public struct Entry: Sendable {
+        public let name: String
+        public let compressedSize: Int64
+        public let uncompressedSize: Int64
+        public let crc32: UInt32
+        /// 0 = stored, 8 = deflate; other methods are rejected on extraction.
+        public let method: UInt16
+        public let localHeaderOffset: Int64
+        public let isDirectory: Bool
+
+        var isStored: Bool { method == 0 }
+    }
+
+    private let data: Data
+    /// All entries, in central-directory order.
+    private let entries: [Entry]
+
+    public init(data: Data) throws {
+        // Rebase indices so every offset calculation in this type can use
+        // absolute integers, even when the caller hands us a slice.
+        let normalized = Data(data)
+        self.data = normalized
+        self.entries = try Self.readCentralDirectory(in: normalized)
+    }
+
+    /// Convenience for reading a package from disk.
+    public init(contentsOf url: URL) throws {
+        try self.init(data: Data(contentsOf: url))
+    }
+
+    /// All entries, in central-directory order.
+    public var allEntries: [Entry] { entries }
+
+    /// First entry with the exact given name.
+    public func entry(named name: String) -> Entry? {
+        entries.first { $0.name == name }
+    }
+
+    /// All entries under a directory prefix, skipping the directory itself.
+    public func entries(withPrefix prefix: String) -> [Entry] {
+        entries.filter { $0.name.hasPrefix(prefix) && $0.name.count > prefix.count
+            && !$0.isDirectory }
+    }
+
+    /// Extracts one entry, verifying its CRC-32.
+    public func extract(_ entry: Entry) throws -> Data {
+        guard !entry.isDirectory else { return Data() }
+        guard entry.method == 0 || entry.method == 8 else {
+            throw ZipError.unsupportedMethod(entry.method)
+        }
+
+        let payload = try payloadData(for: entry)
+        let plain: Data
+        if entry.isStored {
+            plain = payload
+        } else {
+            plain = try DeflateDecoder.inflate(payload,
+                                               expectedSize: Int(entry.uncompressedSize))
+        }
+
+        guard Int64(plain.count) == entry.uncompressedSize else {
+            throw ZipError.unsupportedFeature(
+                "Size mismatch for \(entry.name): expected \(entry.uncompressedSize), got \(plain.count)")
+        }
+        let actual = CRC32.checksum(plain)
+        guard actual == entry.crc32 else {
+            throw ZipError.crcMismatch(entry: entry.name, expected: entry.crc32,
+                                       actual: actual)
+        }
+        return plain
+    }
+
+    /// Extracts an entry by name.
+    public func extract(name: String) throws -> Data {
+        guard let entry = entry(named: name) else {
+            throw ZipError.entryNotFound(name)
+        }
+        return try extract(entry)
+    }
+
+    /// Extracts every entry under `prefix` into `directory`, preserving the
+    /// relative layout. Used to unpack a package for signing.
+    public func extract(prefix: String, to directory: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        for entry in entries(withPrefix: prefix) {
+            let relative = String(entry.name.dropFirst(prefix.count))
+            guard !relative.isEmpty else { continue }
+            let target = directory.appendingPathComponent(relative)
+            if entry.isDirectory {
+                try manager.createDirectory(at: target, withIntermediateDirectories: true)
+            } else {
+                let body = try extract(entry)
+                try manager.createDirectory(at: target.deletingLastPathComponent(),
+                                            withIntermediateDirectories: true)
+                try body.write(to: target)
+            }
+        }
+    }
+
+    // MARK: - Parsing
+
+    private func payloadData(for entry: Entry) throws -> Data {
+        let offset = Int(entry.localHeaderOffset)
+        guard offset >= 0, offset + 30 <= data.count else { throw ZipError.truncated }
+
+        let view = data
+        func u16(_ at: Int) -> Int {
+            Int(view[at]) | (Int(view[at + 1]) << 8)
+        }
+        func u32(_ at: Int) -> UInt32 {
+            UInt32(view[at])
+                | (UInt32(view[at + 1]) << 8)
+                | (UInt32(view[at + 2]) << 16)
+                | (UInt32(view[at + 3]) << 24)
+        }
+
+        guard u32(offset) == 0x0403_4b50 else { throw ZipError.notAnArchive }
+        let nameLength = u16(offset + 26)
+        let extraLength = u16(offset + 28)
+        let payloadStart = offset + 30 + nameLength + extraLength
+        let payloadEnd = payloadStart + Int(entry.compressedSize)
+        guard payloadStart >= 0, payloadEnd <= data.count, payloadEnd >= payloadStart else {
+            throw ZipError.truncated
+        }
+        return data.subdata(in: payloadStart..<payloadEnd)
+    }
+
+    private static func readCentralDirectory(in data: Data) throws -> [Entry] {
+        guard data.count >= 22 else { throw ZipError.truncated }
+
+        let eocdOffset = try findEndOfCentralDirectory(in: data)
+        let u16: (Int) -> Int = { at in
+            Int(data[at]) | (Int(data[at + 1]) << 8)
+        }
+        let u32: (Int) -> UInt32 = { at in
+            UInt32(data[at])
+                | (UInt32(data[at + 1]) << 8)
+                | (UInt32(data[at + 2]) << 16)
+                | (UInt32(data[at + 3]) << 24)
+        }
+        let u64: (Int) -> UInt64 = { at in
+            var value: UInt64 = 0
+            for shift in 0..<8 {
+                value |= UInt64(data[at + shift]) << (8 * shift)
+            }
+            return value
+        }
+
+        var entryCount = Int(u16(eocdOffset + 10))
+        var directorySize = UInt64(u32(eocdOffset + 12))
+        var directoryOffset = UInt64(u32(eocdOffset + 16))
+
+        // ZIP64: when any field saturates, read the real values from the
+        // ZIP64 end-of-central-directory record referenced by its locator.
+        if directoryOffset == 0xFFFF_FFFF || directorySize == 0xFFFF_FFFF
+            || entryCount == 0xFFFF {
+            guard let locatorOffset = findZip64Locator(in: data, before: eocdOffset),
+                  u32(locatorOffset) == 0x0706_4b50 else {
+                throw ZipError.unsupportedFeature("ZIP64 record missing")
+            }
+            let recordOffset = Int(u64(locatorOffset + 8))
+            guard recordOffset >= 0, recordOffset + 56 <= data.count,
+                  u32(recordOffset) == 0x0606_4b50 else {
+                throw ZipError.truncated
+            }
+            entryCount = Int(u64(recordOffset + 32))
+            directorySize = u64(recordOffset + 40)
+            directoryOffset = u64(recordOffset + 48)
+        }
+
+        guard directoryOffset <= UInt64(Int.max),
+              directoryOffset + directorySize <= UInt64(data.count) else {
+            throw ZipError.truncated
+        }
+
+        var entries: [Entry] = []
+        entries.reserveCapacity(entryCount)
+        var cursor = Int(directoryOffset)
+        let directoryEnd = cursor + Int(directorySize)
+
+        while cursor + 46 <= directoryEnd {
+            guard u32(cursor) == 0x0201_4b50 else { break }
+            let flags = u16(cursor + 8)
+            let method = UInt16(u16(cursor + 10))
+            let crc = u32(cursor + 16)
+            let compressedSize = UInt64(u32(cursor + 20))
+            let uncompressedSize = UInt64(u32(cursor + 24))
+            let nameLength = u16(cursor + 28)
+            let extraLength = u16(cursor + 30)
+            let commentLength = u16(cursor + 32)
+            let localOffset = UInt64(u32(cursor + 42))
+
+            let nameStart = cursor + 46
+            guard nameStart + nameLength <= data.count else { throw ZipError.truncated }
+            let nameData = data.subdata(in: nameStart..<(nameStart + nameLength))
+            let name = String(data: nameData, encoding: .utf8)
+                ?? String(decoding: nameData, as: UTF8.self)
+
+            // Encrypted members are out of scope for on-device packages.
+            if flags & 0x1 != 0 {
+                throw ZipError.unsupportedFeature("Encrypted entry: \(name)")
+            }
+
+            // ZIP64 extended information replaces saturated 32-bit fields.
+            var finalCompressed = Int64(bitPattern: compressedSize)
+            var finalUncompressed = Int64(bitPattern: uncompressedSize)
+            var finalLocalOffset = Int64(bitPattern: localOffset)
+            if compressedSize == 0xFFFF_FFFF || uncompressedSize == 0xFFFF_FFFF
+                || localOffset == 0xFFFF_FFFF {
+                let extraStart = nameStart + nameLength
+                if let (id, payload) = findExtraField(in: data,
+                                                      start: extraStart,
+                                                      length: extraLength,
+                                                      id: 0x0001) {
+                    _ = id
+                    var index = payload.startIndex
+                    func readLE(_ count: Int) -> UInt64 {
+                        var value: UInt64 = 0
+                        for shift in 0..<count {
+                            value |= UInt64(payload[index]) << (8 * shift)
+                            index = payload.index(after: index)
+                        }
+                        return value
+                    }
+                    if uncompressedSize == 0xFFFF_FFFF {
+                        finalUncompressed = Int64(bitPattern: readLE(8))
+                    }
+                    if compressedSize == 0xFFFF_FFFF {
+                        finalCompressed = Int64(bitPattern: readLE(8))
+                    }
+                    if localOffset == 0xFFFF_FFFF {
+                        finalLocalOffset = Int64(bitPattern: readLE(8))
+                    }
+                }
+            }
+
+            entries.append(Entry(
+                name: name,
+                compressedSize: finalCompressed,
+                uncompressedSize: finalUncompressed,
+                crc32: crc,
+                method: method,
+                localHeaderOffset: finalLocalOffset,
+                isDirectory: name.hasSuffix("/")
+            ))
+
+            cursor = nameStart + nameLength + extraLength + commentLength
+        }
+
+        guard !entries.isEmpty else { throw ZipError.notAnArchive }
+        return entries
+    }
+
+    /// Scans backwards for the end-of-central-directory signature.
+    private static func findEndOfCentralDirectory(in data: Data) throws -> Int {
+        let minimum = max(0, data.count - (22 + 0xFFFF))
+        var index = data.count - 22
+        while index >= minimum {
+            if data[index] == 0x50 && data[index + 1] == 0x4b
+                && data[index + 2] == 0x05 && data[index + 3] == 0x06 {
+                return index
+            }
+            index -= 1
+        }
+        throw ZipError.notAnArchive
+    }
+
+    /// Scans for the ZIP64 locator immediately before the EOCD record.
+    private static func findZip64Locator(in data: Data, before eocdOffset: Int) -> Int? {
+        let locatorSize = 20
+        let candidate = eocdOffset - locatorSize
+        guard candidate >= 0 else { return nil }
+        if data[candidate] == 0x50 && data[candidate + 1] == 0x4b
+            && data[candidate + 2] == 0x06 && data[candidate + 3] == 0x07 {
+            return candidate
+        }
+        return nil
+    }
+
+    /// Finds a field in a ZIP extra-field block by header id.
+    private static func findExtraField(in data: Data, start: Int, length: Int,
+                                       id: UInt16) -> (UInt16, DataSlice)? {
+        var cursor = start
+        let end = start + length
+        guard end <= data.count else { return nil }
+        while cursor + 4 <= end {
+            let fieldID = UInt16(data[cursor]) | (UInt16(data[cursor + 1]) << 8)
+            let size = Int(data[cursor + 2]) | (Int(data[cursor + 3]) << 8)
+            let payloadStart = cursor + 4
+            let payloadEnd = payloadStart + size
+            guard payloadEnd <= end else { return nil }
+            if fieldID == id {
+                return (fieldID, data[payloadStart..<payloadEnd])
+            }
+            cursor = payloadEnd
+        }
+        return nil
+    }
+}
+
+/// A slice of the archive's backing store without copying.
+typealias DataSlice = Data
