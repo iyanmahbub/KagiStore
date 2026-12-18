@@ -443,10 +443,3 @@ private struct DiscoverRankedChartRow: View {
         manager.cancel(download.id)
     }
 }
-
-private struct ChartPage {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let listings: [GroupedAppListing]
-}
