@@ -143,6 +143,10 @@ final class FullAppNavigationUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", "Compatible with this iOS version"))
             .firstMatch
         XCTAssertTrue(compatibilityBadge.waitForExistence(timeout: 5))
+        let sourceBadge = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Independent source"))
+            .firstMatch
+        XCTAssertTrue(sourceBadge.waitForExistence(timeout: 5))
         attachScreenshot(of: app, named: "app-detail-sideloading-readiness")
 
         goBack(in: app)

@@ -272,6 +272,12 @@ extension AppDetailView {
                             symbol: "checkmark.seal.fill",
                             tint: .green
                         )
+                    } else {
+                        ProductBadge(
+                            title: "Independent source · review publisher",
+                            symbol: "person.2.fill",
+                            tint: .secondary
+                        )
                     }
                     let health = SourceHealthState(source: source)
                     ProductBadge(title: "\(health.title) · \(source.name)", symbol: health.symbol, tint: health.tint)
