@@ -113,13 +113,12 @@ KagiStore/
   DesignSystem/            Shared controls, themes, and visual tokens
   Features/                Product screens grouped by domain
   Resources/Assets.xcassets App icons and image assets
+Dependencies/              Verified local build inputs
 KagiStoreCore/
-  Dependencies/            Verified local build inputs
   Sources/KagiFoundation/  KagiFoundation models and shared protocols
   Sources/Standard/        Compatibility signing backend
   Sources/Native/          Apple ID workflows and the separate standalone Native C signer
   Sources/Core/            Independent Core C signing coordinator
-  Legal/                   Preserved component license materials
   Sources/                 Storage, archive, Mach-O, and network modules
   Tests/                   Core package unit and integration tests
 KagiStoreShare/           Share extension for repository links and imported files

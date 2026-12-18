@@ -1589,7 +1589,7 @@ def local_build_inputs_check() -> list[str]:
     issues: list[str] = []
     package_manifest = ROOT / "KagiStoreCore/Package.swift"
     manifest_text = package_manifest.read_text(encoding="utf-8") if package_manifest.is_file() else ""
-    if '.package(path: "Dependencies/OpenSSL")' not in manifest_text:
+    if '.package(path: "../Dependencies/OpenSSL")' not in manifest_text:
         issues.append("KagiStoreCore must resolve its OpenSSL package from the checked-in Dependencies directory.")
     for relative in (
         "KagiStoreCore/Sources/Standard/Native/swift/zsign.mm",
@@ -1598,7 +1598,7 @@ def local_build_inputs_check() -> list[str]:
         if not (ROOT / relative).is_file():
             issues.append(f"Missing in-tree zsign source required by SwiftPM: {relative}")
 
-    openssl = ROOT / "KagiStoreCore/Dependencies/OpenSSL/Frameworks/OpenSSL.xcframework"
+    openssl = ROOT / "Dependencies/OpenSSL/Frameworks/OpenSSL.xcframework"
     try:
         import plistlib
         with (openssl / "Info.plist").open("rb") as stream:

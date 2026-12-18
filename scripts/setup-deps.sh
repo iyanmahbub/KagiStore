@@ -55,7 +55,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 git -C "${ROOT_DIR}" config --local core.hooksPath .githooks
 VENDOR_DIR="${ROOT_DIR}/Vendor"
 ELLEKIT_DIR="${VENDOR_DIR}/ElleKit"
-ELLEKIT_DEB_PATH="${ROOT_DIR}/KagiStoreCore/Dependencies/ElleKit/ellekit_1.2_iphoneos-arm64.deb"
+ELLEKIT_DEB_PATH="${ROOT_DIR}/Dependencies/ElleKit/ellekit_1.2_iphoneos-arm64.deb"
 ELLEKIT_DEB_SHA256="e21dc91bdc1be193dc915daecfff45256239b4fe583a36861e662ab1f43906dc"
 
 mkdir -p "${VENDOR_DIR}"

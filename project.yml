@@ -30,11 +30,9 @@ targets:
           - "Resources/Info.plist"
           - "Resources/KagiStore.entitlements"
           - "Resources/KagiStore-Test.entitlements"
-      - path: KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md
+      - path: NOTICE
         buildPhase: resources
-      - path: KagiStoreCore/Legal/GPL-3.0.txt
-        buildPhase: resources
-      - path: KagiStoreCore/Legal/StandardSigner-MIT.txt
+      - path: LICENSE
         buildPhase: resources
     configFiles:
       Test: config/Test.xcconfig

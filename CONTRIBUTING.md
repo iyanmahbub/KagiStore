@@ -57,7 +57,7 @@ For `Package.swift`, SwiftPM’s required `// swift-tools-version:` declaration 
 
 Use `config/Brand.xcconfig` for product identity and repository build values. GitHub automation must take repository and owner values from `${{ github.repository }}` and `${{ github.repository_owner }}`. Use `make rebrand NAME=NewApp USER=newuser AUTHOR="New Author" BUNDLE_PREFIX=com.newuser` only in a disposable copy; confirm its residual-reference audit before using the result. Keep product artwork reproducible with `make icons`.
 
-Maintain GPL-3.0 compatibility across modules. Keep `LICENSE`, `NOTICE`, `KagiStoreCore/Legal/`, and in-app notices accurate when dependencies or copied material change. Do not remove required attribution or add code whose license terms conflict with the project’s distribution.
+Maintain GPL-3.0 compatibility across modules. Keep `LICENSE`, `NOTICE`, and in-app notices accurate when dependencies or copied material change. Do not remove required attribution or add code whose license terms conflict with the project’s distribution.
 
 ## Commits and review
 

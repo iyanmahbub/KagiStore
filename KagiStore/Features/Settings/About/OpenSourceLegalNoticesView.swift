@@ -48,11 +48,11 @@ struct OpenSourceLegalNoticesView: View {
 
     private static func loadBundledNotices() -> [LegalNoticeDocument] {
         let resources = [
-            ("Third-Party Notices", "THIRD-PARTY-NOTICES", "md"),
-            ("Standard Signer License", "StandardSigner-MIT", "txt")
+            ("Component Notices", "NOTICE"),
+            ("KagiStore License", "LICENSE")
         ]
-        return resources.compactMap { title, name, fileExtension in
-            guard let url = Bundle.main.url(forResource: name, withExtension: fileExtension),
+        return resources.compactMap { title, name in
+            guard let url = Bundle.main.url(forResource: name, withExtension: nil),
                   let contents = try? String(contentsOf: url, encoding: .utf8) else {
                 return nil
             }

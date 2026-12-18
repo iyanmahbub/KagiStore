@@ -4,9 +4,8 @@ KagiStore is an iOS 17+ Swift 6 application. XcodeGen generates the Xcode projec
 
 ```
 KagiStore/
+├── Dependencies/              # Local build inputs
 ├── KagiStoreCore/             # SwiftPM package (Swift 6 strict concurrency)
-│   ├── Dependencies/           # Local build inputs
-│   ├── Legal/                  # Preserved component license materials
 │   ├── Sources/
 │   │   ├── KagiFoundation/     # Errors, shared protocols, signing vocabulary
 │   │   ├── CZstd/              # C shim over zstd decompression
@@ -79,7 +78,7 @@ The Library exposes a direct Sign & Install action while retaining the customiza
 
 The Native C core uses Apple CommonCrypto and Security APIs for SHA-256 and detached CMS operations, inspects Mach-O and ZIP/ZIP64 data, and provides `CNativeHookRuntime` imported-symbol rebinding for the current process and images loaded later by dyld. No external hooking framework is vendored. Separately, selected tweak injection can add an app-local ElleKit-compatible loader; this is not system-wide hooking.
 
-Separately licensed component materials are retained under `KagiStoreCore/Legal/`, outside the Swift source tree. They remain part of the repository for license compliance.
+Component license materials are retained in `NOTICE`, `LICENSE`, and alongside bundled dependencies.
 
 ## Certificate revocation checks
 
