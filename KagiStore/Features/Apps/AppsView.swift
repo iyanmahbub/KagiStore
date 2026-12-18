@@ -114,6 +114,18 @@ struct AppsView: View {
                         }
                     }
                 }
+            } else if sources.isEmpty {
+                ContentUnavailableView {
+                    Label("Add Sources to Discover Apps", systemImage: "antenna.radiowaves.left.and.right")
+                } description: {
+                    Text("Choose trusted repository feeds to build your catalog and start sideloading.")
+                } actions: {
+                    Button("Add a Source", systemImage: "plus") {
+                        container.tabs.sourcesPresented = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(.vertical, 28)
             } else {
                 ContentUnavailableView(
                     "No apps in this category",
