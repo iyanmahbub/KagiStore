@@ -79,7 +79,6 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
     var body: some View {
         overlayShell
             .environment(\.appReduceMotionEnabled, effectiveReduceMotion)
-            .environment(\.accessibilityReduceMotion, effectiveReduceMotion)
             .overlay(alignment: .topLeading) {
                 if let uiTestFixtureStatus {
                     Text(uiTestFixtureStatus)

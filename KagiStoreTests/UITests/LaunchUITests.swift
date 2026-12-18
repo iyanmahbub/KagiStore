@@ -35,6 +35,10 @@ final class LaunchUITests: XCTestCase {
         XCTAssertEqual(informationHeadings.count, 1)
         XCTAssertTrue(app.staticTexts["com.kagistore.fixture"].exists)
         XCTAssertTrue(app.buttons["Share app"].exists)
+        let independentSourceBadge = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Independent source"))
+            .firstMatch
+        XCTAssertTrue(independentSourceBadge.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Bundle inspection"].exists)
     }
 

@@ -21,43 +21,45 @@ struct AppsView: View {
     @State private var statusMessage: String?
     @State private var statusTitle = "Send to Container"
     @State private var isRefreshingCatalog = false
+    @State private var catalogProjection = StorefrontCatalogProjection.empty
     @Namespace private var productZoom
 
-    private var packages: [AppPackage] {
-        let visible = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
-        return cachedApps.filter { visible.contains($0.sourceID) }.map(\.storefrontPackage)
+    private var catalogInputRevision: Int {
+        var hasher = Hasher()
+        for app in cachedApps {
+            hasher.combine(app.id)
+            hasher.combine(app.sourceID)
+            hasher.combine(app.updatedAt)
+        }
+        for source in sources {
+            hasher.combine(source.id)
+            hasher.combine(source.isHiddenFromDiscover == true)
+        }
+        return hasher.finalize()
     }
 
-    private var listings: [GroupedAppListing] {
-        DiscoverListingDeduplicator.grouped(packages)
-    }
+    private var listings: [GroupedAppListing] { catalogProjection.listings }
 
-    private var categories: [String] {
-        Array(Set(packages.compactMap { package -> String? in
-            guard let value = package.category?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-                return nil
-            }
-            return value
-        })).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
+    private var categories: [String] { catalogProjection.categories }
 
     private var filteredListings: [GroupedAppListing] {
-        guard selectedCategory != "All" else { return listings }
-        return listings.filter { $0.apps.contains { $0.category?.localizedCaseInsensitiveCompare(selectedCategory) == .orderedSame } }
+        guard selectedCategory != "All" else { return catalogProjection.listings }
+        return catalogProjection.listings.filter {
+            $0.apps.contains { $0.category?.localizedCaseInsensitiveCompare(selectedCategory) == .orderedSame }
+        }
     }
 
     private var featuredListings: [GroupedAppListing] {
-        Array(filteredListings.sorted { lhs, rhs in
-            (lhs.apps.compactMap(\.releaseDate).max() ?? .distantPast)
-                > (rhs.apps.compactMap(\.releaseDate).max() ?? .distantPast)
-        }.prefix(6))
+        Array(catalogProjection.recent.filter { listingMatchesSelectedCategory($0) }.prefix(6))
     }
 
     private var popularListings: [GroupedAppListing] {
-        Array(filteredListings.sorted { lhs, rhs in
-            if lhs.sourceCount != rhs.sourceCount { return lhs.sourceCount > rhs.sourceCount }
-            return lhs.bundleIdentifier.localizedStandardCompare(rhs.bundleIdentifier) == .orderedAscending
-        }.prefix(18))
+        Array(catalogProjection.popular.filter { listingMatchesSelectedCategory($0) }.prefix(18))
+    }
+
+    private func listingMatchesSelectedCategory(_ listing: GroupedAppListing) -> Bool {
+        selectedCategory == "All"
+            || listing.apps.contains { $0.category?.localizedCaseInsensitiveCompare(selectedCategory) == .orderedSame }
     }
 
     private var recentlyViewedListings: [GroupedAppListing] {
@@ -98,11 +100,28 @@ struct AppsView: View {
                 title: "Widely Available",
                 subtitle: "Listed by more of your sources",
                 listings: popularListings,
-                open: openProductPage
+                open: openProductPage,
+                onGet: { enqueueArchive($0, installAfterDownload: true) },
+                onOpenInstalled: openInstalledApp
             )
-            StorefrontHorizontalShelf(title: "Recently Updated", listings: featuredListings, open: openProductPage)
-            StorefrontHorizontalShelf(title: "Recently Viewed", listings: recentlyViewedListings, open: openProductPage)
+            StorefrontHorizontalShelf(
+                title: "Recently Updated",
+                listings: featuredListings,
+                open: openProductPage,
+                onGet: { enqueueArchive($0, installAfterDownload: true) },
+                onOpenInstalled: openInstalledApp
+            )
+            StorefrontHorizontalShelf(
+                title: "Recently Viewed",
+                listings: recentlyViewedListings,
+                open: openProductPage,
+                onGet: { enqueueArchive($0, installAfterDownload: true) },
+                onOpenInstalled: openInstalledApp
+            )
             catalogListingSection
+        }
+        .task(id: catalogInputRevision) {
+            await rebuildCatalogProjection()
         }
         .refreshable { await refreshCatalog() }
         .navigationTitle("Apps")
@@ -126,7 +145,11 @@ struct AppsView: View {
                 listing: listing,
                 container: container,
                 manager: container.downloads,
-                relatedListings: listings
+                relatedListings: listings,
+                requestDownload: { package in enqueueArchive(package, installAfterDownload: false) },
+                requestInstall: { package, mode in
+                    enqueueArchive(package, installAfterDownload: mode == .downloadSignAndInstall)
+                }
             )
             .modifier(StorefrontZoomNavigation(sourceID: listing.id, namespace: productZoom))
         }
@@ -158,6 +181,24 @@ struct AppsView: View {
                 selectedCategory = "All"
             }
         }
+    }
+
+    @MainActor
+    private func rebuildCatalogProjection() async {
+        let enabledSourceIDs = Set(sources.filter { $0.isHiddenFromDiscover != true }.map(\.id))
+        let packages = cachedApps
+            .filter { enabledSourceIDs.contains($0.sourceID) }
+            .map(\.storefrontPackage)
+        let projectionTask = Task.detached(priority: .utility) {
+            StorefrontCatalogProjector.project(packages)
+        }
+        let projection = await withTaskCancellationHandler {
+            await projectionTask.value
+        } onCancel: {
+            projectionTask.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        catalogProjection = projection
     }
 
     private var latestSuccessfulRefresh: Date? {
@@ -202,6 +243,7 @@ struct AppsView: View {
                             package: package,
                             sourceCount: listing.sourceCount,
                             onOpen: { openProductPage(for: listing) },
+                            onOpenInstalled: { openInstalledApp(package) },
                             onDownloadAndSign: { download(package) },
                             onSendToContainer: { sendToContainer(package) },
                             onChooseVersion: { openProductPage(for: listing) }
@@ -270,7 +312,21 @@ struct AppsView: View {
         AppHaptics.buttonTap()
     }
 
+    private func openInstalledApp(_ package: AppPackage) {
+        Task { @MainActor in
+            let didOpen = await container.installationCoordinator.openApp(bundleIdentifier: package.bundleIdentifier)
+            if !didOpen {
+                ConfirmedInstallationRegistry.remove(package.bundleIdentifier)
+                container.tabs.select(.library)
+            }
+        }
+    }
+
     private func download(_ package: AppPackage) {
+        enqueueArchive(package, installAfterDownload: true)
+    }
+
+    private func enqueueArchive(_ package: AppPackage, installAfterDownload: Bool) {
         guard package.requiresPatreon != true,
               let url = package.downloadURL,
               ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
@@ -281,7 +337,11 @@ struct AppsView: View {
             expectedBytes: package.fileSizeBytes,
             expectedSHA256: package.sha256
         )
-        container.tabs.select(.library)
+        if installAfterDownload {
+            container.tabs.requestStoreInstall(for: package.bundleIdentifier)
+        } else {
+            container.tabs.select(.library)
+        }
     }
 
     private func sendToContainer(_ package: AppPackage) {
@@ -342,7 +402,7 @@ struct AppsView: View {
         if url.isFileURL {
             containerImportURL = url
             isShowingContainerImport = true
-        } else if let package = packages.first(where: { $0.downloadURL == url }) {
+        } else if let package = listings.lazy.flatMap(\.apps).first(where: { $0.downloadURL == url }) {
             sendToContainer(package)
         } else {
             statusTitle = "Send to Container"

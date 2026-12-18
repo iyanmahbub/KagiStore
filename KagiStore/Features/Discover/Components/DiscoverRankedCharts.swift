@@ -35,29 +35,41 @@ struct DiscoverRankedCharts: View {
             if leftDate != rightDate { return leftDate > rightDate }
             return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
         }
-        let topCharts = uniqueListings.sorted { left, right in
+        let widelyAvailable = uniqueListings.sorted { left, right in
             if left.sourceCount != right.sourceCount { return left.sourceCount > right.sourceCount }
-            let leftRating = left.apps.first?.rating ?? 0
-            let rightRating = right.apps.first?.rating ?? 0
-            if leftRating != rightRating { return leftRating > rightRating }
             return left.bundleIdentifier.localizedStandardCompare(right.bundleIdentifier) == .orderedAscending
         }
         return [
-            ChartPage(title: "Top Charts", symbol: "chart.bar.xaxis", listings: topCharts),
-            ChartPage(title: "Top Rated", symbol: "star.fill", listings: uniqueListings.sorted {
-                let leftRating = $0.apps.first?.rating ?? 0
-                let rightRating = $1.apps.first?.rating ?? 0
-                if leftRating != rightRating { return leftRating > rightRating }
-                return $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending
-            }),
-            ChartPage(title: "Latest Releases", symbol: "sparkles", listings: recentlyUpdated)
+            ChartPage(
+                title: "Widely Available",
+                subtitle: "Ordered by how many of your sources carry each app",
+                symbol: "square.stack.3d.up.fill",
+                listings: widelyAvailable
+            ),
+            ChartPage(
+                title: "Top Rated",
+                subtitle: "Ratings supplied by app sources",
+                symbol: "star.fill",
+                listings: uniqueListings.sorted {
+                    let leftRating = $0.apps.first?.rating ?? 0
+                    let rightRating = $1.apps.first?.rating ?? 0
+                    if leftRating != rightRating { return leftRating > rightRating }
+                    return $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending
+                }
+            ),
+            ChartPage(
+                title: "Latest Releases",
+                subtitle: "Sorted by source-reported release date",
+                symbol: "sparkles",
+                listings: recentlyUpdated
+            )
         ]
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Charts")
+                Text("Explore Apps")
                     .font(.title2.bold())
                 Spacer()
                 Text("Swipe to explore")
@@ -90,12 +102,19 @@ struct DiscoverRankedCharts: View {
 
     private func chartPage(_ page: ChartPage, width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(page.title)
-                    .font(.headline)
-                Spacer()
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(page.title)
+                        .font(.headline)
+                    Text(page.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 8)
                 Image(systemName: page.symbol)
                     .foregroundStyle(.tint)
+                    .padding(.top, 2)
             }
             .padding(.horizontal, 14)
             .padding(.top, 14)
@@ -423,10 +442,4 @@ private struct DiscoverRankedChartRow: View {
         }
         manager.cancel(download.id)
     }
-}
-
-private struct ChartPage {
-    let title: String
-    let symbol: String
-    let listings: [GroupedAppListing]
 }

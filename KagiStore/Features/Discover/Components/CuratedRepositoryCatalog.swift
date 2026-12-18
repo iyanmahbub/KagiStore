@@ -14,4 +14,6 @@ struct CuratedRepository: Decodable {
     let url: String
     let pinned: Bool
     let verifiedOfficial: Bool?
+    let requiresReview: Bool?
+    let warning: String?
 }

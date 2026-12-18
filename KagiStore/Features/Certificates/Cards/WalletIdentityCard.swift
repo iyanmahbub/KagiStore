@@ -63,7 +63,7 @@ struct WalletIdentityCard: View {
     let signedApps: [StoredLibraryApp]
     let onTap: () -> Void
     let onExpand: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @StateObject private var motion = WalletMotionModel()
     @State private var drag = CGSize.zero
     @State private var glowing = false

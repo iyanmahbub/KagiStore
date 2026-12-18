@@ -39,7 +39,7 @@ struct VaultCertificateShowcaseSection: View {
     let onRevokeCertificate: (VaultCertificateDisplayItem) -> Void
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var expandedIDs: Set<String> = []
     @State private var copiedLabel: String?

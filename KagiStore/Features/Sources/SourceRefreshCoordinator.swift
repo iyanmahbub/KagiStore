@@ -26,9 +26,15 @@ struct SourceRefreshCoordinator: Sendable {
     }
 
     private struct CacheContext {
-        let apps: [StoredDiscoverApp]
-        let news: [StoredRepoNews]
+        let appsBySourceID: [UUID: [StoredDiscoverApp]]
+        let newsBySourceID: [UUID: [StoredRepoNews]]
         let modelContext: ModelContext
+
+        init(apps: [StoredDiscoverApp], news: [StoredRepoNews], modelContext: ModelContext) {
+            appsBySourceID = Dictionary(grouping: apps, by: \.sourceID)
+            newsBySourceID = Dictionary(grouping: news, by: \.sourceID)
+            self.modelContext = modelContext
+        }
     }
 
     private struct FetchOutcome: Sendable {
@@ -38,6 +44,16 @@ struct SourceRefreshCoordinator: Sendable {
         let duration: Double
         let message: String?
     }
+
+    private enum FeedResponseError: LocalizedError {
+        case tooLarge
+
+        var errorDescription: String? {
+            "The source feed is larger than the 20 MB safety limit."
+        }
+    }
+
+    private static let maximumFeedResponseBytes = 20 * 1_024 * 1_024
 
     struct Failure: Identifiable, Sendable {
         let id: UUID
@@ -76,12 +92,13 @@ struct SourceRefreshCoordinator: Sendable {
         githubTokens: [UUID: String] = [:]
     ) async -> Outcome {
         let outcomes = await fetchOutcomes(sources: sources, feedKeys: feedKeys, githubTokens: githubTokens)
+        guard !Task.isCancelled else { return Outcome(refreshed: 0, failures: []) }
+        let cache = CacheContext(apps: cachedApps, news: cachedNews, modelContext: context)
         var refreshed = 0
         var failures: [Failure] = []
         for source in sources {
             guard let outcome = outcomes[source.id], let feed = outcome.feed else {
                 source.lastRefreshFailed = true
-                try? context.save()
                 failures.append(Failure(
                     id: source.id,
                     sourceName: source.name,
@@ -89,19 +106,23 @@ struct SourceRefreshCoordinator: Sendable {
                 ))
                 continue
             }
+            persist(
+                feed,
+                outcome: outcome,
+                for: source,
+                cache: cache
+            )
+            refreshed += 1
+        }
+        if !sources.isEmpty {
             do {
-                try persist(
-                    feed,
-                    outcome: outcome,
-                    for: source,
-                    cache: CacheContext(apps: cachedApps, news: cachedNews, modelContext: context)
-                )
-                refreshed += 1
+                try context.save()
             } catch {
+                refreshed = 0
                 failures.append(Failure(
-                    id: source.id,
-                    sourceName: source.name,
-                    reason: error.localizedDescription
+                    id: sources[0].id,
+                    sourceName: "Catalog cache",
+                    reason: "The refreshed catalogs could not be saved: \(error.localizedDescription)"
                 ))
             }
         }
@@ -116,28 +137,43 @@ struct SourceRefreshCoordinator: Sendable {
     ) async -> [UUID: FetchOutcome] {
         let parser = self.parser
         let session = self.session
+        let requests = sources.map { source -> FetchRequest in
+            let plan = SourceFeedFetchPlan(primaryURL: source.url, mirrorURL: source.mirrorURL)
+            return FetchRequest(
+                sourceID: source.id,
+                sourceName: source.name,
+                primaryURL: plan.endpoints.first ?? source.url,
+                mirrorURL: plan.endpoints.dropFirst().first,
+                decryptionKey: feedKeys[source.id],
+                githubBundleIdentifier: source.githubBundleIdentifier,
+                githubAssetPattern: source.githubAssetPattern,
+                githubWorkflow: source.githubWorkflow,
+                githubBranch: source.githubBranch,
+                githubMarketingVersion: source.githubMarketingVersion,
+                githubToken: githubTokens[source.id]
+            )
+        }
         return await withTaskGroup(of: FetchOutcome.self) { group in
-            for source in sources {
-                let plan = SourceFeedFetchPlan(primaryURL: source.url, mirrorURL: source.mirrorURL)
-                let request = FetchRequest(
-                    sourceID: source.id,
-                    sourceName: source.name,
-                    primaryURL: plan.endpoints.first ?? source.url,
-                    mirrorURL: plan.endpoints.dropFirst().first,
-                    decryptionKey: feedKeys[source.id],
-                    githubBundleIdentifier: source.githubBundleIdentifier,
-                    githubAssetPattern: source.githubAssetPattern,
-                    githubWorkflow: source.githubWorkflow,
-                    githubBranch: source.githubBranch,
-                    githubMarketingVersion: source.githubMarketingVersion,
-                    githubToken: githubTokens[source.id]
-                )
+            let maximumConcurrentFetches = 4
+            var nextRequestIndex = 0
+            for _ in 0..<min(maximumConcurrentFetches, requests.count) {
+                let request = requests[nextRequestIndex]
+                nextRequestIndex += 1
                 group.addTask {
                     await Self.fetchOutcome(request, parser: parser, session: session)
                 }
             }
+
             var outcomes: [UUID: FetchOutcome] = [:]
-            for await outcome in group { outcomes[outcome.sourceID] = outcome }
+            while let outcome = await group.next() {
+                outcomes[outcome.sourceID] = outcome
+                guard nextRequestIndex < requests.count else { continue }
+                let request = requests[nextRequestIndex]
+                nextRequestIndex += 1
+                group.addTask {
+                    await Self.fetchOutcome(request, parser: parser, session: session)
+                }
+            }
             return outcomes
         }
     }
@@ -158,7 +194,7 @@ struct SourceRefreshCoordinator: Sendable {
                 message: nil
             )
         } catch {
-            guard let mirrorURL = request.mirrorURL else {
+            guard !Task.isCancelled, let mirrorURL = request.mirrorURL else {
                 return failedOutcome(request, error: error, startedAt: startedAt)
             }
             do {
@@ -209,20 +245,19 @@ struct SourceRefreshCoordinator: Sendable {
         outcome: FetchOutcome,
         for source: StoredRepoSource,
         cache: CacheContext
-    ) throws {
+    ) {
         source.isUsingMirror = outcome.usedMirror
         source.lastRefreshFailed = false
-        for cached in cache.apps where cached.sourceID == source.id {
+        for cached in cache.appsBySourceID[source.id] ?? [] {
             cache.modelContext.delete(cached)
         }
-        for cached in cache.news where cached.sourceID == source.id {
+        for cached in cache.newsBySourceID[source.id] ?? [] {
             cache.modelContext.delete(cached)
         }
         insertApps(feed.apps, sourceID: source.id, context: cache.modelContext)
         insertNews(feed.news, source: source, context: cache.modelContext)
         source.lastRefreshedAt = .now
         source.lastRefreshDuration = max(0, outcome.duration)
-        try cache.modelContext.save()
     }
 
     @MainActor
@@ -359,9 +394,20 @@ struct SourceRefreshCoordinator: Sendable {
         var request = URLRequest(url: requestURL)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 30
-        let (data, response) = try await session.data(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw URLError(.badServerResponse)
+        }
+        if response.expectedContentLength > Int64(maximumFeedResponseBytes) {
+            throw FeedResponseError.tooLarge
+        }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(Int(response.expectedContentLength))
+        }
+        for try await byte in bytes {
+            guard data.count < maximumFeedResponseBytes else { throw FeedResponseError.tooLarge }
+            data.append(byte)
         }
         return try parser.parse(
             data,

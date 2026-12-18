@@ -14,7 +14,7 @@ private enum SettingsDetailSheet: String, Identifiable {
 
 struct SettingsGroupDetailView: View {
     let group: SettingsGroup
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
     let container: AppContainer
     @Binding var logEntries: [String]
     @Binding var logExportURL: URL?

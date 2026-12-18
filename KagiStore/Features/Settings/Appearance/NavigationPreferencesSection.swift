@@ -6,7 +6,7 @@ import SwiftUI
 struct NavigationPreferencesSection: View {
     let router: TabRouter
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appReduceMotionEnabled) private var reduceMotion
 
     @AppStorage("defaultLaunchTab") private var launchTab = AppTab.home.rawValue
     @AppStorage("useIPadSidebarLayout") private var useIPadSidebarLayout = true

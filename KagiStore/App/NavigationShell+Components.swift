@@ -140,7 +140,7 @@ extension NavigationShell {
     func primaryTabSymbol(for tab: AppTab, selected: Bool) -> String {
         switch tab {
         case .home: "doc.text.image"
-        case .games: selected ? "rocket.fill" : "rocket"
+        case .games: "rocket.fill"
         case .discover: selected ? "square.stack.3d.up.fill" : "square.stack.3d.up"
         case .library: "signature"
         case .search: "magnifyingglass"
