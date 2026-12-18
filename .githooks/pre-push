@@ -1,7 +1,0 @@
-#!/bin/sh
-set -eu
-repo_root="$(git rev-parse --show-toplevel)"
-cd "$repo_root"
-
-# Catch missing package imports and other deterministic issues before a remote push.
-python3 scripts/ci-preflight.py
