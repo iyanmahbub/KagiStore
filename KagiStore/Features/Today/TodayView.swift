@@ -174,7 +174,7 @@ struct TodayView: View {
 
     private var storyShelf: some View {
         VStack(alignment: .leading, spacing: 10) {
-            StorefrontSectionTitle("Release Stories")
+            StorefrontSectionTitle(title: "Release Stories")
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 12) {
                     ForEach(visibleStories.prefix(12)) { story in
@@ -212,7 +212,7 @@ struct TodayView: View {
         Group {
             if !entries.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    StorefrontSectionTitle(title)
+                    StorefrontSectionTitle(title: title)
                     ForEach(entries.prefix(5)) { listing in
                         if let package = listing.apps.first {
                             StorefrontAppRow(

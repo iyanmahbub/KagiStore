@@ -61,7 +61,7 @@ struct SignerView: View {
                         emptyState
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
-                            StorefrontSectionTitle("Your Apps", subtitle: "\(filteredApps.count) available archives")
+                            StorefrontSectionTitle(title: "Your Apps", subtitle: "\(filteredApps.count) available archives")
                             ForEach(filteredApps) { app in
                                 signerRow(app)
                             }

@@ -49,6 +49,7 @@ struct AppIconProgressRing: View {
 }
 
 /// Extracts a representative icon hue and clamps its luminance for dark-glass contrast.
+@MainActor
 enum SigningIconAccent {
     static func color(from data: Data?) -> Color {
         guard let data, let image = UIImage(data: data), let cgImage = image.cgImage else { return AppTheme.accent }

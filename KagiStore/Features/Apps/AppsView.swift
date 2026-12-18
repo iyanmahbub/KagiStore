@@ -85,7 +85,7 @@ struct AppsView: View {
             StorefrontHorizontalShelf(title: "Recently Updated", listings: featuredListings, open: openProductPage)
             if !filteredListings.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    StorefrontSectionTitle("All Apps", subtitle: "\(filteredListings.count) apps from your sources")
+                    StorefrontSectionTitle(title: "All Apps", subtitle: "\(filteredListings.count) apps from your sources")
                     ForEach(filteredListings) { listing in
                         if let package = listing.apps.first {
                             StorefrontAppRow(
@@ -151,7 +151,7 @@ struct AppsView: View {
 
     private var categoryPicker: some View {
         VStack(alignment: .leading, spacing: 10) {
-            StorefrontSectionTitle("Browse Categories")
+            StorefrontSectionTitle(title: "Browse Categories")
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(["All"] + categories, id: \.self) { category in
