@@ -35,9 +35,9 @@ extension DiscoverView {
         }
         ToolbarItem(placement: .topBarTrailing) {
             ProfileAvatarButton {
-                container.tabs.settingsPresented = true
+                container.tabs.accountPresented = true
             }
-            .accessibilityIdentifier("discover.settings")
+            .accessibilityIdentifier("discover.profile")
         }
     }
 

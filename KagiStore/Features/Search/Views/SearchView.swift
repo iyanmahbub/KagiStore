@@ -234,9 +234,9 @@ struct SearchView: View {
                     }
                     .accessibilityLabel("Search actions")
                     ProfileAvatarButton {
-                        container.tabs.settingsPresented = true
+                        container.tabs.accountPresented = true
                     }
-                    .accessibilityIdentifier("search.settings")
+                    .accessibilityIdentifier("search.profile")
                 }
             }
         }
