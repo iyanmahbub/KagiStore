@@ -236,7 +236,9 @@ private enum LocalHTTPSInstallerNetworkCallbacks {
             let components = headerTimeout.components
             let totalNanoseconds = Double(components.seconds) * 1_000_000_000
                 + Double(components.attoseconds) / 1_000_000_000
-            let timeoutNanoseconds = Int(max(1, min(totalNanoseconds, Double(Int.max))))
+            let timeoutNanoseconds = totalNanoseconds >= Double(Int.max)
+                ? Int.max
+                : max(0, Int(totalNanoseconds))
             timer.schedule(deadline: .now() + .nanoseconds(timeoutNanoseconds))
             timer.setEventHandler {
                 guard let expired = registry.expire(connection, sessionID: sessionID) else { return }

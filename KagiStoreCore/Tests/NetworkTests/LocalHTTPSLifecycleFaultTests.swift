@@ -60,7 +60,8 @@ final class LocalHTTPSLifecycleFaultTests: XCTestCase {
         let (root, ipaURL) = try makePackageFixture()
         defer { try? FileManager.default.removeItem(at: root) }
         writeFaultStep("fixture created")
-        let installer = LocalHTTPSInstaller(clientIdleTimeout: .seconds(30))
+        // Bound the test even if loopback TLS does not surface EOF after the partial headers.
+        let installer = LocalHTTPSInstaller(clientIdleTimeout: .milliseconds(500))
         let session = try await start(installer, ipaURL: ipaURL)
         writeFaultStep("listener ready")
         let connection = try await connect(to: session)
