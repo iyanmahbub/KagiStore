@@ -1,0 +1,195 @@
+import Foundation
+
+/// One install run, from source to delivery.
+///
+/// The pipeline is a single coroutine that walks the stages in order and
+/// reports `InstallProgress` after each step. Every dependency —
+/// downloads, signing, delivery — arrives injected, which keeps the stage
+/// logic unit-testable without a network, a keychain, or a device.
+public actor InstallPipeline {
+    /// Download stage: fetches a remote package into the workspace.
+    public typealias Downloader = @Sendable (URL, URL) async throws -> Void
+    /// Delivery stage: hands a signed package to the channel.
+    public typealias Deliverer = @Sendable (URL, InstallRequest.Channel) async throws -> Void
+
+    /// The signing identity store the pipeline draws from.
+    public struct SigningMaterial: Sendable {
+        public let identity: PKCS12Identity
+        public let profile: ProvisioningProfile
+
+        public init(identity: PKCS12Identity, profile: ProvisioningProfile) {
+            self.identity = identity
+            self.profile = profile
+        }
+    }
+
+    /// Supplies signing material for a request, or throws when none fits.
+    public typealias MaterialProvider = @Sendable (InstallRequest) async throws -> SigningMaterial
+
+    private let signer: CodeSigner
+    private let inspector: IPAInspector
+    private let download: Downloader
+    private let deliver: Deliverer
+    private let material: MaterialProvider
+    private let log: StoreLog
+
+    private var progressHandler: (@Sendable (InstallProgress) -> Void)?
+    private var currentTask: Task<Void, Never>?
+
+    public init(signer: CodeSigner = NativeCodeSigner(),
+                inspector: IPAInspector = IPAInspector(),
+                download: @escaping Downloader = InstallPipeline.defaultDownload,
+                deliver: @escaping Deliverer = InstallPipeline.defaultDeliver,
+                material: @escaping MaterialProvider,
+                log: StoreLog = .shared) {
+        self.signer = signer
+        self.inspector = inspector
+        self.download = download
+        self.deliver = deliver
+        self.material = material
+        self.log = log
+    }
+
+    /// Installs progress listener; called off the main actor.
+    public func onProgress(_ handler: @escaping @Sendable (InstallProgress) -> Void) {
+        progressHandler = handler
+    }
+
+    /// Runs the pipeline to completion, reporting stage transitions.
+    /// Throws `InstallFailure` when a stage cannot proceed.
+    public func run(_ request: InstallRequest) async throws -> SigningOutcome {
+        report(.validating, progress: 0, detail: nil)
+
+        // Stage 1 — materialize the package.
+        let packageURL: URL
+        switch request.source {
+        case .local(let url):
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw InstallFailure.invalidPackage("file not found: \(url.lastPathComponent)")
+            }
+            packageURL = url
+            report(.validating, progress: 1, detail: url.lastPathComponent)
+
+        case .remote(let url):
+            report(.downloading, progress: 0, detail: url.host)
+            let destination = request.workspaceDirectory
+                .appendingPathComponent(url.lastPathComponent.isEmpty
+                    ? "package.ipa" : url.lastPathComponent)
+            do {
+                try await download(url, destination)
+            } catch {
+                throw InstallFailure.downloadFailed(error.localizedDescription)
+            }
+            packageURL = destination
+            report(.downloading, progress: 1, detail: nil)
+        }
+
+        // Stage 2 — look inside before touching anything expensive.
+        report(.inspecting, progress: 0, detail: nil)
+        let appInfo: AppBundleInfo
+        do {
+            appInfo = try inspector.inspect(contentsOf: packageURL)
+        } catch {
+            throw InstallFailure.invalidPackage(error.localizedDescription)
+        }
+        report(.inspecting, progress: 1, detail: appInfo.displayName)
+
+        // Stage 3 — sign with the material the provider selected.
+        report(.signing, progress: 0, detail: appInfo.displayName)
+        let signing: SigningMaterial
+        do {
+            signing = try await material(request)
+        } catch let failure as InstallFailure {
+            throw failure
+        } catch {
+            throw InstallFailure.identityUnavailable(error.localizedDescription)
+        }
+
+        guard signing.profile.isValid() else {
+            throw InstallFailure.profileRejected("profile expired \(signing.profile.expirationDate)")
+        }
+        guard signing.profile.covers(bundleIdentifier: appInfo.bundleIdentifier) else {
+            throw InstallFailure.profileRejected(
+                "\(signing.profile.applicationIdentifier ?? "?") does not cover \(appInfo.bundleIdentifier)")
+        }
+
+        let signedURL = request.workspaceDirectory
+            .appendingPathComponent("signed-\(appInfo.bundleIdentifier).ipa")
+        let outcome: SigningOutcome
+        do {
+            outcome = try await signer.sign(SigningRequest(
+                inputURL: packageURL,
+                outputURL: signedURL,
+                identity: signing.identity,
+                profile: signing.profile,
+                entitlementOverrides: request.entitlementOverrides,
+                increaseMemoryLimit: request.increaseMemoryLimit))
+        } catch let failure as StoreError {
+            if case .cancelled = failure { throw InstallFailure.cancelled }
+            throw InstallFailure.signingFailed(failure.errorDescription ?? "unknown")
+        }
+        report(.signing, progress: 1, detail: "\(outcome.signedImageCount) images")
+
+        // Stage 4 — deliver through the chosen channel.
+        report(.packaging, progress: 1, detail: nil)
+        report(.delivering, progress: 0, detail: request.channel.rawValue)
+        do {
+            try await deliver(signedURL, request.channel)
+        } catch {
+            throw InstallFailure.deliveryFailed(error.localizedDescription)
+        }
+
+        report(.finished, progress: 1, detail: outcome.bundleIdentifier)
+        log.info("install", "Delivered \(outcome.bundleIdentifier) via \(request.channel.rawValue)")
+        return outcome
+    }
+
+    // MARK: - Reporting
+
+    private func report(_ stage: InstallStage, progress: Double, detail: String?) {
+        let overall = InstallProgress.fraction(for: stage, stageProgress: progress)
+        let update = InstallProgress(stage: stage, fraction: overall, detail: detail)
+        progressHandler?(update)
+    }
+
+    // MARK: - Default stage implementations
+
+    /// Downloads with resume support and progress forwarded to the caller.
+    public static let defaultDownload: Downloader = { url, destination in
+        let manager = DownloadManager()
+        let request = DownloadRequest(url: url, destination: destination)
+        let id = await manager.enqueue(request)
+        while true {
+            guard let state = await manager.state(of: id) else {
+                throw InstallFailure.downloadFailed("queue lost the request")
+            }
+            switch state {
+            case .finished:
+                return
+            case .failed(let message):
+                throw InstallFailure.downloadFailed(message)
+            case .cancelled:
+                throw InstallFailure.cancelled
+            default:
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+    }
+
+    /// Default delivery routes packages to the workspace for the channel's
+    /// own handler; the app-level composition supplies real delivery.
+    public static let defaultDeliver: Deliverer = { url, channel in
+        switch channel {
+        case .export:
+            // Export is complete once the file exists where the caller can
+            // hand it to Files; nothing else to do here.
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw InstallFailure.deliveryFailed("signed package missing")
+            }
+        case .tunnel, .ota:
+            // Real transport lives in the device layer; the app wires it in.
+            throw InstallFailure.channelUnavailable(
+                "\(channel.rawValue) channel is not configured")
+        }
+    }
+}
