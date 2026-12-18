@@ -194,12 +194,12 @@ struct AccountHubSheet: View {
             NavigationLink {
                 HomeView(container: container)
             } label: {
-                Label("Legacy Home Dashboard", systemImage: "rectangle.grid.2x2")
+                Label("Home Dashboard", systemImage: "rectangle.grid.2x2")
             }
             NavigationLink {
                 DiscoverView(container: container)
             } label: {
-                Label("Legacy Apps Catalog", systemImage: "safari")
+                Label("Apps Catalog", systemImage: "safari")
             }
         } header: {
             Text("More")

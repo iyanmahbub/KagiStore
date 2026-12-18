@@ -21,13 +21,11 @@ final class FullAppNavigationUITests: XCTestCase {
                 XCTAssertTrue(tabButton.waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
                 tapPrimaryTab(tab, in: app)
                 attachScreenshot(of: app, named: "\(appearance)-\(slug(tab))")
-                if tab != "Search" {
-                    let profileButton = app.buttons["profile-avatar"]
-                    XCTAssertTrue(profileButton.waitForExistence(timeout: 8), "\(tab) must expose the profile control")
-                    profileButton.tap()
-                    XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 8))
-                    app.buttons["Done"].tap()
-                }
+                let profileButton = app.buttons["profile-avatar"]
+                XCTAssertTrue(profileButton.waitForExistence(timeout: 8), "\(tab) must expose the profile control")
+                profileButton.tap()
+                XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 8))
+                app.buttons["Done"].tap()
             }
             tapPrimaryTab("Today", in: app)
             app.buttons["profile-avatar"].tap()
