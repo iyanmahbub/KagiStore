@@ -1,0 +1,166 @@
+import SwiftUI
+import KagiStoreKit
+
+/// The download and install queue.
+struct DownloadsView: View {
+    @EnvironmentObject private var downloadStore: DownloadStore
+
+    var body: some View {
+        ZStack {
+            screenBackground()
+            if downloadStore.items.isEmpty {
+                EmptyStateView(
+                    icon: "arrow.down.circle",
+                    title: "No downloads",
+                    message: "Packages you fetch from Discover and installs you start appear here with progress, pause, and cancel controls.")
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(downloadStore.items) { item in
+                            DownloadRow(item: item) { action in
+                                handle(action, for: item)
+                            }
+                        }
+                    }
+                    .padding()
+                }
+            }
+        }
+        .navigationTitle("Downloads")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Clear") {
+                    downloadStore.clearFinished()
+                }
+            }
+        }
+    }
+
+    enum RowAction {
+        case pause, resume, cancel
+    }
+
+    private func handle(_ action: RowAction, for item: DownloadStore.Item) {
+        switch action {
+        case .pause: downloadStore.pause(id: item.id)
+        case .resume: downloadStore.resume(id: item.id)
+        case .cancel: downloadStore.cancel(id: item.id)
+        }
+    }
+}
+
+private struct DownloadRow: View {
+    let item: DownloadStore.Item
+    let onAction: (DownloadsView.RowAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: item.isInstall ? "shippingbox" : "arrow.down.circle")
+                    .foregroundStyle(Theme.accent)
+                Text(item.title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                Spacer()
+                statusPill
+            }
+
+            if let progress = item.installProgress {
+                StageProgressBar(progress: progress)
+            } else {
+                switch item.state {
+                case .running(let received, let total):
+                    ProgressView(value: fraction(received: received, total: total))
+                        .tint(Theme.accent)
+                    HStack {
+                        Text(Theme.byteCount(received))
+                        Spacer()
+                        if let total {
+                            Text(Theme.byteCount(total))
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                case .paused(let received, let total):
+                    ProgressView(value: fraction(received: received, total: total))
+                        .tint(Theme.warning)
+                    Text("Paused at \(Theme.byteCount(received))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .failed(let message):
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(Theme.danger)
+                case .verifying:
+                    Text("Verifying checksum…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .queued, .finished, .cancelled:
+                    EmptyView()
+                }
+            }
+
+            if controlsVisible {
+                HStack {
+                    Spacer()
+                    switch item.state {
+                    case .running:
+                        Button("Pause") { onAction(.pause) }
+                            .buttonStyle(.bordered)
+                    case .paused:
+                        Button("Resume") { onAction(.resume) }
+                            .buttonStyle(.borderedProminent)
+                            .tint(Theme.accent)
+                    default:
+                        EmptyView()
+                    }
+                    if isActive {
+                        Button("Cancel", role: .destructive) { onAction(.cancel) }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                .font(.subheadline)
+            }
+        }
+        .cardStyle()
+    }
+
+    private var isActive: Bool {
+        item.state.isActive || item.installProgress != nil
+    }
+
+    private var controlsVisible: Bool {
+        switch item.state {
+        case .running, .paused:
+            return true
+        default:
+            return item.isInstall && isActive
+        }
+    }
+
+    private func fraction(received: Int64, total: Int64?) -> Double? {
+        guard let total, total > 0 else { return nil }
+        return Double(received) / Double(total)
+    }
+
+    @ViewBuilder
+    private var statusPill: some View {
+        switch item.state {
+        case .queued:
+            StatusPill(text: "queued", color: .secondary)
+        case .running:
+            StatusPill(text: "downloading", color: Theme.accent)
+        case .paused:
+            StatusPill(text: "paused", color: Theme.warning)
+        case .verifying:
+            StatusPill(text: "verifying", color: Theme.accent)
+        case .finished:
+            StatusPill(text: "done", color: Theme.success)
+        case .failed:
+            StatusPill(text: "failed", color: Theme.danger)
+        case .cancelled:
+            StatusPill(text: "cancelled", color: .secondary)
+        }
+    }
+}

@@ -1,0 +1,239 @@
+import SwiftUI
+import KagiStoreKit
+
+/// Certificates: identities, profiles, and account sign-in.
+struct CertificatesView: View {
+    @EnvironmentObject private var signingStore: SigningStore
+    @EnvironmentObject private var settingsStore: SettingsStore
+
+    @State private var showP12Importer = false
+    @State private var showProfileImporter = false
+    @State private var showSignIn = false
+    @State private var pendingP12: URL?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                screenBackground()
+                content
+            }
+            .navigationTitle("Certificates")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            showP12Importer = true
+                        } label: {
+                            Label("Import certificate (.p12)", systemImage: "lock.shield")
+                        }
+                        Button {
+                            showProfileImporter = true
+                        } label: {
+                            Label("Import profile (.mobileprovision)", systemImage: "doc.badge.gearshape")
+                        }
+                        Button {
+                            showSignIn = true
+                        } label: {
+                            Label("Sign in with Apple ID", systemImage: "person.badge.key")
+                        }
+                    } label: {
+                        Label("Add", systemImage: "plus")
+                    }
+                }
+            }
+            .fileImporter(isPresented: $showP12Importer,
+                          allowedContentTypes: [.data],
+                          allowsMultipleSelection: false) { result in
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                pendingP12 = url
+            }
+            .fileImporter(isPresented: $showProfileImporter,
+                          allowedContentTypes: [.data],
+                          allowsMultipleSelection: false) { result in
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                signingStore.importProfile(contentsOf: url)
+            }
+            .sheet(isPresented: Binding(
+                get: { pendingP12 != nil },
+                set: { if !$0 { pendingP12 = nil } }
+            )) {
+                PasswordPromptSheet { password in
+                    if let url = pendingP12 {
+                        signingStore.importP12(contentsOf: url, password: password)
+                    }
+                    pendingP12 = nil
+                }
+            }
+            .sheet(isPresented: $showSignIn) {
+                SignInSheet()
+            }
+            .alert("Import",
+                   isPresented: Binding(
+                    get: { signingStore.lastError != nil && pendingP12 == nil && !showSignIn },
+                    set: { if !$0 { signingStore.lastError = nil } }
+                   )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(signingStore.lastError ?? "")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if signingStore.identities.isEmpty && signingStore.profiles.isEmpty {
+            EmptyStateView(
+                icon: "lock.shield",
+                title: "No certificates yet",
+                message: "Import a .p12 certificate and its provisioning profile, or sign in with an Apple ID to let KagiStore obtain them for you.")
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    accountSection
+                    identitiesSection
+                    profilesSection
+                }
+                .padding()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var accountSection: some View {
+        SectionHeader(title: "Account")
+        if let account = signingStore.account {
+            HStack {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.title)
+                    .foregroundStyle(Theme.accent)
+                VStack(alignment: .leading) {
+                    Text(account.displayEmail)
+                        .font(.subheadline.weight(.medium))
+                    Text(account.isPremiumAccount ? "Premium account" : "Standard account")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Sign out") {
+                    signingStore.signOut()
+                }
+                .font(.subheadline)
+            }
+            .cardStyle()
+        } else {
+            Button {
+                showSignIn = true
+            } label: {
+                HStack {
+                    Image(systemName: "person.badge.key")
+                        .foregroundStyle(Theme.accent)
+                    Text("Sign in with Apple ID")
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .cardStyle()
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var identitiesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "Certificates")
+            if signingStore.identities.isEmpty {
+                Text("None imported")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .cardStyle()
+            }
+            ForEach(signingStore.identities) { identity in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Image(systemName: identity.isExpired() ? "xmark.shield" : "checkmark.shield")
+                            .foregroundStyle(identity.isExpired() ? Theme.danger : Theme.success)
+                        Text(identity.label)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Spacer()
+                        ExpiryPill(expiry: identity.expirationDate)
+                    }
+                    Text(identity.subjectSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .cardStyle()
+            }
+        }
+    }
+
+    private var profilesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "Provisioning profiles")
+            if signingStore.profiles.isEmpty {
+                Text("None imported")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .cardStyle()
+            }
+            ForEach(signingStore.profiles) { profile in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Image(systemName: "doc.badge.gearshape")
+                            .foregroundStyle(Theme.accent)
+                        Text(profile.name)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Spacer()
+                        ExpiryPill(expiry: profile.expirationDate)
+                    }
+                    HStack(spacing: 6) {
+                        StatusPill(text: profile.platform.displayName, color: Theme.accentSoft)
+                        Text(profile.entitlements.applicationIdentifier ?? "unknown app")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .cardStyle()
+            }
+        }
+    }
+}
+
+/// Asks for a .p12 password.
+private struct PasswordPromptSheet: View {
+    let onSubmit: (String) -> Void
+
+    @State private var password = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                SecureField("Password", text: $password)
+                Text("The password you set when exporting the certificate.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .navigationTitle("Certificate password")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Import") {
+                        onSubmit(password)
+                        dismiss()
+                    }
+                    .disabled(password.isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.height(220)])
+    }
+}
