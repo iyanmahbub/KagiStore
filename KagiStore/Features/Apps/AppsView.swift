@@ -155,12 +155,9 @@ struct AppsView: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(["All"] + categories, id: \.self) { category in
-                        Button(category) { selectedCategory = category }
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background(selectedCategory == category ? StorefrontStyle.blue.opacity(0.22) : StorefrontStyle.card, in: Capsule())
-                            .overlay(Capsule().strokeBorder(selectedCategory == category ? StorefrontStyle.blue.opacity(0.45) : StorefrontStyle.hairline))
+                        StorefrontFilterChip(category, isSelected: selectedCategory == category) {
+                            selectedCategory = category
+                        }
                     }
                 }
                 .scrollTargetLayout()

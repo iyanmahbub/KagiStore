@@ -78,6 +78,8 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
 
     var body: some View {
         overlayShell
+            .environment(\.appReduceMotionEnabled, effectiveReduceMotion)
+            .environment(\.accessibilityReduceMotion, effectiveReduceMotion)
             .overlay(alignment: .topLeading) {
                 if let uiTestFixtureStatus {
                     Text(uiTestFixtureStatus)
@@ -117,7 +119,6 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
             .preferredColorScheme(preferredColorScheme)
             .environment(\.locale, Locale(identifier: selectedLanguage.localeIdentifier))
             .environment(\.layoutDirection, effectiveLayoutDirection)
-            .environment(\.appReduceMotionEnabled, effectiveReduceMotion)
             .environment(\.tabBarScrollState, tabBarScrollState)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if usesIPadSidebar {
@@ -191,7 +192,6 @@ struct NavigationShell: View { // swiftlint:disable:this type_body_length
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(30)
-                .presentationBackground(Color.black)
             }
             .sheet(isPresented: $router.studioPresented) {
                 NavigationStack {

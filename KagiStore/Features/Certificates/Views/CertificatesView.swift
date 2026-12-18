@@ -234,7 +234,6 @@ struct CertificatesView: View {
                 )
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
-                    .preferredColorScheme(.dark)
             }
         )
         .sheet(isPresented: $showingAppleIDSheet) {

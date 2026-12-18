@@ -95,6 +95,9 @@ struct DownloadsView: View {
                     .foregroundStyle(.secondary)
             } header: { Text("Storage") }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background { AppTheme.canvasBackground.ignoresSafeArea() }
         .navigationTitle("Downloads")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

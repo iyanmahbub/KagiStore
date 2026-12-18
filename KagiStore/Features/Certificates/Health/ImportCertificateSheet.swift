@@ -83,7 +83,6 @@ struct ImportCertificateSheet: View {
             .onChange(of: deviceUDID) { _, _ in Task { await validateImportFiles() } }
             .onDisappear { cleanupTemporaryFiles() }
         }
-        .preferredColorScheme(.dark)
     }
 
     private var importHeader: some View {

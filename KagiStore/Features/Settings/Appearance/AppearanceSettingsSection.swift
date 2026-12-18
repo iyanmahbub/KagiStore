@@ -3,9 +3,11 @@
 import KagiFoundation
 import SwiftUI
 import UIKit
+import Foundation
 
 /// Adaptive accent presets, coordinated Home Screen icons, and system appearance preferences.
 struct AppearanceSettingsSection: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AppTheme.presetStorageKey) private var presetRawValue = AppTheme.Preset.storeBlue.rawValue
     @AppStorage(AppTheme.surfaceThemeStorageKey)
     private var surfaceThemeRawValue = AppTheme.SurfaceTheme.crystalLiquidGlass.rawValue
@@ -151,8 +153,12 @@ struct AppearanceSettingsSection: View {
                 ForEach(AppTheme.SurfaceTheme.allCases) { theme in
                     let isSelected = surfaceThemeRawValue == theme.rawValue
                     Button {
-                        withAnimation(.snappy(duration: 0.24)) {
+                        if reduceMotion {
                             surfaceThemeRawValue = theme.rawValue
+                        } else {
+                            withAnimation(.snappy(duration: 0.24)) {
+                                surfaceThemeRawValue = theme.rawValue
+                            }
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
@@ -204,8 +210,12 @@ struct AppearanceSettingsSection: View {
     private func themePreviewCard(_ preset: AppTheme.Preset) -> some View {
         let isSelected = selectedPreset == preset
         return Button {
-            withAnimation(.snappy(duration: 0.24)) {
+            if reduceMotion {
                 presetRawValue = preset.rawValue
+            } else {
+                withAnimation(.snappy(duration: 0.24)) {
+                    presetRawValue = preset.rawValue
+                }
             }
         } label: {
             VStack(alignment: .leading, spacing: 7) {

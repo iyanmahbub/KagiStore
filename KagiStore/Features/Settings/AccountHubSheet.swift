@@ -49,101 +49,14 @@ struct AccountHubSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(
-                            privacyMask ? "Identity hidden" : (activeAccount?.appleIDEmail ?? activeCertificate?.name ?? "No active identity"),
-                            systemImage: "person.crop.circle.badge.checkmark"
-                        )
-                            .font(.headline)
-                            .lineLimit(1)
-                        if !privacyMask, let account = activeAccount {
-                            Text("\(account.teamName) · \(account.teamIdentifier)")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            let maximum = max(0, account.maxWeeklyAppIDs)
-                            let remaining = max(0, maximum - account.registeredAppIDCount)
-                            Text("Free Apple ID App ID quota: \(remaining) of \(maximum) remaining this week")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if !privacyMask, let activeCertificate {
-                            HStack {
-                                Text(activeCertificate.teamName ?? "Apple Developer certificate")
-                                Spacer()
-                                OCSPBadgePill(status: activeCertificate.revocationStatus)
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        } else {
-                            Text("Add an Apple ID or import a signing certificate to get started.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    NavigationLink {
-                        CertificatesView(container: container)
-                    } label: {
-                        Label("Certificates & Identity Vault", systemImage: "checkmark.seal")
-                    }
-                } header: {
-                    Text("Signing Identity")
-                }
-
-                Section {
-                    ForEach(SettingsGroup.allCases) { group in
-                        NavigationLink {
-                            SettingsGroupDetailView(
-                                group: group,
-                                container: container,
-                                logEntries: $logEntries,
-                                logExportURL: $logExportURL,
-                                showingLogs: $showingLogs
-                            )
-                        } label: {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(group.title)
-                                    Text(group.subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            } icon: {
-                                Image(systemName: group.symbol)
-                                    .foregroundStyle(AppTheme.accent)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Settings")
-                }
-
-                Section {
-                    NavigationLink {
-                        HomeView(container: container)
-                    } label: {
-                        Label("Legacy Home Dashboard", systemImage: "rectangle.grid.2x2")
-                    }
-                    NavigationLink {
-                        DiscoverView(container: container)
-                    } label: {
-                        Label("Legacy Apps Catalog", systemImage: "safari")
-                    }
-                    NavigationLink {
-                        LibraryView(container: container)
-                    } label: {
-                        Label("Full Library & Signing Tools", systemImage: "square.stack.3d.up")
-                    }
-                    NavigationLink {
-                        SettingsFeatureView(container: container)
-                    } label: {
-                        Label("All Settings & More Tools", systemImage: "slider.horizontal.3")
-                    }
-                } header: {
-                    Text("More")
-                }
+                identitySection
+                quickAccessSection
+                settingsCategoriesSection
+                moreSection
             }
             .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background { AppTheme.canvasBackground.ignoresSafeArea() }
             .navigationDestination(isPresented: $showsCertificates) {
                 CertificatesView(container: container)
             }
@@ -164,5 +77,174 @@ struct AccountHubSheet: View {
                 }
             }
         }
+    }
+
+    private var identitySection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                identityHeader
+                if !privacyMask, let account = activeAccount {
+                    Text("\(account.teamName) · \(account.teamIdentifier)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    let maximum = max(0, account.maxWeeklyAppIDs)
+                    let remaining = max(0, maximum - account.registeredAppIDCount)
+                    Label(
+                        "\(remaining) of \(maximum) app IDs remaining this week",
+                        systemImage: "gauge"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                } else if !privacyMask, let activeCertificate {
+                    HStack {
+                        Label(
+                            activeCertificate.teamName ?? "Apple Developer certificate",
+                            systemImage: "person.text.rectangle"
+                        )
+                        Spacer(minLength: 8)
+                        OCSPBadgePill(status: activeCertificate.revocationStatus)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                } else {
+                    Text(privacyMask
+                         ? "Your signing identity is hidden by Privacy Mask."
+                         : "Add an Apple ID or import a signing certificate to get started.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 6)
+            .listRowBackground(Color.clear)
+
+            NavigationLink {
+                CertificatesView(container: container)
+            } label: {
+                Label("Certificates & Identity Vault", systemImage: "checkmark.seal")
+            }
+        } header: {
+            Text("Signing Identity")
+        }
+    }
+
+    private var quickAccessSection: some View {
+        Section {
+            NavigationLink {
+                DownloadsView(container: container)
+            } label: {
+                Label("Downloads", systemImage: "arrow.down.circle")
+            }
+            NavigationLink {
+                UpdatesView(container: container)
+            } label: {
+                Label("Updates", systemImage: "arrow.triangle.2.circlepath")
+            }
+            NavigationLink {
+                SourcesRootView(container: container)
+            } label: {
+                Label("Sources", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            NavigationLink {
+                SettingsFeatureView(container: container)
+            } label: {
+                Label("All Settings", systemImage: "slider.horizontal.3")
+            }
+        } header: {
+            Text("Quick Access")
+        }
+    }
+
+    private var settingsCategoriesSection: some View {
+        Section {
+            ForEach(SettingsGroup.allCases) { group in
+                NavigationLink {
+                    SettingsGroupDetailView(
+                        group: group,
+                        container: container,
+                        logEntries: $logEntries,
+                        logExportURL: $logExportURL,
+                        showingLogs: $showingLogs
+                    )
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.title)
+                            Text(group.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: group.symbol)
+                            .foregroundStyle(AppTheme.accent)
+                    }
+                }
+            }
+        } header: {
+            Text("Settings Categories")
+        }
+    }
+
+    private var moreSection: some View {
+        Section {
+            NavigationLink {
+                LibraryView(container: container)
+            } label: {
+                Label("Full Library & Signing Tools", systemImage: "square.stack.3d.up")
+            }
+            NavigationLink {
+                HomeView(container: container)
+            } label: {
+                Label("Legacy Home Dashboard", systemImage: "rectangle.grid.2x2")
+            }
+            NavigationLink {
+                DiscoverView(container: container)
+            } label: {
+                Label("Legacy Apps Catalog", systemImage: "safari")
+            }
+        } header: {
+            Text("More")
+        }
+    }
+
+    private var identitySymbol: String {
+        activeAccount == nil && activeCertificate == nil ? "person.crop.circle" : "person.crop.circle.fill"
+    }
+
+    private var identityTitle: String {
+        if privacyMask { return "Identity hidden" }
+        return activeAccount?.appleIDEmail ?? activeCertificate?.name ?? "No active identity"
+    }
+
+    private var identitySubtitle: String {
+        if activeAccount != nil { return "Apple ID signing" }
+        if activeCertificate != nil { return "Certificate signing" }
+        return "Set up signing to get started"
+    }
+
+    private var identityHeader: some View {
+        HStack(spacing: 14) {
+            Image(systemName: identitySymbol)
+                .font(.system(size: 42, weight: .regular))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, AppTheme.accent)
+                .frame(width: 58, height: 58)
+                .background(AppTheme.crystalGradient, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.24), lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(identityTitle)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                Text(identitySubtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { Color.clear.crystalSurface(cornerRadius: 20, tint: AppTheme.accent) }
+        .accessibilityElement(children: .combine)
     }
 }

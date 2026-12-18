@@ -6,6 +6,8 @@ import SwiftUI
 struct NavigationPreferencesSection: View {
     let router: TabRouter
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @AppStorage("defaultLaunchTab") private var launchTab = AppTab.home.rawValue
     @AppStorage("useIPadSidebarLayout") private var useIPadSidebarLayout = true
     @State private var editMode: EditMode = .inactive
@@ -37,7 +39,7 @@ struct NavigationPreferencesSection: View {
                     navigationRow(tab, router: router)
                 }
                 .onMove { source, destination in
-                    withAnimation(.snappy) {
+                    withAnimation(reduceMotion ? nil : .snappy) {
                         router.move(fromOffsets: source, toOffset: destination)
                     }
                 }
@@ -61,7 +63,7 @@ struct NavigationPreferencesSection: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(editMode.isEditing ? "Done" : "Reorder") {
-                    withAnimation(.snappy) {
+                    withAnimation(reduceMotion ? nil : .snappy) {
                         editMode = editMode.isEditing ? .inactive : .active
                     }
                 }

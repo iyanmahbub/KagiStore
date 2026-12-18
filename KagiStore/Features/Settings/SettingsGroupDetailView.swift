@@ -14,6 +14,7 @@ private enum SettingsDetailSheet: String, Identifiable {
 
 struct SettingsGroupDetailView: View {
     let group: SettingsGroup
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let container: AppContainer
     @Binding var logEntries: [String]
     @Binding var logExportURL: URL?
@@ -62,7 +63,7 @@ struct SettingsGroupDetailView: View {
                         Section {
                             ForEach(matchingEntries) { entry in
                                 Button {
-                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                                         proxy.scrollTo(entry.anchor, anchor: .top)
                                     }
                                 } label: {
@@ -79,7 +80,7 @@ struct SettingsGroupDetailView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Color.black.ignoresSafeArea())
+            .background { AppTheme.canvasBackground.ignoresSafeArea() }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(group.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -90,7 +91,7 @@ struct SettingsGroupDetailView: View {
             .task(id: focusAnchor) {
                 guard let focusAnchor else { return }
                 await Task.yield()
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                     proxy.scrollTo(focusAnchor, anchor: .top)
                 }
             }

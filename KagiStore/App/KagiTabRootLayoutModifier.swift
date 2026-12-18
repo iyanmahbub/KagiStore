@@ -37,7 +37,6 @@ struct KagiTabRootLayoutModifier: ViewModifier {
             .contentMargins(.horizontal, [.home, .discover, .library].contains(tab) ? 0 : 16, for: .scrollContent)
             .contentMargins(.top, [.home, .discover, .library].contains(tab) ? 0 : 8, for: .scrollContent)
             .listSectionSpacing(16)
-            .preferredColorScheme(.dark)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

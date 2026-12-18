@@ -141,6 +141,9 @@ struct UpdatesView: View { // swiftlint:disable:this type_body_length
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background { AppTheme.canvasBackground.ignoresSafeArea() }
         .navigationTitle("Updates")
         .task {
             cellularMonitor.start()

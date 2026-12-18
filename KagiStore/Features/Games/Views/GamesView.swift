@@ -141,7 +141,6 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(StorefrontStyle.canvas.ignoresSafeArea())
     }
 
     private func attachGameSheets<Content: View>(to content: Content) -> some View {
@@ -251,27 +250,26 @@ struct GamesView: View { // swiftlint:disable:this type_body_length
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(populatedGameCategories) { category in
-                        Button(category.title) { selectedGameCategory = category }
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 13).padding(.vertical, 8)
-                            .background(selectedGameCategory == category ? StorefrontStyle.blue.opacity(0.2) : StorefrontStyle.card, in: Capsule())
-                            .overlay(Capsule().strokeBorder(StorefrontStyle.hairline))
+                        StorefrontFilterChip(category.title, isSelected: selectedGameCategory == category) {
+                            selectedGameCategory = category
+                        }
                     }
                 }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(GameCatalogFilter.allCases) { filter in
-                        let selected = selectedGameFilters.contains(filter)
-                        Button {
-                            if selected { selectedGameFilters.remove(filter) } else { selectedGameFilters.insert(filter) }
-                        } label: {
-                            Label(filter.title, systemImage: filter.symbol)
-                                .font(.caption.weight(.medium))
-                                .padding(.horizontal, 10).padding(.vertical, 7)
-                                .background(selected ? StorefrontStyle.blue.opacity(0.18) : StorefrontStyle.card, in: Capsule())
+                        StorefrontFilterChip(
+                            filter.title,
+                            isSelected: selectedGameFilters.contains(filter),
+                            systemImage: filter.symbol
+                        ) {
+                            if selectedGameFilters.contains(filter) {
+                                selectedGameFilters.remove(filter)
+                            } else {
+                                selectedGameFilters.insert(filter)
+                            }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }

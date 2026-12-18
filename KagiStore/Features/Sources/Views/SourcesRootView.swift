@@ -125,6 +125,9 @@ struct SourcesRootView: View { // swiftlint:disable:this type_body_length
                 newsRows
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background { AppTheme.canvasBackground.ignoresSafeArea() }
         .navigationTitle("Sources")
         .searchable(text: $searchText, prompt: "Filter repositories")
         .toolbar {

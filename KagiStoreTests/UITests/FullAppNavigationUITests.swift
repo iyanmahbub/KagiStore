@@ -21,6 +21,13 @@ final class FullAppNavigationUITests: XCTestCase {
                 XCTAssertTrue(tabButton.waitForExistence(timeout: 8), "Missing primary tab: \(tab)")
                 tapPrimaryTab(tab, in: app)
                 attachScreenshot(of: app, named: "\(appearance)-\(slug(tab))")
+                if tab != "Search" {
+                    let profileButton = app.buttons["profile-avatar"]
+                    XCTAssertTrue(profileButton.waitForExistence(timeout: 8), "\(tab) must expose the profile control")
+                    profileButton.tap()
+                    XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 8))
+                    app.buttons["Done"].tap()
+                }
             }
             tapPrimaryTab("Today", in: app)
             app.buttons["profile-avatar"].tap()
@@ -49,7 +56,19 @@ final class FullAppNavigationUITests: XCTestCase {
             XCTAssertTrue(profileButton.waitForExistence(timeout: 8), "Today must expose the account profile")
             profileButton.tap()
             XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 8))
-            let settingsLink = app.buttons["All Settings & More Tools"]
+            for (linkTitle, destinationTitle) in [
+                ("Downloads", "Downloads"),
+                ("Updates", "Updates"),
+                ("Sources", "Sources")
+            ] {
+                let quickLink = app.buttons[linkTitle]
+                XCTAssertTrue(quickLink.waitForExistence(timeout: 6), "Missing Account quick link: \(linkTitle)")
+                quickLink.tap()
+                XCTAssertTrue(app.navigationBars[destinationTitle].waitForExistence(timeout: 8))
+                goBack(in: app)
+                XCTAssertTrue(app.navigationBars["Account"].waitForExistence(timeout: 6))
+            }
+            let settingsLink = app.buttons["All Settings"]
             XCTAssertTrue(settingsLink.waitForExistence(timeout: 8))
             settingsLink.tap()
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))

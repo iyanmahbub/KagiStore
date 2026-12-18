@@ -97,7 +97,7 @@ struct TodayView: View {
                     }
                     .padding(20)
                 }
-                .background(StorefrontStyle.canvas.ignoresSafeArea())
+                .background { AppTheme.canvasBackground.ignoresSafeArea() }
                 .navigationTitle("Release Story")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

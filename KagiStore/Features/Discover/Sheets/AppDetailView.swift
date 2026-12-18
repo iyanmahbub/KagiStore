@@ -104,7 +104,7 @@ struct AppDetailView: View {
             .padding(.vertical, 16)
         }
         .modifier(AppScrollEdgeFade())
-        .background(StorefrontStyle.canvas.ignoresSafeArea())
+        .background { AppTheme.canvasBackground.ignoresSafeArea() }
         .navigationTitle(current.name)
         .appDetailInlineNavigationTitleDisplayMode()
         .toolbar {

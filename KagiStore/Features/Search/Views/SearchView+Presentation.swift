@@ -289,6 +289,7 @@ extension SearchView {
             }
         }
         .contextMenu { resultActions(for: result) }
+        .listRowSeparator(.hidden)
     }
 
     var scopePicker: some View {
@@ -296,24 +297,13 @@ extension SearchView {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(orderedScopeOptions) { item in
-                        Button {
+                        StorefrontFilterChip(
+                            item.title,
+                            isSelected: scope == item,
+                            systemImage: item.symbol
+                        ) {
                             scope = item
-                        } label: {
-                            Label(item.title, systemImage: item.symbol)
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .foregroundStyle(Color.primary)
-                                .background(
-                                    Color(uiColor: scope == item ? .secondarySystemBackground : .tertiarySystemBackground),
-                                    in: Capsule()
-                                )
-                                .overlay {
-                                    Capsule().strokeBorder(Color.primary.opacity(scope == item ? 0.72 : 0.18), lineWidth: scope == item ? 1.5 : 1)
-                                }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(scope == item ? .isSelected : [])
                     }
                 }
                 .padding(.vertical, 2)

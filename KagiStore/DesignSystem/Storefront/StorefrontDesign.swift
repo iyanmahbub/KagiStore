@@ -8,23 +8,19 @@ import UIKit
 
 /// Visual tokens shared by the new storefront roots.
 enum StorefrontStyle {
-    static let canvas = Color(red: 6.0 / 255, green: 7.0 / 255, blue: 11.0 / 255)
-    static let card = Color(red: 18.0 / 255, green: 21.0 / 255, blue: 30.0 / 255)
-    static let hairline = Color.white.opacity(0.09)
-    static let blue = Color(red: 55.0 / 255, green: 132.0 / 255, blue: 1)
-    static let green = Color(red: 48.0 / 255, green: 209.0 / 255, blue: 105.0 / 255)
-    static let amber = Color(red: 1, green: 184.0 / 255, blue: 77.0 / 255)
-    static let red = Color(red: 1, green: 69.0 / 255, blue: 78.0 / 255)
+    /// Semantic colors keep the storefront aligned with the app's selected light/dark appearance.
+    static let card = Color(uiColor: .secondarySystemBackground)
+    static let hairline = Color.primary.opacity(0.10)
+    static let blue = Color.accentColor
+    static let green = Color.green
+    static let amber = Color.orange
+    static let red = Color.red
     static let screenSpacing: CGFloat = 16
     static let rowSpacing: CGFloat = 12
 
+    /// Uses the shared adaptive Liquid Glass treatment and its accessibility-safe fallback.
     static func surface(radius: CGFloat = 16) -> some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(card)
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(hairline, lineWidth: 1)
-            }
+        Color.clear.crystalSurface(cornerRadius: radius, tint: .accentColor)
     }
 }
 
@@ -46,8 +42,6 @@ struct StorefrontScreen<Content: View>: View {
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabledIfAvailable()
-        .background(StorefrontStyle.canvas.ignoresSafeArea())
-        .preferredColorScheme(.dark)
     }
 }
 

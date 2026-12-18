@@ -4,7 +4,10 @@ import SwiftUI
 
 /// A restrained press response for editorial and hero actions.
 struct StorefrontPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.appReduceMotionEnabled) private var appReduceMotion
+
+    private var reduceMotion: Bool { systemReduceMotion || appReduceMotion }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

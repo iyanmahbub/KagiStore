@@ -5,6 +5,45 @@ import Storage
 import SwiftData
 import SwiftUI
 
+private struct SignerArchiveProbe: Sendable {
+    let appID: UUID
+    let archiveURL: URL?
+    let originalArchiveURL: URL?
+    let archiveRelativePath: String?
+    let originalArchiveRelativePath: String?
+
+    var hasAvailableArchive: Bool {
+        resolvedArchiveURL != nil || resolvedOriginalArchiveURL != nil
+    }
+
+    private var resolvedArchiveURL: URL? {
+        resolveArchiveURL(for: archiveURL) ?? resolveArchiveURL(for: originalArchiveURL)
+    }
+
+    private var resolvedOriginalArchiveURL: URL? {
+        LibraryArchiveURLResolver.resolve(relativePath: originalArchiveRelativePath)
+            ?? LibraryArchiveURLResolver.resolve(originalArchiveURL)
+            ?? LibraryArchiveURLResolver.resolve(relativePath: archiveRelativePath)
+            ?? LibraryArchiveURLResolver.resolve(archiveURL)
+    }
+
+    private func resolveArchiveURL(for storedURL: URL?) -> URL? {
+        guard let storedURL else {
+            return LibraryArchiveURLResolver.resolve(relativePath: originalArchiveRelativePath)
+                ?? LibraryArchiveURLResolver.resolve(relativePath: archiveRelativePath)
+        }
+        if storedURL == archiveURL,
+           let current = LibraryArchiveURLResolver.resolve(relativePath: archiveRelativePath) {
+            return current
+        }
+        if storedURL == originalArchiveURL,
+           let original = LibraryArchiveURLResolver.resolve(relativePath: originalArchiveRelativePath) {
+            return original
+        }
+        return LibraryArchiveURLResolver.resolve(storedURL)
+    }
+}
+
 struct SignerView: View {
     let container: AppContainer
 
@@ -14,6 +53,8 @@ struct SignerView: View {
     @State private var appToSign: StoredLibraryApp?
     @State private var startsWithInstall = false
     @State private var statusMessage: String?
+    @State private var availableArchiveIDs: Set<UUID> = []
+    @State private var hasResolvedArchiveAvailability = false
 
     private enum SignerFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -24,11 +65,41 @@ struct SignerView: View {
         var id: String { rawValue }
     }
 
-    private var managedApps: [StoredLibraryApp] {
-        libraryApps.filter { app in
-            let archiveURLs = [app.resolvedArchiveURL, app.resolvedOriginalArchiveURL].compactMap { $0 }
-            return archiveURLs.contains { FileManager.default.fileExists(atPath: $0.path) }
+    private var archiveAvailabilityKey: String {
+        libraryApps.map { app in
+            [
+                app.id.uuidString,
+                app.archiveURL?.absoluteString ?? "",
+                app.originalArchiveURL?.absoluteString ?? "",
+                app.archiveRelativePath ?? "",
+                app.originalArchiveRelativePath ?? ""
+            ].joined(separator: "|")
         }
+        .joined(separator: "\n")
+    }
+
+    private var managedApps: [StoredLibraryApp] {
+        libraryApps.filter { availableArchiveIDs.contains($0.id) }
+    }
+
+    @MainActor
+    private func refreshArchiveAvailability() async {
+        hasResolvedArchiveAvailability = false
+        let probes = libraryApps.map { app in
+            SignerArchiveProbe(
+                appID: app.id,
+                archiveURL: app.archiveURL,
+                originalArchiveURL: app.originalArchiveURL,
+                archiveRelativePath: app.archiveRelativePath,
+                originalArchiveRelativePath: app.originalArchiveRelativePath
+            )
+        }
+        let availableIDs = await Task.detached(priority: .utility) {
+            Set(probes.compactMap { $0.hasAvailableArchive ? $0.appID : nil })
+        }.value
+        guard !Task.isCancelled else { return }
+        availableArchiveIDs = availableIDs
+        hasResolvedArchiveAvailability = true
     }
 
     private var filteredApps: [StoredLibraryApp] {
@@ -57,7 +128,15 @@ struct SignerView: View {
                 VirtualContainerListView(container: container, searchText: searchText)
             } else {
                 StorefrontScreen {
-                    if filteredApps.isEmpty {
+                    if !hasResolvedArchiveAvailability {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                            Text("Checking saved app archives…")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 180)
+                    } else if filteredApps.isEmpty {
                         emptyState
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
@@ -70,7 +149,6 @@ struct SignerView: View {
                 }
             }
         }
-        .background(StorefrontStyle.canvas.ignoresSafeArea())
         .navigationTitle("Signer")
         .searchable(text: $searchText, prompt: "Search apps and bundle IDs")
         .toolbar {
@@ -79,7 +157,7 @@ struct SignerView: View {
                     Button("Downloads", systemImage: "arrow.down.circle") {
                         container.tabs.downloadsPresented = true
                     }
-                    Button("Account & Legacy Destinations", systemImage: "person.crop.circle") {
+                    Button("Account & Settings", systemImage: "person.crop.circle") {
                         container.tabs.accountPresented = true
                     }
                     Button("Signing Identities", systemImage: "checkmark.seal") {
@@ -91,6 +169,9 @@ struct SignerView: View {
                 }
                 .accessibilityLabel("Signer actions")
             }
+        }
+        .task(id: archiveAvailabilityKey) {
+            await refreshArchiveAvailability()
         }
         .sheet(item: $appToSign, onDismiss: { startsWithInstall = false }) { app in
             SigningSheetView(app: app, container: container, startsWithInstall: startsWithInstall)
@@ -109,13 +190,9 @@ struct SignerView: View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(SignerFilter.allCases) { filter in
-                    Button(filter.rawValue) { selectedFilter = filter }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 9)
-                        .background(selectedFilter == filter ? StorefrontStyle.blue.opacity(0.22) : StorefrontStyle.card, in: Capsule())
-                        .overlay(Capsule().strokeBorder(selectedFilter == filter ? StorefrontStyle.blue.opacity(0.45) : StorefrontStyle.hairline))
-                        .accessibilityAddTraits(selectedFilter == filter ? .isSelected : [])
+                    StorefrontFilterChip(filter.rawValue, isSelected: selectedFilter == filter) {
+                        selectedFilter = filter
+                    }
                 }
             }
         }
@@ -137,7 +214,7 @@ struct SignerView: View {
                  : "Try another app name or bundle identifier.")
                 .font(.subheadline).foregroundStyle(.secondary)
             if searchText.isEmpty {
-                Button("Open Account & Legacy Destinations", systemImage: "person.crop.circle") {
+                Button("Open Account & Settings", systemImage: "person.crop.circle") {
                     container.tabs.accountPresented = true
                 }
                 .font(.subheadline.weight(.semibold))
@@ -150,7 +227,15 @@ struct SignerView: View {
     }
 
     private func signerRow(_ app: StoredLibraryApp) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let encryptionLabel = app.isFairPlayEncrypted ? "Encrypted" : nil
+        let appStatus = [app.originKind.capitalized, encryptionLabel, app.bundleIdentifier]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+        let statusTint = app.isFairPlayEncrypted
+            ? StorefrontStyle.red
+            : (app.originKind == "signed" ? StorefrontStyle.green : StorefrontStyle.amber)
+
+        return VStack(alignment: .leading, spacing: 10) {
             StorefrontAppRow(
                 package: AppPackage(
                     name: app.name,
@@ -159,8 +244,8 @@ struct SignerView: View {
                     downloadURL: app.resolvedArchiveURL ?? app.resolvedOriginalArchiveURL
                 ),
                 sourceCount: nil,
-                status: "\(app.originKind.capitalized)\(app.isFairPlayEncrypted ? " · Encrypted" : "") · \(app.bundleIdentifier)",
-                statusTint: app.isFairPlayEncrypted ? StorefrontStyle.red : (app.originKind == "signed" ? StorefrontStyle.green : StorefrontStyle.amber),
+                status: appStatus,
+                statusTint: statusTint,
                 showsCatalogActions: false,
                 isEmbedded: true,
                 onOpen: { appToSign = app },
