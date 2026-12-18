@@ -7,6 +7,31 @@ import KagiStoreArchives
 import XCTest
 
 final class CodeResourcesHasherTests: XCTestCase {
+    func testHashesKnownSHA256Vectors() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiDigestVectors-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try Data().write(to: root.appendingPathComponent("empty"))
+        try Data("abc".utf8).write(to: root.appendingPathComponent("message"))
+        let results = try await CodeResourcesHasher.hashFiles(
+            under: root,
+            relativePaths: ["message", "empty"]
+        )
+
+        XCTAssertEqual(results.map(\.relativePath), ["empty", "message"])
+        guard results.count == 2 else { return }
+        XCTAssertEqual(
+            results[0].sha256.map { String(format: "%02x", $0) }.joined(),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        )
+        XCTAssertEqual(
+            results[1].sha256.map { String(format: "%02x", $0) }.joined(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        )
+    }
+
     func testHashesFilesConcurrentlyWithStableSortedResults() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiCoreHash-\(UUID().uuidString)", isDirectory: true)

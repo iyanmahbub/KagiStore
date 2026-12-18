@@ -229,6 +229,8 @@ jobs:
           save-cache: 'false'
           generate-project: 'false'
           setup-log: ${{ runner.temp }}/core-setup.log
+      - name: Verify local build inputs
+        run: python3 -m unittest discover -s scripts/tests -p 'test_build_inputs.py' -v
       - name: Run KagiStoreCore unit tests
         shell: bash
         env:
