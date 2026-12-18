@@ -27,7 +27,7 @@ let package = Package(
     ],
     dependencies: [
         // A locally vendored XCFramework keeps signing builds self-contained and reproducible.
-        .package(path: "../BuildSupport/OpenSSL")
+        .package(path: "Frameworks/OpenSSL")
     ],
     targets: [
         .target(

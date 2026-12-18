@@ -113,8 +113,8 @@ KagiStore/
   DesignSystem/            Shared controls, themes, and visual tokens
   Features/                Product screens grouped by domain
   Resources/Assets.xcassets App icons and image assets
-BuildSupport/               Verified local build inputs
 KagiStoreCore/
+  Frameworks/              Local signing framework package
   Sources/KagiFoundation/  KagiFoundation models and shared protocols
   Sources/Standard/        Compatibility signing backend
   Sources/Native/          Apple ID workflows and the separate standalone Native C signer
@@ -124,7 +124,7 @@ KagiStoreCore/
 KagiStoreShare/           Share extension for repository links and imported files
 KagiStoreWidgets/         Certificate-health widget and download activities
 .github/workflows/        Build, release, Pages, and scheduled automation
-scripts/                  Dependency setup, packaging, rebranding, and release helpers
+scripts/                  Setup, packaging, release helpers, and setup resources
 docs/                      Architecture guide and release website
 config/                    Channel-specific Xcode build settings
 ```
