@@ -402,7 +402,7 @@ struct AppsView: View {
         if url.isFileURL {
             containerImportURL = url
             isShowingContainerImport = true
-        } else if let package = packages.first(where: { $0.downloadURL == url }) {
+        } else if let package = listings.lazy.flatMap(\.apps).first(where: { $0.downloadURL == url }) {
             sendToContainer(package)
         } else {
             statusTitle = "Send to Container"
