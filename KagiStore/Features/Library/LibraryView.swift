@@ -198,7 +198,7 @@ private struct LibraryDetailView: View {
                         LabeledContent("Profile expiry") {
                             ExpiryPill(expiry: entry.profileExpiry)
                         }
-                        if let signedWith = entry.signedWith {
+                        if entry.signedWith != nil {
                             let profiles = signingStore.profiles(covering: bundleIdentifier)
                             if profiles.isEmpty {
                                 Text("Import a profile covering this app to refresh it.")
@@ -208,7 +208,6 @@ private struct LibraryDetailView: View {
                                 LabeledContent("Renewable profiles",
                                                value: "\(profiles.count)")
                             }
-                            _ = signedWith
                         }
                     }
                     if let error = entry.lastError {
