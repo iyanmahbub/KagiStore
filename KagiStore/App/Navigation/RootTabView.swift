@@ -6,6 +6,7 @@ struct RootTabView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadStore: DownloadStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -26,11 +27,24 @@ struct RootTabView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
         .tint(Theme.accent)
+        .overlay(alignment: .bottom) {
+            if let suggestion = environment.clipboardWatcher.suggestion {
+                ClipboardImportPrompt(suggestion: suggestion,
+                                      watcher: environment.clipboardWatcher,
+                                      downloads: downloadStore)
+                    .padding(.bottom, 12)
+            }
+        }
         .onAppear {
             applyPendingRoute()
         }
         .onChange(of: environment.pendingRoute) { _ in
             applyPendingRoute()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            environment.clipboardWatcher.start()
+            Task { await environment.clipboardWatcher.inspectOnForeground() }
         }
     }
 

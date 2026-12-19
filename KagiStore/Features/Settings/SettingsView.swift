@@ -22,6 +22,7 @@ struct SettingsView: View {
     @State private var localServerRunning = false
     @State private var updateNotice: String?
     @State private var updateURL: URL?
+    @State private var showAnisetteSheet = false
 
     var body: some View {
         NavigationStack {
@@ -140,6 +141,15 @@ struct SettingsView: View {
                 let limit: Int64? = enabled ? DownloadManager.defaultByteLimit : nil
                 Task { await environment.downloadManager.setByteLimit(limit) }
             }
+            Toggle(isOn: Binding(get: { environment.clipboardWatcher.isEnabled },
+                                 set: { environment.clipboardWatcher.setEnabled($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Clipboard IPA imports")
+                    Text("Offer a one-time import when a direct IPA link is copied.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         } header: {
             Text("Downloads")
         }
@@ -154,13 +164,25 @@ struct SettingsView: View {
                 Text("Native").tag(SigningBackendSelection.native)
             }
 
-            TextField("Anisette server", text: Binding(
-                get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
-                set: { settingsStore.anisetteServerURL = URL(string: $0) }
-            ))
-            .keyboardType(.URL)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
+            Button {
+                showAnisetteSheet = true
+            } label: {
+                HStack {
+                    Text("Anisette server")
+                    Spacer()
+                    Text(settingsStore.anisetteServerURL?.host ?? "Not configured")
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .sheet(isPresented: $showAnisetteSheet) {
+                AnisetteServerSheet(serverURLString: Binding(
+                    get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
+                    set: { settingsStore.anisetteServerURL = URL(string: $0) }
+                ))
+            }
 
             TextField("Account relay", text: Binding(
                 get: { settingsStore.accountRelayURL?.absoluteString ?? "" },

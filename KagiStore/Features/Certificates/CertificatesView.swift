@@ -8,10 +8,11 @@ struct CertificatesView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
     @EnvironmentObject private var environment: AppEnvironment
 
-    @State private var showP12Importer = false
-    @State private var showProfileImporter = false
     @State private var showSignIn = false
+    @State private var showImportSheet = false
+    @State private var importSheetStartsWithZIP = false
     @State private var pendingP12: URL?
+    @State private var exportedIdentity: ExportedPKCS12Document?
 
     var body: some View {
         NavigationStack {
@@ -22,38 +23,31 @@ struct CertificatesView: View {
             .navigationTitle("Certificates")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            showP12Importer = true
-                        } label: {
-                            Label("Import certificate (.p12)", systemImage: "lock.shield")
-                        }
-                        Button {
-                            showProfileImporter = true
-                        } label: {
-                            Label("Import profile (.mobileprovision)", systemImage: "doc.badge.gearshape")
-                        }
-                        Button {
-                            showSignIn = true
-                        } label: {
-                            Label("Sign in with Apple ID", systemImage: "person.badge.key")
-                        }
-                    } label: {
-                        Label("Add", systemImage: "plus")
-                    }
+                    CertificatesImportToolbarMenu(
+                        onImportCertificate: {
+                            importSheetStartsWithZIP = false
+                            showImportSheet = true
+                        },
+                        onImportArchive: {
+                            importSheetStartsWithZIP = true
+                            showImportSheet = true
+                        },
+                        onAppleID: { showSignIn = true })
                 }
             }
-            .fileImporter(isPresented: $showP12Importer,
-                          allowedContentTypes: [.data],
-                          allowsMultipleSelection: false) { result in
-                guard case .success(let urls) = result, let url = urls.first else { return }
-                pendingP12 = url
+            .sheet(isPresented: $showImportSheet) {
+                ImportCertificateSheet(startsWithZIPImport: importSheetStartsWithZIP)
             }
-            .fileImporter(isPresented: $showProfileImporter,
-                          allowedContentTypes: [.data],
-                          allowsMultipleSelection: false) { result in
-                guard case .success(let urls) = result, let url = urls.first else { return }
-                signingStore.importProfile(contentsOf: url)
+            .fileExporter(isPresented: Binding(
+                get: { exportedIdentity != nil },
+                set: { if !$0 { exportedIdentity = nil } }
+            ),
+            document: exportedIdentity,
+            contentType: .pkcs12) { result in
+                if case .failure(let error) = result {
+                    signingStore.lastError = "Could not export the certificate: "
+                        + error.localizedDescription
+                }
             }
             .sheet(isPresented: Binding(
                 get: { pendingP12 != nil },
@@ -67,7 +61,7 @@ struct CertificatesView: View {
                 }
             }
             .sheet(isPresented: $showSignIn) {
-                SignInSheet()
+                AppleIDSignInSheet()
             }
             .onChange(of: environment.pendingP12URL) { _, staged in
                 guard let staged else { return }
@@ -204,6 +198,15 @@ struct CertificatesView: View {
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
                         Spacer()
+                        Button {
+                            exportIdentity(identity)
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Export certificate")
                         ExpiryPill(expiry: identity.notAfter)
                     }
                     Text(identity.commonName
@@ -268,6 +271,17 @@ struct CertificatesView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
         }
+    }
+
+    /// Hands the stored `.p12` bytes of one identity to the export surface.
+    private func exportIdentity(_ identity: PKCS12Identity) {
+        guard let stored = signingStore.exportableCertificates()
+            .first(where: { $0.label == identity.label }),
+              !stored.p12.isEmpty else {
+            signingStore.lastError = "The stored certificate bytes are unavailable for export."
+            return
+        }
+        exportedIdentity = ExportedPKCS12Document(data: stored.p12)
     }
 
     private var profilesSection: some View {
