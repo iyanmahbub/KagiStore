@@ -55,15 +55,15 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      - path: KagiStoreShare
+      - path: Extensions/Share
         excludes:
           - "Info.plist"
           - "KagiStoreShare.entitlements"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).share
-        INFOPLIST_FILE: KagiStoreShare/Info.plist
-        CODE_SIGN_ENTITLEMENTS: KagiStoreShare/KagiStoreShare.entitlements
+        INFOPLIST_FILE: Extensions/Share/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/Share/KagiStoreShare.entitlements
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -74,15 +74,15 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      - path: KagiStoreWidgets
+      - path: Extensions/Widgets
         excludes:
           - "Info.plist"
           - "KagiStoreWidgets.entitlements"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets
-        INFOPLIST_FILE: KagiStoreWidgets/Info.plist
-        CODE_SIGN_ENTITLEMENTS: KagiStoreWidgets/KagiStoreWidgets.entitlements
+        INFOPLIST_FILE: Extensions/Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/Widgets/KagiStoreWidgets.entitlements
         SKIP_INSTALL: YES
     dependencies:
       - package: KagiStoreKit

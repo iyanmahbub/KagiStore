@@ -7,65 +7,114 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 ```
 ┌─────────────────────────── KagiStore (app) ───────────────────────────┐
 │  KagiStoreApp → AppEnvironment (composition root)                    │
-│  Navigation/  RootTabView, deep-link router                          │
-│  State/       SourceStore · LibraryStore · DownloadStore ·            │
-│               SigningStore · SettingsStore · PairingStore            │
-│  Features/    Discover · Library · Certificates · Tools · Settings    │
-│  Intents/     App Intents (refresh, download, queue status)           │
+│  App/Navigation  RootTabView, tab layout                              │
+│  App/Routing     deep-link router                                     │
+│  App/State       SourceStore · LibraryStore · DownloadStore ·         │
+│                  SigningStore · SettingsStore · PairingStore          │
+│  App/Environment AppEnvironment (wiring, bootstrap)                   │
+│  Features/       Discover · Library · Certificates · Tools · Settings │
+│  Intents/        App Intents (refresh, download, queue status)        │
+│  DesignSystem/   components, themes, share sheet, QR                  │
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │ import KagiStoreKit
 ┌───────────────────────────────▼───────────────────────────────────────┐
-│                       KagiStoreKit (package)                         │
-│  Support       SHA-256, logging, version parsing, expiry math        │
-│  Models        StoreApp · AppVersion · AppSource · LibraryEntry       │
-│  Configuration StoreConfiguration + file store, credential vault     │
-│  Networking    HTTPClient, SourceClient (ETag cache), DownloadManager │
-│  Sources       manifest parsing, catalog merge, list import/export   │
-│  Archives      ZIP reader/writer, DEFLATE, CRC-32, IPA inspection    │
-│  Signing       DER, profiles, PKCS#12, entitlements, code directory,  │
-│                CMS, native code signer                               │
-│  Sideload      install pipeline, queue, refresh engine, OTA          │
-│  Device        pairing records, loopback tunnel, device link, JIT,   │
-│                GPX location playback                                 │
-│  Account       session, relay authorizer, certificate issuance,      │
-│                profile provisioning                                  │
+│                       KagiStoreKit (package)                          │
+│  Accounts        AppleID · Sessions · DeveloperPortal                 │
+│  Certificates    Identity · Revocation                                │
+│  Provisioning    Profiles (payload extraction; CMS verify separate)   │
+│  Signing         Contracts · Selection · Engines/{Core,Standard,      │
+│                  Native}                                              │
+│  IPA             Inspection · Archive · Modification                  │
+│  Installation    InstallationService · Diagnostics                    │
+│  OnDevice        Tunnel · LocalHTTPS · WirelessInstallation           │
+│  Devices         Pairing · Communication · Location                   │
+│  Sources         Parsing · Providers · Refresh · Repository · Security│
+│  Downloads       Queue                                                │
+│  Updates         ProfileRefresh                                       │
+│  Tweaks          Injection · Packages                                 │
+│  JIT             Sessions                                             │
+│  Files           Import                                               │
+│  Backup          Export                                               │
+│  SystemServices  Networking · Logging · Keychain · Security · Storage │
+│  Shared          Models · Errors · Utilities                          │
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
+## Subsystem layout
+
+`KagiStoreKit/Sources/KagiStoreKit/` is organized as the target
+subsystem list: `Accounts`, `Certificates`, `Provisioning`, `Signing`,
+`IPA`, `OnDevice`, `Installation`, `Devices`, `Sources`, `Apps`,
+`Downloads`, `Updates`, `Tweaks`, `Containers`, `JIT`, `Files`,
+`Automation`, `Backup`, `Jobs`, `SystemServices`, `Shared`. Folders that
+have no code yet (`Apps`, `Containers`, `Automation`, `Jobs`) appear as
+subsystems land; the folder list is enforced by `scripts/check_repo.py`.
+
+**The package is still a single Swift target.** Folder separation is
+organizational, not target-level isolation: any file can reference any
+other. Boundaries are therefore enforced statically —
+`check_repo.py` fails on unknown subsystem folders, on signing engines
+referencing installation machinery, and on installation containing
+signing primitives. When subsystems stabilize, the natural split is one
+target per bounded context with explicit `import` edges.
+
+The tests tree (`KagiStoreKit/Tests/KagiStoreKitTests/`) mirrors the
+same subsystem folders. App-level `KagiStoreTests/` and
+`KagiStoreUITests/` targets are planned alongside the Store tab work;
+until then the unit-test bundle covers the package.
+
+Extensions live under `Extensions/` (`Share`, `Widgets`) as separate
+app-extension targets embedded by the app. The App Intents sources still
+compile into the app target (`KagiStore/Intents/`); splitting them into
+a third extension target is planned, not yet done.
+
+## Signing engines
+
+`Signing/Contracts/` defines the `SigningEngine` contract, the request
+and result value types, `SigningConfiguration`, and
+`SigningCapabilities`. `Signing/Selection/` picks an engine: an explicit
+choice, or the automatic selection that walks a compatibility table and
+**fails closed** when no engine satisfies the required capabilities.
+`Signing/Engines/` holds three independent implementations:
+
+- **Core** — the original KagiStore pipeline (code directory, fixed-point
+  CMS, entitlements policy) preserved as-is.
+- **Standard** — staged resign flow (stage → modify → sign → verify)
+  with its own structural post-sign verification.
+- **Native** — the deep-verification engine: re-parses every signature
+  it produced, re-hashes code-directory pages, and checks the embedded
+  profile before reporting success.
+
+Engines share low-level primitives (DER, SHA-256) from `Shared` and
+`SystemServices`; they never call each other, and they never reference
+`Installation` types.
+
+## Boundary guards
+
+`scripts/check_repo.py` runs eight rule groups: root-website
+references, forbidden legacy tokens, legacy metadata, required layout,
+AI-era naming (plus the retired predecessor name of SystemServices), third-party
+imports (Apple frameworks and first-party modules only), secret
+redaction for log/print calls, and subsystem boundaries. The rules are
+unit-tested in `scripts/tests/test_check_repo.py`.
+
 ## Data flow: one install
 
-1. **Discover** renders `SourceCatalog`, the merge of every enabled
-   `AppSource`, deduplicated by bundle identifier with versions unioned
-   across publishers.
-2. Tapping Get builds an `InstallRequest` and hands it to `InstallQueue`.
-3. The queue runs `InstallPipeline`, a single ordered state machine:
-   `validating → downloading → inspecting → signing → packaging →
-   delivering → finished`, reporting `InstallProgress` at each stage.
-4. Signing draws `InstallPipeline.SigningMaterial` (identity + profile)
-   from `SigningStore`, which matches a profile to the bundle identifier
-   being installed.
-5. Delivery is one of three channels — tunnel stages, an
-   `itms-services` OTA manifest, or file export — selected per request
-   but executed by the same pipeline.
-6. **Library** records the outcome: status, signer, profile expiry, and
-   the update check against the catalog.
+Sources feed the catalog; a tap enqueues a download; the download store
+hands the finished archive to the install pipeline; the pipeline asks
+the signing engine contract for a signature (engine chosen by the
+selection policy), then the chosen installation method transfers the
+signed package, verifies it on device, updates the library, and records
+the activity.
 
 ## Persistence
 
-Everything the user owns lives as plain files under Application Support
-`KagiStore/`:
-
-| File               | Owner          | Contents                          |
-| ------------------ | -------------- | --------------------------------- |
-| `configuration.json` | `SettingsStore` | preferences                    |
-| `sources.json`     | `SourceStore`  | feed records, sort order, errors  |
-| `library.json`     | `LibraryStore` | installed/imported apps           |
-| `Profiles/*.mobileprovision` | `SigningStore` | imported profiles       |
-| `Imports/`, `Downloads/`, `Exports/` | pipeline stages | packages          |
-
-Secrets never touch those files: `.p12` blobs are sealed in the keychain
-through `CredentialVault`, and pairing records live in `PairingVault`
-with device-only accessibility.
+- Credentials and sessions: Keychain (`CredentialVault`).
+- Settings: JSON via `StoreConfiguration` (lenient decoding, so new
+  fields never brick an older file).
+- Sources, library, downloads: JSON documents in Application Support,
+  written atomically.
+- Signing workspace: scratch directory per run, removed on completion.
 
 ## Concurrency
 
@@ -90,3 +139,8 @@ All web assets live in `docs/website/` — GitHub Pages serves that
 directory directly. `scripts/check_website.py` validates links and the
 release feed; `scripts/check_repo.py` enforces that nothing web-related
 grows anywhere else.
+
+## Sources
+
+Upstream references, licenses, and what was adapted from each are
+recorded in [SOURCES.md](SOURCES.md).
