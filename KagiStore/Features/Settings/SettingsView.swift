@@ -59,9 +59,8 @@ struct SettingsView: View {
         Section {
             Picker("Source refresh", selection: $settingsStore.refreshPolicy) {
                 Text("Manual only").tag(StoreConfiguration.RefreshPolicy.manual)
-                Text("On launch").tag(StoreConfiguration.RefreshPolicy.onLaunch)
-                Text("Every 6 hours").tag(StoreConfiguration.RefreshPolicy.every6Hours)
-                Text("Daily").tag(StoreConfiguration.RefreshPolicy.daily)
+                Text("When the app opens").tag(StoreConfiguration.RefreshPolicy.automatic)
+                Text("Keep them always fresh").tag(StoreConfiguration.RefreshPolicy.aggressive)
             }
             Button("Refresh sources now") {
                 Task { await sourceStore.refreshAll() }

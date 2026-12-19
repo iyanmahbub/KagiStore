@@ -52,14 +52,10 @@ final class SourceStore: ObservableObject {
         try? data.write(to: fileURL, options: .atomic)
     }
 
-    /// First-run starter set: the public feeds most people want anyway.
+    /// First-run state: no sources. Discover shows an empty state that
+    /// links to the sources sheet, where feeds are added explicitly.
     private static func builtinRecords() -> [SourceRecord] {
-        [
-            SourceRecord(feedURL: URL(string: "https://apps.altstore.io/api/v2/apps")!,
-                         displayName: "AltStore Catalog", sortOrder: 0),
-            SourceRecord(feedURL: URL(string: "https://api.github.com/repos/FrontPageTech/app/releases")!,
-                         displayName: "Release feeds", sortOrder: 1),
-        ]
+        []
     }
 
     // MARK: - List management
@@ -192,5 +188,10 @@ final class SourceStore: ObservableObject {
     /// Looks up one app across the catalog.
     func app(bundleIdentifier: String) -> StoreApp? {
         catalog.entry(bundleIdentifier: bundleIdentifier)?.app
+    }
+
+    /// Which enabled sources publish a given app.
+    func sources(publishing bundleIdentifier: String) -> [AppSource] {
+        catalog.sources(publishing: bundleIdentifier)
     }
 }

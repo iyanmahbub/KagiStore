@@ -72,7 +72,7 @@ struct DiscoverView: View {
                     if !newsItems.isEmpty, searchText.isEmpty {
                         newsSection
                     }
-                    ForEach(results) { entry in
+                    ForEach(results, id: \.app.bundleIdentifier) { entry in
                         Button {
                             selectedApp = entry.app
                         } label: {
