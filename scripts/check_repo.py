@@ -198,9 +198,10 @@ REQUIRED_LAYOUT = [
     "README.md",
     ".github/workflows/ci.yml",
     ".github/workflows/pages.yml",
+    ".github/workflows/release.yml",
     "KagiStoreTests/DeepLinkRouterTests.swift",
     "KagiStoreUITests/SmokeTests.swift",
-    "KagiStoreKit/Sources/KagiStoreKit/Jobs/Queue/JobState.swift",
+    "KagiStoreKit/Sources/Jobs/Queue/JobState.swift",
     "docs/SECURITY.md",
     "docs/TESTING.md",
     "KagiStore/Resources/Localizations/en.lproj/Localizable.strings",
@@ -210,8 +211,8 @@ REQUIRED_LAYOUT = [
     "Extensions/AppIntents/Refresh/RefreshSourcesIntent.swift",
     "Extensions/AppIntents/Downloads/DownloadAppIntent.swift",
     "Extensions/AppIntents/Installation/InstallQueueStatusIntent.swift",
-    "KagiStoreKit/Sources/KagiStoreKit/OnDevice/Bootstrap/BootstrapState.swift",
-    "KagiStoreKit/Sources/KagiStoreKit/SystemServices/Database/Migrations/SchemaMigration.swift",
+    "KagiStoreKit/Sources/OnDevice/Bootstrap/BootstrapState.swift",
+    "KagiStoreKit/Sources/SystemServices/Database/Migrations/SchemaMigration.swift",
     "KagiStoreTests/SigningTests/CoreSigningTests.swift",
     "KagiStoreTests/JobTests.swift",
     "KagiStoreTests/IPATests.swift",
@@ -222,26 +223,38 @@ REQUIRED_LAYOUT = [
     "Extensions/Widgets/Downloads/DownloadsWidget.swift",
     "Extensions/Widgets/Refresh/RefreshWidget.swift",
     "Extensions/Share/Processing/ShareProcessingCoordinator.swift",
-    "KagiStoreKit/Sources/KagiStoreKit/Backup/Encryption/BackupEnvelope.swift",
-    "KagiStoreKit/Sources/KagiStoreKit/Automation/Rules/AutomationRule.swift",
-    "KagiStoreKit/Sources/KagiStoreKit/Containers/GuestApps/GuestAppManifest.swift",
-    "KagiStoreKit/Sources/KagiStoreKit/Jobs/Queue/JobQueueStore.swift",
+    "KagiStoreKit/Sources/Backup/Encryption/BackupEnvelope.swift",
+    "KagiStoreKit/Sources/Automation/Rules/AutomationRule.swift",
+    "KagiStoreKit/Sources/Containers/GuestApps/GuestAppManifest.swift",
+    "KagiStoreKit/Sources/Jobs/Queue/JobQueueStore.swift",
     "docs/Engineering/SubsystemBoundaries.md",
     "docs/Guides/RealDeviceValidation.md",
     "KagiStoreTests/RegressionTests/SigningModePersistenceTests.swift",
 ]
 
-#: Directories that must exist: subsystem roots and the signing
-#: backend layout. Kept apart from files so fixtures can create them
-#: as directories.
+#: Directories that must exist: subsystem roots, the signing backend
+#: layout, and the boundary directories documented in
+#: docs/Engineering/SubsystemBoundaries.md. Kept apart from files so
+#: fixtures can create them as directories.
 REQUIRED_DIRS = [
-    "KagiStoreKit/Sources/KagiStoreKit/Apps",
-    "KagiStoreKit/Sources/KagiStoreKit/Containers",
-    "KagiStoreKit/Sources/KagiStoreKit/Automation",
-    "KagiStoreKit/Sources/KagiStoreKit/Jobs",
-    "KagiStoreKit/Sources/KagiStoreKit/Signing/Backends",
-    "KagiStoreKit/Sources/KagiStoreKit/Signing/Preparation",
-    "KagiStoreKit/Sources/KagiStoreKit/Signing/Verification",
+    "KagiStoreKit/Sources/Apps",
+    "KagiStoreKit/Sources/Containers",
+    "KagiStoreKit/Sources/Automation",
+    "KagiStoreKit/Sources/Jobs",
+    "KagiStoreKit/Sources/Signing/Backends",
+    "KagiStoreKit/Sources/Signing/Preparation",
+    "KagiStoreKit/Sources/Signing/Verification",
+    # Boundary folders pinned by SubsystemBoundaries.md: local versus
+    # remote certificates, network versus local transfers, install
+    # versus file diagnostics, backup schema migrations, and kit-side
+    # extension bundles versus the root Extensions/ targets.
+    "KagiStoreKit/Sources/Accounts/DeveloperPortal/Certificates",
+    "KagiStoreKit/Sources/Downloads/Transfer",
+    "KagiStoreKit/Sources/Files/Transfer",
+    "KagiStoreKit/Sources/Installation/Diagnostics",
+    "KagiStoreKit/Sources/Files/Diagnostics",
+    "KagiStoreKit/Sources/Backup/Migration",
+    "KagiStoreKit/Sources/Apps/Extensions",
     "KagiStore/Features/Store",
     "KagiStore/Features/Sources",
     "KagiStore/PreviewContent",
@@ -255,6 +268,15 @@ def check_layout() -> list[str]:
     problems: list[str] = []
     if (REPO_ROOT / "website").exists():
         problems.append("root-level website/ exists — web assets belong in docs/website/")
+    # The package layout is flat: subsystems under Sources/, suites
+    # under Tests/. A re-created target-name wrapper is the overlap
+    # this layout exists to prevent.
+    for wrapper in ("KagiStoreKit/Sources/KagiStoreKit",
+                    "KagiStoreKit/Tests/KagiStoreKitTests"):
+        if (REPO_ROOT / wrapper).exists():
+            problems.append(
+                f"nested wrapper folder must not exist: {wrapper} — "
+                "subsystems live directly under Sources/ and Tests/")
     for relative in REQUIRED_LAYOUT:
         if not (REPO_ROOT / relative).exists():
             problems.append(f"missing required file: {relative}")
@@ -400,10 +422,22 @@ def check_collisions() -> list[Violation]:
                     path, 0,
                     f"file/directory collision: {path.name} and "
                     f"{sibling.name}/"))
-        if path.is_dir() and (path / path.name).exists():
+        if (path.is_dir() and (path / path.name).exists()
+                and not _is_package_target_root(path)):
             violations.append(Violation(
                 path, 0, f"directory nests inside itself: {path.name}/"))
     return violations
+
+
+def _is_package_target_root(path: Path) -> bool:
+    """A package's target root may host a same-named subsystem.
+
+    The flat layout puts subsystems directly under the target path, so
+    `KagiStoreKit/Sources/Sources` (the feed subsystem) is intentional;
+    anywhere else `X/X` is still a botched move.
+    """
+    return (path.name in {"Sources", "Tests"}
+            and (path.parent / "Package.swift").exists())
 
 
 def check_stale_names() -> list[Violation]:
@@ -465,7 +499,7 @@ def check_boundaries() -> list[Violation]:
     """Subsystem layout and one-way dependency rules."""
     violations: list[Violation] = []
 
-    kit_root = REPO_ROOT / "KagiStoreKit" / "Sources" / "KagiStoreKit"
+    kit_root = REPO_ROOT / "KagiStoreKit" / "Sources"
     for name in sorted(_dir_names(kit_root) - ALLOWED_KIT_DIRS):
         violations.append(Violation(
             kit_root, 0, f"unknown KagiStoreKit subsystem folder: {name}"))

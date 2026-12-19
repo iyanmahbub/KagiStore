@@ -80,7 +80,7 @@ installed on a single device are always thin.
 
 ## Verification
 
-`KagiStoreKit/Tests/KagiStoreKitTests/SigningTests.swift` covers the
+`KagiStoreKit/Tests/Signing/SigningTests.swift` covers the
 DER codec round trip, profile parsing (exact and wildcard coverage,
 expiry), entitlement resolution and its failure modes, Mach-O slot
 preparation and attach, and the code-directory binary layout down to
