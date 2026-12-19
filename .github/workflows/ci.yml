@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Layout, tokens, and website location
+        run: python3 scripts/check_repo.py
+      - name: Static site validation
+        run: python3 scripts/check_website.py
+      - name: Feed is up to date
+        run: python3 scripts/generate_feed.py --check
+      - name: Script unit tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
+  javascript:
+    name: Website JavaScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax check
+        run: |
+          for file in docs/website/assets/*.js; do
+            node --check "$file"
+          done
+
+  kit-tests:
+    name: KagiStoreKit tests
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run package tests
+        run: swift test --package-path KagiStoreKit
+      - name: Build package for iOS
+        run: |
+          xcodebuild build \
+            -scheme KagiStoreKit \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+
+  app-build:
+    name: App build (simulator)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build
+        run: |
+          xcodebuild build \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
