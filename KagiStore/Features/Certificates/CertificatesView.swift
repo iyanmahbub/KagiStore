@@ -1,5 +1,6 @@
 import SwiftUI
 import KagiStoreKit
+import UniformTypeIdentifiers
 
 /// Certificates: identities, profiles, and account sign-in.
 struct CertificatesView: View {
@@ -158,9 +159,11 @@ struct CertificatesView: View {
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
                         Spacer()
-                        ExpiryPill(expiry: identity.expirationDate)
+                        ExpiryPill(expiry: identity.notAfter)
                     }
-                    Text(identity.subjectSummary)
+                    Text(identity.commonName
+                         ?? identity.teamIdentifier
+                         ?? "certificate \(identity.label)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

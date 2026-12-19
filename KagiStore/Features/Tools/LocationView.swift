@@ -6,7 +6,6 @@ struct LocationView: View {
     @StateObject private var player = LocationPlayer()
 
     @State private var showImporter = false
-    @State private var routeName = ""
 
     var body: some View {
         ZStack {
@@ -45,10 +44,10 @@ struct LocationView: View {
                 HStack {
                     Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
                         .foregroundStyle(Theme.accent)
-                    Text(state.track.name)
+                    Text(state.route.name)
                         .font(.subheadline.weight(.medium))
                     Spacer()
-                    Text("\(state.track.points.count) points")
+                    Text("\(state.route.points.count) points · \(Int(state.route.duration))s")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -66,10 +65,17 @@ struct LocationView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Playback")
 
-            if player.state != nil, let coordinate = player.currentCoordinate {
+            if let state = player.state, let point = state.currentPoint {
                 HStack(spacing: 16) {
-                    coordinateLabel("Latitude", value: coordinate.latitude)
-                    coordinateLabel("Longitude", value: coordinate.longitude)
+                    coordinateLabel("Latitude", value: point.latitude)
+                    coordinateLabel("Longitude", value: point.longitude)
+                    VStack(alignment: .leading) {
+                        Text("Elapsed")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%.1f / %.0f s", state.elapsed, state.route.duration))
+                            .font(.system(.body, design: .monospaced))
+                    }
                 }
             }
 
@@ -80,23 +86,26 @@ struct LocationView: View {
             }
 
             if let state = player.state {
-                ProgressView(value: state.progress)
+                let progress = state.route.duration > 0
+                    ? state.elapsed / state.route.duration
+                    : 0
+                ProgressView(value: min(max(progress, 0), 1))
                     .tint(Theme.accent)
 
                 HStack {
-                    PrimaryButton(title: player.isRunning ? "Stop" : "Start",
-                                  systemImage: player.isRunning ? "stop.fill" : "play.fill") {
-                        if player.isRunning {
+                    PrimaryButton(title: state.isPlaying ? "Stop" : "Start",
+                                  systemImage: state.isPlaying ? "stop.fill" : "play.fill") {
+                        if state.isPlaying {
                             player.stop()
                         } else {
-                            player.play(state.track)
+                            player.play()
                         }
                     }
                     .frame(maxWidth: 200)
                     Picker("Speed", selection: $player.speed) {
-                        ForEach(LocationPlaybackState.Speed.allCases) { speed in
-                            Text(speed.label).tag(speed)
-                        }
+                        Text("1×").tag(1.0)
+                        Text("2×").tag(2.0)
+                        Text("5×").tag(5.0)
                     }
                     .pickerStyle(.segmented)
                 }
@@ -117,56 +126,56 @@ struct LocationView: View {
     private func loadRoute(from url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { return }
         do {
-            let track = try GPXRoute.parse(data)
-            routeName = track.name
-            player.load(track)
-        } catch GPXRoute.ParseError.noTrack {
-            player.errorMessage = "That file has no track points."
-        } catch GPXRoute.ParseError.unreadable {
-            player.errorMessage = "Could not read the GPX data."
+            let route = try GPXRoute.parse(contentsOf: url)
+            player.load(route)
+        } catch StoreError.decodingFailed(let detail) {
+            player.errorMessage = "Could not read that route: \(detail)"
         } catch {
             player.errorMessage = error.localizedDescription
         }
     }
 }
 
-/// Observable wrapper around `GPXPlayback` for SwiftUI.
+/// Observable wrapper around `LocationPlaybackState` for SwiftUI.
+///
+/// The kit owns route math (`point(at:)`, `advanced(by:)`); this class
+/// keeps the timer and the published state the view renders.
 @MainActor
 final class LocationPlayer: ObservableObject {
     @Published var state: LocationPlaybackState?
-    @Published var isRunning = false
-    @Published var speed: LocationPlaybackState.Speed = .normal
+    @Published var speed: Double = 1.0
     @Published var errorMessage: String?
-    @Published private(set) var currentCoordinate: GPXCoordinate?
 
     private var timer: Timer?
-    private var playback: GPXPlayback?
 
-    func load(_ track: GPXTrack) {
+    var isRunning: Bool { state?.isPlaying ?? false }
+
+    func load(_ route: GPXRoute) {
         stop()
-        playback = GPXPlayback(track: track)
-        state = playback?.state()
-        currentCoordinate = track.points.first
+        state = LocationPlaybackState(route: route)
         errorMessage = nil
     }
 
-    func play(_ track: GPXTrack) {
-        stop()
-        let player = GPXPlayback(track: track)
-        playback = player
-        isRunning = true
-        let newTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { timer in
+    func play() {
+        guard var current = state, !current.isPlaying else { return }
+        current = LocationPlaybackState(route: current.route,
+                                        elapsed: current.elapsed,
+                                        isPlaying: true)
+        state = current
+        let newTimer = Timer.scheduledTimer(withTimeInterval: 0.5,
+                                            repeats: true) { [weak self] timer in
             Task { @MainActor [weak self] in
                 guard let self else { timer.invalidate(); return }
-                guard let coordinate = self.playback?.tick(date: Date(), speed: self.speed) else {
+                guard var step = self.state, step.isPlaying else {
                     timer.invalidate()
-                    self.isRunning = false
                     return
                 }
-                self.currentCoordinate = coordinate
-                self.state = self.playback?.state()
+                step = step.advanced(by: 0.5 * self.speed)
+                self.state = step
+                if !step.isPlaying {
+                    timer.invalidate()
+                }
             }
         }
         timer = newTimer
@@ -175,8 +184,10 @@ final class LocationPlayer: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
-        isRunning = false
-        playback?.reset()
-        state = playback.map { $0.state() } ?? state
+        if let current = state {
+            state = LocationPlaybackState(route: current.route,
+                                          elapsed: current.elapsed,
+                                          isPlaying: false)
+        }
     }
 }

@@ -129,12 +129,12 @@ struct SettingsView: View {
                 Text("Export").tag(InstallRequest.Channel.export)
             }
             Button("Generate loopback VPN configuration") {
-                do {
-                    let config = try LoopbackTunnel.generateWireGuardConfiguration()
-                    loopbackConfig = config
-                } catch {
+                guard let keys = LoopbackTunnel.generateKeyPair() else {
                     loopbackConfig = nil
+                    return
                 }
+                let tunnel = LoopbackTunnel(responderPublicKey: keys.publicKey)
+                loopbackConfig = tunnel.wireGuardConfiguration()
             }
         } header: {
             Text("Install")

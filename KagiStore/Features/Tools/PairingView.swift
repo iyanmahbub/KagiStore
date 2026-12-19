@@ -7,7 +7,8 @@ struct PairingView: View {
 
     @State private var showImporter = false
     @State private var selectedRecord: PairingRecord?
-    @State private var exportPayload: PairingPayload?
+    @State private var exportPayload: String?
+    @State private var exportName = ""
     @State private var showExport = false
 
     var body: some View {
@@ -22,7 +23,7 @@ struct PairingView: View {
                 List {
                     Section("Devices") {
                         ForEach(store.records) { record in
-                            PairingRow(record: record, store: store)
+                            PairingRow(record: record)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     selectedRecord = record
@@ -30,16 +31,13 @@ struct PairingView: View {
                         }
                         .onDelete { offsets in
                             for offset in offsets.sorted(by: >) {
-                                store.remove(at: offset)
+                                store.remove(id: store.records[offset].id)
                             }
                         }
                     }
                     Section {
                         Button("Export pairing file…") {
-                            if let record = store.records.first {
-                                exportPayload = store.export(record)
-                                showExport = true
-                            }
+                            exportPayload(store.records.first)
                         }
                         .disabled(store.records.isEmpty)
                     } footer: {
@@ -68,32 +66,41 @@ struct PairingView: View {
         .sheet(item: $selectedRecord) { record in
             PairingDetailSheet(record: record, store: store)
         }
-        .sheet(isPresented: $showExport) {
+        .sheet(isPresented: Binding(
+            get: { exportPayload != nil },
+            set: { if !$0 { exportPayload = nil } }
+        )) {
             if let exportPayload {
-                PairingExportSheet(payload: exportPayload)
+                PairingExportSheet(payload: exportPayload, fileName: exportName)
             }
         }
+    }
+
+    private func exportPayload(_ record: PairingRecord?) {
+        guard let record, let data = store.exportData(record) else { return }
+        exportName = record.exportFileName
+        exportPayload = data.base64EncodedString()
     }
 }
 
 private struct PairingRow: View {
     let record: PairingRecord
-    let store: PairingStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Image(systemName: "iphone.gen3")
                     .foregroundStyle(Theme.accent)
-                Text(record.displayName)
+                Text(record.deviceName)
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                StatusPill(text: record.isPaired ? "paired" : "needs pairing",
-                           color: record.isPaired ? Theme.success : Theme.warning)
+                StatusPill(text: record.format == .lockdown ? "lockdown" : "remote",
+                           color: Theme.accentSoft)
             }
-            Text(record.host ?? "unknown host")
+            Text("\(record.deviceUDID.prefix(18))… · \(record.tag)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
         .padding(.vertical, 2)
     }
@@ -103,7 +110,8 @@ private struct PairingDetailSheet: View {
     let record: PairingRecord
     let store: PairingStore
 
-    @State private var connection: DeviceConnection?
+    @State private var link: TunnelDeviceLink?
+    @State private var linkState: DeviceLinkState = .disconnected
     @State private var busy = false
     @State private var statusText = ""
 
@@ -111,22 +119,22 @@ private struct PairingDetailSheet: View {
         NavigationStack {
             List {
                 Section("Device") {
-                    LabeledContent("Name", value: record.displayName)
-                    LabeledContent("Model", value: record.modelIdentifier ?? "unknown")
-                    LabeledContent("UDID", value: record.udid)
-                    LabeledContent("iOS", value: record.systemVersion ?? "unknown")
-                    LabeledContent("Tunnel", value: record.interfaceIdentifier)
+                    LabeledContent("Name", value: record.deviceName)
+                    LabeledContent("UDID", value: record.deviceUDID)
+                    LabeledContent("Tag", value: record.tag)
+                    LabeledContent("Format", value: record.format.rawValue)
+                    LabeledContent("Created", value: Theme.shortDate(record.createdAt))
+                    if let origin = record.originDescription {
+                        LabeledContent("Origin", value: origin)
+                    }
                 }
                 Section("Connection") {
                     Button(busy ? "Connecting…" : "Connect") {
                         Task { await connect() }
                     }
-                    .disabled(busy)
-                    if let connection {
-                        LabeledContent("Host", value: connection.host)
-                        LabeledContent("Round trip",
-                                       value: connection.roundTrip.map { "\($0) ms" } ?? "—")
-                        LabeledContent("Tunnel", value: connection.isTunnelUp ? "up" : "down")
+                    .disabled(busy || linkState.isReady)
+                    LabeledContent("State") {
+                        statePill
                     }
                     if !statusText.isEmpty {
                         Text(statusText)
@@ -134,39 +142,77 @@ private struct PairingDetailSheet: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                Section {
+                    Button("Use as preferred") {
+                        store.setPreferred(record)
+                    }
+                } footer: {
+                    Text("Installs and renewals pick the preferred record when several are imported.")
+                }
             }
-            .navigationTitle(record.displayName)
+            .navigationTitle(record.deviceName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { connection = nil }
+                    Button("Done") { selectedDone() }
                 }
             }
         }
         .presentationDetents([.medium, .large])
     }
 
+    @ViewBuilder
+    private var statePill: some View {
+        switch linkState {
+        case .disconnected:
+            StatusPill(text: "idle", color: .secondary)
+        case .verifyingPairing:
+            StatusPill(text: "verifying pairing", color: Theme.warning)
+        case .openingTunnel:
+            StatusPill(text: "opening tunnel", color: Theme.warning)
+        case .negotiatingServices:
+            StatusPill(text: "negotiating", color: Theme.warning)
+        case .ready(let udid):
+            StatusPill(text: "ready · \(udid.prefix(6))…", color: Theme.success)
+        case .failed:
+            StatusPill(text: "failed", color: Theme.danger)
+        }
+    }
+
+    private func selectedDone() {
+        Task { await link?.disconnect() }
+    }
+
     private func connect() async {
         busy = true
-        statusText = "Probing the tunnel interface…"
         defer { busy = false }
-        let link = TunnelDeviceLink(host: record.host ?? "127.0.0.1", port: 0)
+        statusText = "Probing the loopback tunnel…"
+        let tunnel = TunnelDeviceLink()
+        link = tunnel
         do {
-            let opened = try await link.connect(to: record)
-            connection = opened
-            statusText = "Link established with \(opened.host)."
-        } catch DeviceConnectionError.timeout {
-            statusText = "Timed out. Make sure the loopback tunnel is configured."
-        } catch DeviceConnectionError.serviceUnavailable {
-            statusText = "The device did not advertise a tunnel service."
+            try await tunnel.connect(pairing: record)
+            linkState = await tunnel.state
+            if case .ready(let udid) = linkState {
+                statusText = "Linked with \(udid.prefix(12))…"
+                store.setPreferred(record)
+            }
+        } catch StoreError.loopbackRequired {
+            linkState = .failed("loopback required")
+            statusText = "The loopback VPN is not active. Generate a configuration in Settings → Install first."
         } catch {
-            statusText = error.localizedDescription
+            linkState = await tunnel.state
+            if case .failed(let message) = linkState {
+                statusText = message
+            } else {
+                statusText = error.localizedDescription
+            }
         }
     }
 }
 
 private struct PairingExportSheet: View {
-    let payload: PairingPayload
+    let payload: String
+    let fileName: String
 
     @State private var copied = false
     @Environment(\.dismiss) private var dismiss
@@ -174,17 +220,21 @@ private struct PairingExportSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                Text(payload.base64Encoded)
-                    .font(.system(.caption2, design: .monospaced))
-                    .textSelection(.enabled)
-                    .padding()
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(fileName)
+                        .font(.subheadline.weight(.medium))
+                    Text(payload)
+                        .font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                .padding()
             }
             .navigationTitle("Pairing file")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 PrimaryButton(title: copied ? "Copied" : "Copy payload",
                               systemImage: copied ? "checkmark" : "doc.on.doc") {
-                    UIPasteboard.general.string = payload.base64Encoded
+                    UIPasteboard.general.string = payload
                     copied = true
                 }
                 .padding()
@@ -198,6 +248,3 @@ private struct PairingExportSheet: View {
         }
     }
 }
-
-extension PairingRecord: Identifiable {}
-

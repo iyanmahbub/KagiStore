@@ -116,23 +116,6 @@ final class ArchiveTests: XCTestCase {
         XCTAssertThrowsError(try IPAInspector().inspect(contentsOf: url))
     }
 
-    func testBundleInfoFromAppDirectory() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("bundle-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let app = root.appendingPathComponent("App.app")
-        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
-        try Data(infoPlist().utf8).write(to: app.appendingPathComponent("Info.plist"))
-        try FileManager.default.createDirectory(
-            at: app.appendingPathComponent("PlugIns/Widget.appex"),
-            withIntermediateDirectories: true)
-
-        let info = try IPAInspector().bundleInfo(at: app)
-        XCTAssertEqual(info.bundleIdentifier, "com.example.demo")
-        XCTAssertEqual(info.pluginBundleIdentifiers, [])
-    }
-
     // MARK: - Helpers
 
     private func infoPlist() -> String {

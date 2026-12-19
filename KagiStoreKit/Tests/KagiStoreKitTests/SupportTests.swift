@@ -14,7 +14,7 @@ final class SupportTests: XCTestCase {
              "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"),
         ]
         for (input, expected) in vectors {
-            let digest = SHA256.hash(Data(input.utf8)).hexEncoded
+            let digest = SHA256.hash(Data(input.utf8)).hexEncodedString
             XCTAssertEqual(digest, expected, "vector for '\(input.prefix(20))'")
         }
     }
@@ -25,33 +25,33 @@ final class SupportTests: XCTestCase {
         for chunk in data.chunked(into: 137) {
             hasher.update(data: chunk)
         }
-        XCTAssertEqual(hasher.finalize().hexEncoded,
-                       SHA256.hash(data).hexEncoded)
+        XCTAssertEqual(hasher.finalize().hexEncodedString,
+                       SHA256.hash(data).hexEncodedString)
     }
 
     // MARK: - Versions
 
     func testVersionParsingAndOrdering() {
-        let cases: [(String, [Int], Bool)] = [
-            ("1.2.3", [1, 2, 3], true),
-            ("2.0", [2, 0], true),
-            ("1.2.3-beta", [1, 2, 3], false),
-            ("10.0.1", [10, 0, 1], true),
-            ("v1.2", [1, 2], true),
-            ("", [], false),
-            ("abc", [], false),
-        ]
-        for (text, components, parses) in cases {
-            let version = VersionNumber(text)
-            if parses {
-                XCTAssertEqual(version.components, components, text)
-            } else {
-                XCTAssertTrue(version.components.isEmpty, "\(text) should not parse")
-            }
-        }
-        XCTAssertGreaterThan(VersionNumber("1.10.0").components,
-                             VersionNumber("1.9.9").components)
-        XCTAssertEqual(VersionNumber("1.2.3").displayString, "1.2.3")
+        XCTAssertEqual(VersionNumber("1.2.3").description, "1.2.3")
+        XCTAssertEqual(VersionNumber("  2.0  ").rawValue, "2.0", "whitespace trims")
+        XCTAssertEqual(VersionNumber("v1.2").rawValue, "v1.2")
+        XCTAssertEqual(VersionNumber("").rawValue, "", "empty versions stay empty")
+
+        // Numeric component comparison with implicit zero padding.
+        XCTAssertLessThan(VersionNumber("1.9.9"), VersionNumber("1.10.0"))
+        XCTAssertLessThan(VersionNumber("2.0"), VersionNumber("2.0.1"))
+        XCTAssertLessThan(VersionNumber("1.0"), VersionNumber("1.0.1"))
+        XCTAssertFalse(VersionNumber("1.0") < VersionNumber("1.0"))
+
+        // Pre-release sorts before the release of the same core.
+        XCTAssertTrue(VersionNumber("1.2.3-beta").isPreRelease)
+        XCTAssertFalse(VersionNumber("1.2.3").isPreRelease)
+        XCTAssertLessThan(VersionNumber("1.2.3-beta"), VersionNumber("1.2.3"))
+        XCTAssertLessThan(VersionNumber("1.2.3-beta.2"), VersionNumber("1.2.3-beta.10"))
+
+        // Equality is raw-value equality.
+        XCTAssertEqual(VersionNumber("1.2.3"), VersionNumber("1.2.3"))
+        XCTAssertNotEqual(VersionNumber("1.2.3"), VersionNumber("1.2.4"))
     }
 
     // MARK: - Expiry
