@@ -1,5 +1,7 @@
 import SwiftUI
+import UIKit
 import KagiStoreKit
+import UniformTypeIdentifiers
 
 /// Preferences: appearance, refresh, downloads, signing, and more.
 struct SettingsView: View {
@@ -7,9 +9,17 @@ struct SettingsView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var signingStore: SigningStore
+    @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var environment: AppEnvironment
 
     @State private var showResetConfirm = false
     @State private var loopbackConfig: String?
+    @State private var shareItems: [Any]?
+    @State private var statusMessage: String?
+    @State private var showBackupImporter = false
+    @State private var localServerRunning = false
+    @State private var updateNotice: String?
+    @State private var updateURL: URL?
 
     var body: some View {
         NavigationStack {
@@ -19,9 +29,15 @@ struct SettingsView: View {
                 downloadsSection
                 signingSection
                 installSection
+                backupSection
                 infoSection
             }
             .navigationTitle("Settings")
+            .onAppear {
+                if updateNotice == nil {
+                    Task { await checkForUpdate() }
+                }
+            }
             .sheet(isPresented: Binding(
                 get: { loopbackConfig != nil },
                 set: { if !$0 { loopbackConfig = nil } }
@@ -29,6 +45,27 @@ struct SettingsView: View {
                 if let loopbackConfig {
                     LoopbackView(generatedConfiguration: loopbackConfig)
                 }
+            }
+            .sheet(isPresented: Binding(
+                get: { shareItems != nil },
+                set: { if !$0 { shareItems = nil } }
+            )) {
+                if let shareItems {
+                    ShareSheet(items: shareItems)
+                }
+            }
+            .fileImporter(isPresented: $showBackupImporter,
+                          allowedContentTypes: [.zip]) { result in
+                guard case .success(let url) = result else { return }
+                Task { await restoreBackup(from: url) }
+            }
+            .alert("Backup", isPresented: Binding(
+                get: { statusMessage != nil },
+                set: { if !$0 { statusMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(statusMessage ?? "")
             }
             .alert("Reset settings", isPresented: $showResetConfirm) {
                 Button("Reset", role: .destructive) {
@@ -136,10 +173,62 @@ struct SettingsView: View {
                 let tunnel = LoopbackTunnel(responderPublicKey: keys.publicKey)
                 loopbackConfig = tunnel.wireGuardConfiguration()
             }
+            Toggle("Local install server", isOn: Binding(
+                get: { localServerRunning },
+                set: { running in
+                    if running {
+                        startLocalServer()
+                    } else {
+                        environment.installServer.stop()
+                        localServerRunning = false
+                    }
+                }
+            ))
+            Button("Export trust profile…") {
+                exportTrustProfile()
+            }
         } header: {
             Text("Install")
         } footer: {
-            Text("The loopback configuration is generated on demand — KagiStore never runs a VPN in the background.")
+            Text("The loopback configuration is generated on demand — KagiStore never runs a VPN in the background. The local server lets the OTA channel install from this device; export and install the trust profile once so the system accepts its certificate.")
+        }
+    }
+
+    private func startLocalServer() {
+        do {
+            let identity = try LocalInstallCA.serverIdentity()
+            try environment.installServer.start(identity: identity)
+            localServerRunning = true
+        } catch {
+            localServerRunning = false
+            statusMessage = "The local install server could not start: \(error.localizedDescription)"
+        }
+    }
+
+    private func exportTrustProfile() {
+        do {
+            let profile = try LocalInstallCA.trustProfile()
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-Local-Install-CA.mobileconfig")
+            try profile.write(to: url, options: .atomic)
+            shareItems = [url]
+        } catch {
+            statusMessage = "The trust profile could not be created: \(error.localizedDescription)"
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            Button("Export backup") {
+                exportBackup()
+            }
+            Button("Restore backup…") {
+                showBackupImporter = true
+            }
+        } header: {
+            Text("Backup")
+        } footer: {
+            Text("A backup carries your sources, settings, and signing certificates — including private keys — so treat the file as sensitive. Restoring replaces what is stored now.")
         }
     }
 
@@ -149,14 +238,128 @@ struct SettingsView: View {
                            value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
             LabeledContent("Build",
                            value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1")
+            if let updateNotice {
+                Button {
+                    if let updateURL {
+                        UIApplication.shared.open(updateURL)
+                    }
+                } label: {
+                    Label(updateNotice, systemImage: "arrow.down.circle.fill")
+                        .font(.subheadline)
+                }
+                .tint(Theme.accent)
+            }
             LabeledContent("Storage used") {
                 Text(Self.storageSize())
                     .font(.subheadline)
+            }
+            Button("Export diagnostics") {
+                shareItems = [diagnosticsText()]
             }
             Button("Reset settings", role: .destructive) {
                 showResetConfirm = true
             }
         }
+    }
+
+    // MARK: - Backup
+
+    private func exportBackup() {
+        let sources = sourceStore.backupRecordsJSON()
+        let settings = (try? JSONEncoder().encode(settingsStore.configuration)) ?? Data()
+        let certificates = signingStore.exportableCertificates()
+        do {
+            let contents = BackupBundle.Contents(sourcesJSON: sources,
+                                                 settingsJSON: settings,
+                                                 certificates: certificates)
+            let data = try BackupBundle.encode(contents)
+            let stamp = ISO8601DateFormatter().string(from: Date())
+                .replacingOccurrences(of: ":", with: "")
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-backup-\(stamp).zip")
+            try data.write(to: url, options: .atomic)
+            shareItems = [url]
+        } catch {
+            statusMessage = "The backup could not be created: \(error.localizedDescription)"
+        }
+    }
+
+    private func restoreBackup(from url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            statusMessage = "That file could not be read."
+            return
+        }
+        do {
+            let contents = try BackupBundle.decode(data)
+            if !contents.sourcesJSON.isEmpty {
+                try sourceStore.restoreRecords(from: contents.sourcesJSON)
+            }
+            if !contents.settingsJSON.isEmpty,
+               let configuration = try? JSONDecoder().decode(StoreConfiguration.self,
+                                                             from: contents.settingsJSON) {
+                settingsStore.configuration = configuration
+            }
+            for certificate in contents.certificates {
+                signingStore.importP12(data: certificate.p12,
+                                       password: certificate.password,
+                                       profileData: certificate.profile)
+            }
+            statusMessage = "Restored \(contents.certificates.count) certificates."
+        } catch {
+            statusMessage = "The backup could not be restored: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Diagnostics and updates
+
+    private func diagnosticsText() -> String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        var lines: [String] = [
+            "KagiStore diagnostics",
+            "Version \(version) (\(build))",
+            "System \(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
+            "Sources \(sourceStore.records.count) (\(sourceStore.records.filter(\.isEnabled).count) enabled)",
+            "Library entries \(libraryStore.entries.count)",
+            "Certificates \(signingStore.identities.count), profiles \(signingStore.profiles.count)",
+            "Downloads \(downloadStore.items.count)",
+            "Local install server \(environment.installServer.isRunning ? "running" : "stopped")",
+        ]
+        for event in environment.installServer.recentEvents {
+            lines.append("  server \(event.status) \(event.path)")
+        }
+        lines.append("")
+        lines.append("--- Log ---")
+        lines.append(StoreLog.shared.exportText())
+        return lines.joined(separator: "\n")
+    }
+
+    private func checkForUpdate() async {
+        guard let feedString = Bundle.main.object(
+            forInfoDictionaryKey: "KagiRepositoryFeedURL") as? String,
+              let feedURL = URL(string: feedString),
+              let (data, _) = try? await URLSession.shared.data(from: feedURL),
+              let feed = try? JSONDecoder().decode(RepositoryFeed.self, from: data),
+              let latest = feed.apps.first?.version,
+              let current = Bundle.main.object(
+                forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              VersionNumber(latest) > VersionNumber(current) else { return }
+        updateNotice = "Version \(latest) is available"
+        updateURL = feed.apps.first.flatMap { app in
+            app.website.flatMap(URL.init(string:)) ?? app.downloadURL.flatMap(URL.init(string:))
+        } ?? URL(string: "https://github.com/iyanmahbub/KagiStore/releases")
+    }
+
+    /// The repository feed this build checks for its own updates.
+    private struct RepositoryFeed: Decodable {
+        struct App: Decodable {
+            let version: String?
+            let downloadURL: String?
+            let website: String?
+        }
+        let apps: [App]
     }
 
     private static func storageSize() -> String {

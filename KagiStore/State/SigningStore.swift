@@ -106,6 +106,25 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// The stored identities as backup entries: the original `.p12`
+    /// bytes, their passwords, and any profile that came with them.
+    func exportableCertificates() -> [BackupBundle.SavedCertificate] {
+        guard let blob = try? vault.readString(forKey: identityIndexKey),
+              let entries = try? JSONDecoder().decode([StoredIdentity].self,
+                                                      from: Data(blob.utf8)) else {
+            return []
+        }
+        return entries.compactMap { entry in
+            guard let p12 = Data(base64Encoded: entry.p12Base64) else { return nil }
+            let profile = Data(base64Encoded: entry.profileBase64)
+            return BackupBundle.SavedCertificate(
+                label: entry.label,
+                p12: p12,
+                password: entry.password,
+                profile: (profile?.isEmpty ?? true) ? nil : profile)
+        }
+    }
+
     /// Convenience for a Files import of a `.p12`.
     func importP12(contentsOf url: URL, password: String) {
         let scoped = url.startAccessingSecurityScopedResource()

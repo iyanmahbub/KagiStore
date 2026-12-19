@@ -154,6 +154,11 @@ public struct DERBuilder {
 
     public var data: Data { storage }
 
+    /// Appends bytes that are already DER-encoded.
+    public mutating func append(_ data: Data) {
+        storage.append(data)
+    }
+
     /// Appends a tag-length-value with the given tag byte.
     public mutating func appendTLV(tag: UInt8, content: Data) {
         storage.append(tag)

@@ -1,0 +1,55 @@
+import XCTest
+@testable import KagiStoreKit
+
+/// Backup archive round-trips and the local install server's URL helpers.
+final class BackupBundleTests: XCTestCase {
+    func testRoundTripCarriesSourcesSettingsAndCertificates() throws {
+        let sources = Data(#"[{"feedURL":"https://example.com/feed.json"}]"#.utf8)
+        let settings = Data(#"{"appearance":"dark"}"#.utf8)
+        let contents = BackupBundle.Contents(
+            sourcesJSON: sources,
+            settingsJSON: settings,
+            certificates: [
+                BackupBundle.SavedCertificate(label: "Example",
+                                              p12: Data([0x30, 0x01, 0x02]),
+                                              password: "secret",
+                                              profile: Data([0x31, 0x02])),
+                BackupBundle.SavedCertificate(label: "Second",
+                                              p12: Data([0x30, 0x03]),
+                                              password: "also-secret"),
+            ])
+
+        let archive = try BackupBundle.encode(contents)
+        let decoded = try BackupBundle.decode(archive)
+
+        XCTAssertEqual(decoded.sourcesJSON, sources)
+        XCTAssertEqual(decoded.settingsJSON, settings)
+        XCTAssertEqual(decoded.certificates.count, 2)
+        XCTAssertEqual(decoded.certificates[0].label, "Example")
+        XCTAssertEqual(decoded.certificates[0].password, "secret")
+        XCTAssertEqual(decoded.certificates[0].profile, Data([0x31, 0x02]))
+        XCTAssertEqual(decoded.certificates[1].label, "Second")
+        XCTAssertNil(decoded.certificates[1].profile)
+    }
+
+    func testEmptyBundleIsRejected() {
+        let contents = BackupBundle.Contents(sourcesJSON: Data(),
+                                             settingsJSON: Data(),
+                                             certificates: [])
+        XCTAssertThrowsError(try BackupBundle.encode(contents)) { error in
+            XCTAssertEqual(error as? BackupBundle.BackupError, .emptyBundle)
+        }
+    }
+
+    func testServerURLHelpersCarryTheToken() {
+        let token = InstallServer.ServedPackage.newToken()
+        XCTAssertEqual(token.count, 32)
+        let manifest = InstallServer.manifestURL(token: token)
+        let package = InstallServer.packageURL(token: token)
+        XCTAssertTrue(manifest?.absoluteString.contains("manifest.plist") == true)
+        XCTAssertTrue(package?.absoluteString.contains("app.ipa") == true)
+        XCTAssertTrue(manifest?.absoluteString.contains("token=\(token)") == true)
+        XCTAssertEqual(manifest?.scheme, "https")
+        XCTAssertEqual(package?.host, "127.0.0.1")
+    }
+}

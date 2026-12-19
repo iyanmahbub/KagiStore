@@ -41,7 +41,8 @@ enum AppRoute: Hashable {
 /// - `kagistore://source?url=<encoded feed URL>`
 /// - `kagistore://app?id=<bundle identifier>`
 /// - `kagistore://library`, `kagistore://refresh`, `kagistore://pair`,
-///   `kagistore://jit`, `kagistore://certificate`, `kagistore://settings`
+///   `kagistore://jit`, `kagistore://certificate`, `kagistore://settings`,
+///   `kagistore://diagnostics`
 enum DeepLinkRouter {
     static let scheme = "kagistore"
 
@@ -95,7 +96,7 @@ enum DeepLinkRouter {
         case "pair", "pairing": return .route(.pairing)
         case "jit": return .route(.jit)
         case "location": return .route(.location)
-        case "settings": return .route(.settings)
+        case "settings", "diagnostics": return .route(.settings)
         case "loopback", "vpn": return .route(.loopback)
         default: return nil
         }

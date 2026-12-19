@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import KagiStoreKit
 
 /// Composition root: builds every service and store once, wires them
@@ -25,6 +26,8 @@ final class AppEnvironment: ObservableObject {
     let signingStore: SigningStore
     let settingsStore: SettingsStore
     let packageOptionsStore: PackageOptionsStore
+    /// Loopback listener used by the OTA channel for on-device installs.
+    let installServer: InstallServer
 
     /// The one environment the app and Shortcuts share.
     static let shared = AppEnvironment()
@@ -56,6 +59,7 @@ final class AppEnvironment: ObservableObject {
         self.downloadStore = DownloadStore(manager: downloadManager, log: log)
         self.signingStore = SigningStore(vault: credentialVault, log: log)
         self.packageOptionsStore = PackageOptionsStore()
+        self.installServer = InstallServer()
 
         // The install pipeline closes over the stores created above.
         Self.activePipeline = makeInstallPipeline()
@@ -118,7 +122,8 @@ final class AppEnvironment: ObservableObject {
             deliver: { url, channel in
                 try await EnvironmentDelivery.deliver(
                     url: url, channel: channel,
-                    workspace: AppEnvironment.workspaceDirectory)
+                    workspace: AppEnvironment.workspaceDirectory,
+                    server: self.installServer)
             },
             material: { request in
                 try await signing.signingMaterial(
@@ -141,7 +146,8 @@ final class AppEnvironment: ObservableObject {
 /// Delivery helper that closes over the environment's directories.
 enum EnvironmentDelivery {
     static func deliver(url: URL, channel: InstallRequest.Channel,
-                        workspace: URL) async throws {
+                        workspace: URL,
+                        server: InstallServer? = nil) async throws {
         switch channel {
         case .export:
             let exports = workspace.appendingPathComponent("Exports", isDirectory: true)
@@ -154,11 +160,67 @@ enum EnvironmentDelivery {
             throw InstallFailure.channelUnavailable(
                 "Pair a device in Tools → Pairing to install over the tunnel.")
         case .ota:
-            // The OTA handoff needs a public manifest URL; the app prepares
-            // the manifest and hands the link to the system when one is
-            // configured in Settings.
+            // No public host: the package and manifest are served from
+            // this device over loopback TLS, and the system installer is
+            // handed the matching itms-services link.
+            try await LocalInstallDelivery.deliver(url: url, server: server)
+        }
+    }
+}
+
+/// Runs the OTA handoff against the on-device install server.
+enum LocalInstallDelivery {
+    static func deliver(url: URL, server: InstallServer?) async throws {
+        guard let server else {
             throw InstallFailure.channelUnavailable(
-                "Configure a manifest base URL in Settings → Install to use OTA.")
+                "The local install server is not available.")
+        }
+        let packageData: Data
+        do {
+            packageData = try Data(contentsOf: url)
+        } catch {
+            throw InstallFailure.channelUnavailable(
+                "The signed package could not be read for serving: \(error.localizedDescription)")
+        }
+        let info: AppBundleInfo
+        do {
+            info = try IPAInspector().inspect(packageData)
+        } catch {
+            throw InstallFailure.channelUnavailable(
+                "The signed package could not be inspected: \(error.localizedDescription)")
+        }
+
+        let token = InstallServer.ServedPackage.newToken()
+        guard let packageLink = InstallServer.packageURL(token: token),
+              let manifestLink = InstallServer.manifestURL(token: token) else {
+            throw InstallFailure.channelUnavailable(
+                "The local install server could not build its URLs.")
+        }
+        let manifest = OTAManifest.make(bundleIdentifier: info.bundleIdentifier,
+                                        title: info.displayName,
+                                        versionString: info.versionString,
+                                        packageURL: packageLink)
+        let identity: LocalInstallCA.ServerIdentity
+        do {
+            identity = try LocalInstallCA.serverIdentity()
+            try server.start(identity: identity)
+        } catch {
+            throw InstallFailure.channelUnavailable(
+                "The local install server could not start: \(error.localizedDescription)")
+        }
+        server.serve(InstallServer.ServedPackage(packageURL: url,
+                                                 manifestData: manifest.plist(),
+                                                 token: token))
+        let link: URL
+        do {
+            link = try OTAManifest.installLink(manifestURL: manifestLink)
+        } catch {
+            throw InstallFailure.channelUnavailable(
+                "The itms-services link could not be built.")
+        }
+        StoreLog.shared.info("install", "Serving \(info.displayName) on loopback")
+        await MainActor.run {
+            UIApplication.shared.open(link)
         }
     }
 }
