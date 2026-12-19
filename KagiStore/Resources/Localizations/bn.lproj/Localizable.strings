@@ -11,3 +11,29 @@
 "Core" = "কোর";
 "Standard" = "স্ট্যান্ডার্ড";
 "Native" = "নেটিভ";
+
+/* অনুসন্ধান */
+"Search" = "খুঁজুন";
+"No Results" = "কোনো ফলাফল নেই";
+"Installed only" = "শুধু ইনস্টল করা";
+
+/* ফিচার গন্তব্য */
+"Import" = "ইমপোর্ট";
+"Installation" = "ইনস্টলেশন";
+"On-Device" = "অন-ডিভাইস";
+"Accounts" = "অ্যাকাউন্ট";
+"Devices" = "ডিভাইস";
+"Containers" = "কনটেইনার";
+"JIT" = "জিআইটি";
+"Tweaks" = "টুইক";
+"Files" = "ফাইল";
+"Backup" = "ব্যাকআপ";
+"Activity" = "অ্যাক্টিভিটি";
+"Automation" = "অটোমেশন";
+"Updates" = "আপডেট";
+
+/* সেটিংস হোম */
+"Home" = "হোম";
+"Import a package" = "প্যাকেজ ইমপোর্ট করুন";
+"On-device install" = "অন-ডিভাইস ইনস্টল";
+"Show source news" = "সোর্স নিউজ দেখান";
