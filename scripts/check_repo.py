@@ -210,6 +210,12 @@ REQUIRED_LAYOUT = [
     "Extensions/AppIntents/Refresh/RefreshSourcesIntent.swift",
     "Extensions/AppIntents/Downloads/DownloadAppIntent.swift",
     "Extensions/AppIntents/Installation/InstallQueueStatusIntent.swift",
+    "KagiStoreKit/Sources/KagiStoreKit/OnDevice/Bootstrap/BootstrapState.swift",
+    "KagiStoreKit/Sources/KagiStoreKit/SystemServices/Database/Migrations/SchemaMigration.swift",
+    "KagiStoreTests/SigningTests/CoreSigningTests.swift",
+    "KagiStoreTests/JobTests.swift",
+    "KagiStoreTests/IPATests.swift",
+    "KagiStoreUITests/StoreTests.swift",
 ]
 
 #: Directories that must exist: subsystem roots and the signing

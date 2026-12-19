@@ -31,6 +31,8 @@ xcodebuild test -project KagiStore.xcodeproj -scheme KagiStore \
   -destination 'platform=iOS Simulator,name=iPhone 15'
 ```
 
-`KagiStoreTests/` covers app-level behavior (deep-link routing);
-`KagiStoreUITests/` launches to the tab bar. CI runs the same
-commands on every push.
+`KagiStoreTests/` covers app-level behavior: deep-link routing, the
+three signing backends and selection (Core, Standard, Native,
+injection, verification), job lifecycle, and archive path safety.
+`KagiStoreUITests/` launches to the tab bar and opens each root tab.
+CI runs the same commands on every push.
