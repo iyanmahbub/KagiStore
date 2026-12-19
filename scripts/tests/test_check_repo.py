@@ -109,6 +109,108 @@ class LegacyMetadataTests(FixtureTree):
         self.assertEqual(check_repo.check_legacy_metadata(), [])
 
 
+class NamingTests(FixtureTree):
+    def test_ai_era_identifier_is_caught(self) -> None:
+        self.write("Kit/Thing.swift", "struct SmartCache { }")
+        violations = check_repo.check_naming()
+        self.assertEqual(len(violations), 1)
+        self.assertIn("AI-era name", str(violations[0]))
+
+    def test_ai_standalone_word_is_caught(self) -> None:
+        self.write("Kit/Thing.swift", "// powered by AI today")
+        self.assertEqual(len(check_repo.check_naming()), 1)
+
+    def test_acronym_stem_is_not_flagged(self) -> None:
+        self.write("Kit/Thing.swift", "/// AIA entries first, then OCSP.")
+        self.assertEqual(check_repo.check_naming(), [])
+
+    def test_infrastructure_naming_is_caught(self) -> None:
+        self.write("docs/arch.md", "The Infrastructure layer handles this.")
+        violations = check_repo.check_naming()
+        self.assertEqual(len(violations), 1)
+        self.assertIn("Infrastructure", str(violations[0]))
+
+    def test_clean_names_pass(self) -> None:
+        self.write("Kit/Thing.swift", "struct SigningEngine { }")
+        self.assertEqual(check_repo.check_naming(), [])
+
+
+class ImportTests(FixtureTree):
+    def test_third_party_import_is_caught(self) -> None:
+        self.write("Kit/Thing.swift", "import SomeVendorSDK")
+        violations = check_repo.check_imports()
+        self.assertEqual(len(violations), 1)
+        self.assertIn("third-party import", str(violations[0]))
+
+    def test_apple_and_first_party_imports_pass(self) -> None:
+        self.write("Kit/Thing.swift", "import SwiftUI\nimport KagiStoreKit")
+        self.assertEqual(check_repo.check_imports(), [])
+
+    def test_testable_import_passes(self) -> None:
+        self.write("Tests/T.swift", "@testable import KagiStoreKit")
+        self.assertEqual(check_repo.check_imports(), [])
+
+
+class SecretLoggingTests(FixtureTree):
+    def test_password_in_log_is_caught(self) -> None:
+        self.write("Kit/Thing.swift",
+                   'log.info("auth", "password was \(password)")')
+        violations = check_repo.check_secret_logging()
+        self.assertEqual(len(violations), 1)
+        self.assertIn("secret in log output", str(violations[0]))
+
+    def test_token_in_print_is_caught(self) -> None:
+        self.write("Kit/Thing.swift", 'print("token \(token)")')
+        self.assertEqual(len(check_repo.check_secret_logging()), 1)
+
+    def test_keychain_write_is_allowed(self) -> None:
+        self.write("Kit/Thing.swift",
+                   'try vault.store(string: password, forKey: key)')
+        self.assertEqual(check_repo.check_secret_logging(), [])
+
+    def test_masked_log_is_allowed(self) -> None:
+        self.write("Kit/Thing.swift",
+                   'log.info("auth", "Signed in as \(maskedEmail)")')
+        self.assertEqual(check_repo.check_secret_logging(), [])
+
+
+class BoundaryTests(FixtureTree):
+    def test_unknown_kit_subsystem_is_caught(self) -> None:
+        (self.root / "KagiStoreKit/Sources/KagiStoreKit/WidgetFactory")\
+            .mkdir(parents=True)
+        violations = check_repo.check_boundaries()
+        self.assertTrue(any("unknown KagiStoreKit subsystem" in str(v)
+                            for v in violations))
+
+    def test_unknown_feature_module_is_caught(self) -> None:
+        (self.root / "KagiStore/Features/Mascots").mkdir(parents=True)
+        violations = check_repo.check_boundaries()
+        self.assertTrue(any("unknown feature module" in str(v)
+                            for v in violations))
+
+    def test_engine_referencing_install_pipeline_is_caught(self) -> None:
+        self.write(
+            "KagiStoreKit/Sources/KagiStoreKit/Signing/Engines/Core/E.swift",
+            "let pipeline: InstallPipeline? = nil")
+        violations = check_repo.check_boundaries()
+        self.assertTrue(any("installation machinery" in str(v)
+                            for v in violations))
+
+    def test_installation_referencing_signing_primitives_is_caught(self) -> None:
+        self.write(
+            "KagiStoreKit/Sources/KagiStoreKit/Installation/InstallationService/P.swift",
+            "let builder = CodeSignatureBuilder.self")
+        violations = check_repo.check_boundaries()
+        self.assertTrue(any("signing primitives" in str(v)
+                            for v in violations))
+
+    def test_wiring_through_contract_is_allowed(self) -> None:
+        self.write(
+            "KagiStoreKit/Sources/KagiStoreKit/Installation/InstallationService/P.swift",
+            "private let signer: SigningEngine\nfunc f() { _ = signer }")
+        self.assertEqual(check_repo.check_boundaries(), [])
+
+
 class RealRepositoryTests(unittest.TestCase):
     """The checks must pass against the actual checkout."""
 
@@ -116,7 +218,11 @@ class RealRepositoryTests(unittest.TestCase):
         problems = check_repo.check_layout()
         violations = (check_repo.check_tokens()
                       + check_repo.check_root_website_refs()
-                      + check_repo.check_legacy_metadata())
+                      + check_repo.check_legacy_metadata()
+                      + check_repo.check_naming()
+                      + check_repo.check_imports()
+                      + check_repo.check_secret_logging()
+                      + check_repo.check_boundaries())
         self.assertEqual(problems, [])
         self.assertEqual(violations, [])
 

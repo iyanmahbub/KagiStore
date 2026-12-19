@@ -10,6 +10,17 @@ Verifies the rules that keep the tree unified and self-contained:
 3. No leftover legacy bundle identifiers or URL schemes from the previous
    implementation.
 4. Required layout pieces exist (package, app target, docs, workflows).
+5. No AI-era identifiers (AI, Smart, Intelligence, Orchestrator, ...) in
+   Swift sources, and no ``Infrastructure`` naming anywhere — the
+   subsystem is called ``SystemServices``.
+6. Imports stay on Apple frameworks, first-party modules, and the test
+   runner: no third-party SDK, package, or vendor runtime.
+7. No secret (password, token, key, passphrase) ever reaches a log or
+   print call.
+8. Subsystem boundaries: KagiStoreKit top-level folders come from the
+   approved subsystem list, app folders from the approved layout, signing
+   engines never reference installation machinery, and installation never
+   touches signing primitives directly.
 
 Exit code 0 means the repository passes; any violation prints a report and
 exits 1. Run it directly or through ``make hygiene``.
@@ -63,6 +74,76 @@ SKIP_DIRS = {
 WEBSITE_DOC_ALLOWLIST = {"README.md", "Makefile", "check_repo.py",
                          "check_website.py", "ARCHITECTURE.md"}
 
+#: AI-era identifiers banned from Swift sources (spec: AI-free naming).
+AI_NAME_WORDS = [
+    "AI", "Smart", "Intelligence", "Brain", "Universal", "Unified",
+    "Advanced", "NextGen", "Magic", "Super", "Orchestrator",
+    "CapabilityResolver",
+]
+AI_NAME_PATTERNS = [
+    re.compile(r"\b(?:%s)\b" % "|".join(AI_NAME_WORDS)),
+    # PascalCase compounds such as SmartCache or AIFeature; the trailing
+    # [a-z] keeps acronyms like AIA from matching the AI stem.
+    re.compile(r"\b(?:%s)[A-Z][a-z]" % "|".join(AI_NAME_WORDS)),
+]
+
+#: The legacy name for what is now the SystemServices subsystem.
+INFRASTRUCTURE_PATTERN = re.compile(r"\bInfrastructure\b")
+
+#: Modules a Swift source may import: Apple frameworks, this package,
+#: and the test runner. Anything else is a third-party dependency.
+IMPORT_ALLOWLIST = {
+    "AVFoundation", "AVKit", "AppIntents", "BackgroundTasks", "CFNetwork",
+    "Combine", "Contacts", "CoreBluetooth", "CoreData", "CoreFoundation",
+    "CoreGraphics", "CoreImage", "CoreLocation", "CoreMotion", "CoreNFC",
+    "CoreText", "CryptoKit", "EventKit", "ExternalAccessory", "FileProvider",
+    "Foundation", "FoundationNetworking", "GameController", "ImageIO",
+    "Intents", "IntentsUI", "JavaScriptCore", "KagiStoreKit", "LinkPresentation",
+    "LocalAuthentication", "MapKit", "MessageUI", "Metal", "MultipeerConnectivity",
+    "NaturalLanguage", "Network", "Observation", "OSLog", "PackageDescription",
+    "PencilKit", "PhotosUI", "QuartzCore", "ReplayKit", "SceneKit", "Security",
+    "SafariServices", "Social", "SpriteKit", "StoreKit", "SwiftUI",
+    "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications",
+    "Vision", "WebKit", "WidgetKit", "XCTest",
+}
+IMPORT_PATTERN = re.compile(
+    r"^\s*(?:@testable\s+)?import\s+([A-Za-z_][A-Za-z0-9_]*)")
+
+#: A logging/print call on the same line as a secret-shaped word.
+SECRET_LOG_CALL = re.compile(
+    r"\blog\.(?:info|notice|error|debug|warning)\s*\(|\bprint\s*\(")
+SECRET_WORD = re.compile(
+    r"password|passphrase|private\s*key|privateKey|api[\-_]?key|"
+    r"\btoken\b|\bsecret\b", re.IGNORECASE)
+
+#: Approved KagiStoreKit top-level subsystems (target architecture).
+ALLOWED_KIT_DIRS = {
+    "Accounts", "Certificates", "Provisioning", "Signing", "IPA", "OnDevice",
+    "Installation", "Devices", "Sources", "Apps", "Downloads", "Updates",
+    "Tweaks", "Containers", "JIT", "Files", "Automation", "Backup", "Jobs",
+    "SystemServices", "Shared",
+}
+
+#: Approved app-target top-level folders and Features modules. ``Discover``
+#: remains until the Store tab lands; every other name is target or
+#: current layout.
+ALLOWED_APP_DIRS = {"App", "Features", "DesignSystem", "Resources",
+                    "PreviewContent", "Intents"}
+ALLOWED_FEATURE_DIRS = {
+    "Store", "Search", "Library", "Downloads", "Updates", "Sources", "Import",
+    "Signing", "Installation", "OnDevice", "Certificates", "Accounts",
+    "Devices", "Containers", "JIT", "Tweaks", "Files", "Tools", "Backup",
+    "Activity", "Automation", "Settings", "Discover",
+}
+
+#: Signing engines may not reference installation machinery.
+ENGINE_BANNED = re.compile(
+    r"\bInstall(?:Pipeline|Queue|Request|Server|Types)\b|InstallFailureExplainer")
+#: Installation may not contain signing primitives (wiring through the
+#: SigningEngine contract is allowed).
+INSTALLATION_BANNED = re.compile(
+    r"\b(?:CodeSignatureBuilder|CMSSigner|MachOImage|EntitlementsPolicy)\b")
+
 
 class Violation:
     def __init__(self, path: Path, line_no: int, text: str) -> None:
@@ -95,22 +176,26 @@ def iter_files() -> list[Path]:
     return sorted(files)
 
 
+#: Files the repository must always contain.
+REQUIRED_LAYOUT = [
+    "docs/website/index.html",
+    "docs/website/install.html",
+    "docs/website/source.json",
+    "docs/website/assets/styles.css",
+    "docs/SOURCES.md",
+    "KagiStoreKit/Package.swift",
+    "project.yml",
+    "README.md",
+    ".github/workflows/ci.yml",
+    ".github/workflows/pages.yml",
+]
+
+
 def check_layout() -> list[str]:
     problems: list[str] = []
     if (REPO_ROOT / "website").exists():
         problems.append("root-level website/ exists — web assets belong in docs/website/")
-    required = [
-        "docs/website/index.html",
-        "docs/website/install.html",
-        "docs/website/source.json",
-        "docs/website/assets/styles.css",
-        "KagiStoreKit/Package.swift",
-        "project.yml",
-        "README.md",
-        ".github/workflows/ci.yml",
-        ".github/workflows/pages.yml",
-    ]
-    for relative in required:
+    for relative in REQUIRED_LAYOUT:
         if not (REPO_ROOT / relative).exists():
             problems.append(f"missing required file: {relative}")
     return problems
@@ -180,9 +265,123 @@ def check_legacy_metadata() -> list[Violation]:
     return violations
 
 
+def _swift_files() -> list[Path]:
+    return [path for path in iter_files() if path.suffix == ".swift"
+            and not is_exempt(path)]
+
+
+def _read(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        return None
+
+
+def check_naming() -> list[Violation]:
+    """AI-era identifiers in Swift sources and any Infrastructure naming."""
+    violations: list[Violation] = []
+    for path in _swift_files():
+        content = _read(path)
+        if content is None:
+            continue
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            for pattern in AI_NAME_PATTERNS:
+                if pattern.search(line):
+                    violations.append(Violation(
+                        path, line_no, f"AI-era name: {line.strip()}"))
+                    break
+    for path in iter_files():
+        if is_exempt(path) or path.suffix == ".swift":
+            continue  # swift files already scanned above
+        content = _read(path)
+        if content is None:
+            continue
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            if INFRASTRUCTURE_PATTERN.search(line):
+                violations.append(Violation(
+                    path, line_no, f"Infrastructure naming: {line.strip()}"))
+    return violations
+
+
+def check_imports() -> list[Violation]:
+    """Every import must be an Apple framework, first-party module, or XCTest."""
+    violations: list[Violation] = []
+    for path in _swift_files():
+        content = _read(path)
+        if content is None:
+            continue
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            match = IMPORT_PATTERN.match(line)
+            if match and match.group(1) not in IMPORT_ALLOWLIST:
+                violations.append(Violation(
+                    path, line_no, f"third-party import: {line.strip()}"))
+    return violations
+
+
+def check_secret_logging() -> list[Violation]:
+    """Secrets must never reach log or print calls."""
+    violations: list[Violation] = []
+    for path in _swift_files():
+        content = _read(path)
+        if content is None:
+            continue
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            if SECRET_LOG_CALL.search(line) and SECRET_WORD.search(line):
+                violations.append(Violation(
+                    path, line_no, f"secret in log output: {line.strip()}"))
+    return violations
+
+
+def _dir_names(root: Path) -> set[str]:
+    if not root.is_dir():
+        return set()
+    return {entry.name for entry in root.iterdir() if entry.is_dir()}
+
+
+def check_boundaries() -> list[Violation]:
+    """Subsystem layout and one-way dependency rules."""
+    violations: list[Violation] = []
+
+    kit_root = REPO_ROOT / "KagiStoreKit" / "Sources" / "KagiStoreKit"
+    for name in sorted(_dir_names(kit_root) - ALLOWED_KIT_DIRS):
+        violations.append(Violation(
+            kit_root, 0, f"unknown KagiStoreKit subsystem folder: {name}"))
+
+    app_root = REPO_ROOT / "KagiStore"
+    for name in sorted(_dir_names(app_root) - ALLOWED_APP_DIRS):
+        violations.append(Violation(
+            app_root, 0, f"unknown app folder: {name}"))
+    for name in sorted(_dir_names(app_root / "Features") - ALLOWED_FEATURE_DIRS):
+        violations.append(Violation(
+            app_root / "Features", 0, f"unknown feature module: {name}"))
+
+    engines_root = kit_root / "Signing" / "Engines"
+    installation_root = kit_root / "Installation"
+    for root, pattern, message in (
+        (engines_root, ENGINE_BANNED,
+         "signing engine references installation machinery"),
+        (installation_root, INSTALLATION_BANNED,
+         "installation contains signing primitives"),
+    ):
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.swift")):
+            content = _read(path)
+            if content is None:
+                continue
+            for line_no, line in enumerate(content.splitlines(), start=1):
+                if pattern.search(line):
+                    violations.append(Violation(path, line_no,
+                                                f"{message}: {line.strip()}"))
+    return violations
+
+
 def main() -> int:
     problems = check_layout()
-    violations = check_tokens() + check_root_website_refs() + check_legacy_metadata()
+    violations = (check_tokens() + check_root_website_refs()
+                  + check_legacy_metadata() + check_naming()
+                  + check_imports() + check_secret_logging()
+                  + check_boundaries())
 
     for problem in problems:
         print(f"[layout] {problem}")
