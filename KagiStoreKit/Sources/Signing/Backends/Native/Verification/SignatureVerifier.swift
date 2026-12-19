@@ -110,22 +110,29 @@ enum SignatureVerifier {
         // identOffset, nSpecialSlots, nCodeSlots, codeLimit, hashSize,
         // hashType.
         let cd = Data(blob[cdRange])
-        guard cd.count >= 84,
+        guard cd.count >= 88,
               readUInt32(cd, at: 0) == CodeSignatureBuilder.magicCodeDirectory else {
             throw VerificationError.missingCodeDirectory(path: path)
         }
-        let hashOffset = Int(readUInt32(cd, at: 12))
-        let identOffset = Int(readUInt32(cd, at: 16))
-        let nSpecialSlots = Int(readUInt32(cd, at: 20))
-        let nCodeSlots = Int(readUInt32(cd, at: 24))
-        let codeLimit = Int(readUInt32(cd, at: 28))
-        let hashSize = Int(cd[cd.startIndex + 32])
-        let hashType = cd[cd.startIndex + 33]
+        // The recorded length must cover the header and stay inside the
+        // member (the slice may run to the end of the superblob).
+        let cdLength = Int(readUInt32(cd, at: 4))
+        guard cdLength >= 88, cdLength <= cd.count else {
+            throw VerificationError.missingCodeDirectory(path: path)
+        }
+        let cdEnd = cd.startIndex + cdLength
+        let hashOffset = Int(readUInt32(cd, at: 16))
+        let identOffset = Int(readUInt32(cd, at: 20))
+        let nSpecialSlots = Int(readUInt32(cd, at: 24))
+        let nCodeSlots = Int(readUInt32(cd, at: 28))
+        let codeLimit = Int(readUInt32(cd, at: 32))
+        let hashSize = Int(cd[cd.startIndex + 36])
+        let hashType = cd[cd.startIndex + 37]
 
         guard hashSize == CodeSignatureBuilder.hashSize,
               hashType == CodeSignatureBuilder.hashTypeSHA256,
-              identOffset < cd.count,
-              hashOffset > 0, hashOffset + nCodeSlots * hashSize <= cd.count,
+              identOffset < cdLength,
+              hashOffset > 0, hashOffset + nCodeSlots * hashSize <= cdLength,
               codeLimit <= image.count else {
             throw VerificationError.missingCodeDirectory(path: path)
         }
@@ -133,7 +140,7 @@ enum SignatureVerifier {
         // The identifier must be a non-empty C string inside the blob.
         let identStart = cd.startIndex + identOffset
         var identEnd = identStart
-        while identEnd < cd.endIndex, cd[identEnd] != 0 {
+        while identEnd < cdEnd, cd[identEnd] != 0 {
             identEnd += 1
         }
         guard identEnd > identStart else {
@@ -164,7 +171,7 @@ enum SignatureVerifier {
         func recordedSpecial(_ slot: Int) -> Data? {
             guard slot >= 1, slot <= nSpecialSlots else { return nil }
             let start = hashOffset - slot * hashSize
-            guard start >= 84, start + hashSize <= cd.count else { return nil }
+            guard start >= 88, start + hashSize <= cdLength else { return nil }
             let bytes = cd[(cd.startIndex + start)..<(cd.startIndex + start + hashSize)]
             guard bytes.contains(where: { $0 != 0 }) else { return nil }
             return Data(bytes)

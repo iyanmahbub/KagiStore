@@ -48,6 +48,7 @@ public struct PackageInjector: Sendable {
         case notAnAppBundle
         case missingExecutable
         case noRoomForLoadCommand(String)
+        case unsafeSymlinkTarget(String)
     }
 
     public var options: InjectionOptions
@@ -94,7 +95,18 @@ public struct PackageInjector: Sendable {
                     let target = workspace.appendingPathComponent(entry.path)
                     try fileManager.createDirectory(at: target.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
-                    try entry.data.write(to: target)
+                    if entry.isSymlink {
+                        let destination = String(decoding: entry.data, as: UTF8.self)
+                        guard !ZipArchiveReader.symlinkTarget(destination,
+                                                              escapes: entry.path) else {
+                            throw InjectionError.unsafeSymlinkTarget(entry.path)
+                        }
+                        try? fileManager.removeItem(at: target)
+                        try fileManager.createSymbolicLink(
+                            atPath: target.path, withDestinationPath: destination)
+                    } else {
+                        try entry.data.write(to: target)
+                    }
                     staged.append(target)
                 }
             default:

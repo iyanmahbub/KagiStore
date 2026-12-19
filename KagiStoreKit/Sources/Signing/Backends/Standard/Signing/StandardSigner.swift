@@ -56,7 +56,9 @@ public struct StandardSigner: CodeSigner {
         let workspace = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiStore-standard-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: workspace) }
+        request.report(.unpacking, 0.0)
         try archive.extract(prefix: "Payload/", to: workspace)
+        request.report(.preparing, 0.2)
         let appDirectory = workspace.appendingPathComponent(
             String(appInfo.appDirectory.dropFirst("Payload/".count)), isDirectory: true)
 
@@ -89,6 +91,7 @@ public struct StandardSigner: CodeSigner {
             signedIdentifier: signedIdentifier, profile: profile, request: request)
 
         // Repack.
+        request.report(.repacking, 0.9)
         var writer = ZipArchiveWriter()
         try writer.addDirectory(workspace)
         try writer.write(to: request.outputURL)

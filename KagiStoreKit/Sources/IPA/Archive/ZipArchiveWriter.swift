@@ -20,6 +20,9 @@ public struct ZipArchiveWriter {
         let compressed: Data
         let usesDeflate: Bool
         let modificationDate: Date
+        /// Unix mode including file-type bits, recorded in the high
+        /// half of the external attributes.
+        let unixMode: UInt32
     }
 
     private var items: [Item] = []
@@ -30,7 +33,8 @@ public struct ZipArchiveWriter {
     /// Adds a file. The path uses forward slashes and, for directories,
     /// ends with one.
     public mutating func addFile(path: String, data: Data,
-                                 modificationDate: Date = Date()) throws {
+                                 modificationDate: Date = Date(),
+                                 executable: Bool = false) throws {
         let normalized = path.hasPrefix("/") ? String(path.dropFirst()) : path
         guard !names.contains(normalized) else {
             throw WriterError.duplicateEntry(normalized)
@@ -41,6 +45,7 @@ public struct ZipArchiveWriter {
         let deflated = DeflateEncoder.compress(data)
         // Keep whichever encoding is smaller; stored never grows.
         let usesDeflate = deflated.count < data.count
+        let mode: UInt32 = 0o100_000 | (executable ? 0o755 : 0o644)
 
         items.append(Item(
             name: normalized,
@@ -48,7 +53,30 @@ public struct ZipArchiveWriter {
             crc32: crc,
             compressed: usesDeflate ? deflated : data,
             usesDeflate: usesDeflate,
-            modificationDate: modificationDate
+            modificationDate: modificationDate,
+            unixMode: mode
+        ))
+    }
+
+    /// Adds a symbolic link: stored (never deflated), with the link
+    /// target as the entry body and the symlink mode recorded.
+    public mutating func addSymlink(path: String, target: String,
+                                    modificationDate: Date = Date()) throws {
+        let normalized = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        guard !names.contains(normalized) else {
+            throw WriterError.duplicateEntry(normalized)
+        }
+        names.insert(normalized)
+
+        let body = Data(target.utf8)
+        items.append(Item(
+            name: normalized,
+            data: body,
+            crc32: CRC32.checksum(body),
+            compressed: body,
+            usesDeflate: false,
+            modificationDate: modificationDate,
+            unixMode: 0o120_777
         ))
     }
 
@@ -61,18 +89,27 @@ public struct ZipArchiveWriter {
             return
         }
         for case let url as URL in enumerator {
-            let values = try url.resourceValues(forKeys: [.isDirectoryKey])
+            let values = try url.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .posixPermissionsKey])
             let relative = String(url.path.dropFirst(root.count))
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             guard !relative.isEmpty else { continue }
+            if values.isSymbolicLink == true,
+               let linkTarget = try? manager.destinationOfSymbolicLink(atPath: url.path) {
+                try addSymlink(path: relative, target: linkTarget,
+                               modificationDate: values.contentModificationDate ?? Date())
+                continue
+            }
             if values.isDirectory == true {
                 // Directory entries are implicit in most readers; only file
                 // members carry data worth writing.
                 continue
             }
             let body = try Data(contentsOf: url)
+            let permissions = (values.posixPermissions as? Int) ?? 0o644
             try addFile(path: relative, data: body,
-                        modificationDate: values.contentModificationDate ?? Date())
+                        modificationDate: values.contentModificationDate ?? Date(),
+                        executable: permissions & 0o111 != 0)
         }
     }
 
@@ -125,7 +162,7 @@ public struct ZipArchiveWriter {
             central.appendUInt16(0)         // comment length
             central.appendUInt16(0)         // disk number start
             central.appendUInt16(0)         // internal attributes
-            central.appendUInt32(0)         // external attributes
+            central.appendUInt32(item.unixMode << 16)   // external attributes
             central.appendUInt32(UInt32(offset))
             central.append(Data(item.name.utf8))
         }

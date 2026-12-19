@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 
 /// Reads Debian packages (`.deb`) so imported tweaks can be unpacked into
@@ -16,16 +17,20 @@ public enum DebArchive {
         case malformedEntry(String)
     }
 
-    /// One file or directory from the data archive.
+    /// One file or directory from the data archive. For a symlink the
+    /// data holds the link target as UTF-8.
     public struct Entry: Equatable, Sendable {
         public let path: String
         public let data: Data
         public let isDirectory: Bool
+        public let isSymlink: Bool
 
-        public init(path: String, data: Data, isDirectory: Bool) {
+        public init(path: String, data: Data, isDirectory: Bool,
+                    isSymlink: Bool = false) {
             self.path = path
             self.data = data
             self.isDirectory = isDirectory
+            self.isSymlink = isSymlink
         }
     }
 
@@ -108,22 +113,68 @@ public enum DebArchive {
     // MARK: - Payload decompression
 
     static func decompress(_ content: Data, name: String) throws -> Data {
+        // Content detection wins over the member name, the way the payload
+        // arrives: gzip, xz, raw LZMA, zstd, bzip2, or plain tar.
+        if content.count >= 2, content[0] == 0x1F, content[1] == 0x8B {
+            return try gunzip(content)
+        }
+        if content.count >= 6,
+           [UInt8](content.prefix(6)) == [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00] {
+            return try unxz(content)
+        }
+        if content.count >= 4,
+           [UInt8](content.prefix(4)) == [0x28, 0xB5, 0x2F, 0xFD] {
+            return try ZstdDecoder.decode(content)
+        }
+        if content.count >= 3, content[0] == 0x5D, content[1] == 0x00,
+           content[2] == 0x00 {
+            return try unxz(content) // raw LZMA alone stream
+        }
+        if content.count >= 3, content[0] == 0x42, content[1] == 0x5A,
+           content[2] == 0x68 {
+            throw DebError.unsupportedCompression("bzip2")
+        }
+
         if name == "data.tar" || name.hasSuffix(".tar") {
             return content
         }
         if name.hasSuffix(".gz") {
             return try gunzip(content)
         }
-        if name.hasSuffix(".xz") {
-            throw DebError.unsupportedCompression("xz")
+        if name.hasSuffix(".xz") || name.hasSuffix(".lzma") {
+            return try unxz(content)
         }
         if name.hasSuffix(".zst") || name.hasSuffix(".zstd") {
-            throw DebError.unsupportedCompression("zstd")
+            return try ZstdDecoder.decode(content)
         }
-        if name.hasSuffix(".lzma") || name.hasSuffix(".lz4") || name.hasSuffix(".bz2") {
-            throw DebError.unsupportedCompression(String(name.split(separator: ".").last ?? "unknown"))
+        if name.hasSuffix(".lz4") || name.hasSuffix(".bz2") {
+            throw DebError.unsupportedCompression(
+                String(name.split(separator: ".").last ?? "unknown"))
         }
-        throw DebError.unsupportedCompression(name)
+        return content
+    }
+
+    /// Decodes xz and raw-LZMA payloads through the platform's LZMA
+    /// decoder — the same route the signing engine takes on Apple
+    /// platforms.
+    static func unxz(_ data: Data) throws -> Data {
+        var capacity = max(data.count * 4, 1 << 16)
+        for _ in 0..<8 {
+            var out = [UInt8](repeating: 0, count: capacity)
+            let written = data.withUnsafeBytes { source in
+                out.withUnsafeMutableBufferPointer { destination in
+                    guard let dst = destination.baseAddress,
+                          let src = source.baseAddress else { return 0 }
+                    return compression_decode_buffer(
+                        dst, capacity, src, source.count, nil, COMPRESSION_LZMA)
+                }
+            }
+            if written > 0 {
+                return Data(out.prefix(written))
+            }
+            capacity *= 2
+        }
+        throw DebError.unsupportedCompression("xz")
     }
 
     /// Strips the gzip wrapper and inflates the DEFLATE stream inside.
@@ -159,6 +210,7 @@ public enum DebArchive {
         var entries: [Entry] = []
         var offset = 0
         var pendingLongName: String?
+        var pendingLongLink: String?
 
         while offset + 512 <= data.count {
             let header = [UInt8](data[offset..<(offset + 512)])
@@ -188,20 +240,48 @@ public enum DebArchive {
             case "L": // GNU long name
                 pendingLongName = String(data: content, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-            case "x", "g": // pax extended header — metadata only, skip
-                break
+            case "K": // GNU long link target
+                pendingLongLink = String(data: content, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            case "x", "g": // pax extended header — path overrides
+                for (key, value) in paxRecords(content) {
+                    if key == "path" {
+                        pendingLongName = value
+                    } else if key == "linkpath" {
+                        pendingLongLink = value
+                    }
+                }
+            case "2": // symbolic link — the target lives in the header
+                let path = pendingLongName ?? joinedPath(prefix: prefix, name: nameField)
+                let headerTarget = String(decoding: header[157..<257], as: UTF8.self)
+                    .trimmingCharacters(in: .whitespaces)
+                let target = pendingLongLink
+                    ?? (headerTarget.isEmpty ? nil : headerTarget)
+                if let path, let target {
+                    guard !ZipArchiveReader.symlinkTarget(target, escapes: path) else {
+                        throw DebError.malformedEntry(
+                            "unsafe symlink target in archive: \(path)")
+                    }
+                    entries.append(Entry(path: path, data: Data(target.utf8),
+                                         isDirectory: false, isSymlink: true))
+                }
+                pendingLongName = nil
+                pendingLongLink = nil
             case "5":
                 let path = pendingLongName ?? joinedPath(prefix: prefix, name: nameField)
                 if let path { entries.append(Entry(path: path, data: Data(), isDirectory: true)) }
                 pendingLongName = nil
+                pendingLongLink = nil
             case "0", "\0", "7":
                 let path = pendingLongName ?? joinedPath(prefix: prefix, name: nameField)
                 if let path {
                     entries.append(Entry(path: path, data: content, isDirectory: false))
                 }
                 pendingLongName = nil
-            default: // symlinks, devices, and the rest are not needed for tweaks
+                pendingLongLink = nil
+            default: // devices, fifos, and the rest are not needed for tweaks
                 pendingLongName = nil
+                pendingLongLink = nil
             }
 
             offset = dataEnd
@@ -213,7 +293,33 @@ public enum DebArchive {
 
     private static func joinedPath(prefix: String, name: String) -> String? {
         let path = prefix.isEmpty ? name : "\(prefix)/\(name)"
-        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("../") else { return nil }
+        guard !path.isEmpty, !path.hasPrefix("/") else { return nil }
+        // Same rule the payload walker uses: no climbing, ever.
+        if path == ".." || path.contains("../") || path.hasSuffix("/..") {
+            return nil
+        }
         return path
+    }
+
+    /// A pax extended header's `key=value` records: `%d key=value\n`
+    /// where the decimal length includes itself.
+    private static func paxRecords(_ content: Data) -> [(String, String)] {
+        var records: [(String, String)] = []
+        var index = 0
+        let bytes = [UInt8](content)
+        while index < bytes.count {
+            guard let space = bytes[index...].firstIndex(of: 0x20) else { break }
+            let lengthText = String(decoding: bytes[index..<space], as: UTF8.self)
+            guard let length = Int(lengthText), length > 0,
+                  index + length <= bytes.count else { break }
+            let record = String(decoding: bytes[(space + 1)..<(index + length - 1)],
+                                as: UTF8.self)
+            if let equals = record.firstIndex(of: "=") {
+                records.append((String(record[record.startIndex..<equals]),
+                                String(record[record.index(after: equals)...])))
+            }
+            index += length
+        }
+        return records
     }
 }

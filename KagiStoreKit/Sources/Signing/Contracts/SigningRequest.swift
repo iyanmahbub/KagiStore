@@ -30,6 +30,10 @@ public struct SigningRequest: Sendable {
     /// `profile` plus this list — the main app's profile never
     /// authorizes an extension by association.
     public let extensionProfiles: [ProvisioningProfile]
+    /// Optional sink for structured progress events. The signing
+    /// engines report every stage transition here; pass `nil` for
+    /// silent operation.
+    public let progressHandler: (@Sendable (SigningProgress) -> Void)?
 
     public init(inputURL: URL, outputURL: URL, identity: PKCS12Identity,
                 profile: ProvisioningProfile,
@@ -40,7 +44,8 @@ public struct SigningRequest: Sendable {
                 injections: [URL] = [],
                 injectionOptions: InjectionOptions = InjectionOptions(),
                 appGroups: Set<String>? = nil,
-                extensionProfiles: [ProvisioningProfile] = []) {
+                extensionProfiles: [ProvisioningProfile] = [],
+                progressHandler: (@Sendable (SigningProgress) -> Void)? = nil) {
         self.inputURL = inputURL
         self.outputURL = outputURL
         self.identity = identity
@@ -53,5 +58,13 @@ public struct SigningRequest: Sendable {
         self.injectionOptions = injectionOptions
         self.appGroups = appGroups
         self.extensionProfiles = extensionProfiles
+        self.progressHandler = progressHandler
+    }
+
+    /// Emits one progress event when a handler is attached.
+    func report(_ stage: SigningProgressStage, fraction: Double,
+                detail: String? = nil) {
+        progressHandler?(SigningProgress(stage: stage, fraction: fraction,
+                                         detail: detail))
     }
 }

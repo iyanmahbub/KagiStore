@@ -35,14 +35,18 @@ public final class PKCS12Identity: @unchecked Sendable {
     public let certificateChain: [Data]
 
     #if canImport(Security)
-    /// The platform identity reference used to produce signatures.
-    let identity: SecIdentity
+    /// The platform identity reference, when the import produced one.
+    let identity: SecIdentity?
+    /// The private key that signs. Filled from `SecIdentity` or from the
+    /// fallback reader when the platform refuses the file's encryption.
+    let privateKey: SecKey?
     #endif
 
     #if canImport(Security)
     init(label: String, commonName: String?, teamIdentifier: String?,
          notAfter: Date?, certificateDER: Data, issuerDER: Data,
-         serialNumber: Data, certificateChain: [Data], identity: SecIdentity) {
+         serialNumber: Data, certificateChain: [Data],
+         identity: SecIdentity?, privateKey: SecKey?) {
         self.label = label
         self.commonName = commonName
         self.teamIdentifier = teamIdentifier
@@ -52,6 +56,7 @@ public final class PKCS12Identity: @unchecked Sendable {
         self.serialNumber = serialNumber
         self.certificateChain = certificateChain
         self.identity = identity
+        self.privateKey = privateKey
     }
     #else
     init(label: String, commonName: String?, teamIdentifier: String?,
@@ -79,6 +84,12 @@ public final class PKCS12Identity: @unchecked Sendable {
     /// The import runs through `SecPKCS12Import`, which never exposes the
     /// private key bytes to the process — only a `SecIdentity` handle that
     /// the signer passes to `SecKeyCreateSignature`.
+    ///
+    /// Files the platform refuses with a decoding error (the PBES2
+    /// defaults OpenSSL 3 writes) fall through to a reader that verifies
+    /// the archive's MAC, decrypts the bags, and builds the identity from
+    /// the extracted key. A wrong password still reports `badPassword`
+    /// through either path.
     public static func importFrom(_ data: Data, password: String) throws -> PKCS12Identity {
         #if canImport(Security)
         let options: [String: Any] = [
@@ -88,39 +99,94 @@ public final class PKCS12Identity: @unchecked Sendable {
         let status = SecPKCS12Import(data as CFData, options as CFDictionary, &rawItems)
         switch status {
         case errSecSuccess:
-            break
+            guard let items = rawItems as? [[String: Any]], let first = items.first else {
+                return try fallbackImport(data, password: password)
+            }
+            guard let identity = first[kSecImportItemIdentity as String] as? SecIdentity else {
+                // Imported, but no identity handle — read it ourselves.
+                return try fallbackImport(data, password: password)
+            }
+
+            var certificate: SecCertificate?
+            let certStatus = SecIdentityCopyCertificate(identity, &certificate)
+            guard certStatus == errSecSuccess, let certificate else {
+                throw ImportError.unreadable("certificate missing from identity")
+            }
+            let leafDER = SecCertificateCopyData(certificate) as Data
+
+            var fields: CertificateFields.Info!
+            do {
+                fields = try CertificateFields.parse(leafDER)
+            } catch {
+                throw ImportError.unreadable("certificate fields unreadable")
+            }
+
+            var chain: [Data] = [leafDER]
+            if let extra = first[kSecImportItemCertChain as String] as? [SecCertificate] {
+                for item in extra.dropFirst() {
+                    chain.append(SecCertificateCopyData(item) as Data)
+                }
+            }
+
+            var privateKey: SecKey?
+            SecIdentityCopyPrivateKey(identity, &privateKey)
+
+            let name = fields.commonName ?? "Signing Certificate"
+            return PKCS12Identity(
+                label: name,
+                commonName: fields.commonName,
+                teamIdentifier: fields.teamIdentifier,
+                notAfter: fields.notAfter,
+                certificateDER: leafDER,
+                issuerDER: fields.issuerDER,
+                serialNumber: fields.serialNumber,
+                certificateChain: chain,
+                identity: identity,
+                privateKey: privateKey
+            )
         case errSecAuthFailed, errSecPkcs12VerifyFailure:
             throw ImportError.badPassword
         default:
-            throw ImportError.unreadable("SecPKCS12Import failed (\(status))")
+            // errSecDecode and friends: the PBES2 defaults Security
+            // refuses. The fallback reader verifies the MAC first, so a
+            // wrong password still lands on `badPassword`.
+            return try fallbackImport(data, password: password)
         }
-        guard let items = rawItems as? [[String: Any]], let first = items.first else {
-            throw ImportError.noIdentity
-        }
-        guard let identity = first[kSecImportItemIdentity as String] as? SecIdentity else {
-            throw ImportError.noIdentity
-        }
+        #else
+        throw ImportError.platformUnavailable
+        #endif
+    }
 
-        var certificate: SecCertificate?
-        let certStatus = SecIdentityCopyCertificate(identity, &certificate)
-        guard certStatus == errSecSuccess, let certificate else {
-            throw ImportError.unreadable("certificate missing from identity")
+    #if canImport(Security)
+    /// Builds an identity from the fallback reader's output.
+    private static func fallbackImport(_ data: Data, password: String) throws -> PKCS12Identity {
+        let parsed: PKCS12FallbackReader.Parsed
+        do {
+            parsed = try PKCS12FallbackReader.parse(data, password: password)
+        } catch PKCS12FallbackReader.ReaderError.wrongPassword {
+            throw ImportError.badPassword
+        } catch {
+            throw ImportError.unreadable("this identity is not readable")
         }
-        let leafDER = SecCertificateCopyData(certificate) as Data
 
         var fields: CertificateFields.Info!
         do {
-            fields = try CertificateFields.parse(leafDER)
+            fields = try CertificateFields.parse(parsed.leafCertificate)
         } catch {
             throw ImportError.unreadable("certificate fields unreadable")
         }
 
-        var chain: [Data] = [leafDER]
-        if let extra = first[kSecImportItemCertChain as String] as? [SecCertificate] {
-            for item in extra.dropFirst() {
-                chain.append(SecCertificateCopyData(item) as Data)
-            }
+        guard let key = SecKeyCreateWithData(
+            parsed.privateKeyPKCS1 as CFData,
+            [
+                kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+                kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+            ] as CFDictionary) else {
+            throw ImportError.unreadable("private key not usable")
         }
+
+        var chain: [Data] = [parsed.leafCertificate]
+        chain.append(contentsOf: parsed.otherCertificates)
 
         let name = fields.commonName ?? "Signing Certificate"
         return PKCS12Identity(
@@ -128,16 +194,15 @@ public final class PKCS12Identity: @unchecked Sendable {
             commonName: fields.commonName,
             teamIdentifier: fields.teamIdentifier,
             notAfter: fields.notAfter,
-            certificateDER: leafDER,
+            certificateDER: parsed.leafCertificate,
             issuerDER: fields.issuerDER,
             serialNumber: fields.serialNumber,
             certificateChain: chain,
-            identity: identity
+            identity: nil,
+            privateKey: key
         )
-        #else
-        throw ImportError.platformUnavailable
-        #endif
     }
+    #endif
 
     /// Convenience for importing from a file URL.
     public static func importFrom(contentsOf url: URL, password: String) throws -> PKCS12Identity {

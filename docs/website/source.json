@@ -12,7 +12,7 @@
       "size": 0,
       "subtitle": "On-device app store with merged sources",
       "version": "1.0.0",
-      "versionDate": "2026-12-18T00:00:00Z",
+      "versionDate": "2026-12-19T00:00:00Z",
       "website": "https://github.com/iyanmahbub/KagiStore"
     }
   ],
@@ -23,7 +23,7 @@
   "news": [
     {
       "caption": "Subscribe to receive KagiStore release updates in Discover.",
-      "date": "2026-12-18T00:00:00Z",
+      "date": "2026-12-19T00:00:00Z",
       "identifier": "news-1.0.0",
       "title": "KagiStore 1.0.0 is out",
       "url": "https://github.com/iyanmahbub/KagiStore/releases"

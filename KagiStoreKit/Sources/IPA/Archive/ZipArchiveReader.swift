@@ -28,8 +28,17 @@ public struct ZipArchiveReader {
         public let method: UInt16
         public let localHeaderOffset: Int64
         public let isDirectory: Bool
+        /// Creator-recorded attributes; the high 16 bits hold the unix
+        /// mode (file type and permissions) when present.
+        public let externalAttributes: UInt32
 
         var isStored: Bool { method == 0 }
+        /// Unix mode in the high half of the external attributes.
+        public var unixMode: UInt32 { externalAttributes >> 16 }
+        /// True when the creator recorded a symbolic link.
+        public var isSymlink: Bool { unixMode & 0o170_000 == 0o120_000 }
+        /// True when the recorded mode carries any execute bit.
+        public var isExecutable: Bool { unixMode & 0o111 != 0 }
     }
 
     private let data: Data
@@ -66,7 +75,7 @@ public struct ZipArchiveReader {
     /// Extracts one entry, verifying its CRC-32.
     public func extract(_ entry: Entry) throws -> Data {
         guard !entry.isDirectory else { return Data() }
-        guard entry.method == 0 || entry.method == 8 else {
+        guard entry.method == 0 || entry.method == 8 || entry.method == 93 else {
             throw ZipError.unsupportedMethod(entry.method)
         }
 
@@ -74,9 +83,12 @@ public struct ZipArchiveReader {
         let plain: Data
         if entry.isStored {
             plain = payload
-        } else {
+        } else if entry.method == 8 {
             plain = try DeflateDecoder.inflate(payload,
                                                expectedSize: Int(entry.uncompressedSize))
+        } else {
+            // Method 93: zstd.
+            plain = try ZstdDecoder.decode(payload)
         }
 
         guard Int64(plain.count) == entry.uncompressedSize else {
@@ -107,6 +119,12 @@ public struct ZipArchiveReader {
         for entry in entries(withPrefix: prefix) {
             let relative = String(entry.name.dropFirst(prefix.count))
             guard !relative.isEmpty else { continue }
+            // Finder resource forks ride along as __MACOSX members;
+            // they are never part of the package payload.
+            if relative == "__MACOSX" || relative.hasPrefix("__MACOSX/")
+                || relative.contains("/__MACOSX/") {
+                continue
+            }
             guard ArchivePathGuard.isSafe(relative) else {
                 throw ZipError.unsupportedFeature(
                     "unsafe path in archive: \(entry.name)")
@@ -114,13 +132,47 @@ public struct ZipArchiveReader {
             let target = directory.appendingPathComponent(relative)
             if entry.isDirectory {
                 try manager.createDirectory(at: target, withIntermediateDirectories: true)
+            } else if entry.isSymlink {
+                let body = try extract(entry)
+                let linkTarget = String(decoding: body, as: UTF8.self)
+                guard Self.symlinkTarget(linkTarget, escapes: relative) == false else {
+                    throw ZipError.unsupportedFeature(
+                        "unsafe symlink target in archive: \(entry.name)")
+                }
+                try manager.createDirectory(at: target.deletingLastPathComponent(),
+                                            withIntermediateDirectories: true)
+                try? manager.removeItem(at: target)
+                try manager.createSymbolicLink(atPath: target.path,
+                                               withDestinationPath: linkTarget)
             } else {
                 let body = try extract(entry)
                 try manager.createDirectory(at: target.deletingLastPathComponent(),
                                             withIntermediateDirectories: true)
                 try body.write(to: target)
+                if entry.unixMode != 0 {
+                    let permissions: Int = entry.isExecutable ? 0o755 : 0o644
+                    try? manager.setAttributes([.posixPermissions: permissions],
+                                               ofItemAtPath: target.path)
+                }
             }
         }
+    }
+
+    /// A symlink target escapes when it is absolute or climbs out of the
+    /// entry's own directory.
+    static func symlinkTarget(_ target: String, escapes relative: String) -> Bool {
+        guard !target.isEmpty else { return true }
+        if target.hasPrefix("/") || target.hasPrefix("~") { return true }
+        var depth = relative.split(separator: "/").count - 1
+        for component in target.split(separator: "/") {
+            if component == ".." {
+                depth -= 1
+                if depth < 0 { return true }
+            } else if component != "." {
+                depth += 1
+            }
+        }
+        return false
     }
 
     // MARK: - Parsing
@@ -215,6 +267,7 @@ public struct ZipArchiveReader {
             let extraLength = u16(cursor + 30)
             let commentLength = u16(cursor + 32)
             let localOffset = UInt64(u32(cursor + 42))
+            let externalAttributes = u32(cursor + 38)
 
             let nameStart = cursor + 46
             guard nameStart + nameLength <= data.count else { throw ZipError.truncated }
@@ -267,7 +320,8 @@ public struct ZipArchiveReader {
                 crc32: crc,
                 method: method,
                 localHeaderOffset: finalLocalOffset,
-                isDirectory: name.hasSuffix("/")
+                isDirectory: name.hasSuffix("/"),
+                externalAttributes: externalAttributes
             ))
 
             cursor = nameStart + nameLength + extraLength + commentLength

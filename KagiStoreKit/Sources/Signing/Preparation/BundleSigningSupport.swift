@@ -60,6 +60,12 @@ enum BundleSigningSupport {
 
         var signedCount = 0
         var pending = images
+        // Fraction for the image about to be signed: the signing band
+        // runs 0.3 → 0.9 across every image in the package.
+        func signingFraction() -> Double {
+            0.3 + 0.6 * Double(signedCount + 1) / Double(max(images.count, 1))
+        }
+        request.report(.signing, 0.3)
         // Deepest bundle first so nested bundles finish — including
         // their seals — before the parent bundle hashes their bytes.
         for bundle in bundles.sorted(by: { $0.depth > $1.depth
@@ -77,6 +83,8 @@ enum BundleSigningSupport {
 
             for image in loose.sorted(by: { $0.path < $1.path }) {
                 let context = supportContext(for: image)
+                request.report(.signing, signingFraction(),
+                               detail: image.lastPathComponent)
                 try signImage(at: image, context: context, request: request)
                 signedCount += 1
             }
@@ -90,6 +98,8 @@ enum BundleSigningSupport {
                                                     signedIdentifier: signedIdentifier,
                                                     profile: profile,
                                                     request: request)
+                request.report(.signing, signingFraction(),
+                               detail: executable.lastPathComponent)
                 try signImage(at: executable, context: context, request: request)
                 signedCount += 1
             }
@@ -98,6 +108,8 @@ enum BundleSigningSupport {
         // Images outside every code bundle (unusual, but legal in a
         // package) still get signed — without a seal to join.
         for image in pending.sorted(by: { $0.path < $1.path }) {
+            request.report(.signing, signingFraction(),
+                           detail: image.lastPathComponent)
             try signImage(at: image, context: supportContext(for: image),
                           request: request)
             signedCount += 1
@@ -327,19 +339,59 @@ enum BundleSigningSupport {
     static func signImage(at url: URL, context: ImageContext,
                           request: SigningRequest) throws {
         let originalData = try Data(contentsOf: url)
+        if MachOFatImage.looksLikeFat(originalData) {
+            // Fat images: sign each slice on its own — slice
+            // offsets are slice-relative — then rebuild the container
+            // with the recorded alignments.
+            var patches: [MachOFatImage.SlicePatch] = []
+            for slice in try MachOFatImage.parse(originalData) {
+                guard let signed = try signThin(
+                    slice.data, named: url.lastPathComponent,
+                    context: context, request: request) else {
+                    throw StoreError.signingFailed(
+                        "universal slice is not a signable Mach-O: "
+                        + url.lastPathComponent)
+                }
+                patches.append(MachOFatImage.SlicePatch(
+                    cputype: slice.cputype, cpusubtype: slice.cpusubtype,
+                    align: slice.align, data: signed))
+            }
+            guard !patches.isEmpty else { return }
+            try MachOFatImage.reassemble(patches).write(to: url, options: .atomic)
+            return
+        }
+        guard let signed = try signThin(originalData,
+                                        named: url.lastPathComponent,
+                                        context: context, request: request) else {
+            // Not a parseable image — resource blobs and scripts can
+            // look binary without being Mach-O.
+            return
+        }
+        try signed.write(to: url, options: .atomic)
+    }
+
+    /// Signs one thin image and returns its bytes. Returns nil when the
+    /// file is not a signable Mach-O; throws when it is one that must
+    /// not be signed (FairPlay-encrypted, unconverged signature).
+    private static func signThin(_ originalData: Data, named name: String,
+                                 context: ImageContext,
+                                 request: SigningRequest) throws -> Data? {
         let image: MachOImage
         do {
             image = try MachOImage(data: originalData)
         } catch let error as MachOImage.MachOError {
             if error == .universalUnsupported {
                 throw StoreError.signingFailed(
-                    "universal binaries cannot be signed: \(url.lastPathComponent)")
+                    "universal binaries cannot be signed: " + name)
             }
-            // Not a parseable image — resource blobs and scripts can
-            // look binary without being Mach-O.
-            return
+            return nil
         } catch {
-            return
+            return nil
+        }
+        guard !image.isEncrypted else {
+            throw StoreError.signingFailed(
+                "the binary is FairPlay-encrypted and cannot be signed: "
+                + name)
         }
 
         let contentEnd = try image.signatureContentEnd()
@@ -428,7 +480,7 @@ enum BundleSigningSupport {
             throw StoreError.signingFailed(
                 "signature size did not converge for \(context.identifier)")
         }
-        try signedBlob.write(to: url, options: .atomic)
+        return signedBlob
     }
     #endif
 }

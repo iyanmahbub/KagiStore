@@ -145,7 +145,9 @@ public enum CodeSignatureBuilder {
         let specialCount = max(spec.specialHashes.keys.max() ?? 0, 2)
         let nCode = spec.pageHashes.count
 
-        let headerSize = 84
+        // Version 2.4 header: 88 bytes — magic, length, version, flags …
+        // exec-segment flags — the layout every platform reader expects.
+        let headerSize = 88
         let hashOffset = headerSize + specialCount * hashSize
         let identOffset = hashOffset + nCode * hashSize
         let teamOffset = identOffset + identifierData.count + 1
@@ -154,6 +156,7 @@ public enum CodeSignatureBuilder {
         blob.reserveCapacity(teamOffset + (teamData?.count ?? 0) + 1)
 
         blob.appendUInt32(magicCodeDirectory)
+        blob.appendUInt32(0)                // length, patched below
         blob.appendUInt32(codeDirectoryVersion)
         blob.appendUInt32(spec.flags)
         blob.appendUInt32(UInt32(hashOffset))
@@ -205,6 +208,8 @@ public enum CodeSignatureBuilder {
             blob.append(teamData)
             blob.append(0)
         }
+        let length = UInt32(blob.count)
+        blob.replaceSubrange(4..<8, with: withUInt32(length))
         return blob
     }
 
@@ -213,7 +218,7 @@ public enum CodeSignatureBuilder {
     public static func codeDirectorySize(identifier: String, teamIdentifier: String?,
                                          specialSlots: Int, codeSlots: Int) -> Int {
         let specialCount = max(specialSlots, 2)
-        let headerSize = 84
+        let headerSize = 88
         let identLength = identifier.utf8.count + 1
         let teamLength = teamIdentifier.map { $0.utf8.count + 1 } ?? 0
         return headerSize + specialCount * hashSize + codeSlots * hashSize

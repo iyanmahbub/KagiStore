@@ -204,23 +204,24 @@ final class SigningTests: XCTestCase {
         let blob = CodeSignatureBuilder.codeDirectory(spec)
 
         XCTAssertEqual(Self.u32(blob, at: 0), CodeSignatureBuilder.magicCodeDirectory)
-        XCTAssertEqual(Self.u32(blob, at: 4), CodeSignatureBuilder.codeDirectoryVersion)
-        XCTAssertEqual(Self.u32(blob, at: 20), 5, "special slots reach the highest slot")
-        XCTAssertEqual(Self.u32(blob, at: 24), 2, "one hash per page")
-        XCTAssertEqual(Self.u32(blob, at: 28), 100, "code limit")
-        XCTAssertEqual(blob[32], 32, "hash size")
-        XCTAssertEqual(blob[33], CodeSignatureBuilder.hashTypeSHA256)
-        XCTAssertEqual(blob[35], CodeSignatureBuilder.pageSizeLog2)
+        XCTAssertEqual(Self.u32(blob, at: 4), UInt32(blob.count), "length covers the blob")
+        XCTAssertEqual(Self.u32(blob, at: 8), CodeSignatureBuilder.codeDirectoryVersion)
+        XCTAssertEqual(Self.u32(blob, at: 24), 5, "special slots reach the highest slot")
+        XCTAssertEqual(Self.u32(blob, at: 28), 2, "one hash per page")
+        XCTAssertEqual(Self.u32(blob, at: 32), 100, "code limit")
+        XCTAssertEqual(blob[36], 32, "hash size")
+        XCTAssertEqual(blob[37], CodeSignatureBuilder.hashTypeSHA256)
+        XCTAssertEqual(blob[39], CodeSignatureBuilder.pageSizeLog2)
 
-        let identOffset = Int(Self.u32(blob, at: 16))
+        let identOffset = Int(Self.u32(blob, at: 20))
         let ident = Data(blob[identOffset...]).prefix(while: { $0 != 0 })
         XCTAssertEqual(String(decoding: ident, as: UTF8.self), "com.example.app")
 
         // No team → team offset zero.
-        XCTAssertEqual(Self.u32(blob, at: 44), 0)
+        XCTAssertEqual(Self.u32(blob, at: 48), 0)
 
         // Special slot 5 sits exactly hashOffset - 5*32 bytes in.
-        let hashOffset = Int(Self.u32(blob, at: 12))
+        let hashOffset = Int(Self.u32(blob, at: 16))
         let slot5 = Data(blob[(hashOffset - 5 * 32)..<(hashOffset - 4 * 32)])
         XCTAssertEqual(slot5, Data(repeating: 5, count: 32))
     }

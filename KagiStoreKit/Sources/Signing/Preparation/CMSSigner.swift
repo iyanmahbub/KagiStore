@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 #if canImport(Security)
 import Security
@@ -26,12 +27,12 @@ public enum CMSSigner {
 
         // Signed attributes: contentType and messageDigest. The signature
         // covers the attributes re-encoded as a SET OF (RFC 5652 §5.4).
-        let attributes = try signedAttributes(digest: digest)
+        let attributes = try signedAttributes(digest: digest, content: content)
         var setBytes = Data([0x31])
         setBytes.appendLength(attributes.count)
         setBytes.append(attributes)
 
-        guard let privateKey = SecIdentityCopyPrivateKey(identity.identity) else {
+        guard let privateKey = identity.privateKey else {
             throw CMSSignerError.keyUnavailable
         }
 
@@ -85,9 +86,10 @@ public enum CMSSigner {
 
     // MARK: - Attribute and structure assembly
 
-    /// The two signed attributes, encoded as raw `Attribute` SEQUENCEs in
-    /// the DER-sorted order a SET OF requires.
-    private static func signedAttributes(digest: Data) throws -> Data {
+    /// The signed attributes, encoded as raw `Attribute` SEQUENCEs in the
+    /// DER-sorted order a SET OF requires: content type, message digest,
+    /// signing time, and Apple's `cdhashes` pair.
+    private static func signedAttributes(digest: Data, content: Data) throws -> Data {
         var builder = DERBuilder()
 
         // contentType = id-data
@@ -106,7 +108,67 @@ public enum CMSSigner {
         digestAttribute.appendTLV(tag: 0x31, content: digestValue.data)
         builder.appendTLV(tag: 0x30, content: digestAttribute.data)
 
+        // signingTime = now (UTCTime)
+        var timeAttribute = DERBuilder()
+        timeAttribute.appendOID("1.2.840.113549.1.9.5")
+        var timeValue = DERBuilder()
+        timeValue.appendTLV(tag: 0x17, content: utcTimestamp())
+        timeAttribute.appendTLV(tag: 0x31, content: timeValue.data)
+        builder.appendTLV(tag: 0x30, content: timeAttribute.data)
+
+        // cdhashes (Apple extension): the CodeDirectory's own hashes —
+        // an XML plist carrying the SHA-1, then a sequence pairing the
+        // SHA-256 OID with the full digest.
+        let cdSHA1 = Data(Insecure.SHA1.hash(data: content))
+            .map { String(format: "%02X", $0) }.joined()
+
+        var cdhashesXML = DERBuilder()
+        cdhashesXML.appendOID("1.2.840.113635.100.9.1")
+        var xmlValue = DERBuilder()
+        xmlValue.appendTLV(tag: 0x04, content: cdhashPlist(cdHash: cdSHA1))
+        cdhashesXML.appendTLV(tag: 0x31, content: xmlValue.data)
+        builder.appendTLV(tag: 0x30, content: cdhashesXML.data)
+
+        var cdhashesDigest = DERBuilder()
+        cdhashesDigest.appendOID("1.2.840.113635.100.9.2")
+        var sequence = DERBuilder()
+        sequence.appendOID("2.16.840.1.101.3.4.2.1")
+        sequence.appendTLV(tag: 0x04, content: digest)
+        var sequenceValue = DERBuilder()
+        sequenceValue.appendTLV(tag: 0x30, content: sequence.data)
+        cdhashesDigest.appendTLV(tag: 0x31, content: sequenceValue.data)
+        builder.appendTLV(tag: 0x30, content: cdhashesDigest.data)
+
         return builder.data
+    }
+
+    /// The `cdhashes` XML payload: a plist with the CodeDirectory hash.
+    private static func cdhashPlist(cdHash: String) -> Data {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+        <key>cdhash</key>
+        <string>\(cdHash)</string>
+        </dict>
+        </plist>
+
+        """
+        return Data(xml.utf8)
+    }
+
+    /// Current time as a DER UTCTime ("YYMMDDHHMMSSZ").
+    private static func utcTimestamp() -> Data {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        let parts = calendar.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second], from: Date())
+        let stamp = String(
+            format: "%02d%02d%02d%02d%02d%02dZ",
+            (parts.year ?? 1970) % 100, parts.month ?? 1, parts.day ?? 1,
+            parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
+        return Data(stamp.utf8)
     }
 
     /// `AlgorithmIdentifier` for SHA-256 without parameters (RFC 5754).
