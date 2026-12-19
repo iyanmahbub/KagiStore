@@ -28,6 +28,7 @@ exits 1. Run it directly or through ``make hygiene``.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -230,6 +231,30 @@ REQUIRED_LAYOUT = [
     "docs/Engineering/SubsystemBoundaries.md",
     "docs/Guides/RealDeviceValidation.md",
     "KagiStoreTests/RegressionTests/SigningModePersistenceTests.swift",
+    # Sibling READMEs: GitHub's file view merges a folder row when the
+    # folder holds exactly one entry, so each folder that contains a
+    # single sub-folder carries a README beside it.
+    ".github/README.md",
+    "KagiStoreKit/Sources/Apps/README.md",
+    "KagiStoreKit/Sources/Automation/README.md",
+    "KagiStoreKit/Sources/Containers/README.md",
+    "KagiStoreKit/Sources/JIT/README.md",
+    "KagiStoreKit/Sources/Updates/README.md",
+    "KagiStoreKit/Sources/OnDevice/Anisette/README.md",
+    "KagiStoreKit/Sources/OnDevice/DeviceRegistration/README.md",
+    "KagiStoreKit/Sources/OnDevice/Installation/README.md",
+    "KagiStoreKit/Sources/OnDevice/LocalServer/README.md",
+    "KagiStoreKit/Sources/OnDevice/PairingFiles/README.md",
+    "KagiStoreKit/Sources/OnDevice/SelfPairing/README.md",
+    "KagiStoreKit/Sources/OnDevice/Signing/README.md",
+    "KagiStoreKit/Sources/Signing/Backends/Core/README.md",
+    "KagiStoreKit/Sources/Signing/Backends/Standard/README.md",
+    "KagiStoreKit/Sources/Signing/Hooking/README.md",
+    "KagiStoreKit/Sources/Signing/Injection/README.md",
+    "KagiStoreKit/Sources/SystemServices/Cache/README.md",
+    "KagiStoreKit/Sources/SystemServices/Database/README.md",
+    "KagiStoreKit/Sources/SystemServices/FileSystem/README.md",
+    "KagiStoreKit/Sources/Accounts/DeveloperPortal/ProfileProvisioner.swift",
 ]
 
 #: Directories that must exist: subsystem roots, the signing backend
@@ -261,6 +286,13 @@ REQUIRED_DIRS = [
     "KagiStore/App/Lifecycle",
     "KagiStore/App/Configuration",
     "Extensions/AppIntents",
+    # Second children that keep fixture trees (and the repository) free
+    # of folders holding exactly one sub-folder.
+    "KagiStoreKit/Sources/Jobs/Recovery",
+    "KagiStoreKit/Sources/Accounts/Sessions",
+    "KagiStoreKit/Sources/Downloads/Queue",
+    "KagiStoreKit/Sources/Installation/InstallationService",
+    "KagiStore/Resources/Configuration",
 ]
 
 
@@ -305,6 +337,18 @@ def check_layout() -> list[str]:
                 problems.append(
                     f"{flat}/ may hold only subsystem folders "
                     f"(loose files: {', '.join(loose)})")
+    # GitHub's file view merges a folder row when the folder holds
+    # exactly one entry, hiding the level break the layout promises.
+    # Every folder must therefore hold either a single file or two or
+    # more entries — never exactly one sub-folder.
+    for dirpath, dirnames, filenames in os.walk(REPO_ROOT):
+        dirnames[:] = sorted(d for d in dirnames if d != ".git")
+        if len(dirnames) == 1 and not filenames:
+            lone = Path(dirpath).relative_to(REPO_ROOT)
+            problems.append(
+                f"{lone}/ holds exactly one sub-folder ({dirnames[0]}) — "
+                "GitHub's file view merges such a row; add a README or a "
+                "second entry beside it")
     for relative in REQUIRED_LAYOUT:
         if not (REPO_ROOT / relative).exists():
             problems.append(f"missing required file: {relative}")
