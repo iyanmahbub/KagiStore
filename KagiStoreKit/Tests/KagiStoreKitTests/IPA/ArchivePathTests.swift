@@ -1,0 +1,108 @@
+import XCTest
+@testable import KagiStoreKit
+
+/// Archive path safety and pre-signing preflight.
+final class ArchivePathTests: XCTestCase {
+    // MARK: - ArchivePathGuard
+
+    func testNormalPathsAreSafe() {
+        XCTAssertTrue(ArchivePathGuard.isSafe("Demo.app/Info.plist"))
+        XCTAssertTrue(ArchivePathGuard.isSafe("Payload/Demo.app/Frame/F"))
+        XCTAssertTrue(ArchivePathGuard.isSafe("a"))
+    }
+
+    func testTraversalAndAbsolutePathsAreRejected() {
+        XCTAssertFalse(ArchivePathGuard.isSafe("../evil"))
+        XCTAssertFalse(ArchivePathGuard.isSafe("Payload/../../evil"))
+        XCTAssertFalse(ArchivePathGuard.isSafe("a/../b"))
+        XCTAssertFalse(ArchivePathGuard.isSafe("/etc/passwd"))
+        XCTAssertFalse(ArchivePathGuard.isSafe(""))
+        XCTAssertFalse(ArchivePathGuard.isSafe("~/secrets"))
+        XCTAssertFalse(ArchivePathGuard.isSafe("./relative"))
+        XCTAssertFalse(ArchivePathGuard.isSafe("back\\slash"))
+    }
+
+    // MARK: - Preflight
+
+    func testCleanPackagePassesPreflight() throws {
+        let url = try makePackage(includeExecutable: true)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(PreflightCheck.check(url: url), [])
+    }
+
+    func testMissingExecutableIsReported() throws {
+        let url = try makePackage(includeExecutable: false)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let findings = PreflightCheck.check(url: url)
+        guard case .missingExecutable(let path)? = findings.first else {
+            return XCTFail("expected missingExecutable, got \(findings)")
+        }
+        XCTAssertTrue(path.hasSuffix("Demo.app/Demo"))
+    }
+
+    func testUnsafeEntryPathIsReportedBeforeAnythingElse() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/Demo.app/Info.plist",
+                           data: Data("<plist/>".utf8))
+        try writer.addFile(path: "Payload/../../escape.txt",
+                           data: Data("nope".utf8))
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("evil-\(UUID().uuidString).ipa")
+        try writer.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let findings = PreflightCheck.check(url: url)
+        guard case .unsafeEntryPath(let entry)? = findings.first else {
+            return XCTFail("expected unsafeEntryPath, got \(findings)")
+        }
+        XCTAssertTrue(entry.contains(".."))
+    }
+
+    func testExtractionRefusesTraversalEntries() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/../../escape.txt",
+                           data: Data("nope".utf8))
+        let data = try writer.serialized()
+        let archive = try ZipArchiveReader(data: data)
+
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("extract-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        XCTAssertThrowsError(
+            try archive.extract(prefix: "Payload/", to: destination))
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: destination.appendingPathComponent("escape.txt").path))
+    }
+
+    // MARK: - Fixture
+
+    /// Builds a minimal package; the executable entry is optional so
+    /// preflight can be made to fail on purpose.
+    private func makePackage(includeExecutable: Bool) throws -> URL {
+        let infoPlist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>CFBundleIdentifier</key><string>com.example.demo</string>
+            <key>CFBundleExecutable</key><string>Demo</string>
+            <key>CFBundleName</key><string>Demo</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleVersion</key><string>1</string>
+        </dict>
+        </plist>
+        """
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/Demo.app/Info.plist",
+                           data: Data(infoPlist.utf8))
+        if includeExecutable {
+            // Mach-O magic; the inspector treats facts as best-effort.
+            try writer.addFile(path: "Payload/Demo.app/Demo",
+                               data: Data([0xCF, 0xFA, 0xED, 0xFE, 0x07, 0x00, 0x00, 0x01]))
+        }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("preflight-\(UUID().uuidString).ipa")
+        try writer.write(to: url)
+        return url
+    }
+}
