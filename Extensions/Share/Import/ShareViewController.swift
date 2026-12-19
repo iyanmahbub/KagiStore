@@ -1,6 +1,5 @@
 import UIKit
 import UniformTypeIdentifiers
-import KagiStoreKit
 
 /// Receives shared files, links, and text, stages them for the host
 /// app, and opens KagiStore with the matching deep link.
@@ -32,7 +31,8 @@ final class ShareViewController: UIViewController {
     private func consume(_ provider: NSItemProvider) async {
         // Web URLs and plain text can travel in the deep link directly.
         if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = await loadURL(provider), isWebURL(url) {
+            if let url = await loadURL(provider),
+               ShareProcessingCoordinator.isWebLink(url) {
                 link = url
                 return
             }
@@ -40,24 +40,17 @@ final class ShareViewController: UIViewController {
         if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
             if let text = await loadText(provider),
                let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-               isWebURL(url) {
+               ShareProcessingCoordinator.isWebLink(url) {
                 link = url
                 return
             }
         }
         // Everything else goes through the file inbox.
-        if let file = await loadFile(provider) {
-            let ticket = try? ShareStaging.stage(fileAt: file,
-                                                 filename: file.lastPathComponent)
-            if let ticket {
-                tickets.append(ticket)
-            }
+        if let file = await loadFile(provider),
+           let ticket = ShareProcessingCoordinator.stage(
+               fileAt: file, filename: file.lastPathComponent) {
+            tickets.append(ticket)
         }
-    }
-
-    private func isWebURL(_ url: URL) -> Bool {
-        let scheme = url.scheme?.lowercased()
-        return scheme == "https" || scheme == "http"
     }
 
     private func loadURL(_ provider: NSItemProvider) async -> URL? {

@@ -1,9 +1,18 @@
 import Foundation
+import KagiStoreKit
 
 /// Validates staged share payloads and builds the handoff link the
-/// host app claims. Pure URL/ticket logic — no extension APIs — so
-/// the staging contract is testable outside the share UI.
+/// host app claims. No extension APIs — the contract stays testable
+/// outside the share UI; staging itself delegates to the kit's
+/// `ShareStaging`.
 enum ShareProcessingCoordinator {
+    /// Copies a shared file into the app-group inbox and returns its
+    /// ticket; nil when the group is unavailable or the copy fails.
+    static func stage(fileAt url: URL,
+                      filename: String? = nil) -> String? {
+        try? ShareStaging.stage(fileAt: url, filename: filename)
+    }
+
     /// Builds `kagistore://import?tickets=…&link=…`; returns nil
     /// when there is nothing to hand off.
     static func deepLink(tickets: [String],

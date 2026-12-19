@@ -29,6 +29,12 @@ final class AppEnvironment: ObservableObject {
     /// Loopback listener used by the OTA channel for on-device installs.
     let installServer: InstallServer
 
+    /// What this binary ships with: version metadata and the
+    /// build-time flags read from `FeatureFlags.plist`. Loaded once
+    /// at composition-root construction; runtime preferences stay in
+    /// `SettingsStore`.
+    let buildConfiguration: AppBuildConfiguration = AppBuildConfiguration.load()
+
     /// The one environment the app and Shortcuts share.
     static let shared = AppEnvironment()
 
