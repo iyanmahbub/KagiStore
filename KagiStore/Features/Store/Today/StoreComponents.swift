@@ -3,8 +3,8 @@ import UIKit
 import ImageIO
 import KagiStoreKit
 
-/// One app row in the Discover list: icon, name, developer, version.
-struct DiscoverAppRow: View {
+/// One app row in the Store list: icon, name, developer, version.
+struct StoreAppRow: View {
     let entry: SourceCatalog.Entry
 
     var body: some View {

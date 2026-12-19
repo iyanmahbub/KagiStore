@@ -107,7 +107,7 @@ final class AppEnvironment: ObservableObject {
         case .route(let route):
             pendingRoute = route
         case .installRemote, .addSource, .refresh, .certificate:
-            pendingRoute = .discover
+            pendingRoute = .store
             Task { await AppNavigation.apply(action, environment: self) }
         case .importStaged(let tickets, let link):
             Task { await claimStagedImports(tickets: tickets, link: link) }
@@ -143,7 +143,7 @@ final class AppEnvironment: ObservableObject {
         if let link {
             let isPackage = link.lastPathComponent.lowercased().hasSuffix(".ipa")
                 || link.lastPathComponent.lowercased().hasSuffix(".tipa")
-            pendingRoute = .discover
+            pendingRoute = .store
             if isPackage {
                 await AppNavigation.apply(.installRemote(link), environment: self)
             } else {

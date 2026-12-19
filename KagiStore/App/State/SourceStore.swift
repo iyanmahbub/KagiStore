@@ -6,7 +6,7 @@ import KagiStoreKit
 ///
 /// Persistence is a small JSON file next to the configuration; fetching
 /// goes through `SourceClient`, which handles caching and conditional
-/// requests. The published `catalog` is what Discover renders.
+/// requests. The published `catalog` is what the Store tab renders.
 @MainActor
 final class SourceStore: ObservableObject {
     @Published private(set) var records: [SourceRecord] = []
@@ -70,7 +70,7 @@ final class SourceStore: ObservableObject {
         try? data.write(to: fileURL, options: .atomic)
     }
 
-    /// First-run state: no sources. Discover shows an empty state that
+    /// First-run state: no sources. The Store tab shows an empty state that
     /// links to the sources sheet, where feeds are added explicitly.
     private static func builtinRecords() -> [SourceRecord] {
         []

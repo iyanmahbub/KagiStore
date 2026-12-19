@@ -3,7 +3,7 @@ import KagiStoreKit
 
 /// A destination the app can be asked to show.
 enum AppRoute: Hashable {
-    case discover
+    case store
     case appDetail(bundleIdentifier: String)
     case sources
     case library
@@ -18,7 +18,7 @@ enum AppRoute: Hashable {
 
     var debugName: String {
         switch self {
-        case .discover: return "discover"
+        case .store: return "store"
         case .appDetail(let id): return "app/\(id)"
         case .sources: return "sources"
         case .library: return "library"
@@ -127,7 +127,7 @@ enum DeepLinkRouter {
             // These mutate state rather than navigate; the environment
             // routes them to the right store and then shows a sensible
             // destination.
-            return .discover
+            return .store
         case .importStaged:
             return .library
         case nil:

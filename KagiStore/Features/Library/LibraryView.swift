@@ -107,7 +107,7 @@ struct LibraryView: View {
             EmptyStateView(
                 icon: "square.stack",
                 title: "Nothing here yet",
-                message: "Import an IPA or TIPA from Files, or install something from Discover. Imported packages are inspected before anything is signed.")
+                message: "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed.")
         } else {
             ScrollView {
                 LazyVStack(spacing: 10) {
