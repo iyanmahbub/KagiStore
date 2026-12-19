@@ -46,9 +46,17 @@ public struct CoreSigningEngine: SigningEngine {
         guard request.profile.isValid() else {
             throw StoreError.profileExpired
         }
-        for ext in appInfo.extensions where !request.profile.covers(bundleIdentifier: ext.bundleIdentifier) {
+        // Every bundle — main app and each extension — must find its
+        // own covering profile; the main profile never authorizes an
+        // extension by association.
+        let matcher = ProfileMatcher(profiles: [request.profile] + request.extensionProfiles)
+        guard matcher.covering(appInfo.bundleIdentifier) != nil else {
             throw StoreError.profileUnavailable(
-                "profile does not cover extension \(ext.bundleIdentifier)")
+                "no profile covers \(appInfo.bundleIdentifier)")
+        }
+        for ext in appInfo.extensions where matcher.covering(ext.bundleIdentifier) == nil {
+            throw StoreError.profileUnavailable(
+                "no profile covers extension \(ext.bundleIdentifier)")
         }
 
         // Unpack to a scratch directory for filesystem-level surgery.
@@ -81,9 +89,9 @@ public struct CoreSigningEngine: SigningEngine {
 
         // The identifier the package ends up with must be covered — an edit
         // can rename the bundle away from the original check above.
-        guard request.profile.covers(bundleIdentifier: signedIdentifier) else {
+        guard matcher.covering(signedIdentifier) != nil else {
             throw StoreError.profileUnavailable(
-                "profile \(request.profile.applicationIdentifier ?? "?") does not cover \(signedIdentifier)")
+                "no profile covers \(signedIdentifier)")
         }
 
         // Embed the provisioning profile exactly as it was imported.

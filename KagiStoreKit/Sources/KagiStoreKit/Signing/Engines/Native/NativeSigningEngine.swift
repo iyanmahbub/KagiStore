@@ -36,9 +36,17 @@ public struct NativeSigningEngine: SigningEngine {
         let archive = try ZipArchiveReader(contentsOf: request.inputURL)
         let inspector = IPAInspector()
         let appInfo = try inspector.inspect(archive)
-        for ext in appInfo.extensions where !request.profile.covers(bundleIdentifier: ext.bundleIdentifier) {
+        // Every bundle — main app and each extension — must find its
+        // own covering profile; the main profile never authorizes an
+        // extension by association.
+        let matcher = ProfileMatcher(profiles: [request.profile] + request.extensionProfiles)
+        guard matcher.covering(appInfo.bundleIdentifier) != nil else {
             throw StoreError.profileUnavailable(
-                "profile does not cover extension \(ext.bundleIdentifier)")
+                "no profile covers \(appInfo.bundleIdentifier)")
+        }
+        for ext in appInfo.extensions where matcher.covering(ext.bundleIdentifier) == nil {
+            throw StoreError.profileUnavailable(
+                "no profile covers extension \(ext.bundleIdentifier)")
         }
 
         let workspace = FileManager.default.temporaryDirectory
@@ -66,9 +74,9 @@ public struct NativeSigningEngine: SigningEngine {
                 throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
             }
         }
-        guard request.profile.covers(bundleIdentifier: signedIdentifier) else {
+        guard matcher.covering(signedIdentifier) != nil else {
             throw StoreError.profileUnavailable(
-                "profile \(request.profile.applicationIdentifier ?? "?") does not cover \(signedIdentifier)")
+                "no profile covers \(signedIdentifier)")
         }
 
         // Embed the profile exactly as imported.
