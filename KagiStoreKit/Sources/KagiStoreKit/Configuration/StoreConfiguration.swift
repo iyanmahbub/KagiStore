@@ -57,6 +57,10 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     public var showsSourceNews: Bool
     /// Keep signed packages on disk after a successful install.
     public var retainsSignedPackages: Bool
+    /// How the library list orders its rows.
+    public var librarySort: LibrarySort
+    /// Refuse downloads larger than the guard limit.
+    public var enforcesDownloadLimit: Bool
 
     public init(appearance: Appearance = .system,
                 refreshPolicy: RefreshPolicy = .automatic,
@@ -71,7 +75,9 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
                 loopbackPort: UInt16 = 49152,
                 preferredPairingUDID: String? = nil,
                 showsSourceNews: Bool = true,
-                retainsSignedPackages: Bool = false) {
+                retainsSignedPackages: Bool = false,
+                librarySort: LibrarySort = .added,
+                enforcesDownloadLimit: Bool = true) {
         self.appearance = appearance
         self.refreshPolicy = refreshPolicy
         self.preferredChannel = preferredChannel
@@ -86,9 +92,96 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         self.preferredPairingUDID = preferredPairingUDID
         self.showsSourceNews = showsSourceNews
         self.retainsSignedPackages = retainsSignedPackages
+        self.librarySort = librarySort
+        self.enforcesDownloadLimit = enforcesDownloadLimit
     }
 
     public static let `default` = StoreConfiguration()
+}
+
+public extension StoreConfiguration {
+    /// How the library list orders its rows.
+    enum LibrarySort: String, Codable, CaseIterable, Sendable {
+        case name
+        case added
+        case version
+        case size
+
+        public var displayName: String {
+            switch self {
+            case .name: return "Name"
+            case .added: return "Date added"
+            case .version: return "Version"
+            case .size: return "Size"
+            }
+        }
+    }
+}
+
+extension StoreConfiguration {
+    /// Settings written before a field existed keep their old values:
+    /// every key decodes leniently so a missing one falls back to the
+    /// documented default instead of failing the whole file.
+    private enum LenientKeys: String, CodingKey {
+        case appearance, refreshPolicy, preferredChannel, identityPreference,
+             allowsCellularDownloads, verifiesDownloads, refreshWarningDays,
+             anisetteServerURL, accountRelayURL, loopbackAddress, loopbackPort,
+             preferredPairingUDID, showsSourceNews, retainsSignedPackages,
+             librarySort, enforcesDownloadLimit
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: LenientKeys.self)
+        let defaults = StoreConfiguration.default
+        appearance = try container.decodeIfPresent(Appearance.self,
+                                                   forKey: .appearance)
+            ?? defaults.appearance
+        refreshPolicy = try container.decodeIfPresent(RefreshPolicy.self,
+                                                      forKey: .refreshPolicy)
+            ?? defaults.refreshPolicy
+        preferredChannel = try container.decodeIfPresent(InstallChannel.self,
+                                                         forKey: .preferredChannel)
+            ?? defaults.preferredChannel
+        identityPreference = try container.decodeIfPresent(IdentityPreference.self,
+                                                           forKey: .identityPreference)
+            ?? defaults.identityPreference
+        allowsCellularDownloads = try container.decodeIfPresent(
+            Bool.self, forKey: .allowsCellularDownloads)
+            ?? defaults.allowsCellularDownloads
+        verifiesDownloads = try container.decodeIfPresent(Bool.self,
+                                                          forKey: .verifiesDownloads)
+            ?? defaults.verifiesDownloads
+        refreshWarningDays = try container.decodeIfPresent(Int.self,
+                                                           forKey: .refreshWarningDays)
+            ?? defaults.refreshWarningDays
+        anisetteServerURL = try container.decodeIfPresent(URL.self,
+                                                          forKey: .anisetteServerURL)
+            ?? defaults.anisetteServerURL
+        accountRelayURL = try container.decodeIfPresent(URL.self,
+                                                        forKey: .accountRelayURL)
+            ?? defaults.accountRelayURL
+        loopbackAddress = try container.decodeIfPresent(String.self,
+                                                        forKey: .loopbackAddress)
+            ?? defaults.loopbackAddress
+        loopbackPort = try container.decodeIfPresent(UInt16.self,
+                                                     forKey: .loopbackPort)
+            ?? defaults.loopbackPort
+        preferredPairingUDID = try container.decodeIfPresent(String.self,
+                                                             forKey: .preferredPairingUDID)
+            ?? defaults.preferredPairingUDID
+        showsSourceNews = try container.decodeIfPresent(Bool.self,
+                                                        forKey: .showsSourceNews)
+            ?? defaults.showsSourceNews
+        retainsSignedPackages = try container.decodeIfPresent(Bool.self,
+                                                              forKey: .retainsSignedPackages)
+            ?? defaults.retainsSignedPackages
+        librarySort = try container.decodeIfPresent(LibrarySort.self,
+                                                    forKey: .librarySort)
+            ?? defaults.librarySort
+        enforcesDownloadLimit = try container.decodeIfPresent(Bool.self,
+                                                              forKey: .enforcesDownloadLimit)
+            ?? defaults.enforcesDownloadLimit
+    }
 }
 
 /// Persistence for [`StoreConfiguration`](StoreConfiguration).

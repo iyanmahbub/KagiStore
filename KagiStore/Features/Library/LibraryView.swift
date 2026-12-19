@@ -7,10 +7,34 @@ struct LibraryView: View {
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var settingsStore: SettingsStore
 
     @State private var showImporter = false
     @State private var showDownloads = false
     @State private var refreshReport: String?
+
+    /// Rows in the order Settings currently asks for.
+    private var entries: [LibraryEntry] {
+        let base = libraryStore.entries
+        switch settingsStore.configuration.librarySort {
+        case .name:
+            return base.sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+        case .added:
+            return base.sorted { $0.importedAt > $1.importedAt }
+        case .version:
+            return base.sorted { $0.parsedVersion > $1.parsedVersion }
+        case .size:
+            return base.sorted { Self.packageSize($0) > Self.packageSize($1) }
+        }
+    }
+
+    private static func packageSize(_ entry: LibraryEntry) -> Int64 {
+        guard let url = entry.packageURL else { return 0 }
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return (attributes?[.size] as? Int64) ?? 0
+    }
 
     var body: some View {
         NavigationStack {
@@ -39,6 +63,14 @@ struct LibraryView: View {
                             Task { await refreshAll() }
                         } label: {
                             Label("Refresh all apps", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        Picker(selection: $settingsStore.configuration.librarySort) {
+                            ForEach(StoreConfiguration.LibrarySort.allCases,
+                                    id: \.self) { sort in
+                                Text(sort.displayName).tag(sort)
+                            }
+                        } label: {
+                            Label("Sort", systemImage: "arrow.up.arrow.down")
                         }
                     } label: {
                         Label("Add", systemImage: "plus")
@@ -82,7 +114,7 @@ struct LibraryView: View {
                     if !libraryStore.updatesAvailable.isEmpty {
                         updatesBanner
                     }
-                    ForEach(libraryStore.entries) { entry in
+                    ForEach(entries) { entry in
                         NavigationLink(value: entry.bundleIdentifier) {
                             LibraryRow(entry: entry)
                         }

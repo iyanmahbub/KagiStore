@@ -30,6 +30,7 @@ struct SettingsView: View {
                 signingSection
                 installSection
                 backupSection
+                storageSection
                 infoSection
             }
             .navigationTitle("Settings")
@@ -230,6 +231,115 @@ struct SettingsView: View {
         } footer: {
             Text("A backup carries your sources, settings, and signing certificates — including private keys — so treat the file as sensitive. Restoring replaces what is stored now.")
         }
+    }
+
+    private var storageSection: some View {
+        Section {
+            ForEach(Self.storageSlices(), id: \.label) { slice in
+                LabeledContent(slice.label) {
+                    Text(ByteCountFormatter.string(fromByteCount: slice.size,
+                                                   countStyle: .file))
+                        .font(.subheadline)
+                }
+            }
+            Button("Clear exports") {
+                Self.clear(directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Exports", isDirectory: true))
+                statusMessage = "Exports cleared."
+            }
+            Button("Clear source cache") {
+                Self.clear(directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Sources", isDirectory: true))
+                statusMessage = "Source cache cleared; feeds refresh on next fetch."
+            }
+            Button("Clear finished downloads") {
+                Self.clear(directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Downloads", isDirectory: true))
+                statusMessage = "Finished downloads cleared."
+            }
+            Button("Remove unused packages") {
+                let removed = removeUnusedPackages()
+                statusMessage = removed == 0
+                    ? "No unused packages found."
+                    : "Removed \(removed) unused package(s)."
+            }
+        } header: {
+            Text("Storage")
+        } footer: {
+            Text("Exports, cached feeds, and finished downloads can always be fetched again. Unused packages are files no library entry points at.")
+        }
+    }
+
+    /// One top-level bucket of the workspace with its byte total.
+    private struct StorageSlice {
+        let label: String
+        let size: Int64
+    }
+
+    private static func directorySize(_ url: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
+            total += Int64(values?.fileSize ?? 0)
+        }
+        return total
+    }
+
+    private static func storageSlices() -> [StorageSlice] {
+        let workspace = AppEnvironment.workspaceDirectory
+        let named = [("Exports", "Exports"),
+                     ("Downloads", "Downloads"),
+                     ("Sources", "Source cache")]
+        var slices: [StorageSlice] = named.map { folder, label in
+            StorageSlice(label: label,
+                         size: directorySize(workspace
+                            .appendingPathComponent(folder, isDirectory: true)))
+        }
+        // Loose files at the workspace root are kept packages.
+        let root = (try? FileManager.default.contentsOfDirectory(
+            at: workspace, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        var packages: Int64 = 0
+        for url in root where (try? url.resourceValues(
+            forKeys: [.isDirectoryKey]))?.isDirectory != true {
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+            packages += Int64(values?.fileSize ?? 0)
+        }
+        slices.append(StorageSlice(label: "Kept packages", size: packages))
+        return slices
+    }
+
+    private static func clear(directory: URL) {
+        let contents = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil)) ?? []
+        for item in contents {
+            try? FileManager.default.removeItem(at: item)
+        }
+    }
+
+    /// Deletes workspace files no library entry still points at.
+    private func removeUnusedPackages() -> Int {
+        let workspace = AppEnvironment.workspaceDirectory
+        let referenced = Set(libraryStore.entries.compactMap(\.packageURL)
+            .map { $0.standardizedFileURL.path })
+        let root = (try? FileManager.default.contentsOfDirectory(
+            at: workspace, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        var removed = 0
+        for url in root {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
+            guard values?.isDirectory != true,
+                  !referenced.contains(url.standardizedFileURL.path) else { continue }
+            // Leave the operational folders alone; their contents are
+            // managed by the buttons above.
+            if ["Exports", "Downloads", "Sources"].contains(url.lastPathComponent) {
+                continue
+            }
+            if (try? FileManager.default.removeItem(at: url)) != nil {
+                removed += 1
+            }
+        }
+        return removed
     }
 
     private var infoSection: some View {

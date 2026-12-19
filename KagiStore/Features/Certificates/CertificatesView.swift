@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct CertificatesView: View {
     @EnvironmentObject private var signingStore: SigningStore
     @EnvironmentObject private var settingsStore: SettingsStore
+    @EnvironmentObject private var environment: AppEnvironment
 
     @State private var showP12Importer = false
     @State private var showProfileImporter = false
@@ -67,6 +68,11 @@ struct CertificatesView: View {
             }
             .sheet(isPresented: $showSignIn) {
                 SignInSheet()
+            }
+            .onChange(of: environment.pendingP12URL) { _, staged in
+                guard let staged else { return }
+                pendingP12 = staged
+                environment.pendingP12URL = nil
             }
             .alert("Import",
                    isPresented: Binding(

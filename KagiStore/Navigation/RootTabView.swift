@@ -80,6 +80,10 @@ enum AppNavigation {
             environment.signingStore.importP12(data: data, password: password)
         case .openApp, .route:
             break
+        case .importStaged:
+            // Claimed and applied by the environment itself; navigation
+            // already points at the library.
+            break
         }
     }
 }
