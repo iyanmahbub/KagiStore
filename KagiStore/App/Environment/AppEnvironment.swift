@@ -157,6 +157,8 @@ final class AppEnvironment: ObservableObject {
         let signing = signingStore
         let downloads = downloadManager
         return InstallPipeline(
+            configuration: SigningConfiguration(
+                selection: settingsStore.configuration.signingMode),
             download: { url, destination in
                 let request = DownloadRequest(url: url, destination: destination)
                 let id = await downloads.enqueue(request)

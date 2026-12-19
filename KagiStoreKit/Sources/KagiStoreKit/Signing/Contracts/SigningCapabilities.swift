@@ -1,10 +1,10 @@
 import Foundation
 
-/// What a signing engine is able to do.
+/// What a signing signer is able to do.
 ///
 /// Selection compares the capabilities a request requires against the
-/// capabilities an engine declares and fails closed when nothing matches:
-/// an engine never attempts work outside its declared set.
+/// capabilities a signer declares and fails closed when nothing matches:
+/// a signer never attempts work outside its declared set.
 public struct SigningCapabilities: OptionSet, Sendable, Codable {
     public let rawValue: Int
 
@@ -31,7 +31,7 @@ public struct SigningCapabilities: OptionSet, Sendable, Codable {
     /// page-hash re-check, CMS presence.
     public static let deepVerification = SigningCapabilities(rawValue: 1 << 7)
 
-    /// The baseline every engine must provide to sign at all.
+    /// The baseline every signer must provide to sign at all.
     public static let baseline: SigningCapabilities = [
         .bundleStaging, .entitlementsRewrite, .profileEmbedding,
         .multiImageSigning, .structuralVerification,

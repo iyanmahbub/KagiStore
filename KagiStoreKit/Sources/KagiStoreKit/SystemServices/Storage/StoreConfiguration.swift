@@ -63,6 +63,8 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     public var enforcesDownloadLimit: Bool
     /// Re-check profile expiry when the app returns to the foreground.
     public var expiryRecheckOnActive: Bool
+    /// Which signing backend installs use by default.
+    public var signingMode: SigningBackendSelection
 
     public init(appearance: Appearance = .system,
                 refreshPolicy: RefreshPolicy = .automatic,
@@ -80,7 +82,8 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
                 retainsSignedPackages: Bool = false,
                 librarySort: LibrarySort = .added,
                 enforcesDownloadLimit: Bool = true,
-                expiryRecheckOnActive: Bool = true) {
+                expiryRecheckOnActive: Bool = true,
+                signingMode: SigningBackendSelection = .automatic) {
         self.appearance = appearance
         self.refreshPolicy = refreshPolicy
         self.preferredChannel = preferredChannel
@@ -98,6 +101,7 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         self.librarySort = librarySort
         self.enforcesDownloadLimit = enforcesDownloadLimit
         self.expiryRecheckOnActive = expiryRecheckOnActive
+        self.signingMode = signingMode
     }
 
     public static let `default` = StoreConfiguration()
@@ -131,7 +135,8 @@ extension StoreConfiguration {
              allowsCellularDownloads, verifiesDownloads, refreshWarningDays,
              anisetteServerURL, accountRelayURL, loopbackAddress, loopbackPort,
              preferredPairingUDID, showsSourceNews, retainsSignedPackages,
-             librarySort, enforcesDownloadLimit, expiryRecheckOnActive
+             librarySort, enforcesDownloadLimit, expiryRecheckOnActive,
+             signingMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -188,6 +193,9 @@ extension StoreConfiguration {
         expiryRecheckOnActive = try container.decodeIfPresent(Bool.self,
                                                               forKey: .expiryRecheckOnActive)
             ?? defaults.expiryRecheckOnActive
+        signingMode = try container.decodeIfPresent(SigningBackendSelection.self,
+                                                    forKey: .signingMode)
+            ?? defaults.signingMode
     }
 }
 

@@ -1,10 +1,10 @@
 import Foundation
 
 /// Bundle walking and per-image signing shared by the Standard and
-/// Native engines.
+/// Native signers.
 ///
-/// The Core engine keeps its own preserved implementation; these two
-/// engines share this support code so their independent pipelines do
+/// The Core signer keeps its own preserved implementation; these two
+/// signers share this support code so their independent pipelines do
 /// not fork the fixed-point signature layout logic. Everything here is
 /// internal to the Signing subsystem — nothing outside it calls in.
 enum BundleSigningSupport {

@@ -1,41 +1,41 @@
 import XCTest
 @testable import KagiStoreKit
 
-/// Engine selection, capability tables, and the fail-closed rule.
-final class EngineSelectionTests: XCTestCase {
+/// Signer selection, capability tables, and the fail-closed rule.
+final class SignerSelectorTests: XCTestCase {
     private let baseline: SigningCapabilities = .baseline
 
     func testAutomaticWalkPrefersCoreForBaseline() throws {
-        let engine = try AutomaticSelection().select(
+        let signer = try SignerSelector().select(
             required: baseline, configuration: .default)
-        XCTAssertEqual(engine.id, .core)
+        XCTAssertEqual(signer.id, .core)
     }
 
-    func testInjectionResolvesToAnEngineThatDeclaresIt() throws {
+    func testInjectionResolvesToASignerThatDeclaresIt() throws {
         var required = baseline
         required.insert(.tweakInjection)
-        let engine = try AutomaticSelection().select(
+        let signer = try SignerSelector().select(
             required: required, configuration: .default)
-        XCTAssertEqual(engine.id, .core)
-        XCTAssertTrue(engine.supports(required))
+        XCTAssertEqual(signer.id, .core)
+        XCTAssertTrue(signer.supports(required))
     }
 
     func testDeepVerificationResolvesToNative() throws {
         var required = baseline
         required.insert(.deepVerification)
-        let engine = try AutomaticSelection().select(
+        let signer = try SignerSelector().select(
             required: required, configuration: .default)
-        XCTAssertEqual(engine.id, .native)
-        XCTAssertTrue(engine.supports(required))
+        XCTAssertEqual(signer.id, .native)
+        XCTAssertTrue(signer.supports(required))
     }
 
     func testUnknownCapabilityFailsClosed() {
         let impossible = SigningCapabilities(rawValue: 1 << 20)
         XCTAssertThrowsError(
-            try AutomaticSelection().select(
+            try SignerSelector().select(
                 required: impossible, configuration: .default)) { error in
-            guard case StoreError.noCompatibleEngine = error else {
-                return XCTFail("expected noCompatibleEngine, got \(error)")
+            guard case StoreError.noCompatibleSigner = error else {
+                return XCTFail("expected noCompatibleSigner, got \(error)")
             }
         }
     }
@@ -46,7 +46,7 @@ final class EngineSelectionTests: XCTestCase {
         var required = baseline
         required.insert(.tweakInjection)  // Standard declares no injection
         XCTAssertThrowsError(
-            try AutomaticSelection().select(
+            try SignerSelector().select(
                 required: required, configuration: configuration))
     }
 
@@ -55,31 +55,31 @@ final class EngineSelectionTests: XCTestCase {
                                                  allowFallback: true)
         var required = baseline
         required.insert(.tweakInjection)
-        let engine = try AutomaticSelection().select(
+        let signer = try SignerSelector().select(
             required: required, configuration: configuration)
-        XCTAssertEqual(engine.id, .core)
+        XCTAssertEqual(signer.id, .core)
     }
 
     func testStandardDeclaresNoInjectionCapability() {
-        XCTAssertFalse(EngineCompatibility.supports(
+        XCTAssertFalse(SigningCompatibility.supports(
             .standard, required: [.tweakInjection]))
-        XCTAssertTrue(EngineCompatibility.supports(
+        XCTAssertTrue(SigningCompatibility.supports(
             .core, required: [.tweakInjection]))
     }
 
-    func testCapabilityTableCoversEveryConcreteEngine() {
-        for id in [EngineSelection.core, .standard, .native] {
-            XCTAssertFalse(EngineCompatibility.capabilities(of: id).isEmpty,
+    func testCapabilityTableCoversEveryConcreteSigner() {
+        for id in [SigningBackendSelection.core, .standard, .native] {
+            XCTAssertFalse(SigningCompatibility.capabilities(of: id).isEmpty,
                            "\(id.displayName) must declare capabilities")
         }
-        XCTAssertTrue(EngineCompatibility.capabilities(of: .automatic).isEmpty)
+        XCTAssertTrue(SigningCompatibility.capabilities(of: .automatic).isEmpty)
     }
 
-    func testExplicitEngineInstancesMatchTheirSelection() {
-        XCTAssertEqual(CoreSigningEngine().id, .core)
-        XCTAssertEqual(StandardSigningEngine().id, .standard)
-        XCTAssertEqual(NativeSigningEngine().id, .native)
-        XCTAssertTrue(NativeSigningEngine().supports([.deepVerification]))
-        XCTAssertFalse(StandardSigningEngine().supports([.deepVerification]))
+    func testExplicitSignerInstancesMatchTheirSelection() {
+        XCTAssertEqual(CoreSigner().id, .core)
+        XCTAssertEqual(StandardSigner().id, .standard)
+        XCTAssertEqual(NativeSigner().id, .native)
+        XCTAssertTrue(NativeSigner().supports([.deepVerification]))
+        XCTAssertFalse(StandardSigner().supports([.deepVerification]))
     }
 }

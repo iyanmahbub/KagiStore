@@ -19,7 +19,7 @@ Verifies the rules that keep the tree unified and self-contained:
    print call.
 8. Subsystem boundaries: KagiStoreKit top-level folders come from the
    approved subsystem list, app folders from the approved layout, signing
-   engines never reference installation machinery, and installation never
+   signers never reference installation machinery, and installation never
    touches signing primitives directly.
 
 Exit code 0 means the repository passes; any violation prints a report and
@@ -137,11 +137,11 @@ ALLOWED_FEATURE_DIRS = {
     "Activity", "Automation", "Settings", "Discover",
 }
 
-#: Signing engines may not reference installation machinery.
-ENGINE_BANNED = re.compile(
+#: Signing signers may not reference installation machinery.
+BACKEND_BANNED = re.compile(
     r"\bInstall(?:Pipeline|Queue|Request|Server|Types)\b|InstallFailureExplainer")
 #: Installation may not contain signing primitives (wiring through the
-#: SigningEngine contract is allowed).
+#: CodeSigner contract is allowed).
 INSTALLATION_BANNED = re.compile(
     r"\b(?:CodeSignatureBuilder|CMSSigner|MachOImage|EntitlementsPolicy)\b")
 
@@ -304,6 +304,35 @@ def check_naming() -> list[Violation]:
     return violations
 
 
+#: Identifiers retired by the Backends/CodeSigner rename. A hit means
+#: a stale reference survived somewhere it should not.
+STALE_ENGINE_TOKENS = (
+    "SigningEngine", "EngineSelection", "AutomaticSelection",
+    "EngineCompatibility", "makeEngine", "noCompatibleEngine",
+    "Signing/Engines",
+)
+
+
+def check_stale_names() -> list[Violation]:
+    """Retired engine-era identifiers must not survive the rename."""
+    violations: list[Violation] = []
+    targets = list(_swift_files()) + [
+        p for p in iter_files() if p.suffix == ".md"]
+    for path in targets:
+        if is_exempt(path):
+            continue
+        content = _read(path)
+        if content is None:
+            continue
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            for token in STALE_ENGINE_TOKENS:
+                if token in line:
+                    violations.append(Violation(
+                        path, line_no,
+                        f"stale name '{token}': {line.strip()}"))
+    return violations
+
+
 def check_imports() -> list[Violation]:
     """Every import must be an Apple framework, first-party module, or XCTest."""
     violations: list[Violation] = []
@@ -356,11 +385,11 @@ def check_boundaries() -> list[Violation]:
         violations.append(Violation(
             app_root / "Features", 0, f"unknown feature module: {name}"))
 
-    engines_root = kit_root / "Signing" / "Engines"
+    backends_root = kit_root / "Signing" / "Backends"
     installation_root = kit_root / "Installation"
     for root, pattern, message in (
-        (engines_root, ENGINE_BANNED,
-         "signing engine references installation machinery"),
+        (backends_root, BACKEND_BANNED,
+         "signing signer references installation machinery"),
         (installation_root, INSTALLATION_BANNED,
          "installation contains signing primitives"),
     ):
@@ -382,7 +411,7 @@ def main() -> int:
     violations = (check_tokens() + check_root_website_refs()
                   + check_legacy_metadata() + check_naming()
                   + check_imports() + check_secret_logging()
-                  + check_boundaries())
+                  + check_boundaries() + check_stale_names())
 
     for problem in problems:
         print(f"[layout] {problem}")

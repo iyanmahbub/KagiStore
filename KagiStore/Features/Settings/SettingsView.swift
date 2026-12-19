@@ -148,6 +148,13 @@ struct SettingsView: View {
 
     private var signingSection: some View {
         Section {
+            Picker("Signing Mode", selection: $settingsStore.configuration.signingMode) {
+                Text("Automatic").tag(SigningBackendSelection.automatic)
+                Text("Core").tag(SigningBackendSelection.core)
+                Text("Standard").tag(SigningBackendSelection.standard)
+                Text("Native").tag(SigningBackendSelection.native)
+            }
+
             TextField("Anisette server", text: Binding(
                 get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
                 set: { settingsStore.anisetteServerURL = URL(string: $0) }

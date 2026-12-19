@@ -1,8 +1,8 @@
 import Foundation
 
-/// The production signing engine.
+/// The production signing signer.
 ///
-/// `CoreSigningEngine` runs the full resigning pipeline over a package:
+/// `CoreSigner` runs the full resigning pipeline over a package:
 ///
 /// 1. unpack the archive and read the app's metadata,
 /// 2. verify the provisioning profile covers the app and its extensions,
@@ -13,17 +13,17 @@ import Foundation
 /// 5. repack the archive and verify the result by re-inspecting it.
 ///
 /// The CMS size is not known until the code directory exists, and the code
-/// directory hashes the very fields that record the CMS size; the engine
+/// directory hashes the very fields that record the CMS size; the signer
 /// resolves that fixed point by re-signing until the recorded and actual
 /// sizes agree (converges in a couple of passes for both RSA and ECDSA
 /// keys).
-public struct CoreSigningEngine: SigningEngine {
+public struct CoreSigner: CodeSigner {
     private static let log = StoreLog.shared
 
-    public let id = EngineSelection.core
+    public let id = SigningBackendSelection.core
     public let displayName = "Core"
     /// The original pipeline: everything except deep re-parsing of the
-    /// signatures it produced (that is the Native engine's job).
+    /// signatures it produced (that is the Native signer's job).
     public let capabilities: SigningCapabilities = [
         .bundleStaging, .metadataEdits, .tweakInjection, .entitlementsRewrite,
         .profileEmbedding, .multiImageSigning, .structuralVerification,

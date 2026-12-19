@@ -1,13 +1,13 @@
 import Foundation
 
-/// Deep signature verification for the Native engine.
+/// Deep signature verification for the Native signer.
 ///
 /// Walks the finished package and re-parses each Mach-O's embedded
 /// signature: the superblob index, the code directory's header and
 /// identity, every code-directory page hash recomputed against the
 /// bytes on disk, and the presence of the CMS wrapper. A signature that
 /// parses but does not match its own content fails the run — the
-/// engine never reports success for a package it cannot re-read.
+/// signer never reports success for a package it cannot re-read.
 enum SignatureVerifier {
     enum VerificationError: Error, Equatable {
         case unreadablePackage
