@@ -362,6 +362,37 @@ STALE_ENGINE_TOKENS = (
 )
 
 
+def check_collisions() -> list[Violation]:
+    """Folder/file name collisions, self-nesting, and retired paths.
+
+    A directory sharing its basename with a sibling file breaks
+    builds differently on every tool; `CMS/CMS` style self-nesting is
+    how a move went wrong; `docs/SOURCES.md` stays deleted per the
+    zero-source-doc policy (attribution lives in commit and release
+    notes).
+    """
+    violations: list[Violation] = []
+    if (REPO_ROOT / "docs" / "SOURCES.md").exists():
+        violations.append(Violation(
+            REPO_ROOT / "docs", 0,
+            "docs/SOURCES.md must stay deleted; attribution belongs "
+            "in commit and release notes"))
+    for path in REPO_ROOT.rglob("*"):
+        if any(part in SKIP_DIRS for part in path.parts):
+            continue
+        if path.is_file() and path.name != ".gitkeep":
+            sibling = path.with_suffix("")
+            if sibling.is_dir():
+                violations.append(Violation(
+                    path, 0,
+                    f"file/directory collision: {path.name} and "
+                    f"{sibling.name}/"))
+        if path.is_dir() and (path / path.name).exists():
+            violations.append(Violation(
+                path, 0, f"directory nests inside itself: {path.name}/"))
+    return violations
+
+
 def check_stale_names() -> list[Violation]:
     """Retired engine-era identifiers must not survive the rename."""
     violations: list[Violation] = []
@@ -467,7 +498,8 @@ def main() -> int:
     violations = (check_tokens() + check_root_website_refs()
                   + check_legacy_metadata() + check_naming()
                   + check_imports() + check_secret_logging()
-                  + check_boundaries() + check_stale_names())
+                  + check_boundaries() + check_stale_names()
+                  + check_collisions())
 
     for problem in problems:
         print(f"[layout] {problem}")

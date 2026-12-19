@@ -151,6 +151,27 @@ class StaleNameTests(FixtureTree):
         self.assertEqual(check_repo.check_stale_names(), [])
 
 
+class CollisionTests(FixtureTree):
+    def test_sources_md_is_rejected(self) -> None:
+        (self.root / "docs").mkdir(exist_ok=True)
+        (self.root / "docs/SOURCES.md").write_text("# sources")
+        violations = check_repo.check_collisions()
+        self.assertTrue(any("SOURCES.md" in str(v) for v in violations))
+
+    def test_file_directory_collision_is_caught(self) -> None:
+        (self.root / "Kit").mkdir(parents=True)
+        (self.root / "Kit/Thing.swift").write_text("")
+        (self.root / "Kit/Thing").mkdir()
+        violations = check_repo.check_collisions()
+        self.assertTrue(any("collision" in str(v) for v in violations))
+
+    def test_self_nesting_directory_is_caught(self) -> None:
+        (self.root / "Kit/CMS/CMS").mkdir(parents=True)
+        violations = check_repo.check_collisions()
+        self.assertTrue(any("nests inside itself" in str(v)
+                            for v in violations))
+
+
 class ImportTests(FixtureTree):
     def test_third_party_import_is_caught(self) -> None:
         self.write("Kit/Thing.swift", "import SomeVendorSDK")
