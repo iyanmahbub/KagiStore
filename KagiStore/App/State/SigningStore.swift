@@ -87,6 +87,19 @@ final class SigningStore: ObservableObject {
 
     // MARK: - Import
 
+    /// Advisory CMS check: `nil` when the envelope's signature
+    /// verifies, a user-facing warning otherwise. Non-fatal by design —
+    /// the profile still imports so a verifier quirk never locks the
+    /// user out, but the warning stays on screen until dismissed.
+    private static func profileAuthenticityNotice(_ data: Data) -> String? {
+        do {
+            try ProfileCMSVerifier.verify(data)
+            return nil
+        } catch {
+            return "The profile's signature could not be verified (\(error)). It was imported anyway — treat it as untrusted."
+        }
+    }
+
     /// Imports a `.p12` with its password and optionally a profile.
     func importP12(data: Data, password: String, profileData: Data? = nil) {
         importNotice = nil
@@ -113,11 +126,11 @@ final class SigningStore: ObservableObject {
                 // A pairing that cannot work is worth saying out loud:
                 // the profile must belong to the certificate's team.
                 if let profile = try? ProvisioningProfile.parse(profileData) {
-                    if let team = identity.teamIdentifier,
+                    if importNotice == nil, let team = identity.teamIdentifier,
                        !profile.teamIdentifiers.isEmpty,
                        !profile.teamIdentifiers.contains(team) {
                         importNotice = "The profile is for team \(profile.teamIdentifiers.joined(separator: ", ")), but the certificate belongs to team \(team). Signing with this pair will be refused."
-                    } else if !profile.isValid() {
+                    } else if importNotice == nil, !profile.isValid() {
                         importNotice = "The bundled profile expired on \(profile.expirationDate.formatted(date: .abbreviated, time: .omitted)); renew it before signing."
                     }
                 }
@@ -172,6 +185,11 @@ final class SigningStore: ObservableObject {
     }
 
     func importProfile(data: Data) {
+        // Authenticity is checked separately from extraction: a
+        // readable payload says nothing about who signed the envelope.
+        if let warning = Self.profileAuthenticityNotice(data) {
+            importNotice = warning
+        }
         do {
             let profile = try ProvisioningProfile.parse(data)
             profiles.removeAll { $0.uuid == profile.uuid }

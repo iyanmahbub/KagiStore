@@ -25,6 +25,11 @@ public struct SigningRequest: Sendable {
     public let injectionOptions: InjectionOptions
     /// App-group subset to keep when the profile grants several.
     public let appGroups: Set<String>?
+    /// Additional profiles that may authorize `.appex` extensions.
+    /// Each extension must find its own covering profile in
+    /// `profile` plus this list — the main app's profile never
+    /// authorizes an extension by association.
+    public let extensionProfiles: [ProvisioningProfile]
 
     public init(inputURL: URL, outputURL: URL, identity: PKCS12Identity,
                 profile: ProvisioningProfile,
@@ -34,7 +39,8 @@ public struct SigningRequest: Sendable {
                 edits: PackageEditOptions? = nil,
                 injections: [URL] = [],
                 injectionOptions: InjectionOptions = InjectionOptions(),
-                appGroups: Set<String>? = nil) {
+                appGroups: Set<String>? = nil,
+                extensionProfiles: [ProvisioningProfile] = []) {
         self.inputURL = inputURL
         self.outputURL = outputURL
         self.identity = identity
@@ -46,5 +52,6 @@ public struct SigningRequest: Sendable {
         self.injections = injections
         self.injectionOptions = injectionOptions
         self.appGroups = appGroups
+        self.extensionProfiles = extensionProfiles
     }
 }
