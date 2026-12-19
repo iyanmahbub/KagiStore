@@ -28,6 +28,11 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
     public var removeURLSchemes: Bool
     /// Remove `embedded.mobileprovision` before signing re-embeds a fresh one.
     public var removeProvisioning: Bool
+    /// Drop the app's extension containers (`PlugIns`, `Extensions`)
+    /// so the signed package ships without appexes.
+    public var removePlugins: Bool
+    /// Drop the `Watch` companion app from the package.
+    public var removeWatch: Bool
     /// Bundle-relative paths to delete (frameworks, resources, extensions).
     public var removeFiles: [String]
     /// Display-name substitutions applied to `InfoPlist.strings` files.
@@ -49,6 +54,7 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
                 fileSharing: Bool = false, documentsInPlace: Bool = false,
                 proMotion: Bool = false, iPadFullscreen: Bool = false,
                 removeURLSchemes: Bool = false, removeProvisioning: Bool = false,
+                removePlugins: Bool = false, removeWatch: Bool = false,
                 removeFiles: [String] = [], displayNameOverrides: [String: String] = [:],
                 iconPNG: Data? = nil, bundleIdentifierSuffix: String? = nil) {
         self.displayName = displayName
@@ -63,6 +69,8 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
         self.iPadFullscreen = iPadFullscreen
         self.removeURLSchemes = removeURLSchemes
         self.removeProvisioning = removeProvisioning
+        self.removePlugins = removePlugins
+        self.removeWatch = removeWatch
         self.removeFiles = removeFiles
         self.displayNameOverrides = displayNameOverrides
         self.iconPNG = iconPNG
@@ -185,6 +193,21 @@ public struct PackageEditor: Sendable {
             let profile = appDirectory.appendingPathComponent("embedded.mobileprovision")
             if fileManager.fileExists(atPath: profile.path) {
                 try? fileManager.removeItem(at: profile)
+            }
+        }
+
+        if options.removePlugins {
+            for folder in ["PlugIns", "Extensions"] {
+                let target = appDirectory.appendingPathComponent(folder)
+                if fileManager.fileExists(atPath: target.path) {
+                    try? fileManager.removeItem(at: target)
+                }
+            }
+        }
+        if options.removeWatch {
+            let target = appDirectory.appendingPathComponent("Watch")
+            if fileManager.fileExists(atPath: target.path) {
+                try? fileManager.removeItem(at: target)
             }
         }
 

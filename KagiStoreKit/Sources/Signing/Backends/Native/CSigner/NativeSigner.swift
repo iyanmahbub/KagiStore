@@ -52,7 +52,9 @@ public struct NativeSigner: CodeSigner {
         let workspace = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiStore-native-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: workspace) }
+        request.report(.unpacking, 0.0)
         try archive.extract(prefix: "Payload/", to: workspace)
+        request.report(.preparing, 0.2)
         let appDirectory = workspace.appendingPathComponent(
             String(appInfo.appDirectory.dropFirst("Payload/".count)), isDirectory: true)
 
@@ -67,6 +69,7 @@ public struct NativeSigner: CodeSigner {
             }
         }
         if !request.injections.isEmpty {
+            request.report(.injecting, 0.25)
             do {
                 try PackageInjector(options: request.injectionOptions)
                     .inject(payloads: request.injections, into: appDirectory)
@@ -94,6 +97,7 @@ public struct NativeSigner: CodeSigner {
             signedIdentifier: signedIdentifier, profile: profile, request: request)
 
         // Repack.
+        request.report(.repacking, 0.9)
         var writer = ZipArchiveWriter()
         try writer.addDirectory(workspace)
         try writer.write(to: request.outputURL)

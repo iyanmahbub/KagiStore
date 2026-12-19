@@ -100,3 +100,47 @@ nothing fabricated): **KorSign**, **Odysseus**.
 - **Boundary-violating**: Python/JS/Rust cores that would drag a
   non-Apple runtime or a vendored dependency into the single SPM
   target.
+
+## File-level ledger — SayoSign pass (`69fb936`)
+
+Every source file in the reference signing engine, mapped to its fate:
+**ported** (where it lives now), **already ported** (pre-existing
+counterpart), or **skipped** (with the concrete reason). "Ported" files
+were translated this pass; test coverage for each new module lives in
+`KagiStoreKit/Tests/`.
+
+### C engine (`core/src`, `include`, `cli`, `hook`, `tests`)
+
+| File | Disposition |
+| --- | --- |
+| `sign.c` | Ported: bundle-order signing, transform list, SC_Info strip, progress fractions (`BundleSigningSupport`, `CoreSigner`/`StandardSigner`/`NativeSigner`, `SigningProgress`). Skipped: bundle-id auto-rename (KagiStore fails closed through `ProfileMatcher`) and automatic `PlugIns`/`Watch` removal on non-wildcard profiles (conflicts with the `extensionProfiles` capability) — replaced by the explicit `removePlugins`/`removeWatch` options added to `PackageEditOptions`. |
+| `macho.c` | Ported: `MachOImage` (signature slot, `__LINKEDIT` growth, FairPlay cryptid guard, fresh-slot layout after `__LINKEDIT`), `MachOFatImage` (fat parse/reassemble), guest-dylib preparation (`makeDylib`, thin + fat). Deviation: the dylib name-offset field is read at +20 (the correct location); the reference reads the timestamp field at +8, which never matches. |
+| `zstd.c` | Ported: `IPA/Archive/ZstdDecoder.swift` — frame/skippable/RLE/raw blocks, Huffman literals (packed and FSE-compressed weight tables), FSE sequence decoding with repeat offsets. |
+| `p12.c` | Ported: `Certificates/Identity/PKCS12FallbackReader.swift` (MAC verify with PKCS#12 KDF, PBES2/PBKDF2, AES-128/192/256-CBC, BMPString passwords, BER constructed octets) wired into `PKCS12Identity.importFrom` as the `errSecDecode` fallback; fixtures and wrong-password tests in `Tests/Certificates/PKCS12FallbackTests.swift`. 3DES/RC2 remain Security.framework's job. |
+| `cms.c` | Ported: `signingTime` and Apple `cdhashes` (`1.2.840.113635.100.9.1` XML plist + `…9.2` SHA-256 sequence) in `CMSSigner`, DER-sorted with the existing attributes. Kept: OID-only digest parameters (RFC 5754) instead of the reference's NULL params. |
+| `zip.c` | Ported: `__MACOSX` skipping, symlink extraction with target-escape guard, method 93 (zstd) entries, unix-mode round trip (writer records exec bits and symlink entries; reader restores them). Skipped: always-Zip64 writing (classic records are sufficient for package sizes) and the compression-level knob (the writer already picks stored-vs-deflate per entry). |
+| `deb.c` | Ported: pax `path=`/`linkpath=` records, GNU `K` long links, symlink entries with target guard, xz/raw-LZMA via the platform decoder, zstd payloads, magic-first content detection, tightened `..` path rule. bzip2 stays an explicit error (same as the reference). Tweak collection parity: the injector already stages only `.dylib` members and excludes substrate providers. |
+| `container.c` | Ported: `MachOImage.makeDylib()` and `MachOFatImage.makeDylib()` — `MH_EXECUTE`→`MH_DYLIB`, `__PAGEZERO` shrink to `0xFFFFC000`/`0x4000`, `@executable_path`→`@loader_path` in dylib and rpath commands (same +20/+8 correction), fat32/fat64 handled, 32-bit slices untouched. |
+| `x509.c` | Already ported: certificate parsing (`X509Certificate`, `CertificateFields`). Ported: name-based issuer walk with the nine embedded authorities (`Certificates/Validation/AppleCertificateChain.swift`). Skipped: `tbs`/`finish` self-signed certificate generation — no self-signed server surface exists to fill. |
+| `resources.c` | Already ported: `Signing/Preparation/CodeResourcesBuilder.swift`. |
+| `der.c` | Already ported: `DERReader`/`DERBuilder`. The BER constructed-octet join and BMPString rules live inside `PKCS12FallbackReader`. |
+| `plist.c` | Skipped: the platform's `PropertyListSerialization` is the superior parser; a second implementation would only add a divergence surface. |
+| `crypto.c` | Ported: AES-CBC (inside `PKCS12FallbackReader`, covered by a NIST vector test); PBKDF2/HMAC run on CryptoKit. Skipped: bignum/SRP, AES-GCM, standalone HMAC — the Apple login flow and CryptoKit own those. |
+| `sha.c`, `buf.c`, `fs.c` | Skipped: `CryptoKit`, `Data`, and `FileManager` are the platform equivalents. |
+| `internal.h`, `compat.h` | Skipped: C shims with no Swift counterpart needed. |
+| `include/sayo.h` | Mapped: options → `PackageEditOptions` (plus new `removePlugins`/`removeWatch`), progress callback → `SigningProgress`, `sayo_csr` → `CertificateIssuer` (already present), `sayo_apple_chain` → `AppleCertificateChain`, `sayo_p12_import` → `PKCS12Identity` + fallback. Skipped: `hook_framework_path` (payload injection already carries frameworks), `compression_level` (see `zip.c`). |
+| `cli/main.c` | Skipped: the target inventory is frozen — there is no CLI target to host it. |
+| `hook/SayoHook.c` | Skipped: a runtime hooking engine only makes sense shipped as its own framework target; the frozen target inventory forbids it, and tweak packages already carry their own substrate providers. |
+| `tests/crypto_test.c` | Ported in spirit: its AES vector form lives in `PKCS12FallbackTests`; PKCS#12 interop is covered by OpenSSL-generated fixtures. |
+
+### Swift app (`app/Sources`)
+
+| File | Disposition |
+| --- | --- |
+| `Core.swift` | Already ported counterparts: certificate/profile/OCSP/zip/deb/sign helpers. Ported this pass: `appleChain` → `AppleCertificateChain`; `importP12` gains the PBES2 fallback. |
+| `SigningProgressView.swift` | Ported: the engine-stage map (`copy`/`prepare`/`inject`/`sign`/`zip`) → `SigningProgressStage`. |
+| `AppGroups.swift` | Already ported: identifier validation in `EntitlementsPolicy`. |
+| `Container.swift`, `Installer.swift` | Skipped: guest-container and OTA-server flows belong to KagiStore's `Containers`/`OnDevice` subsystems, which own their own implementations. |
+| `Pairing.swift`, `AppleID.swift` | Skipped: `OnDevice` pairing and `Accounts`/`Anisette` already implement these flows. |
+| `Services.swift`, `SelfTest.swift`, `Models.swift`, `Localization…`, `UpdateStore.swift` | Skipped: app-layer services (keychain access, icon lookup, source catalogs, diagnostics, strings, update UX) with subsystem owners in KagiStore; no engine logic. |
+| `SettingsView`, `LibraryView`, `SignView`, `CertificatesView`, `SourcesView`, `UpdatesView`, `DesignSystem`, `Theme`, `FloatingTabBar`, `LaunchExperience`, `FilePicker`, `Greeting`, `SayoSignApp`, `main.swift` | Skipped: interface code — KagiStore owns its own UI end to end. |

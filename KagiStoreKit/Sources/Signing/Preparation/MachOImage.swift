@@ -13,6 +13,9 @@ public struct MachOImage {
         case universalUnsupported
         case truncated
         case noRoomForSignature
+        case missingLinkedit
+        case encryptedBinary
+        case notExecutable
     }
 
     /// `MH_MAGIC_64`: bytes CF FA ED FE read little-endian.
@@ -23,6 +26,8 @@ public struct MachOImage {
     public static let fatMagicSwapped: UInt32 = 0xCAFE_FEBA
 
     public static let lcCodeSignature: UInt32 = 0x1D
+    public static let lcEncryptionInfo: UInt32 = 0x21
+    public static let lcEncryptionInfo64: UInt32 = 0x2C
     public static let lcSegment64: UInt32 = 0x19
 
     /// Raw bytes of the image; mutated in place by the signer.
@@ -44,6 +49,16 @@ public struct MachOImage {
     /// File range of the `__TEXT` segment, when present — the code
     /// directory's executable-segment fields describe it.
     public private(set) var textSegmentRange: Range<Int>?
+
+    /// File range of `__LINKEDIT` plus its load-command offset. A new
+    /// signature is laid out after this segment, and the segment grows
+    /// to cover it — the platform's layout rule.
+    public private(set) var linkeditRange: Range<Int>?
+    private var linkeditCommandOffset: Int?
+
+    /// True when an encryption-info command reports a live cryptid —
+    /// the binary is still FairPlay-encrypted and cannot be signed.
+    public private(set) var isEncrypted: Bool = false
 
     /// True when the image already carries a signature slot.
     public var hasSignatureSlot: Bool { codeSignatureCommandOffset != nil }
@@ -91,6 +106,21 @@ public struct MachOImage {
                         textSegmentRange = fileoff..<(fileoff + fullSize)
                     }
                 }
+                if name == "__LINKEDIT" {
+                    let start = Int(Self.u32(bytes, at: cursor + 44)) << 32
+                        | Int(Self.u32(bytes, at: cursor + 40))
+                    let size = Int(Self.u32(bytes, at: cursor + 52)) << 32
+                        | Int(Self.u32(bytes, at: cursor + 48))
+                    if size > 0 {
+                        linkeditRange = start..<(start + size)
+                        linkeditCommandOffset = cursor
+                    }
+                }
+            }
+            if (command == Self.lcEncryptionInfo
+                || command == Self.lcEncryptionInfo64), commandSize >= 20,
+               Self.u32(bytes, at: cursor + 16) != 0 {
+                isEncrypted = true
             }
             cursor += Int(commandSize)
         }
@@ -121,7 +151,12 @@ public struct MachOImage {
               firstSection - loadCommandsEnd >= 16 else {
             throw MachOError.noRoomForSignature
         }
-        return loadCommandsEnd + 16
+        // A first-time signature is laid out after __LINKEDIT,
+        // 16-byte aligned — never inside the section data.
+        guard let linkedit = linkeditRange else {
+            throw MachOError.missingLinkedit
+        }
+        return (linkedit.upperBound + 15) & ~15
     }
 
     /// Commits the signature slot: rewrites (or inserts) the
@@ -129,6 +164,10 @@ public struct MachOImage {
     /// of `blobSize` bytes. Returns the content range the code directory
     /// must hash.
     public mutating func prepareSignatureSlot(contentEnd: Int, blobSize: Int) throws -> Range<Int> {
+        if bytes.count < contentEnd {
+            // Zero-fill up to the aligned signature offset.
+            bytes.append(repeating: 0, count: contentEnd - bytes.count)
+        }
         guard contentEnd <= bytes.count else { throw MachOError.truncated }
 
         if let commandOffset = codeSignatureCommandOffset {
@@ -136,6 +175,7 @@ public struct MachOImage {
             writeUInt32(UInt32(blobSize), at: commandOffset + 12)
             signatureDataOffset = contentEnd
             signatureDataSize = blobSize
+            extendLinkedit(toCover: contentEnd + blobSize)
             return 0..<contentEnd
         }
 
@@ -163,7 +203,105 @@ public struct MachOImage {
         codeSignatureCommandOffset = commandOffset
         signatureDataOffset = contentEnd
         signatureDataSize = blobSize
+        extendLinkedit(toCover: contentEnd + blobSize)
         return 0..<contentEnd
+    }
+
+    /// Grows `__LINKEDIT` so the segment covers the signature blob,
+    /// keeping the virtual size on the platform's rounding rule.
+    private mutating func extendLinkedit(toCover upper: Int) {
+        guard let range = linkeditRange, let command = linkeditCommandOffset,
+              upper > range.upperBound else { return }
+        let newSize = upper - range.lowerBound
+        writeUInt64(UInt64(newSize), at: command + 48)
+        let virtual = ((newSize + 4095) & ~4095) + 4096
+        writeUInt64(UInt64(virtual), at: command + 32)
+        linkeditRange = range.lowerBound..<upper
+    }
+
+    private mutating func writeUInt64(_ value: UInt64, at offset: Int) {
+        writeUInt32(UInt32(truncatingIfNeeded: value), at: offset)
+        writeUInt32(UInt32(truncatingIfNeeded: value >> 32), at: offset + 4)
+    }
+
+    // MARK: - Guest-dylib preparation
+
+    /// Prepares the image to be loaded inside a host app the way guest
+    /// containers do it: `MH_EXECUTE` becomes `MH_DYLIB` so `dlopen`
+    /// accepts it, `__PAGEZERO` shrinks to one page at `0xFFFFC000` so
+    /// it cannot collide with the host's own zero page, and
+    /// `@executable_path` is rewritten to `@loader_path` so bundled
+    /// frameworks resolve relative to the guest binary. `LC_MAIN` stays
+    /// — the host jumps to it after loading.
+    ///
+    /// Run this before signing: the signature covers the header.
+    /// Returns whether anything changed (false when already a dylib).
+    @discardableResult
+    public mutating func makeDylib() throws -> Bool {
+        let filetype = Self.u32(bytes, at: 12)
+        if filetype == 6 { return false }          // already MH_DYLIB
+        guard filetype == 2 else { throw MachOError.notExecutable }
+
+        var cursor = headerSize
+        let commandsEnd = loadCommandsEnd
+        for _ in 0..<ncmds {
+            guard cursor + 8 <= commandsEnd else { throw MachOError.truncated }
+            let command = Self.u32(bytes, at: cursor)
+            let commandSize = Int(Self.u32(bytes, at: cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= commandsEnd else {
+                throw MachOError.truncated
+            }
+            if command == Self.lcSegment64, commandSize >= 72 {
+                let nameBytes = bytes[(cursor + 8)..<(cursor + 24)]
+                let name = String(decoding: nameBytes.prefix(while: { $0 != 0 }),
+                                  as: UTF8.self)
+                if name == "__PAGEZERO" {
+                    writeUInt64(0xFFFFC000, at: cursor + 24) // vmaddr
+                    writeUInt64(0x4000, at: cursor + 32)     // vmsize
+                }
+            } else if (command == 0x0C
+                       || command == (0x18 | 0x8000_0000)
+                       || command == (0x1F | 0x8000_0000)
+                       || command == 0x20), commandSize >= 24 {
+                // dylib_command: name offset follows timestamp and the
+                // two version fields.
+                replaceExecutablePath(at: cursor, size: commandSize, offsetField: 20)
+            } else if command == (0x1C | 0x8000_0000), commandSize >= 16 {
+                replaceExecutablePath(at: cursor, size: commandSize, offsetField: 8)
+            }
+            cursor += commandSize
+        }
+        writeUInt32(6, at: 12) // MH_DYLIB
+        return true
+    }
+
+    /// Rewrites a leading `@executable_path` to `@loader_path` inside
+    /// the load command's string table.
+    private mutating func replaceExecutablePath(at command: Int, size: Int,
+                                               offsetField: Int) {
+        let stringOffset = Int(Self.u32(bytes, at: command + offsetField))
+        guard stringOffset >= 0, stringOffset < size else { return }
+        let start = command + stringOffset
+        let limit = command + size
+        guard start + 16 <= limit else { return }
+        let prefix = [UInt8]("@executable_path".utf8)
+        guard Array(bytes[start..<(start + 16)]) == prefix else { return }
+
+        var length = 0
+        while start + length < limit, bytes[start + length] != 0 {
+            length += 1
+        }
+        guard length >= 16 else { return }
+        for (index, byte) in "@loader_path".utf8.enumerated() {
+            bytes[start + index] = byte
+        }
+        let tail = length - 16 + 1
+        for index in 0..<tail {
+            bytes[start + 12 + index] = bytes[start + 16 + index]
+        }
+        for index in 0..<4 where start + length + index < limit {
+            bytes[start + length + index] = 0
+        }
     }
 
     /// The content bytes after slot preparation (everything before the
