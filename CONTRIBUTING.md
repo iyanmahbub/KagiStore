@@ -19,11 +19,14 @@ the project and what a good contribution looks like.
 | Path | What lives there |
 | --- | --- |
 | `KagiStoreKit/` | Swift package: models, networking, sources, archives, signing, sideload, device layer |
+| `KagiStoreKit/Sources/` | Subsystem folders: Accounts, Apps, Automation, Backup, Certificates, Containers, Devices, Downloads, Files, IPA, Installation, JIT, Jobs, OnDevice, Provisioning, Shared, Signing, Sources, SystemServices, Tweaks, Updates |
 | `KagiStore/` | The iOS app: SwiftUI views, state stores, resources |
-| `KagiStoreWidgets/` | Live Activity widgets for pairing and downloads |
+| `KagiStoreTests/` · `KagiStoreUITests/` | App unit tests and UI flow tests |
+| `Extensions/` | Share and Widgets extension targets; App Intents sources compile into the app |
 | `docs/website/` | The only website in the repository (GitHub Pages) |
 | `scripts/` | Build, release, and validation scripts |
-| `.github/workflows/` | CI, Pages deployment, and release pipelines |
+| `.github/` | GitHub metadata; the `workflows/` folder lives inside it |
+| `.github/workflows/` | `ci.yml`, `pages.yml`, `release.yml` — CI, Pages deployment, and release pipelines |
 
 ## Development
 

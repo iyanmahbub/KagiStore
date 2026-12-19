@@ -37,21 +37,28 @@ script test suite.
 
 ```
 KagiStoreKit/            the package: everything testable
-  Sources/               subsystems directly under the folder: Accounts
-                         Apps Automation Backup Certificates Containers
-                         Devices Downloads Files IPA Installation JIT
-                         Jobs OnDevice Provisioning Shared Signing
-                         Sources SystemServices Tweaks Updates
+  Sources/               subsystem folders: Accounts, Apps, Automation,
+                         Backup, Certificates, Containers, Devices,
+                         Downloads, Files, IPA, Installation, JIT,
+                         Jobs, OnDevice, Provisioning, Shared,
+                         Signing, Sources, SystemServices, Tweaks,
+                         Updates
   Tests/                 unit suites per area (KagiStoreKitTests target)
 KagiStore/               iOS app target (SwiftUI)
+KagiStoreTests/          unit tests against the app target
+KagiStoreUITests/        UI flow tests
 Extensions/              Share and Widgets extension targets; App
                          Intents sources compile into the app target
 config/                  xcconfig per build flavor (Dev/Beta/Release)
 docs/                    ARCHITECTURE.md SIGNING.md DEVELOPMENT.md
 docs/website/            the only website; GitHub Pages serves this
 scripts/                 validation, feed generation, IPA build
-.github/workflows/       CI, Pages, release
-project.yml              xcodegen manifest for app + widget + tests
+.github/
+  workflows/             CI, Pages, release
+    ci.yml               hygiene, kit tests, simulator build
+    pages.yml            deploys docs/website to GitHub Pages
+    release.yml          IPA build and publish on version tags
+project.yml              xcodegen manifest for app, extensions, tests
 ```
 
 ## Build flavors

@@ -37,7 +37,7 @@ packages to the device for installation — all on the phone.
 | **Store** | Browse one or many source feeds at once, search across them, read release notes, open an app's detail page, and start a download or install. |
 | **Sources** | Add feeds by URL, QR handoff, or bulk import (text/JSON lists), reorder and disable them without deleting, export your list, and merge everything into one deduplicated catalog. |
 | **Library** | Import IPA/TIPA archives from Files, inspect their metadata before anything is signed, track installed apps, their signing identity, and their expiry date. |
-| **Downloads** | A resumable download queue with progress, pause/resume/cancel, integrity verification, and a Live Activity that keeps working off-screen. |
+| **Downloads** | A resumable download queue with progress, pause/resume/cancel, integrity verification, and a home-screen widget that keeps the queue visible off-screen. |
 | **Certificates** | Import a `.p12` plus its provisioning profile, or sign in with your Apple ID through a configured account relay. Review team, App ID, entitlements, and expiry at a glance. |
 | **Signing** | A pure-Swift pipeline that rewrites entitlements, embeds profiles, builds code directories, and produces CMS-signed packages ready for installation. |
 | **Install** | One pipeline with explicit stages — validate, download, inspect, sign, package, deliver — over three channels: device tunnel, OTA manifest handoff, and file export. |
@@ -65,16 +65,28 @@ make generate && make build
 
 ```
 KagiStoreKit/        Swift package — core of the product
-  Sources/           models, networking, sources, archives, signing,
-                     sideload, device, account, support
-  Tests/             unit test suite for the package
+  Sources/           subsystem folders: Accounts, Apps, Automation,
+                     Backup, Certificates, Containers, Devices,
+                     Downloads, Files, IPA, Installation, JIT, Jobs,
+                     OnDevice, Provisioning, Shared, Signing, Sources,
+                     SystemServices, Tweaks, Updates
+  Tests/             unit suites per area (KagiStoreKitTests target)
 KagiStore/           iOS app target (SwiftUI, resources, intents)
-KagiStoreWidgets/    Live Activity widgets
+KagiStoreTests/      unit tests against the app target
+KagiStoreUITests/    UI flow tests
+Extensions/          Share and Widgets extension targets; App Intents
+                     sources compile into the app target
+config/              xcconfig per build flavor (Dev/Beta/Release)
 docs/
   ARCHITECTURE.md    how the pieces fit together
   website/           the only website; GitHub Pages serves this directory
 scripts/             build, release, and validation scripts
-.github/workflows/   CI, Pages, and release pipelines
+.github/
+  workflows/         CI, Pages, and release pipelines
+    ci.yml           hygiene checks, kit tests, simulator build
+    pages.yml        deploys docs/website to GitHub Pages
+    release.yml      builds and publishes the IPA on version tags
+project.yml          xcodegen manifest for app, extensions, and tests
 ```
 
 ## How signing works
