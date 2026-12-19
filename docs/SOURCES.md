@@ -41,7 +41,7 @@ here; the run report names them.
 | `dylldev/wax-signer` | Apache-2.0 | ZIP64 archive-handling reference for the IPA archive layer | `IPA/Archive` |
 | `huzaifah1530-bot/SideKick` | no license | Ideas only (unlicensed upstream) | — |
 | `lungustefan/MultiStore` | AGPL-3.0 | Multi-account session ideas | `Accounts/Sessions` |
-| `illixion/Apparition` | MIT | JIT activation ideas | planned `JIT/Activation` |
+| `illixion/Apparition` | MIT | JIT activation ideas | planned `JIT/` |
 | `Mesutcydev/ForgeSign-iOS` | no license | Ideas only (unlicensed upstream) | — |
 | `xsxs18-dev/SwiftIPA` | MIT | IPA metadata parsing ideas | `IPA/Inspection` |
 
