@@ -108,9 +108,14 @@ public actor InstallPipeline {
         guard signing.profile.isValid() else {
             throw InstallFailure.profileRejected("profile expired \(signing.profile.expirationDate)")
         }
-        guard signing.profile.covers(bundleIdentifier: appInfo.bundleIdentifier) else {
+        // Edits can rename the bundle; the profile must cover the name the
+        // package will actually carry.
+        let expectedIdentifier = request.edits?
+            .resolvedBundleIdentifier(current: appInfo.bundleIdentifier)
+            ?? appInfo.bundleIdentifier
+        guard signing.profile.covers(bundleIdentifier: expectedIdentifier) else {
             throw InstallFailure.profileRejected(
-                "\(signing.profile.applicationIdentifier ?? "?") does not cover \(appInfo.bundleIdentifier)")
+                "\(signing.profile.applicationIdentifier ?? "?") does not cover \(expectedIdentifier)")
         }
 
         let signedURL = request.workspaceDirectory
@@ -123,7 +128,11 @@ public actor InstallPipeline {
                 identity: signing.identity,
                 profile: signing.profile,
                 entitlementOverrides: request.entitlementOverrides,
-                increaseMemoryLimit: request.increaseMemoryLimit))
+                increaseMemoryLimit: request.increaseMemoryLimit,
+                edits: request.edits,
+                injections: request.injections,
+                injectionOptions: request.injectionOptions,
+                appGroups: request.appGroups))
         } catch let failure as StoreError {
             if case .cancelled = failure { throw InstallFailure.cancelled }
             throw InstallFailure.signingFailed(failure.errorDescription ?? "unknown")

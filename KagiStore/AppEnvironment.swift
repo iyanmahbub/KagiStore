@@ -24,6 +24,7 @@ final class AppEnvironment: ObservableObject {
     let downloadStore: DownloadStore
     let signingStore: SigningStore
     let settingsStore: SettingsStore
+    let packageOptionsStore: PackageOptionsStore
 
     /// The one environment the app and Shortcuts share.
     static let shared = AppEnvironment()
@@ -54,6 +55,7 @@ final class AppEnvironment: ObservableObject {
         self.libraryStore = LibraryStore(inspector: inspector, log: log)
         self.downloadStore = DownloadStore(manager: downloadManager, log: log)
         self.signingStore = SigningStore(vault: credentialVault, log: log)
+        self.packageOptionsStore = PackageOptionsStore()
 
         // The install pipeline closes over the stores created above.
         Self.activePipeline = makeInstallPipeline()

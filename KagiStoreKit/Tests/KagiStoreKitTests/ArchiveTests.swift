@@ -14,18 +14,18 @@ final class ArchiveTests: XCTestCase {
     // MARK: - ZIP round trip
 
     func testRoundTripStoredEntries() throws {
-        let writer = ZipArchiveWriter()
-        try writer.add(Data("hello kagi".utf8), as: "hello.txt")
-        try writer.add(Data(repeating: 0x5A, count: 300), as: "zeros.bin")
+        var writer = ZipArchiveWriter()
+        try try writer.addFile(path: "hello.txt", data: Data("hello kagi".utf8))
+        try writer.addFile(path: "zeros.bin", data: Data(repeating: 0x5A, count: 300))
 
-        let archive = ZipArchiveReader(data: writer.data())
-        try archive.validate()
+        let archive = ZipArchiveReader(data: writer.serialized())
+        for entry in archive.allEntries { _ = try archive.extract(entry) }
 
-        XCTAssertEqual(archive.entryNames.sorted(), ["hello.txt", "zeros.bin"])
+        XCTAssertEqual(archive.allEntries.map(\.name).sorted(), ["hello.txt", "zeros.bin"])
         let hello = try XCTUnwrap(archive.entry(named: "hello.txt"))
-        XCTAssertEqual(hello.fileSize, Data("hello kagi".utf8).count)
-        XCTAssertEqual(try hello.payload(), Data("hello kagi".utf8))
-        XCTAssertEqual(try hello.checksum(), hello.crc32)
+        XCTAssertEqual(hello.uncompressedSize, Int64(Data("hello kagi".utf8).count))
+        XCTAssertEqual(try archive.extract(hello), Data("hello kagi".utf8))
+        XCTAssertEqual(CRC32.checksum(try archive.extract(hello)), hello.crc32)
     }
 
     func testRoundTripCompressibleEntry() throws {
@@ -35,30 +35,30 @@ final class ArchiveTests: XCTestCase {
             .joined()
         let payload = Data(text.utf8)
 
-        let writer = ZipArchiveWriter()
-        try writer.add(payload, as: "big.txt")
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "big.txt", data: payload)
 
-        let archive = ZipArchiveReader(data: writer.data())
-        try archive.validate()
+        let archive = ZipArchiveReader(data: writer.serialized())
+        for entry in archive.allEntries { _ = try archive.extract(entry) }
         let entry = try XCTUnwrap(archive.entry(named: "big.txt"))
-        XCTAssertLessThan(entry.compressedSize, entry.fileSize,
+        XCTAssertLessThan(entry.compressedSize, entry.uncompressedSize,
                           "compressible data should shrink")
-        let decoded = try entry.payload()
+        let decoded = try archive.extract(entry)
         XCTAssertEqual(decoded, payload)
-        XCTAssertEqual(try entry.checksum(), entry.crc32)
+        XCTAssertEqual(CRC32.checksum(decoded), entry.crc32)
     }
 
     func testExtractSkipsOtherPrefixes() throws {
-        let writer = ZipArchiveWriter()
-        try writer.add(Data("app".utf8), as: "Payload/App.app/Info.plist")
-        try writer.add(Data("other".utf8), as: "other.txt")
-        try writer.add(Data(), as: "Payload/App.app/", isDirectory: true)
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/App.app/Info.plist", data: Data("app".utf8))
+        try writer.addFile(path: "other.txt", data: Data("other".utf8))
+        try writer.addFile(path: "Payload/App.app/", data: Data())
 
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("kagi-extract-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let archive = ZipArchiveReader(data: writer.data())
+        let archive = ZipArchiveReader(data: writer.serialized())
         try archive.extract(prefix: "Payload/", to: root)
 
         let extracted = root.appendingPathComponent("App.app/Info.plist")
@@ -68,11 +68,11 @@ final class ArchiveTests: XCTestCase {
     }
 
     func testWriterDirectoryEntriesAndFormat() throws {
-        let writer = ZipArchiveWriter()
-        try writer.addDirectory(at: "Payload/", modificationDate: nil)
-        try writer.add(Data("x".utf8), as: "Payload/file.txt")
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/", data: Data())
+        try writer.addFile(path: "Payload/file.txt", data: Data("x".utf8))
 
-        let names = ZipArchiveReader(data: writer.data()).entryNames
+        let names = ZipArchiveReader(data: writer.serialized()).allEntries.map(\.name)
         XCTAssertTrue(names.contains("Payload/"))
         XCTAssertTrue(names.contains("Payload/file.txt"))
     }
@@ -80,18 +80,18 @@ final class ArchiveTests: XCTestCase {
     // MARK: - IPA inspection
 
     func testInspectGeneratedBundle() throws {
-        let writer = ZipArchiveWriter()
-        try writer.add(Data(), as: "Payload/", isDirectory: true)
-        try writer.add(Data(infoPlist().utf8),
-                       as: "Payload/Demo.app/Info.plist")
-        try writer.add(Data([0xCF, 0xFA, 0xED, 0xFE]), // truncated but valid magic
-                       as: "Payload/Demo.app/Demo")
-        try writer.add(Data("<plist></plist>".utf8),
-                       as: "Payload/Demo.app/embedded.mobileprovision")
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/", data: Data())
+        try writer.addFile(path: "Payload/Demo.app/Info.plist",
+                         data: Data(infoPlist().utf8))
+        try writer.addFile(path: "Payload/Demo.app/Demo",
+                         data: Data([0xCF, 0xFA, 0xED, 0xFE])) // truncated but valid magic
+        try writer.addFile(path: "Payload/Demo.app/embedded.mobileprovision",
+                         data: Data("<plist></plist>".utf8))
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("demo-\(UUID().uuidString).ipa")
-        try writer.data().write(to: url)
+        try writer.serialized().write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
         let info = try IPAInspector().inspect(contentsOf: url)
@@ -105,12 +105,12 @@ final class ArchiveTests: XCTestCase {
     }
 
     func testInspectRejectsMissingBundleIdentifier() throws {
-        let writer = ZipArchiveWriter()
-        try writer.add(Data("<plist><dict></dict></plist>".utf8),
-                       as: "Payload/Broken.app/Info.plist")
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/Broken.app/Info.plist",
+                         data: Data("<plist><dict></dict></plist>".utf8))
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("broken-\(UUID().uuidString).ipa")
-        try writer.data().write(to: url)
+        try writer.serialized().write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
         XCTAssertThrowsError(try IPAInspector().inspect(contentsOf: url))

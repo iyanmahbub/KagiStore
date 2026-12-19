@@ -56,14 +56,20 @@ struct RootTabView: View {
 /// Shared navigation destinations used by more than one tab.
 enum AppNavigation {
     /// Applies a deep-link action that changes state instead of navigating.
+    @MainActor
     static func apply(_ action: DeepLinkRouter.Action,
                       environment: AppEnvironment) async {
         switch action {
         case .installRemote(let url):
+            let custom = environment.packageOptionsStore
             let request = InstallRequest(
                 source: .remote(url),
                 channel: environment.settingsStore.preferredChannel,
-                workspaceDirectory: AppEnvironment.workspaceDirectory)
+                workspaceDirectory: AppEnvironment.workspaceDirectory,
+                edits: custom.installEdits,
+                injections: custom.injections,
+                injectionOptions: custom.injectionOptions,
+                appGroups: custom.installAppGroups)
             await environment.downloadStore.startInstall(request,
                                                          title: url.lastPathComponent)
         case .addSource(let url):

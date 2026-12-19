@@ -44,10 +44,15 @@ struct DownloadAppIntent: AppIntent {
                 "No downloadable app with that identifier was found.")
         }
 
+        let custom = environment.packageOptionsStore
         let request = InstallRequest(
             source: .remote(link.url),
             channel: .export,
-            workspaceDirectory: AppEnvironment.workspaceDirectory)
+            workspaceDirectory: AppEnvironment.workspaceDirectory,
+            edits: custom.installEdits,
+            injections: custom.injections,
+            injectionOptions: custom.injectionOptions,
+            appGroups: custom.installAppGroups)
         await environment.downloadStore.startInstall(request,
                                                      title: entry.app.name)
         return .result(dialog: "Downloading \(entry.app.name).")

@@ -8,10 +8,12 @@ struct AppDetailView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedVersion: AppVersion?
     @State private var isInstalling = false
+    @State private var showPackageOptions = false
 
     private var sources: [AppSource] {
         sourceStore.sources(publishing: app.bundleIdentifier)
@@ -39,8 +41,21 @@ struct AppDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showPackageOptions = true
+                    } label: {
+                        Label("Package options", systemImage: "slider.horizontal.3")
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(packageOptionsStore.isCustomized
+                                             ? Theme.accent : Color.secondary)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showPackageOptions) {
+                PackageOptionsSheet()
             }
             .safeAreaInset(edge: .bottom) {
                 installBar
@@ -167,10 +182,15 @@ struct AppDetailView: View {
     private func startInstall() {
         guard let link = chosenVersion.preferredLink else { return }
         isInstalling = true
+        let custom = packageOptionsStore
         let request = InstallRequest(
             source: .remote(link.url),
             channel: .export,
-            workspaceDirectory: AppEnvironment.workspaceDirectory)
+            workspaceDirectory: AppEnvironment.workspaceDirectory,
+            edits: custom.installEdits,
+            injections: custom.injections,
+            injectionOptions: custom.injectionOptions,
+            appGroups: custom.installAppGroups)
         Task {
             await downloadStore.startInstall(request, title: app.name)
             isInstalling = false

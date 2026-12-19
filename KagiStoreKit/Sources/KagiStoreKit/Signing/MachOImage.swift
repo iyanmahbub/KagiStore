@@ -182,6 +182,210 @@ public struct MachOImage {
     /// Serialized image bytes.
     public var data: Data { Data(bytes) }
 
+    // MARK: - Dylib load commands
+
+    public static let lcLoadDylib: UInt32 = 0x0C
+    public static let lcIdDylib: UInt32 = 0x0D
+    public static let lcLoadWeakDylib: UInt32 = 0x18
+    public static let lcReexportDylib: UInt32 = 0x1F
+
+    /// Paths referenced by the image's dylib load commands, in table order.
+    public var dylibLoadPaths: [String] {
+        var paths: [String] = []
+        var cursor = headerSize
+        for _ in 0..<ncmds {
+            guard cursor + 8 <= loadCommandsEnd else { break }
+            let command = Self.u32(bytes, at: cursor)
+            let commandSize = Int(Self.u32(bytes, at: cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
+            if command == Self.lcLoadDylib || command == Self.lcIdDylib
+                || command == Self.lcLoadWeakDylib || command == Self.lcReexportDylib,
+               let path = dylibPath(at: cursor) {
+                paths.append(path)
+            }
+            cursor += commandSize
+        }
+        return paths
+    }
+
+    /// Appends an `LC_LOAD_DYLIB` command into the padding after the
+    /// command table, making the image link against `path`. The bytes
+    /// written live in the gap before the first section, so no file
+    /// offsets move.
+    public mutating func addLoadDylib(_ path: String) throws {
+        guard !dylibLoadPaths.contains(path) else { return }
+        guard let firstSection = firstSectionOffset() else {
+            throw MachOError.noRoomForSignature
+        }
+        let raw = Array(path.utf8) + [0]
+        let paddedCount = (raw.count + 7) & ~7
+        let commandSize = 24 + paddedCount
+        guard loadCommandsEnd + commandSize <= firstSection else {
+            throw MachOError.noRoomForSignature
+        }
+
+        let offset = loadCommandsEnd
+        writeUInt32(Self.lcLoadDylib, at: offset)
+        writeUInt32(UInt32(commandSize), at: offset + 4)
+        writeUInt32(24, at: offset + 8)     // lc_str offset within the command
+        writeUInt32(0, at: offset + 12)     // timestamp
+        writeUInt32(0, at: offset + 16)     // current version
+        writeUInt32(0, at: offset + 20)     // compatibility version
+        for (index, byte) in raw.enumerated() {
+            bytes[offset + 24 + index] = byte
+        }
+        for index in raw.count..<paddedCount {
+            bytes[offset + 24 + index] = 0
+        }
+
+        ncmds &+= 1
+        sizeofcmds &+= UInt32(commandSize)
+        writeUInt32(ncmds, at: 16)
+        writeUInt32(sizeofcmds, at: 20)
+    }
+
+    /// Deletes every dylib load command whose path is in `paths`.
+    /// Returns how many commands were removed.
+    @discardableResult
+    public mutating func removeLoadDylib(matching paths: Set<String>) -> Int {
+        guard !paths.isEmpty else { return 0 }
+        var kept = Data()
+        var removed = 0
+        var cursor = headerSize
+        for _ in 0..<ncmds {
+            guard cursor + 8 <= loadCommandsEnd else { break }
+            let command = Self.u32(bytes, at: cursor)
+            let commandSize = Int(Self.u32(bytes, at: cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
+            let isDylib = command == Self.lcLoadDylib || command == Self.lcLoadWeakDylib
+                || command == Self.lcReexportDylib
+            let path = isDylib ? dylibPath(at: cursor) : nil
+            if let path, paths.contains(path) {
+                removed += 1
+            } else {
+                kept.append(contentsOf: bytes[cursor..<(cursor + commandSize)])
+            }
+            cursor += commandSize
+        }
+        guard removed > 0 else { return 0 }
+
+        let tableStart = headerSize
+        let oldEnd = loadCommandsEnd
+        for index in tableStart..<oldEnd {
+            bytes[index] = 0
+        }
+        for (index, byte) in kept.enumerated() {
+            bytes[tableStart + index] = byte
+        }
+        ncmds &-= UInt32(removed)
+        sizeofcmds = UInt32(kept.count)
+        writeUInt32(ncmds, at: 16)
+        writeUInt32(sizeofcmds, at: 20)
+        refreshSignatureSlotOffsets()
+        return removed
+    }
+
+    /// Rewrites an install name referenced by the image — for example
+    /// pointing a hard-linked substrate reference at the bundled
+    /// framework instead. Returns true when a command was changed.
+    @discardableResult
+    public mutating func rewriteInstallName(from oldPath: String, to newPath: String) -> Bool {
+        guard oldPath != newPath else { return false }
+        var cursor = headerSize
+        for _ in 0..<ncmds {
+            guard cursor + 8 <= loadCommandsEnd else { break }
+            let command = Self.u32(bytes, at: cursor)
+            let commandSize = Int(Self.u32(bytes, at: cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
+            let isDylib = command == Self.lcLoadDylib || command == Self.lcIdDylib
+                || command == Self.lcLoadWeakDylib || command == Self.lcReexportDylib
+            if isDylib, let path = dylibPath(at: cursor), path == oldPath {
+                rewritePath(at: cursor, commandSize: commandSize, to: newPath)
+                return true
+            }
+            cursor += commandSize
+        }
+        return false
+    }
+
+    /// Reads the NUL-terminated path out of a dylib command.
+    private func dylibPath(at cursor: Int) -> String? {
+        let commandSize = Int(Self.u32(bytes, at: cursor + 4))
+        let nameOffset = Int(Self.u32(bytes, at: cursor + 8))
+        let start = cursor + nameOffset
+        let limit = cursor + commandSize
+        guard nameOffset >= 24, start < limit, start < bytes.count else { return nil }
+        var end = start
+        while end < limit, end < bytes.count, bytes[end] != 0 {
+            end += 1
+        }
+        return String(decoding: bytes[start..<end], as: UTF8.self)
+    }
+
+    /// Places `newPath` inside an existing dylib command, growing the
+    /// command into the padding after the table when the name is longer
+    /// than the space it had. Nothing outside the command table moves.
+    private mutating func rewritePath(at cursor: Int, commandSize: Int, to newPath: String) {
+        let nameOffset = Int(Self.u32(bytes, at: cursor + 8))
+        let start = cursor + nameOffset
+        let oldLength = Int(commandSize) - nameOffset
+        let newRaw = Array(newPath.utf8) + [0]
+        let delta = newRaw.count - oldLength
+
+        if delta > 0 {
+            // Shift the commands after this one right inside the table.
+            guard let firstSection = firstSectionOffset(),
+                  loadCommandsEnd + delta <= firstSection else { return }
+            let tailStart = cursor + commandSize
+            let tailEnd = loadCommandsEnd
+            if tailEnd > tailStart {
+                for index in stride(from: tailEnd - 1, through: tailStart, by: -1) {
+                    bytes[index + delta] = bytes[index]
+                }
+            }
+            for index in tailStart..<(tailStart + delta) {
+                bytes[index] = 0
+            }
+            sizeofcmds &+= UInt32(delta)
+            writeUInt32(UInt32(commandSize + delta), at: cursor + 4)
+            writeUInt32(sizeofcmds, at: 20)
+            refreshSignatureSlotOffsets()
+        }
+
+        for (index, byte) in newRaw.enumerated() where start + index < bytes.count {
+            bytes[start + index] = byte
+        }
+        if delta < 0 {
+            for index in (start + newRaw.count)..<(start + oldLength)
+            where index < bytes.count {
+                bytes[index] = 0
+            }
+        }
+    }
+
+
+    /// Re-derives the `LC_CODE_SIGNATURE` bookkeeping after the command
+    /// table has been rearranged.
+    private mutating func refreshSignatureSlotOffsets() {
+        codeSignatureCommandOffset = nil
+        signatureDataOffset = nil
+        signatureDataSize = nil
+        var cursor = headerSize
+        for _ in 0..<ncmds {
+            guard cursor + 8 <= loadCommandsEnd else { break }
+            let command = Self.u32(bytes, at: cursor)
+            let commandSize = Int(Self.u32(bytes, at: cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
+            if command == Self.lcCodeSignature, commandSize >= 16 {
+                codeSignatureCommandOffset = cursor
+                signatureDataOffset = Int(Self.u32(bytes, at: cursor + 8))
+                signatureDataSize = Int(Self.u32(bytes, at: cursor + 12))
+                return
+            }
+            cursor += commandSize
+        }
+    }
+
     // MARK: - Helpers
 
     private mutating func writeUInt32(_ value: UInt32, at offset: Int) {
