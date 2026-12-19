@@ -132,15 +132,15 @@ ALLOWED_KIT_DIRS = {
 ALLOWED_APP_DIRS = {"App", "Features", "DesignSystem", "Resources",
                     "PreviewContent"}
 
-#: Approved `Signing/` subfolders — the backend layout, with injection
-#: and hooking kept outside the backends themselves.
+#: Approved `Signing/` subfolders — the engine layout, with injection
+#: and hooking kept outside the engines themselves.
 SIGNING_ALLOWED = {
-    "Contracts", "Selection", "Backends", "Injection", "Hooking",
+    "Contracts", "Orchestration", "Engines", "Injection", "Hooking",
     "Preparation", "AppModification", "Presets", "Verification",
     "Diagnostics",
 }
-#: Approved `Signing/Backends/` implementations.
-BACKENDS_ALLOWED = {"Core", "Standard", "Native"}
+#: Approved `Signing/Engines/` implementations.
+ENGINES_ALLOWED = {"Core", "Standard", "Native"}
 ALLOWED_FEATURE_DIRS = {
     "Store", "Search", "Library", "Downloads", "Updates", "Sources", "Import",
     "Signing", "Installation", "OnDevice", "Certificates", "Accounts",
@@ -149,7 +149,7 @@ ALLOWED_FEATURE_DIRS = {
 }
 
 #: Signing signers may not reference installation machinery.
-BACKEND_BANNED = re.compile(
+ENGINES_BANNED = re.compile(
     r"\bInstall(?:Pipeline|Queue|Request|Server|Types)\b|InstallFailureExplainer")
 #: Installation may not contain signing primitives (wiring through the
 #: CodeSigner contract is allowed).
@@ -233,7 +233,7 @@ REQUIRED_LAYOUT = [
     "docs/Engineering/References.md",
     "docs/Guides/RealDeviceValidation.md",
     "KagiStoreKit/Sources/Signing/Preparation/CodeResourcesBuilder.swift",
-    "KagiStoreKit/Sources/Signing/Backends/Native/CSigner/NativeSigner.swift",
+    "KagiStoreKit/Sources/Signing/Engines/Native/Signing/NativeSigner.swift",
     "KagiStoreKit/Sources/Signing/Verification/EmbeddedEntitlements.swift",
     "KagiStoreTests/RegressionTests/SigningModePersistenceTests.swift",
     # Sibling READMEs: GitHub's file view merges a folder row when the
@@ -252,8 +252,8 @@ REQUIRED_LAYOUT = [
     "KagiStoreKit/Sources/OnDevice/PairingFiles/README.md",
     "KagiStoreKit/Sources/OnDevice/SelfPairing/README.md",
     "KagiStoreKit/Sources/OnDevice/Signing/README.md",
-    "KagiStoreKit/Sources/Signing/Backends/Core/README.md",
-    "KagiStoreKit/Sources/Signing/Backends/Standard/README.md",
+    "KagiStoreKit/Sources/Signing/Engines/Core/README.md",
+    "KagiStoreKit/Sources/Signing/Engines/Standard/README.md",
     "KagiStoreKit/Sources/Signing/Hooking/README.md",
     "KagiStoreKit/Sources/Signing/Injection/README.md",
     "KagiStoreKit/Sources/SystemServices/Cache/README.md",
@@ -262,7 +262,7 @@ REQUIRED_LAYOUT = [
     "KagiStoreKit/Sources/Accounts/DeveloperPortal/ProfileProvisioner.swift",
 ]
 
-#: Directories that must exist: subsystem roots, the signing backend
+#: Directories that must exist: subsystem roots, the signing engine
 #: layout, and the boundary directories documented in
 #: docs/Engineering/SubsystemBoundaries.md. Kept apart from files so
 #: fixtures can create them as directories.
@@ -271,10 +271,11 @@ REQUIRED_DIRS = [
     "KagiStoreKit/Sources/Containers",
     "KagiStoreKit/Sources/Automation",
     "KagiStoreKit/Sources/Jobs",
-    "KagiStoreKit/Sources/Signing/Backends",
+    "KagiStoreKit/Sources/Signing/Engines",
+    "KagiStoreKit/Sources/Signing/Orchestration",
     "KagiStoreKit/Sources/Signing/Preparation",
     "KagiStoreKit/Sources/Signing/Verification",
-    "KagiStoreKit/Sources/Signing/Backends/Native/Verification",
+    "KagiStoreKit/Sources/Signing/Engines/Native/Verification",
     # Boundary folders pinned by SubsystemBoundaries.md: local versus
     # remote certificates, network versus local transfers, install
     # versus file diagnostics, backup schema migrations, and kit-side
@@ -467,12 +468,14 @@ def check_naming() -> list[Violation]:
     return violations
 
 
-#: Identifiers retired by the Backends/CodeSigner rename. A hit means
-#: a stale reference survived somewhere it should not.
+#: Identifiers retired by earlier signing renames. A hit means a
+#: stale reference survived somewhere it should not. `Signing/Engines`
+#: and `Signing/Orchestration` are the current paths and never appear
+#: here.
 STALE_ENGINE_TOKENS = (
     "SigningEngine", "EngineSelection", "AutomaticSelection",
     "EngineCompatibility", "makeEngine", "noCompatibleEngine",
-    "Signing/Engines",
+    "Signing/Backends", "Signing/Selection",
 )
 
 
@@ -595,13 +598,13 @@ def check_boundaries() -> list[Violation]:
     for name in sorted(_dir_names(signing_root) - SIGNING_ALLOWED):
         violations.append(Violation(
             signing_root, 0, f"unknown Signing folder: {name}"))
-    backends_root = signing_root / "Backends"
-    for name in sorted(_dir_names(backends_root) - BACKENDS_ALLOWED):
+    engines_root = signing_root / "Engines"
+    for name in sorted(_dir_names(engines_root) - ENGINES_ALLOWED):
         violations.append(Violation(
-            backends_root, 0, f"unknown Signing/Backends folder: {name}"))
+            engines_root, 0, f"unknown Signing/Engines folder: {name}"))
     installation_root = kit_root / "Installation"
     for root, pattern, message in (
-        (backends_root, BACKEND_BANNED,
+        (engines_root, ENGINES_BANNED,
          "signing signer references installation machinery"),
         (installation_root, INSTALLATION_BANNED,
          "installation contains signing primitives"),

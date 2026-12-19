@@ -17,14 +17,14 @@ folder is recreated.
 - **Top-level folders** must appear in `ALLOWED_KIT_DIRS`; an
   unknown subsystem folder fails the check.
 - **Signing** may only contain the approved areas — Contracts,
-  Selection, Backends (Core/Standard/Native), Injection, Hooking,
+  Orchestration, Engines (Core/Standard/Native), Injection, Hooking,
   Preparation, AppModification, Presets, Verification, Diagnostics.
-- **Backends** may not reference installation machinery
+- **Engines** may not reference installation machinery
   (`InstallPipeline`, `InstallRequest`, …); wiring goes through the
   `CodeSigner` contract and `SignerSelector`.
 - **Installation** may not contain signing primitives; it resolves
   a signer through the contract.
-- **Injection and Hooking** live outside every backend — a backend
+- **Injection and Hooking** live outside every engine — an engine
   that declares `tweakInjection` capability routes through them, it
   does not embed them.
 - **Shared** holds only genuinely cross-subsystem types.
@@ -68,13 +68,13 @@ without updating this document fails `check_repo`.
   targets and share the app group. Kit code never reaches for
   extension-target APIs, and the root targets never contain bundle
   modification logic.
-- **`Signing/Verification/` vs `Signing/Backends/`**: Verification is
+- **`Signing/Verification/` vs `Signing/Engines/`**: Verification is
   the shared pre/post-sign checking layer — structural verification
   of a finished package and the embedded-entitlements reader that
   preflight, keychain merging, and diagnostics all use, regardless of
-  which backend signed. Backend-scoped checkers stay with the backend
+  which engine signed. Engine-scoped checkers stay with the engine
   that declares the capability: deep signature re-parsing lives under
-  `Backends/Native/Verification/` because only Native declares
+  `Engines/Native/Verification/` because only Native declares
   `deepVerification`.
 
 ## Why it matters

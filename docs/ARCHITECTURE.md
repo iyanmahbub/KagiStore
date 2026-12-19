@@ -1,5 +1,9 @@
 # KagiStore architecture
 
+The final target layout, dependency rules, computer-free install
+lifecycle, and the active Core hybrid exception live in
+`docs/Architecture/`.
+
 KagiStore is one product in two build units: a Swift package
 (`KagiStoreKit`) that contains every behavior worth testing, and an iOS
 app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
@@ -37,9 +41,9 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 │                  · Signing · Tunnel · WirelessInstallation            │
 │  Provisioning    Matching · Profiles                                  │
 │  Shared          Errors · Models · Utilities                          │
-│  Signing         AppModification · Backends/{Core, Standard, Native}  │
+│  Signing         AppModification · Engines/{Core, Standard, Native}   │
 │                  · Contracts · Diagnostics · Hooking · Injection      │
-│                  · Preparation · Presets · Selection · Verification   │
+│                  · Preparation · Presets · Orchestration · Verification│
 │  Sources         Parsing · Providers · Refresh · Repository · Security│
 │  SystemServices  BackgroundExecution · Cache · Database · FileSystem  │
 │                  · Keychain · Logging · Networking · Security         │
@@ -92,14 +96,14 @@ app-extension targets embedded by the app. App Intents sources live in
 `Extensions/AppIntents/` and compile into the app target — Apple's
 in-app App Intents pattern; a third extension target is not planned.
 
-## Signing backends
+## Signing engines
 
 `Signing/Contracts/` defines the `CodeSigner` contract, the request
 and result value types, `SigningConfiguration`, and
-`SigningCapabilities`. `Signing/Selection/` picks a signer: an explicit
+`SigningCapabilities`. `Signing/Orchestration/` picks a signer: an explicit
 choice, or the automatic selection that walks a compatibility table and
 **fails closed** when no signer satisfies the required capabilities.
-`Signing/Backends/` holds three independent implementations:
+`Signing/Engines/` holds three independent implementations:
 
 - **Core** — the original KagiStore pipeline (code directory, fixed-point
   CMS, entitlements policy) preserved as-is.
@@ -109,14 +113,14 @@ choice, or the automatic selection that walks a compatibility table and
   it produced, re-hashes code-directory pages, and checks the embedded
   profile before reporting success.
 
-Backends share low-level primitives through `Signing/Preparation`
+Engines share low-level primitives through `Signing/Preparation`
 (bundle support, code-signature builder, CMS, Mach-O image,
 entitlements policy) and `Signing/Verification` (structural
 verifier), plus `Shared`/`SystemServices` utilities (DER, SHA-256);
 they never call each other, and they never reference `Installation`
 types. `Signing/Injection/`, `Hooking/`, `AppModification/`,
 `Presets/`, and `Diagnostics/` are separate boundaries — injection
-and hooking never live inside a backend. `Installation` resolves its signer per request
+and hooking never live inside an engine. `Installation` resolves its signer per request
 through `SignerSelector` unless a caller injects one explicitly.
 
 ## Boundary guards
