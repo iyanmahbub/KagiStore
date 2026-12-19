@@ -42,24 +42,30 @@ public enum SourceListCodec {
         guard !trimmed.isEmpty else { throw ListError.emptyDocument }
 
         let candidates: [String]
-        switch format {
-        case .text:
-            candidates = trimmed
-                .components(separatedBy: .newlines)
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty && !$0.hasPrefix("#") }
-        case .json:
-            guard let data = text.data(using: .utf8),
-                  let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
-                throw ListError.undecodableJSON("Expected a JSON array of URL strings")
-            }
-            candidates = array.map { element in
-                if let string = element as? String { return string }
-                // Also accept [{"url": "..."}] objects.
-                if let object = element as? [String: Any], let url = object["url"] as? String {
-                    return url
+        if let shared = EncryptedSourceCodec.shareStrings(trimmed) {
+            // A shared blob carries its own encoding; the format guess
+            // for plain lists does not apply to it.
+            candidates = shared
+        } else {
+            switch format {
+            case .text:
+                candidates = trimmed
+                    .components(separatedBy: .newlines)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+            case .json:
+                guard let data = text.data(using: .utf8),
+                      let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
+                    throw ListError.undecodableJSON("Expected a JSON array of URL strings")
                 }
-                return ""
+                candidates = array.map { element in
+                    if let string = element as? String { return string }
+                    // Also accept [{"url": "..."}] objects.
+                    if let object = element as? [String: Any], let url = object["url"] as? String {
+                        return url
+                    }
+                    return ""
+                }
             }
         }
 

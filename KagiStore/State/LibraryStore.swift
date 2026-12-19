@@ -117,6 +117,29 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Stops this build from counting as an update until the catalog
+    /// moves past it.
+    func skipUpdate(bundleIdentifier: String, version: String) {
+        guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
+        entries[index].skippedVersion = version
+        save()
+    }
+
+    /// Mutes update notifications for the entry; manual refresh still works.
+    func ignoreUpdates(bundleIdentifier: String) {
+        guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
+        entries[index].updatesIgnored = true
+        save()
+    }
+
+    /// Restarts update notifications for the entry and clears any skip.
+    func resumeUpdates(bundleIdentifier: String) {
+        guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
+        entries[index].updatesIgnored = false
+        entries[index].skippedVersion = nil
+        save()
+    }
+
     // MARK: - Status
 
     func updateStatus(_ status: LibraryEntry.Status,

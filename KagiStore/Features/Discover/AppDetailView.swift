@@ -32,6 +32,10 @@ struct AppDetailView: View {
                         descriptionSection(description)
                     }
                     versionsSection
+                    if let releaseNotes = chosenVersion.localizedDescription,
+                       !releaseNotes.isEmpty {
+                        whatsNewSection(releaseNotes)
+                    }
                     sourcesSection
                 }
                 .padding()
@@ -98,6 +102,17 @@ struct AppDetailView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineSpacing(3)
+        }
+    }
+
+    private func whatsNewSection(_ notes: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "What's New")
+            Text(notes)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardStyle()
         }
     }
 

@@ -52,6 +52,8 @@
 	</array>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>KagiStore reads packages and signing files you select.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>The camera scans source QR codes so you don't have to type URLs.</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Location simulation may use system services while testing routes.</string>
 	<key>KagiRepositoryFeedURL</key>

@@ -62,7 +62,7 @@ public final class SourceClient: @unchecked Sendable {
             let (data, response) = try await http.data(for: request)
             switch response.statusCode {
             case 200:
-                let source = try parser.parse(data, feedURL: record.feedURL)
+                let source = try parseBody(data, feedURL: record.feedURL)
                 storeCache(CacheEntry(body: data,
                                       etag: response.value(forHTTPHeaderField: "ETag"),
                                       lastModified: response.value(forHTTPHeaderField: "Last-Modified"),
@@ -72,7 +72,7 @@ public final class SourceClient: @unchecked Sendable {
                 return source
             case 304:
                 if let entry = cachedFeed(for: record.feedURL) {
-                    return try parser.parse(entry.body, feedURL: record.feedURL)
+                    return try parseBody(entry.body, feedURL: record.feedURL)
                 }
                 throw StoreError.httpStatus(code: 304, url: record.feedURL.absoluteString)
             default:
@@ -96,8 +96,36 @@ public final class SourceClient: @unchecked Sendable {
                 throw map(error, url: record.feedURL)
             }
             log.notice("sources", "Offline; using cached copy of \(record.feedURL.host ?? "?")")
-            return try parser.parse(entry.body, feedURL: record.feedURL)
+            return try parseBody(entry.body, feedURL: record.feedURL)
         }
+    }
+
+    /// Parses a feed body, falling back to a repository release list when
+    /// the URL points at one and the body is that list instead of a feed.
+    private func parseBody(_ data: Data, feedURL: URL) throws -> AppSource {
+        do {
+            return try parser.parse(data, feedURL: feedURL)
+        } catch {
+            if let source = Self.releaseSource(from: data, feedURL: feedURL) {
+                return source
+            }
+            throw error
+        }
+    }
+
+    /// Wraps a repository's releases into the single-app source shape the
+    /// catalog expects. The bundle identifier is a placeholder derived
+    /// from the repository; installing a package reveals its real one.
+    static func releaseSource(from data: Data, feedURL: URL) -> AppSource? {
+        guard let repo = GitHubRepository.parse(sourceURL: feedURL) else { return nil }
+        guard let versions = try? ReleaseFeedResolver.versions(fromReleases: data),
+              !versions.isEmpty else { return nil }
+        let app = StoreApp(bundleIdentifier: repo.placeholderBundleIdentifier,
+                           name: repo.name,
+                           developerName: repo.owner,
+                           category: .development,
+                           versions: versions)
+        return AppSource(id: feedURL, name: repo.slug, apps: [app])
     }
 
     /// Returns the cached body for a feed, if one exists.

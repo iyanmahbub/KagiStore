@@ -121,6 +121,20 @@ public final class ReleaseFeedResolver: @unchecked Sendable {
                                     || $0.name.lowercased().hasSuffix(".tipa") }
                             }) async throws -> [AppVersion] {
         let data = try await http.get(feedURL)
+        return try Self.versions(fromReleases: data, track: track,
+                                 packageFilter: packageFilter)
+    }
+
+    /// Converts an already-fetched release list into app versions.
+    ///
+    /// The fetcher uses this directly when a repository's releases arrive
+    /// through the source pipeline instead of `versions(from:)`.
+    public static func versions(fromReleases data: Data, track: Track = .stable,
+                                packageFilter: @Sendable ([Release.Asset]) -> [Release.Asset]
+                                   = { assets in
+                                       assets.filter { $0.name.lowercased().hasSuffix(".ipa")
+                                           || $0.name.lowercased().hasSuffix(".tipa") }
+                                   }) throws -> [AppVersion] {
         let releases: [Release]
         do {
             releases = try JSONDecoder().decode([Release].self, from: data)
