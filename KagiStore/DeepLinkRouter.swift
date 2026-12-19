@@ -43,6 +43,8 @@ enum AppRoute: Hashable {
 /// - `kagistore://library`, `kagistore://refresh`, `kagistore://pair`,
 ///   `kagistore://jit`, `kagistore://certificate`, `kagistore://settings`,
 ///   `kagistore://diagnostics`
+/// - `kagistore://import?tickets=<ids>&link=<encoded https URL>` —
+///   payloads the share extension staged in the app group inbox.
 enum DeepLinkRouter {
     static let scheme = "kagistore"
 
@@ -55,6 +57,9 @@ enum DeepLinkRouter {
         case route(AppRoute)
         /// Raw certificate payload handoff (base64 `.p12` plus password).
         case certificate(data: Data, password: String)
+        /// Files staged by the share extension, plus an optional link
+        /// that arrived as text or a web URL.
+        case importStaged(tickets: [String], link: URL?)
     }
 
     static func action(from url: URL) -> Action? {
@@ -97,6 +102,16 @@ enum DeepLinkRouter {
         case "jit": return .route(.jit)
         case "location": return .route(.location)
         case "settings", "diagnostics": return .route(.settings)
+
+        case "import":
+            let tickets = (query("tickets")?.split(separator: ",")
+                .map(String.init)) ?? query("ticket").map { [$0] } ?? []
+            let link = query("link").flatMap(URL.init(string:)).flatMap { target in
+                let scheme = target.scheme?.lowercased()
+                return (scheme == "https" || scheme == "http") ? target : nil
+            }
+            guard !tickets.isEmpty || link != nil else { return nil }
+            return .importStaged(tickets: tickets, link: link)
         case "loopback", "vpn": return .route(.loopback)
         default: return nil
         }
@@ -113,6 +128,8 @@ enum DeepLinkRouter {
             // routes them to the right store and then shows a sensible
             // destination.
             return .discover
+        case .importStaged:
+            return .library
         case nil:
             return nil
         }

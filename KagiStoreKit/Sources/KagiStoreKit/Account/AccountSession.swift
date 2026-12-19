@@ -60,6 +60,24 @@ public struct AccountSession: Codable, Hashable, Sendable {
         expiresAt > now
     }
 
+    /// The address with most of the local part hidden, for list rows.
+    public var displayEmail: String {
+        guard let at = appleIDEmail.firstIndex(of: "@") else { return appleIDEmail }
+        let local = appleIDEmail[..<at]
+        let tail = appleIDEmail[at...]
+        let hidden = String(repeating: "*", count: max(3, local.count - 2))
+        return String(local.prefix(2)) + hidden + tail
+    }
+
+    /// Whether any team looks like a paid membership: free accounts
+    /// report a ten-App-ID cap, paid ones report no cap at all.
+    public var isPremiumAccount: Bool {
+        teams.contains { team in
+            guard let limit = team.appIDLimit else { return true }
+            return limit > 10
+        }
+    }
+
     /// Display line for the certificates screen.
     public var displayLine: String {
         let email = StoreLog.maskedEmail(appleIDEmail)

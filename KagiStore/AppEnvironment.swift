@@ -34,6 +34,10 @@ final class AppEnvironment: ObservableObject {
 
     /// Navigation path pushed by deep links, consumed by the root view.
     @Published var pendingRoute: AppRoute?
+    /// A `.p12` staged by the share extension, waiting for its password.
+    @Published var pendingP12URL: URL?
+    /// The most recent OTA install link, offered as a copy/QR fallback.
+    @Published var lastInstallLink: URL?
 
     /// The pipeline the download store runs installs through; set once the
     /// environment finishes wiring its stores together.
@@ -92,6 +96,46 @@ final class AppEnvironment: ObservableObject {
         case .installRemote, .addSource, .refresh, .certificate:
             pendingRoute = .discover
             Task { await AppNavigation.apply(action, environment: self) }
+        case .importStaged(let tickets, let link):
+            Task { await claimStagedImports(tickets: tickets, link: link) }
+        }
+    }
+
+    /// Claims share-extension payloads and routes each one into the
+    /// import path that already handles its type.
+    func claimStagedImports(tickets: [String], link: URL?) async {
+        for ticket in tickets {
+            guard let file = try? ShareStaging.claim(ticket: ticket) else {
+                log.notice("share", "No staged file for ticket \(ticket.prefix(8))")
+                continue
+            }
+            let ext = file.url.pathExtension.lowercased()
+            switch ext {
+            case "ipa", "tipa":
+                pendingRoute = .library
+                await libraryStore.importPackage(at: file.url)
+            case "mobileprovision", "provisionprofile", "mobileprovisionprofile":
+                signingStore.importProfile(contentsOf: file.url)
+                pendingRoute = .certificates
+            case "p12", "pfx":
+                pendingP12URL = file.url
+                pendingRoute = .certificates
+            default:
+                // Anything else is offered to the package importer, which
+                // reports a clear error when it is not a package.
+                pendingRoute = .library
+                await libraryStore.importPackage(at: file.url)
+            }
+        }
+        if let link {
+            let isPackage = link.lastPathComponent.lowercased().hasSuffix(".ipa")
+                || link.lastPathComponent.lowercased().hasSuffix(".tipa")
+            pendingRoute = .discover
+            if isPackage {
+                await AppNavigation.apply(.installRemote(link), environment: self)
+            } else {
+                await sourceStore.addSource(url: link)
+            }
         }
     }
 
@@ -163,14 +207,19 @@ enum EnvironmentDelivery {
             // No public host: the package and manifest are served from
             // this device over loopback TLS, and the system installer is
             // handed the matching itms-services link.
-            try await LocalInstallDelivery.deliver(url: url, server: server)
+            let link = try await LocalInstallDelivery.deliver(url: url,
+                                                             server: server)
+            await MainActor.run {
+                AppEnvironment.shared.lastInstallLink = link
+            }
         }
     }
 }
 
 /// Runs the OTA handoff against the on-device install server.
 enum LocalInstallDelivery {
-    static func deliver(url: URL, server: InstallServer?) async throws {
+    @discardableResult
+    static func deliver(url: URL, server: InstallServer?) async throws -> URL {
         guard let server else {
             throw InstallFailure.channelUnavailable(
                 "The local install server is not available.")
@@ -222,5 +271,6 @@ enum LocalInstallDelivery {
         await MainActor.run {
             UIApplication.shared.open(link)
         }
+        return link
     }
 }
