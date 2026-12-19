@@ -259,13 +259,13 @@ public enum CertificateFields {
         guard let certificate = try root.next(), certificate.isSequence else {
             throw DERError.unexpectedTag(expected: 0x30, found: certificate?.tag ?? 0)
         }
-        let certReader = root.nested(certificate)
+        var certReader = root.nested(certificate)
         let certElements = try certReader.all()
         guard let tbs = certElements.first, tbs.isSequence else {
             throw DERError.notFound("tbsCertificate")
         }
 
-        let tbsReader = certReader.nested(tbs)
+        var tbsReader = certReader.nested(tbs)
         var tbsElements = try tbsReader.all()
         // Optional [0] version element comes first when present.
         if let first = tbsElements.first, first.isContextSpecific {
@@ -334,9 +334,11 @@ public enum CertificateFields {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        if stamp.count == 13 {
+        // UTCTime is 12 digits (yyMMddHHmmss), GeneralizedTime 14
+        // (yyyyMMddHHmmss), both after the trailing Z is removed.
+        if stamp.count == 12 {
             formatter.dateFormat = "yyMMddHHmmss"
-        } else if stamp.count == 15 {
+        } else if stamp.count == 14 {
             formatter.dateFormat = "yyyyMMddHHmmss"
         } else {
             return nil

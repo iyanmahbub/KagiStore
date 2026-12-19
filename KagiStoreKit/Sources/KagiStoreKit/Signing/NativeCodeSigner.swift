@@ -37,10 +37,6 @@ public struct NativeCodeSigner: CodeSigner {
         guard request.profile.isValid() else {
             throw StoreError.profileExpired
         }
-        guard request.profile.covers(bundleIdentifier: appInfo.bundleIdentifier) else {
-            throw StoreError.profileUnavailable(
-                "profile \(request.profile.applicationIdentifier ?? "?") does not cover \(appInfo.bundleIdentifier)")
-        }
         for ext in appInfo.extensions where !request.profile.covers(bundleIdentifier: ext.bundleIdentifier) {
             throw StoreError.profileUnavailable(
                 "profile does not cover extension \(ext.bundleIdentifier)")
@@ -54,6 +50,32 @@ public struct NativeCodeSigner: CodeSigner {
 
         let appDirectory = workspace.appendingPathComponent(
             String(appInfo.appDirectory.dropFirst("Payload/".count)), isDirectory: true)
+
+        // Pre-sign surgery: metadata edits and tweak injection both land
+        // here, before anything is hashed or embedded.
+        var signedIdentifier = appInfo.bundleIdentifier
+        if let edits = request.edits, !edits.isEmpty {
+            do {
+                signedIdentifier = try PackageEditor().apply(edits, to: appDirectory)
+            } catch {
+                throw StoreError.signingFailed("package edits failed: \(error.localizedDescription)")
+            }
+        }
+        if !request.injections.isEmpty {
+            do {
+                try PackageInjector(options: request.injectionOptions)
+                    .inject(payloads: request.injections, into: appDirectory)
+            } catch {
+                throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
+            }
+        }
+
+        // The identifier the package ends up with must be covered — an edit
+        // can rename the bundle away from the original check above.
+        guard request.profile.covers(bundleIdentifier: signedIdentifier) else {
+            throw StoreError.profileUnavailable(
+                "profile \(request.profile.applicationIdentifier ?? "?") does not cover \(signedIdentifier)")
+        }
 
         // Embed the provisioning profile exactly as it was imported.
         let profileURL = appDirectory.appendingPathComponent("embedded.mobileprovision")
@@ -73,8 +95,9 @@ public struct NativeCodeSigner: CodeSigner {
         for imageURL in images {
             let context = try signingContext(
                 for: imageURL, workspace: workspace, appInfo: appInfo,
+                signedIdentifier: signedIdentifier,
                 mainExecutable: mainExecutable, mainInfoPlist: mainInfoPlist,
-                profile: request.profile)
+                profile: request.profile, request: request)
             try signImage(at: imageURL, context: context, request: request)
             signedCount += 1
         }
@@ -86,7 +109,7 @@ public struct NativeCodeSigner: CodeSigner {
 
         // Prove the package is still readable before reporting success.
         let verified = try inspector.inspect(contentsOf: request.outputURL)
-        guard verified.bundleIdentifier == appInfo.bundleIdentifier else {
+        guard verified.bundleIdentifier == signedIdentifier else {
             throw StoreError.signingFailed("Post-sign verification mismatch")
         }
 
@@ -95,7 +118,7 @@ public struct NativeCodeSigner: CodeSigner {
 
         return SigningOutcome(
             outputURL: request.outputURL,
-            bundleIdentifier: appInfo.bundleIdentifier,
+            bundleIdentifier: signedIdentifier,
             signedImageCount: signedCount,
             profileUUID: request.profile.uuid,
             duration: Date().timeIntervalSince(startedAt)
@@ -230,18 +253,22 @@ public struct NativeCodeSigner: CodeSigner {
 
     private func signingContext(for url: URL, workspace: URL,
                                 appInfo: AppBundleInfo,
+                                signedIdentifier: String,
                                 mainExecutable: URL?,
                                 mainInfoPlist: URL,
-                                profile: ProvisioningProfile) throws -> ImageContext {
+                                profile: ProvisioningProfile,
+                                request: SigningRequest) throws -> ImageContext {
         let path = url.path
 
         if let mainExecutable,
            url.resolvingSymlinksInPath().path == mainExecutable.resolvingSymlinksInPath().path {
             let entitlements = try EntitlementsPolicy.resolve(
-                profile: profile, bundleIdentifier: appInfo.bundleIdentifier,
-                requested: [:], increaseMemoryLimit: false)
+                profile: profile, bundleIdentifier: signedIdentifier,
+                requested: request.entitlementOverrides,
+                increaseMemoryLimit: request.increaseMemoryLimit,
+                appGroups: request.appGroups)
             let plist = try? Data(contentsOf: mainInfoPlist)
-            return ImageContext(identifier: appInfo.bundleIdentifier,
+            return ImageContext(identifier: request.identifierOverride ?? signedIdentifier,
                                 entitlements: try EntitlementsPolicy.encode(entitlements),
                                 infoPlist: plist,
                                 isMainBinary: true)
@@ -265,7 +292,9 @@ public struct NativeCodeSigner: CodeSigner {
                 if isExecutable {
                     let entitlements = try EntitlementsPolicy.resolve(
                         profile: profile, bundleIdentifier: identifier,
-                        requested: [:], increaseMemoryLimit: false)
+                        requested: request.entitlementOverrides,
+                        increaseMemoryLimit: request.increaseMemoryLimit,
+                        appGroups: request.appGroups)
                     return ImageContext(identifier: identifier,
                                         entitlements: try EntitlementsPolicy.encode(entitlements),
                                         infoPlist: data,

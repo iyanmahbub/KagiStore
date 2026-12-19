@@ -25,7 +25,7 @@ public enum CMSExtractor {
         guard let contentInfo = try outer.next(), contentInfo.isSequence else {
             throw CMSError.notContentInfo
         }
-        let infoReader = outer.nested(contentInfo)
+        var infoReader = outer.nested(contentInfo)
         var infoElements = try infoReader.all()
         guard infoElements.count >= 2, infoElements[0].isOID else {
             throw CMSError.notContentInfo

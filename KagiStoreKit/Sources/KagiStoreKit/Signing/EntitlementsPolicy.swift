@@ -27,7 +27,8 @@ public enum EntitlementsPolicy {
     public static func resolve(profile: ProvisioningProfile,
                                bundleIdentifier: String,
                                requested: [String: Any] = [:],
-                               increaseMemoryLimit: Bool = false) throws -> [String: Any] {
+                               increaseMemoryLimit: Bool = false,
+                               appGroups: Set<String>? = nil) throws -> [String: Any] {
         guard profile.isValid() else {
             throw PolicyError.profileExpired(profile.expirationDate)
         }
@@ -73,6 +74,19 @@ public enum EntitlementsPolicy {
         if increaseMemoryLimit,
            granted["com.apple.developer.kernel.increased-memory-limit"] != nil {
             result["com.apple.developer.kernel.increased-memory-limit"] = true
+        }
+
+        // App-group selection narrows the profile's grant to the groups the
+        // user picked; anything outside the grant is dropped like any other
+        // ungranted capability.
+        if let selection = appGroups,
+           let grantedGroups = result["com.apple.security.application-groups"] as? [String] {
+            let allowed = grantedGroups.filter { selection.contains($0) }
+            if allowed.isEmpty {
+                result.removeValue(forKey: "com.apple.security.application-groups")
+            } else {
+                result["com.apple.security.application-groups"] = allowed
+            }
         }
 
         return result

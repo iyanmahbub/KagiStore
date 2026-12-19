@@ -14,6 +14,10 @@ final class SigningStore: ObservableObject {
     @Published private(set) var profiles: [ProvisioningProfile] = []
     @Published private(set) var account: AccountSession?
     @Published var lastError: String?
+    /// Revocation answers from the last OCSP check, keyed by identity label.
+    @Published private(set) var revocation: [String: RevocationStatus] = [:]
+    /// True while a revocation check is in flight.
+    @Published private(set) var checkingRevocation = false
 
     private let vault: CredentialVault
     private let log: StoreLog
@@ -208,6 +212,24 @@ final class SigningStore: ObservableObject {
     }
 
     /// Profiles that could sign a given bundle identifier right now.
+    /// Asks each certificate's OCSP responder whether it is still good.
+    /// A revoked certificate is shown in the UI so the user can swap it
+    /// out before an install fails.
+    func checkRevocation() async {
+        guard !identities.isEmpty, !checkingRevocation else { return }
+        checkingRevocation = true
+        defer { checkingRevocation = false }
+        for identity in identities {
+            let status = await CertificateRevocationChecker.check(
+                certificateDER: identity.certificateDER)
+            revocation[identity.label] = status
+            if status.state == .revoked {
+                log.notice("signing",
+                           "Certificate \(identity.label) is revoked")
+            }
+        }
+    }
+
     func profiles(covering bundleIdentifier: String) -> [ProvisioningProfile] {
         profiles.filter { $0.covers(bundleIdentifier: bundleIdentifier) }
     }

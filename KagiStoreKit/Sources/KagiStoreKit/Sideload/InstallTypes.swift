@@ -31,18 +31,34 @@ public struct InstallRequest: Sendable {
     public let increaseMemoryLimit: Bool
     /// Where a downloaded or exported package should land.
     public let workspaceDirectory: URL
+    /// Metadata and file edits applied to the bundle before signing.
+    public let edits: PackageEditOptions?
+    /// Tweak payloads (dylibs, frameworks, debs) injected before signing.
+    public let injections: [URL]
+    /// Where injected payloads are placed and linked.
+    public let injectionOptions: InjectionOptions
+    /// App-group subset to keep when the profile grants several.
+    public let appGroups: Set<String>?
 
     public init(source: Source, channel: Channel,
                 identityReference: String? = nil,
                 entitlementOverrides: [String: Any] = [:],
                 increaseMemoryLimit: Bool = false,
-                workspaceDirectory: URL) {
+                workspaceDirectory: URL,
+                edits: PackageEditOptions? = nil,
+                injections: [URL] = [],
+                injectionOptions: InjectionOptions = InjectionOptions(),
+                appGroups: Set<String>? = nil) {
         self.source = source
         self.channel = channel
         self.identityReference = identityReference
         self.entitlementOverrides = entitlementOverrides
         self.increaseMemoryLimit = increaseMemoryLimit
         self.workspaceDirectory = workspaceDirectory
+        self.edits = edits
+        self.injections = injections
+        self.injectionOptions = injectionOptions
+        self.appGroups = appGroups
     }
 }
 

@@ -15,6 +15,7 @@ struct KagiStoreApp: App {
                 .environmentObject(environment.downloadStore)
                 .environmentObject(environment.signingStore)
                 .environmentObject(environment.settingsStore)
+                .environmentObject(environment.packageOptionsStore)
                 .preferredColorScheme(environment.settingsStore.configuration.appearance.colorScheme)
                 .onOpenURL { url in
                     environment.handleDeepLink(url)

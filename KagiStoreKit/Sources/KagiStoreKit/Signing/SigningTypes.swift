@@ -17,12 +17,24 @@ public struct SigningRequest: Sendable {
     /// Identifier written into each code directory; defaults to each
     /// bundle's own identifier.
     public let identifierOverride: String?
+    /// Metadata and file edits applied to the bundle before signing.
+    public let edits: PackageEditOptions?
+    /// Tweak payloads (dylibs, frameworks, debs) injected before signing.
+    public let injections: [URL]
+    /// Where injected payloads are placed and linked.
+    public let injectionOptions: InjectionOptions
+    /// App-group subset to keep when the profile grants several.
+    public let appGroups: Set<String>?
 
     public init(inputURL: URL, outputURL: URL, identity: PKCS12Identity,
                 profile: ProvisioningProfile,
                 entitlementOverrides: [String: Any] = [:],
                 increaseMemoryLimit: Bool = false,
-                identifierOverride: String? = nil) {
+                identifierOverride: String? = nil,
+                edits: PackageEditOptions? = nil,
+                injections: [URL] = [],
+                injectionOptions: InjectionOptions = InjectionOptions(),
+                appGroups: Set<String>? = nil) {
         self.inputURL = inputURL
         self.outputURL = outputURL
         self.identity = identity
@@ -30,6 +42,10 @@ public struct SigningRequest: Sendable {
         self.entitlementOverrides = entitlementOverrides
         self.increaseMemoryLimit = increaseMemoryLimit
         self.identifierOverride = identifierOverride
+        self.edits = edits
+        self.injections = injections
+        self.injectionOptions = injectionOptions
+        self.appGroups = appGroups
     }
 }
 

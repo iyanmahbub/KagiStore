@@ -167,9 +167,61 @@ struct CertificatesView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    if let status = signingStore.revocation[identity.label] {
+                        revocationRow(status)
+                    }
                 }
                 .cardStyle()
             }
+
+            Button {
+                Task { await signingStore.checkRevocation() }
+            } label: {
+                if signingStore.checkingRevocation {
+                    ProgressView()
+                } else {
+                    Label("Check revocation", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline.weight(.medium))
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(signingStore.identities.isEmpty || signingStore.checkingRevocation)
+        }
+    }
+
+    @ViewBuilder
+    private func revocationRow(_ status: RevocationStatus) -> some View {
+        switch status.state {
+        case .valid:
+            Label("OCSP: good", systemImage: "checkmark.seal")
+                .font(.caption)
+                .foregroundStyle(Theme.success)
+        case .revoked:
+            VStack(alignment: .leading, spacing: 2) {
+                Label("OCSP: revoked", systemImage: "xmark.octagon.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.danger)
+                if let date = status.revokedAt {
+                    Text("Revoked \(date.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if let reason = RevocationStatus.reasonName(status.reason) {
+                    Text(reason)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        case .unknown:
+            Label("OCSP: unknown", systemImage: "questionmark.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .couldntCheck:
+            Label(status.detail ?? "OCSP: could not check",
+                  systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
         }
     }
 
