@@ -2,7 +2,7 @@ import Foundation
 
 /// The production signing engine.
 ///
-/// `NativeCodeSigner` runs the full resigning pipeline over a package:
+/// `CoreSigningEngine` runs the full resigning pipeline over a package:
 ///
 /// 1. unpack the archive and read the app's metadata,
 /// 2. verify the provisioning profile covers the app and its extensions,
@@ -17,12 +17,21 @@ import Foundation
 /// resolves that fixed point by re-signing until the recorded and actual
 /// sizes agree (converges in a couple of passes for both RSA and ECDSA
 /// keys).
-public struct NativeCodeSigner: CodeSigner {
+public struct CoreSigningEngine: SigningEngine {
     private static let log = StoreLog.shared
+
+    public let id = EngineSelection.core
+    public let displayName = "Core"
+    /// The original pipeline: everything except deep re-parsing of the
+    /// signatures it produced (that is the Native engine's job).
+    public let capabilities: SigningCapabilities = [
+        .bundleStaging, .metadataEdits, .tweakInjection, .entitlementsRewrite,
+        .profileEmbedding, .multiImageSigning, .structuralVerification,
+    ]
 
     public init() {}
 
-    public func sign(_ request: SigningRequest) async throws -> SigningOutcome {
+    public func sign(_ request: SigningRequest) async throws -> SigningResult {
         #if canImport(Security)
         let startedAt = Date()
 
@@ -116,7 +125,7 @@ public struct NativeCodeSigner: CodeSigner {
         Self.log.info("signing",
                       "Signed \(appInfo.displayName) with \(signedCount) images")
 
-        return SigningOutcome(
+        return SigningResult(
             outputURL: request.outputURL,
             bundleIdentifier: signedIdentifier,
             signedImageCount: signedCount,

@@ -26,7 +26,10 @@ public actor InstallPipeline {
     /// Supplies signing material for a request, or throws when none fits.
     public typealias MaterialProvider = @Sendable (InstallRequest) async throws -> SigningMaterial
 
-    private let signer: CodeSigner
+    /// Explicit engine for tests and callers with a fixed policy;
+    /// `nil` resolves per request through `AutomaticSelection`.
+    private let signer: SigningEngine?
+    private let signingConfiguration: SigningConfiguration
     private let inspector: IPAInspector
     private let download: Downloader
     private let deliver: Deliverer
@@ -36,13 +39,15 @@ public actor InstallPipeline {
     private var progressHandler: (@Sendable (InstallProgress) -> Void)?
     private var currentTask: Task<Void, Never>?
 
-    public init(signer: CodeSigner = NativeCodeSigner(),
+    public init(signer: SigningEngine? = nil,
+                configuration: SigningConfiguration = .default,
                 inspector: IPAInspector = IPAInspector(),
                 download: @escaping Downloader = InstallPipeline.defaultDownload,
                 deliver: @escaping Deliverer = InstallPipeline.defaultDeliver,
                 material: @escaping MaterialProvider,
                 log: StoreLog = .shared) {
         self.signer = signer
+        self.signingConfiguration = configuration
         self.inspector = inspector
         self.download = download
         self.deliver = deliver
@@ -57,7 +62,7 @@ public actor InstallPipeline {
 
     /// Runs the pipeline to completion, reporting stage transitions.
     /// Throws `InstallFailure` when a stage cannot proceed.
-    public func run(_ request: InstallRequest) async throws -> SigningOutcome {
+    public func run(_ request: InstallRequest) async throws -> SigningResult {
         report(.validating, progress: 0, detail: nil)
 
         // Stage 1 — materialize the package.
@@ -120,9 +125,9 @@ public actor InstallPipeline {
 
         let signedURL = request.workspaceDirectory
             .appendingPathComponent("signed-\(appInfo.bundleIdentifier).ipa")
-        let outcome: SigningOutcome
+        let outcome: SigningResult
         do {
-            outcome = try await signer.sign(SigningRequest(
+            let signRequest = SigningRequest(
                 inputURL: packageURL,
                 outputURL: signedURL,
                 identity: signing.identity,
@@ -132,7 +137,14 @@ public actor InstallPipeline {
                 edits: request.edits,
                 injections: request.injections,
                 injectionOptions: request.injectionOptions,
-                appGroups: request.appGroups))
+                appGroups: request.appGroups)
+            // Engine choice is capability-driven: an injected signer
+            // wins, otherwise selection resolves per request and fails
+            // closed when nothing qualifies.
+            let engine = try signer
+                ?? AutomaticSelection().select(for: signRequest,
+                                               configuration: signingConfiguration)
+            outcome = try await engine.sign(signRequest)
         } catch let failure as StoreError {
             if case .cancelled = failure { throw InstallFailure.cancelled }
             throw InstallFailure.signingFailed(failure.errorDescription ?? "unknown")

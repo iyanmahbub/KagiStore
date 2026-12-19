@@ -10,7 +10,7 @@ public actor InstallQueue {
     public enum JobState: Equatable, Sendable {
         case waiting
         case running(InstallProgress)
-        case succeeded(SigningOutcome)
+        case succeeded(SigningResult)
         case failed(String)
         case cancelled
     }
