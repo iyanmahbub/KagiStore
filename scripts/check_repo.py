@@ -193,7 +193,6 @@ REQUIRED_LAYOUT = [
     "docs/website/install.html",
     "docs/website/source.json",
     "docs/website/assets/styles.css",
-    "docs/SOURCES.md",
     "KagiStoreKit/Package.swift",
     "project.yml",
     "README.md",

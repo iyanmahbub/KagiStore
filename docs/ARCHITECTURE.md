@@ -157,4 +157,5 @@ grows anywhere else.
 ## Sources
 
 Upstream references, licenses, and what was adapted from each are
-recorded in [SOURCES.md](SOURCES.md).
+recorded in commit messages and release notes rather than a
+repository document.
