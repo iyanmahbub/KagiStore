@@ -97,6 +97,12 @@ public actor InstallPipeline {
         } catch {
             throw InstallFailure.invalidPackage(error.localizedDescription)
         }
+        // Preflight before any material is spent: structure,
+        // executables, and hostile paths in the untrusted archive.
+        let preflight = PreflightCheck.check(url: packageURL)
+        if let problem = preflight.first {
+            throw InstallFailure.invalidPackage(problem.message)
+        }
         report(.inspecting, progress: 1, detail: appInfo.displayName)
 
         // Stage 3 — sign with the material the provider selected.

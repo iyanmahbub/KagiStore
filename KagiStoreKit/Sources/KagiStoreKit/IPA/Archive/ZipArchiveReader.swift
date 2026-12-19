@@ -107,6 +107,10 @@ public struct ZipArchiveReader {
         for entry in entries(withPrefix: prefix) {
             let relative = String(entry.name.dropFirst(prefix.count))
             guard !relative.isEmpty else { continue }
+            guard ArchivePathGuard.isSafe(relative) else {
+                throw ZipError.unsupportedFeature(
+                    "unsafe path in archive: \(entry.name)")
+            }
             let target = directory.appendingPathComponent(relative)
             if entry.isDirectory {
                 try manager.createDirectory(at: target, withIntermediateDirectories: true)
