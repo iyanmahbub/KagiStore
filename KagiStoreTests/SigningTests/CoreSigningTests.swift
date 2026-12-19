@@ -10,12 +10,16 @@ final class CoreSigningTests: XCTestCase {
         XCTAssertEqual(signer.displayName, "Core")
     }
 
-    func testDeclaresBaselineButNotDeepVerification() {
+    func testDeclaresTheNativeCapabilitiesItDelivers() {
         let signer = CoreSigner()
         XCTAssertTrue(signer.supports(.baseline))
         XCTAssertTrue(signer.supports(.tweakInjection))
-        XCTAssertFalse(signer.supports(.deepVerification),
-                       "deep re-parsing belongs to the Native backend")
+        // The hybrid runs Native first, so it delivers Native's set —
+        // deep re-parsing included — and falls back to Standard only
+        // for requests Standard can serve.
+        XCTAssertEqual(signer.capabilities, NativeSigner().capabilities)
+        XCTAssertTrue(signer.supports(.deepVerification))
+        XCTAssertFalse(StandardSigner().supports(.deepVerification))
     }
 
     func testAutomaticWalkPrefersCoreForInjection() throws {

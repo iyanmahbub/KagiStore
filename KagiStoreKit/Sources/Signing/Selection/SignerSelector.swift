@@ -98,7 +98,7 @@ public struct SignerSelector: Sendable {
                     backendDisplayName: backend.displayName,
                     signedImages: result.signedImageCount,
                     durationSeconds: Date().timeIntervalSince(started),
-                    warnings: warnings)
+                    warnings: warnings + result.warnings)
                 return (result, report)
             } catch {
                 guard configuration.allowFallback, index < ordered.count - 1 else {

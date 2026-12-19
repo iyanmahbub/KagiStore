@@ -233,7 +233,7 @@ REQUIRED_LAYOUT = [
     "docs/Guides/RealDeviceValidation.md",
     "KagiStoreKit/Sources/Signing/Preparation/CodeResourcesBuilder.swift",
     "KagiStoreKit/Sources/Signing/Backends/Native/CSigner/NativeSigner.swift",
-    "KagiStoreKit/Sources/Signing/Backends/Native/Verification/EmbeddedEntitlements.swift",
+    "KagiStoreKit/Sources/Signing/Verification/EmbeddedEntitlements.swift",
     "KagiStoreTests/RegressionTests/SigningModePersistenceTests.swift",
     # Sibling READMEs: GitHub's file view merges a folder row when the
     # folder holds exactly one entry, so each folder that contains a
@@ -273,6 +273,7 @@ REQUIRED_DIRS = [
     "KagiStoreKit/Sources/Signing/Backends",
     "KagiStoreKit/Sources/Signing/Preparation",
     "KagiStoreKit/Sources/Signing/Verification",
+    "KagiStoreKit/Sources/Signing/Backends/Native/Verification",
     # Boundary folders pinned by SubsystemBoundaries.md: local versus
     # remote certificates, network versus local transfers, install
     # versus file diagnostics, backup schema migrations, and kit-side

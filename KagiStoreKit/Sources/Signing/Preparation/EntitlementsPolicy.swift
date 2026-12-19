@@ -54,7 +54,16 @@ public enum EntitlementsPolicy {
                 result["application-identifier"] = "\(seed).\(bundleIdentifier)"
                 continue
             }
-            result[key] = value
+            // Wildcard grants (`TEAM.*`, ubiquitous-store identifiers)
+            // must name the exact bundle once signed. Associated
+            // domains keep their own host wildcards, and keychain
+            // groups are normalized by the dedicated pass below.
+            if key == "com.apple.developer.associated-domains"
+                || key == "keychain-access-groups" {
+                result[key] = value
+            } else {
+                result[key] = expandingWildcards(value, bundleIdentifier: bundleIdentifier)
+            }
         }
 
         // The team identifier must be present even when the profile omits it
@@ -103,6 +112,26 @@ public enum EntitlementsPolicy {
         }
 
         return result
+    }
+
+    /// Substitutes the bundle identifier for `*` inside a granted
+    /// value, recursing through arrays and dictionaries.
+    private static func expandingWildcards(_ value: Any,
+                                           bundleIdentifier: String) -> Any {
+        switch value {
+        case let string as String:
+            return string.contains("*")
+                ? string.replacingOccurrences(of: "*", with: bundleIdentifier)
+                : string
+        case let array as [Any]:
+            return array.map { expandingWildcards($0, bundleIdentifier: bundleIdentifier) }
+        case let dictionary as [String: Any]:
+            return dictionary.mapValues {
+                expandingWildcards($0, bundleIdentifier: bundleIdentifier)
+            }
+        default:
+            return value
+        }
     }
 
     /// Serializes resolved entitlements to the binary plist embedded in the

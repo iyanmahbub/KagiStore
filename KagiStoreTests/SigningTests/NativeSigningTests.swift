@@ -17,9 +17,12 @@ final class NativeSigningTests: XCTestCase {
         XCTAssertTrue(signer.supports(.deepVerification))
     }
 
-    func testDeepVerificationRequestResolvesToNative() throws {
+    func testDeepVerificationRequestResolvesToTheHybrid() throws {
+        // The hybrid declares deep verification because it runs the
+        // Native flow first; it must still be a signer that serves it.
         let picked = try SignerSelector()
             .select(required: [.deepVerification], configuration: .init())
-        XCTAssertEqual(picked.id, .native)
+        XCTAssertEqual(picked.id, .core)
+        XCTAssertTrue(picked.supports(.deepVerification))
     }
 }

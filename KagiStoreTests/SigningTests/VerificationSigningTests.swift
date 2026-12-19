@@ -11,17 +11,21 @@ final class VerificationSigningTests: XCTestCase {
         }
     }
 
-    func testDeepVerificationIsExclusiveToNative() {
+    func testDeepVerificationComesFromNativeAndItsHybrid() {
+        // Deep re-parsing is Native's capability; Core declares it
+        // because the hybrid delivers it by running Native first.
         let deep = SigningBackendSelection.allCases.filter {
-            $0.makeSigner().supports(.deepVerification)
+            $0 != .automatic && $0.makeSigner().supports(.deepVerification)
         }
-        XCTAssertEqual(deep, [.native])
+        XCTAssertEqual(deep, [.core, .native])
     }
 
     func testStructuralVerificationIsWidespreadButNotUniversalClaim() {
-        // Structural post-sign checks are baseline; deep re-parsing is
-        // not. The distinction keeps selection honest.
+        // Structural post-sign checks are baseline; Standard never
+        // claims more than it runs. The distinction keeps selection
+        // honest.
         XCTAssertTrue(CoreSigner().supports(.structuralVerification))
-        XCTAssertFalse(CoreSigner().supports(.deepVerification))
+        XCTAssertTrue(CoreSigner().supports(.deepVerification))
+        XCTAssertFalse(StandardSigner().supports(.deepVerification))
     }
 }

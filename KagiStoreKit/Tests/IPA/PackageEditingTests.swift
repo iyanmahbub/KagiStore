@@ -664,4 +664,61 @@ final class PackageEditingTests: XCTestCase {
                                                             content: responseBytes.data))
         return DERBuilder.wrapped(tag: 0x30, content: top.data)
     }
+
+    // MARK: - Info.plist option parity
+
+    func testGameModeAndDocumentBrowserToggles() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+
+        var options = PackageEditOptions()
+        options.gameMode = true
+        options.documentBrowser = true
+        try PackageEditor().apply(options, to: app)
+
+        let plist = try readPlist(app)
+        XCTAssertEqual(plist["GCSupportsGameMode"] as? Bool, true)
+        XCTAssertEqual(plist["UISupportsDocumentBrowser"] as? Bool, true)
+    }
+
+    func testUserPlistOverridesWinOverManagedEdits() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+
+        var options = PackageEditOptions()
+        options.displayName = "Managed Name"
+        options.fileSharing = true
+        options.infoPlistOverrides = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleDisplayName": "User Name",
+                               "UISupportedDevices": ["iPhone15,2"]],
+            format: .xml, options: 0)
+        options.infoPlistRemovals = ["UIFileSharingEnabled"]
+        let identifier = try PackageEditor().apply(options, to: app)
+        XCTAssertEqual(identifier, "com.example.demo")
+
+        let plist = try readPlist(app)
+        XCTAssertEqual(plist["CFBundleDisplayName"] as? String, "User Name",
+                       "user overrides beat the managed rename")
+        XCTAssertEqual(plist["UISupportedDevices"] as? [String], ["iPhone15,2"],
+                       "a user override can restore a managed removal")
+        XCTAssertNil(plist["UIFileSharingEnabled"],
+                     "user removals beat the managed toggle")
+    }
+
+    func testUserOverrideOfBundleIdentifierIsReturned() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+
+        var options = PackageEditOptions()
+        options.bundleIdentifier = "com.example.renamed"
+        options.infoPlistOverrides = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleIdentifier": "com.example.final"],
+            format: .xml, options: 0)
+        let identifier = try PackageEditor().apply(options, to: app)
+        XCTAssertEqual(identifier, "com.example.final")
+
+        let plist = try readPlist(app)
+        XCTAssertEqual(plist["CFBundleIdentifier"] as? String,
+                       "com.example.final")
+    }
 }

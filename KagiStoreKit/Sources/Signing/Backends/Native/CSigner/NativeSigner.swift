@@ -94,7 +94,8 @@ public struct NativeSigner: CodeSigner {
 
         let signedCount = try BundleSigningSupport.signImages(
             workspace: workspace, appDirectory: appDirectory, appInfo: appInfo,
-            signedIdentifier: signedIdentifier, profile: profile, request: request)
+            signedIdentifier: signedIdentifier, profile: request.profile,
+            request: request)
 
         // Repack.
         request.report(.repacking, 0.9)
@@ -115,7 +116,8 @@ public struct NativeSigner: CodeSigner {
             bundleIdentifier: signedIdentifier,
             signedImageCount: signedCount,
             profileUUID: request.profile.uuid,
-            duration: Date().timeIntervalSince(startedAt)
+            duration: Date().timeIntervalSince(startedAt),
+            warnings: SigningWarnings.collect(for: request)
         )
         #else
         throw StoreError.signingFailed("Signing requires the platform security framework.")

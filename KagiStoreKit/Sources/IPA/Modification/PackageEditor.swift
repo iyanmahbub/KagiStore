@@ -24,8 +24,18 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
     public var proMotion: Bool
     /// Force `UIRequiresFullScreen` on iPad.
     public var iPadFullscreen: Bool
+    /// Enable `GCSupportsGameMode` (Game Mode).
+    public var gameMode: Bool
+    /// Enable `UISupportsDocumentBrowser`.
+    public var documentBrowser: Bool
     /// Drop `CFBundleURLTypes` so the app registers no URL schemes.
     public var removeURLSchemes: Bool
+    /// Plist-serialized dictionary of arbitrary Info.plist keys written
+    /// after every managed edit, so user values win over all of them.
+    public var infoPlistOverrides: Data?
+    /// Info.plist keys removed after every managed edit; user removals
+    /// win over all of them.
+    public var infoPlistRemovals: [String]
     /// Remove `embedded.mobileprovision` before signing re-embeds a fresh one.
     public var removeProvisioning: Bool
     /// Drop the app's extension containers (`PlugIns`, `Extensions`)
@@ -53,10 +63,13 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
                 minimumOS: String? = nil, appearance: Appearance = .system,
                 fileSharing: Bool = false, documentsInPlace: Bool = false,
                 proMotion: Bool = false, iPadFullscreen: Bool = false,
+                gameMode: Bool = false, documentBrowser: Bool = false,
                 removeURLSchemes: Bool = false, removeProvisioning: Bool = false,
                 removePlugins: Bool = false, removeWatch: Bool = false,
                 removeFiles: [String] = [], displayNameOverrides: [String: String] = [:],
-                iconPNG: Data? = nil, bundleIdentifierSuffix: String? = nil) {
+                iconPNG: Data? = nil, bundleIdentifierSuffix: String? = nil,
+                infoPlistOverrides: Data? = nil,
+                infoPlistRemovals: [String] = []) {
         self.displayName = displayName
         self.version = version
         self.buildVersion = buildVersion
@@ -67,6 +80,8 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
         self.documentsInPlace = documentsInPlace
         self.proMotion = proMotion
         self.iPadFullscreen = iPadFullscreen
+        self.gameMode = gameMode
+        self.documentBrowser = documentBrowser
         self.removeURLSchemes = removeURLSchemes
         self.removeProvisioning = removeProvisioning
         self.removePlugins = removePlugins
@@ -75,6 +90,8 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
         self.displayNameOverrides = displayNameOverrides
         self.iconPNG = iconPNG
         self.bundleIdentifierSuffix = bundleIdentifierSuffix
+        self.infoPlistOverrides = infoPlistOverrides
+        self.infoPlistRemovals = infoPlistRemovals
     }
 
     /// True when nothing would change.
@@ -153,6 +170,12 @@ public struct PackageEditor: Sendable {
         if options.iPadFullscreen {
             plist["UIRequiresFullScreen"] = true
         }
+        if options.gameMode {
+            plist["GCSupportsGameMode"] = true
+        }
+        if options.documentBrowser {
+            plist["UISupportsDocumentBrowser"] = true
+        }
         if options.removeURLSchemes {
             plist.removeValue(forKey: "CFBundleURLTypes")
         }
@@ -173,6 +196,27 @@ public struct PackageEditor: Sendable {
         // device; the platform signer always drops it.
         plist.removeValue(forKey: "UISupportedDevices")
 
+        // User overrides go last so they win over anything the managed
+        // edits decided, then user removals take effect on top.
+        if let overrideData = options.infoPlistOverrides,
+           let overrides = try? PropertyListSerialization.propertyList(
+               from: overrideData, options: [], format: nil) as? [String: Any] {
+            for (key, value) in overrides {
+                plist[key] = value
+            }
+        }
+        for key in options.infoPlistRemovals {
+            plist.removeValue(forKey: key)
+        }
+        let finalIdentifier = (plist["CFBundleIdentifier"] as? String) ?? newIdentifier
+        if finalIdentifier != newIdentifier {
+            for key in ["WKAppBundleIdentifier", "WKCompanionAppBundleIdentifier"] {
+                if plist[key] as? String == newIdentifier {
+                    plist[key] = finalIdentifier
+                }
+            }
+        }
+
         let updated = try PropertyListSerialization.data(fromPropertyList: plist,
                                                         format: .xml, options: 0)
         try updated.write(to: infoURL, options: .atomic)
@@ -180,10 +224,10 @@ public struct PackageEditor: Sendable {
         // Nested bundles that borrowed the original identifier keep their
         // prefix relationship after a rename, and their WatchKit targets
         // follow their own bundle.
-        if newIdentifier != currentIdentifier {
+        if finalIdentifier != currentIdentifier {
             Self.rewriteNestedIdentifiers(in: appDirectory,
                                           from: currentIdentifier,
-                                          to: newIdentifier)
+                                          to: finalIdentifier)
         }
 
         // FairPlay decryption state never belongs in a resigned package.
@@ -233,7 +277,7 @@ public struct PackageEditor: Sendable {
             rewriteLocalizedNameStrings(in: appDirectory, overrides: options.displayNameOverrides)
         }
 
-        return newIdentifier
+        return finalIdentifier
     }
 
     // MARK: - Nested identifiers
