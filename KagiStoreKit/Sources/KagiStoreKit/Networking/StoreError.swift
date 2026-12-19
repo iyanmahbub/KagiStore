@@ -36,6 +36,8 @@ public enum StoreError: Error, Equatable, Sendable {
     case cancelled
     /// A precondition of the pipeline was not met.
     case preconditionFailed(String)
+    /// The transfer grew past the configured size guard.
+    case downloadTooLarge(limit: Int64)
 
     public var errorDescription: String? {
         switch self {
@@ -69,6 +71,8 @@ public enum StoreError: Error, Equatable, Sendable {
             return "The operation was cancelled."
         case .preconditionFailed(let detail):
             return "A required step was not satisfied (\(detail))."
+        case .downloadTooLarge(let limit):
+            return "The download exceeds the \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)) guard."
         }
     }
 
@@ -106,6 +110,8 @@ public enum StoreError: Error, Equatable, Sendable {
             return nil
         case .preconditionFailed:
             return "Follow the prompt to satisfy the missing requirement, then retry."
+        case .downloadTooLarge:
+            return "Turn off the size guard in Settings → Downloads, or pick a smaller package."
         }
     }
 }

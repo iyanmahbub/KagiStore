@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 import KagiStoreKit
 
 /// One app row in the Discover list: icon, name, developer, version.
@@ -50,18 +51,23 @@ struct DiscoverAppRow: View {
 }
 
 /// Remote app icon with a graceful placeholder.
+///
+/// The bitmap is decoded off the main actor and downsampled to the
+/// displayed size, so a five-hundred-pixel source never costs a
+/// five-hundred-pixel row in a scrolling list.
 struct AppIconView: View {
     let url: URL?
     var size: CGFloat = 52
 
+    @State private var image: UIImage?
+
     var body: some View {
-        AsyncImage(url: url) { phase in
-            switch phase {
-            case .success(let image):
-                image
+        Group {
+            if let image {
+                Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-            default:
+            } else {
                 ZStack {
                     RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
                         .fill(Theme.accent.opacity(0.15))
@@ -73,5 +79,31 @@ struct AppIconView: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        .task(id: url) {
+            image = await Self.downsampledIcon(url: url, points: size)
+        }
+    }
+
+    /// Decodes `url` at roughly three times the point size — enough for
+    /// any screen this row is drawn on — and never more.
+    private static func downsampledIcon(url: URL?, points: CGFloat) async -> UIImage? {
+        guard let url else { return nil }
+        let maxPixels = Int(points * 3)
+        return await Task.detached(priority: .utility) { () -> UIImage? in
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            ]
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let bitmap = CGImageSourceCreateThumbnailAtIndex(source,
+                                                                   0,
+                                                                   options as CFDictionary) else {
+                return nil
+            }
+            return UIImage(cgImage: bitmap)
+        }.value
     }
 }

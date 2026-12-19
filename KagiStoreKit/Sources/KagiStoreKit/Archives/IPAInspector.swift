@@ -23,12 +23,21 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
     public let hasEmbeddedProfile: Bool
     /// Path of the `.app` directory inside the archive.
     public let appDirectory: String
+    /// CPU architectures the main executable declares, when readable.
+    public let architectures: [String]?
+    /// Whether the executable's text is still FairPlay-encrypted.
+    public let isEncrypted: Bool?
+    /// Dynamic libraries the executable links outside the system paths —
+    /// the tell-tale of an injected tweak.
+    public let linkedLibraries: [String]?
 
     public init(bundleIdentifier: String, displayName: String,
                 versionString: String, buildVersion: String,
                 executableName: String? = nil, minimumOSVersion: String? = nil,
                 urlSchemes: [String] = [], extensions: [Extension] = [],
-                hasEmbeddedProfile: Bool = false, appDirectory: String) {
+                hasEmbeddedProfile: Bool = false, appDirectory: String,
+                architectures: [String]? = nil, isEncrypted: Bool? = nil,
+                linkedLibraries: [String]? = nil) {
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
         self.versionString = versionString
@@ -39,6 +48,9 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
         self.extensions = extensions
         self.hasEmbeddedProfile = hasEmbeddedProfile
         self.appDirectory = appDirectory
+        self.architectures = architectures
+        self.isEncrypted = isEncrypted
+        self.linkedLibraries = linkedLibraries
     }
 }
 
@@ -114,6 +126,19 @@ public struct IPAInspector: Sendable {
         let extensions = inspectExtensions(in: archive, appDirectory: appDirectory)
         let hasProfile = archive.entry(named: appDirectory + "embedded.mobileprovision") != nil
 
+        // The executable facts are best-effort: a missing or unreadable
+        // binary leaves them unset rather than failing the inspection.
+        var architectures: [String]?
+        var isEncrypted: Bool?
+        var linkedLibraries: [String]?
+        if let executable,
+           let binary = try? archive.extract(name: appDirectory + executable),
+           let facts = Self.executableFacts(from: binary) {
+            architectures = facts.architectures
+            isEncrypted = facts.encrypted
+            linkedLibraries = facts.linkedLibraries
+        }
+
         return AppBundleInfo(
             bundleIdentifier: bundleIdentifier,
             displayName: displayName,
@@ -124,8 +149,163 @@ public struct IPAInspector: Sendable {
             urlSchemes: Array(Set(schemes)).sorted(),
             extensions: extensions,
             hasEmbeddedProfile: hasProfile,
-            appDirectory: appDirectory
+            appDirectory: appDirectory,
+            architectures: architectures,
+            isEncrypted: isEncrypted,
+            linkedLibraries: linkedLibraries
         )
+    }
+
+    // MARK: - Executable facts
+
+    private struct ExecutableFacts {
+        let architectures: [String]
+        let encrypted: Bool
+        let linkedLibraries: [String]
+    }
+
+    /// Reads architecture, encryption, and linked-library signals from a
+    /// thin or universal Mach-O executable.
+    private static func executableFacts(from data: Data) -> ExecutableFacts? {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 8 else { return nil }
+
+        var slices: [(offset: Int, size: Int)] = []
+        var archs: [String] = []
+        let magicBE = readU32(bytes, at: 0, littleEndian: false)
+        if magicBE == 0xCAFEBABE || magicBE == 0xCAFEBABF {
+            guard bytes.count >= 8 else { return nil }
+            let count = Int(readU32(bytes, at: 4, littleEndian: false))
+            guard count > 0, count < 32 else { return nil }
+            for index in 0..<count {
+                let base = 8 + index * 20
+                guard base + 20 <= bytes.count else { break }
+                let cpuType = readU32(bytes, at: base, littleEndian: false)
+                let cpuSubtype = readU32(bytes, at: base + 4, littleEndian: false)
+                let offset = Int(readU32(bytes, at: base + 8, littleEndian: false))
+                let size = Int(readU32(bytes, at: base + 12, littleEndian: false))
+                archs.append(architectureName(cpuType, subtype: cpuSubtype))
+                if offset >= 0, size > 0, offset + size <= bytes.count {
+                    slices.append((offset, size))
+                }
+            }
+        } else {
+            slices.append((0, bytes.count))
+        }
+
+        // Facts come from the first arm64 slice when one exists, since
+        // that is the slice the device actually runs.
+        let preferred = slices.first { slice in
+            architectureIndex(bytes, at: slice.offset)?.hasPrefix("arm64") == true
+        } ?? slices.first
+        guard let slice = preferred else { return nil }
+
+        var encrypted = false
+        var dylibs: [String] = []
+        if let header = thinHeader(bytes, at: slice.offset, limit: slice.offset + slice.size) {
+            if archs.isEmpty {
+                archs.append(architectureName(header.cpuType, subtype: header.cpuSubtype))
+            }
+            encrypted = header.encrypted
+            dylibs = header.dylibPaths.filter { path in
+                !path.hasPrefix("/usr/lib/") && !path.hasPrefix("/System/")
+            }
+        }
+
+        guard !archs.isEmpty else { return nil }
+        return ExecutableFacts(archs,
+                               encrypted,
+                               Array(Set(dylibs)).sorted())
+    }
+
+    private struct ThinHeader {
+        let cpuType: UInt32
+        let cpuSubtype: UInt32
+        let encrypted: Bool
+        let dylibPaths: [String]
+    }
+
+    private static func thinHeader(bytes: [UInt8], at offset: Int,
+                                   limit: Int) -> ThinHeader? {
+        guard offset + 32 <= bytes.count else { return nil }
+        let magic = readU32(bytes, at: offset, littleEndian: true)
+        guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
+        let cpuType = readU32(bytes, at: offset + 4, littleEndian: true)
+        let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: true)
+        let commandCount = Int(readU32(bytes, at: offset + 16, littleEndian: true))
+        let commandBytes = Int(readU32(bytes, at: offset + 20, littleEndian: true))
+        guard commandBytes >= 0, offset + 32 + commandBytes <= bytes.count,
+              commandCount < 4096 else { return nil }
+
+        var encrypted = false
+        var dylibs: [String] = []
+        var cursor = offset + 32
+        let commandsEnd = cursor + commandBytes
+        for _ in 0..<commandCount {
+            guard cursor + 8 <= commandsEnd else { break }
+            let command = readU32(bytes, at: cursor, littleEndian: true)
+            let commandSize = Int(readU32(bytes, at: cursor + 4, littleEndian: true))
+            guard commandSize >= 8, cursor + commandSize <= commandsEnd else { break }
+
+            switch command {
+            case 0x21, 0x2C: // LC_ENCRYPTION_INFO / _64
+                if commandSize >= 20 {
+                    let cryptID = readU32(bytes, at: cursor + 16, littleEndian: true)
+                    encrypted = cryptID != 0
+                }
+            case 0xC, 0x8000_0018, 0x8000_001F, 0x8000_0023:
+                // LC_LOAD_DYLIB family: the name offset sits at +8.
+                let nameOffset = Int(readU32(bytes, at: cursor + 8, littleEndian: true))
+                if nameOffset >= 24, nameOffset < commandSize {
+                    let start = cursor + nameOffset
+                    let end = cursor + commandSize
+                    var stop = start
+                    while stop < end, bytes[stop] != 0 { stop += 1 }
+                    if stop > start {
+                        dylibs.append(String(decoding: bytes[start..<stop], as: UTF8.self))
+                    }
+                }
+            default:
+                break
+            }
+            cursor += commandSize
+        }
+        return ThinHeader(cpuType, cpuSubtype, encrypted, dylibs)
+    }
+
+    private static func readU32(_ bytes: [UInt8], at offset: Int,
+                                littleEndian: Bool) -> UInt32 {
+        guard offset >= 0, offset + 4 <= bytes.count else { return 0 }
+        let b0 = UInt32(bytes[offset])
+        let b1 = UInt32(bytes[offset + 1])
+        let b2 = UInt32(bytes[offset + 2])
+        let b3 = UInt32(bytes[offset + 3])
+        return littleEndian ? b3 << 24 | b2 << 16 | b1 << 8 | b0
+                            : b0 << 24 | b1 << 16 | b2 << 8 | b3
+    }
+
+    private static func architectureName(_ cpuType: UInt32,
+                                         subtype: UInt32) -> String {
+        switch cpuType {
+        case 0x0100_000C:
+            // ARM64E is the pointer-authenticated variant.
+            return subtype == 2 ? "arm64e" : "arm64"
+        case 0x0200_000C: return "arm64_32"
+        case 0x0100_0007: return "x86_64"
+        case 0x0000_000C: return "armv7"
+        case 0x0000_0007: return "i386"
+        default: return String(format: "cpu-0x%08x", cpuType)
+        }
+    }
+
+    private static func architectureIndex(_ bytes: [UInt8],
+                                          at offset: Int) -> String? {
+        guard offset + 12 <= bytes.count else { return nil }
+        let magic = readU32(bytes, at: offset, littleEndian: true)
+        guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
+        let cpuType = readU32(bytes, at: offset + 4, littleEndian: true)
+        let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: true)
+        return architectureName(cpuType, subtype: cpuSubtype)
     }
 
     /// Finds the `Payload/<Something>.app/` directory in an archive.

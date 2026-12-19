@@ -125,6 +125,19 @@ struct SettingsView: View {
                    isOn: $settingsStore.verifiesDownloads)
             Toggle("Keep signed packages",
                    isOn: $settingsStore.retainsSignedPackages)
+            Toggle(isOn: Binding(get: { settingsStore.configuration.enforcesDownloadLimit },
+                                 set: { settingsStore.configuration.enforcesDownloadLimit = $0 })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Size guard")
+                    Text("Refuse downloads larger than \(ByteCountFormatter.string(fromByteCount: DownloadManager.defaultByteLimit, countStyle: .file)).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .onChange(of: settingsStore.configuration.enforcesDownloadLimit) { _, enabled in
+                let limit: Int64? = enabled ? DownloadManager.defaultByteLimit : nil
+                Task { await environment.downloadManager.setByteLimit(limit) }
+            }
         } header: {
             Text("Downloads")
         }

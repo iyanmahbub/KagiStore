@@ -75,6 +75,17 @@ public actor DownloadManager {
     private var order: [UUID] = []
     private var current: UUID?
     private var observers: [UUID: @Sendable (DownloadRequest, DownloadState) -> Void] = [:]
+    /// Refuse transfers larger than this many bytes; `nil` disables the
+    /// guard. The two-gigabyte default matches the practical ceiling for
+    /// on-device installs.
+    private var byteLimit: Int64?
+
+    public static let defaultByteLimit: Int64 = 2_000_000_000
+
+    /// Updates the size guard applied to subsequent transfers.
+    public func setByteLimit(_ limit: Int64?) {
+        byteLimit = limit
+    }
 
     public init(http: HTTPClient = URLSessionHTTPClient(), log: StoreLog = .shared) {
         self.http = http
@@ -202,7 +213,8 @@ public actor DownloadManager {
             let sink = try DownloadSink(path: partialURL.path, resumeFrom: existing)
             defer { sink.close() }
 
-            let response = try await http.bytes(for: urlRequest) { chunk, _, _ in
+            let response = try await http.bytes(for: urlRequest,
+                                                limit: byteLimit) { chunk, _, _ in
                 // URLSession delivers chunks of one task serially, so the
                 // sink's in-order writes reconstruct the exact body.
                 sink.write(chunk)

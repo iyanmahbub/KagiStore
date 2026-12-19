@@ -13,6 +13,9 @@ final class SigningStore: ObservableObject {
     @Published private(set) var identities: [PKCS12Identity] = []
     @Published private(set) var profiles: [ProvisioningProfile] = []
     @Published private(set) var account: AccountSession?
+    /// Non-fatal warning from the most recent import, for example a
+    /// certificate and profile that belong to different teams.
+    @Published var importNotice: String?
     @Published var lastError: String?
     /// Revocation answers from the last OCSP check, keyed by identity label.
     @Published private(set) var revocation: [String: RevocationStatus] = [:]
@@ -29,6 +32,7 @@ final class SigningStore: ObservableObject {
         self.log = log
         self.profilesDirectory = AppEnvironment.workspaceDirectory
             .appendingPathComponent("Profiles", isDirectory: true)
+        restoreAccounts()
     }
 
     // MARK: - Loading
@@ -77,6 +81,7 @@ final class SigningStore: ObservableObject {
 
     /// Imports a `.p12` with its password and optionally a profile.
     func importP12(data: Data, password: String, profileData: Data? = nil) {
+        importNotice = nil
         do {
             let identity = try PKCS12Identity.importFrom(data, password: password)
             identities.removeAll { $0.certificateDER == identity.certificateDER }
@@ -97,6 +102,17 @@ final class SigningStore: ObservableObject {
 
             if let profileData {
                 importProfile(data: profileData)
+                // A pairing that cannot work is worth saying out loud:
+                // the profile must belong to the certificate's team.
+                if let profile = try? ProvisioningProfile.parse(profileData) {
+                    if let team = identity.teamIdentifier,
+                       !profile.teamIdentifiers.isEmpty,
+                       !profile.teamIdentifiers.contains(team) {
+                        importNotice = "The profile is for team \(profile.teamIdentifiers.joined(separator: ", ")), but the certificate belongs to team \(team). Signing with this pair will be refused."
+                    } else if !profile.isValid() {
+                        importNotice = "The bundled profile expired on \(profile.expirationDate.formatted(date: .abbreviated, time: .omitted)); renew it before signing."
+                    }
+                }
             }
             lastError = nil
             log.info("signing", "Imported certificate \(identity.label)")
@@ -182,6 +198,9 @@ final class SigningStore: ObservableObject {
                                                          password: password,
                                                          verificationCode: code)
             account = session
+            // The session is live either way: a keychain write that fails
+            // after sign-in costs persistence, not the operation itself.
+            persistAccounts()
             lastError = nil
             log.info("signing", "Signed in as \(StoreLog.maskedEmail(email))")
         } catch AccountError.verificationCodeRequired {
@@ -197,7 +216,40 @@ final class SigningStore: ObservableObject {
 
     func signOut() {
         account = nil
+        persistAccounts()
     }
+
+    /// Writes the account to the vault; failures are logged, never
+    /// surfaced as operation errors.
+    private func persistAccounts() {
+        guard let account else { return }
+        let payload = AccountRecord(email: account.appleIDEmail,
+                                    session: account)
+        guard let data = try? JSONEncoder().encode(payload) else { return }
+        guard let text = String(data: data, encoding: .utf8) else { return }
+        do {
+            try vault.store(string: text, forKey: Self.accountKey)
+        } catch {
+            log.notice("signing", "Session persisted with an error: \(error.localizedDescription)")
+        }
+    }
+
+    /// Restores a saved session at launch; an expired one is dropped.
+    private func restoreAccounts() {
+        guard let blob = try? vault.readString(forKey: Self.accountKey),
+              let data = Data(blob.utf8),
+              let payload = try? JSONDecoder().decode(AccountRecord.self,
+                                                      from: data),
+              payload.session.isValid() else { return }
+        account = payload.session
+    }
+
+    private struct AccountRecord: Codable {
+        let email: String
+        let session: AccountSession
+    }
+
+    private static let accountKey = "apple-account"
 
     // MARK: - Pipeline material
 

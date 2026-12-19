@@ -96,6 +96,25 @@ struct CertificatesView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 14) {
+                    if let notice = signingStore.importNotice {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Theme.warning)
+                            Text(notice)
+                                .font(.footnote)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Button {
+                                signingStore.importNotice = nil
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .cardStyle()
+                    }
                     accountSection
                     identitiesSection
                     profilesSection
