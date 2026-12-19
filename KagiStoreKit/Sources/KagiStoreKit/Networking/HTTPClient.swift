@@ -10,8 +10,16 @@ public protocol HTTPClient: Sendable {
     /// Performs a request and returns only the response metadata.
     func metadata(for request: URLRequest) async throws -> HTTPURLResponse
     /// Opens a byte range download, used by the resumable download queue.
-    func bytes(for request: URLRequest,
+    func bytes(for request: URLRequest, limit: Int64?,
                onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse
+}
+
+public extension HTTPClient {
+    /// Streams a body without a size guard.
+    func bytes(for request: URLRequest,
+               onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
+        try await bytes(for: request, limit: nil, onChunk: onChunk)
+    }
 }
 
 public extension HTTPClient {
@@ -112,7 +120,7 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
         #endif
     }
 
-    public func bytes(for request: URLRequest,
+    public func bytes(for request: URLRequest, limit: Int64?,
                       onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
         #if canImport(FoundationNetworking)
         // The Linux Foundation shim has no byte-stream API; deliver the body
@@ -126,6 +134,9 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
             let total = http.expectedContentLength >= 0
                 ? http.expectedContentLength
                 : Int64(data.count)
+            if let limit, total > limit {
+                throw StoreError.downloadTooLarge(limit: limit)
+            }
             onChunk(data, Int64(data.count), total)
         }
         return http
@@ -148,6 +159,11 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
             for try await chunk in bytes {
                 buffer.append(chunk)
                 received += Int64(chunk.count)
+                if let limit, received > limit {
+                    // Abandon the transfer; the connection drops with the
+                    // throwing iteration.
+                    throw StoreError.downloadTooLarge(limit: limit)
+                }
                 if buffer.count >= 64 * 1024 {
                     onChunk(buffer, received, expected)
                     buffer.removeAll(keepingCapacity: true)

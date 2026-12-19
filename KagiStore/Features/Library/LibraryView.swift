@@ -231,9 +231,165 @@ private struct LibraryDetailView: View {
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var signingStore: SigningStore
     @State private var confirmDelete = false
+    @State private var inspection: AppBundleInfo?
 
     private var entry: LibraryEntry? {
         libraryStore.entries.first { $0.bundleIdentifier == bundleIdentifier }
+    }
+
+    /// Reads the kept package once so inspection, provisioning audit,
+    /// and refresh readiness can all speak about the real bundle.
+    private func loadInspection() {
+        guard inspection == nil, let url = entry?.packageURL else { return }
+        inspection = try? IPAInspector().inspect(contentsOf: url)
+    }
+
+    /// What the kept package's executable says: architectures,
+    /// encryption state, and any linked tweak libraries.
+    @ViewBuilder
+    private func inspectionSection(_ info: AppBundleInfo) -> some View {
+        Section("Inspection") {
+            if let archs = info.architectures, !archs.isEmpty {
+                LabeledContent("Architectures") {
+                    HStack(spacing: 4) {
+                        ForEach(archs, id: \.self) { arch in
+                            Text(arch)
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Theme.accent.opacity(0.15),
+                                            in: Capsule())
+                        }
+                    }
+                }
+            }
+            if let encrypted = info.isEncrypted {
+                LabeledContent("Encryption") {
+                    Text(encrypted ? "FairPlay encrypted" : "decrypted")
+                        .font(.subheadline)
+                        .foregroundStyle(encrypted ? Theme.warning : Theme.success)
+                }
+            }
+            if let linked = info.linkedLibraries, !linked.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Linked libraries")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(linked.prefix(8), id: \.self) { path in
+                        Text(path)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    if linked.count > 8 {
+                        Text("and \(linked.count - 8) more…")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            if info.architectures == nil && info.isEncrypted == nil
+                && info.linkedLibraries == nil {
+                Text("Executable facts are unavailable for this package.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Whether every bundle the package signs would be covered by an
+    /// imported profile — the app and each extension, checked against
+    /// the wildcard or exact identifier each profile grants.
+    private var provisioningAuditSection: some View {
+        Section("Provisioning audit") {
+            let targets = auditTargets()
+            if signingStore.profiles.isEmpty {
+                Text("Import a provisioning profile to audit coverage.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(targets, id: \.identifier) { target in
+                    HStack {
+                        Image(systemName: target.covered
+                              ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundStyle(target.covered
+                                             ? Theme.success : Theme.danger)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(target.label)
+                                .font(.subheadline)
+                            Text(target.identifier)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer()
+                        if let profile = target.coveringProfile {
+                            Text(profile.name)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private struct AuditTarget {
+        let label: String
+        let identifier: String
+        let covered: Bool
+        let coveringProfile: ProvisioningProfile?
+    }
+
+    private func auditTargets() -> [AuditTarget] {
+        var identifiers: [(String, String)] = [("App", bundleIdentifier)]
+        if let inspection {
+            identifiers += inspection.extensions.map {
+                ("Extension", $0.bundleIdentifier)
+            }
+        }
+        return identifiers.map { label, identifier in
+            let profile = signingStore.profiles.first {
+                $0.covers(bundleIdentifier: identifier)
+            }
+            return AuditTarget(label: label, identifier: identifier,
+                              covered: profile != nil,
+                              coveringProfile: profile)
+        }
+    }
+
+    /// How ready a refresh is, phrased as the next thing to do.
+    private var refreshReadinessSection: some View {
+        Section("Refresh") {
+            Text(refreshReadiness)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var refreshReadiness: String {
+        guard let entry else { return "This entry is no longer in the library." }
+        guard entry.packageURL != nil else {
+            return "Keep the package to refresh without re-downloading it."
+        }
+        guard !signingStore.identities.isEmpty else {
+            return "Import a certificate so a refresh can re-sign the package."
+        }
+        let covering = signingStore.profiles(covering: entry.bundleIdentifier)
+        guard let profile = covering.first else {
+            return "Import a profile covering this app to re-provision it."
+        }
+        let days = profile.daysRemaining()
+        if days <= 0 {
+            return "The covering profile has expired; refresh now to re-provision."
+        }
+        if days <= 2 {
+            return "The covering profile expires in \(days) day(s) — refresh in the next 48 hours."
+        }
+        return "Ready to refresh: \(profile.name) has \(days) day(s) left."
     }
 
     var body: some View {
@@ -272,6 +428,11 @@ private struct LibraryDetailView: View {
                                 .foregroundStyle(Theme.danger)
                         }
                     }
+                    if let inspection {
+                        inspectionSection(inspection)
+                    }
+                    provisioningAuditSection
+                    refreshReadinessSection
                     Section {
                         Button("Remove from library", role: .destructive) {
                             confirmDelete = true
@@ -280,6 +441,7 @@ private struct LibraryDetailView: View {
                 }
                 .navigationTitle(entry.name)
                 .navigationBarTitleDisplayMode(.inline)
+                .onAppear(perform: loadInspection)
                 .confirmationDialog("Remove \(entry.name)?",
                                     isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) {

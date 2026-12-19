@@ -58,6 +58,13 @@ final class AppEnvironment: ObservableObject {
 
         self.settingsStore = SettingsStore(configuration: configuration,
                                            configurationStore: configurationStore)
+
+        let enforceLimit = configuration.enforcesDownloadLimit
+        Task { [downloadManager] in
+            await downloadManager.setByteLimit(enforceLimit
+                ? DownloadManager.defaultByteLimit
+                : nil)
+        }
         self.sourceStore = SourceStore(client: sourceClient, log: log)
         self.libraryStore = LibraryStore(inspector: inspector, log: log)
         self.downloadStore = DownloadStore(manager: downloadManager, log: log)
