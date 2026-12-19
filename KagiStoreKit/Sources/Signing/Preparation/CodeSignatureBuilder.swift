@@ -15,18 +15,26 @@ public enum CodeSignatureBuilder {
     public static let magicEmbeddedSignature: UInt32 = 0xFADE_0CC0
     public static let magicBlobWrapper: UInt32 = 0xFADE_0B01
     public static let magicEntitlements: UInt32 = 0xFADE_7171
+    public static let magicEntitlementsDER: UInt32 = 0xFADE_7172
 
     // Superblob slot indices.
     public static let slotCodeDirectory = 0
     public static let slotRequirements = 2
     public static let slotEntitlements = 5
+    public static let slotDEREntitlements = 7
     public static let slotSignature = 0x10000
 
     // Code-directory special slot indices (hashes stored before the page
     // hashes, highest slot first).
     public static let specialSlotInfoPlist = 1
     public static let specialSlotRequirements = 2
+    public static let specialSlotResources = 3
     public static let specialSlotEntitlements = 5
+    public static let specialSlotDEREntitlements = 7
+
+    // Executable-segment flags recorded in the code directory.
+    public static let execSegmentMainBinary: UInt64 = 0x1
+    public static let execSegmentTaskUnrestricted: UInt64 = 0x10
 
     public static let codeDirectoryVersion: UInt32 = 0x20400
     public static let hashSize = 32
@@ -82,6 +90,15 @@ public enum CodeSignatureBuilder {
         return blob
     }
 
+    /// Wraps DER-encoded entitlements in their blob container.
+    public static func derEntitlementsBlob(_ der: Data) -> Data {
+        var blob = Data()
+        blob.appendUInt32(magicEntitlementsDER)
+        blob.appendUInt32(UInt32(8 + der.count))
+        blob.append(der)
+        return blob
+    }
+
     // MARK: - Code directory
 
     /// Parameters for a code directory build.
@@ -93,17 +110,22 @@ public enum CodeSignatureBuilder {
         public let codeLimit: Int
         public let pageHashes: [Data]
         /// Special slot hashes keyed by slot number (1 = Info.plist,
-        /// 2 = requirements, 5 = entitlements).
+        /// 2 = requirements, 3 = resources, 5 = entitlements,
+        /// 7 = DER entitlements).
         public let specialHashes: [Int: Data]
         /// Executable segment range for the main binary.
         public let execSegmentRange: Range<Int>?
         public let isMainBinary: Bool
+        /// Adds the get-task-allow executable-segment flag on the main
+        /// binary, matching the platform signer's layout.
+        public let taskUnrestricted: Bool
 
         public init(identifier: String, teamIdentifier: String?, flags: UInt32,
                     codeLimit: Int, pageHashes: [Data],
                     specialHashes: [Int: Data],
                     execSegmentRange: Range<Int>? = nil,
-                    isMainBinary: Bool = false) {
+                    isMainBinary: Bool = false,
+                    taskUnrestricted: Bool = false) {
             self.identifier = identifier
             self.teamIdentifier = teamIdentifier
             self.flags = flags
@@ -112,6 +134,7 @@ public enum CodeSignatureBuilder {
             self.specialHashes = specialHashes
             self.execSegmentRange = execSegmentRange
             self.isMainBinary = isMainBinary
+            self.taskUnrestricted = taskUnrestricted
         }
     }
 
@@ -153,7 +176,14 @@ public enum CodeSignatureBuilder {
         let execLimit = UInt64(spec.execSegmentRange?.upperBound ?? 0)
         blob.appendUInt64(execBase)
         blob.appendUInt64(execLimit)
-        blob.appendUInt64(spec.isMainBinary ? 1 : 0)
+        var execFlags: UInt64 = 0
+        if spec.isMainBinary {
+            execFlags |= execSegmentMainBinary
+            if spec.taskUnrestricted {
+                execFlags |= execSegmentTaskUnrestricted
+            }
+        }
+        blob.appendUInt64(execFlags)
 
         // Special hashes, highest slot first: slot N sits at
         // hashOffset - N * hashSize, so slot 1 ends exactly at hashOffset.
@@ -215,24 +245,34 @@ public enum CodeSignatureBuilder {
     /// The exact size of an embedded signature superblob with the given
     /// members, including 4-byte padding between members.
     public static func embeddedSize(codeDirectory: Int, requirements: Int,
-                                    entitlements: Int?, cms: Int?) -> Int {
-        var size = 12 + 8 * memberCount(entitlements: entitlements, cms: cms)
+                                    entitlements: Int?,
+                                    derEntitlements: Int? = nil,
+                                    cms: Int?) -> Int {
+        var size = 12 + 8 * memberCount(entitlements: entitlements,
+                                        derEntitlements: derEntitlements,
+                                        cms: cms)
         size += padded(codeDirectory)
         size += padded(requirements)
         if let entitlements { size += padded(entitlements) }
+        if let derEntitlements { size += padded(derEntitlements) }
         if let cms { size += padded(cms) }
         return size
     }
 
     /// Wraps the members into the embedded signature superblob.
     public static func embed(codeDirectory: Data, requirements: Data,
-                             entitlements: Data?, cms: Data?) -> Data {
+                             entitlements: Data?,
+                             derEntitlements: Data? = nil,
+                             cms: Data?) -> Data {
         var members: [(slot: Int, blob: Data)] = [
             (slotCodeDirectory, codeDirectory),
             (slotRequirements, requirements),
         ]
         if let entitlements {
             members.append((slotEntitlements, entitlements))
+        }
+        if let derEntitlements {
+            members.append((slotDEREntitlements, derEntitlements))
         }
         if let cms {
             members.append((slotSignature, cms))
@@ -267,8 +307,11 @@ public enum CodeSignatureBuilder {
 
     // MARK: - Helpers
 
-    private static func memberCount(entitlements: Int?, cms: Int?) -> Int {
-        2 + (entitlements == nil ? 0 : 1) + (cms == nil ? 0 : 1)
+    private static func memberCount(entitlements: Int?, derEntitlements: Int?,
+                                    cms: Int?) -> Int {
+        2 + (entitlements == nil ? 0 : 1)
+          + (derEntitlements == nil ? 0 : 1)
+          + (cms == nil ? 0 : 1)
     }
 
     private static func padded(_ count: Int) -> Int {

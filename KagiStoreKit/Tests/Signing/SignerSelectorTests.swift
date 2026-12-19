@@ -75,6 +75,39 @@ final class SignerSelectorTests: XCTestCase {
         XCTAssertTrue(SigningCompatibility.capabilities(of: .automatic).isEmpty)
     }
 
+    func testCandidatesFollowSelectionAndFallbackRules() throws {
+        // The automatic walk tries every compatible backend in order.
+        XCTAssertEqual(
+            try SignerSelector.candidates(required: baseline,
+                                          configuration: .default),
+            [.core, .standard, .native])
+
+        // An explicit choice without fallback tries exactly that backend.
+        let closed = SigningConfiguration(selection: .native, allowFallback: false)
+        XCTAssertEqual(
+            try SignerSelector.candidates(required: baseline, configuration: closed),
+            [.native])
+
+        // An explicit choice that cannot run the request fails closed…
+        var injected = baseline
+        injected.insert(.tweakInjection)
+        let strict = SigningConfiguration(selection: .standard, allowFallback: false)
+        XCTAssertThrowsError(
+            try SignerSelector.candidates(required: injected, configuration: strict))
+
+        // …and walks the compatible backends when fallback is allowed.
+        let loose = SigningConfiguration(selection: .standard, allowFallback: true)
+        XCTAssertEqual(
+            try SignerSelector.candidates(required: injected, configuration: loose),
+            [.core, .native])
+
+        // With fallback, a capable explicit choice still leads.
+        let leading = SigningConfiguration(selection: .native, allowFallback: true)
+        XCTAssertEqual(
+            try SignerSelector.candidates(required: baseline, configuration: leading),
+            [.native, .core, .standard])
+    }
+
     func testExplicitSignerInstancesMatchTheirSelection() {
         XCTAssertEqual(CoreSigner().id, .core)
         XCTAssertEqual(StandardSigner().id, .standard)

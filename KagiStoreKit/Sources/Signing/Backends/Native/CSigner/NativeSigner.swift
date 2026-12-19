@@ -84,26 +84,14 @@ public struct NativeSigner: CodeSigner {
         try request.profile.rawData.write(to: profileURL, options: .atomic)
 
         // Sign every Mach-O image.
-        let mainExecutable = appInfo.executableName.map {
-            appDirectory.appendingPathComponent($0)
-        }
-        let mainInfoPlist = appDirectory.appendingPathComponent("Info.plist")
         let images = try BundleSigningSupport.collectMachOImages(in: workspace)
         guard !images.isEmpty else {
             throw StoreError.signingFailed("No Mach-O images found in the package.")
         }
-        var signedCount = 0
-        for imageURL in images {
-            let context = try BundleSigningSupport.context(
-                for: imageURL, workspace: workspace, appInfo: appInfo,
-                signedIdentifier: signedIdentifier,
-                mainExecutable: mainExecutable,
-                mainInfoPlist: mainInfoPlist,
-                profile: request.profile, request: request)
-            try BundleSigningSupport.signImage(at: imageURL, context: context,
-                                               request: request)
-            signedCount += 1
-        }
+
+        let signedCount = try BundleSigningSupport.signImages(
+            workspace: workspace, appDirectory: appDirectory, appInfo: appInfo,
+            signedIdentifier: signedIdentifier, profile: profile, request: request)
 
         // Repack.
         var writer = ZipArchiveWriter()

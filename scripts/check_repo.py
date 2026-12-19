@@ -229,7 +229,11 @@ REQUIRED_LAYOUT = [
     "KagiStoreKit/Sources/Containers/GuestApps/GuestAppManifest.swift",
     "KagiStoreKit/Sources/Jobs/Queue/JobQueueStore.swift",
     "docs/Engineering/SubsystemBoundaries.md",
+    "docs/Engineering/References.md",
     "docs/Guides/RealDeviceValidation.md",
+    "KagiStoreKit/Sources/Signing/Preparation/CodeResourcesBuilder.swift",
+    "KagiStoreKit/Sources/Signing/Backends/Native/CSigner/NativeSigner.swift",
+    "KagiStoreKit/Sources/Signing/Backends/Native/Verification/EmbeddedEntitlements.swift",
     "KagiStoreTests/RegressionTests/SigningModePersistenceTests.swift",
     # Sibling READMEs: GitHub's file view merges a folder row when the
     # folder holds exactly one entry, so each folder that contains a

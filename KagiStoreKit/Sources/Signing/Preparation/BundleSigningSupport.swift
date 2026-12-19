@@ -1,12 +1,15 @@
 import Foundation
 
-/// Bundle walking and per-image signing shared by the Standard and
-/// Native signers.
+/// Bundle walking, resource sealing, and per-image signing shared by
+/// the Core, Standard, and Native signers.
 ///
-/// The Core signer keeps its own preserved implementation; these two
-/// signers share this support code so their independent pipelines do
-/// not fork the fixed-point signature layout logic. Everything here is
-/// internal to the Signing subsystem — nothing outside it calls in.
+/// The signing order mirrors the platform signer: images are processed
+/// bundle by bundle, deepest bundle first — a bundle's loose images are
+/// signed, then its `_CodeSignature/CodeResources` seal is written over
+/// the finished bytes, and only then is the bundle's own executable
+/// signed (the executable is the one file the seal excludes). Every
+/// bundle therefore sees its dependencies in their final, signed state,
+/// and the main executable is signed last of all.
 enum BundleSigningSupport {
     /// What one Mach-O image needs in its signature.
     struct ImageContext {
@@ -14,13 +17,96 @@ enum BundleSigningSupport {
         /// Entitlements plist, attached only to app and extension
         /// executables.
         let entitlements: Data?
+        /// DER-encoded entitlements for the DER-entitlements slot.
+        let derEntitlements: Data?
         /// Info.plist whose hash goes into special slot 1.
         let infoPlist: Data?
+        /// SHA-256 of the owning bundle's CodeResources seal.
+        let resourcesHash: Data?
+        /// Adds the get-task-allow executable-segment flag.
+        let taskUnrestricted: Bool
+        /// Sets the executable-segment main-binary flag (app and
+        /// extension executables carry it).
         let isMainBinary: Bool
     }
 
-    /// Every Mach-O image under `root`, ordered by path for a stable
-    /// signing sequence.
+    /// One code bundle in the package: a directory with an Info.plist
+    /// whose name marks it as code (`.app`, `.appex`, `.framework`,
+    /// `.xctest`).
+    private struct CodeBundle {
+        let directory: URL
+        let depth: Int
+        let executableName: String?
+        let identifier: String
+        /// `.app` and `.appex` bundles sign with entitlements and the
+        /// main-binary flag; frameworks do not.
+        let isAppBundle: Bool
+    }
+
+    /// Signs every Mach-O image under `workspace` and writes every code
+    /// bundle's resource seal, in platform order. Returns how many
+    /// images were signed.
+    static func signImages(workspace: URL,
+                           appDirectory: URL,
+                           appInfo: AppBundleInfo,
+                           signedIdentifier: String,
+                           profile: ProvisioningProfile,
+                           request: SigningRequest) throws -> Int {
+        let bundles = collectCodeBundles(appDirectory: appDirectory,
+                                         appInfo: appInfo,
+                                         signedIdentifier: signedIdentifier)
+        let images = try collectMachOImages(in: workspace)
+        let ownerOf = ownershipMap(bundles: bundles)
+
+        var signedCount = 0
+        var pending = images
+        // Deepest bundle first so nested bundles finish — including
+        // their seals — before the parent bundle hashes their bytes.
+        for bundle in bundles.sorted(by: { $0.depth > $1.depth
+            || ($0.depth == $1.depth && $0.directory.path < $1.directory.path) }) {
+            var loose: [URL] = []
+            var executable: URL?
+            for image in pending where isOwned(image, by: bundle, ownerOf: ownerOf) {
+                if isExecutable(image, of: bundle) {
+                    executable = image
+                } else {
+                    loose.append(image)
+                }
+            }
+            pending.removeAll { isOwned($0, by: bundle, ownerOf: ownerOf) }
+
+            for image in loose.sorted(by: { $0.path < $1.path }) {
+                let context = supportContext(for: image)
+                try signImage(at: image, context: context, request: request)
+                signedCount += 1
+            }
+
+            let sealHash = try sealBundle(bundle)
+            if let executable {
+                let context = try executableContext(for: executable,
+                                                    bundle: bundle,
+                                                    sealHash: sealHash,
+                                                    appDirectory: appDirectory,
+                                                    signedIdentifier: signedIdentifier,
+                                                    profile: profile,
+                                                    request: request)
+                try signImage(at: executable, context: context, request: request)
+                signedCount += 1
+            }
+        }
+
+        // Images outside every code bundle (unusual, but legal in a
+        // package) still get signed — without a seal to join.
+        for image in pending.sorted(by: { $0.path < $1.path }) {
+            try signImage(at: image, context: supportContext(for: image),
+                          request: request)
+            signedCount += 1
+        }
+        return signedCount
+    }
+
+    /// Every Mach-O file under `root`, unordered; `signImages` decides
+    /// the signing sequence.
     static func collectMachOImages(in root: URL) throws -> [URL] {
         let manager = FileManager.default
         guard let enumerator = manager.enumerator(at: root,
@@ -38,71 +124,189 @@ enum BundleSigningSupport {
                 results.append(url)
             }
         }
-        return results.sorted { $0.path < $1.path }
+        return results
     }
 
-    /// Resolves the signing context for one image: identifiers,
-    /// entitlements, and the Info.plist hash slot.
-    static func context(for url: URL, workspace: URL,
-                        appInfo: AppBundleInfo,
-                        signedIdentifier: String,
-                        mainExecutable: URL?,
-                        mainInfoPlist: URL,
-                        profile: ProvisioningProfile,
-                        request: SigningRequest) throws -> ImageContext {
-        let path = url.path
+    // MARK: - Bundle discovery
 
-        if let mainExecutable,
-           url.resolvingSymlinksInPath().path == mainExecutable.resolvingSymlinksInPath().path {
-            let entitlements = try EntitlementsPolicy.resolve(
+    private static func collectCodeBundles(appDirectory: URL,
+                                           appInfo: AppBundleInfo,
+                                           signedIdentifier: String) -> [CodeBundle] {
+        let manager = FileManager.default
+        var bundles: [CodeBundle] = []
+
+        func makeBundle(directory: URL, depth: Int, identifier: String?) -> CodeBundle? {
+            guard let data = try? Data(contentsOf:
+                directory.appendingPathComponent("Info.plist")),
+                  let plist = try? PropertyListSerialization.propertyList(
+                    from: data, options: [], format: nil) as? [String: Any] else {
+                return nil
+            }
+            let name = directory.lastPathComponent
+            let executable = plist["CFBundleExecutable"] as? String
+            let bundleID = (plist["CFBundleIdentifier"] as? String)
+                ?? identifier ?? directory.lastPathComponent
+            return CodeBundle(directory: directory, depth: depth,
+                              executableName: executable,
+                              identifier: bundleID,
+                              isAppBundle: name.hasSuffix(".app")
+                                  || name.hasSuffix(".appex"))
+        }
+
+        // The root bundle signs under the identifier the edits left.
+        let root = makeBundle(directory: appDirectory, depth: 0,
+                              identifier: signedIdentifier)
+            ?? CodeBundle(directory: appDirectory, depth: 0,
+                          executableName: appInfo.executableName,
+                          identifier: signedIdentifier, isAppBundle: true)
+        bundles.append(root)
+
+        guard let enumerator = manager.enumerator(
+            at: appDirectory, includingPropertiesForKeys: [.isDirectoryKey],
+            options: []) else { return bundles }
+        let rootPath = appDirectory.standardizedFileURL.path
+        for case let url as URL in enumerator {
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
+                  values.isDirectory == true else { continue }
+            guard CodeResourcesBuilder.isCodeBundleDirectory(url.lastPathComponent)
+            else { continue }
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(rootPath + "/") else { continue }
+            let depth = path.dropFirst(rootPath.count + 1)
+                .split(separator: "/").count
+            if let bundle = makeBundle(directory: url, depth: depth,
+                                       identifier: nil) {
+                bundles.append(bundle)
+            }
+        }
+        return bundles
+    }
+
+    private static func ownershipMap(bundles: [CodeBundle]) -> [String: CodeBundle] {
+        var map: [String: CodeBundle] = [:]
+        for bundle in bundles {
+            map[bundle.directory.standardizedFileURL.path] = bundle
+        }
+        return map
+    }
+
+    private static func isOwned(_ image: URL, by bundle: CodeBundle,
+                                ownerOf: [String: CodeBundle]) -> Bool {
+        owner(for: image, ownerOf: ownerOf)?.directory.path == bundle.directory.path
+    }
+
+    /// The nearest code bundle containing `image` (the image's owner).
+    private static func owner(for image: URL,
+                              ownerOf: [String: CodeBundle]) -> CodeBundle? {
+        var candidate = image.deletingLastPathComponent()
+        while true {
+            if let bundle = ownerOf[candidate.standardizedFileURL.path] {
+                return bundle
+            }
+            let parent = candidate.deletingLastPathComponent()
+            if parent.path == candidate.path { return nil }
+            candidate = parent
+        }
+    }
+
+    private static func isExecutable(_ image: URL, of bundle: CodeBundle) -> Bool {
+        guard let name = bundle.executableName else { return false }
+        return image.resolvingSymlinksInPath().path
+            == bundle.directory.appendingPathComponent(name)
+                .resolvingSymlinksInPath().path
+    }
+
+    // MARK: - Resource seal
+
+    /// Rewrites one bundle's `_CodeSignature/CodeResources` over its
+    /// finished bytes and returns the seal's SHA-256 (the value the
+    /// executable's code directory records in special slot 3).
+    private static func sealBundle(_ bundle: CodeBundle) throws -> Data {
+        let manager = FileManager.default
+        let signatureDirectory = bundle.directory
+            .appendingPathComponent("_CodeSignature")
+        try? manager.removeItem(at: signatureDirectory)
+        let seal = try CodeResourcesBuilder.build(
+            bundleDirectory: bundle.directory,
+            mainExecutableName: bundle.executableName)
+        try manager.createDirectory(at: signatureDirectory,
+                                    withIntermediateDirectories: true)
+        try seal.write(to: signatureDirectory
+            .appendingPathComponent("CodeResources"), options: .atomic)
+        return SHA256.hash(seal)
+    }
+
+    // MARK: - Contexts
+
+    private static func supportContext(for url: URL) -> ImageContext {
+        ImageContext(identifier: bundleIdentifierForSupportBinary(at: url),
+                     entitlements: nil, derEntitlements: nil,
+                     infoPlist: nil, resourcesHash: nil,
+                     taskUnrestricted: false, isMainBinary: false)
+    }
+
+    #if canImport(Security)
+    private static func executableContext(for url: URL,
+                                          bundle: CodeBundle,
+                                          sealHash: Data,
+                                          appDirectory: URL,
+                                          signedIdentifier: String,
+                                          profile: ProvisioningProfile,
+                                          request: SigningRequest) throws -> ImageContext {
+        let isRoot = bundle.directory.standardizedFileURL.path
+            == appDirectory.standardizedFileURL.path
+        var identifier = bundle.identifier
+        var entitlements: [String: Any]?
+        if isRoot {
+            // Main executable: the identifier the edits resolved to,
+            // entitlements from the request.
+            identifier = request.identifierOverride ?? signedIdentifier
+            entitlements = try EntitlementsPolicy.resolve(
                 profile: profile, bundleIdentifier: signedIdentifier,
                 requested: request.entitlementOverrides,
                 increaseMemoryLimit: request.increaseMemoryLimit,
                 appGroups: request.appGroups)
-            let plist = try? Data(contentsOf: mainInfoPlist)
-            return ImageContext(identifier: request.identifierOverride ?? signedIdentifier,
-                                entitlements: try EntitlementsPolicy.encode(entitlements),
-                                infoPlist: plist,
-                                isMainBinary: true)
+        } else if bundle.isAppBundle {
+            // Extension executable: its own identifier, same policy.
+            entitlements = try EntitlementsPolicy.resolve(
+                profile: profile, bundleIdentifier: bundle.identifier,
+                requested: request.entitlementOverrides,
+                increaseMemoryLimit: request.increaseMemoryLimit,
+                appGroups: request.appGroups)
         }
+        let infoPlist = try? Data(contentsOf:
+            bundle.directory.appendingPathComponent("Info.plist"))
+        let encoded = try entitlements.map(EntitlementsPolicy.encode)
+        let der = try entitlements.map(EntitlementsPolicy.encodeDER)
+        return ImageContext(
+            identifier: identifier,
+            entitlements: encoded,
+            derEntitlements: der,
+            infoPlist: infoPlist,
+            resourcesHash: sealHash,
+            taskUnrestricted: bool(entitlements?["get-task-allow"]),
+            isMainBinary: bundle.isAppBundle)
+    }
+    #else
+    private static func executableContext(for url: URL,
+                                          bundle: CodeBundle,
+                                          sealHash: Data,
+                                          appDirectory: URL,
+                                          signedIdentifier: String,
+                                          profile: ProvisioningProfile,
+                                          request: SigningRequest) throws -> ImageContext {
+        throw StoreError.signingFailed(
+            "Signing requires the platform security framework.")
+    }
+    #endif
 
-        // Extension executables: everything under PlugIns/<X>.appex that
-        // is the bundle's own executable.
-        if let appexRange = path.range(of: ".appex/") {
-            let appexDirectory = String(path[..<appexRange.upperBound])
-            let infoPlistURL = URL(fileURLWithPath: appexDirectory)
-                .appendingPathComponent("Info.plist")
-            if let data = try? Data(contentsOf: infoPlistURL),
-               let plist = try? PropertyListSerialization.propertyList(from: data,
-                                                                      options: [],
-                                                                      format: nil) as? [String: Any],
-               let identifier = plist["CFBundleIdentifier"] as? String {
-                let executableName = plist["CFBundleExecutable"] as? String
-                let isExecutable = executableName.map {
-                    url.lastPathComponent == $0
-                } ?? false
-                if isExecutable {
-                    let entitlements = try EntitlementsPolicy.resolve(
-                        profile: profile, bundleIdentifier: identifier,
-                        requested: request.entitlementOverrides,
-                        increaseMemoryLimit: request.increaseMemoryLimit,
-                        appGroups: request.appGroups)
-                    return ImageContext(identifier: identifier,
-                                        entitlements: try EntitlementsPolicy.encode(entitlements),
-                                        infoPlist: data,
-                                        isMainBinary: false)
-                }
-            }
-        }
-
-        // Frameworks, libraries, and helpers: identify without
-        // entitlements.
-        let identifier = bundleIdentifierForSupportBinary(at: url)
-        return ImageContext(identifier: identifier, entitlements: nil,
-                            infoPlist: nil, isMainBinary: false)
+    private static func bool(_ value: Any?) -> Bool {
+        (value as? Bool) ?? (value as? NSNumber)?.boolValue ?? false
     }
 
     private static func bundleIdentifierForSupportBinary(at url: URL) -> String {
+        // Prefer the owning bundle's CFBundleIdentifier (frameworks carry
+        // their own Info.plist next to the binary).
         let parent = url.deletingLastPathComponent()
         let infoPlist = parent.appendingPathComponent("Info.plist")
         if let data = try? Data(contentsOf: infoPlist),
@@ -116,13 +320,25 @@ enum BundleSigningSupport {
     }
 
     #if canImport(Security)
-    /// Writes the code directory, requirements, entitlements, and CMS
-    /// signature into one image, resolving the size fixed point by
-    /// re-signing until the recorded and actual CMS sizes agree.
+    /// Writes the code directory, requirements, entitlements (plist and
+    /// DER), resource hash, and CMS signature into one image, resolving
+    /// the size fixed point by re-signing until the recorded and actual
+    /// CMS sizes agree.
     static func signImage(at url: URL, context: ImageContext,
                           request: SigningRequest) throws {
         let originalData = try Data(contentsOf: url)
-        guard let image = try? MachOImage(data: originalData) else {
+        let image: MachOImage
+        do {
+            image = try MachOImage(data: originalData)
+        } catch let error as MachOImage.MachOError {
+            if error == .universalUnsupported {
+                throw StoreError.signingFailed(
+                    "universal binaries cannot be signed: \(url.lastPathComponent)")
+            }
+            // Not a parseable image — resource blobs and scripts can
+            // look binary without being Mach-O.
+            return
+        } catch {
             return
         }
 
@@ -134,6 +350,10 @@ enum BundleSigningSupport {
         if let entitlements = context.entitlements {
             entitlementsBlob = CodeSignatureBuilder.entitlementsBlob(entitlements)
         }
+        var derBlob: Data?
+        if let der = context.derEntitlements {
+            derBlob = CodeSignatureBuilder.derEntitlementsBlob(der)
+        }
 
         var specialHashes: [Int: Data] = [
             CodeSignatureBuilder.specialSlotRequirements: SHA256.hash(requirements),
@@ -141,10 +361,17 @@ enum BundleSigningSupport {
         if let infoPlist = context.infoPlist {
             specialHashes[CodeSignatureBuilder.specialSlotInfoPlist] = SHA256.hash(infoPlist)
         }
+        if let resourcesHash = context.resourcesHash,
+           resourcesHash.count == CodeSignatureBuilder.hashSize {
+            specialHashes[CodeSignatureBuilder.specialSlotResources] = resourcesHash
+        }
         if let entitlementsBlob {
             specialHashes[CodeSignatureBuilder.specialSlotEntitlements] = SHA256.hash(entitlementsBlob)
         }
-        let specialSlots = entitlementsBlob == nil ? 2 : 5
+        if let derBlob {
+            specialHashes[CodeSignatureBuilder.specialSlotDEREntitlements] = SHA256.hash(derBlob)
+        }
+        let specialSlots = specialHashes.keys.max() ?? 2
         let team = request.identity.teamIdentifier
         let cdSize = CodeSignatureBuilder.codeDirectorySize(
             identifier: context.identifier, teamIdentifier: team,
@@ -157,7 +384,8 @@ enum BundleSigningSupport {
             let cmsEstimate = previousCMSCount ?? 1024
             let blobSize = CodeSignatureBuilder.embeddedSize(
                 codeDirectory: cdSize, requirements: requirements.count,
-                entitlements: entitlementsBlob?.count, cms: cmsEstimate)
+                entitlements: entitlementsBlob?.count,
+                derEntitlements: derBlob?.count, cms: cmsEstimate)
 
             var attempt = try MachOImage(data: originalData)
             let contentRange = try attempt.prepareSignatureSlot(
@@ -174,18 +402,21 @@ enum BundleSigningSupport {
                       pageHashes: pages,
                       specialHashes: specialHashes,
                       execSegmentRange: attempt.textSegmentRange,
-                      isMainBinary: context.isMainBinary))
+                      isMainBinary: context.isMainBinary,
+                      taskUnrestricted: context.taskUnrestricted))
 
             let cms = try CMSSigner.sign(content: codeDirectory,
                                          identity: request.identity)
             let actualSize = CodeSignatureBuilder.embeddedSize(
                 codeDirectory: codeDirectory.count, requirements: requirements.count,
-                entitlements: entitlementsBlob?.count, cms: cms.count)
+                entitlements: entitlementsBlob?.count,
+                derEntitlements: derBlob?.count, cms: cms.count)
 
             if actualSize == blobSize {
                 let superblob = CodeSignatureBuilder.embed(
                     codeDirectory: codeDirectory, requirements: requirements,
-                    entitlements: entitlementsBlob, cms: cms)
+                    entitlements: entitlementsBlob,
+                    derEntitlements: derBlob, cms: cms)
                 attempt.attachSignature(superblob, at: contentEnd)
                 signedBlob = attempt.data
                 break

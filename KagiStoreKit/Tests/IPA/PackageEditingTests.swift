@@ -73,12 +73,66 @@ final class PackageEditingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: junk.path))
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: app.appendingPathComponent("embedded.mobileprovision").path))
+        // Only the named path goes: the rest of the bundle survives.
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: app.appendingPathComponent("Info.plist").path))
         // Path traversal in a removal request is ignored.
         var hostile = PackageEditOptions()
         hostile.removeFiles = ["../Info.plist"]
         try PackageEditor().apply(hostile, to: app)
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: app.appendingPathComponent("Info.plist").path))
+    }
+
+    func testRenameReachesNestedBundlesAndStripsDeviceFields() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+        let fileManager = FileManager.default
+
+        // A device allow-list and FairPlay state the signer must drop.
+        var root = try readPlist(app)
+        root["UISupportedDevices"] = ["iPhone15,1"]
+        try PropertyListSerialization.data(fromPropertyList: root, format: .xml,
+                                           options: 0)
+            .write(to: app.appendingPathComponent("Info.plist"))
+        try fileManager.createDirectory(
+            at: app.appendingPathComponent("SC_Info"), withIntermediateDirectories: true)
+
+        // An extension that borrowed the main identifier as its prefix.
+        let extensionBundle = app.appendingPathComponent("PlugIns/Share.appex")
+        try fileManager.createDirectory(at: extensionBundle,
+                                        withIntermediateDirectories: true)
+        let extensionPlist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict>
+        <key>CFBundleIdentifier</key><string>com.example.demo.share</string>
+        <key>CFBundleExecutable</key><string>Share</string>
+        <key>WKAppBundleIdentifier</key><string>com.example.demo.share</string>
+        </dict></plist>
+        """
+        try Data(extensionPlist.utf8).write(
+            to: extensionBundle.appendingPathComponent("Info.plist"))
+
+        var options = PackageEditOptions()
+        options.bundleIdentifier = "org.renamed.app"
+        let identifier = try PackageEditor().apply(options, to: app)
+        XCTAssertEqual(identifier, "org.renamed.app")
+
+        let updated = try readPlist(app)
+        XCTAssertNil(updated["UISupportedDevices"],
+                     "a device allow-list would block installation elsewhere")
+        XCTAssertFalse(fileManager.fileExists(
+            atPath: app.appendingPathComponent("SC_Info").path))
+
+        let extensionUpdated = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: try Data(contentsOf: extensionBundle.appendingPathComponent("Info.plist")),
+            format: nil) as? [String: Any])
+        XCTAssertEqual(extensionUpdated["CFBundleIdentifier"] as? String,
+                       "org.renamed.app.share",
+                       "extension identifiers keep their prefix after a rename")
+        XCTAssertEqual(extensionUpdated["WKAppBundleIdentifier"] as? String,
+                       "org.renamed.app.share",
+                       "WatchKit targets follow their bundle")
     }
 
     func testIconReplacementUsesDeclaredSlots() throws {
