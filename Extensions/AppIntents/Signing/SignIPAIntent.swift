@@ -20,8 +20,9 @@ struct SignIPAIntent: AppIntent {
         guard !data.isEmpty else {
             throw $file.needsValueError("The selected file is empty.")
         }
-        let ticket = try ShareStaging.stage(data: data,
-                                            filename: file.filename)
-        return .result(dialog: "Ready to sign \(file.filename).")
+        let filename = file.filename ?? "Shared.ipa"
+        _ = try ShareStaging.stage(data: data,
+                                   filename: filename)
+        return .result(dialog: "Ready to sign \(filename).")
     }
 }

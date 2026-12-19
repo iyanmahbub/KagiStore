@@ -16,7 +16,7 @@ final class ExtensionProfileMatchingTests: XCTestCase {
             try matcher.validate(mainIdentifier: "com.example.app",
                                  extensionIdentifiers: ["com.example.widget"])
         ) { error in
-            guard case MatchError.uncovered(let identifier) = error else {
+            guard case ProfileMatcher.MatchError.uncovered(let identifier) = error else {
                 return XCTFail("expected uncovered, got \(error)")
             }
             XCTAssertEqual(identifier, "com.example.app")
