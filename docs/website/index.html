@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KagiStore — sideload apps from your own sources</title>
+  <meta name="description" content="KagiStore is an on-device app store for iOS: merge source feeds, sign with your own certificates, and install over a loopback tunnel.">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="assets/styles.css">
+  <meta property="og:title" content="KagiStore">
+  <meta property="og:description" content="One store for every source you trust. Sign, install, and refresh on device.">
+  <meta property="og:image" content="assets/banner.png">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <a class="brand" href="index.html">
+        <img src="assets/app-icon.png" alt="KagiStore icon">
+        KagiStore
+      </a>
+      <nav class="nav">
+        <a href="index.html#features">Features</a>
+        <a href="install.html">Install</a>
+        <a href="source.json">Source feed</a>
+        <a href="https://github.com/iyanmahbub/KagiStore">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <img class="logo" src="assets/app-icon.png" alt="KagiStore">
+      <h1>One store for every source you trust.</h1>
+      <p class="lead">
+        KagiStore merges your favorite app feeds into a single catalog, signs
+        packages with certificates you control, and installs them from the
+        device itself — no computer, no subscription.
+      </p>
+      <div class="cta-row">
+        <a class="button primary" href="install.html">Install KagiStore</a>
+        <a class="button ghost" href="https://github.com/iyanmahbub/KagiStore">View source</a>
+      </div>
+      <p class="lead" style="margin-top:18px;font-size:14px;">
+        Latest release: <strong id="version-badge">1.0.0</strong> · GPL-3.0
+      </p>
+    </section>
+
+    <section id="features">
+      <h2>Everything sideloading needs, in one app</h2>
+      <p class="sub">Built as a single cohesive toolkit — from feed to installed app.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="icon">📚</div>
+          <h3>Merged sources</h3>
+          <p>Add any JSON source feed. KagiStore deduplicates by bundle
+             identifier, keeps the newest version, and shows every publisher
+             an app comes from.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🔏</div>
+          <h3>Certificates you own</h3>
+          <p>Import a <code>.p12</code> and its provisioning profile for the
+             fully local path, or sign in through your own account relay.
+             Profiles are checked, matched, and embedded at install time.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🧰</div>
+          <h3>Real code signing</h3>
+          <p>Code directories, requirement sets, entitlement rewriting, and
+             CMS signatures are built on device — verified with the same
+             fixed-point loop the platform expects.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🔁</div>
+          <h3>Refresh engine</h3>
+          <p>Expiry windows, in-place profile renewal, and a wake schedule
+             keep installed apps alive without re-downloading anything.</p>
+        </div>
+        <div class="card">
+          <div class="icon">📡</div>
+          <h3>Three install channels</h3>
+          <p>Structured tunnel stages, OTA <code>itms-services</code>
+             manifests, or plain file export — the same pipeline behind
+             every channel.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🧪</div>
+          <h3>Developer tools</h3>
+          <p>Pairing records, JIT scripts, GPX location playback, and
+             shortcut actions round out the toolbox.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>How it fits together</h2>
+      <p class="sub">Five tabs, one pipeline.</p>
+      <div class="shots">
+        <div class="shot"><b>Discover</b><span>Merged catalog, search, categories, source news</span></div>
+        <div class="shot"><b>Library</b><span>Installed apps, expiry health, one-tap updates</span></div>
+        <div class="shot"><b>Certificates</b><span>Identities, profiles, account sign-in</span></div>
+        <div class="shot"><b>Tools</b><span>Pairing, JIT, location simulation</span></div>
+        <div class="shot"><b>Settings</b><span>Appearance, refresh policy, loopback config</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Get started</h2>
+      <p class="sub">Two minutes from zero to installed.</p>
+      <div class="steps">
+        <div class="step">
+          <div>
+            <h3>Install KagiStore</h3>
+            <p>Grab the signed IPA from the <a href="install.html">install page</a>
+               or via OTA, then open it on your device.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h3>Add your sources</h3>
+            <p>Paste feed URLs in Discover → Sources, or import a whole list
+               as text or JSON.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h3>Bring a certificate</h3>
+            <p>Import a <code>.p12</code> plus its profile in Certificates —
+               everything stays on device.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h3>Install an app</h3>
+            <p>Pick a version, choose a channel, and watch the pipeline
+               validate, sign, package, and deliver.</p>
+          </div>
+        </div>
+      </div>
+      <p class="note" style="margin-top:18px;">
+        <strong>Prefer building it yourself?</strong>
+        Clone the repository and follow
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/DEVELOPMENT.md">docs/DEVELOPMENT.md</a> —
+        <code>make generate &amp;&amp; make build</code> is the whole story.
+      </p>
+    </section>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap row">
+      <span>KagiStore is free software under the GPL-3.0.</span>
+      <span>
+        <a href="source.json">source.json</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore">Repository</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md">Security</a>
+      </span>
+    </div>
+  </footer>
+
+  <script src="assets/site.js"></script>
+</body>
+</html>
