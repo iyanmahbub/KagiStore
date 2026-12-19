@@ -6,6 +6,7 @@ struct TodayView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var environment: AppEnvironment
 
     @State private var searchText = ""
     @State private var selectedCategory: AppCategory?
@@ -37,6 +38,13 @@ struct TodayView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        SearchView()
+                    } label: {
+                        Label("Search", systemImage: "magnifyingglass")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         Task { await sourceStore.refreshAll() }
                     } label: {
@@ -60,16 +68,19 @@ struct TodayView: View {
 
     @ViewBuilder
     private var content: some View {
-        if sourceStore.catalog.entries.isEmpty {
-            EmptyStateView(
-                icon: "square.stack.3d.up.slash",
-                title: sourceStore.isRefreshing ? "Loading sources…" : "No sources yet",
-                message: "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
-        } else {
-            ScrollView {
-                LazyVStack(spacing: 16) {
+        ScrollView {
+            LazyVStack(spacing: 16) {
+                browseSection
+                if sourceStore.catalog.entries.isEmpty {
+                    EmptyStateView(
+                        icon: "square.stack.3d.up.slash",
+                        title: sourceStore.isRefreshing ? "Loading sources…" : "No sources yet",
+                        message: "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
+                } else {
                     categoryBar
-                    if !newsItems.isEmpty, searchText.isEmpty {
+                    if !newsItems.isEmpty, searchText.isEmpty,
+                       environment.buildConfiguration.flag("SourceNews",
+                                                            default: true) {
                         newsSection
                     }
                     ForEach(results, id: \.app.bundleIdentifier) { entry in
@@ -81,11 +92,58 @@ struct TodayView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 24)
             }
-            .scrollDismissesKeyboard(.immediately)
+            .padding(.horizontal)
+            .padding(.bottom, 24)
         }
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    /// Shelf destinations — the browse entry points every catalog
+    /// surface hangs off, visible even before sources arrive.
+    private var browseSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "Browse")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    shelfLink("Apps", icon: "square.grid.2x2") {
+                        AppsCatalogView()
+                    }
+                    shelfLink("Games", icon: "gamecontroller") {
+                        GamesCatalogView()
+                    }
+                    shelfLink("Categories", icon: "square.grid.3x3") {
+                        CategoriesView()
+                    }
+                    shelfLink("Charts", icon: "chart.bar") {
+                        ChartsView()
+                    }
+                    shelfLink("Collections", icon: "rectangle.stack") {
+                        CollectionsView()
+                    }
+                    shelfLink("Featured", icon: "star") {
+                        FeaturedView()
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private func shelfLink<Destination: View>(
+        _ title: String,
+        icon: String,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink(destination()) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Theme.cardBackground, in: Capsule())
+                .foregroundStyle(Theme.accent)
+        }
+        .buttonStyle(.plain)
     }
 
     private var newsItems: [SourceNewsItem] {
