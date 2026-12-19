@@ -17,30 +17,35 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │ import KagiStoreKit
 ┌───────────────────────────────▼───────────────────────────────────────┐
-│                       KagiStoreKit (package)                          │
-│  Accounts        AppleID · Sessions · DeveloperPortal                 │
+│                        KagiStoreKit (package)                         │
+│  Accounts        AppleID · DeveloperPortal · Sessions                 │
+│  Apps            Extensions                                           │
+│  Automation      Rules                                                │
+│  Backup          Encryption · Export · Migration                      │
 │  Certificates    Identity · Revocation                                │
-│  Provisioning    Profiles (payload extraction; CMS verify separate)   │
-│  Signing         Contracts · Selection · Backends/{Core, Standard,    │
-│                  Native} · Preparation · Verification                 │
-│                  Standard, Native}                                    │
-│  IPA             Inspection · Archive · Modification                  │
-│  Installation    InstallationService · Diagnostics                    │
-│  OnDevice        Tunnel · LocalHTTPS · WirelessInstallation           │
-│  Devices         Pairing · Communication · Location                   │
-│  Sources         Parsing · Providers · Refresh · Repository · Security│
-│  Apps            Library · Installed · Imported · Updates · History   │
-│  Downloads       Queue                                                │
-│  Updates         ProfileRefresh                                       │
-│  Containers      LiveContainer · AppGroups · Storage · Diagnostics    │
-│  Tweaks          Injection · Packages                                 │
-│  Automation      Shortcuts · AppIntents · Refresh · Rules · History   │
+│  Containers      GuestApps                                            │
+│  Devices         Communication · Location · Pairing                   │
+│  Downloads       Queue · Transfer                                     │
+│  Files           Diagnostics · Import · Transfer                      │
+│  IPA             Archive · Inspection · Modification · Preflight      │
+│  Installation    Diagnostics · InstallationService                    │
 │  JIT             Sessions                                             │
-│  Files           Import                                               │
-│  Backup          Export                                               │
-│  Jobs            Queue · Operations · Recovery · Diagnostics          │
-│  SystemServices  Networking · Logging · Keychain · Security · Storage │
-│  Shared          Models · Errors · Utilities                          │
+│  Jobs            Cancellation · Persistence · Queue · Recovery · Retry│
+│  OnDevice        Anisette · Bootstrap · DeviceRegistration            │
+│                  · Installation · LiveContainer · LocalHTTPS          │
+│                  · LocalServer · PairingFiles · SelfPairing           │
+│                  · Signing · Tunnel · WirelessInstallation            │
+│  Provisioning    Matching · Profiles                                  │
+│  Shared          Errors · Models · Utilities                          │
+│  Signing         AppModification · Backends/{Core, Standard, Native}  │
+│                  · Contracts · Diagnostics · Hooking · Injection      │
+│                  · Preparation · Presets · Selection · Verification   │
+│  Sources         Parsing · Providers · Refresh · Repository · Security│
+│  SystemServices  BackgroundExecution · Cache · Database · FileSystem  │
+│                  · Keychain · Logging · Networking · Security         │
+│                  · Storage                                            │
+│  Tweaks          Injection · Packages                                 │
+│  Updates         ProfileRefresh                                       │
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
