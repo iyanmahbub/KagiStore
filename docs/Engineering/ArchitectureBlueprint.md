@@ -17,7 +17,7 @@ blueprint), **❌ non-goal** (deliberately out of scope).
 | Extensions | Share, Widgets, AppIntents as separate targets | ✅ |
 | Dependency policy | Zero third-party packages; `IMPORT_ALLOWLIST` rejects any import outside Apple frameworks + this package | ✅ |
 | UI separation | Kit imports SwiftUI in **zero** files — domain layer is UI-free | ✅ |
-| Boundary rules | `docs/Engineering/SubsystemBoundaries.md` pinned by `check_repo` `REQUIRED_DIRS`; Signing/Backends/Injection/Verification contracts documented and machine-checked | ✅ |
+| Boundary rules | `docs/Engineering/SubsystemBoundaries.md` pinned by `check_repo` `REQUIRED_DIRS`; Signing/Engines/Injection/Verification contracts documented and machine-checked | ✅ |
 | Guardrails | `scripts/check_repo.py`: layout, required files, folder allowlists, import allowlist, secret-log regex, forbidden tokens, single-child rules — 63 script tests | ✅ |
 | Project generation | `*.xcodeproj` is gitignored; `project.yml` → xcodegen is the single source of truth | ✅ |
 | Pipelines | `ci.yml` (hygiene + kit tests + simulator build/tests), `pages.yml` (site deploy), `release.yml` (tag → IPA → feed → release), `unsigned-ipa.yml` (every push → unsigned artifact) | ✅ |

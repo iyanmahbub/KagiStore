@@ -182,7 +182,7 @@ fallback.
 |---|---|---|
 | `Backend/Observable/AppInstaller.swift` | 391 | `Installation/InstallationService` (their OTA/VPN transport is skipped below) |
 | `Backend/Observable/AppUpdateChecker.swift` | 324 | `Updates/` |
-| `Backend/Observable/AutoSignManager.swift` | 108 | `Signing/Selection` (`SigningBackendSelection` + `SignerSelector`) |
+| `Backend/Observable/AutoSignManager.swift` | 108 | `Signing/Orchestration` (`SigningBackendSelection` + `SignerSelector`) |
 | `Backend/Observable/BackupManager.swift` | 392 | `Backup/` |
 | `Backend/Observable/BatchJobRunner.swift` | 281 | `Jobs/` |
 | `Backend/Observable/Download.swift` | 138 | `Downloads/` |
@@ -424,3 +424,22 @@ Skipped from the snapshot:
   flows.
 - **Snapshot-only diagnostics recorder**: replaced by `StoreLog`
   (messages pass through `StoreLog.redact`).
+
+## Core engine hybrid exception (active)
+
+The target architecture requires `Signing/Engines/{Core, Standard,
+Native}` to be three real engines with `Signing/Orchestration/`
+owning selection and controlled fallback. The **Core** engine is
+currently an exception: `Engines/Core/Signing/CoreSigner.swift` is a
+thin hybrid that runs the deep Native pipeline first and falls back to
+the staged Standard flow only for injection-free requests (injection
+failures are rethrown, never masked).
+
+This is deliberate, working, test-pinned behaviour
+(`NativeSigningTests.testDeepVerificationRequestResolvesToTheHybrid`,
+`VerificationSigningTests.testDeepVerificationComesFromNativeAndItsHybrid`,
+`CoreSigningTests`). It stays untouched until a standalone Core engine
+is explicitly approved, at which point the fallback moves into
+`Orchestration/` and the exception is retired. Full statement, exit
+condition, and affected tests:
+[`docs/Architecture/CoreHybridException.md`](../Architecture/CoreHybridException.md).

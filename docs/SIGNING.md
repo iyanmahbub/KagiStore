@@ -29,7 +29,7 @@ provisioning slot. At install time `ProfileProvisioner.bestMatch` picks a
 profile that covers the bundle identifier being signed — wildcard
 profiles cover everything under their team.
 
-## Backends and selection
+## Engines and selection
 
 Three signers implement the `CodeSigner` contract: **Core**
 (`CoreSigner`, the original pipeline), **Standard** (staged

@@ -278,11 +278,11 @@ class BoundaryTests(FixtureTree):
         self.assertTrue(any("unknown Signing folder" in str(v)
                             for v in violations))
 
-    def test_unknown_backend_folder_is_caught(self) -> None:
-        (self.root / "KagiStoreKit/Sources/Signing/Backends/Magic")\
+    def test_unknown_engine_folder_is_caught(self) -> None:
+        (self.root / "KagiStoreKit/Sources/Signing/Engines/Magic")\
             .mkdir(parents=True)
         violations = check_repo.check_boundaries()
-        self.assertTrue(any("unknown Signing/Backends folder" in str(v)
+        self.assertTrue(any("unknown Signing/Engines folder" in str(v)
                             for v in violations))
 
     def test_unknown_feature_module_is_caught(self) -> None:
@@ -293,7 +293,7 @@ class BoundaryTests(FixtureTree):
 
     def test_engine_referencing_install_pipeline_is_caught(self) -> None:
         self.write(
-            "KagiStoreKit/Sources/Signing/Backends/Core/E.swift",
+            "KagiStoreKit/Sources/Signing/Engines/Core/E.swift",
             "let pipeline: InstallPipeline? = nil")
         violations = check_repo.check_boundaries()
         self.assertTrue(any("installation machinery" in str(v)
