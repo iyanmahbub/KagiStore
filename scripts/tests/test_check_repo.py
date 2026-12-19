@@ -66,6 +66,16 @@ class LayoutTests(FixtureTree):
         problems = check_repo.check_layout()
         self.assertTrue(any("missing required file" in problem for problem in problems))
 
+    def test_nested_wrapper_folder_is_rejected(self) -> None:
+        (self.root / "KagiStoreKit/Sources/KagiStoreKit").mkdir(parents=True)
+        problems = check_repo.check_layout()
+        self.assertTrue(any("nested wrapper" in problem for problem in problems))
+
+    def test_nested_tests_wrapper_folder_is_rejected(self) -> None:
+        (self.root / "KagiStoreKit/Tests/KagiStoreKitTests").mkdir(parents=True)
+        problems = check_repo.check_layout()
+        self.assertTrue(any("nested wrapper" in problem for problem in problems))
+
 
 class TokenTests(FixtureTree):
     def test_forbidden_token_is_caught(self) -> None:
@@ -171,6 +181,13 @@ class CollisionTests(FixtureTree):
         self.assertTrue(any("nests inside itself" in str(v)
                             for v in violations))
 
+    def test_package_target_root_may_host_same_named_subsystem(self) -> None:
+        # The flat layout: Sources/Sources is the feed subsystem under
+        # the target root, not a botched move.
+        (self.root / "Pkg/Sources/Sources").mkdir(parents=True)
+        (self.root / "Pkg/Package.swift").write_text("// package")
+        self.assertEqual(check_repo.check_collisions(), [])
+
 
 class ImportTests(FixtureTree):
     def test_third_party_import_is_caught(self) -> None:
@@ -214,21 +231,21 @@ class SecretLoggingTests(FixtureTree):
 
 class BoundaryTests(FixtureTree):
     def test_unknown_kit_subsystem_is_caught(self) -> None:
-        (self.root / "KagiStoreKit/Sources/KagiStoreKit/WidgetFactory")\
+        (self.root / "KagiStoreKit/Sources/WidgetFactory")\
             .mkdir(parents=True)
         violations = check_repo.check_boundaries()
         self.assertTrue(any("unknown KagiStoreKit subsystem" in str(v)
                             for v in violations))
 
     def test_unknown_signing_folder_is_caught(self) -> None:
-        (self.root / "KagiStoreKit/Sources/KagiStoreKit/Signing/Widgets")\
+        (self.root / "KagiStoreKit/Sources/Signing/Widgets")\
             .mkdir(parents=True)
         violations = check_repo.check_boundaries()
         self.assertTrue(any("unknown Signing folder" in str(v)
                             for v in violations))
 
     def test_unknown_backend_folder_is_caught(self) -> None:
-        (self.root / "KagiStoreKit/Sources/KagiStoreKit/Signing/Backends/Magic")\
+        (self.root / "KagiStoreKit/Sources/Signing/Backends/Magic")\
             .mkdir(parents=True)
         violations = check_repo.check_boundaries()
         self.assertTrue(any("unknown Signing/Backends folder" in str(v)
@@ -242,7 +259,7 @@ class BoundaryTests(FixtureTree):
 
     def test_engine_referencing_install_pipeline_is_caught(self) -> None:
         self.write(
-            "KagiStoreKit/Sources/KagiStoreKit/Signing/Backends/Core/E.swift",
+            "KagiStoreKit/Sources/Signing/Backends/Core/E.swift",
             "let pipeline: InstallPipeline? = nil")
         violations = check_repo.check_boundaries()
         self.assertTrue(any("installation machinery" in str(v)
@@ -250,7 +267,7 @@ class BoundaryTests(FixtureTree):
 
     def test_installation_referencing_signing_primitives_is_caught(self) -> None:
         self.write(
-            "KagiStoreKit/Sources/KagiStoreKit/Installation/InstallationService/P.swift",
+            "KagiStoreKit/Sources/Installation/InstallationService/P.swift",
             "let builder = CodeSignatureBuilder.self")
         violations = check_repo.check_boundaries()
         self.assertTrue(any("signing primitives" in str(v)
@@ -258,7 +275,7 @@ class BoundaryTests(FixtureTree):
 
     def test_wiring_through_contract_is_allowed(self) -> None:
         self.write(
-            "KagiStoreKit/Sources/KagiStoreKit/Installation/InstallationService/P.swift",
+            "KagiStoreKit/Sources/Installation/InstallationService/P.swift",
             "private let signer: CodeSigner\nfunc f() { _ = signer }")
         self.assertEqual(check_repo.check_boundaries(), [])
 

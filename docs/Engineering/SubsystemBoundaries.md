@@ -5,6 +5,13 @@ Folder separation is organizational, not target-level isolation: any
 file can reference any other, so boundaries are enforced statically
 by `scripts/check_repo.py`.
 
+The layout is flat and overlap-free: subsystems live directly under
+`KagiStoreKit/Sources/`, test suites directly under
+`KagiStoreKit/Tests/`, with no nested target-name wrapper.
+`Package.swift` maps the single `KagiStoreKit` target onto that tree
+with explicit `path` arguments, and the guards fail if a wrapper
+folder is recreated.
+
 ## The rules
 
 - **Top-level folders** must appear in `ALLOWED_KIT_DIRS`; an
@@ -24,6 +31,43 @@ by `scripts/check_repo.py`.
 - **Collisions**: a file cannot share its basename with a sibling
   directory, no directory nests inside itself, and `docs/SOURCES.md`
   stays deleted — attribution lives in commit and release notes.
+
+## Folder boundaries
+
+Similar names in different subsystems mean different jobs. Each
+boundary directory is pinned in `REQUIRED_DIRS`, so moving one
+without updating this document fails `check_repo`.
+
+- **`Certificates/`** owns local and imported material: PKCS12
+  identities, validation, expiry, and OCSP/revocation checks.
+  Remote certificate work belongs to
+  **`Accounts/DeveloperPortal/Certificates/`**, which is limited to
+  developer-portal issuance and sync — requesting, listing, and
+  downloading what the portal returns. Nothing in `Accounts/` parses
+  or validates certificate bytes itself.
+- **`Downloads/Transfer/` vs `Files/Transfer/`**: the Downloads side
+  moves packages over the network — fetching, resume, progress, and
+  retries against a remote URL. The Files side moves bytes locally
+  inside the container — exports to Files, imports from the share
+  inbox, and relocations that never touch the network.
+- **`Installation/Diagnostics/` vs `Files/Diagnostics/`**: install
+  failures (transport errors, method mismatches, device
+  communication) are reported by Installation; file and archive
+  health (unreadable, malformed, unsafe to extract) is reported by
+  Files. A failed install never files its report under Files, and a
+  corrupt archive never lands under Installation.
+- **`Backup/Migration/`** is for backup schema migration only —
+  evolving the on-disk backup format across versions. General
+  database migrations live in `SystemServices/Database/Migrations/`
+  and must not be added here.
+- **`Apps/Extensions/` vs `Extensions/`**: the kit folder models and
+  modifies embedded app-extension bundles — manifests, Info.plist
+  edits, and compatibility checks for extensions inside an IPA.
+  `Extensions/` at the repository root is the real share, widget,
+  and App Intents targets that compile into the app's extension
+  targets and share the app group. Kit code never reaches for
+  extension-target APIs, and the root targets never contain bundle
+  modification logic.
 
 ## Why it matters
 

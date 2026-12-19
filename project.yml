@@ -120,7 +120,7 @@ targets:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: KagiStoreKit/Tests/KagiStoreKitTests
+      - path: KagiStoreKit/Tests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests

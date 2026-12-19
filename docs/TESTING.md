@@ -19,7 +19,7 @@ swift test --package-path KagiStoreKit
 ```
 
 The suite mirrors subsystems under
-`KagiStoreKit/Tests/KagiStoreKitTests/` — signing selection,
+`KagiStoreKit/Tests/` — signing selection,
 provisioning matching, IPA archive safety, install pipeline, jobs
 lifecycle, sources, configuration.
 

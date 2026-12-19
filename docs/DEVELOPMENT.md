@@ -37,11 +37,15 @@ script test suite.
 
 ```
 KagiStoreKit/            the package: everything testable
-  Sources/KagiStoreKit/  Support Models Configuration Networking Sources
-                         Archives Signing Sideload Device Account
-  Tests/KagiStoreKitTests/  unit suites per area
+  Sources/               subsystems directly under the folder: Accounts
+                         Apps Automation Backup Certificates Containers
+                         Devices Downloads Files IPA Installation JIT
+                         Jobs OnDevice Provisioning Shared Signing
+                         Sources SystemServices Tweaks Updates
+  Tests/                 unit suites per area (KagiStoreKitTests target)
 KagiStore/               iOS app target (SwiftUI)
-KagiStoreWidgets/        home-screen widget
+Extensions/              Share and Widgets extension targets; App
+                         Intents sources compile into the app target
 config/                  xcconfig per build flavor (Dev/Beta/Release)
 docs/                    ARCHITECTURE.md SIGNING.md DEVELOPMENT.md
 docs/website/            the only website; GitHub Pages serves this

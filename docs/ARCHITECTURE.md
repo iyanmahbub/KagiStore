@@ -46,16 +46,27 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 
 ## Subsystem layout
 
-`KagiStoreKit/Sources/KagiStoreKit/` is organized as the target
+`KagiStoreKit/Sources/` is organized as the target
 subsystem list: `Accounts`, `Certificates`, `Provisioning`, `Signing`,
 `IPA`, `OnDevice`, `Installation`, `Devices`, `Sources`, `Apps`,
 `Downloads`, `Updates`, `Tweaks`, `Containers`, `JIT`, `Files`,
 `Automation`, `Backup`, `Jobs`, `SystemServices`, `Shared`. Folders that
 present as boundaries: `Jobs` carries the `JobState` lifecycle
 contract (`queued → preparing → running → verifying → completed`, plus
-`failed`, `interrupted`, `retryPending`, `cancelled`), and the rest
+`failed`, `interrupted`, `retryPending`, `cancelled`); the boundary
+folders that remain — `Apps/Extensions`, `Accounts/DeveloperPortal/
+Certificates`, `Downloads/Transfer`, `Files/Transfer`,
+`Files/Diagnostics`, `Backup/Migration`, `Installation/Diagnostics` —
 wait for their first implementation. The folder list is enforced by
 `scripts/check_repo.py`.
+
+The subsystem folders sit directly under `KagiStoreKit/Sources/` and
+the suites directly under `KagiStoreKit/Tests/` — no nested
+target-name wrapper anywhere. `Package.swift` is a single
+`.target`/`.testTarget` pair with explicit `path: "Sources"` and
+`path: "Tests"` mappings onto that flat layout; the guards fail if a
+`Sources/KagiStoreKit` or `Tests/KagiStoreKitTests` wrapper folder is
+ever recreated.
 
 **The package is still a single Swift target.** Folder separation is
 organizational, not target-level isolation: any file can reference any
@@ -65,7 +76,7 @@ referencing installation machinery, and on installation containing
 signing primitives. When subsystems stabilize, the natural split is one
 target per bounded context with explicit `import` edges.
 
-The tests tree (`KagiStoreKit/Tests/KagiStoreKitTests/`) mirrors the
+The tests tree (`KagiStoreKit/Tests/`) mirrors the
 same subsystem folders. App-level bundles live at the repository root:
 `KagiStoreTests/` (unit tests against the app target — deep-link
 routing) and `KagiStoreUITests/` (launch smoke), both wired into the
