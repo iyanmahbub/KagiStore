@@ -80,10 +80,19 @@ public final class SourceClient: @unchecked Sendable {
                                             url: record.feedURL.absoluteString)
             }
         } catch {
-            guard allowCacheFallback,
-                  let entry = cachedFeed(for: record.feedURL),
-                  case StoreError.networkUnavailable = error as? StoreError ?? .cancelled
-                    || (error as? URLError) != nil else {
+            // Offline is the one failure worth papering over with a cached
+            // copy: a transport error or an explicit network-unavailable
+            // store error means the feed may still be readable from disk.
+            let offline: Bool
+            if let storeError = error as? StoreError, case .networkUnavailable = storeError {
+                offline = true
+            } else if error is URLError {
+                offline = true
+            } else {
+                offline = false
+            }
+            guard allowCacheFallback, offline,
+                  let entry = cachedFeed(for: record.feedURL) else {
                 throw map(error, url: record.feedURL)
             }
             log.notice("sources", "Offline; using cached copy of \(record.feedURL.host ?? "?")")
