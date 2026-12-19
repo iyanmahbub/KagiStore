@@ -9,7 +9,7 @@ import KagiStoreKit
 struct GitHubInstallSheet: View {
     @EnvironmentObject private var downloadStore: DownloadStore
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     @State private var linkText = ""
     @State private var repository: GitHubRepository?
@@ -49,7 +49,7 @@ struct GitHubInstallSheet: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    ForEach(versions, id: \\.self) { version in
+                    ForEach(versions, id: \.self) { version in
                         Button {
                             selectedVersion = version
                         } label: {

@@ -110,18 +110,8 @@ final class ShareViewController: UIViewController {
     }
 
     private func finish() {
-        var components = URLComponents()
-        components.scheme = "kagistore"
-        components.host = "import"
-        var query: [URLQueryItem] = []
-        if !tickets.isEmpty {
-            query.append(URLQueryItem(name: "tickets", value: tickets.joined(separator: ",")))
-        }
-        if let link {
-            query.append(URLQueryItem(name: "link", value: link.absoluteString))
-        }
-        components.queryItems = query
-        guard let target = components.url else {
+        guard let target = ShareProcessingCoordinator.deepLink(
+            tickets: tickets, link: link) else {
             extensionContext?.completeRequest(returningItems: nil)
             return
         }

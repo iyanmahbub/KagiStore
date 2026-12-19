@@ -1,0 +1,27 @@
+import AppIntents
+import KagiStoreKit
+
+/// Stages a chosen IPA into the import inbox and hands it to the
+/// app, which claims the ticket and walks the existing signing flow
+/// with the user's certificate choices.
+struct SignIPAIntent: AppIntent {
+    static var title: LocalizedStringResource = "Sign KagiStore IPA"
+    static var description = IntentDescription(
+        "Stages an IPA file for signing in KagiStore.")
+
+    static var openAppWhenRun = true
+
+    @Parameter(title: "IPA File")
+    var file: IntentFile
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let data = file.data
+        guard !data.isEmpty else {
+            throw $file.needsValueError("The selected file is empty.")
+        }
+        let ticket = try ShareStaging.stage(data: data,
+                                            filename: file.filename)
+        return .result(dialog: "Ready to sign \(file.filename).")
+    }
+}

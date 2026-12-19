@@ -216,6 +216,19 @@ REQUIRED_LAYOUT = [
     "KagiStoreTests/JobTests.swift",
     "KagiStoreTests/IPATests.swift",
     "KagiStoreUITests/StoreTests.swift",
+    "KagiStore/App/Lifecycle/AppLifecycleCoordinator.swift",
+    "KagiStore/App/Configuration/AppBuildConfiguration.swift",
+    "Extensions/AppIntents/Signing/SignIPAIntent.swift",
+    "Extensions/Widgets/Downloads/DownloadsWidget.swift",
+    "Extensions/Widgets/Refresh/RefreshWidget.swift",
+    "Extensions/Share/Processing/ShareProcessingCoordinator.swift",
+    "KagiStoreKit/Sources/KagiStoreKit/Backup/Encryption/BackupEnvelope.swift",
+    "KagiStoreKit/Sources/KagiStoreKit/Automation/Rules/AutomationRule.swift",
+    "KagiStoreKit/Sources/KagiStoreKit/Containers/GuestApps/GuestAppManifest.swift",
+    "KagiStoreKit/Sources/KagiStoreKit/Jobs/Queue/JobQueueStore.swift",
+    "docs/Engineering/SubsystemBoundaries.md",
+    "docs/Guides/RealDeviceValidation.md",
+    "KagiStoreTests/RegressionTests/SigningModePersistenceTests.swift",
 ]
 
 #: Directories that must exist: subsystem roots and the signing
