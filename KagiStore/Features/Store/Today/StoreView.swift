@@ -2,7 +2,7 @@ import SwiftUI
 import KagiStoreKit
 
 /// The storefront: search, categories, and the merged catalog.
-struct DiscoverView: View {
+struct StoreView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var downloadStore: DownloadStore
@@ -26,7 +26,7 @@ struct DiscoverView: View {
                 screenBackground()
                 content
             }
-            .navigationTitle("Discover")
+            .navigationTitle("Store")
             .searchable(text: $searchText, prompt: "Search apps and developers")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -76,7 +76,7 @@ struct DiscoverView: View {
                         Button {
                             selectedApp = entry.app
                         } label: {
-                            DiscoverAppRow(entry: entry)
+                            StoreAppRow(entry: entry)
                         }
                         .buttonStyle(.plain)
                     }

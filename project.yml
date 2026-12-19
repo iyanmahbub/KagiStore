@@ -26,6 +26,7 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/KagiStore.entitlements"
+          - "**/.gitkeep"
       - path: Extensions/AppIntents
     configFiles:
       Dev: config/Dev.xcconfig
@@ -60,6 +61,7 @@ targets:
         excludes:
           - "Info.plist"
           - "KagiStoreShare.entitlements"
+          - "**/.gitkeep"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).share
@@ -79,6 +81,7 @@ targets:
         excludes:
           - "Info.plist"
           - "KagiStoreWidgets.entitlements"
+          - "**/.gitkeep"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets

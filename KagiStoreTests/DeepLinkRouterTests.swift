@@ -74,11 +74,11 @@ final class DeepLinkRouterTests: XCTestCase {
         XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://loopback")), .loopback)
     }
 
-    func testStateMutatingLinksLandOnDiscover() {
-        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://refresh")), .discover)
+    func testStateMutatingLinksLandOnStore() {
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://refresh")), .store)
         XCTAssertEqual(
             DeepLinkRouter.route(from: url("kagistore://install?url=https%3A%2F%2Fa.example%2Fa.ipa")),
-            .discover)
+            .store)
     }
 
     func testOpenAppRoutesToDetail() {

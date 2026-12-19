@@ -9,8 +9,8 @@ struct RootTabView: View {
 
     var body: some View {
         TabView {
-            DiscoverView()
-                .tabItem { Label("Discover", systemImage: "sparkles") }
+            StoreView()
+                .tabItem { Label("Store", systemImage: "bag") }
 
             LibraryView()
                 .tabItem { Label("Library", systemImage: "square.stack") }
@@ -43,7 +43,7 @@ struct RootTabView: View {
         // views observing `pendingRoute`; state-changing links are applied
         // in `AppEnvironment.handleDeepLink` before this runs.
         switch route {
-        case .discover, .library, .downloads, .certificates, .tools,
+        case .store, .library, .downloads, .certificates, .tools,
              .pairing, .jit, .location, .settings, .loopback, .sources,
              .appDetail:
             // The tab views push these through their own navigation paths

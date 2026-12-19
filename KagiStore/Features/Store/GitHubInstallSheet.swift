@@ -2,7 +2,7 @@ import SwiftUI
 import KagiStoreKit
 
 /// Install a package straight from a repository link without adding the
-/// repository as a Discover source.
+/// repository as a Store source.
 ///
 /// The list comes from the repository's releases; picking one feeds the
 /// same install pipeline the detail sheet uses, package options included.

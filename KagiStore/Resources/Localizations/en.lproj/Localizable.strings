@@ -1,0 +1,13 @@
+/* Tab bar */
+"Store" = "Store";
+"Library" = "Library";
+"Tools" = "Tools";
+"Certificates" = "Certificates";
+"Settings" = "Settings";
+
+/* Settings — signing */
+"Signing Mode" = "Signing Mode";
+"Automatic" = "Automatic";
+"Core" = "Core";
+"Standard" = "Standard";
+"Native" = "Native";

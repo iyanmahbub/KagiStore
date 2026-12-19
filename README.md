@@ -34,7 +34,7 @@ packages to the device for installation — all on the phone.
 
 | Area | What KagiStore does |
 | --- | --- |
-| **Discover** | Browse one or many source feeds at once, search across them, read release notes, open an app's detail page, and start a download or install. |
+| **Store** | Browse one or many source feeds at once, search across them, read release notes, open an app's detail page, and start a download or install. |
 | **Sources** | Add feeds by URL, QR handoff, or bulk import (text/JSON lists), reorder and disable them without deleting, export your list, and merge everything into one deduplicated catalog. |
 | **Library** | Import IPA/TIPA archives from Files, inspect their metadata before anything is signed, track installed apps, their signing identity, and their expiry date. |
 | **Downloads** | A resumable download queue with progress, pause/resume/cancel, integrity verification, and a Live Activity that keeps working off-screen. |

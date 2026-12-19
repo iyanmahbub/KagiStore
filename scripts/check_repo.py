@@ -144,7 +144,7 @@ ALLOWED_FEATURE_DIRS = {
     "Store", "Search", "Library", "Downloads", "Updates", "Sources", "Import",
     "Signing", "Installation", "OnDevice", "Certificates", "Accounts",
     "Devices", "Containers", "JIT", "Tweaks", "Files", "Tools", "Backup",
-    "Activity", "Automation", "Settings", "Discover",
+    "Activity", "Automation", "Settings",
 }
 
 #: Signing signers may not reference installation machinery.
@@ -198,10 +198,18 @@ REQUIRED_LAYOUT = [
     "README.md",
     ".github/workflows/ci.yml",
     ".github/workflows/pages.yml",
-    "Extensions/AppIntents",
     "KagiStoreTests/DeepLinkRouterTests.swift",
     "KagiStoreUITests/SmokeTests.swift",
     "KagiStoreKit/Sources/KagiStoreKit/Jobs/Queue/JobState.swift",
+    "docs/SECURITY.md",
+    "docs/TESTING.md",
+    "KagiStore/Resources/Localizations/en.lproj/Localizable.strings",
+    "KagiStore/Resources/Localizations/bn.lproj/Localizable.strings",
+    "Extensions/Share/Import/ShareViewController.swift",
+    "Extensions/Widgets/Library/KagiStoreWidgets.swift",
+    "Extensions/AppIntents/Refresh/RefreshSourcesIntent.swift",
+    "Extensions/AppIntents/Downloads/DownloadAppIntent.swift",
+    "Extensions/AppIntents/Installation/InstallQueueStatusIntent.swift",
 ]
 
 #: Directories that must exist: subsystem roots and the signing
@@ -215,6 +223,12 @@ REQUIRED_DIRS = [
     "KagiStoreKit/Sources/KagiStoreKit/Signing/Backends",
     "KagiStoreKit/Sources/KagiStoreKit/Signing/Preparation",
     "KagiStoreKit/Sources/KagiStoreKit/Signing/Verification",
+    "KagiStore/Features/Store",
+    "KagiStore/Features/Sources",
+    "KagiStore/PreviewContent",
+    "KagiStore/App/Lifecycle",
+    "KagiStore/App/Configuration",
+    "Extensions/AppIntents",
 ]
 
 

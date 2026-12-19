@@ -20,7 +20,7 @@ struct DownloadsView: View {
                     EmptyStateView(
                         icon: "arrow.down.circle",
                         title: "No downloads",
-                        message: "Packages you fetch from Discover and installs you start appear here with progress, pause, and cancel controls.")
+                        message: "Packages you fetch from Store and installs you start appear here with progress, pause, and cancel controls.")
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 10) {
