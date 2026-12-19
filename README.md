@@ -82,10 +82,11 @@ docs/
   website/           the only website; GitHub Pages serves this directory
 scripts/             build, release, and validation scripts
 .github/
-  workflows/         CI, Pages, and release pipelines
+  workflows/         CI, Pages, release, and unsigned-IPA pipelines
     ci.yml           hygiene checks, kit tests, simulator build
     pages.yml        deploys docs/website to GitHub Pages
     release.yml      builds and publishes the IPA on version tags
+    unsigned-ipa.yml builds an unsigned testing IPA on every push
 project.yml          xcodegen manifest for app, extensions, and tests
 ```
 

@@ -200,6 +200,7 @@ REQUIRED_LAYOUT = [
     ".github/workflows/ci.yml",
     ".github/workflows/pages.yml",
     ".github/workflows/release.yml",
+    ".github/workflows/unsigned-ipa.yml",
     "KagiStoreTests/DeepLinkRouterTests.swift",
     "KagiStoreUITests/SmokeTests.swift",
     "KagiStoreKit/Sources/Jobs/Queue/JobState.swift",
@@ -327,13 +328,14 @@ def check_layout() -> list[str]:
                 ".github/workflows/ (" + ", ".join(loose) + ")")
         workflows = github / "workflows"
         if workflows.is_dir():
-            allowed = {"ci.yml", "pages.yml", "release.yml"}
+            allowed = {"ci.yml", "pages.yml", "release.yml", "unsigned-ipa.yml"}
             extra = sorted(p.name for p in workflows.iterdir()
                            if p.name not in allowed)
             if extra:
                 problems.append(
                     ".github/workflows/ may hold only ci.yml, pages.yml, "
-                    "release.yml (found: " + ", ".join(extra) + ")")
+                    "release.yml, unsigned-ipa.yml (found: "
+                    + ", ".join(extra) + ")")
     for flat in ("KagiStoreKit/Sources", "KagiStoreKit/Tests"):
         root = REPO_ROOT / flat
         if root.is_dir():
