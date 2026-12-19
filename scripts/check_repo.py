@@ -277,6 +277,34 @@ def check_layout() -> list[str]:
             problems.append(
                 f"nested wrapper folder must not exist: {wrapper} — "
                 "subsystems live directly under Sources/ and Tests/")
+    # Hierarchy: pipeline yml files live inside .github/workflows/,
+    # never loose under .github/; Sources/ and Tests/ hold folders
+    # only — folder, then sub-folder, then files.
+    github = REPO_ROOT / ".github"
+    if github.is_dir():
+        loose = sorted(p.name for p in github.iterdir()
+                       if p.is_file() and p.suffix in {".yml", ".yaml"})
+        if loose:
+            problems.append(
+                "yml files directly under .github/ — they belong in "
+                ".github/workflows/ (" + ", ".join(loose) + ")")
+        workflows = github / "workflows"
+        if workflows.is_dir():
+            allowed = {"ci.yml", "pages.yml", "release.yml"}
+            extra = sorted(p.name for p in workflows.iterdir()
+                           if p.name not in allowed)
+            if extra:
+                problems.append(
+                    ".github/workflows/ may hold only ci.yml, pages.yml, "
+                    "release.yml (found: " + ", ".join(extra) + ")")
+    for flat in ("KagiStoreKit/Sources", "KagiStoreKit/Tests"):
+        root = REPO_ROOT / flat
+        if root.is_dir():
+            loose = sorted(p.name for p in root.iterdir() if p.is_file())
+            if loose:
+                problems.append(
+                    f"{flat}/ may hold only subsystem folders "
+                    f"(loose files: {', '.join(loose)})")
     for relative in REQUIRED_LAYOUT:
         if not (REPO_ROOT / relative).exists():
             problems.append(f"missing required file: {relative}")

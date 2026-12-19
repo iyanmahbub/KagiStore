@@ -25,8 +25,11 @@ the project and what a good contribution looks like.
 | `Extensions/` | Share and Widgets extension targets; App Intents sources compile into the app |
 | `docs/website/` | The only website in the repository (GitHub Pages) |
 | `scripts/` | Build, release, and validation scripts |
-| `.github/` | GitHub metadata; the `workflows/` folder lives inside it |
-| `.github/workflows/` | `ci.yml`, `pages.yml`, `release.yml` — CI, Pages deployment, and release pipelines |
+| `.github/` | GitHub metadata root; the `workflows/` folder lives inside it |
+| `.github/workflows/` | The workflow folder — the yml pipelines live in here, never loose under `.github/` |
+| `.github/workflows/ci.yml` | Hygiene checks, kit tests, and the simulator build |
+| `.github/workflows/pages.yml` | Deploys `docs/website/` to GitHub Pages |
+| `.github/workflows/release.yml` | Builds and publishes the IPA on version tags |
 
 ## Development
 

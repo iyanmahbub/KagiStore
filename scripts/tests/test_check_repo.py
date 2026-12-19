@@ -76,6 +76,26 @@ class LayoutTests(FixtureTree):
         problems = check_repo.check_layout()
         self.assertTrue(any("nested wrapper" in problem for problem in problems))
 
+    def test_loose_workflow_yml_is_rejected(self) -> None:
+        (self.root / ".github").mkdir()
+        (self.root / ".github/ci.yml").write_text("name: x")
+        problems = check_repo.check_layout()
+        self.assertTrue(any("directly under .github/" in problem
+                            for problem in problems))
+
+    def test_extra_workflow_file_is_rejected(self) -> None:
+        (self.root / ".github/workflows").mkdir(parents=True)
+        (self.root / ".github/workflows/extra.yml").write_text("name: x")
+        problems = check_repo.check_layout()
+        self.assertTrue(any("only ci.yml" in problem for problem in problems))
+
+    def test_loose_file_under_sources_is_rejected(self) -> None:
+        (self.root / "KagiStoreKit/Sources").mkdir(parents=True)
+        (self.root / "KagiStoreKit/Sources/stray.swift").write_text("")
+        problems = check_repo.check_layout()
+        self.assertTrue(any("only subsystem folders" in problem
+                            for problem in problems))
+
 
 class TokenTests(FixtureTree):
     def test_forbidden_token_is_caught(self) -> None:
