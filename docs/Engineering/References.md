@@ -382,3 +382,45 @@ app owns its own UI; the kit never imports view code. Per directory:
 - **Ad-hoc and modify-without-signing modes**: KagiStore always signs
   with an imported identity; there is no unsigned-output path to align
   with.
+
+## App-flow port — local master snapshot `2c37910` (KagiStore, GPL-3.0)
+
+The repository's own `master` history (no merge base with this branch)
+was read as a reference for three user flows only. Files were
+re-implemented against this codebase's stores and kit — no file was
+vendored, and no reference added a dependency.
+
+| Ported capability | Target |
+| --- | --- |
+| Chunked, pausable security-scoped staging with per-chunk progress and source-identity checks | `Files/Import/SecurityScopedFileCopier.swift`, `Files/Import/ChunkedFileImportSession.swift`, `Files/Import/ChunkedFileCopySegment.swift` |
+| Clipboard IPA detection: probable-URL pattern gate before any pasteboard read, opt-in default with one-time migration, per-canonical-URL prompt deduplication | `Files/Import/ClipboardIPAURLMatcher.swift`, `App/Clipboard/ClipboardWatcher.swift`, `App/Clipboard/ClipboardImportPrompt.swift` |
+| Import routing: package vs. ZIP classification (payload app, nested IPA, credential bundle, plain inbox file), collision-free destinations, document open-in hand-off | `App/Environment/AppEnvironment+FileImports.swift`, `App/State/LibraryStore.swift` |
+| Share-extension ticket claim → per-type import routing | `App/Environment/AppEnvironment.swift` (`claimStagedImports`) |
+| Incoming credential hand-off: size-capped profile/identity saves, single-device UDID capture through the vault | `App/Environment/AppEnvironment+IncomingCredentials.swift` |
+| Library progress cards (pause/resume/cancel copy, extraction row) | `Features/Library/Components/LibraryImportController.swift`, `LibraryImportProgressRow.swift` |
+| Certificate import sheet: live password/profile/device checks, pair & ZIP bundle selection, vault persistence through `SigningStore` | `Features/Certificates/ImportCertificateSheet.swift` (+`FileSelection`, +`Persistence`) |
+| Credential ZIP unpacking with declared-size ceiling and sidecar password discovery | `KagiStoreKit/Sources/Certificates/Import/CertificateArchiveExtraction.swift`, `KagiStoreKit/Sources/Certificates/Import/CertificateArchivePasswordDiscovery.swift` |
+| Profile ↔ certificate authorization (DER equality against `DeveloperCertificates`) | `Provisioning/Profiles/DeveloperCertificateAuthorizer.swift` |
+| Certificate vault key registry | `SystemServices/Keychain/CertificateVaultKeys.swift` |
+| `.p12` export document + per-identity export action | `Features/Certificates/ExportedPKCS12Document.swift`, `CertificatesView.exportIdentity` |
+| Three-step Apple ID sign-in rail (account → verification → team) over the relay authorizer, remembered email, team pinning | `Features/Accounts/AppleIDSignInSheet.swift`, `AppleIDSignInStepper.swift`, `SigningStore.setPreferredTeam` |
+| Anisette server sheet: user-entered endpoints only, saved pool, QR entry, latency/headers health probe, vault-scoped provisioning records with legacy-key migration | `Features/Accounts/AnisetteServerSheet.swift`, `OnDevice/Anisette/{AnisetteRecordVault,AnisetteProvisioningRecord,AnisetteServerURL}.swift` |
+| Device-owner authentication gate (Face ID / Touch ID / passcode) | `Features/Accounts/DeviceOwnerAuthentication.swift` |
+| Accounts screen: session rows, team picker, relay-reported App ID usage, anisette entry point | `Features/Accounts/AccountsView.swift` |
+
+Skipped from the snapshot:
+
+- **Direct Apple ID protocol stack** (server-failover sign-in, machine
+  provisioning, certificate issuance against the portal, usage ledgers,
+  UDID enrollment servers): this codebase performs account work through
+  the user-configured relay and keeps sessions in memory; the protocol
+  belongs behind `AppleAccountAuthorizer`.
+- **Built-in anisette server catalog** (preset endpoints, host
+  migrations, ranked candidates): third-party service references; the
+  app ships no preset servers and accepts only user-entered URLs.
+- **SwiftData account/certificate stores, Spotlight indexing, auto-sign
+  import automation, tweak/Studio import routes, pairing-record and
+  vault-backup menu entries**: unrelated subsystems outside the three
+  flows.
+- **Snapshot-only diagnostics recorder**: replaced by `StoreLog`
+  (messages pass through `StoreLog.redact`).

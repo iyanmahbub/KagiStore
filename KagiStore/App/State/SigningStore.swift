@@ -25,6 +25,8 @@ final class SigningStore: ObservableObject {
     /// certificate and profile that belong to different teams.
     @Published var importNotice: String?
     @Published var lastError: String?
+    /// Set when the relay demands a second-factor code for the last attempt.
+    @Published private(set) var verificationCodeRequired = false
     /// Revocation answers from the last OCSP check, keyed by identity label.
     @Published private(set) var revocation: [String: RevocationStatus] = [:]
     /// True while a revocation check is in flight.
@@ -210,6 +212,7 @@ final class SigningStore: ObservableObject {
     // MARK: - Account
 
     func signIn(email: String, password: String, code: String?) async {
+        verificationCodeRequired = false
         let settings = SettingsStore.snapshot
         let anisette: AnisetteProvider
         if let serverURL = settings.anisetteServerURL {
@@ -230,8 +233,10 @@ final class SigningStore: ObservableObject {
             // after sign-in costs persistence, not the operation itself.
             persistAccounts()
             lastError = nil
+            verificationCodeRequired = false
             log.info("signing", "Signed in as \(StoreLog.maskedEmail(email))")
         } catch AccountError.verificationCodeRequired {
+            verificationCodeRequired = true
             lastError = "Enter the verification code Apple sent you."
         } catch AccountError.notConfigured {
             lastError = "Configure an account relay in Settings → Signing first."
@@ -254,6 +259,17 @@ final class SigningStore: ObservableObject {
     func switchAccount(to session: AccountSession) {
         guard accounts.contains(where: { $0.appleIDEmail == session.appleIDEmail }) else { return }
         activeAccountID = session.appleIDEmail
+        persistAccounts()
+    }
+
+    /// Pins the active session to one of the account's teams so signing
+    /// and issuance use that membership.
+    func setPreferredTeam(_ identifier: String) {
+        guard let index = accounts.firstIndex(where: { $0.appleIDEmail == activeAccountID }),
+              accounts[index].teams.contains(where: { $0.identifier == identifier }) else {
+            return
+        }
+        accounts[index].preferredTeamIdentifier = identifier
         persistAccounts()
     }
 

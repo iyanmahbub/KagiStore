@@ -53,28 +53,64 @@ final class LibraryStore: ObservableObject {
 
         do {
             let info = try inspector.inspect(contentsOf: url)
-            if let index = entries.firstIndex(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
-                entries[index].versionString = info.versionString
-                entries[index].name = info.displayName
-                entries[index].importedAt = Date()
-                entries[index].packageURL = copyIntoWorkspace(url)
-                entries[index].status = .imported
-            } else {
-                var entry = LibraryEntry(
-                    bundleIdentifier: info.bundleIdentifier,
-                    name: info.displayName,
-                    versionString: info.versionString,
-                    origin: .file,
-                    packageURL: copyIntoWorkspace(url))
-                entry.updateAvailableVersion = nil
-                entries.append(entry)
-            }
-            save()
-            log.info("library", "Imported \(info.displayName) \(info.versionString)")
+            adopt(info: info, packageURL: copyIntoWorkspace(url))
         } catch {
             importError = "Could not read that package: \(error.localizedDescription)"
             log.error("library", "Import failed: \(error.localizedDescription)")
         }
+    }
+
+    /// Adds a package that has already been staged inside app storage,
+    /// moving it into the workspace under a unique name.
+    func importStagedPackage(at url: URL) {
+        do {
+            let info = try inspector.inspect(contentsOf: url)
+            let destination = uniqueDestination(for: url)
+            try FileManager.default.createDirectory(
+                at: destination.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: url, to: destination)
+            adopt(info: info, packageURL: destination)
+        } catch {
+            importError = "Could not read that package: \(error.localizedDescription)"
+            log.error("library", "Import failed: \(error.localizedDescription)")
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Inserts the entry or refreshes the existing one for the same bundle.
+    private func adopt(info: AppBundleInfo, packageURL: URL?) {
+        if let index = entries.firstIndex(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
+            entries[index].versionString = info.versionString
+            entries[index].name = info.displayName
+            entries[index].importedAt = Date()
+            entries[index].packageURL = packageURL
+            entries[index].status = .imported
+        } else {
+            var entry = LibraryEntry(
+                bundleIdentifier: info.bundleIdentifier,
+                name: info.displayName,
+                versionString: info.versionString,
+                origin: .file,
+                packageURL: packageURL)
+            entry.updateAvailableVersion = nil
+            entries.append(entry)
+        }
+        save()
+        log.info("library", "Imported \(info.displayName) \(info.versionString)")
+    }
+
+    /// A collision-free name inside the workspace Imports directory.
+    private func uniqueDestination(for url: URL) -> URL {
+        let directory = AppEnvironment.workspaceDirectory
+            .appendingPathComponent("Imports", isDirectory: true)
+        let candidate = directory.appendingPathComponent(url.lastPathComponent)
+        guard FileManager.default.fileExists(atPath: candidate.path) else { return candidate }
+        let stem = candidate.deletingPathExtension().lastPathComponent
+        let fileExtension = candidate.pathExtension.isEmpty ? "ipa" : candidate.pathExtension
+        return directory.appendingPathComponent(
+            "\(stem)-\(UUID().uuidString.prefix(8)).\(fileExtension)")
     }
 
     private func copyIntoWorkspace(_ url: URL) -> URL? {

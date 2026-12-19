@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 /// The local library: imported and installed apps, expiry, updates.
 struct LibraryView: View {
+    @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadStore: DownloadStore
@@ -41,6 +42,14 @@ struct LibraryView: View {
             ZStack {
                 screenBackground()
                 content
+                    .alert("Import", isPresented: Binding(
+                        get: { environment.importStatus != nil },
+                        set: { if !$0 { environment.importStatus = nil } }
+                    )) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text(environment.importStatus ?? "")
+                    }
             }
             .navigationTitle("Library")
             .toolbar {
@@ -81,7 +90,7 @@ struct LibraryView: View {
                           allowedContentTypes: [.archive, .data],
                           allowsMultipleSelection: false) { result in
                 guard case .success(let urls) = result, let url = urls.first else { return }
-                Task { await libraryStore.importPackage(at: url) }
+                Task { await environment.importSelection(from: url) }
             }
             .navigationDestination(isPresented: $showDownloads) {
                 DownloadsView()
@@ -103,7 +112,7 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var content: some View {
-        if libraryStore.entries.isEmpty {
+        if libraryStore.entries.isEmpty && environment.activeImports.isEmpty {
             EmptyStateView(
                 icon: "square.stack",
                 title: "Nothing here yet",
@@ -111,6 +120,11 @@ struct LibraryView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    if !environment.activeImports.isEmpty {
+                        ForEach(environment.activeImports) { controller in
+                            LibraryImportProgressRow(controller: controller)
+                        }
+                    }
                     if !libraryStore.updatesAvailable.isEmpty {
                         updatesBanner
                     }

@@ -28,6 +28,8 @@ final class AppEnvironment: ObservableObject {
     let packageOptionsStore: PackageOptionsStore
     /// Loopback listener used by the OTA channel for on-device installs.
     let installServer: InstallServer
+    /// Opt-in clipboard watcher that offers direct IPA URLs found on the pasteboard.
+    let clipboardWatcher = ClipboardWatcher()
 
     /// What this binary ships with: version metadata and the
     /// build-time flags read from `FeatureFlags.plist`. Loaded once
@@ -42,6 +44,11 @@ final class AppEnvironment: ObservableObject {
     @Published var pendingRoute: AppRoute?
     /// A `.p12` staged by the share extension, waiting for its password.
     @Published var pendingP12URL: URL?
+    /// File imports currently being staged or extracted, shown as progress
+    /// cards in the Library.
+    @Published var activeImports: [LibraryImportController] = []
+    /// Most recent import outcome, surfaced by the Library screen.
+    @Published var importStatus: String?
     /// The most recent OTA install link, offered as a copy/QR fallback.
     @Published var lastInstallLink: URL?
 
@@ -96,6 +103,10 @@ final class AppEnvironment: ObservableObject {
         sourceStore.load()
         libraryStore.load()
         signingStore.load()
+        clipboardWatcher.migrateToOptInDefaultIfNeeded()
+        if clipboardWatcher.isEnabled {
+            clipboardWatcher.start()
+        }
         await sourceStore.refreshAll()
     }
 
@@ -103,6 +114,19 @@ final class AppEnvironment: ObservableObject {
     /// applied to their store and then land on a sensible screen.
     func handleDeepLink(_ url: URL) {
         guard let action = DeepLinkRouter.action(from: url) else {
+            if url.isFileURL {
+                // A package or archive opened into the app from Files.
+                pendingRoute = .library
+                Task { [weak self] in
+                    do {
+                        try await self?.importArchiveRoute(url)
+                    } catch {
+                        self?.importStatus = "Could not import this file: "
+                            + error.localizedDescription
+                    }
+                }
+                return
+            }
             log.debug("deeplink", "Unrecognized URL: \(url.absoluteString)")
             return
         }
@@ -132,7 +156,8 @@ final class AppEnvironment: ObservableObject {
             switch ext {
             case "ipa", "tipa":
                 pendingRoute = .library
-                await libraryStore.importPackage(at: file.url)
+                libraryStore.importStagedPackage(at: file.url)
+                importStatus = "App imported to your Library."
             case "mobileprovision", "provisionprofile", "mobileprovisionprofile":
                 signingStore.importProfile(contentsOf: file.url)
                 pendingRoute = .certificates
@@ -140,10 +165,10 @@ final class AppEnvironment: ObservableObject {
                 pendingP12URL = file.url
                 pendingRoute = .certificates
             default:
-                // Anything else is offered to the package importer, which
-                // reports a clear error when it is not a package.
-                pendingRoute = .library
-                await libraryStore.importPackage(at: file.url)
+                // Archives are classified (payload, certificate bundle, or
+                // plain file); anything else is offered to the import path,
+                // which reports a clear error when it is not a package.
+                await routeStagedSelection(file.url)
             }
         }
         if let link {
