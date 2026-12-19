@@ -54,10 +54,11 @@ docs/                    ARCHITECTURE.md SIGNING.md DEVELOPMENT.md
 docs/website/            the only website; GitHub Pages serves this
 scripts/                 validation, feed generation, IPA build
 .github/
-  workflows/             CI, Pages, release
+  workflows/             CI, Pages, release, unsigned IPA
     ci.yml               hygiene, kit tests, simulator build
     pages.yml            deploys docs/website to GitHub Pages
     release.yml          IPA build and publish on version tags
+    unsigned-ipa.yml     unsigned testing IPA on every push
 project.yml              xcodegen manifest for app, extensions, tests
 ```
 

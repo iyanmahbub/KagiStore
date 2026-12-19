@@ -1,0 +1,80 @@
+name: Unsigned IPA
+
+# Builds a release IPA with signing disabled on every push, so testers can
+# grab a fresh artifact from any branch and re-sign it with their own
+# certificate. One job, no test duplication (CI owns tests), newest stable
+# macOS/Xcode image.
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: unsigned-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build without signing
+        run: |
+          xcodebuild build \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            -quiet \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER=""
+
+      - name: Package IPA
+        run: |
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos \
+            -maxdepth 1 -name '*.app' | head -n 1)
+          if [ -z "$APP" ]; then
+            echo "no .app was produced by the build" >&2
+            exit 1
+          fi
+          mkdir -p build
+          STAGE="$(mktemp -d)"
+          mkdir -p "$STAGE/Payload"
+          cp -R "$APP" "$STAGE/Payload/"
+          (cd "$STAGE" && zip -qry "$GITHUB_WORKSPACE/build/KagiStore-unsigned.ipa" Payload)
+
+      - name: Record checksum
+        run: |
+          SHA=$(shasum -a 256 build/KagiStore-unsigned.ipa | awk '{print $1}')
+          SIZE=$(stat -f%z build/KagiStore-unsigned.ipa)
+          {
+            echo "### KagiStore unsigned IPA"
+            echo ""
+            echo "- Configuration: Release (app.kagistore.ios)"
+            echo "- Size: $SIZE bytes"
+            echo "- SHA-256: \`$SHA\`"
+            echo "- Note: the package carries no signature — re-sign it with your own certificate before installing."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KagiStore-unsigned-ipa
+          path: build/KagiStore-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

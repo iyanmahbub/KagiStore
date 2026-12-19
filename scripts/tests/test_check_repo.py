@@ -51,6 +51,7 @@ class LayoutTests(FixtureTree):
             "README.md",
             ".github/workflows/ci.yml",
             ".github/workflows/pages.yml",
+            ".github/workflows/unsigned-ipa.yml",
         ]:
             self.write(required, "placeholder")
         for required_dir in getattr(check_repo, "REQUIRED_DIRS", []):
