@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import ImageIO
 import KagiStoreKit
 
@@ -11,9 +12,17 @@ struct DiscoverAppRow: View {
             AppIconView(url: entry.app.iconURL, size: 52)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(entry.app.name)
-                    .font(.headline)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(entry.app.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if entry.app.featured == true {
+                        Image(systemName: "star.fill")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.warning)
+                            .accessibilityLabel("Featured")
+                    }
+                }
                 if let subtitle = entry.app.subtitle {
                     Text(subtitle)
                         .font(.subheadline)

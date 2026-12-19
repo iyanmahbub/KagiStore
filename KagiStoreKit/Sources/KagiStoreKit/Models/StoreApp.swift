@@ -74,6 +74,9 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
     public let versions: [AppVersion]
     /// URL of the app's human-readable page, when the feed provides one.
     public let websiteURL: URL?
+    /// True when the feed marks the entry as featured; feeds that do not
+    /// say leave this unset.
+    public let featured: Bool?
 
     public var id: String { bundleIdentifier }
 
@@ -81,7 +84,8 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
                 subtitle: String? = nil, appDescription: String? = nil,
                 developerName: String? = nil, iconURL: URL? = nil,
                 category: AppCategory = .other,
-                versions: [AppVersion], websiteURL: URL? = nil) {
+                versions: [AppVersion], websiteURL: URL? = nil,
+                featured: Bool? = nil) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
         self.subtitle = subtitle
@@ -91,6 +95,7 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
         self.category = category
         self.versions = versions
         self.websiteURL = websiteURL
+        self.featured = featured
     }
 
     /// The newest build the feed publishes.
@@ -123,6 +128,7 @@ extension StoreApp: Decodable {
         case category
         case versions
         case websiteURL
+        case featured
         // Flat dialect fields: the current build sits on the app itself.
         case version
         case downloadURL
@@ -188,5 +194,6 @@ extension StoreApp: Decodable {
         } else {
             self.websiteURL = nil
         }
+        self.featured = try container.decodeIfPresent(Bool.self, forKey: .featured)
     }
 }

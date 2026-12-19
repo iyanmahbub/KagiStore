@@ -230,8 +230,11 @@ private struct LibraryDetailView: View {
 
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var signingStore: SigningStore
+    @EnvironmentObject private var settingsStore: SettingsStore
     @State private var confirmDelete = false
     @State private var inspection: AppBundleInfo?
+    @State private var readiness: RefreshReadiness?
+    @Environment(\.scenePhase) private var scenePhase
 
     private var entry: LibraryEntry? {
         libraryStore.entries.first { $0.bundleIdentifier == bundleIdentifier }
@@ -240,8 +243,22 @@ private struct LibraryDetailView: View {
     /// Reads the kept package once so inspection, provisioning audit,
     /// and refresh readiness can all speak about the real bundle.
     private func loadInspection() {
+        recomputeReadiness()
         guard inspection == nil, let url = entry?.packageURL else { return }
         inspection = try? IPAInspector().inspect(contentsOf: url)
+    }
+
+    /// Collects the package, identity, and profile ingredients into the
+    /// shared verdict type.
+    private func recomputeReadiness() {
+        guard let entry else {
+            readiness = RefreshReadiness(status: .needsPackage)
+            return
+        }
+        let profile = signingStore.profiles(covering: entry.bundleIdentifier).first
+        readiness = RefreshReadiness.evaluate(hasPackage: entry.packageURL != nil,
+                                              hasIdentity: !signingStore.identities.isEmpty,
+                                              profile: profile)
     }
 
     /// What the kept package's executable says: architectures,
@@ -364,32 +381,23 @@ private struct LibraryDetailView: View {
     /// How ready a refresh is, phrased as the next thing to do.
     private var refreshReadinessSection: some View {
         Section("Refresh") {
-            Text(refreshReadiness)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            if let readiness {
+                Label {
+                    Text(readiness.summary)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: readiness.isReady
+                        ? "checkmark.circle.fill"
+                        : "arrow.triangle.2.circlepath")
+                        .foregroundStyle(readiness.isReady ? Theme.success : Theme.warning)
+                }
+            } else {
+                Text("Checking refresh readiness…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
-    }
-
-    private var refreshReadiness: String {
-        guard let entry else { return "This entry is no longer in the library." }
-        guard entry.packageURL != nil else {
-            return "Keep the package to refresh without re-downloading it."
-        }
-        guard !signingStore.identities.isEmpty else {
-            return "Import a certificate so a refresh can re-sign the package."
-        }
-        let covering = signingStore.profiles(covering: entry.bundleIdentifier)
-        guard let profile = covering.first else {
-            return "Import a profile covering this app to re-provision it."
-        }
-        let days = profile.daysRemaining()
-        if days <= 0 {
-            return "The covering profile has expired; refresh now to re-provision."
-        }
-        if days <= 2 {
-            return "The covering profile expires in \(days) day(s) — refresh in the next 48 hours."
-        }
-        return "Ready to refresh: \(profile.name) has \(days) day(s) left."
     }
 
     var body: some View {
@@ -442,6 +450,11 @@ private struct LibraryDetailView: View {
                 .navigationTitle(entry.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .onAppear(perform: loadInspection)
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active,
+                          settingsStore.configuration.expiryRecheckOnActive else { return }
+                    recomputeReadiness()
+                }
                 .confirmationDialog("Remove \(entry.name)?",
                                     isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Remove", role: .destructive) {

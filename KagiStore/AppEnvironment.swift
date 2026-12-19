@@ -45,12 +45,18 @@ final class AppEnvironment: ObservableObject {
 
     private var bootstrapped = false
 
+    /// Vault key for the optional GitHub personal access token.
+    static let githubTokenKey = "github-token"
+
     init() {
         let log = StoreLog.shared
         self.log = log
         self.configurationStore = FileConfigurationStore()
         self.credentialVault = KeychainVault()
         self.sourceClient = SourceClient(log: log)
+        if let token = try? self.credentialVault.readString(forKey: Self.githubTokenKey) {
+            self.sourceClient.githubToken = token
+        }
         self.downloadManager = DownloadManager(log: log)
         self.inspector = IPAInspector()
 

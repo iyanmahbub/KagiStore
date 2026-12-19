@@ -140,6 +140,26 @@ struct CertificatesView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if signingStore.accounts.count > 1 {
+                    Menu {
+                        ForEach(signingStore.accounts, id: \.appleIDEmail) { candidate in
+                            Button {
+                                signingStore.switchAccount(to: candidate)
+                            } label: {
+                                if candidate.appleIDEmail == signingStore.activeAccountID {
+                                    Label(candidate.displayEmail, systemImage: "checkmark")
+                                } else {
+                                    Text(candidate.displayEmail)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Switch account")
+                }
                 Button("Sign out") {
                     signingStore.signOut()
                 }

@@ -1,28 +1,37 @@
 import SwiftUI
+import UIKit
 import KagiStoreKit
 
 /// The download and install queue.
 struct DownloadsView: View {
     @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var environment: AppEnvironment
+
+    @State private var showLinkQR = false
 
     var body: some View {
         ZStack {
             screenBackground()
-            if downloadStore.items.isEmpty {
-                EmptyStateView(
-                    icon: "arrow.down.circle",
-                    title: "No downloads",
-                    message: "Packages you fetch from Discover and installs you start appear here with progress, pause, and cancel controls.")
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(downloadStore.items) { item in
-                            DownloadRow(item: item) { action in
-                                handle(action, for: item)
+            VStack(spacing: 12) {
+                if let link = environment.lastInstallLink {
+                    installLinkCard(link)
+                }
+                if downloadStore.items.isEmpty {
+                    EmptyStateView(
+                        icon: "arrow.down.circle",
+                        title: "No downloads",
+                        message: "Packages you fetch from Discover and installs you start appear here with progress, pause, and cancel controls.")
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            ForEach(downloadStore.items) { item in
+                                DownloadRow(item: item) { action in
+                                    handle(action, for: item)
+                                }
                             }
                         }
+                        .padding()
                     }
-                    .padding()
                 }
             }
         }
@@ -35,6 +44,45 @@ struct DownloadsView: View {
                 }
             }
         }
+    }
+
+    /// Copy-and-scan fallback for the most recent over-the-air install
+    /// link: the handoff to the browser may not have landed, so the link
+    /// stays visible until something newer replaces it.
+    private func installLinkCard(_ link: URL) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            if showLinkQR {
+                QRCodeImage(text: link.absoluteString, side: 92)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Last install link")
+                    .font(.subheadline.weight(.semibold))
+                Text(link.absoluteString)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            Button {
+                UIPasteboard.general.string = link.absoluteString
+            } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Copy link")
+            Button {
+                showLinkQR.toggle()
+            } label: {
+                Image(systemName: showLinkQR ? "xmark" : "qrcode")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(showLinkQR ? "Hide QR code" : "Show QR code")
+        }
+        .font(.subheadline)
+        .cardStyle()
+        .padding(.horizontal)
+        .padding(.top, 8)
     }
 
     enum RowAction {

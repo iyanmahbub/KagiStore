@@ -46,9 +46,14 @@ public final class SourceClient: @unchecked Sendable {
 
     /// Fetches and parses a feed, using the cache when the server says the
     /// body is unchanged or the network fails.
+    /// Bearer token attached to requests for GitHub hosts. The app sets
+    /// this from its credential store; `nil` sends unauthenticated.
+    public var githubToken: String?
+
     public func fetch(_ record: SourceRecord, allowCacheFallback: Bool = true) async throws -> AppSource {
         var request = URLRequest(url: record.feedURL)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        applyGitHubAuthorization(&request)
         if let entry = cachedFeed(for: record.feedURL) {
             if let etag = entry.etag {
                 request.setValue(etag, forHTTPHeaderField: "If-None-Match")
@@ -102,6 +107,19 @@ public final class SourceClient: @unchecked Sendable {
 
     /// Parses a feed body, falling back to a repository release list when
     /// the URL points at one and the body is that list instead of a feed.
+    /// Adds `Authorization` only for GitHub-owned hosts, so a token for
+    /// private release feeds never leaks to third-party source URLs.
+    private func applyGitHubAuthorization(_ request: inout URLRequest) {
+        guard let githubToken,
+              let host = request.url?.host?.lowercased() else { return }
+        let isGitHub = host == "github.com"
+            || host.hasSuffix(".github.com")
+            || host == "api.github.com"
+            || host.hasSuffix(".githubusercontent.com")
+        guard isGitHub else { return }
+        request.setValue("Bearer \(githubToken)", forHTTPHeaderField: "Authorization")
+    }
+
     private func parseBody(_ data: Data, feedURL: URL) throws -> AppSource {
         do {
             return try parser.parse(data, feedURL: feedURL)
