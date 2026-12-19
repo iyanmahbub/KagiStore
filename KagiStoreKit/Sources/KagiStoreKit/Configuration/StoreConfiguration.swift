@@ -61,6 +61,8 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     public var librarySort: LibrarySort
     /// Refuse downloads larger than the guard limit.
     public var enforcesDownloadLimit: Bool
+    /// Re-check profile expiry when the app returns to the foreground.
+    public var expiryRecheckOnActive: Bool
 
     public init(appearance: Appearance = .system,
                 refreshPolicy: RefreshPolicy = .automatic,
@@ -77,7 +79,8 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
                 showsSourceNews: Bool = true,
                 retainsSignedPackages: Bool = false,
                 librarySort: LibrarySort = .added,
-                enforcesDownloadLimit: Bool = true) {
+                enforcesDownloadLimit: Bool = true,
+                expiryRecheckOnActive: Bool = true) {
         self.appearance = appearance
         self.refreshPolicy = refreshPolicy
         self.preferredChannel = preferredChannel
@@ -94,6 +97,7 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         self.retainsSignedPackages = retainsSignedPackages
         self.librarySort = librarySort
         self.enforcesDownloadLimit = enforcesDownloadLimit
+        self.expiryRecheckOnActive = expiryRecheckOnActive
     }
 
     public static let `default` = StoreConfiguration()
@@ -127,7 +131,7 @@ extension StoreConfiguration {
              allowsCellularDownloads, verifiesDownloads, refreshWarningDays,
              anisetteServerURL, accountRelayURL, loopbackAddress, loopbackPort,
              preferredPairingUDID, showsSourceNews, retainsSignedPackages,
-             librarySort, enforcesDownloadLimit
+             librarySort, enforcesDownloadLimit, expiryRecheckOnActive
     }
 
     public init(from decoder: Decoder) throws {
@@ -181,6 +185,9 @@ extension StoreConfiguration {
         enforcesDownloadLimit = try container.decodeIfPresent(Bool.self,
                                                               forKey: .enforcesDownloadLimit)
             ?? defaults.enforcesDownloadLimit
+        expiryRecheckOnActive = try container.decodeIfPresent(Bool.self,
+                                                              forKey: .expiryRecheckOnActive)
+            ?? defaults.expiryRecheckOnActive
     }
 }
 

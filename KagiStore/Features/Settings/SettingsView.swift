@@ -17,6 +17,8 @@ struct SettingsView: View {
     @State private var shareItems: [Any]?
     @State private var statusMessage: String?
     @State private var showBackupImporter = false
+    @State private var githubTokenDraft = ""
+    @State private var githubTokenSaved = false
     @State private var localServerRunning = false
     @State private var updateNotice: String?
     @State private var updateURL: URL?
@@ -31,6 +33,7 @@ struct SettingsView: View {
                 installSection
                 backupSection
                 storageSection
+                githubSection
                 infoSection
             }
             .navigationTitle("Settings")
@@ -353,6 +356,58 @@ struct SettingsView: View {
             }
         }
         return removed
+    }
+
+    private var githubSection: some View {
+        Section("GitHub") {
+            SecureField("Personal access token", text: $githubTokenDraft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            HStack(spacing: 12) {
+                Button("Save token") {
+                    saveGitHubToken()
+                }
+                if githubTokenSaved {
+                    Label("Saved", systemImage: "checkmark")
+                        .font(.caption)
+                        .foregroundStyle(Theme.success)
+                }
+                Spacer()
+                if !githubTokenSaved || !githubTokenDraft.isEmpty {
+                    Button("Remove", role: .destructive) {
+                        removeGitHubToken()
+                    }
+                    .disabled(!githubTokenSaved && githubTokenDraft.isEmpty)
+                }
+            }
+            .font(.subheadline)
+            Text("Optional. Attached only to requests for GitHub hosts so private release feeds and higher rate limits work.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Persists the token in the credential vault and attaches it to the
+    /// shared source client immediately.
+    private func saveGitHubToken() {
+        let token = githubTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return }
+        do {
+            try environment.credentialVault.store(string: token,
+                                                  forKey: AppEnvironment.githubTokenKey)
+            environment.sourceClient.githubToken = token
+            githubTokenSaved = true
+            githubTokenDraft = ""
+        } catch {
+            statusMessage = "Could not save the token: \(error.localizedDescription)"
+        }
+    }
+
+    private func removeGitHubToken() {
+        try? environment.credentialVault.delete(forKey: AppEnvironment.githubTokenKey)
+        environment.sourceClient.githubToken = nil
+        githubTokenSaved = false
+        githubTokenDraft = ""
     }
 
     private var infoSection: some View {

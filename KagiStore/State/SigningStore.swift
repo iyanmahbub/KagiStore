@@ -12,7 +12,15 @@ import KagiStoreKit
 final class SigningStore: ObservableObject {
     @Published private(set) var identities: [PKCS12Identity] = []
     @Published private(set) var profiles: [ProvisioningProfile] = []
-    @Published private(set) var account: AccountSession?
+    /// Every session that has signed in and not been signed out.
+    @Published private(set) var accounts: [AccountSession] = []
+    /// The session operations run against, by Apple ID email.
+    @Published private(set) var activeAccountID: String?
+
+    /// The session currently in effect, if any.
+    var account: AccountSession? {
+        accounts.first { $0.appleIDEmail == activeAccountID }
+    }
     /// Non-fatal warning from the most recent import, for example a
     /// certificate and profile that belong to different teams.
     @Published var importNotice: String?
@@ -197,7 +205,9 @@ final class SigningStore: ObservableObject {
             let session = try await authorizer.authorize(email: email,
                                                          password: password,
                                                          verificationCode: code)
-            account = session
+            accounts.removeAll { $0.appleIDEmail == session.appleIDEmail }
+            accounts.append(session)
+            activeAccountID = session.appleIDEmail
             // The session is live either way: a keychain write that fails
             // after sign-in costs persistence, not the operation itself.
             persistAccounts()
@@ -214,34 +224,61 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Signs the active account out, keeping any others signed in.
     func signOut() {
-        account = nil
+        guard let active = activeAccountID else { return }
+        accounts.removeAll { $0.appleIDEmail == active }
+        activeAccountID = accounts.last?.appleIDEmail
         persistAccounts()
     }
 
-    /// Writes the account to the vault; failures are logged, never
-    /// surfaced as operation errors.
+    /// Makes another stored session the active one.
+    func switchAccount(to session: AccountSession) {
+        guard accounts.contains(where: { $0.appleIDEmail == session.appleIDEmail }) else { return }
+        activeAccountID = session.appleIDEmail
+        persistAccounts()
+    }
+
+    /// Writes every session and the active pointer to the vault;
+    /// failures are logged, never surfaced as operation errors.
     private func persistAccounts() {
-        guard let account else { return }
-        let payload = AccountRecord(email: account.appleIDEmail,
-                                    session: account)
-        guard let data = try? JSONEncoder().encode(payload) else { return }
-        guard let text = String(data: data, encoding: .utf8) else { return }
+        let records = accounts.map { AccountRecord(email: $0.appleIDEmail,
+                                                   session: $0) }
+        guard let data = try? JSONEncoder().encode(records),
+              let text = String(data: data, encoding: .utf8) else { return }
         do {
             try vault.store(string: text, forKey: Self.accountKey)
+            if let active = activeAccountID {
+                try vault.store(string: active, forKey: Self.activeAccountKey)
+            } else {
+                try vault.delete(forKey: Self.activeAccountKey)
+            }
         } catch {
             log.notice("signing", "Session persisted with an error: \(error.localizedDescription)")
         }
     }
 
-    /// Restores a saved session at launch; an expired one is dropped.
+    /// Restores saved sessions at launch; expired ones are dropped. A
+    /// blob written before multi-account support holds one record rather
+    /// than a list, and is read as such.
     private func restoreAccounts() {
         guard let blob = try? vault.readString(forKey: Self.accountKey),
-              let data = Data(blob.utf8),
-              let payload = try? JSONDecoder().decode(AccountRecord.self,
-                                                      from: data),
-              payload.session.isValid() else { return }
-        account = payload.session
+              let data = Data(blob.utf8) else { return }
+        let records = (try? JSONDecoder().decode([AccountRecord].self,
+                                                 from: data))
+            ?? (try? JSONDecoder().decode(AccountRecord.self, from: data)
+                .map { [$0] })?
+            ?? []
+        accounts = records
+            .filter { $0.session.isValid() }
+            .map { $0.session }
+        guard !accounts.isEmpty else { return }
+        let stored = try? vault.readString(forKey: Self.activeAccountKey)
+        if let stored, accounts.contains(where: { $0.appleIDEmail == stored }) {
+            activeAccountID = stored
+        } else {
+            activeAccountID = accounts.last?.appleIDEmail
+        }
     }
 
     private struct AccountRecord: Codable {
@@ -250,6 +287,7 @@ final class SigningStore: ObservableObject {
     }
 
     private static let accountKey = "apple-account"
+    private static let activeAccountKey = "apple-account-active"
 
     // MARK: - Pipeline material
 

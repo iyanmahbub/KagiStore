@@ -208,7 +208,7 @@ final class PackageEditingTests: XCTestCase {
         try makeSectionedMachO().write(to: executable)
 
         let payload = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Tweak-\\(UUID().uuidString).dylib")
+            .appendingPathComponent("Tweak-\(UUID().uuidString).dylib")
         try makeSectionedMachO().write(to: payload)
         defer { try? FileManager.default.removeItem(at: payload) }
 
@@ -335,7 +335,7 @@ final class PackageEditingTests: XCTestCase {
 
     private func makeAppDirectory() throws -> URL {
         let app = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Demo-\\(UUID().uuidString).app", isDirectory: true)
+            .appendingPathComponent("Demo-\(UUID().uuidString).app", isDirectory: true)
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         let plist = """
         <?xml version="1.0" encoding="UTF-8"?>
