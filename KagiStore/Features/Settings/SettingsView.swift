@@ -26,6 +26,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                SettingsHomeView()
                 appearanceSection
                 refreshSection
                 downloadsSection
@@ -89,8 +90,6 @@ struct SettingsView: View {
                 Text("Light").tag(StoreConfiguration.Appearance.light)
                 Text("Dark").tag(StoreConfiguration.Appearance.dark)
             }
-            Toggle("Show source news",
-                   isOn: $settingsStore.showsSourceNews)
         } header: {
             Text("Appearance")
         }
@@ -366,32 +365,10 @@ struct SettingsView: View {
     }
 
     private var githubSection: some View {
-        Section("GitHub") {
-            SecureField("Personal access token", text: $githubTokenDraft)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            HStack(spacing: 12) {
-                Button("Save token") {
-                    saveGitHubToken()
-                }
-                if githubTokenSaved {
-                    Label("Saved", systemImage: "checkmark")
-                        .font(.caption)
-                        .foregroundStyle(Theme.success)
-                }
-                Spacer()
-                if !githubTokenSaved || !githubTokenDraft.isEmpty {
-                    Button("Remove", role: .destructive) {
-                        removeGitHubToken()
-                    }
-                    .disabled(!githubTokenSaved && githubTokenDraft.isEmpty)
-                }
-            }
-            .font(.subheadline)
-            Text("Optional. Attached only to requests for GitHub hosts so private release feeds and higher rate limits work.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        GitHubSettingsView(tokenDraft: $githubTokenDraft,
+                           isSaved: githubTokenSaved,
+                           onSave: saveGitHubToken,
+                           onRemove: removeGitHubToken)
     }
 
     /// Persists the token in the credential vault and attaches it to the
@@ -418,33 +395,13 @@ struct SettingsView: View {
     }
 
     private var infoSection: some View {
-        Section("About") {
-            LabeledContent("Version",
-                           value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
-            LabeledContent("Build",
-                           value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1")
-            if let updateNotice {
-                Button {
-                    if let updateURL {
-                        UIApplication.shared.open(updateURL)
-                    }
-                } label: {
-                    Label(updateNotice, systemImage: "arrow.down.circle.fill")
-                        .font(.subheadline)
-                }
-                .tint(Theme.accent)
-            }
-            LabeledContent("Storage used") {
-                Text(Self.storageSize())
-                    .font(.subheadline)
-            }
-            Button("Export diagnostics") {
-                shareItems = [diagnosticsText()]
-            }
-            Button("Reset settings", role: .destructive) {
-                showResetConfirm = true
-            }
-        }
+        AboutView(updateNotice: updateNotice,
+                  updateURL: updateURL,
+                  onOpenUpdate: {
+                      if let updateURL { UIApplication.shared.open(updateURL) }
+                  },
+                  onExportDiagnostics: { shareItems = [diagnosticsText()] },
+                  onReset: { showResetConfirm = true })
     }
 
     // MARK: - Backup
@@ -545,18 +502,5 @@ struct SettingsView: View {
             let website: String?
         }
         let apps: [App]
-    }
-
-    private static func storageSize() -> String {
-        let url = AppEnvironment.workspaceDirectory
-        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey]
-        guard let enumerator = FileManager.default.enumerator(
-            at: url, includingPropertiesForKeys: keys) else { return "—" }
-        var total: Int64 = 0
-        for case let fileURL as URL in enumerator {
-            let values = try? fileURL.resourceValues(forKeys: Set(keys))
-            total += Int64(values?.totalFileAllocatedSize ?? 0)
-        }
-        return ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
     }
 }

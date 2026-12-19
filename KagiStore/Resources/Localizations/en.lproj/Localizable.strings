@@ -11,3 +11,29 @@
 "Core" = "Core";
 "Standard" = "Standard";
 "Native" = "Native";
+
+/* Search */
+"Search" = "Search";
+"No Results" = "No Results";
+"Installed only" = "Installed only";
+
+/* Feature destinations */
+"Import" = "Import";
+"Installation" = "Installation";
+"On-Device" = "On-Device";
+"Accounts" = "Accounts";
+"Devices" = "Devices";
+"Containers" = "Containers";
+"JIT" = "JIT";
+"Tweaks" = "Tweaks";
+"Files" = "Files";
+"Backup" = "Backup";
+"Activity" = "Activity";
+"Automation" = "Automation";
+"Updates" = "Updates";
+
+/* Settings home */
+"Home" = "Home";
+"Import a package" = "Import a package";
+"On-device install" = "On-device install";
+"Show source news" = "Show source news";

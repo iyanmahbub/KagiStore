@@ -9,7 +9,7 @@ struct RootTabView: View {
 
     var body: some View {
         TabView {
-            StoreView()
+            TodayView()
                 .tabItem { Label("Store", systemImage: "bag") }
 
             LibraryView()

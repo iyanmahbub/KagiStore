@@ -2,7 +2,7 @@ import SwiftUI
 import KagiStoreKit
 
 /// The storefront: search, categories, and the merged catalog.
-struct StoreView: View {
+struct TodayView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var downloadStore: DownloadStore
@@ -49,7 +49,7 @@ struct StoreView: View {
                 SourcesView()
             }
             .sheet(item: $selectedApp) { app in
-                AppDetailView(app: app)
+                AppDetailsView(app: app)
             }
             .refreshable {
                 await sourceStore.refreshAll()

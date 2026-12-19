@@ -2,7 +2,7 @@ import SwiftUI
 import KagiStoreKit
 
 /// App detail sheet: description, versions, and install entry points.
-struct AppDetailView: View {
+struct AppDetailsView: View {
     let app: StoreApp
 
     @EnvironmentObject private var sourceStore: SourceStore

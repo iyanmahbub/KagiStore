@@ -1,0 +1,19 @@
+import Foundation
+
+/// Search scope over source name.
+struct SourcesScopeQuery {
+    let term: String
+
+    init(_ term: String) {
+        self.term = term
+    }
+
+    private func contains(_ value: String) -> Bool {
+        guard !term.isEmpty else { return true }
+        return value.range(of: term, options: [.caseInsensitive]) != nil
+    }
+
+    func matches(sourceName: String) -> Bool {
+        contains(sourceName)
+    }
+}
