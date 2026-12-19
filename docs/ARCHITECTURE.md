@@ -22,8 +22,8 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 │  Accounts        AppleID · Sessions · DeveloperPortal                 │
 │  Certificates    Identity · Revocation                                │
 │  Provisioning    Profiles (payload extraction; CMS verify separate)   │
-│  Signing         Contracts · Selection · Engines/{Core,Standard,      │
-│                  Native}                                              │
+│  Signing         Contracts · Selection · Support · Engines/{Core,     │
+│                  Standard, Native}                                     │
 │  IPA             Inspection · Archive · Modification                  │
 │  Installation    InstallationService · Diagnostics                    │
 │  OnDevice        Tunnel · LocalHTTPS · WirelessInstallation           │
@@ -85,9 +85,12 @@ choice, or the automatic selection that walks a compatibility table and
   it produced, re-hashes code-directory pages, and checks the embedded
   profile before reporting success.
 
-Engines share low-level primitives (DER, SHA-256) from `Shared` and
-`SystemServices`; they never call each other, and they never reference
-`Installation` types.
+Engines share low-level primitives through `Signing/Support`
+(code-signature builder, CMS, Mach-O image, entitlements policy,
+structural verifier) and `Shared`/`SystemServices` utilities (DER,
+SHA-256); they never call each other, and they never reference
+`Installation` types. `Installation` resolves its engine per request
+through `AutomaticSelection` unless a caller injects one explicitly.
 
 ## Boundary guards
 

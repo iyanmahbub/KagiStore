@@ -48,24 +48,3 @@ public struct SigningRequest: Sendable {
         self.appGroups = appGroups
     }
 }
-
-/// What a signing run produced.
-public struct SigningOutcome: Sendable {
-    public let outputURL: URL
-    /// Bundle identifier of the signed app.
-    public let bundleIdentifier: String
-    /// How many Mach-O images were signed.
-    public let signedImageCount: Int
-    /// UUID of the embedded provisioning profile.
-    public let profileUUID: String
-    /// Duration of the run.
-    public let duration: TimeInterval
-}
-
-/// The signing engine interface.
-///
-/// The production implementation is `NativeCodeSigner`; tests inject a
-/// recorder to observe pipeline behaviour without touching cryptography.
-public protocol CodeSigner: Sendable {
-    func sign(_ request: SigningRequest) async throws -> SigningOutcome
-}
