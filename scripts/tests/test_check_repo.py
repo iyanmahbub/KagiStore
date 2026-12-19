@@ -131,8 +131,22 @@ class NamingTests(FixtureTree):
         self.assertIn("Infrastructure", str(violations[0]))
 
     def test_clean_names_pass(self) -> None:
-        self.write("Kit/Thing.swift", "struct SigningEngine { }")
+        self.write("Kit/Thing.swift", "struct CodeSigner { }")
         self.assertEqual(check_repo.check_naming(), [])
+
+
+class StaleNameTests(FixtureTree):
+    def test_stale_engine_names_are_caught(self) -> None:
+        self.write("Kit/Thing.swift", "let x: SigningEngine? = nil")
+        violations = check_repo.check_stale_names()
+        self.assertEqual(len(violations), 1)
+        self.assertIn("stale name", str(violations[0]))
+
+    def test_current_names_pass(self) -> None:
+        self.write("Kit/Thing.swift",
+                   "let signer: CodeSigner? = nil\n"
+                   "let mode = SigningBackendSelection.automatic")
+        self.assertEqual(check_repo.check_stale_names(), [])
 
 
 class ImportTests(FixtureTree):
@@ -191,7 +205,7 @@ class BoundaryTests(FixtureTree):
 
     def test_engine_referencing_install_pipeline_is_caught(self) -> None:
         self.write(
-            "KagiStoreKit/Sources/KagiStoreKit/Signing/Engines/Core/E.swift",
+            "KagiStoreKit/Sources/KagiStoreKit/Signing/Backends/Core/E.swift",
             "let pipeline: InstallPipeline? = nil")
         violations = check_repo.check_boundaries()
         self.assertTrue(any("installation machinery" in str(v)
@@ -208,7 +222,7 @@ class BoundaryTests(FixtureTree):
     def test_wiring_through_contract_is_allowed(self) -> None:
         self.write(
             "KagiStoreKit/Sources/KagiStoreKit/Installation/InstallationService/P.swift",
-            "private let signer: SigningEngine\nfunc f() { _ = signer }")
+            "private let signer: CodeSigner\nfunc f() { _ = signer }")
         self.assertEqual(check_repo.check_boundaries(), [])
 
 

@@ -9,7 +9,7 @@ Adaptation policy:
   repository's GPL-3.0 license.
 - **MIT / Apache-2.0 upstreams** may contribute code under their terms.
 - **Unlicensed upstreams** contribute ideas only — no code.
-- **No third-party runtime, SDK, vendored engine, or package** is ever
+- **No third-party runtime, SDK, vendored signer, or package** is ever
   taken: signing, archives, and networking stay on Apple frameworks and
   first-party code.
 - Static guards live in `scripts/check_repo.py` (forbidden tokens,
@@ -24,13 +24,13 @@ here; the run report names them.
 
 | Repository | License | Disposition | Where it landed |
 |---|---|---|---|
-| `murk-sus/SayoSign` | GPL-3.0 | Structure adapted: three-engine family, deep post-sign verification stages | `Signing/Engines/Native`, `Signing/Selection` |
-| `faroukbmiled/RyukSign` | GPL-3.0 | Structure adapted: staged resign flow (stage → modify → sign → verify). Its vendored zsign engine was **not** taken | `Signing/Engines/Standard` |
-| `iyanmahbub/IyanZign` | GPL-3.0 | Same-author baseline: code-directory layout facts, signer report shape, OCSP handling | `Signing/Engines/Native` verification, `Certificates/Revocation` |
-| `iyanmahbub/VexSign` | GPL-3.0 | Same-author baseline: engine service and selection structure. Its vendored C++ signer was **not** taken | `Signing/Selection` |
+| `murk-sus/SayoSign` | GPL-3.0 | Structure adapted: three-signer family, deep post-sign verification stages | `Signing/Backends/Native`, `Signing/Selection` |
+| `faroukbmiled/RyukSign` | GPL-3.0 | Structure adapted: staged resign flow (stage → modify → sign → verify). Its vendored zsign signer was **not** taken | `Signing/Backends/Standard` |
+| `iyanmahbub/IyanZign` | GPL-3.0 | Same-author baseline: code-directory layout facts, signer report shape, OCSP handling | `Signing/Backends/Native` verification, `Certificates/Revocation` |
+| `iyanmahbub/VexSign` | GPL-3.0 | Same-author baseline: signer service and selection structure. Its vendored C++ signer was **not** taken | `Signing/Selection` |
 | `iyanmahbub/KlyxSign` | AGPL-3.0 | Same-author baseline: signing-port conventions (structure only) | `Signing/Contracts` |
 | `iyanmahbub/SofuTest` | GPL-3.0 | Same-author baseline: test layout conventions | `KagiStoreKit/Tests` |
-| `Nyasami/Ksign` | GPL-3.0 | Audit only: zsign-lineage wrapper; no code taken (third-party engine excluded) | — |
+| `Nyasami/Ksign` | GPL-3.0 | Audit only: zsign-lineage wrapper; no code taken (third-party signer excluded) | — |
 | `korboybeats/KorSign` | GPL-3.0 | Audit only: zsign-lineage wrapper; no code taken | — |
 | `Ventspew/DefianceSign` | GPL-3.0 | Audit only: zsign-lineage wrapper; no code taken | — |
 | `NuzProjects/Quill` | GPL-3.0 | Store-shell structure ideas (information architecture only) | — |
@@ -57,8 +57,8 @@ here; the run report names them.
 
 ## Not taken, on purpose
 
-- **zsign / ZsignC and every vendored engine** — third-party runtimes are
-  excluded by policy; engines are first-party.
+- **zsign / ZsignC and every vendored signer** — third-party runtimes are
+  excluded by policy; signers are first-party.
 - **Anisette runtimes, relay servers, analytics, trackers** — none ship.
 - **AI/ML features or naming** — none exist; `scripts/check_repo.py`
   fails the build on AI-era identifiers.

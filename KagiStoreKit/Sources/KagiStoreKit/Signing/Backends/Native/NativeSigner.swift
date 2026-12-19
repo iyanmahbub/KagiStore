@@ -1,21 +1,21 @@
 import Foundation
 
-/// The staged resign engine.
+/// The deep-verification signing signer.
 ///
-/// Stages, in order: validate → stage → modify → embed → sign → verify.
-/// Each stage completes before the next begins, and the run only
-/// reports success after `StandardVerifier` re-opens the output and
-/// confirms it structurally. This engine does not inject tweak
-/// payloads — requests that carry injections resolve to an engine that
-/// declares that capability instead.
-public struct StandardSigningEngine: SigningEngine {
+/// Runs the full resigning pipeline — staging, metadata edits, tweak
+/// injection, profile embedding, per-image signatures — and then does
+/// what no other signer does: re-opens the finished package and
+/// re-parses every signature it produced, re-hashing code-directory
+/// pages against the bytes on disk before the run may report success.
+public struct NativeSigner: CodeSigner {
     private static let log = StoreLog.shared
 
-    public let id = EngineSelection.standard
-    public let displayName = "Standard"
+    public let id = SigningBackendSelection.native
+    public let displayName = "Native"
     public let capabilities: SigningCapabilities = [
-        .bundleStaging, .metadataEdits, .entitlementsRewrite,
+        .bundleStaging, .metadataEdits, .tweakInjection, .entitlementsRewrite,
         .profileEmbedding, .multiImageSigning, .structuralVerification,
+        .deepVerification,
     ]
 
     public init() {}
@@ -24,19 +24,15 @@ public struct StandardSigningEngine: SigningEngine {
         #if canImport(Security)
         let startedAt = Date()
 
-        // Stage 1 — validate.
+        // Validate.
         guard !request.identity.isExpired() else {
             throw StoreError.signingFailed("The signing certificate has expired.")
         }
         guard request.profile.isValid() else {
             throw StoreError.profileExpired
         }
-        guard request.injections.isEmpty else {
-            throw StoreError.noCompatibleEngine(
-                "Standard cannot inject tweak payloads")
-        }
 
-        // Stage 2 — stage the archive on disk.
+        // Stage the archive.
         let archive = try ZipArchiveReader(contentsOf: request.inputURL)
         let inspector = IPAInspector()
         let appInfo = try inspector.inspect(archive)
@@ -54,13 +50,14 @@ public struct StandardSigningEngine: SigningEngine {
         }
 
         let workspace = FileManager.default.temporaryDirectory
-            .appendingPathComponent("KagiStore-standard-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("KagiStore-native-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: workspace) }
         try archive.extract(prefix: "Payload/", to: workspace)
         let appDirectory = workspace.appendingPathComponent(
             String(appInfo.appDirectory.dropFirst("Payload/".count)), isDirectory: true)
 
-        // Stage 3 — modify metadata before anything is hashed.
+        // Modify: metadata edits, then injection — both land before
+        // anything is hashed.
         var signedIdentifier = appInfo.bundleIdentifier
         if let edits = request.edits, !edits.isEmpty {
             do {
@@ -69,16 +66,24 @@ public struct StandardSigningEngine: SigningEngine {
                 throw StoreError.signingFailed("package edits failed: \(error.localizedDescription)")
             }
         }
+        if !request.injections.isEmpty {
+            do {
+                try PackageInjector(options: request.injectionOptions)
+                    .inject(payloads: request.injections, into: appDirectory)
+            } catch {
+                throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
+            }
+        }
         guard matcher.covering(signedIdentifier) != nil else {
             throw StoreError.profileUnavailable(
                 "no profile covers \(signedIdentifier)")
         }
 
-        // Stage 4 — embed the profile exactly as imported.
+        // Embed the profile exactly as imported.
         let profileURL = appDirectory.appendingPathComponent("embedded.mobileprovision")
         try request.profile.rawData.write(to: profileURL, options: .atomic)
 
-        // Stage 5 — sign every Mach-O image through shared support.
+        // Sign every Mach-O image.
         let mainExecutable = appInfo.executableName.map {
             appDirectory.appendingPathComponent($0)
         }
@@ -105,13 +110,14 @@ public struct StandardSigningEngine: SigningEngine {
         try writer.addDirectory(workspace)
         try writer.write(to: request.outputURL)
 
-        // Stage 6 — verify structurally before reporting success.
+        // Verify: structural first, then re-parse every signature.
         try StructuralVerifier.verify(outputURL: request.outputURL,
-                                    expectedIdentifier: signedIdentifier,
-                                    expectedImageCount: signedCount)
+                                      expectedIdentifier: signedIdentifier,
+                                      expectedImageCount: signedCount)
+        try SignatureVerifier.verify(outputURL: request.outputURL)
 
         Self.log.info("signing",
-                      "Standard engine signed \(appInfo.displayName) with \(signedCount) images")
+                      "Native signer signed \(appInfo.displayName) with \(signedCount) images")
         return SigningResult(
             outputURL: request.outputURL,
             bundleIdentifier: signedIdentifier,

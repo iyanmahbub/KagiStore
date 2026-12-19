@@ -1,6 +1,6 @@
 /// Plain-language guidance for install errors that arrive as raw strings.
 ///
-/// Pipeline failures often surface with engine or system wording; this
+/// Pipeline failures often surface with signer or system wording; this
 /// maps the recognizable phrases onto a concrete next step so the
 /// Downloads list can say what to do, not only what broke.
 public enum InstallFailureExplainer {

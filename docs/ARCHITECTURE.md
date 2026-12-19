@@ -21,8 +21,8 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 │  Accounts        AppleID · Sessions · DeveloperPortal                 │
 │  Certificates    Identity · Revocation                                │
 │  Provisioning    Profiles (payload extraction; CMS verify separate)   │
-│  Signing         Contracts · Selection · Support · Engines/{Core,     │
-│                  Standard, Native}                                     │
+│  Signing         Contracts · Selection · Support · Backends/{Core,    │
+│                  Standard, Native}                                    │
 │  IPA             Inspection · Archive · Modification                  │
 │  Installation    InstallationService · Diagnostics                    │
 │  OnDevice        Tunnel · LocalHTTPS · WirelessInstallation           │
@@ -52,7 +52,7 @@ subsystems land; the folder list is enforced by `scripts/check_repo.py`.
 **The package is still a single Swift target.** Folder separation is
 organizational, not target-level isolation: any file can reference any
 other. Boundaries are therefore enforced statically —
-`check_repo.py` fails on unknown subsystem folders, on signing engines
+`check_repo.py` fails on unknown subsystem folders, on signing code
 referencing installation machinery, and on installation containing
 signing primitives. When subsystems stabilize, the natural split is one
 target per bounded context with explicit `import` edges.
@@ -68,29 +68,29 @@ app-extension targets embedded by the app. App Intents sources live in
 `Extensions/AppIntents/` and compile into the app target — Apple's
 in-app App Intents pattern; a third extension target is not planned.
 
-## Signing engines
+## Signing backends
 
-`Signing/Contracts/` defines the `SigningEngine` contract, the request
+`Signing/Contracts/` defines the `CodeSigner` contract, the request
 and result value types, `SigningConfiguration`, and
-`SigningCapabilities`. `Signing/Selection/` picks an engine: an explicit
+`SigningCapabilities`. `Signing/Selection/` picks a signer: an explicit
 choice, or the automatic selection that walks a compatibility table and
-**fails closed** when no engine satisfies the required capabilities.
-`Signing/Engines/` holds three independent implementations:
+**fails closed** when no signer satisfies the required capabilities.
+`Signing/Backends/` holds three independent implementations:
 
 - **Core** — the original KagiStore pipeline (code directory, fixed-point
   CMS, entitlements policy) preserved as-is.
 - **Standard** — staged resign flow (stage → modify → sign → verify)
   with its own structural post-sign verification.
-- **Native** — the deep-verification engine: re-parses every signature
+- **Native** — the deep-verification signer: re-parses every signature
   it produced, re-hashes code-directory pages, and checks the embedded
   profile before reporting success.
 
-Engines share low-level primitives through `Signing/Support`
+Backends share low-level primitives through `Signing/Support`
 (code-signature builder, CMS, Mach-O image, entitlements policy,
 structural verifier) and `Shared`/`SystemServices` utilities (DER,
 SHA-256); they never call each other, and they never reference
-`Installation` types. `Installation` resolves its engine per request
-through `AutomaticSelection` unless a caller injects one explicitly.
+`Installation` types. `Installation` resolves its signer per request
+through `SignerSelector` unless a caller injects one explicitly.
 
 ## Boundary guards
 
@@ -105,7 +105,7 @@ unit-tested in `scripts/tests/test_check_repo.py`.
 
 Sources feed the catalog; a tap enqueues a download; the download store
 hands the finished archive to the install pipeline; the pipeline asks
-the signing engine contract for a signature (engine chosen by the
+the signing signer contract for a signature (signer chosen by the
 selection policy), then the chosen installation method transfers the
 signed package, verifies it on device, updates the library, and records
 the activity.

@@ -1,16 +1,16 @@
 import Foundation
 
-/// Policy that governs how a signing run picks and runs its engine.
+/// Policy that governs how a signing run picks and runs its signer.
 public struct SigningConfiguration: Sendable, Codable, Equatable {
-    /// Which engine to use; `.automatic` walks the compatibility table.
-    public var selection: EngineSelection
-    /// When an explicitly selected engine fails, whether the run may
+    /// Which signer to use; `.automatic` walks the compatibility table.
+    public var selection: SigningBackendSelection
+    /// When an explicitly selected signer fails, whether the run may
     /// fall back to the automatic choice instead of aborting.
     public var allowFallback: Bool
     /// Run post-sign verification before reporting success.
     public var verifyAfterSigning: Bool
 
-    public init(selection: EngineSelection = .automatic,
+    public init(selection: SigningBackendSelection = .automatic,
                 allowFallback: Bool = true,
                 verifyAfterSigning: Bool = true) {
         self.selection = selection

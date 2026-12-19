@@ -1,12 +1,12 @@
 import Foundation
 
 /// Structural post-sign verification shared by the Standard and
-/// Native engines.
+/// Native signers.
 ///
 /// Confirms the output is a readable package whose identifier matches
 /// what was signed, whose profile is embedded, and whose Mach-O images
 /// all carry a signature blob. It does not re-parse signature contents
-/// — that is the Native engine's deep verification.
+/// — that is the Native signer's deep verification.
 enum StructuralVerifier {
     static func verify(outputURL: URL, expectedIdentifier: String,
                        expectedImageCount: Int) throws {

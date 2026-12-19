@@ -26,9 +26,9 @@ public actor InstallPipeline {
     /// Supplies signing material for a request, or throws when none fits.
     public typealias MaterialProvider = @Sendable (InstallRequest) async throws -> SigningMaterial
 
-    /// Explicit engine for tests and callers with a fixed policy;
-    /// `nil` resolves per request through `AutomaticSelection`.
-    private let signer: SigningEngine?
+    /// Explicit signer for tests and callers with a fixed policy;
+    /// `nil` resolves per request through `SignerSelector`.
+    private let signer: CodeSigner?
     private let signingConfiguration: SigningConfiguration
     private let inspector: IPAInspector
     private let download: Downloader
@@ -39,7 +39,7 @@ public actor InstallPipeline {
     private var progressHandler: (@Sendable (InstallProgress) -> Void)?
     private var currentTask: Task<Void, Never>?
 
-    public init(signer: SigningEngine? = nil,
+    public init(signer: CodeSigner? = nil,
                 configuration: SigningConfiguration = .default,
                 inspector: IPAInspector = IPAInspector(),
                 download: @escaping Downloader = InstallPipeline.defaultDownload,
@@ -144,13 +144,13 @@ public actor InstallPipeline {
                 injections: request.injections,
                 injectionOptions: request.injectionOptions,
                 appGroups: request.appGroups)
-            // Engine choice is capability-driven: an injected signer
+            // Signer choice is capability-driven: an injected signer
             // wins, otherwise selection resolves per request and fails
             // closed when nothing qualifies.
-            let engine = try signer
-                ?? AutomaticSelection().select(for: signRequest,
+            let signer = try signer
+                ?? SignerSelector().select(for: signRequest,
                                                configuration: signingConfiguration)
-            outcome = try await engine.sign(signRequest)
+            outcome = try await signer.sign(signRequest)
         } catch let failure as StoreError {
             if case .cancelled = failure { throw InstallFailure.cancelled }
             throw InstallFailure.signingFailed(failure.errorDescription ?? "unknown")

@@ -29,21 +29,21 @@ provisioning slot. At install time `ProfileProvisioner.bestMatch` picks a
 profile that covers the bundle identifier being signed — wildcard
 profiles cover everything under their team.
 
-## Engines and selection
+## Backends and selection
 
-Three engines implement the `SigningEngine` contract: **Core**
-(`CoreSigningEngine`, the original pipeline), **Standard** (staged
+Three signers implement the `CodeSigner` contract: **Core**
+(`CoreSigner`, the original pipeline), **Standard** (staged
 resign flow, structural verification, no tweak injection), and
 **Native** (full pipeline plus deep verification that re-parses every
-signature and re-hashes code-directory pages). `AutomaticSelection`
+signature and re-hashes code-directory pages). `SignerSelector`
 walks Core → Standard → Native against the request's required
-capabilities and fails closed (`StoreError.noCompatibleEngine`) when
+capabilities and fails closed (`StoreError.noCompatibleSigner`) when
 nothing qualifies; `SigningConfiguration` chooses the selection policy
-and whether an explicitly chosen engine may fall back.
+and whether an explicitly chosen signer may fall back.
 
 ## What the signer does
 
-`CoreSigningEngine` operates on the extracted `.app` tree:
+`CoreSigner` operates on the extracted `.app` tree:
 
 1. **Locate binaries.** The main executable plus every `.appex`
    executable get entitlements; frameworks and support binaries are

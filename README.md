@@ -81,7 +81,7 @@ scripts/             build, release, and validation scripts
 
 KagiStore never sees your Apple ID password unless you point it at your own
 account relay. The certificate path is fully local: import a `.p12`, pair it
-with a provisioning profile, and the signing engine in `KagiStoreKit` does the
+with a provisioning profile, and the signing signer in `KagiStoreKit` does the
 rest — entitlement rewriting, profile embedding, code directory generation,
 and CMS signature assembly. See [docs/SIGNING.md](docs/SIGNING.md).
 

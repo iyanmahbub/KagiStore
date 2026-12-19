@@ -1,46 +1,46 @@
 import Foundation
 
-/// Resolves a signing configuration to a concrete engine.
+/// Resolves a signing configuration to a concrete signer.
 ///
 /// Resolution order for `.automatic`: Core, then Standard, then Native —
-/// the first engine that declares every required capability wins. An
+/// the first signer that declares every required capability wins. An
 /// explicit selection is honoured when it supports the request; with
 /// `allowFallback` the automatic walk takes over, without it the run
-/// fails closed. There is no permissive path: an engine never runs a
+/// fails closed. There is no permissive path: a signer never runs a
 /// request whose capabilities it has not declared.
-public struct AutomaticSelection: Sendable {
+public struct SignerSelector: Sendable {
     /// Preference order used by the automatic walk.
-    public static let preferenceOrder: [EngineSelection] = [.core, .standard, .native]
+    public static let preferenceOrder: [SigningBackendSelection] = [.core, .standard, .native]
 
     public init() {}
 
-    /// Picks an engine for `required` under `configuration`.
+    /// Picks a signer for `required` under `configuration`.
     public func select(required: SigningCapabilities,
-                       configuration: SigningConfiguration) throws -> any SigningEngine {
+                       configuration: SigningConfiguration) throws -> any CodeSigner {
         let requested = configuration.selection
 
         if requested != .automatic {
-            if EngineCompatibility.supports(requested, required: required) {
-                return requested.makeEngine()
+            if SigningCompatibility.supports(requested, required: required) {
+                return requested.makeSigner()
             }
             guard configuration.allowFallback else {
-                throw StoreError.noCompatibleEngine(
+                throw StoreError.noCompatibleSigner(
                     "\(requested.displayName) does not satisfy \(describe(required))")
             }
         }
 
         for candidate in Self.preferenceOrder
-        where EngineCompatibility.supports(candidate, required: required) {
-            return candidate.makeEngine()
+        where SigningCompatibility.supports(candidate, required: required) {
+            return candidate.makeSigner()
         }
-        throw StoreError.noCompatibleEngine(describe(required))
+        throw StoreError.noCompatibleSigner(describe(required))
     }
 
-    /// Picks an engine for a concrete request, deriving its
+    /// Picks a signer for a concrete request, deriving its
     /// requirements from the payload it carries.
     public func select(for request: SigningRequest,
-                       configuration: SigningConfiguration) throws -> any SigningEngine {
-        try select(required: EngineCompatibility.required(for: request),
+                       configuration: SigningConfiguration) throws -> any CodeSigner {
+        try select(required: SigningCompatibility.required(for: request),
                    configuration: configuration)
     }
 
