@@ -6,14 +6,13 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 
 ```
 ┌─────────────────────────── KagiStore (app) ───────────────────────────┐
-│  KagiStoreApp → AppEnvironment (composition root)                    │
+│  KagiStoreApp → AppEnvironment (composition root)                     │
 │  App/Navigation  RootTabView, tab layout                              │
 │  App/Routing     deep-link router                                     │
 │  App/State       SourceStore · LibraryStore · DownloadStore ·         │
 │                  SigningStore · SettingsStore · PairingStore          │
 │  App/Environment AppEnvironment (wiring, bootstrap)                   │
 │  Features/       Discover · Library · Certificates · Tools · Settings │
-│  Intents/        App Intents (refresh, download, queue status)        │
 │  DesignSystem/   components, themes, share sheet, QR                  │
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │ import KagiStoreKit
@@ -59,14 +58,15 @@ signing primitives. When subsystems stabilize, the natural split is one
 target per bounded context with explicit `import` edges.
 
 The tests tree (`KagiStoreKit/Tests/KagiStoreKitTests/`) mirrors the
-same subsystem folders. App-level `KagiStoreTests/` and
-`KagiStoreUITests/` targets are planned alongside the Store tab work;
-until then the unit-test bundle covers the package.
+same subsystem folders. App-level bundles live at the repository root:
+`KagiStoreTests/` (unit tests against the app target — deep-link
+routing) and `KagiStoreUITests/` (launch smoke), both wired into the
+KagiStore scheme and the CI test step.
 
 Extensions live under `Extensions/` (`Share`, `Widgets`) as separate
-app-extension targets embedded by the app. The App Intents sources still
-compile into the app target (`KagiStore/Intents/`); splitting them into
-a third extension target is planned, not yet done.
+app-extension targets embedded by the app. App Intents sources live in
+`Extensions/AppIntents/` and compile into the app target — Apple's
+in-app App Intents pattern; a third extension target is not planned.
 
 ## Signing engines
 

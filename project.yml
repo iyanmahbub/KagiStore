@@ -26,6 +26,7 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/KagiStore.entitlements"
+      - path: Extensions/AppIntents
     configFiles:
       Dev: config/Dev.xcconfig
       Beta: config/Beta.xcconfig
@@ -87,6 +88,31 @@ targets:
     dependencies:
       - package: KagiStoreKit
         product: KagiStoreKit
+  KagiStoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: KagiStoreTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).app-tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/KagiStore.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KagiStore"
+    dependencies:
+      - target: KagiStore
+  KagiStoreUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: KagiStoreUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).ui-tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KagiStore
+    dependencies:
+      - target: KagiStore
   KagiStoreKitTests:
     type: bundle.unit-test
     platform: iOS
@@ -110,3 +136,5 @@ schemes:
       config: Dev
       targets:
         - KagiStoreKitTests
+        - KagiStoreTests
+        - KagiStoreUITests
