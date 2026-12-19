@@ -58,9 +58,8 @@ flowchart TB
    through `AppEnvironment` / `AppRoute`, not shared state.
 7. **Single SwiftPM target.** `KagiStoreKit/Package.swift` stays one
    target; folder boundaries are enforced statically by
-   `scripts/check_repo.py` and documented in
-   [`../Engineering/SubsystemBoundaries.md`](../Engineering/SubsystemBoundaries.md).
-   A multi-target split is explicitly *not* part of this adoption.
+   `scripts/check_repo.py` against the rules in this file. A
+   multi-target split is explicitly *not* part of this adoption.
 
 ## Signing layout (target contract)
 
@@ -127,7 +126,7 @@ version parsing) — substantive code, not a decorative catch-all.
 | Rule | Enforced by |
 | --- | --- |
 | Folder allowlists, import allowlist, signing/install bans, stale paths, required layout | `scripts/check_repo.py` + its 63 tests |
-| Signing ⊥ Installation, boundary directories | `check_repo` + [`../Engineering/SubsystemBoundaries.md`](../Engineering/SubsystemBoundaries.md) |
+| Signing ⊥ Installation, boundary directories | `check_repo` (`SIGNING_ALLOWED`, `ENGINES_BANNED`, `INSTALLATION_BANNED`, `REQUIRED_DIRS`) |
 | Hybrid exception pinned | selection tests (`NativeSigningTests`, `VerificationSigningTests`) + [CoreHybridException.md](CoreHybridException.md) |
 | UI never touches engine internals | audit (this adoption) + review |
 | Single-target package, iOS 17, zero dependencies | `Package.swift`, `project.yml`, import allowlist |

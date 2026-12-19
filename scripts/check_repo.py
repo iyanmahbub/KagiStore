@@ -229,8 +229,6 @@ REQUIRED_LAYOUT = [
     "KagiStoreKit/Sources/Automation/Rules/AutomationRule.swift",
     "KagiStoreKit/Sources/Containers/GuestApps/GuestAppManifest.swift",
     "KagiStoreKit/Sources/Jobs/Queue/JobQueueStore.swift",
-    "docs/Engineering/SubsystemBoundaries.md",
-    "docs/Engineering/References.md",
     "docs/Guides/RealDeviceValidation.md",
     "KagiStoreKit/Sources/Signing/Preparation/CodeResourcesBuilder.swift",
     "KagiStoreKit/Sources/Signing/Engines/Native/Signing/NativeSigner.swift",
@@ -264,8 +262,8 @@ REQUIRED_LAYOUT = [
 
 #: Directories that must exist: subsystem roots, the signing engine
 #: layout, and the boundary directories documented in
-#: docs/Engineering/SubsystemBoundaries.md. Kept apart from files so
-#: fixtures can create them as directories.
+#: docs/Architecture/README.md. Kept apart from files so fixtures can
+#: create them as directories.
 REQUIRED_DIRS = [
     "KagiStoreKit/Sources/Apps",
     "KagiStoreKit/Sources/Containers",
@@ -276,7 +274,7 @@ REQUIRED_DIRS = [
     "KagiStoreKit/Sources/Signing/Preparation",
     "KagiStoreKit/Sources/Signing/Verification",
     "KagiStoreKit/Sources/Signing/Engines/Native/Verification",
-    # Boundary folders pinned by SubsystemBoundaries.md: local versus
+    # Boundary folders pinned by docs/Architecture/README.md: local versus
     # remote certificates, network versus local transfers, install
     # versus file diagnostics, backup schema migrations, and kit-side
     # extension bundles versus the root Extensions/ targets.
