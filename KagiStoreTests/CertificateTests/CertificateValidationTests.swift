@@ -11,7 +11,10 @@ final class CertificateValidationTests: XCTestCase {
     }
 
     func testRevocationStatusIsEquatable() {
-        XCTAssertEqual(RevocationStatus(state: .valid),
-                       RevocationStatus(state: .valid))
+        // Pin `checkedAt`: the default stamps Date(), which would make
+        // two otherwise-identical statuses differ.
+        let checkedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(RevocationStatus(state: .valid, checkedAt: checkedAt),
+                       RevocationStatus(state: .valid, checkedAt: checkedAt))
     }
 }

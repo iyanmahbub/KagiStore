@@ -5,5 +5,6 @@ import SwiftUI
 struct SigningModeView: View {
     var body: some View {
         ContentUnavailableView("Signing Mode", systemImage: "signature")
+            .navigationTitle("Signing Mode")
     }
 }

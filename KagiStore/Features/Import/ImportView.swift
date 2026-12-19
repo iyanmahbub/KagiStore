@@ -5,5 +5,6 @@ import SwiftUI
 struct ImportView: View {
     var body: some View {
         ContentUnavailableView("Import", systemImage: "square.and.arrow.down")
+            .navigationTitle("Import")
     }
 }

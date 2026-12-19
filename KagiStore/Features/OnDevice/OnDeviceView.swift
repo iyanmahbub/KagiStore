@@ -5,5 +5,6 @@ import SwiftUI
 struct OnDeviceView: View {
     var body: some View {
         ContentUnavailableView("On-Device", systemImage: "iphone")
+            .navigationTitle("On-Device")
     }
 }
