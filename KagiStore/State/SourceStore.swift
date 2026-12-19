@@ -39,7 +39,10 @@ final class SourceStore: ObservableObject {
             save()
             return
         }
-        records = decoded.sorted { $0.sortOrder < $1.sortOrder }
+        records = decoded.sorted { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+            return lhs.sortOrder < rhs.sortOrder
+        }
     }
 
     func save() {
@@ -61,15 +64,35 @@ final class SourceStore: ObservableObject {
     // MARK: - List management
 
     func addSource(url: URL) async {
-        guard !records.contains(where: { $0.feedURL == url }) else {
+        // A repository link becomes its releases endpoint, so the regular
+        // refresh path reads the release list KagiStore understands.
+        let feedURL = url.host?.lowercased() == "github.com"
+            ? (try? GitHubRepository(url.absoluteString))?.releasesAPIURL ?? url
+            : url
+        guard !records.contains(where: { $0.feedURL == feedURL }) else {
             importError = "That source is already in your list."
             return
         }
-        let record = SourceRecord(feedURL: url,
+        let record = SourceRecord(feedURL: feedURL,
                                   sortOrder: (records.map(\.sortOrder).max() ?? -1) + 1)
         records.append(record)
         save()
         await refresh(record)
+    }
+
+    /// Pins or unpins a source to the top of the list, keeping the
+    /// stored order consistent with what the list shows.
+    func toggleFavorite(id: URL) {
+        guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return }
+        records[index].isFavorite.toggle()
+        records.sort { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+            return lhs.sortOrder < rhs.sortOrder
+        }
+        for (position, record) in records.enumerated() {
+            records[position].sortOrder = position
+        }
+        save()
     }
 
     func removeSource(id: URL) {

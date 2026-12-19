@@ -76,7 +76,12 @@ private struct DownloadRow: View {
                     HStack {
                         Text(Theme.byteCount(received))
                         Spacer()
-                        if let total {
+                        if let speed, speed > 0 {
+                            Text("\(Theme.byteCount(Int64(speed)))/s")
+                        }
+                        if let eta {
+                            Text("\(format(eta: eta)) left")
+                        } else if let total {
                             Text(Theme.byteCount(total))
                         }
                     }
@@ -89,9 +94,16 @@ private struct DownloadRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 case .failed(let message):
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(Theme.danger)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(Theme.danger)
+                        if let guidance = InstallFailureExplainer.guidance(for: message) {
+                            Text(guidance)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 case .verifying:
                     Text("Verifying checksum…")
                         .font(.caption)
@@ -137,6 +149,16 @@ private struct DownloadRow: View {
         default:
             return item.isInstall && isActive
         }
+    }
+
+    /// Short human form for the remaining time: "1:05", "4:12", "1:02:03".
+    private func format(eta: TimeInterval) -> String {
+        let seconds = max(0, Int(eta.rounded()))
+        if seconds >= 3600 {
+            return String(format: "%d:%02d:%02d", seconds / 3600,
+                          (seconds % 3600) / 60, seconds % 60)
+        }
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
     private func fraction(received: Int64, total: Int64?) -> Double? {

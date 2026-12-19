@@ -120,15 +120,36 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
     public var lastRefreshed: Date?
     /// Last fetch failure, cleared on success.
     public var lastError: String?
+    /// Pinned to the top of the source list; favorites sort first.
+    public var isFavorite: Bool
 
     public init(feedURL: URL, displayName: String? = nil, isEnabled: Bool = true,
                 sortOrder: Int = 0, lastRefreshed: Date? = nil,
-                lastError: String? = nil) {
+                lastError: String? = nil, isFavorite: Bool = false) {
         self.feedURL = feedURL
         self.displayName = displayName ?? feedURL.host ?? feedURL.absoluteString
         self.isEnabled = isEnabled
         self.sortOrder = sortOrder
         self.lastRefreshed = lastRefreshed
         self.lastError = lastError
+        self.isFavorite = isFavorite
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case feedURL, displayName, isEnabled, sortOrder, lastRefreshed,
+             lastError, isFavorite
+    }
+
+    /// Reads records saved before `isFavorite` existed.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        feedURL = try container.decode(URL.self, forKey: .feedURL)
+        displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
+            ?? feedURL.host ?? feedURL.absoluteString
+        isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
+        lastRefreshed = try container.decodeIfPresent(Date.self, forKey: .lastRefreshed)
+        lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
+        isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
     }
 }

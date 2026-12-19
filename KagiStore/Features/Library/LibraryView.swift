@@ -125,6 +125,7 @@ struct LibraryView: View {
 /// Row for one library entry.
 struct LibraryRow: View {
     let entry: LibraryEntry
+    @EnvironmentObject private var libraryStore: LibraryStore
 
     var body: some View {
         HStack(spacing: 12) {
@@ -157,6 +158,28 @@ struct LibraryRow: View {
             }
         }
         .cardStyle()
+        .contextMenu {
+            if entry.hasUpdate, let update = entry.updateAvailableVersion {
+                Button {
+                    libraryStore.skipUpdate(bundleIdentifier: entry.bundleIdentifier,
+                                            version: update)
+                } label: {
+                    Label("Skip version \(update)", systemImage: "arrow.uturn.forward")
+                }
+                Button {
+                    libraryStore.ignoreUpdates(bundleIdentifier: entry.bundleIdentifier)
+                } label: {
+                    Label("Ignore updates", systemImage: "bell.slash")
+                }
+            }
+            if entry.updatesIgnored || entry.skippedVersion != nil {
+                Button {
+                    libraryStore.resumeUpdates(bundleIdentifier: entry.bundleIdentifier)
+                } label: {
+                    Label("Resume updates", systemImage: "bell")
+                }
+            }
+        }
     }
 
     private var statusColor: Color {

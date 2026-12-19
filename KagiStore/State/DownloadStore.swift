@@ -10,10 +10,14 @@ final class DownloadStore: ObservableObject {
     struct Item: Identifiable, Equatable {
         let id: UUID
         let title: String
-        let state: DownloadState
+        var state: DownloadState
         /// Present for install jobs rather than plain downloads.
-        let installProgress: InstallProgress?
+        var installProgress: InstallProgress?
         let isInstall: Bool
+        /// Transfer rate over the recent sampling window, bytes per second.
+        var speed: Double?
+        /// Estimated seconds left at the current rate, when known.
+        var eta: TimeInterval?
     }
 
     @Published private(set) var items: [Item] = []
@@ -21,6 +25,8 @@ final class DownloadStore: ObservableObject {
     private let manager: DownloadManager
     private let log: StoreLog
     private var observed: Set<UUID> = []
+    /// Recent progress samples per download, for rate estimation.
+    private var samples: [UUID: [(date: Date, received: Int64)]] = [:]
 
     init(manager: DownloadManager, log: StoreLog = .shared) {
         self.manager = manager
@@ -51,7 +57,8 @@ final class DownloadStore: ObservableObject {
                                       expectedSize: expectedSize)
         let id = await manager.enqueue(request)
         items.append(Item(id: id, title: title, state: .queued,
-                          installProgress: nil, isInstall: false))
+                          installProgress: nil, isInstall: false,
+                          speed: nil, eta: nil))
         await observe(id: id, title: title)
     }
 
@@ -63,7 +70,7 @@ final class DownloadStore: ObservableObject {
         let jobID = await queue.submit(request, title: title)
         items.append(Item(id: jobID, title: title, state: .queued,
                           installProgress: InstallProgress(stage: .validating, fraction: 0),
-                          isInstall: true))
+                          isInstall: true, speed: nil, eta: nil))
         await observeInstall(queue: queue, id: jobID, title: title)
     }
 
@@ -107,15 +114,45 @@ final class DownloadStore: ObservableObject {
     }
 
     private func applyDownloadState(_ state: DownloadState, id: UUID, title: String) {
+        var speed: Double?
+        var eta: TimeInterval?
+        if case .running(let received, let total) = state {
+            (speed, eta) = estimate(id: id, received: received, total: total)
+        } else {
+            samples[id] = nil
+        }
         if let index = items.firstIndex(where: { $0.id == id }) {
             items[index].state = state
+            items[index].speed = speed
+            items[index].eta = eta
         } else {
             items.append(Item(id: id, title: title, state: state,
-                              installProgress: nil, isInstall: false))
+                              installProgress: nil, isInstall: false,
+                              speed: speed, eta: eta))
         }
         if case .finished = state {
             log.info("downloads", "Finished \(title)")
         }
+    }
+
+    /// Samples progress over the last few seconds and turns the slope
+    /// into a rate; the ETA is whatever is left at that rate.
+    private func estimate(id: UUID, received: Int64,
+                          total: Int64?) -> (Double, TimeInterval?) {
+        let now = Date()
+        var window = samples[id] ?? []
+        window.append((now, received))
+        window.removeAll { now.timeIntervalSince($0.date) > 5 }
+        samples[id] = window
+        guard let first = window.first, window.count >= 2,
+              now.timeIntervalSince(first.date) > 0.4 else {
+            return (0, nil)
+        }
+        let delta = Double(received - first.received)
+        let rate = delta / now.timeIntervalSince(first.date)
+        guard rate > 0 else { return (0, nil) }
+        guard let total, received < total else { return (rate, nil) }
+        return (rate, TimeInterval(Double(total - received) / rate))
     }
 
     private func observeInstall(queue: InstallQueue, id: UUID, title: String) async {
@@ -152,7 +189,8 @@ final class DownloadStore: ObservableObject {
             items[index].installProgress = progress
         } else {
             items.append(Item(id: id, title: title, state: state,
-                              installProgress: progress, isInstall: true))
+                              installProgress: progress, isInstall: true,
+                              speed: nil, eta: nil))
         }
     }
 }

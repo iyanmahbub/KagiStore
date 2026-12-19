@@ -11,6 +11,15 @@ struct SourcesView: View {
     @State private var importText = ""
     @State private var exportText: String?
     @State private var showExportSheet = false
+    @State private var favoritesOnly = false
+    @State private var showScanner = false
+    @State private var scannerDenied = false
+    @State private var showDirectInstall = false
+
+    private var visibleRecords: [SourceRecord] {
+        guard favoritesOnly else { return sourceStore.records }
+        return sourceStore.records.filter(\.isFavorite)
+    }
 
     var body: some View {
         NavigationStack {
@@ -36,6 +45,12 @@ struct SourcesView: View {
                         .tint(Theme.accent)
                         .disabled(newSourceURL.isEmpty)
                     }
+                    Button {
+                        showDirectInstall = true
+                    } label: {
+                        Label("Install from a repository link", systemImage: "arrow.down.circle")
+                            .font(.subheadline)
+                    }
                 }
 
                 if let error = sourceStore.importError {
@@ -47,15 +62,23 @@ struct SourcesView: View {
                 }
 
                 Section {
-                    ForEach(sourceStore.records) { record in
+                    if visibleRecords.isEmpty {
+                        Text("No favorites yet — tap the star on a source to pin it here.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(visibleRecords) { record in
                         SourceRow(record: record)
                     }
                     .onMove { offsets, destination in
+                        // Drag order applies to the full list; the filter
+                        // only narrows what is on screen.
+                        guard !favoritesOnly else { return }
                         sourceStore.moveSource(from: offsets, to: destination)
                     }
                     .onDelete { offsets in
-                        for offset in offsets {
-                            sourceStore.removeSource(id: sourceStore.records[offset].feedURL)
+                        for offset in offsets where visibleRecords.indices.contains(offset) {
+                            sourceStore.removeSource(id: visibleRecords[offset].feedURL)
                         }
                     }
                 } header: {
@@ -77,6 +100,14 @@ struct SourcesView: View {
                     Button("Done") { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        scannerDenied = false
+                        showScanner = true
+                    } label: {
+                        Label("Scan QR", systemImage: "qrcode.viewfinder")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
                             showImportSheet = true
@@ -95,6 +126,9 @@ struct SourcesView: View {
                         } label: {
                             Label("Export as JSON", systemImage: "doc.text")
                         }
+                        Toggle(isOn: $favoritesOnly) {
+                            Label("Favorites only", systemImage: "star")
+                        }
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
                     }
@@ -105,6 +139,54 @@ struct SourcesView: View {
             }
             .sheet(isPresented: $showExportSheet) {
                 exportSheet
+            }
+            .sheet(isPresented: $showScanner) {
+                scannerSheet
+            }
+            .sheet(isPresented: $showDirectInstall) {
+                GitHubInstallSheet()
+            }
+        }
+    }
+
+    private var scannerSheet: some View {
+        NavigationStack {
+            ZStack {
+                if scannerDenied {
+                    VStack(spacing: 12) {
+                        Image(systemName: "camera.fill")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("Camera access is needed to scan source QR codes.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                    }
+                } else {
+                    QRScannerView(
+                        onScanned: { value in
+                            showScanner = false
+                            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if let url = URL(string: trimmed),
+                               url.scheme == "https" || url.scheme == "http" {
+                                Task { await sourceStore.addSource(url: url) }
+                            } else {
+                                sourceStore.importError =
+                                    "The scanned code does not contain a source URL."
+                            }
+                        },
+                        onDenied: { scannerDenied = true }
+                    )
+                    .ignoresSafeArea()
+                }
+            }
+            .navigationTitle("Scan source")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { showScanner = false }
+                }
             }
         }
     }
@@ -171,7 +253,19 @@ private struct SourceRow: View {
                 .labelsHidden()
                 Text(record.displayName)
                     .font(.subheadline.weight(.medium))
+                if record.isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.accent)
+                }
                 Spacer()
+                Button {
+                    sourceStore.toggleFavorite(id: record.feedURL)
+                } label: {
+                    Image(systemName: record.isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(record.isFavorite ? Theme.accent : .secondary)
+                }
+                .buttonStyle(.plain)
                 if sourceStore.isRefreshing {
                     ProgressView()
                 }
