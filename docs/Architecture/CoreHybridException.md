@@ -68,6 +68,5 @@ Until then: **do not touch it to satisfy Rule 2.**
 ## Where this is also recorded
 
 - [`README.md`](README.md) — gap-status row (`Core engine → exception`)
-- [`../Engineering/References.md`](../Engineering/References.md) —
-  provenance ledger entry
-- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — signing engines section
+- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — pointer from the
+  current-state overview to this folder
