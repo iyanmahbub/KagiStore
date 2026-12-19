@@ -51,8 +51,8 @@ The website in [`docs/website/`](docs/website/) is the distribution surface:
 
 - **Direct install** — the release workflow publishes a signed IPA and an OTA
   manifest; the install page hands the link to the system installer.
-- **Source feed** — add `source.json` from the website in any AltStore-format
-  client to receive KagiStore updates.
+- **Source feed** — add `source.json` from the website to KagiStore's
+  sources to receive KagiStore's own update feed.
 - **Build from source** — see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ```sh

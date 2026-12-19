@@ -62,7 +62,7 @@ enum AppNavigation {
         case .installRemote(let url):
             let request = InstallRequest(
                 source: .remote(url),
-                channel: environment.settingsStore.configuration.preferredChannel,
+                channel: environment.settingsStore.preferredChannel,
                 workspaceDirectory: AppEnvironment.workspaceDirectory)
             await environment.downloadStore.startInstall(request,
                                                          title: url.lastPathComponent)

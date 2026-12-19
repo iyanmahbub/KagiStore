@@ -26,6 +26,51 @@ public struct AppVersion: Codable, Hashable, Sendable {
     /// Parsed form of `versionString` for comparisons.
     public var parsedVersion: VersionNumber { VersionNumber(versionString) }
 
+    private enum CodingKeys: String, CodingKey {
+        case versionString
+        case version
+        case date
+        case localizedDescription
+        case links
+        case minOSVersion
+        case downloadURL
+        case size
+        case sha256
+        case platform
+    }
+
+    /// Decodes both KagiStore's canonical shape and the flat dialect most
+    /// feeds publish: `version` + `downloadURL` (+ `size`, `sha256`) with an
+    /// optional `versions[]` history beside it.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        let versionString = try container.decodeIfPresent(String.self, forKey: .versionString)
+            ?? container.decodeIfPresent(String.self, forKey: .version)
+            ?? ""
+        self.versionString = versionString
+        self.date = try container.decodeIfPresent(Date.self, forKey: .date)
+        self.localizedDescription = try container.decodeIfPresent(
+            String.self, forKey: .localizedDescription)
+        self.minOSVersion = try container.decodeIfPresent(String.self, forKey: .minOSVersion)
+
+        if let links = try container.decodeIfPresent([AppDownloadLink].self, forKey: .links),
+           !links.isEmpty {
+            self.links = links
+        } else if let raw = try container.decodeIfPresent(String.self, forKey: .downloadURL),
+                  let url = URL(string: raw) {
+            // Flat dialect: one implicit link.
+            self.links = [AppDownloadLink(
+                url: url,
+                size: try container.decodeIfPresent(Int64.self, forKey: .size),
+                checksum: try container.decodeIfPresent(String.self, forKey: .sha256),
+                platform: try container.decodeIfPresent(String.self, forKey: .platform)
+                    .flatMap(AppDownloadLink.Platform.init(rawValue:)) ?? .device)]
+        } else {
+            self.links = []
+        }
+    }
+
     /// The preferred link: a device build first, then the smallest download.
     public var preferredLink: AppDownloadLink? {
         let deviceLinks = links.filter { $0.platform == .device }

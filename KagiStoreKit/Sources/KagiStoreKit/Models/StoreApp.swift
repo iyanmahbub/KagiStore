@@ -114,6 +114,7 @@ extension StoreApp: Decodable {
         case bundleIdentifier
         case identifier
         case bundleID
+        case id
         case name
         case subtitle
         case appDescription = "description"
@@ -122,15 +123,23 @@ extension StoreApp: Decodable {
         case category
         case versions
         case websiteURL
+        // Flat dialect fields: the current build sits on the app itself.
+        case version
+        case downloadURL
+        case size
+        case sha256
+        case versionDate
+        case minOSVersion
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        // `bundleIdentifier` is canonical; `identifier` and `bundleID` appear
-        // in older feed dialects and are accepted as aliases.
+        // `bundleIdentifier` is canonical; `identifier`, `bundleID`, and `id`
+        // appear in other feed dialects and are accepted as aliases.
         guard let identifier = try container.decodeIfPresent(String.self, forKey: .bundleIdentifier)
             ?? container.decodeIfPresent(String.self, forKey: .identifier)
-            ?? container.decodeIfPresent(String.self, forKey: .bundleID) else {
+            ?? container.decodeIfPresent(String.self, forKey: .bundleID)
+            ?? container.decodeIfPresent(String.self, forKey: .id) else {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: container.codingPath,
                       debugDescription: "Feed entry is missing bundleIdentifier"))
@@ -150,7 +159,30 @@ extension StoreApp: Decodable {
         } else {
             self.category = .other
         }
-        self.versions = try container.decodeIfPresent([AppVersion].self, forKey: .versions) ?? []
+
+        var decoded = try container.decodeIfPresent([AppVersion].self, forKey: .versions) ?? []
+        // The flat dialect carries the current build directly on the app:
+        // `version` + `downloadURL` (+ size / sha256 / dates).
+        if let flatVersion = try container.decodeIfPresent(String.self, forKey: .version),
+           !flatVersion.isEmpty,
+           let rawURL = try container.decodeIfPresent(String.self, forKey: .downloadURL),
+           let url = URL(string: rawURL) {
+            let flat = AppVersion(
+                versionString: flatVersion,
+                date: try container.decodeIfPresent(Date.self, forKey: .versionDate),
+                links: [AppDownloadLink(
+                    url: url,
+                    size: try container.decodeIfPresent(Int64.self, forKey: .size),
+                    checksum: try container.decodeIfPresent(String.self, forKey: .sha256))],
+                minOSVersion: try container.decodeIfPresent(String.self, forKey: .minOSVersion))
+            if let existing = decoded.firstIndex(where: { $0.versionString == flat.versionString }) {
+                decoded[existing] = flat
+            } else {
+                decoded.insert(flat, at: 0)
+            }
+        }
+        self.versions = decoded
+
         if let rawSite = try container.decodeIfPresent(String.self, forKey: .websiteURL) {
             self.websiteURL = URL(string: rawSite)
         } else {

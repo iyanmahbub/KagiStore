@@ -12,7 +12,7 @@ struct JITView: View {
     @State private var isRunning = false
     @State private var status = ""
 
-    private let scripts = JITScriptRunner.defaultScripts()
+    private let scripts = JITView.builtinScripts()
 
     var body: some View {
         ZStack {
@@ -56,7 +56,6 @@ struct JITView: View {
                     }
                     .buttonStyle(.bordered)
                     .tint(Theme.accent)
-                    .disabled(!canEnableJIT)
                 }
                 .cardStyle()
             }
@@ -74,7 +73,7 @@ struct JITView: View {
             Picker("Script", selection: $selectedScript) {
                 Text("Select…").tag("")
                 ForEach(scripts) { script in
-                    Text(script.title).tag(script.id)
+                    Text(script.name).tag(script.id)
                 }
             }
             .pickerStyle(.menu)
@@ -83,7 +82,7 @@ struct JITView: View {
                 PrimaryButton(title: isRunning ? "Running…" : "Run",
                               systemImage: "play.fill",
                               isEnabled: !selectedScript.isEmpty && !isRunning) {
-                    Task { await runScript() }
+                    runScript()
                 }
                 Button("Clear") {
                     scriptOutput.removeAll()
@@ -107,41 +106,60 @@ struct JITView: View {
         }
     }
 
-    private var canEnableJIT: Bool {
-        // A live link is required for JIT attach; the pairing sheet owns
-        // opening it, and we surface the requirement instead of failing.
-        false
-    }
-
     private func enableJIT(for entry: LibraryEntry) async {
         status = "Pair a device in Tools → Pairing, then retry — JIT attaches over the link."
     }
 
-    private func runScript() async {
+    private func runScript() {
         guard let script = scripts.first(where: { $0.id == selectedScript }) else { return }
         isRunning = true
         defer { isRunning = false }
 
-        let runner = JITScriptRunner()
-        var lines: [String] = []
         do {
-            let result = try await runner.execute(script: script) { line in
-                lines.append(line)
+            let result = try JITScriptRunner.run(script)
+            scriptOutput = result.logLines
+            if !result.launchArguments.isEmpty {
+                scriptOutput.append("launch: \(result.launchArguments.joined(separator: " "))")
             }
-            lines = result
-            status = "Finished in \(String(format: "%.0f", result.duration * 1000)) ms."
-        } catch let failure as JITScriptRunner.ScriptError {
-            switch failure {
-            case .unknownScript:
-                status = "That script is no longer available."
-            case .scriptSyntax(let detail):
-                status = "Script error: \(detail)"
+            if !result.environment.isEmpty {
+                let pairs = result.environment.map { "\($0.key)=\($0.value)" }
+                scriptOutput.append("env: \(pairs.joined(separator: " "))")
             }
-            lines.append("error: \(status)")
+            status = scriptOutput.isEmpty ? "Script finished with no output." : "Finished."
+        } catch JITScriptRunner.ScriptError.unavailable {
+            status = "Script runtime is unavailable on this device."
+        } catch JITScriptRunner.ScriptError.syntaxError(let detail) {
+            status = "Syntax error: \(detail)"
+        } catch JITScriptRunner.ScriptError.runtimeError(let detail) {
+            status = "Runtime error: \(detail)"
         } catch {
             status = error.localizedDescription
-            lines.append("error: \(status)")
         }
-        scriptOutput = lines
+    }
+
+    /// Small built-in scripts that exercise the restricted host API.
+    private static func builtinScripts() -> [JITScript] {
+        [
+            JITScript(bundleIdentifier: "kagi.diag.environment",
+                      name: "Environment report",
+                      source: """
+                      kagi.log("bundle: " + app.bundleIdentifier);
+                      kagi.launch([], {});
+                      """),
+            JITScript(bundleIdentifier: "kagi.diag.arguments",
+                      name: "Forward FPS arguments",
+                      source: """
+                      kagi.log("requesting 60 fps");
+                      kagi.launch(["--fps", "60"], { GL_ES: "3" });
+                      """),
+            JITScript(bundleIdentifier: "kagi.diag.stress",
+                      name: "Warm-up loop",
+                      source: """
+                      for (var i = 0; i < 5; i++) {
+                        kagi.log("warm " + i);
+                      }
+                      kagi.launch([], {});
+                      """),
+        ]
     }
 }

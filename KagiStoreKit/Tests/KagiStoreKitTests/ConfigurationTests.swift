@@ -1,0 +1,84 @@
+import XCTest
+@testable import KagiStoreKit
+
+final class ConfigurationTests: XCTestCase {
+    // MARK: - Configuration store
+
+    func testFileConfigurationRoundTrip() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-config-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let store = FileConfigurationStore(fileURL: url)
+        var configuration = StoreConfiguration.default
+        configuration.appearance = .dark
+        configuration.refreshPolicy = .aggressive
+        configuration.preferredChannel = .ota
+        configuration.allowsCellularDownloads = true
+        configuration.refreshWarningDays = 7
+        configuration.anisetteServerURL = URL(string: "https://anisette.example.test")
+
+        try store.save(configuration)
+        let loaded = try store.load()
+        XCTAssertEqual(loaded, configuration)
+    }
+
+    func testMissingFileLoadsDefaults() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-absent-\(UUID().uuidString).json")
+        let store = FileConfigurationStore(fileURL: url)
+        XCTAssertEqual(try store.load(), .default)
+    }
+
+    func testDefaultConfigurationIsSane() {
+        let configuration = StoreConfiguration.default
+        XCTAssertEqual(configuration.appearance, .system)
+        XCTAssertEqual(configuration.refreshPolicy, .automatic)
+        XCTAssertEqual(configuration.preferredChannel, .tunnel)
+        XCTAssertFalse(configuration.allowsCellularDownloads)
+        XCTAssertTrue(configuration.verifiesDownloads)
+        XCTAssertNil(configuration.anisetteServerURL)
+        XCTAssertNil(configuration.accountRelayURL)
+        XCTAssertGreaterThanOrEqual(configuration.refreshWarningDays, 1)
+    }
+
+    // MARK: - Credential vault
+
+    func testInMemoryVaultBasics() throws {
+        let vault = InMemoryCredentialVault()
+        XCTAssertFalse(vault.contains("secret"))
+        XCTAssertThrowsError(try vault.read(forKey: "secret"))
+
+        try vault.store(Data("value".utf8), forKey: "secret")
+        XCTAssertTrue(vault.contains("secret"))
+        XCTAssertEqual(try vault.read(forKey: "secret"), Data("value".utf8))
+
+        try vault.store(string: "json-blob", forKey: "index")
+        XCTAssertEqual(try vault.readString(forKey: "index"), "json-blob")
+
+        try vault.delete(forKey: "secret")
+        XCTAssertFalse(vault.contains("secret"))
+        XCTAssertThrowsError(try vault.read(forKey: "secret"))
+    }
+
+    // MARK: - Store errors
+
+    func testStoreErrorUserFacingCopy() {
+        let offline = StoreError.networkUnavailable
+        XCTAssertFalse(offline.localizedDescription.isEmpty)
+        XCTAssertNotNil(offline.recoverySuggestion)
+
+        let decoding = StoreError.decodingFailed("missing key 'apps'")
+        XCTAssertTrue(decoding.localizedDescription.contains("missing key 'apps'"))
+
+        XCTAssertNotNil(StoreError.notFound.localizedDescription)
+        XCTAssertNotNil(StoreError.cancelled.localizedDescription)
+    }
+
+    // MARK: - Expiry-driven refresh defaults
+
+    func testRefreshWarningDaysIsPositive() {
+        XCTAssertGreaterThanOrEqual(StoreConfiguration.default.refreshWarningDays, 1)
+        XCTAssertLessThanOrEqual(StoreConfiguration.default.refreshWarningDays, 30)
+    }
+}
