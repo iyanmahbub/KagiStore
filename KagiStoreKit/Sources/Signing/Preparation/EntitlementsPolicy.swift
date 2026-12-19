@@ -12,6 +12,7 @@ public enum EntitlementsPolicy {
         case profileDoesNotCover(bundleIdentifier: String, pattern: String)
         case profileExpired(Date)
         case missingTeamIdentifier
+        case unsupportedEntitlementValue
     }
 
     /// Builds the entitlements plist for one signed binary.
@@ -89,6 +90,18 @@ public enum EntitlementsPolicy {
             }
         }
 
+        // A profile may grant keychain groups as a wildcard (`TEAM.*`);
+        // the signed binary must carry the exact application identifier
+        // instead of the pattern.
+        if let groups = result["keychain-access-groups"] as? [String] {
+            let expanded = groups.map { group -> String in
+                group.hasSuffix(".*")
+                    ? (result["application-identifier"] as? String ?? group)
+                    : group
+            }
+            result["keychain-access-groups"] = expanded
+        }
+
         return result
     }
 
@@ -97,6 +110,74 @@ public enum EntitlementsPolicy {
     public static func encode(_ entitlements: [String: Any]) throws -> Data {
         try PropertyListSerialization.data(fromPropertyList: entitlements,
                                            format: .binary, options: 0)
+    }
+
+    /// Encodes resolved entitlements as the DER document the signature's
+    /// DER-entitlements slot carries: a SET holding version `1` and the
+    /// entitlement dictionary, with dictionary keys sorted, strings as
+    /// UTF8, booleans as ASN.1 BOOL, and arrays as sequences.
+    public static func encodeDER(_ entitlements: [String: Any]) throws -> Data {
+        var inner = Data([0x02, 0x01, 0x01])
+        inner.append(try derValue(entitlements))
+        return Data([0x70]) + derLength(inner.count) + inner
+    }
+
+    private static func derValue(_ value: Any) throws -> Data {
+        if let number = value as? NSNumber,
+           CFGetTypeID(number) == CFBooleanGetTypeID() {
+            return Data([0x01, 0x01, number.boolValue ? 0xFF : 0x00])
+        }
+        if let string = value as? String {
+            let bytes = Data(string.utf8)
+            return Data([0x0C]) + derLength(bytes.count) + bytes
+        }
+        if let number = value as? NSNumber {
+            let bytes = derInteger(number.int64Value)
+            return Data([0x02]) + derLength(bytes.count) + bytes
+        }
+        if let data = value as? Data {
+            return Data([0x04]) + derLength(data.count) + data
+        }
+        if let array = value as? [Any] {
+            var inner = Data()
+            for element in array {
+                inner.append(try derValue(element))
+            }
+            return Data([0x30]) + derLength(inner.count) + inner
+        }
+        if let dictionary = value as? [String: Any] {
+            var inner = Data()
+            for key in dictionary.keys.sorted() {
+                var pair = Data([0x0C]) + derLength(key.count) + Data(key.utf8)
+                pair.append(try derValue(dictionary[key] ?? ""))
+                inner.append(Data([0x30]) + derLength(pair.count) + pair)
+            }
+            return Data([0xB0]) + derLength(inner.count) + inner
+        }
+        throw PolicyError.unsupportedEntitlementValue
+    }
+
+    private static func derInteger(_ value: Int64) -> Data {
+        var bytes = Data()
+        var remaining = UInt64(bitPattern: value)
+        repeat {
+            bytes.insert(UInt8(truncatingIfNeeded: remaining), at: 0)
+            remaining >>= 8
+        } while remaining > 0
+        if let first = bytes.first, first & 0x80 != 0 {
+            bytes.insert(0x00, at: 0)
+        }
+        return bytes
+    }
+
+    private static func derLength(_ count: Int) -> Data {
+        if count < 0x80 {
+            return Data([UInt8(count)])
+        }
+        if count < 0x100 {
+            return Data([0x81, UInt8(count)])
+        }
+        return Data([0x82, UInt8(count >> 8), UInt8(count & 0xFF)])
     }
 
     /// The keys a profile grants, for the certificates UI.

@@ -145,12 +145,18 @@ public actor InstallPipeline {
                 injectionOptions: request.injectionOptions,
                 appGroups: request.appGroups)
             // Signer choice is capability-driven: an injected signer
-            // wins, otherwise selection resolves per request and fails
-            // closed when nothing qualifies.
-            let signer = try signer
-                ?? SignerSelector().select(for: signRequest,
-                                               configuration: signingConfiguration)
-            outcome = try await signer.sign(signRequest)
+            // wins with no fallback, otherwise the selector runs the
+            // request — walking compatible backends when the
+            // configuration allows it — and fails closed when nothing
+            // qualifies.
+            if let signer {
+                outcome = try await signer.sign(signRequest)
+            } else {
+                let run = try await SignerSelector().run(
+                    for: signRequest, configuration: signingConfiguration)
+                outcome = run.result
+                log.info("install", run.report.summary)
+            }
         } catch let failure as StoreError {
             if case .cancelled = failure { throw InstallFailure.cancelled }
             throw InstallFailure.signingFailed(failure.errorDescription ?? "unknown")

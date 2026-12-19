@@ -225,6 +225,134 @@ final class SigningTests: XCTestCase {
         XCTAssertEqual(slot5, Data(repeating: 5, count: 32))
     }
 
+    // MARK: - DER-encoded entitlements
+
+    func testEntitlementsDERDocumentLayout() throws {
+        let der = try EntitlementsPolicy.encodeDER(["get-task-allow": true])
+        var expected = Data([0x70, 0x1C,              // SET, 28 bytes
+                             0x02, 0x01, 0x01,        // INTEGER 1
+                             0xB0, 0x17,              // dictionary, 23 bytes
+                             0x30, 0x15,              // pair, 21 bytes
+                             0x0C, 0x10])             // UTF8String, 16 bytes
+        expected.append(contentsOf: "get-task-allow".utf8)
+        expected.append(contentsOf: [0x01, 0x01, 0xFF])  // BOOLEAN true
+        XCTAssertEqual(der, expected)
+    }
+
+    func testKeychainWildcardGroupsExpandToTheApplicationIdentifier() throws {
+        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
+            extraEntitlements: """
+            <key>keychain-access-groups</key>
+            <array>
+                <string>TEAM123.*</string>
+                <string>TEAM123.com.example.shared</string>
+            </array>
+            """))
+        let resolved = try EntitlementsPolicy.resolve(
+            profile: profile, bundleIdentifier: "com.example.app")
+        XCTAssertEqual(resolved["keychain-access-groups"] as? [String],
+                       ["TEAM123.com.example.app",
+                        "TEAM123.com.example.shared"],
+                       "wildcard groups become the exact application identifier")
+    }
+
+    // MARK: - Resource seal
+
+    func testCodeResourcesSealExcludesSignatureAndMainExecutable() throws {
+        let bundle = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Seal-\(UUID().uuidString).app", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: bundle) }
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict>
+        <key>CFBundleExecutable</key><string>Demo</string>
+        </dict></plist>
+        """
+        try Data(plist.utf8).write(to: bundle.appendingPathComponent("Info.plist"))
+        try Data("exe".utf8).write(to: bundle.appendingPathComponent("Demo"))
+        try FileManager.default.createDirectory(
+            at: bundle.appendingPathComponent("Frameworks"), withIntermediateDirectories: true)
+        try Data("dylib".utf8).write(to: bundle.appendingPathComponent("Frameworks/Kit.dylib"))
+        try FileManager.default.createDirectory(
+            at: bundle.appendingPathComponent("Base.lproj"),
+            withIntermediateDirectories: true)
+        try Data("base".utf8).write(to: bundle.appendingPathComponent(
+            "Base.lproj/Localizable.strings"))
+        try FileManager.default.createDirectory(
+            at: bundle.appendingPathComponent("fr.lproj"),
+            withIntermediateDirectories: true)
+        try Data("french".utf8).write(to: bundle.appendingPathComponent(
+            "fr.lproj/Localizable.strings"))
+        try Data("junk".utf8).write(to: bundle.appendingPathComponent(".DS_Store"))
+        try FileManager.default.createDirectory(
+            at: bundle.appendingPathComponent("_CodeSignature"),
+            withIntermediateDirectories: true)
+        try Data("stale".utf8).write(to: bundle.appendingPathComponent(
+            "_CodeSignature/CodeResources"))
+        try FileManager.default.createSymbolicLink(
+            at: bundle.appendingPathComponent("alias"),
+            withDestinationURL: URL(fileURLWithPath: "Demo"))
+
+        let seal = try CodeResourcesBuilder.build(bundleDirectory: bundle,
+                                                  mainExecutableName: "Demo")
+        let parsed = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: seal, format: nil) as? [String: Any])
+        let files = try XCTUnwrap(parsed["files"] as? [String: Any])
+        let files2 = try XCTUnwrap(parsed["files2"] as? [String: Any])
+
+        XCTAssertTrue(files["Frameworks/Kit.dylib"] is Data)
+        XCTAssertFalse(files["Base.lproj/Localizable.strings"] is [String: Any],
+                       "Base.lproj files hash without the optional marker")
+        let localized = try XCTUnwrap(files["fr.lproj/Localizable.strings"] as? [String: Any])
+        XCTAssertEqual(localized["optional"] as? Bool, true)
+        XCTAssertNotNil(localized["hash"] as? Data)
+
+        XCTAssertNil(files["Demo"], "the executable hashes through its code directory")
+        XCTAssertNil(files[".DS_Store"])
+        XCTAssertNil(files["_CodeSignature/CodeResources"], "stale seals are replaced")
+        XCTAssertNil(files2["Info.plist"], "Info.plist is rules2-only")
+        let symlink = try XCTUnwrap(files2["alias"] as? [String: Any])
+        XCTAssertEqual(symlink["symlink"] as? String, "Demo")
+        XCTAssertNil(files["alias"], "symlinks record a target, not a hash")
+
+        let rules2 = try XCTUnwrap(parsed["rules2"] as? [String: Any])
+        XCTAssertNotNil(rules2["^Info\\.plist$"])
+        XCTAssertNotNil(parsed["rules"] as? [String: Any])
+    }
+
+    // MARK: - Embedded entitlements
+
+    func testEmbeddedEntitlementsReader() throws {
+        var image = try MachOImage(data: Self.makeMachO())
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: ["application-identifier": "TEAM123.com.example.app",
+                               "get-task-allow": true],
+            format: .xml, options: 0)
+        let codeDirectory = CodeSignatureBuilder.codeDirectory(.init(
+            identifier: "com.example.app", teamIdentifier: "TEAM123",
+            flags: 0, codeLimit: 48,
+            pageHashes: [Data(repeating: 1, count: 32)],
+            specialHashes: [:]))
+        let requirements = CodeSignatureBuilder.requirementsBlob(
+            identifier: "com.example.app")
+        let entitlements = CodeSignatureBuilder.entitlementsBlob(plist)
+        let blob = CodeSignatureBuilder.embed(codeDirectory: codeDirectory,
+                                              requirements: requirements,
+                                              entitlements: entitlements,
+                                              cms: nil)
+        image.attachSignature(blob, at: 48)
+
+        let read = try XCTUnwrap(try EmbeddedEntitlements.read(from: image.data))
+        XCTAssertEqual(read["application-identifier"] as? String,
+                       "TEAM123.com.example.app")
+        XCTAssertEqual(read["get-task-allow"] as? Bool, true)
+
+        XCTAssertNil(try EmbeddedEntitlements.read(from: Self.makeMachO()),
+                     "an unsigned image carries no entitlements")
+    }
+
     // MARK: - Helpers
 
     /// Minimal thin arm64 image with an empty code-signature slot at 48.
@@ -247,7 +375,8 @@ final class SigningTests: XCTestCase {
 
     private static func makeProfileData(
         applicationIdentifier: String = "TEAM123.com.example.app",
-        expiration: Date = Date().addingTimeInterval(30 * 86_400)
+        expiration: Date = Date().addingTimeInterval(30 * 86_400),
+        extraEntitlements: String = ""
     ) -> Data {
         let iso = ISO8601DateFormatter()
         let plist = """
@@ -265,6 +394,7 @@ final class SigningTests: XCTestCase {
                 <key>application-identifier</key><string>\(applicationIdentifier)</string>
                 <key>team-identifier</key><string>TEAM123</string>
                 <key>get-task-allow</key><true/>
+                \(extraEntitlements)
             </dict>
             <key>ProvisionedDevices</key><array><string>device-udid-1</string></array>
         </dict>

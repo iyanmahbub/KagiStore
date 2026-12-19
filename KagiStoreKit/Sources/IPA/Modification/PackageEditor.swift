@@ -153,11 +153,33 @@ public struct PackageEditor: Sendable {
         let newIdentifier = options.resolvedBundleIdentifier(current: currentIdentifier)
         if newIdentifier != currentIdentifier {
             plist["CFBundleIdentifier"] = newIdentifier
+            // WatchKit targets that pointed at the old identifier follow
+            // the rename, the way the platform signer keeps them in sync.
+            for key in ["WKAppBundleIdentifier", "WKCompanionAppBundleIdentifier"] {
+                if plist[key] as? String == currentIdentifier {
+                    plist[key] = newIdentifier
+                }
+            }
         }
+        // A device allow-list would block installation on every other
+        // device; the platform signer always drops it.
+        plist.removeValue(forKey: "UISupportedDevices")
 
         let updated = try PropertyListSerialization.data(fromPropertyList: plist,
                                                         format: .xml, options: 0)
         try updated.write(to: infoURL, options: .atomic)
+
+        // Nested bundles that borrowed the original identifier keep their
+        // prefix relationship after a rename, and their WatchKit targets
+        // follow their own bundle.
+        if newIdentifier != currentIdentifier {
+            Self.rewriteNestedIdentifiers(in: appDirectory,
+                                          from: currentIdentifier,
+                                          to: newIdentifier)
+        }
+
+        // FairPlay decryption state never belongs in a resigned package.
+        try? fileManager.removeItem(at: appDirectory.appendingPathComponent("SC_Info"))
 
         if options.removeProvisioning {
             let profile = appDirectory.appendingPathComponent("embedded.mobileprovision")
@@ -171,7 +193,10 @@ public struct PackageEditor: Sendable {
             let components = relative.split(separator: "/").map(String.init)
             guard !components.contains("..") else { continue }
             var target = appDirectory
-            for component in components { target.appendingPathComponent(component) }
+            for component in components {
+                target = target.appendingPathComponent(component)
+            }
+            guard target.path.hasPrefix(appDirectory.path) else { continue }
             if fileManager.fileExists(atPath: target.path) {
                 try? fileManager.removeItem(at: target)
             }
@@ -186,6 +211,42 @@ public struct PackageEditor: Sendable {
         }
 
         return newIdentifier
+    }
+
+    // MARK: - Nested identifiers
+
+    /// Rewrites `CFBundleIdentifier` in every nested code bundle that
+    /// borrowed `oldIdentifier` as a prefix, and repoints that bundle's
+    /// WatchKit targets, so a renamed main bundle keeps its extensions
+    /// aligned.
+    private static func rewriteNestedIdentifiers(in directory: URL,
+                                                 from oldIdentifier: String,
+                                                 to newIdentifier: String) {
+        let fileManager = FileManager.default
+        guard let enumerator = fileManager.enumerator(at: directory,
+                                                      includingPropertiesForKeys: [.isDirectoryKey]) else { return }
+        for case let url as URL in enumerator {
+            guard CodeResourcesBuilder.isCodeBundleDirectory(url.lastPathComponent) else { continue }
+            let plistURL = url.appendingPathComponent("Info.plist")
+            guard let data = try? Data(contentsOf: plistURL),
+                  var plist = (try? PropertyListSerialization.propertyList(from: data,
+                                                                          options: [],
+                                                                          format: nil)) as? [String: Any],
+                  let current = plist["CFBundleIdentifier"] as? String,
+                  current != newIdentifier,
+                  current.hasPrefix(oldIdentifier) else { continue }
+            let renamed = newIdentifier + String(current.dropFirst(oldIdentifier.count))
+            plist["CFBundleIdentifier"] = renamed
+            for key in ["WKAppBundleIdentifier", "WKCompanionAppBundleIdentifier"] {
+                if plist[key] as? String == current {
+                    plist[key] = renamed
+                }
+            }
+            guard let rewritten = try? PropertyListSerialization.data(fromPropertyList: plist,
+                                                                     format: .xml,
+                                                                     options: 0) else { continue }
+            try? rewritten.write(to: plistURL, options: .atomic)
+        }
     }
 
     // MARK: - Icons
