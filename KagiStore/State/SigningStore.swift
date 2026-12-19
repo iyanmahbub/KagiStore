@@ -146,9 +146,12 @@ final class SigningStore: ObservableObject {
 
     func signIn(email: String, password: String, code: String?) async {
         let settings = SettingsStore.snapshot
-        let anisette: AnisetteProvider = settings.anisetteServerURL.map {
-            RemoteAnisetteProvider(serverURL: $0)
-        } ?? UnconfiguredAnisetteProvider()
+        let anisette: AnisetteProvider
+        if let serverURL = settings.anisetteServerURL {
+            anisette = RemoteAnisetteProvider(serverURL: serverURL)
+        } else {
+            anisette = UnconfiguredAnisetteProvider()
+        }
         let authorizer = RelayAccountAuthorizer(relayURL: settings.accountRelayURL,
                                                 anisette: anisette)
         do {

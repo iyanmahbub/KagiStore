@@ -24,10 +24,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>app.kagistore.ios</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>$(KAGI_URL_SCHEME)</string>
+				<string>$(URL_SCHEME)</string>
 			</array>
 		</dict>
 	</array>
@@ -55,6 +55,6 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Location simulation may use system services while testing routes.</string>
 	<key>KagiRepositoryFeedURL</key>
-	<string>$(KAGI_REPOSITORY_FEED_URL)</string>
+	<string>$(APP_REPOSITORY_FEED_URL)</string>
 </dict>
 </plist>

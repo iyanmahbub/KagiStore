@@ -1,5 +1,6 @@
 import SwiftUI
 import KagiStoreKit
+import UniformTypeIdentifiers
 
 /// The local library: imported and installed apps, expiry, updates.
 struct LibraryView: View {
