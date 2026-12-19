@@ -129,7 +129,17 @@ ALLOWED_KIT_DIRS = {
 #: remains until the Store tab lands; every other name is target or
 #: current layout.
 ALLOWED_APP_DIRS = {"App", "Features", "DesignSystem", "Resources",
-                    "PreviewContent", "Intents"}
+                    "PreviewContent"}
+
+#: Approved `Signing/` subfolders — the backend layout, with injection
+#: and hooking kept outside the backends themselves.
+SIGNING_ALLOWED = {
+    "Contracts", "Selection", "Backends", "Injection", "Hooking",
+    "Preparation", "AppModification", "Presets", "Verification",
+    "Diagnostics",
+}
+#: Approved `Signing/Backends/` implementations.
+BACKENDS_ALLOWED = {"Core", "Standard", "Native"}
 ALLOWED_FEATURE_DIRS = {
     "Store", "Search", "Library", "Downloads", "Updates", "Sources", "Import",
     "Signing", "Installation", "OnDevice", "Certificates", "Accounts",
@@ -189,6 +199,23 @@ REQUIRED_LAYOUT = [
     "README.md",
     ".github/workflows/ci.yml",
     ".github/workflows/pages.yml",
+    "Extensions/AppIntents",
+    "KagiStoreTests/DeepLinkRouterTests.swift",
+    "KagiStoreUITests/SmokeTests.swift",
+    "KagiStoreKit/Sources/KagiStoreKit/Jobs/Queue/JobState.swift",
+]
+
+#: Directories that must exist: subsystem roots and the signing
+#: backend layout. Kept apart from files so fixtures can create them
+#: as directories.
+REQUIRED_DIRS = [
+    "KagiStoreKit/Sources/KagiStoreKit/Apps",
+    "KagiStoreKit/Sources/KagiStoreKit/Containers",
+    "KagiStoreKit/Sources/KagiStoreKit/Automation",
+    "KagiStoreKit/Sources/KagiStoreKit/Jobs",
+    "KagiStoreKit/Sources/KagiStoreKit/Signing/Backends",
+    "KagiStoreKit/Sources/KagiStoreKit/Signing/Preparation",
+    "KagiStoreKit/Sources/KagiStoreKit/Signing/Verification",
 ]
 
 
@@ -199,6 +226,9 @@ def check_layout() -> list[str]:
     for relative in REQUIRED_LAYOUT:
         if not (REPO_ROOT / relative).exists():
             problems.append(f"missing required file: {relative}")
+    for relative in REQUIRED_DIRS:
+        if not (REPO_ROOT / relative).is_dir():
+            problems.append(f"missing required directory: {relative}")
     return problems
 
 
@@ -385,7 +415,14 @@ def check_boundaries() -> list[Violation]:
         violations.append(Violation(
             app_root / "Features", 0, f"unknown feature module: {name}"))
 
-    backends_root = kit_root / "Signing" / "Backends"
+    signing_root = kit_root / "Signing"
+    for name in sorted(_dir_names(signing_root) - SIGNING_ALLOWED):
+        violations.append(Violation(
+            signing_root, 0, f"unknown Signing folder: {name}"))
+    backends_root = signing_root / "Backends"
+    for name in sorted(_dir_names(backends_root) - BACKENDS_ALLOWED):
+        violations.append(Violation(
+            backends_root, 0, f"unknown Signing/Backends folder: {name}"))
     installation_root = kit_root / "Installation"
     for root, pattern, message in (
         (backends_root, BACKEND_BANNED,

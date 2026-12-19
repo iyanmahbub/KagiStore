@@ -53,6 +53,8 @@ class LayoutTests(FixtureTree):
             ".github/workflows/pages.yml",
         ]:
             self.write(required, "placeholder")
+        for required_dir in getattr(check_repo, "REQUIRED_DIRS", []):
+            (self.root / required_dir).mkdir(parents=True, exist_ok=True)
         self.assertEqual(check_repo.check_layout(), [])
 
     def test_root_website_is_rejected(self) -> None:
@@ -195,6 +197,20 @@ class BoundaryTests(FixtureTree):
             .mkdir(parents=True)
         violations = check_repo.check_boundaries()
         self.assertTrue(any("unknown KagiStoreKit subsystem" in str(v)
+                            for v in violations))
+
+    def test_unknown_signing_folder_is_caught(self) -> None:
+        (self.root / "KagiStoreKit/Sources/KagiStoreKit/Signing/Widgets")\
+            .mkdir(parents=True)
+        violations = check_repo.check_boundaries()
+        self.assertTrue(any("unknown Signing folder" in str(v)
+                            for v in violations))
+
+    def test_unknown_backend_folder_is_caught(self) -> None:
+        (self.root / "KagiStoreKit/Sources/KagiStoreKit/Signing/Backends/Magic")\
+            .mkdir(parents=True)
+        violations = check_repo.check_boundaries()
+        self.assertTrue(any("unknown Signing/Backends folder" in str(v)
                             for v in violations))
 
     def test_unknown_feature_module_is_caught(self) -> None:

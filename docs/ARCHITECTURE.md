@@ -21,19 +21,24 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 │  Accounts        AppleID · Sessions · DeveloperPortal                 │
 │  Certificates    Identity · Revocation                                │
 │  Provisioning    Profiles (payload extraction; CMS verify separate)   │
-│  Signing         Contracts · Selection · Support · Backends/{Core,    │
+│  Signing         Contracts · Selection · Backends/{Core, Standard,    │
+│                  Native} · Preparation · Verification                 │
 │                  Standard, Native}                                    │
 │  IPA             Inspection · Archive · Modification                  │
 │  Installation    InstallationService · Diagnostics                    │
 │  OnDevice        Tunnel · LocalHTTPS · WirelessInstallation           │
 │  Devices         Pairing · Communication · Location                   │
 │  Sources         Parsing · Providers · Refresh · Repository · Security│
+│  Apps            Library · Installed · Imported · Updates · History   │
 │  Downloads       Queue                                                │
 │  Updates         ProfileRefresh                                       │
+│  Containers      LiveContainer · AppGroups · Storage · Diagnostics    │
 │  Tweaks          Injection · Packages                                 │
+│  Automation      Shortcuts · AppIntents · Refresh · Rules · History   │
 │  JIT             Sessions                                             │
 │  Files           Import                                               │
 │  Backup          Export                                               │
+│  Jobs            Queue · Operations · Recovery · Diagnostics          │
 │  SystemServices  Networking · Logging · Keychain · Security · Storage │
 │  Shared          Models · Errors · Utilities                          │
 └───────────────────────────────────────────────────────────────────────┘
@@ -46,8 +51,11 @@ subsystem list: `Accounts`, `Certificates`, `Provisioning`, `Signing`,
 `IPA`, `OnDevice`, `Installation`, `Devices`, `Sources`, `Apps`,
 `Downloads`, `Updates`, `Tweaks`, `Containers`, `JIT`, `Files`,
 `Automation`, `Backup`, `Jobs`, `SystemServices`, `Shared`. Folders that
-have no code yet (`Apps`, `Containers`, `Automation`, `Jobs`) appear as
-subsystems land; the folder list is enforced by `scripts/check_repo.py`.
+present as boundaries: `Jobs` carries the `JobState` lifecycle
+contract (`queued → preparing → running → verifying → completed`, plus
+`failed`, `interrupted`, `retryPending`, `cancelled`), and the rest
+wait for their first implementation. The folder list is enforced by
+`scripts/check_repo.py`.
 
 **The package is still a single Swift target.** Folder separation is
 organizational, not target-level isolation: any file can reference any
@@ -85,11 +93,14 @@ choice, or the automatic selection that walks a compatibility table and
   it produced, re-hashes code-directory pages, and checks the embedded
   profile before reporting success.
 
-Backends share low-level primitives through `Signing/Support`
-(code-signature builder, CMS, Mach-O image, entitlements policy,
-structural verifier) and `Shared`/`SystemServices` utilities (DER,
-SHA-256); they never call each other, and they never reference
-`Installation` types. `Installation` resolves its signer per request
+Backends share low-level primitives through `Signing/Preparation`
+(bundle support, code-signature builder, CMS, Mach-O image,
+entitlements policy) and `Signing/Verification` (structural
+verifier), plus `Shared`/`SystemServices` utilities (DER, SHA-256);
+they never call each other, and they never reference `Installation`
+types. `Signing/Injection/`, `Hooking/`, `AppModification/`,
+`Presets/`, and `Diagnostics/` are separate boundaries — injection
+and hooking never live inside a backend. `Installation` resolves its signer per request
 through `SignerSelector` unless a caller injects one explicitly.
 
 ## Boundary guards
