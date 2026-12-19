@@ -20,12 +20,15 @@ final class SignerSelectorTests: XCTestCase {
         XCTAssertTrue(signer.supports(required))
     }
 
-    func testDeepVerificationResolvesToNative() throws {
+    func testDeepVerificationResolvesToTheHybridThatDeliversIt() throws {
+        // Core runs Native first, so the preference walk may satisfy
+        // deep verification with the hybrid; the requirement itself
+        // must still be declared by whoever is picked.
         var required = baseline
         required.insert(.deepVerification)
         let signer = try SignerSelector().select(
             required: required, configuration: .default)
-        XCTAssertEqual(signer.id, .native)
+        XCTAssertEqual(signer.id, .core)
         XCTAssertTrue(signer.supports(required))
     }
 

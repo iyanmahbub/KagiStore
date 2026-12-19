@@ -62,7 +62,7 @@ public struct SigningRequest: Sendable {
     }
 
     /// Emits one progress event when a handler is attached.
-    func report(_ stage: SigningProgressStage, fraction: Double,
+    func report(_ stage: SigningProgressStage, _ fraction: Double,
                 detail: String? = nil) {
         progressHandler?(SigningProgress(stage: stage, fraction: fraction,
                                          detail: detail))

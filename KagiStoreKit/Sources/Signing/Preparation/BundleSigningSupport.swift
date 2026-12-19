@@ -52,6 +52,7 @@ enum BundleSigningSupport {
                            signedIdentifier: String,
                            profile: ProvisioningProfile,
                            request: SigningRequest) throws -> Int {
+        stripStaleArtifacts(in: appDirectory)
         let bundles = collectCodeBundles(appDirectory: appDirectory,
                                          appInfo: appInfo,
                                          signedIdentifier: signedIdentifier)
@@ -115,6 +116,39 @@ enum BundleSigningSupport {
             signedCount += 1
         }
         return signedCount
+    }
+
+    /// Removes leftovers that must not ship inside the freshly signed
+    /// package: stale `_CodeSignature` directories (every code bundle's
+    /// seal is rewritten during this run), placeholder/junk signature
+    /// markers, and watch app bundles missing an Info.plist that
+    /// could never launch.
+    private static func stripStaleArtifacts(in appDirectory: URL) {
+        let manager = FileManager.default
+        var stale: [URL] = []
+        if let enumerator = manager.enumerator(at: appDirectory,
+                                               includingPropertiesForKeys: [.isDirectoryKey]) {
+            for case let url as URL in enumerator
+            where url.lastPathComponent == "_CodeSignature" {
+                stale.append(url)
+            }
+        }
+        for name in ["com.apple.WatchPlaceholder", "SignedByEsign"] {
+            stale.append(appDirectory.appendingPathComponent(name))
+        }
+        for url in stale {
+            try? manager.removeItem(at: url)
+        }
+
+        let watch = appDirectory.appendingPathComponent("Watch")
+        if let contents = try? manager.contentsOfDirectory(
+            at: watch, includingPropertiesForKeys: nil) {
+            for app in contents where app.pathExtension == "app"
+                && !manager.fileExists(
+                    atPath: app.appendingPathComponent("Info.plist").path) {
+                try? manager.removeItem(at: app)
+            }
+        }
     }
 
     /// Every Mach-O file under `root`, unordered; `signImages` decides

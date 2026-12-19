@@ -16,6 +16,7 @@ public struct ZipArchiveReader {
         case unsupportedFeature(String)
         case entryNotFound(String)
         case crcMismatch(entry: String, expected: UInt32, actual: UInt32)
+        case insufficientDiskSpace(needed: Int64, available: Int64)
     }
 
     /// One member of the archive as described by the central directory.
@@ -116,6 +117,17 @@ public struct ZipArchiveReader {
     public func extract(prefix: String, to directory: URL) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Fail before the disk fills mid-unpack: the payload size is
+        // known from the central directory; half again plus a floor
+        // covers filesystem overhead and temporary files.
+        let payload = entries(withPrefix: prefix)
+            .reduce(Int64(0)) { $0 + max($1.uncompressedSize, 0) }
+        let needed = payload + payload / 2 + 64 * 1_048_576
+        let available = manager.availableImportantCapacity(at: directory)
+        if available < needed {
+            throw ZipError.insufficientDiskSpace(needed: needed,
+                                                 available: available)
+        }
         for entry in entries(withPrefix: prefix) {
             let relative = String(entry.name.dropFirst(prefix.count))
             guard !relative.isEmpty else { continue }
@@ -380,3 +392,18 @@ public struct ZipArchiveReader {
 
 /// A slice of the archive's backing store without copying.
 typealias DataSlice = Data
+
+extension ZipArchiveReader.ZipError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .insufficientDiskSpace(let needed, let available):
+            let needMB = needed / 1_048_576
+            let freeMB = available / 1_048_576
+            return "Not enough free storage to unpack this package. "
+                + "About \(needMB) MB is needed but only \(freeMB) MB "
+                + "is free. Free up space and try again."
+        default:
+            return nil
+        }
+    }
+}

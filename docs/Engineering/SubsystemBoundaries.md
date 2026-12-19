@@ -68,6 +68,14 @@ without updating this document fails `check_repo`.
   targets and share the app group. Kit code never reaches for
   extension-target APIs, and the root targets never contain bundle
   modification logic.
+- **`Signing/Verification/` vs `Signing/Backends/`**: Verification is
+  the shared pre/post-sign checking layer — structural verification
+  of a finished package and the embedded-entitlements reader that
+  preflight, keychain merging, and diagnostics all use, regardless of
+  which backend signed. Backend-scoped checkers stay with the backend
+  that declares the capability: deep signature re-parsing lives under
+  `Backends/Native/Verification/` because only Native declares
+  `deepVerification`.
 
 ## Why it matters
 

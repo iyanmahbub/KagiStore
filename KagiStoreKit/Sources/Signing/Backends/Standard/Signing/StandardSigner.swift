@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Stages, in order: validate → stage → modify → embed → sign → verify.
 /// Each stage completes before the next begins, and the run only
-/// reports success after `StandardVerifier` re-opens the output and
+/// reports success after `StructuralVerifier` re-opens the output and
 /// confirms it structurally. This signer does not inject tweak
 /// payloads — requests that carry injections resolve to a signer that
 /// declares that capability instead.
@@ -88,7 +88,8 @@ public struct StandardSigner: CodeSigner {
 
         let signedCount = try BundleSigningSupport.signImages(
             workspace: workspace, appDirectory: appDirectory, appInfo: appInfo,
-            signedIdentifier: signedIdentifier, profile: profile, request: request)
+            signedIdentifier: signedIdentifier, profile: request.profile,
+            request: request)
 
         // Repack.
         request.report(.repacking, 0.9)
@@ -108,7 +109,8 @@ public struct StandardSigner: CodeSigner {
             bundleIdentifier: signedIdentifier,
             signedImageCount: signedCount,
             profileUUID: request.profile.uuid,
-            duration: Date().timeIntervalSince(startedAt)
+            duration: Date().timeIntervalSince(startedAt),
+            warnings: SigningWarnings.collect(for: request)
         )
         #else
         throw StoreError.signingFailed("Signing requires the platform security framework.")

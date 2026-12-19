@@ -354,6 +354,88 @@ final class SigningTests: XCTestCase {
                      "an unsigned image carries no entitlements")
     }
 
+    // MARK: - Wildcards and run warnings
+
+    func testResolveExpandsWildcardEntitlementValues() throws {
+        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
+            extraEntitlements: """
+            <key>com.apple.developer.ubiquity-kvstore-identifier</key>
+            <string>TEAM123.*</string>
+            <key>com.apple.developer.associated-domains</key>
+            <array><string>webcredentials:*.example.com</string></array>
+            """))
+        let resolved = try EntitlementsPolicy.resolve(
+            profile: profile, bundleIdentifier: "com.example.app")
+        XCTAssertEqual(
+            resolved["com.apple.developer.ubiquity-kvstore-identifier"] as? String,
+            "TEAM123.com.example.app")
+        XCTAssertEqual(
+            resolved["com.apple.developer.associated-domains"] as? [String],
+            ["webcredentials:*.example.com"],
+            "associated domains keep their own host wildcards")
+    }
+
+    func testWarningsFlagWildcardProfileAndUngrantedRequests() throws {
+        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
+            applicationIdentifier: "TEAM123.*",
+            extraEntitlements: """
+            <key>com.example.granted</key><true/>
+            """))
+        let warnings = SigningWarnings.collect(
+            identityExpiration: nil, profile: profile,
+            requested: ["com.example.granted": true,
+                        "com.example.ungranted": true])
+        XCTAssertEqual(warnings.count, 2)
+        XCTAssertTrue(warnings[0].contains("wildcard"))
+        XCTAssertTrue(warnings[1].contains("com.example.ungranted"))
+        XCTAssertFalse(warnings[1].contains("com.example.granted"))
+    }
+
+    func testWarningsFlagExpiringInputs() throws {
+        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
+            expiration: Date().addingTimeInterval(5 * 86_400)))
+        let warnings = SigningWarnings.collect(
+            identityExpiration: Date().addingTimeInterval(3 * 86_400),
+            profile: profile, requested: [:])
+        XCTAssertEqual(warnings.count, 2)
+        XCTAssertTrue(warnings[0].contains("certificate"))
+        XCTAssertTrue(warnings[1].contains("profile"))
+    }
+
+    func testWarningsStayQuietOnHealthyInputs() throws {
+        let profile = try ProvisioningProfile.parse(Self.makeProfileData())
+        XCTAssertTrue(SigningWarnings.collect(
+            identityExpiration: nil, profile: profile,
+            requested: [:]).isEmpty)
+    }
+
+    func testEmbeddedEntitlementsReaderOnFatImage() throws {
+        var image = try MachOImage(data: Self.makeMachO())
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: ["application-identifier": "TEAM123.com.example.app"],
+            format: .xml, options: 0)
+        let codeDirectory = CodeSignatureBuilder.codeDirectory(.init(
+            identifier: "com.example.app", teamIdentifier: "TEAM123",
+            flags: 0, codeLimit: 48,
+            pageHashes: [Data(repeating: 1, count: 32)],
+            specialHashes: [:]))
+        let requirements = CodeSignatureBuilder.requirementsBlob(
+            identifier: "com.example.app")
+        let entitlements = CodeSignatureBuilder.entitlementsBlob(plist)
+        let blob = CodeSignatureBuilder.embed(codeDirectory: codeDirectory,
+                                              requirements: requirements,
+                                              entitlements: entitlements,
+                                              cms: nil)
+        image.attachSignature(blob, at: 48)
+        let fat = try MachOFatImage.reassemble([
+            MachOFatImage.SlicePatch(cputype: 0x0100000c, cpusubtype: 0,
+                                     align: 14, data: image.data)])
+
+        let read = try XCTUnwrap(try EmbeddedEntitlements.read(from: fat))
+        XCTAssertEqual(read["application-identifier"] as? String,
+                       "TEAM123.com.example.app")
+    }
+
     // MARK: - Helpers
 
     /// Minimal thin arm64 image with an empty code-signature slot at 48.

@@ -3,21 +3,34 @@ import Foundation
 /// Reads the entitlements a finished Mach-O image already carries.
 ///
 /// Walks the image's embedded signature superblob to the entitlements
-/// member and decodes its plist — the same path preflight, diagnostics,
-/// and keychain merging use to see what a package declares before
-/// deciding what it should declare.
-enum EmbeddedEntitlements {
+/// member and decodes its plist — the shared pre-sign diagnostic that
+/// lets a caller compare what a package declares against what a
+/// profile grants (see `PlistDiff`) before deciding what it should
+/// declare. Fat images are read from their arm64 slice (falling back
+/// to the first slice), because slice offsets are slice-relative.
+public enum EmbeddedEntitlements {
+    private static let arm64CPUType: UInt32 = 0x0100000c
+
     /// Returns the decoded entitlements, or `nil` when the image is
     /// unsigned or carries no entitlements member.
-    static func read(from data: Data) throws -> [String: Any]? {
-        guard let image = try? MachOImage(data: data),
+    public static func read(from data: Data) throws -> [String: Any]? {
+        var imageData = data
+        if MachOFatImage.looksLikeFat(data) {
+            let slices = try MachOFatImage.parse(data)
+            guard let slice = slices.first(where: { $0.cputype == arm64CPUType })
+                    ?? slices.first else {
+                return nil
+            }
+            imageData = slice.data
+        }
+        guard let image = try? MachOImage(data: imageData),
               let offset = image.signatureDataOffset,
               let size = image.signatureDataSize, size > 0,
-              offset + 12 <= data.count else {
+              offset + 12 <= imageData.count else {
             return nil
         }
-        let end = min(offset + size, data.count)
-        let blob = data[offset..<end]
+        let end = min(offset + size, imageData.count)
+        let blob = imageData[offset..<end]
 
         func uint32(_ at: Int) -> UInt32? {
             guard at + 4 <= blob.count else { return nil }
