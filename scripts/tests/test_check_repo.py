@@ -96,6 +96,19 @@ class LayoutTests(FixtureTree):
         self.assertTrue(any("only subsystem folders" in problem
                             for problem in problems))
 
+    def test_lone_subfolder_is_rejected(self) -> None:
+        (self.root / "lonely/child").mkdir(parents=True)
+        problems = check_repo.check_layout()
+        self.assertTrue(any("exactly one sub-folder" in problem
+                            for problem in problems))
+
+    def test_single_file_folder_is_allowed(self) -> None:
+        (self.root / "lonely").mkdir(parents=True)
+        (self.root / "lonely/file.swift").write_text("")
+        (self.root / "other").mkdir()
+        problems = [p for p in check_repo.check_layout() if "lonely" in p]
+        self.assertEqual([], problems)
+
 
 class TokenTests(FixtureTree):
     def test_forbidden_token_is_caught(self) -> None:
