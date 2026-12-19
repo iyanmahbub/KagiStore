@@ -45,6 +45,21 @@ final class SourceStore: ObservableObject {
         }
     }
 
+    /// Encodes every record, favorites and order included, for backups.
+    func backupRecordsJSON() -> Data {
+        (try? JSONEncoder().encode(records)) ?? Data()
+    }
+
+    /// Replaces the current list with the one from a backup.
+    func restoreRecords(from data: Data) throws {
+        let decoded = try JSONDecoder().decode([SourceRecord].self, from: data)
+        records = decoded.sorted { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+            return lhs.sortOrder < rhs.sortOrder
+        }
+        save()
+    }
+
     func save() {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

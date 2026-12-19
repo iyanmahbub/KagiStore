@@ -6,7 +6,7 @@ import Foundation
 /// Comparison walks each dot-separated component numerically when both sides
 /// are numeric and lexically otherwise, then treats a pre-release suffix
 /// (`-beta.3`) as older than the same version without one.
-public struct VersionNumber: Equatable, Hashable, Codable, CustomStringConvertible, Sendable {
+public struct VersionNumber: Equatable, Hashable, Codable, CustomStringConvertible, Comparable, Sendable {
     public let rawValue: String
     private let components: [String]
     private let preRelease: [String]
