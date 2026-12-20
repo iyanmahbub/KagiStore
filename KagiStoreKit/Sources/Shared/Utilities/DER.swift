@@ -224,19 +224,26 @@ public struct DERBuilder {
             storage.append(UInt8(length))
         } else if length <= 0xFFFF {
             storage.append(0x82)
-            storage.append(UInt8(length >> 8))
-            storage.append(UInt8(length))
+            storage.append(UInt8((length >> 8) & 0xFF))
+            storage.append(UInt8(length & 0xFF))
         } else if length <= 0xFFFF_FF {
             storage.append(0x83)
-            storage.append(UInt8(length >> 16))
-            storage.append(UInt8(length >> 8))
-            storage.append(UInt8(length))
-        } else {
+            storage.append(UInt8((length >> 16) & 0xFF))
+            storage.append(UInt8((length >> 8) & 0xFF))
+            storage.append(UInt8(length & 0xFF))
+        } else if length <= 0xFFFF_FFFF {
             storage.append(0x84)
-            storage.append(UInt8(length >> 24))
-            storage.append(UInt8(length >> 16))
-            storage.append(UInt8(length >> 8))
-            storage.append(UInt8(length))
+            storage.append(UInt8((length >> 24) & 0xFF))
+            storage.append(UInt8((length >> 16) & 0xFF))
+            storage.append(UInt8((length >> 8) & 0xFF))
+            storage.append(UInt8(length & 0xFF))
+        } else {
+            storage.append(0x85)
+            storage.append(UInt8((length >> 32) & 0xFF))
+            storage.append(UInt8((length >> 24) & 0xFF))
+            storage.append(UInt8((length >> 16) & 0xFF))
+            storage.append(UInt8((length >> 8) & 0xFF))
+            storage.append(UInt8(length & 0xFF))
         }
     }
 }
