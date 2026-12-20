@@ -1,6 +1,6 @@
 import Foundation
 
-/// Identity of a guest container hosted inside a LiveContainer-style
+/// Identity of a guest container hosted inside a companion container
 /// app: what it is called, which bundle it pretends to be, and how
 /// much room it may use.
 public struct GuestContainerDescriptor: Codable, Hashable, Sendable,

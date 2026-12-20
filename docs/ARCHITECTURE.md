@@ -36,7 +36,7 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 │  JIT             Sessions                                             │
 │  Jobs            Cancellation · Persistence · Queue · Recovery · Retry│
 │  OnDevice        Anisette · Bootstrap · DeviceRegistration            │
-│                  · Installation · LiveContainer · LocalHTTPS          │
+│                  · Installation · GuestContainers · LocalHTTPS       │
 │                  · LocalServer · PairingFiles · SelfPairing           │
 │                  · Signing · Tunnel · WirelessInstallation            │
 │  Provisioning    Matching · Profiles                                  │
