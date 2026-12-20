@@ -123,10 +123,12 @@ public struct ZipArchiveReader {
         let payload = entries(withPrefix: prefix)
             .reduce(Int64(0)) { $0 + max($1.uncompressedSize, 0) }
         let needed = payload + payload / 2 + 64 * 1_048_576
-        let available = (try? directory.resourceValues(
+        let available = ((try? directory.resourceValues(
             forKeys: [.volumeAvailableCapacityForImportantUsageKey]
-        ).volumeAvailableCapacityForImportantUsage) ?? Int64.max
-        if available < needed {
+        ).volumeAvailableCapacityForImportantUsage) ?? Int64.max)
+        // Some hosts report 0 for the important-usage key when the value
+        // is unknown; treat that as unlimited rather than instantly full.
+        if available > 0, available < needed {
             throw ZipError.insufficientDiskSpace(needed: needed,
                                                  available: available)
         }
