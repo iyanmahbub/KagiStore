@@ -162,7 +162,7 @@ struct TodayView: View {
         icon: String,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
-        NavigationLink(destination()) {
+        NavigationLink { destination() } label: {
             shelfLabel(title, icon: icon)
         }
         .buttonStyle(.plain)

@@ -100,8 +100,8 @@ final class ArchiveTests: XCTestCase {
         XCTAssertEqual(info.displayName, "Demo App")
         XCTAssertEqual(info.executableName, "Demo")
         XCTAssertEqual(info.urlSchemes, ["demoapp"])
-        XCTAssertTrue(info.isAdHocProvisioned)
-        XCTAssertEqual(info.executableNames, ["Demo"])
+        XCTAssertTrue(info.hasEmbeddedProfile)
+        XCTAssertTrue(info.extensions.isEmpty)
     }
 
     func testInspectRejectsMissingBundleIdentifier() throws {

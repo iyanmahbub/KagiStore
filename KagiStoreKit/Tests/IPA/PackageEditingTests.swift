@@ -290,7 +290,8 @@ final class PackageEditingTests: XCTestCase {
         var idReader = DERReader(data: certID)
         let idSeq = try XCTUnwrap(idReader.next())
         XCTAssertTrue(idSeq.isSequence)
-        let idParts = try idReader.nested(idSeq).all()
+        var idNested = idReader.nested(idSeq)
+        let idParts = try idNested.all()
         XCTAssertEqual(idParts.count, 4)
         XCTAssertTrue(idParts[0].isSequence, "hash algorithm")
         XCTAssertEqual(idParts[1].content(in: certID), Data(repeating: 1, count: 20))
@@ -300,7 +301,8 @@ final class PackageEditingTests: XCTestCase {
         let request = OCSPCore.request(certID: certID)
         var requestReader = DERReader(data: request)
         let top = try XCTUnwrap(requestReader.next())
-        XCTAssertEqual(try requestReader.nested(top).all().count, 1,
+        var requestNested = requestReader.nested(top)
+        XCTAssertEqual(try requestNested.all().count, 1,
                        "tbsRequest holds one requestList")
     }
 

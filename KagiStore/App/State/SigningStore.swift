@@ -296,12 +296,11 @@ final class SigningStore: ObservableObject {
     /// blob written before multi-account support holds one record rather
     /// than a list, and is read as such.
     private func restoreAccounts() {
-        guard let blob = try? vault.readString(forKey: Self.accountKey),
-              let data = Data(blob.utf8) else { return }
+        guard let blob = try? vault.readString(forKey: Self.accountKey) else { return }
+        let data = Data(blob.utf8)
         let records = (try? JSONDecoder().decode([AccountRecord].self,
                                                  from: data))
-            ?? (try? JSONDecoder().decode(AccountRecord.self, from: data)
-                .map { [$0] })?
+            ?? (try? JSONDecoder().decode(AccountRecord.self, from: data)).map { [$0] }
             ?? []
         accounts = records
             .filter { $0.session.isValid() }

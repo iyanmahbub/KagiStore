@@ -36,7 +36,7 @@ struct PackageOptionsSheet: View {
                 }
             }
             .fileImporter(isPresented: $showInjectionImporter,
-                          allowedContentTypes: [.data, .unixLibrary],
+                          allowedContentTypes: [.data, UTType("public.unix-library") ?? .data],
                           allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
                 for url in urls {

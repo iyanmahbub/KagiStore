@@ -248,7 +248,7 @@ struct SettingsView: View {
     private func startLocalServer() {
         do {
             let identity = try LocalInstallCA.serverIdentity()
-            try environment.installServer.start(identity: identity)
+            try environment.installServer.start(identity: identity.identity)
             localServerRunning = true
         } catch {
             localServerRunning = false
