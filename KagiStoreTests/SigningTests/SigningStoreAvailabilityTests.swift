@@ -5,6 +5,7 @@ import KagiStoreKit
 /// Signing preflight under the shared availability rule: a revoked or
 /// expired identity is never picked, never advertised, and the
 /// refusal names the reason that failed.
+@MainActor
 final class SigningStoreAvailabilityTests: XCTestCase {
     private func makeStore() -> SigningStore {
         SigningStore(vault: InMemoryCredentialVault())
@@ -43,7 +44,7 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.identities.count, 1)
     }
 
-    func testUsableIdentityPassesPreflightUpToTheMissingProfile() {
+    func testUsableIdentityPassesPreflightUpToTheMissingProfile() async {
         let store = makeStore()
         importFixture(into: store)
         // The identity leg passes; the run then stops at the profile
@@ -53,7 +54,7 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         }
     }
 
-    func testRevokedIdentityIsNeverSelected() {
+    func testRevokedIdentityIsNeverSelected() async {
         let store = makeStore()
         importFixture(into: store)
         store.recordRevocation(RevocationStatus(state: .revoked),
@@ -69,7 +70,7 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertTrue(detail.contains("expired or revoked"), detail)
     }
 
-    func testExplicitReferenceToARevokedIdentityIsRefusedByName() {
+    func testExplicitReferenceToARevokedIdentityIsRefusedByName() async {
         let store = makeStore()
         importFixture(into: store)
         let label = store.identities[0].label
@@ -82,7 +83,7 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertTrue(detail.contains("revoked"), detail)
     }
 
-    func testExpiredIdentityIsNeverSelected() {
+    func testExpiredIdentityIsNeverSelected() async {
         let store = makeStore()
         importExpired(into: store)
         XCTAssertEqual(store.identities.count, 1)
@@ -94,7 +95,7 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertTrue(detail.contains("expired or revoked"), detail)
     }
 
-    func testExpiredIdentityIsSkippedWhenAUsableOneRemains() {
+    func testExpiredIdentityIsSkippedWhenAUsableOneRemains() async {
         let store = makeStore()
         importExpired(into: store)
         importFixture(into: store)
