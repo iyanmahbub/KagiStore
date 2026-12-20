@@ -229,7 +229,7 @@ enum SignatureVerifier {
         }
     }
 
-    private static func readUInt32(_ blob: DataSlice, at offset: Int) -> UInt32 {
+    private static func readUInt32(_ blob: BlobSlice, at offset: Int) -> UInt32 {
         let base = blob.startIndex + offset
         return UInt32(blob[base])
             | UInt32(blob[base + 1]) << 8
@@ -238,4 +238,4 @@ enum SignatureVerifier {
     }
 }
 
-private typealias DataSlice = Data.SubSequence
+private typealias BlobSlice = Data.SubSequence

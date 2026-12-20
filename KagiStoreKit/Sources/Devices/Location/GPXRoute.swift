@@ -38,42 +38,26 @@ public struct GPXRoute: Equatable, Sendable {
     /// points are spaced evenly at one second per step so playback has a
     /// defined pace.
     public static func parse(_ data: Data, defaultName: String = "Route") throws -> GPXRoute {
-        guard let xml = try? XMLDocument(data: data) else {
+        // XMLDocument/XMLElement are macOS-only; XMLParser (SAX) exists on
+        // every platform KagiStore targets, so parsing walks the document
+        // with a collector instead of an XPath tree.
+        let collector = GPXRouteCollector()
+        let parser = XMLParser(data: data)
+        parser.delegate = collector
+        parser.shouldProcessNamespaces = true
+        guard parser.parse() else {
             throw StoreError.decodingFailed("not XML")
         }
-        guard let root = xml.rootElement() else {
+        guard collector.sawRoot else {
             throw StoreError.decodingFailed("missing root element")
         }
 
         var name = defaultName
-        if let nameElement = root.nodes(forXPath: "//*[local-name()='name']").first as? XMLElement,
-           let text = nameElement.stringValue, !text.isEmpty {
-            name = text
+        if let routeName = collector.routeName, !routeName.isEmpty {
+            name = routeName
         }
 
-        let pointNodes = root.nodes(forXPath: "//*[local-name()='trkpt' or local-name()='wpt']")
-        var rawPoints: [(lat: Double, lon: Double, time: Date?)] = []
-        for node in pointNodes {
-            guard let element = node as? XMLElement,
-                  let latText = element.attribute(forName: "lat")?.stringValue,
-                  let lonText = element.attribute(forName: "lon")?.stringValue,
-                  let lat = Double(latText), let lon = Double(lonText) else {
-                continue
-            }
-            var time: Date?
-            if let timeText = element.nodes(forXPath: ".//*[local-name()='time']").first?
-                .stringValue {
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                time = formatter.date(from: timeText)
-                    ?? {
-                        formatter.formatOptions = [.withInternetDateTime]
-                        return formatter.date(from: timeText)
-                    }()
-            }
-            rawPoints.append((lat, lon, time))
-        }
-
+        let rawPoints = collector.rawPoints
         guard !rawPoints.isEmpty else {
             throw StoreError.decodingFailed("route has no points")
         }
@@ -106,7 +90,8 @@ public struct GPXRoute: Equatable, Sendable {
     public func point(at elapsed: TimeInterval) -> RoutePoint? {
         guard let first = points.first else { return nil }
         guard elapsed >= first.offset else { return first }
-        guard let last = points.last, elapsed < last.offset else { return last }
+        guard let lastPoint = points.last else { return nil }
+        guard elapsed < lastPoint.offset else { return lastPoint }
 
         var low = 0
         var high = points.count - 1
@@ -181,5 +166,84 @@ public struct LocationPlaybackState: Equatable, Sendable {
         let next = min(elapsed + delta, route.duration)
         return LocationPlaybackState(route: route, elapsed: next,
                                      isPlaying: next < route.duration)
+    }
+}
+
+/// SAX walk over a GPX document: keeps the first `<name>` and every
+/// `<trkpt>`/`<wpt>` with its optional first `<time>`, in document order.
+private final class GPXRouteCollector: NSObject, XMLParserDelegate {
+    var sawRoot = false
+    var routeName: String?
+    var rawPoints: [(lat: Double, lon: Double, time: Date?)] = []
+
+    private var nameSeen = false
+    private var capturingName = false
+    private var nameBuffer = ""
+    private var insidePoint = false
+    private var pointLat: Double?
+    private var pointLon: Double?
+    private var pointTime: Date?
+    private var capturingTime = false
+    private var timeBuffer = ""
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String,
+                namespaceURI: String?, qualifiedName qualifiedName: String?,
+                attributes attributeDict: [String: String]) {
+        sawRoot = true
+        switch elementName {
+        case "name" where !nameSeen:
+            nameSeen = true
+            capturingName = true
+            nameBuffer = ""
+        case "trkpt", "wpt":
+            insidePoint = true
+            pointLat = attributeDict["lat"].flatMap(Double.init)
+            pointLon = attributeDict["lon"].flatMap(Double.init)
+            pointTime = nil
+        case "time" where insidePoint && pointTime == nil:
+            capturingTime = true
+            timeBuffer = ""
+        default:
+            break
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if capturingName { nameBuffer += string }
+        if capturingTime { timeBuffer += string }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String,
+                namespaceURI: String?, qualifiedName qualifiedName: String?) {
+        switch elementName {
+        case "name" where capturingName:
+            capturingName = false
+            if !nameBuffer.isEmpty {
+                routeName = nameBuffer
+            }
+        case "trkpt", "wpt" where insidePoint:
+            insidePoint = false
+            if let lat = pointLat, let lon = pointLon {
+                rawPoints.append((lat: lat, lon: lon, time: pointTime))
+            }
+            pointLat = nil
+            pointLon = nil
+            pointTime = nil
+        case "time" where capturingTime:
+            capturingTime = false
+            pointTime = Self.parseTime(timeBuffer)
+        default:
+            break
+        }
+    }
+
+    private static func parseTime(_ text: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: text)
+            ?? {
+                formatter.formatOptions = [.withInternetDateTime]
+                return formatter.date(from: text)
+            }()
     }
 }

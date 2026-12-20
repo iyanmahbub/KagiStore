@@ -123,7 +123,7 @@ enum PKCS12FallbackReader {
                 let ealg = try eci.expect(0x30)
                 let edata = try eci.next()
                 let ciphertext = try octets(edata, bytes: authBytes)
-                let plaintext = try pbeDecrypt(algRange: ealg, ciphertext: ciphertext,
+                let plaintext = try pbeDecrypt(algRange: ealg, ciphertext: Array(ciphertext),
                                                password: password, bytes: authBytes)
                 try readBags(plaintext, password: password, into: &store)
             } else {
