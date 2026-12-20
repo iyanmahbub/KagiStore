@@ -6,7 +6,8 @@ import XCTest
 final class JobQueueStoreTests: XCTestCase {
     func testEnqueueStartsQueuedAndRejectsDuplicates() async throws {
         let store = JobQueueStore()
-        XCTAssertEqual(try await store.enqueue(id: "a"), .queued)
+        let first = try await store.enqueue(id: "a")
+        XCTAssertEqual(first, .queued)
         do {
             _ = try await store.enqueue(id: "a")
             XCTFail("duplicate enqueue should throw")
