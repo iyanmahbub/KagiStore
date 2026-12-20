@@ -90,7 +90,7 @@ public struct ZipArchiveWriter {
         }
         for case let url as URL in enumerator {
             let values = try url.resourceValues(
-                forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .posixPermissionsKey])
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             let relative = String(url.path.dropFirst(root.count))
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             guard !relative.isEmpty else { continue }
@@ -106,7 +106,8 @@ public struct ZipArchiveWriter {
                 continue
             }
             let body = try Data(contentsOf: url)
-            let permissions = (values.posixPermissions as? Int) ?? 0o644
+            let attributes = try? manager.attributesOfItem(atPath: url.path)
+            let permissions = (attributes?[.posixPermissions] as? Int) ?? 0o644
             try addFile(path: relative, data: body,
                         modificationDate: values.contentModificationDate ?? Date(),
                         executable: permissions & 0o111 != 0)
