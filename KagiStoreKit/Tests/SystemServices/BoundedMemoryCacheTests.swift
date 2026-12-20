@@ -21,7 +21,9 @@ final class BoundedMemoryCacheTests: XCTestCase {
     }
 
     func testReadingRefreshesRecency() {
-        let cache = BoundedMemoryCache<String, Int>(maxCost: 3)
+        // a and b coexist under the budget; c's insertion evicts the
+        // least-recently-used entry (b, after the read refreshed a).
+        let cache = BoundedMemoryCache<String, Int>(maxCost: 4)
         cache.insert(1, for: "a", cost: 2)
         cache.insert(2, for: "b", cost: 2)
         _ = cache.value(for: "a")           // a becomes most recent

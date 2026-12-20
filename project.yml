@@ -56,6 +56,10 @@ targets:
   KagiStoreShare:
     type: app-extension
     platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
     sources:
       - path: Extensions/Share
         excludes:
@@ -76,6 +80,10 @@ targets:
   KagiStoreWidgets:
     type: app-extension
     platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
     sources:
       - path: Extensions/Widgets
         excludes:
@@ -94,6 +102,10 @@ targets:
   KagiStoreTests:
     type: bundle.unit-test
     platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
     sources:
       - path: KagiStoreTests
     settings:
@@ -107,6 +119,10 @@ targets:
   KagiStoreUITests:
     type: bundle.ui-testing
     platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
     sources:
       - path: KagiStoreUITests
     settings:
@@ -119,6 +135,10 @@ targets:
   KagiStoreKitTests:
     type: bundle.unit-test
     platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
     sources:
       - path: KagiStoreKit/Tests
     settings:

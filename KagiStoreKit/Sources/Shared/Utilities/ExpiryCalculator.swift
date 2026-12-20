@@ -65,16 +65,18 @@ public enum ExpiryCalculator {
     }
 
     /// The delay until the next moment `shouldRefresh` becomes true, used by
-    /// the background scheduler. Returns `nil` when no refresh is needed.
+    /// the background scheduler. A profile already inside the refresh window
+    /// reports zero — wake immediately — and only a profile whose window has
+    /// not opened yet reports a future delay.
     public static func nextRefreshDelay(expiry: Date, now: Date = Date(),
                                         soonThresholdDays: Int = 3,
                                         calendar: Calendar = .current) -> TimeInterval? {
-        guard shouldRefresh(expiry: expiry, now: now, soonThresholdDays: soonThresholdDays,
-                            calendar: calendar) else {
-            let openDate = calendar.date(
-                byAdding: .day, value: -soonThresholdDays, to: expiry) ?? expiry
-            return max(60, openDate.timeIntervalSince(now))
+        if shouldRefresh(expiry: expiry, now: now, soonThresholdDays: soonThresholdDays,
+                         calendar: calendar) {
+            return 0
         }
-        return nil
+        let openDate = calendar.date(
+            byAdding: .day, value: -soonThresholdDays, to: expiry) ?? expiry
+        return max(60, openDate.timeIntervalSince(now))
     }
 }
