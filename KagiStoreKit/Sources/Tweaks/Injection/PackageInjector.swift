@@ -124,6 +124,9 @@ public struct PackageInjector: Sendable {
                 let destination = destinationURL(for: url.lastPathComponent,
                                                  in: appDirectory)
                 try? fileManager.removeItem(at: destination)
+                try fileManager.createDirectory(
+                    at: destination.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
                 try fileManager.copyItem(at: url, to: destination)
                 copiedDylibs.append(destination)
             case "framework":

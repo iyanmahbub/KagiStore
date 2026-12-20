@@ -143,7 +143,8 @@ jobs:
       - name: Test (app, UI, kit)
         run: |
           set +e
-          phone=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPhone' | sed -E 's/^[[:space:]]+(.+)[[:space:]]+\([0-9A-Fa-f-]{36}\)[[:space:]]+\(.+\)$/\1/' | head -n 1 | xargs)
+          dests=$(xcodebuild -project KagiStore.xcodeproj -scheme KagiStore -showdestinations 2>/dev/null)
+          phone=$(printf '%s\n' "$dests" | grep 'platform:iOS Simulator' | grep -E 'name:iPhone' | sed -E 's/.*name:([^}]+)}.*/\1/' | head -n 1 | xargs)
           echo "Simulator iPhone: '$phone'"
           if [ -z "$phone" ]; then echo "::error::no available iPhone simulator"; exit 1; fi
           xcodebuild test \
@@ -155,7 +156,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            { grep -E "error:|Unable to find" /tmp/app-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/app-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/app-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/app-annots || true
+            { echo "picked destination: $phone"; grep -E "error:|Unable to find" /tmp/app-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/app-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/app-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/app-annots || true
             if [ ! -s /tmp/app-annots ]; then tail -n 60 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots; fi
             cat /tmp/app-annots
             exit "$status"
@@ -163,7 +164,8 @@ jobs:
       - name: Test (iPad, size classes)
         run: |
           set +e
-          pad=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPad' | sed -E 's/^[[:space:]]+(.+)[[:space:]]+\([0-9A-Fa-f-]{36}\)[[:space:]]+\(.+\)$/\1/' | head -n 1 | xargs)
+          dests=$(xcodebuild -project KagiStore.xcodeproj -scheme KagiStore -showdestinations 2>/dev/null)
+          pad=$(printf '%s\n' "$dests" | grep 'platform:iOS Simulator' | grep -E 'name:iPad' | sed -E 's/.*name:([^}]+)}.*/\1/' | head -n 1 | xargs)
           echo "Simulator iPad: '$pad'"
           if [ -z "$pad" ]; then echo "::error::no available iPad simulator"; exit 1; fi
           xcodebuild test \
@@ -175,7 +177,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            { grep -E "error:|Unable to find" /tmp/ipad-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/ipad-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/ipad-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/ipad-annots || true
+            { echo "picked destination: $pad"; grep -E "error:|Unable to find" /tmp/ipad-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/ipad-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/ipad-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/ipad-annots || true
             if [ ! -s /tmp/ipad-annots ]; then tail -n 60 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-annots; fi
             cat /tmp/ipad-annots
             exit "$status"

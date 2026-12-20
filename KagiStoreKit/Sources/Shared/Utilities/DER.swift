@@ -120,28 +120,38 @@ public struct DERReader {
     /// `1.2.840.113549.1.7.2`.
     public static func oidString(_ element: DERElement, in buffer: Data) -> String {
         let content = element.content(in: buffer)
-        guard let first = content.first else { return "" }
+        guard !content.isEmpty else { return "" }
         var parts: [String] = []
-        parts.append(String(first / 40))
-        var value: UInt64 = UInt64(first % 40)
-        var continueValue = false
-        for byte in content.dropFirst() {
-            if continueValue {
+        // Subidentifiers are base-128; the first one packs 40 × arc1 + arc2
+        // (X.690 §8.19.4) and may itself span several bytes.
+        var value: UInt64 = 0
+        var continued = false
+        func finish(_ subidentifier: UInt64) {
+            if parts.isEmpty {
+                let arc1 = min(subidentifier / 40, 2)
+                parts.append(String(arc1))
+                parts.append(String(subidentifier - 40 * arc1))
+            } else {
+                parts.append(String(subidentifier))
+            }
+        }
+        for byte in content {
+            if continued {
                 value = (value << 7) | UInt64(byte & 0x7F)
-                continueValue = byte & 0x80 != 0
-                if !continueValue {
-                    parts.append(String(value))
+                if byte & 0x80 == 0 {
+                    continued = false
+                    finish(value)
                     value = 0
                 }
             } else if byte & 0x80 != 0 {
                 value = UInt64(byte & 0x7F)
-                continueValue = true
+                continued = true
             } else {
-                parts.append(String(byte))
+                finish(UInt64(byte))
             }
         }
-        if continueValue {
-            parts.append(String(value))
+        if continued {
+            finish(value)
         }
         return parts.joined(separator: ".")
     }
@@ -171,8 +181,10 @@ public struct DERBuilder {
     public mutating func appendOID(_ oid: String) {
         let parts = oid.split(separator: ".").compactMap { UInt64($0) }
         guard parts.count >= 2 else { return }
+        // The first byte packs 40 × arc1 + arc2; the loop continues with
+        // the third arc onward.
         var content = Data([UInt8(parts[0] * 40 + parts[1])])
-        for part in parts.dropFirst() {
+        for part in parts.dropFirst(2) {
             var value = part
             var bytes: [UInt8] = [UInt8(value & 0x7F)]
             value >>= 7
