@@ -20,6 +20,19 @@ struct GamesCatalogView: View {
             }
     }
 
+    private var refreshAction: some View {
+        HStack {
+            Spacer()
+            Button {
+                Task { await sourceStore.refreshAll() }
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.bordered)
+            .disabled(sourceStore.isRefreshing)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -27,16 +40,6 @@ struct GamesCatalogView: View {
                 content
             }
             .navigationTitle("Games")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await sourceStore.refreshAll() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(sourceStore.isRefreshing)
-                }
-            }
             .sheet(item: $selectedApp) { app in
                 AppDetailsView(app: app)
             }
@@ -50,26 +53,34 @@ struct GamesCatalogView: View {
     private var content: some View {
         if games.isEmpty {
             ScrollView {
-                EmptyStateView(
-                    icon: "gamecontroller",
-                    title: sourceStore.isRefreshing ? "Loading sources…" : "No games yet",
-                    message: "Games from your sources appear here automatically. Add a source feed, then refresh.")
-                    .padding(.top, 60)
+                VStack(spacing: 16) {
+                    refreshAction
+                    EmptyStateView(
+                        icon: "gamecontroller",
+                        title: sourceStore.isRefreshing ? "Loading sources…" : "No games yet",
+                        message: "Games from your sources appear here automatically. Add a source feed, then refresh.")
+                        .padding(.top, 60)
+                }
+                .padding(.horizontal)
             }
         } else {
             ScrollView {
                 // Same rows, different density: grid on regular
                 // width, stack on compact — no feature fork.
                 if sizeClass == .regular {
-                    AdaptiveGridLayout(minimumItemWidth: 240) {
-                        ForEach(games, id: \.app.bundleIdentifier) { entry in
-                            gameButton(entry)
+                    VStack(spacing: 16) {
+                        refreshAction
+                        AdaptiveGridLayout(minimumItemWidth: 240) {
+                            ForEach(games, id: \.app.bundleIdentifier) { entry in
+                                gameButton(entry)
+                            }
                         }
                     }
                     .padding(.horizontal)
                     .padding(.bottom, 24)
                 } else {
                     LazyVStack(spacing: 12) {
+                        refreshAction
                         ForEach(games, id: \.app.bundleIdentifier) { entry in
                             gameButton(entry)
                         }
