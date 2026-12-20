@@ -265,10 +265,13 @@ final class PackageEditingTests: XCTestCase {
         let executable = app.appendingPathComponent("Demo")
         try makeSectionedMachO().write(to: executable)
 
-        let payload = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Tweak-\(UUID().uuidString).dylib")
+        let payloadDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("inject-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: payloadDir,
+                                                withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: payloadDir) }
+        let payload = payloadDir.appendingPathComponent("Tweak.dylib")
         try makeSectionedMachO().write(to: payload)
-        defer { try? FileManager.default.removeItem(at: payload) }
 
         let injected = try PackageInjector().inject(payloads: [payload], into: app)
         XCTAssertEqual(injected, ["Tweak.dylib"])

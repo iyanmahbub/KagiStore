@@ -388,14 +388,13 @@ public enum OCSPCore {
         }
 
         // ResponseData ::= SEQUENCE { version [0] OPTIONAL, responderID, producedAt, responses, ... }
-        let tbsData = tbs.content(in: basicData)
-        var tbsReader = DERReader(data: tbsData)
-        let tbsNode = try tbsReader.next()
-        guard let tbsRoot = tbsNode, tbsRoot.isSequence else {
-            throw DERError.unexpectedTag(expected: 0x30, found: tbsNode?.tag ?? 0)
+        // `tbs` is the ResponseData SEQUENCE itself; its content holds the
+        // fields directly, so they are read without another unwrap.
+        guard tbs.isSequence else {
+            throw DERError.unexpectedTag(expected: 0x30, found: tbs.tag)
         }
-        var tbsNested = tbsReader.nested(tbsRoot)
-        var tbsParts = try tbsNested.all()
+        let tbsData = tbs.content(in: basicData)
+        var tbsParts = try DERReader(data: tbsData).all()
         // Only the [0] version wrapper may be skipped; a [1] responderID
         // must stay in place.
         if let first = tbsParts.first, first.tag == 0xA0 {
