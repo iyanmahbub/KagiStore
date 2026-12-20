@@ -328,16 +328,7 @@ final class SigningStore: ObservableObject {
     /// Supplies identity + profile for a pipeline run.
     func signingMaterial(identityReference: String?,
                          bundleHint: String?) async throws -> InstallPipeline.SigningMaterial {
-        let identity: PKCS12Identity
-        if let reference = identityReference,
-           let match = identities.first(where: { $0.label == reference }) {
-            identity = match
-        } else if let fallback = identities.first(where: { !$0.isExpired() }) {
-            identity = fallback
-        } else {
-            throw InstallFailure.identityUnavailable(
-                "Import a certificate in Certificates first.")
-        }
+        let identity = try pickIdentity(identityReference)
 
         guard let profile = ProfileProvisioner.bestMatch(
             in: profiles,
@@ -346,6 +337,72 @@ final class SigningStore: ObservableObject {
                 "No profile covers this app. Import its provisioning profile.")
         }
         return InstallPipeline.SigningMaterial(identity: identity, profile: profile)
+    }
+
+    /// Picks the identity for one signing run under the shared
+    /// availability rule: an explicit reference must pass every leg,
+    /// and the fallback walks past expired or revoked identities
+    /// instead of stopping at the first merely unexpired one.
+    private func pickIdentity(_ reference: String?) throws -> PKCS12Identity {
+        if let reference {
+            guard let match = identities.first(where: { $0.label == reference }) else {
+                throw InstallFailure.identityUnavailable(
+                    "No stored certificate is named \"\(reference)\".")
+            }
+            let verdict = SigningIdentityAvailability.verdict(
+                SigningIdentityAvailability.snapshot(
+                    for: match, isRevoked: isRevoked(match)))
+            switch verdict {
+            case .usable:
+                return match
+            case .revoked:
+                throw InstallFailure.identityUnavailable(
+                    "The signing certificate \(match.label) has been revoked.")
+            case .expired(let date):
+                throw InstallFailure.identityUnavailable(
+                    "The signing certificate \(match.label) expired on "
+                    + date.formatted(date: .abbreviated, time: .omitted) + ".")
+            case .notConsented:
+                throw InstallFailure.identityUnavailable(
+                    "The signing identity \(match.label) has not been approved for use.")
+            }
+        }
+        guard let usable = identities.first(where: { candidate in
+            SigningIdentityAvailability.isUsable(
+                SigningIdentityAvailability.snapshot(
+                    for: candidate, isRevoked: isRevoked(candidate)))
+        }) else {
+            if identities.isEmpty {
+                throw InstallFailure.identityUnavailable(
+                    "Import a certificate in Certificates first.")
+            }
+            throw InstallFailure.identityUnavailable(
+                "No usable signing identity remains — every stored "
+                + "certificate is expired or revoked.")
+        }
+        return usable
+    }
+
+    /// Revocation evidence for one stored identity.
+    func isRevoked(_ identity: PKCS12Identity) -> Bool {
+        revocation[identity.label]?.state == .revoked
+    }
+
+    /// Records a fresh revocation answer — the checker's write path,
+    /// and the seam tests use to pin the availability rule.
+    func recordRevocation(_ status: RevocationStatus,
+                          for identity: PKCS12Identity) {
+        revocation[identity.label] = status
+    }
+
+    /// The single question update advertising and queue admission
+    /// ask: does any stored identity pass the shared rule?
+    var hasUsableIdentity: Bool {
+        SigningIdentityAvailability.hasUsableIdentity(
+            in: identities.map { identity in
+                SigningIdentityAvailability.snapshot(
+                    for: identity, isRevoked: isRevoked(identity))
+            })
     }
 
     /// Best-effort bundle hint when the pipeline has not inspected yet:
@@ -377,8 +434,14 @@ final class SigningStore: ObservableObject {
         profiles.filter { $0.covers(bundleIdentifier: bundleIdentifier) }
     }
 
-    /// The identity a new signing run would pick by default.
+    /// The identity a new signing run picks by default — the first
+    /// that passes the shared availability rule, so an expired or
+    /// revoked certificate is never advertised as the active pick.
     var preferredIdentity: PKCS12Identity? {
-        identities.first { !$0.isExpired() } ?? identities.first
+        identities.first { identity in
+            SigningIdentityAvailability.isUsable(
+                SigningIdentityAvailability.snapshot(
+                    for: identity, isRevoked: isRevoked(identity)))
+        }
     }
 }

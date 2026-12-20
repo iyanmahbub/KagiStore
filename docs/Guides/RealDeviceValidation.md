@@ -35,6 +35,30 @@ installation, or on-device code.
 7. **Widgets** — add the Downloads and Refresh widgets; the refresh
    button reloads timelines and the queue depth matches the app.
 
+## Design language pass (M6)
+
+Run these on an iPad and an iPhone after design-language changes.
+
+1. **iPad split** — on an iPad, Library shows the list column beside
+   the detail column; tapping a row swaps the detail without a push;
+   Downloads and deep links push inside the list column. Apps and
+   Games show the reflowing grid (2–4 columns), and the Sources sheet
+   opens as a width-capped side panel rather than a full-screen modal.
+2. **Glass bars** — every tab's navigation bar shows the restrained
+   translucent material over content, in light and dark appearance.
+3. **Reduce Motion** — enable Settings > Accessibility > Motion >
+   Reduce Motion: press treatments and tab/row transitions become
+   instant, with no spring motion left anywhere.
+4. **Dynamic Type** — largest content size: rows, chips, toolbar
+   buttons, and detail sections reflow without truncating names or
+   clipping controls.
+5. **VoiceOver spot check** — Today, an Apps row, a Sources row, and
+   the Library toolbar: every control announces a label; the featured
+   star reads "Featured"; the failure pill reads the streak.
+6. **Contrast** — the palette tokens are unit-checked
+   (`ThemeContrastTests`); visually confirm the console log screen in
+   light appearance and the Sources row in dark.
+
 ## Recording results
 
 Note the device model, iOS version, backend used, and any deviation

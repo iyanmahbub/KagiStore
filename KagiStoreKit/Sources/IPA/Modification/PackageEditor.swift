@@ -1,4 +1,6 @@
 import Foundation
+import CoreGraphics
+import ImageIO
 
 /// Pre-signing changes to apply to an app bundle: identity, metadata,
 /// and file-level trims. Every option is optional; an empty value set
@@ -118,6 +120,8 @@ public struct PackageEditor: Sendable {
     public enum EditError: Error, Equatable {
         case missingInfoPlist
         case malformedInfoPlist
+        /// The icon payload is not a decodable PNG; nothing was written.
+        case invalidIcon
     }
 
     public init() {}
@@ -127,6 +131,11 @@ public struct PackageEditor: Sendable {
     @discardableResult
     public func apply(_ options: PackageEditOptions,
                       to appDirectory: URL) throws -> String {
+        // Validate the icon before anything is read or written: a
+        // refused payload must leave the bundle exactly as it was.
+        if let icon = options.iconPNG, !Self.isDecodablePNG(icon) {
+            throw EditError.invalidIcon
+        }
         let fileManager = FileManager.default
         let infoURL = appDirectory.appendingPathComponent("Info.plist")
         guard fileManager.fileExists(atPath: infoURL.path) else {
@@ -317,6 +326,25 @@ public struct PackageEditor: Sendable {
     }
 
     // MARK: - Icons
+
+    /// True when `data` is a structurally valid, decodable PNG.
+    ///
+    /// The editor writes icon bytes straight over the bundle's declared
+    /// icon files, so anything that is not a real image is refused up
+    /// front rather than corrupting the package.
+    private static func isDecodablePNG(_ data: Data) -> Bool {
+        let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+        guard data.count > signature.count,
+              [UInt8](data.prefix(signature.count)) == signature else {
+            return false
+        }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0,
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            return false
+        }
+        return image.width > 0 && image.height > 0
+    }
 
     /// Writes `png` over every icon file the bundle's Info.plist declares,
     /// falling back to the conventional AppIcon/Icon file names.

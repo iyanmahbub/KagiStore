@@ -1,9 +1,12 @@
 import SwiftUI
 import KagiStoreKit
 
-/// The storefront: search, categories, and the merged catalog.
+/// Today: the home feed — inline search, category chips, source news,
+/// and the merged catalog. The Apps and Games tabs carry the dedicated
+/// browse surfaces; this screen keeps the feed it always had.
 struct TodayView: View {
     @EnvironmentObject private var sourceStore: SourceStore
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var downloadStore: DownloadStore
     @EnvironmentObject private var environment: AppEnvironment
@@ -27,7 +30,8 @@ struct TodayView: View {
                 screenBackground()
                 content
             }
-            .navigationTitle("Store")
+            .navBarGlass()
+            .navigationTitle("Today")
             .searchable(text: $searchText, prompt: "Search apps and developers")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -37,12 +41,13 @@ struct TodayView: View {
                         Label("Sources", systemImage: "square.stack.3d.up")
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        SearchView()
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        environment.profileRequest = ProfileSheetRequest(target: .hub)
                     } label: {
-                        Label("Search", systemImage: "magnifyingglass")
+                        Label("Profile", systemImage: "person.crop.circle")
                     }
+                    .accessibilityIdentifier("profile.open")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -55,13 +60,16 @@ struct TodayView: View {
             }
             .sheet(isPresented: $showSourceSheet) {
                 SourcesView()
+                    // Side-panel width on iPad, full width on iPhone.
+                    .frame(maxWidth: sizeClass == .regular ? 480 : .infinity)
             }
             .sheet(item: $selectedApp) { app in
                 AppDetailsView(app: app)
             }
             .refreshable {
                 await sourceStore.refreshAll()
-                libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+                libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
             }
         }
     }
@@ -100,18 +108,17 @@ struct TodayView: View {
     }
 
     /// Shelf destinations — the browse entry points every catalog
-    /// surface hangs off, visible even before sources arrive.
+    /// surface hangs off, visible even before sources arrive. Apps and
+    /// Games are root tabs now, so their chips switch tabs through the
+    /// shell's route plumbing instead of pushing a second navigation
+    /// stack on top of this feed.
     private var browseSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Browse")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    shelfLink("Apps", icon: "square.grid.2x2") {
-                        AppsCatalogView()
-                    }
-                    shelfLink("Games", icon: "gamecontroller") {
-                        GamesCatalogView()
-                    }
+                    shelfRoute("Apps", icon: "square.grid.2x2", route: .apps)
+                    shelfRoute("Games", icon: "gamecontroller", route: .games)
                     shelfLink("Categories", icon: "square.grid.3x3") {
                         CategoriesView()
                     }
@@ -130,18 +137,33 @@ struct TodayView: View {
         }
     }
 
+    private func shelfLabel(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Theme.cardBackground, in: Capsule())
+            .foregroundStyle(Theme.accent)
+    }
+
+    private func shelfRoute(_ title: String,
+                            icon: String,
+                            route: AppRoute) -> some View {
+        Button {
+            environment.pendingRoute = route
+        } label: {
+            shelfLabel(title, icon: icon)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func shelfLink<Destination: View>(
         _ title: String,
         icon: String,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink(destination()) {
-            Label(title, systemImage: icon)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Theme.cardBackground, in: Capsule())
-                .foregroundStyle(Theme.accent)
+            shelfLabel(title, icon: icon)
         }
         .buttonStyle(.plain)
     }
@@ -180,27 +202,6 @@ struct TodayView: View {
                 }
             }
         }
-    }
-}
-
-private struct CategoryChip: View {
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    isSelected ? Theme.accent : Theme.cardBackground,
-                    in: Capsule()
-                )
-                .foregroundStyle(isSelected ? .white : .primary)
-        }
-        .buttonStyle(.plain)
     }
 }
 

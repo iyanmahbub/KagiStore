@@ -1,9 +1,167 @@
 import SwiftUI
+import KagiStoreKit
 
-/// Apps shelf of the Store tab. Rows arrive with the catalog feed
-/// work; the empty state keeps the tab honest until then.
+/// Apps tab: the store browse — the merged catalog with inline
+/// search, category chips, and per-app details. Source management
+/// hangs off this bar, and deep links for an app detail or the
+/// sources screen land here.
 struct AppsCatalogView: View {
+    @EnvironmentObject private var sourceStore: SourceStore
+    @EnvironmentObject private var environment: AppEnvironment
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    @State private var searchText = ""
+    @State private var selectedCategory: AppCategory?
+    @State private var showSourceSheet = false
+    @State private var selectedApp: StoreApp?
+
+    private var results: [SourceCatalog.Entry] {
+        let base = searchText.isEmpty
+            ? sourceStore.catalog.entries
+            : sourceStore.catalog.search(searchText)
+        guard let selectedCategory else { return base }
+        return base.filter { $0.app.category == selectedCategory }
+    }
+
     var body: some View {
-        ContentUnavailableView("Apps", systemImage: "square.grid.2x2")
+        NavigationStack {
+            ZStack {
+                screenBackground()
+                content
+            }
+            .navBarGlass()
+            .navigationTitle("Apps")
+            .searchable(text: $searchText, prompt: "Search apps and developers")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showSourceSheet = true
+                    } label: {
+                        Label("Sources", systemImage: "square.stack.3d.up")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await sourceStore.refreshAll() }
+                    } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(sourceStore.isRefreshing)
+                }
+            }
+            .sheet(isPresented: $showSourceSheet) {
+                SourcesView()
+                    // A width cap turns the sheet into a side panel
+                    // on iPad instead of a full-screen modal.
+                    .frame(maxWidth: sizeClass == .regular ? 480 : .infinity)
+            }
+            .sheet(item: $selectedApp) { app in
+                AppDetailsView(app: app)
+            }
+            .refreshable {
+                await sourceStore.refreshAll()
+            }
+            .onAppear {
+                consumePendingNavigation()
+            }
+            .onChange(of: environment.pendingSourcesOpen) { _, open in
+                guard open else { return }
+                environment.pendingSourcesOpen = false
+                showSourceSheet = true
+            }
+            .onChange(of: environment.pendingAppDetail) { _, identifier in
+                guard let identifier else { return }
+                environment.pendingAppDetail = nil
+                presentDetail(identifier)
+            }
+        }
+    }
+
+    /// A deep link can arrive before this tab has ever been shown, so
+    /// the flags are checked on appear as well as on change.
+    private func consumePendingNavigation() {
+        if environment.pendingSourcesOpen {
+            environment.pendingSourcesOpen = false
+            showSourceSheet = true
+        }
+        if let identifier = environment.pendingAppDetail {
+            environment.pendingAppDetail = nil
+            presentDetail(identifier)
+        }
+    }
+
+    private func presentDetail(_ bundleIdentifier: String) {
+        guard let entry = sourceStore.catalog.entries.first(where: {
+            $0.app.bundleIdentifier == bundleIdentifier
+        }) else { return }
+        selectedApp = entry.app
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if sourceStore.catalog.entries.isEmpty {
+            ScrollView {
+                EmptyStateView(
+                    icon: "square.grid.2x2",
+                    title: sourceStore.isRefreshing ? "Loading sources…" : "No apps yet",
+                    message: "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
+                    .padding(.top, 60)
+            }
+        } else {
+            ScrollView {
+                // Same rows, different density: a reflowing grid on
+                // regular-width (iPad), the stack on compact.
+                if sizeClass == .regular {
+                    VStack(spacing: 16) {
+                        categoryBar
+                        AdaptiveGridLayout(minimumItemWidth: 240) {
+                            ForEach(results, id: \.app.bundleIdentifier) { entry in
+                                appButton(entry)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, 24)
+                } else {
+                    LazyVStack(spacing: 16) {
+                        categoryBar
+                        ForEach(results, id: \.app.bundleIdentifier) { entry in
+                            appButton(entry)
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, 24)
+                }
+            }
+            .scrollDismissesKeyboard(.immediately)
+        }
+    }
+
+    private func appButton(_ entry: SourceCatalog.Entry) -> some View {
+        Button {
+            selectedApp = entry.app
+        } label: {
+            StoreAppRow(entry: entry)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var categoryBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                CategoryChip(title: "All", isSelected: selectedCategory == nil) {
+                    selectedCategory = nil
+                }
+                ForEach(AppCategory.allCases.filter { category in
+                    sourceStore.catalog.entries.contains { $0.app.category == category }
+                }, id: \.self) { category in
+                    CategoryChip(title: category.displayName,
+                                 isSelected: selectedCategory == category) {
+                        selectedCategory = selectedCategory == category ? nil : category
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        }
     }
 }

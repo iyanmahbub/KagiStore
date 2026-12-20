@@ -42,6 +42,15 @@ final class AppEnvironment: ObservableObject {
 
     /// Navigation path pushed by deep links, consumed by the root view.
     @Published var pendingRoute: AppRoute?
+    /// A deep-linked app detail: the shell selects the Apps tab, which
+    /// opens the detail sheet once it appears and clears this.
+    @Published var pendingAppDetail: String?
+    /// Set when a `sources` deep link lands; the Apps tab presents
+    /// source management when it appears and clears this.
+    @Published var pendingSourcesOpen = false
+    /// Profile Hub sheet request — set by deep links and the Profile
+    /// toolbar button, presented by the root shell.
+    @Published var profileRequest: ProfileSheetRequest?
     /// A `.p12` staged by the share extension, waiting for its password.
     @Published var pendingP12URL: URL?
     /// File imports currently being staged or extracted, shown as progress
@@ -134,6 +143,7 @@ final class AppEnvironment: ObservableObject {
         switch action {
         case .openApp(let identifier):
             pendingRoute = .appDetail(bundleIdentifier: identifier)
+            pendingAppDetail = identifier
         case .route(let route):
             pendingRoute = route
         case .installRemote, .addSource, .refresh, .certificate:

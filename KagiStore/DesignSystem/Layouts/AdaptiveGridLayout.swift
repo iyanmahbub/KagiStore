@@ -2,9 +2,9 @@ import SwiftUI
 
 /// Grid that reflows from two to four columns with the available
 /// width — the shelf layout for store rows on iPhone and iPad.
-struct AdaptiveGridLayout: View {
+struct AdaptiveGridLayout<Content: View>: View {
     var minimumItemWidth: CGFloat = 150
-    let content: () -> AnyView
+    @ViewBuilder var content: Content
 
     var body: some View {
         LazyVGrid(
@@ -12,7 +12,7 @@ struct AdaptiveGridLayout: View {
                                spacing: 12)],
             spacing: 12
         ) {
-            content()
+            content
         }
     }
 }

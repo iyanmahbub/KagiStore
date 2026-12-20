@@ -131,7 +131,20 @@ final class LibraryStore: ObservableObject {
     // MARK: - Updates
 
     /// Marks an entry with a newer version found in the catalog.
-    func checkForUpdate(bundleIdentifier: String, catalog: SourceCatalog) {
+    ///
+    /// The identity gate is explicit: without a usable identity the
+    /// badge would promise a completion the signing preflight later
+    /// refuses.
+    func checkForUpdate(bundleIdentifier: String, catalog: SourceCatalog,
+                        hasUsableIdentity: Bool) {
+        guard hasUsableIdentity else {
+            if let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
+               entries[index].updateAvailableVersion != nil {
+                entries[index].updateAvailableVersion = nil
+                save()
+            }
+            return
+        }
         guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
               let entry = catalog.entry(bundleIdentifier: bundleIdentifier),
               let newest = entry.newestVersion else { return }
@@ -139,9 +152,14 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
-    /// Marks every entry against the current catalog.
-    func checkForUpdates(catalog: SourceCatalog) {
+    /// Marks every entry against the current catalog. A revoked or
+    /// expired identity clears every flag it could not sign.
+    func checkForUpdates(catalog: SourceCatalog, hasUsableIdentity: Bool) {
         for index in entries.indices {
+            guard hasUsableIdentity else {
+                entries[index].updateAvailableVersion = nil
+                continue
+            }
             guard let entry = catalog.entry(bundleIdentifier: entries[index].bundleIdentifier),
                   let newest = entry.newestVersion else { continue }
             if newest.parsedVersion > entries[index].parsedVersion {

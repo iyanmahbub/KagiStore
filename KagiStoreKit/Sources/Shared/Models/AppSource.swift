@@ -118,29 +118,42 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
     public var sortOrder: Int
     /// Last successful fetch, used for cache headers and the UI.
     public var lastRefreshed: Date?
+    /// Last fetch attempt — success or failure — so the list can show
+    /// when a source was last checked even while it is failing.
+    public var lastChecked: Date?
     /// Last fetch failure, cleared on success.
     public var lastError: String?
+    /// Consecutive failed refreshes; reset to zero on success.
+    public var failureStreak: Int
+    /// Version delta recorded by the last successful refresh, or
+    /// `nil` when no previous baseline existed to compare against.
+    public var lastChange: SourceChangeSummary?
     /// Pinned to the top of the source list; favorites sort first.
     public var isFavorite: Bool
 
     public init(feedURL: URL, displayName: String? = nil, isEnabled: Bool = true,
                 sortOrder: Int = 0, lastRefreshed: Date? = nil,
-                lastError: String? = nil, isFavorite: Bool = false) {
+                lastChecked: Date? = nil, lastError: String? = nil,
+                failureStreak: Int = 0, lastChange: SourceChangeSummary? = nil,
+                isFavorite: Bool = false) {
         self.feedURL = feedURL
         self.displayName = displayName ?? feedURL.host ?? feedURL.absoluteString
         self.isEnabled = isEnabled
         self.sortOrder = sortOrder
         self.lastRefreshed = lastRefreshed
+        self.lastChecked = lastChecked
         self.lastError = lastError
+        self.failureStreak = failureStreak
+        self.lastChange = lastChange
         self.isFavorite = isFavorite
     }
 
     private enum CodingKeys: String, CodingKey {
         case feedURL, displayName, isEnabled, sortOrder, lastRefreshed,
-             lastError, isFavorite
+             lastChecked, lastError, failureStreak, lastChange, isFavorite
     }
 
-    /// Reads records saved before `isFavorite` existed.
+    /// Reads records saved before the provenance fields existed.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         feedURL = try container.decode(URL.self, forKey: .feedURL)
@@ -149,7 +162,11 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
         lastRefreshed = try container.decodeIfPresent(Date.self, forKey: .lastRefreshed)
+        lastChecked = try container.decodeIfPresent(Date.self, forKey: .lastChecked)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
+        failureStreak = try container.decodeIfPresent(Int.self, forKey: .failureStreak) ?? 0
+        lastChange = try container.decodeIfPresent(SourceChangeSummary.self,
+                                                   forKey: .lastChange)
         isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
     }
 }

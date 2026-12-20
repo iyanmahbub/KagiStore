@@ -1,13 +1,20 @@
 import XCTest
 
-/// Settings -> Signing Mode reaches the backend picker surface.
+/// Profile Hub -> Settings -> Signing Mode reaches the backend picker
+/// surface (Settings retired its root tab in M2).
 final class SigningModeUITests: XCTestCase {
     @MainActor
     func testSigningModeOpensFromSettings() {
         let app = XCUIApplication()
         app.launch()
-        let settings = app.tabBars.buttons["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        let today = app.tabBars.buttons["Today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 15))
+        today.tap()
+        let profile = app.buttons["profile.open"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 10))
+        profile.tap()
+        let settings = app.buttons["profile.row.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
         let row = app.staticTexts["Signing Mode"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))

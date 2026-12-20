@@ -1,30 +1,52 @@
 import SwiftUI
 import KagiStoreKit
 
-/// The five-tab shell every screen hangs off.
+/// The root tabs of the five-tab information architecture (M2):
+/// Today · Games · Apps · Library · Search.
+enum RootTab: String, CaseIterable, Hashable {
+    case today
+    case games
+    case apps
+    case library
+    case search
+}
+
+/// The five-tab shell every screen hangs off. Certificates, Tools,
+/// and Settings retired their root tabs; their routes resolve through
+/// the Profile Hub orbit, presented as a sheet from this shell.
 struct RootTabView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadStore: DownloadStore
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var selectedTab: RootTab = .today
+
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             TodayView()
-                .tabItem { Label("Store", systemImage: "bag") }
+                .tabItem { Label("Today", systemImage: "sun.max") }
+                .tag(RootTab.today)
+
+            GamesCatalogView()
+                .tabItem { Label("Games", systemImage: "gamecontroller") }
+                .tag(RootTab.games)
+
+            AppsCatalogView()
+                .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
+                .tag(RootTab.apps)
 
             LibraryView()
                 .tabItem { Label("Library", systemImage: "square.stack") }
                 .badge(downloadStore.activeCount)
+                .tag(RootTab.library)
 
-            CertificatesView()
-                .tabItem { Label("Certificates", systemImage: "lock.shield") }
-
-            ToolsView()
-                .tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }
-
-            SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape") }
+            NavigationStack {
+                SearchView()
+                    .navBarGlass()
+            }
+            .tabItem { Label("Search", systemImage: "magnifyingglass") }
+            .tag(RootTab.search)
         }
         .tint(Theme.accent)
         .overlay(alignment: .bottom) {
@@ -34,6 +56,9 @@ struct RootTabView: View {
                                       downloads: downloadStore)
                     .padding(.bottom, 12)
             }
+        }
+        .sheet(item: $environment.profileRequest) { request in
+            profileDestination(request.target, tool: request.tool)
         }
         .onAppear {
             applyPendingRoute()
@@ -48,21 +73,22 @@ struct RootTabView: View {
         }
     }
 
-    /// Deep links land as a pending route; the shell shows a banner-style
-    /// prompt for state-changing actions and navigates for pure routes.
+    /// Deep links land as a pending route; the shell selects the tab
+    /// the route resolves to and presents the Profile Hub orbit for
+    /// routes whose root tab retired. App-detail and sources flags are
+    /// consumed by the Apps tab when it appears.
     private func applyPendingRoute() {
         guard let route = environment.pendingRoute else { return }
         environment.pendingRoute = nil
-        // Routes that matter to the shell are handled by the destination
-        // views observing `pendingRoute`; state-changing links are applied
-        // in `AppEnvironment.handleDeepLink` before this runs.
-        switch route {
-        case .store, .library, .downloads, .certificates, .tools,
-             .pairing, .jit, .location, .settings, .loopback, .sources,
-             .appDetail:
-            // The tab views push these through their own navigation paths
-            // when they observe the route; nothing to do at the shell.
-            break
+        selectedTab = route.rootTab
+        if route == .sources {
+            // The Apps tab presents source management when it appears.
+            environment.pendingSourcesOpen = true
+        }
+        if let target = route.profileTarget {
+            environment.profileRequest = ProfileSheetRequest(
+                target: target,
+                tool: route.initialToolDestination)
         }
     }
 }

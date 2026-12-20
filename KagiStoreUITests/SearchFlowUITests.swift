@@ -1,15 +1,16 @@
 import XCTest
 
-/// Store shelves are reachable — the surface search filters over.
+/// The Apps tab hosts the store browse — the surface search filters
+/// over — and opens from the root tab bar.
 final class SearchFlowUITests: XCTestCase {
     @MainActor
-    func testStoreShelvesOpen() {
+    func testAppsBrowseOpens() {
         let app = XCUIApplication()
         app.launch()
-        let store = app.tabBars.buttons["Store"]
-        XCTAssertTrue(store.waitForExistence(timeout: 15))
-        store.tap()
-        XCTAssertTrue(app.staticTexts["Apps"].waitForExistence(timeout: 10),
-                      "Apps shelf should be visible on the Store tab")
+        let apps = app.tabBars.buttons["Apps"]
+        XCTAssertTrue(apps.waitForExistence(timeout: 15))
+        apps.tap()
+        XCTAssertTrue(app.navigationBars["Apps"].waitForExistence(timeout: 10),
+                      "Apps browse should be visible on the Apps tab")
     }
 }

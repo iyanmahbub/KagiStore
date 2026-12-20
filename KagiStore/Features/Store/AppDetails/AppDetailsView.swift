@@ -14,6 +14,7 @@ struct AppDetailsView: View {
     @State private var selectedVersion: AppVersion?
     @State private var isInstalling = false
     @State private var showPackageOptions = false
+    @State private var isDescriptionExpanded = false
 
     private var sources: [AppSource] {
         sourceStore.sources(publishing: app.bundleIdentifier)
@@ -35,6 +36,9 @@ struct AppDetailsView: View {
                     if let releaseNotes = chosenVersion.localizedDescription,
                        !releaseNotes.isEmpty {
                         whatsNewSection(releaseNotes)
+                    }
+                    if !appNews.isEmpty {
+                        appNewsSection
                     }
                     sourcesSection
                 }
@@ -102,6 +106,60 @@ struct AppDetailsView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineSpacing(3)
+                .lineLimit(isDescriptionExpanded ? nil : 5)
+            if description.count > 160 {
+                Button(isDescriptionExpanded ? "Show less" : "Show more") {
+                    isDescriptionExpanded.toggle()
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.accent)
+            }
+            if let website = app.websiteURL {
+                Link(destination: website) {
+                    Label(website.host ?? website.absoluteString,
+                          systemImage: "safari")
+                        .font(.subheadline)
+                }
+            }
+        }
+    }
+
+    /// News stories the feeds attach to this bundle identifier.
+    private var appNews: [SourceNewsItem] {
+        sourceStore.catalog.news().filter {
+            $0.appIdentifier == app.bundleIdentifier
+        }
+    }
+
+    private var appNewsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "News")
+            ForEach(appNews.prefix(5)) { item in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                    if let caption = item.caption {
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                    }
+                    HStack(spacing: 8) {
+                        if let date = item.date {
+                            Text(Theme.shortDate(date))
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                        if let url = item.url {
+                            Link("Read more", destination: url)
+                                .font(.caption2.weight(.medium))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardStyle()
+            }
         }
     }
 

@@ -1,35 +1,198 @@
+import Foundation
 import SwiftUI
+import UIKit
 import KagiStoreKit
 
-/// Colors, gradients, and type helpers shared by every screen.
+/// The single theme authority: surfaces, accents, metrics, gradients,
+/// and the formatting helpers every screen shares.
+///
+/// Visual presets (`VisualTheme`), palettes, and the type scale live
+/// in the sibling files of this folder; persistence lives in
+/// `AppearanceStore`. Values were ported from the verified theme
+/// system in the owner's flagship project and adapted to this app's
+/// brand default accent.
 enum Theme {
-    /// Brand accent — a deep electric blue that reads on light and dark.
-    static let accent = Color(red: 0.29, green: 0.36, blue: 0.95)
-    static let accentSoft = Color(red: 0.45, green: 0.52, blue: 1.0)
+    // MARK: - Surfaces (per visual theme)
+
+    static var background: Color {
+        background(for: AppearanceStore.snapshot().visualTheme)
+    }
+
+    static func background(for theme: VisualTheme) -> Color {
+        switch theme {
+        case .midnightViolet: return Color(red: 0.045, green: 0.041, blue: 0.065)
+        case .graphite: return Color(red: 0.065, green: 0.069, blue: 0.078)
+        case .paper: return Color(red: 0.965, green: 0.953, blue: 0.925)
+        case .oled: return .black
+        case .flare: return Color(red: 0.035, green: 0.045, blue: 0.10)
+        case .luna: return Color(red: 0.055, green: 0.065, blue: 0.14)
+        case .system: return Color(uiColor: .systemGroupedBackground)
+        }
+    }
+
+    static var card: Color {
+        card(for: AppearanceStore.snapshot().visualTheme)
+    }
+
+    static func card(for theme: VisualTheme) -> Color {
+        switch theme {
+        case .midnightViolet: return Color(red: 0.090, green: 0.082, blue: 0.116)
+        case .graphite: return Color(red: 0.112, green: 0.118, blue: 0.133)
+        case .paper: return Color(red: 0.998, green: 0.992, blue: 0.973)
+        case .oled: return Color(white: 0.065)
+        case .flare: return Color(red: 0.075, green: 0.09, blue: 0.17)
+        case .luna: return Color(red: 0.105, green: 0.115, blue: 0.22)
+        case .system: return Color(uiColor: .secondarySystemGroupedBackground)
+        }
+    }
+
+    static var cardElevated: Color {
+        let theme = AppearanceStore.snapshot().visualTheme
+        if !theme.isLegacyPresentation && theme != .system { return card }
+        switch theme {
+        case .flare: return Color(red: 0.105, green: 0.125, blue: 0.23)
+        case .luna: return Color(red: 0.14, green: 0.145, blue: 0.28)
+        default: return Color(uiColor: .secondarySystemGroupedBackground)
+        }
+    }
+
+    static var separator: Color {
+        switch AppearanceStore.snapshot().visualTheme {
+        case .flare:
+            return Color(red: 0.30, green: 0.35, blue: 0.62).opacity(0.34)
+        case .luna:
+            return Color.white.opacity(0.12)
+        default:
+            return Color(uiColor: .separator).opacity(0.55)
+        }
+    }
+
+    static var quaternary: Color {
+        switch AppearanceStore.snapshot().visualTheme {
+        case .flare: return Color(red: 0.15, green: 0.18, blue: 0.32)
+        case .luna: return Color(red: 0.19, green: 0.19, blue: 0.34)
+        default: return Color(uiColor: .quaternarySystemFill)
+        }
+    }
+
+    /// Card surface that adapts to the current theme.
+    static var cardBackground: Color { card }
+
+    /// Grouped screen backdrop color that adapts to the current theme.
+    static var groupedBackground: Color { background }
+
+    // MARK: - Text
+
+    static var primary: Color { .primary }
+    static var secondary: Color { .secondary }
+    static var tertiary: Color { Color(uiColor: .tertiaryLabel) }
+
+    // MARK: - Tint and accents
+
+    /// Shared accent for navigation, buttons, and highlights. Flare
+    /// carries its own website-inspired accent; every other theme
+    /// resolves to the user tint (theme default until customized).
+    static var tint: Color {
+        AppearanceStore.snapshot().isFlare ? websiteAccent : Color.userTint
+    }
+
+    /// Darker sibling for gradients, pressed states, and secondary fills.
+    static var tintDeep: Color {
+        AppearanceStore.snapshot().isFlare
+            ? Color(red: 0.31, green: 0.25, blue: 0.76)
+            : Color.userTintDeep
+    }
+
+    /// Translucent tint for fills.
+    static var tintSoft: Color { tint.opacity(0.12) }
+
+    /// Brand accent — resolves to the active theme's accent until the
+    /// user picks a custom tint. Reads on light and dark surfaces.
+    static var accent: Color { tint }
+
+    /// Lighter sibling of the accent, used for status pills and
+    /// secondary highlights.
+    static var accentSoft: Color { Color.userTintSoft }
 
     /// Status colors used across library rows and cards.
     static let success = Color.green
     static let warning = Color.orange
     static let danger = Color.red
 
-    /// Background gradient behind grouped content.
-    static var background: some View {
+    // MARK: - Website-inspired palette (Flare)
+
+    /// Original native tokens for the Flare presentation.
+    static var websiteAccent: Color { Color(red: 0.47, green: 0.39, blue: 1.0) }
+    static var websiteAccentSecondary: Color { Color(red: 0.17, green: 0.78, blue: 0.95) }
+    static var websiteGlow: Color { websiteAccent.opacity(0.25) }
+
+    // MARK: - Metrics
+
+    enum Radius {
+        static let large: CGFloat = 12
+        static let card: CGFloat = 18
+        static let cardWide: CGFloat = 22
+        static let rail: CGFloat = 20
+        static let hero: CGFloat = 30
+        static let mark: CGFloat = 14
+        static let medium: CGFloat = 12
+        static let pill: CGFloat = 999
+    }
+
+    enum Spacing {
+        static let xSmall: CGFloat = 4
+        static let small: CGFloat = 8
+        static let medium: CGFloat = 12
+        static let cardPadding: CGFloat = 16
+        static let section: CGFloat = 24
+        static let large: CGFloat = 32
+    }
+
+    // MARK: - Shadows
+
+    static func cardShadow(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.black.opacity(0.20) : Color.black.opacity(0.06)
+    }
+
+    // MARK: - Gradients
+
+    static var appStoreGradient: LinearGradient {
         LinearGradient(
-            colors: [Color(.systemBackground), accent.opacity(0.06)],
+            colors: [Color(red: 0.05, green: 0.38, blue: 0.96),
+                     Color(red: 0.32, green: 0.60, blue: 1.0)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    static var filesGradient: LinearGradient {
+        LinearGradient(
+            colors: [Color.userTint.opacity(0.22), Color.userTintDeep.opacity(0.18)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// Shared accent treatment for cards, headers, and touch feedback.
+    /// Intentionally translucent so it stays legible in both appearances.
+    static var flareGradient: LinearGradient {
+        LinearGradient(
+            colors: [tint.opacity(0.28), tintDeep.opacity(0.08)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    static var flareShadow: Color { tint.opacity(0.20) }
+
+    // MARK: - Legacy backdrop
+
+    /// Background gradient behind grouped content (pre-theme brand
+    /// backdrop, kept for the one screen that layers it manually).
+    static var backdrop: some View {
+        LinearGradient(
+            colors: [Color(.systemBackground), tint.opacity(0.06)],
             startPoint: .top,
             endPoint: .bottom
         )
         .ignoresSafeArea()
     }
 
-    /// Card surface that adapts to the system scheme.
-    static var cardBackground: Color {
-        Color(.secondarySystemGroupedBackground)
-    }
-
-    static var groupedBackground: Color {
-        Color(.systemGroupedBackground)
-    }
+    // MARK: - Formatting helpers
 
     /// Formats byte counts the way the rest of the system does.
     static func byteCount(_ bytes: Int64?) -> String {
@@ -65,7 +228,7 @@ enum Theme {
 extension View {
     /// Standard grouped screen container with the brand backdrop.
     func screenBackground() -> some View {
-        background(Theme.background)
+        background(Theme.backdrop)
     }
 
     /// Standard card styling for rows and panels.

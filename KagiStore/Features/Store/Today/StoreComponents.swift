@@ -57,3 +57,25 @@ struct StoreAppRow: View {
                     in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
+
+/// One category filter chip in a store browse surface.
+struct CategoryChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? Theme.accent : Theme.cardBackground,
+                    in: Capsule()
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+}

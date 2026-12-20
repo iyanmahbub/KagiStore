@@ -37,3 +37,73 @@
 "Import a package" = "প্যাকেজ ইমপোর্ট করুন";
 "On-device install" = "অন-ডিভাইস ইনস্টল";
 "Show source news" = "সোর্স নিউজ দেখান";
+
+/* সেটিংস — চেহারা (থিম সিস্টেম) */
+"Visual Theme" = "ভিজ্যুয়াল থিম";
+"System follows your interface style. Presets choose their own light or dark surfaces. Your custom accent is kept." = "সিস্টম আপনার ইন্টারফেস স্টাইল অনুসরণ করে। প্রিসেট নিজের হালকা বা গাঢ় সারফেস বেছে নেয়। আপনার কাস্টম একসেন্ট সংরক্ষিত থাকে。";
+"Pick any color; it applies across the app instantly." = "যেকোনো রঙ বেছে নিন; সঙ্গে সঙ্গে পুরো অ্যাপে প্রয়োগ হয়।";
+"System" = "সিস্টেম";
+"Light" = "লাইট";
+"Dark" = "ডার্ক";
+"Interface Style" = "ইন্টারফেস স্টাইল";
+"Applies while the System theme is selected; presets own their appearance." = "শুধু সিস্টেম থিম নির্বাচিত থাকলে প্রযোজ্য; প্রিসেট নিজের চেহারা নিয়ন্ত্রণ করে।";
+"Font size" = "ফন্টের আকার";
+"Font & Motion" = "ফন্ট ও মোশন";
+"System typography is recommended. Font sizing follows Dynamic Type; technical identifiers keep monospaced styling. Button feedback respects Reduce Motion." = "সিস্টম টাইপোগ্রাফি সুপারিশ করা হয়। ফন্টের আকার Dynamic Type অনুসরণ করে; কারিগরি আইডেন্টিফায়ার মনোস্পেসড থাকে। বোতাম ফিডব্যাক Reduce Motion মানে।";
+"Restores the System theme, system font, default text scale, button feedback, and your accent. Sources, libraries, and certificates are unchanged." = "সিস্টম থিম, সিস্টম ফন্ট, ডিফল্ট টেক্সট স্কেল, বোতাম ফিডব্যাক ও আপনার একসেন্ট পুনরুদ্ধার করে। সোর্স, লাইব্রেরি ও সার্টিফিকেট অপরিবর্তিত থাকে।";
+"Midnight Violet" = "মিডনাইট ভায়োলেট";
+"Graphite" = "গ্রাফাইট";
+"Paper" = "পেপার";
+"OLED" = "OLED";
+"Luna" = "Luna";
+"Flare" = "Flare";
+"Native grouped surfaces that follow your interface appearance." = "আপনার ইন্টারফেস স্টাইল অনুসরণ করে দেশি গ্রুপকৃত সারফেস।";
+"Deep neutral surfaces with a restrained violet accent." = "সংযত বেগুনি একসেন্টসহ গাঢ় নিরপেক্ষ সারফেস।";
+"Charcoal surfaces and a clear blue accent." = "চারকোল সারফেস ও পরিষ্কার নীল একসেন্ট।";
+"Warm light surfaces with crisp, readable text." = "স্পষ্ট ও পাঠযোগ্য লেখাসহ উষ্ণ হালকা সারফেস।";
+"True-black backgrounds with subtly elevated surfaces." = "সূক্ষ্মভাবে উন্নত সারফেসসহ প্রকৃত কালো ব্যাকগ্রাউন্ড।";
+"A soft indigo, glassy theme inspired by moonlight." = "চন্দ্রালোকে অনুপ্রাণিত কোমল নীলাভবেগুনি কাচের মতো থিম।";
+"A dark, translucent presentation with grid accents." = "গ্রিড একসেন্টসহ গাঢ় আধা-স্বচ্ছ উপস্থাপনা।";
+"Rounded" = "গোলাকার";
+"Serif" = "সেরিফ";
+"Monospaced" = "মনোস্পেসড";
+"Custom Theme Color" = "কাস্টম থিমের রঙ";
+"Use theme accent" = "থিমের একসেন্ট ব্যবহার করুন";
+"Font" = "ফন্ট";
+"Button feedback animations" = "বোতাম ফিডব্যাক অ্যানিমেশন";
+"Reset appearance" = "চেহারা রিসেট করুন";
+"Appearance" = "চেহারা";
+"Cancel" = "বাতিল";
+"Reset appearance?" = "চেহারা রিসেট করবেন?";
+"Theme, font & tint" = "থিম, ফন্ট ও টিন্ট";
+
+/* Root tabs & Profile Hub (M2) */
+"Today" = "আজ";
+"Games" = "গেমস";
+"Apps" = "অ্যাপস";
+"Profile" = "প্রোফাইল";
+"Signing Studio" = "সাইনিং স্টুডিও";
+"Accounts" = "অ্যাকাউন্ট";
+"Signing" = "সাইনিং";
+"Device" = "ডিভাইস";
+"No signing identity" = "কোনো সাইনিং আইডেন্টিটি নেই";
+"Ready to sign" = "সাইন করার জন্য প্রস্তুত";
+"Import a certificate" = "একটি সার্টিফিকেট ইমপোর্ট করুন";
+"Signed out" = "সাইন আউট করা হয়েছে";
+"Signed in" = "সাইন ইন করা হয়েছে";
+"No Apple ID account" = "কোনো Apple ID অ্যাকাউন্ট নেই";
+"No apps yet" = "এখনো কোনো অ্যাপ নেই";
+"No games yet" = "এখনো কোনো গেম নেই";
+"Games from your sources appear here automatically. Add a source feed, then refresh." = "আপনার সোর্স থেকে গেমস এখানে স্বয়ংক্রিয়ভাবে আসে। একটি সোর্স ফিড যোগ করুন, তারপর রিফ্রেশ করুন।";
+
+/* Sources — per-source provenance */
+"Checked %@" = "যাচাই করা হয়েছে %@";
+"No changes since last check" = "সর্বশেষ যাচাইয়ে কোনো পরিবর্তন নেই";
+"+%@ added" = "+%@ যোগ হয়েছে";
+"%@ updated" = "%@ হালনাগাদ হয়েছে";
+"-%@ removed" = "-%@ অপসারিত হয়েছে";
+
+/* Store — app detail */
+"Show more" = "আরও দেখুন";
+"Show less" = "কম দেখুন";
+"Read more" = "আরও পড়ুন";

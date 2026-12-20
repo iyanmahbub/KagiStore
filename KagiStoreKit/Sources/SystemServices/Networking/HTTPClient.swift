@@ -48,14 +48,18 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
 
     private let session: URLSession
 
+    /// - Parameter configuration: Defaults to an ephemeral session.
+    ///   Tests hand in their own configuration to stub transport at
+    ///   the `URLProtocol` layer; production paths never pass one.
     public init(timeout: TimeInterval = 30,
-                userAgent: String = URLSessionHTTPClient.defaultUserAgent) {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = timeout
-        configuration.timeoutIntervalForResource = timeout * 10
-        configuration.httpAdditionalHeaders = ["User-Agent": userAgent]
-        configuration.waitsForConnectivity = false
-        self.session = URLSession(configuration: configuration)
+                userAgent: String = URLSessionHTTPClient.defaultUserAgent,
+                configuration: URLSessionConfiguration? = nil) {
+        let config = configuration ?? URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = timeout
+        config.timeoutIntervalForResource = timeout * 10
+        config.httpAdditionalHeaders = ["User-Agent": userAgent]
+        config.waitsForConnectivity = false
+        self.session = URLSession(configuration: config)
     }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -153,6 +157,11 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
                                             url: request.url?.absoluteString ?? "")
             }
             let expected = http.expectedContentLength >= 0 ? http.expectedContentLength : nil
+            if let limit, let expected, expected > limit {
+                // An advertised oversized response is refused before a
+                // single body byte is consumed.
+                throw StoreError.downloadTooLarge(limit: limit)
+            }
             var received: Int64 = 0
             var buffer = Data()
             buffer.reserveCapacity(64 * 1024)

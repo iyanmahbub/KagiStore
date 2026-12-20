@@ -56,6 +56,13 @@ class LayoutTests(FixtureTree):
             self.write(required, "placeholder")
         for required_dir in getattr(check_repo, "REQUIRED_DIRS", []):
             (self.root / required_dir).mkdir(parents=True, exist_ok=True)
+        # The single-sub-folder rule needs a realistic tree: a second
+        # feature module beside Store, and more than one entry inside
+        # Store itself (the real tree has both).
+        (self.root / "KagiStore/Features/Search").mkdir(parents=True,
+                                                        exist_ok=True)
+        (self.root / "KagiStore/Features/Store/PackageOptionsSheet.swift")\
+            .write_text("placeholder", encoding="utf-8")
         self.assertEqual(check_repo.check_layout(), [])
 
     def test_root_website_is_rejected(self) -> None:
@@ -109,6 +116,21 @@ class LayoutTests(FixtureTree):
         (self.root / "other").mkdir()
         problems = [p for p in check_repo.check_layout() if "lonely" in p]
         self.assertEqual([], problems)
+
+
+class AuditDocTests(FixtureTree):
+    def test_engineering_docs_may_name_reference_repositories(self) -> None:
+        self.write("docs/engineering/source-implementation-evidence-matrix.md",
+                   "Cloned barismd/BariStore at abc123 for inspection.")
+        self.assertEqual(check_repo.check_tokens(), [])
+
+    def test_research_workspace_is_fully_skipped(self) -> None:
+        self.write(".research/repos/example/README.md",
+                   "sideinstaller altload clone contents")
+        (self.root / ".research" / "repos" / "lonely").mkdir(parents=True)
+        self.assertEqual(check_repo.check_tokens(), [])
+        self.assertFalse(any(".research" in str(p)
+                             for p in check_repo.check_layout()))
 
 
 class TokenTests(FixtureTree):

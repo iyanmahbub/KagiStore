@@ -274,21 +274,63 @@ private struct SourceRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            HStack(spacing: 8) {
-                if let refreshed = record.lastRefreshed {
-                    Text("Updated \(Theme.shortDate(refreshed))")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+            // One line when there is room (iPhone sheet); stacked
+            // when the row lives in a narrow iPad sidebar column.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    provenanceStamps
+                    errorMark
                 }
-                if let error = record.lastError {
-                    StatusPill(text: "refresh failed", color: Theme.danger)
-                    Text(error)
-                        .font(.caption2)
-                        .foregroundStyle(Theme.danger)
-                        .lineLimit(2)
+                VStack(alignment: .leading, spacing: 4) {
+                    provenanceStamps
+                    errorMark
                 }
+            }
+            if let change = record.lastChange {
+                Text(changeSummary(change))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
         .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private var provenanceStamps: some View {
+        if let refreshed = record.lastRefreshed {
+            Text("Updated \(Theme.shortDate(refreshed))")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        if let checked = record.lastChecked,
+           checked != record.lastRefreshed {
+            Text("Checked \(Theme.shortDate(checked))")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    @ViewBuilder
+    private var errorMark: some View {
+        if let error = record.lastError {
+            StatusPill(text: record.failureStreak > 1
+                       ? "\(record.failureStreak)× failed"
+                       : "refresh failed",
+                       color: Theme.danger)
+            Text(error)
+                .font(.caption2)
+                .foregroundStyle(Theme.danger)
+                .lineLimit(2)
+        }
+    }
+
+    /// One line of version-delta evidence for the last successful check.
+    private func changeSummary(_ change: SourceChangeSummary) -> String {
+        if change.isNoChange { return "No changes since last check" }
+        var parts: [String] = []
+        if change.addedApps > 0 { parts.append("+\(change.addedApps) added") }
+        if change.updatedApps > 0 { parts.append("\(change.updatedApps) updated") }
+        if change.removedApps > 0 { parts.append("-\(change.removedApps) removed") }
+        return parts.joined(separator: " · ")
     }
 }

@@ -86,4 +86,61 @@ final class DeepLinkRouterTests: XCTestCase {
             DeepLinkRouter.route(from: url("kagistore://app?id=com.example.demo")),
             .appDetail(bundleIdentifier: "com.example.demo"))
     }
+
+    // MARK: - Five-tab information architecture (M2)
+
+    func testFiveTabRoutesParse() {
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://today")), .today)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://games")), .games)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://apps")), .apps)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://search")), .search)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://profile")), .profile)
+    }
+
+    func testRetiredTabRoutesStillResolve() {
+        // The root tabs went away in M2; the links must not.
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://sources")), .sources)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://certificates")), .certificates)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://certificate-import")), .certificates)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://tools")), .tools)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://pairing")), .pairing)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://jit")), .jit)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://location")), .location)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://settings")), .settings)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://diagnostics")), .settings)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://loopback")), .loopback)
+        XCTAssertEqual(DeepLinkRouter.route(from: url("kagistore://vpn")), .loopback)
+    }
+
+    func testRouteRootTabMapping() {
+        // State-mutating links keep landing on the home feed.
+        XCTAssertEqual(AppRoute.store.rootTab, .today)
+        XCTAssertEqual(AppRoute.appDetail(bundleIdentifier: "x").rootTab, .apps)
+        XCTAssertEqual(AppRoute.sources.rootTab, .apps)
+        XCTAssertEqual(AppRoute.apps.rootTab, .apps)
+        XCTAssertEqual(AppRoute.games.rootTab, .games)
+        XCTAssertEqual(AppRoute.search.rootTab, .search)
+        XCTAssertEqual(AppRoute.library.rootTab, .library)
+        XCTAssertEqual(AppRoute.downloads.rootTab, .library)
+        XCTAssertEqual(AppRoute.today.rootTab, .today)
+    }
+
+    func testProfileOrbitMapping() {
+        XCTAssertEqual(AppRoute.profile.profileTarget, .hub)
+        XCTAssertEqual(AppRoute.certificates.profileTarget, .certificates)
+        XCTAssertEqual(AppRoute.tools.profileTarget, .tools)
+        XCTAssertEqual(AppRoute.pairing.profileTarget, .tools)
+        XCTAssertEqual(AppRoute.jit.profileTarget, .tools)
+        XCTAssertEqual(AppRoute.location.profileTarget, .tools)
+        XCTAssertEqual(AppRoute.settings.profileTarget, .settings)
+        XCTAssertEqual(AppRoute.loopback.profileTarget, .settings)
+        XCTAssertNil(AppRoute.today.profileTarget)
+        XCTAssertNil(AppRoute.games.profileTarget)
+        XCTAssertNil(AppRoute.store.profileTarget)
+
+        XCTAssertEqual(AppRoute.pairing.initialToolDestination, .pairing)
+        XCTAssertEqual(AppRoute.jit.initialToolDestination, .jit)
+        XCTAssertEqual(AppRoute.location.initialToolDestination, .location)
+        XCTAssertNil(AppRoute.settings.initialToolDestination)
+    }
 }

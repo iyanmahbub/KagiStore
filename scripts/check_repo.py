@@ -68,6 +68,9 @@ SCAN_SUFFIXES = {
 SKIP_DIRS = {
     ".git", "node_modules", "build", "DerivedData", "dist", ".build",
     "__pycache__", ".venv", "vendor",
+    # Isolated third-party research clones (owner audit mission);
+    # never part of the product tree.
+    ".research",
 }
 
 #: Exact file names that are exempt from the root-website pattern (they
@@ -142,10 +145,10 @@ SIGNING_ALLOWED = {
 #: Approved `Signing/Engines/` implementations.
 ENGINES_ALLOWED = {"Core", "Standard", "Native"}
 ALLOWED_FEATURE_DIRS = {
-    "Store", "Search", "Library", "Downloads", "Updates", "Sources", "Import",
+    "Store", "Search", "Library", "Downloads", "Updates", "Import",
     "Signing", "Installation", "OnDevice", "Certificates", "Accounts",
     "Devices", "Containers", "JIT", "Tweaks", "Files", "Tools", "Backup",
-    "Activity", "Automation", "Settings",
+    "Activity", "Automation", "Settings", "Games", "ProfileHub",
 }
 
 #: Signing signers may not reference installation machinery.
@@ -172,6 +175,20 @@ def is_exempt(path: Path) -> bool:
     """Files whose content *is* the rule set: the checker itself and the
     test fixtures that deliberately contain forbidden strings."""
     return path.name == "check_repo.py" or "scripts" in path.parts and "tests" in path.parts
+
+
+def is_audit_doc(path: Path) -> bool:
+    """Owner-mandated audit deliverables under docs/engineering/.
+
+    The evidence matrix names reference repositories by design; the
+    zero-source-doc / attribution policy stays in force everywhere
+    else in the product tree.
+    """
+    try:
+        parts = path.relative_to(REPO_ROOT).parts
+    except ValueError:
+        return False
+    return len(parts) >= 2 and parts[0] == "docs" and parts[1] == "engineering"
 
 
 def iter_files() -> list[Path]:
@@ -230,6 +247,12 @@ REQUIRED_LAYOUT = [
     "KagiStoreKit/Sources/Containers/GuestApps/GuestAppManifest.swift",
     "KagiStoreKit/Sources/Jobs/Queue/JobQueueStore.swift",
     "docs/Guides/RealDeviceValidation.md",
+    # Owner-mandated audit mission deliverables (see is_audit_doc).
+    "docs/engineering/source-implementation-evidence-matrix.md",
+    "docs/engineering/kagistore-baseline-audit.md",
+    "docs/engineering/architecture-gap-analysis.md",
+    "docs/engineering/implementation-roadmap.md",
+    "docs/engineering/risk-and-regression-plan.md",
     "KagiStoreKit/Sources/Signing/Preparation/CodeResourcesBuilder.swift",
     "KagiStoreKit/Sources/Signing/Engines/Native/Signing/NativeSigner.swift",
     "KagiStoreKit/Sources/Signing/Verification/EmbeddedEntitlements.swift",
@@ -286,7 +309,7 @@ REQUIRED_DIRS = [
     "KagiStoreKit/Sources/Backup/Migration",
     "KagiStoreKit/Sources/Apps/Extensions",
     "KagiStore/Features/Store",
-    "KagiStore/Features/Sources",
+    "KagiStore/Features/Store/Sources",
     "KagiStore/PreviewContent",
     "KagiStore/App/Lifecycle",
     "KagiStore/App/Configuration",
@@ -348,7 +371,11 @@ def check_layout() -> list[str]:
     # Every folder must therefore hold either a single file or two or
     # more entries — never exactly one sub-folder.
     for dirpath, dirnames, filenames in os.walk(REPO_ROOT):
-        dirnames[:] = sorted(d for d in dirnames if d != ".git")
+        if any(part in SKIP_DIRS for part in Path(dirpath).parts):
+            dirnames[:] = []
+            continue
+        dirnames[:] = sorted(d for d in dirnames
+                             if d != ".git" and d not in SKIP_DIRS)
         if len(dirnames) == 1 and not filenames:
             lone = Path(dirpath).relative_to(REPO_ROOT)
             problems.append(
@@ -368,7 +395,7 @@ def check_tokens() -> list[Violation]:
     violations: list[Violation] = []
     lowered = [token.lower() for token in FORBIDDEN_TOKENS]
     for path in iter_files():
-        if is_exempt(path):
+        if is_exempt(path) or is_audit_doc(path):
             continue
         try:
             content = path.read_text(encoding="utf-8")

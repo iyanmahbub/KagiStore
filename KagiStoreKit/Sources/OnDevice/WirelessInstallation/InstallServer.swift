@@ -164,6 +164,57 @@ public final class InstallServer: @unchecked Sendable {
         }
     }
 
+    /// The response the server owes for a request target: the whole
+    /// token and routing decision, without a live connection, so the
+    /// rules that guard the loopback can be tested on their own.
+    public struct RoutedResponse: Equatable, Sendable {
+        /// Path without the query, as recorded in the event log.
+        public let path: String
+        public let status: Int
+        public let body: Data
+        public let contentType: String
+    }
+
+    /// Routes a request target against the package currently served.
+    /// The token is checked first: without it — or with the wrong one
+    /// — nothing, not even the manifest, is revealed.
+    public static func route(target: String,
+                             served: ServedPackage?) -> RoutedResponse {
+        let segments = target.split(separator: "?", maxSplits: 1)
+        let path = String(segments[0])
+        let query = segments.count > 1 ? String(segments[1]) : ""
+        let token = query.split(separator: "&").compactMap { item -> String? in
+            let pair = item.split(separator: "=", maxSplits: 1)
+            guard pair.count == 2, pair[0] == "token" else { return nil }
+            return String(pair[1])
+        }.first
+        guard let served, let token, token == served.token else {
+            return RoutedResponse(path: path, status: 403,
+                                  body: Data("Forbidden".utf8),
+                                  contentType: "text/plain")
+        }
+        switch path {
+        case "/manifest.plist":
+            return RoutedResponse(path: path, status: 200,
+                                  body: served.manifestData,
+                                  contentType: "application/x-plist")
+        case "/app.ipa":
+            // Loopback only: one package read per request keeps the
+            // implementation small at the cost of a transient buffer.
+            guard let body = try? Data(contentsOf: served.packageURL) else {
+                return RoutedResponse(path: path, status: 500,
+                                      body: Data("Package Unavailable".utf8),
+                                      contentType: "text/plain")
+            }
+            return RoutedResponse(path: path, status: 200, body: body,
+                                  contentType: "application/octet-stream")
+        default:
+            return RoutedResponse(path: path, status: 404,
+                                  body: Data("Not Found".utf8),
+                                  contentType: "text/plain")
+        }
+    }
+
     private func handle(_ connection: NWConnection, request: Data) {
         guard let firstLine = String(data: request, encoding: .utf8)?
             .components(separatedBy: "\r\n").first else {
@@ -178,41 +229,9 @@ public final class InstallServer: @unchecked Sendable {
                     contentType: "text/plain")
             return
         }
-        let target = String(parts[1])
-        let segments = target.split(separator: "?", maxSplits: 1)
-        let path = String(segments[0])
-        let query = segments.count > 1 ? String(segments[1]) : ""
-        let token = query.split(separator: "&").compactMap { item -> String? in
-            let pair = item.split(separator: "=", maxSplits: 1)
-            guard pair.count == 2, pair[0] == "token" else { return nil }
-            return String(pair[1])
-        }.first
-
-        guard let served = package, let token, token == served.token else {
-            respond(connection, path: path, status: 403,
-                    body: Data("Forbidden".utf8), contentType: "text/plain")
-            return
-        }
-        switch path {
-        case "/manifest.plist":
-            respond(connection, path: path, status: 200,
-                    body: served.manifestData,
-                    contentType: "application/x-plist")
-        case "/app.ipa":
-            // Loopback only: one package read per request keeps the
-            // implementation small at the cost of a transient buffer.
-            guard let body = try? Data(contentsOf: served.packageURL) else {
-                respond(connection, path: path, status: 500,
-                        body: Data("Package Unavailable".utf8),
-                        contentType: "text/plain")
-                return
-            }
-            respond(connection, path: path, status: 200, body: body,
-                    contentType: "application/octet-stream")
-        default:
-            respond(connection, path: path, status: 404,
-                    body: Data("Not Found".utf8), contentType: "text/plain")
-        }
+        let routed = Self.route(target: String(parts[1]), served: package)
+        respond(connection, path: routed.path, status: routed.status,
+                body: routed.body, contentType: routed.contentType)
     }
 
     private func respond(_ connection: NWConnection, path: String,
