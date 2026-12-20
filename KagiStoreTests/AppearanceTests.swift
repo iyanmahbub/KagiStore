@@ -53,6 +53,12 @@ final class AppearanceTests: XCTestCase {
         XCTAssertEqual(Color.defaultUserTintHex, "#4A5CF2")
     }
 
+    @MainActor
+    func testDerivedTintsAreStableFromStoredSRGBComponents() {
+        XCTAssertEqual(Color.userTintDeep.toHex(), "#27339B")
+        XCTAssertEqual(Color.userTintSoft.toHex(), "#8F9AF7")
+    }
+
     // MARK: - Interface scheme mapping
 
     @MainActor
