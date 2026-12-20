@@ -46,7 +46,7 @@ public enum MachOFatImage {
         guard bytes[0] == 0xCA, bytes[1] == 0xFE,
               bytes[2] == 0xBA, bytes[3] == 0xBE else { return false }
         let count = Int(readBE32(bytes, 4))
-        return count >= 1 && count <= 32 && 8 + count * 20 <= bytes.count
+        return count >= 1 && count <= 32 && 8 + count * 20 <= data.count
     }
 
     /// Reads the 32-bit-entry fat header (`FAT_MAGIC`) into slices.

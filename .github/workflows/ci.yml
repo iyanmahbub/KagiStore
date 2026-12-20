@@ -143,11 +143,14 @@ jobs:
       - name: Test (app, UI, kit)
         run: |
           set +e
+          phone=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPhone' | sed -E 's/^ +(.+) \([0-9A-F-]+\) \(.+\)$/\1/' | head -n 1)
+          echo "Simulator iPhone: '$phone'"
+          if [ -z "$phone" ]; then echo "::error::no available iPhone simulator"; exit 1; fi
           xcodebuild test \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -sdk iphonesimulator \
-            -destination 'platform=iOS Simulator,name=iPhone 15' \
+            -destination "platform=iOS Simulator,name=$phone" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/app-test.log
           status=${PIPESTATUS[0]}
           set -e
@@ -160,11 +163,14 @@ jobs:
       - name: Test (iPad, size classes)
         run: |
           set +e
+          pad=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPad' | sed -E 's/^ +(.+) \([0-9A-F-]+\) \(.+\)$/\1/' | head -n 1)
+          echo "Simulator iPad: '$pad'"
+          if [ -z "$pad" ]; then echo "::error::no available iPad simulator"; exit 1; fi
           xcodebuild test \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -sdk iphonesimulator \
-            -destination 'platform=iOS Simulator,name=iPad (10th generation)' \
+            -destination "platform=iOS Simulator,name=$pad" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/ipad-test.log
           status=${PIPESTATUS[0]}
           set -e

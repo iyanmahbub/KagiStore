@@ -49,6 +49,7 @@ final class MachOContainerTests: XCTestCase {
                 sect.appendUInt32(0)                  // flags
                 sect.appendUInt32(0)                  // reserved1
                 sect.appendUInt32(0)                  // reserved2
+                sect.appendUInt32(0)                  // reserved3
                 command.append(sect)
             }
             commands.append(command)
