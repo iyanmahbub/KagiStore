@@ -3,8 +3,8 @@ import KagiStoreKit
 
 /// Apps tab: the store browse — the merged catalog with inline
 /// search, category chips, and per-app details. Source management
-/// lives in the browse actions row, and deep links for an app detail
-/// or the sources screen land here.
+/// hangs off this bar, and deep links for an app detail or the
+/// sources screen land here.
 struct AppsCatalogView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var environment: AppEnvironment
@@ -23,32 +23,32 @@ struct AppsCatalogView: View {
         return base.filter { $0.app.category == selectedCategory }
     }
 
-    private var browseActions: some View {
-        HStack {
-            Button {
-                showSourceSheet = true
-            } label: {
-                Label("Sources", systemImage: "square.stack.3d.up")
-            }
-            .buttonStyle(.bordered)
-            Spacer()
-            Button {
-                Task { await sourceStore.refreshAll() }
-            } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
-            }
-            .buttonStyle(.bordered)
-            .disabled(sourceStore.isRefreshing)
-        }
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
                 screenBackground()
                 content
             }
+            .navBarGlass()
             .navigationTitle("Apps")
+            .searchable(text: $searchText, prompt: "Search apps and developers")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showSourceSheet = true
+                    } label: {
+                        Label("Sources", systemImage: "square.stack.3d.up")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await sourceStore.refreshAll() }
+                    } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(sourceStore.isRefreshing)
+                }
+            }
             .sheet(isPresented: $showSourceSheet) {
                 SourcesView()
                     // A width cap turns the sheet into a side panel
@@ -101,18 +101,11 @@ struct AppsCatalogView: View {
     private var content: some View {
         if sourceStore.catalog.entries.isEmpty {
             ScrollView {
-                VStack(spacing: 16) {
-                    browseActions
-                    SearchBarView(text: $searchText,
-                                  placeholder: "Search apps and developers")
-                    EmptyStateView(
-                        icon: "square.grid.2x2",
-                        title: sourceStore.isRefreshing ? "Loading sources…" : "No apps yet",
-                        message: "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
-                        .padding(.top, 60)
-                }
-                .padding(.horizontal)
-                .padding(.top, 12)
+                EmptyStateView(
+                    icon: "square.grid.2x2",
+                    title: sourceStore.isRefreshing ? "Loading sources…" : "No apps yet",
+                    message: "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
+                    .padding(.top, 60)
             }
         } else {
             ScrollView {
@@ -120,9 +113,6 @@ struct AppsCatalogView: View {
                 // regular-width (iPad), the stack on compact.
                 if sizeClass == .regular {
                     VStack(spacing: 16) {
-                        browseActions
-                        SearchBarView(text: $searchText,
-                                      placeholder: "Search apps and developers")
                         categoryBar
                         AdaptiveGridLayout(minimumItemWidth: 240) {
                             ForEach(results, id: \.app.bundleIdentifier) { entry in
@@ -134,9 +124,6 @@ struct AppsCatalogView: View {
                     .padding(.bottom, 24)
                 } else {
                     LazyVStack(spacing: 16) {
-                        browseActions
-                        SearchBarView(text: $searchText,
-                                      placeholder: "Search apps and developers")
                         categoryBar
                         ForEach(results, id: \.app.bundleIdentifier) { entry in
                             appButton(entry)
