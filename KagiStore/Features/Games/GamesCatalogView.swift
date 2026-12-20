@@ -26,7 +26,6 @@ struct GamesCatalogView: View {
                 screenBackground()
                 content
             }
-            .navBarGlass()
             .navigationTitle("Games")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

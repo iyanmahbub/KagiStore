@@ -57,7 +57,6 @@ struct TodayView: View {
                 screenBackground()
                 content
             }
-            .navBarGlass()
             .navigationTitle("Today")
             .toolbar {
                 toolbarItems

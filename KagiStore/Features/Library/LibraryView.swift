@@ -61,7 +61,6 @@ struct LibraryView: View {
                             LibraryDetailView(bundleIdentifier: identifier)
                         }
                 }
-                .navBarGlass()
                 .navigationTitle("Library")
                 .toolbar { libraryToolbar }
                 .refreshable {
@@ -85,7 +84,6 @@ struct LibraryView: View {
                             DownloadsView()
                         }
                 }
-                .navBarGlass()
                 .navigationTitle("Library")
                 .toolbar { libraryToolbar }
                 .refreshable {
