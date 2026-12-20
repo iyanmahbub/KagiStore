@@ -293,10 +293,16 @@ struct CertificatesView: View {
                     .foregroundStyle(.secondary)
                     .cardStyle()
             }
-            ForEach(signingStore.profiles, id: \.ProvisioningProfile.uuid) { profile in
-                profileCard(profile)
+            ForEach(signingStore.profiles.map(ProfileRow.init)) { row in
+                profileCard(row.profile)
             }
         }
+    }
+
+    /// Identifiable view of a profile so the row list needs no key path.
+    private struct ProfileRow: Identifiable {
+        let profile: ProvisioningProfile
+        var id: String { profile.uuid }
     }
 
     private func profileCard(_ profile: ProvisioningProfile) -> some View {
