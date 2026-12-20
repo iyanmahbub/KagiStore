@@ -55,7 +55,6 @@ final class PKCS12FallbackTests: XCTestCase {
         "PrPeLDtq3BUcl/yZLTElMCMGCSqGSIb3DQEJFTEWBBTKI2cBkXpkKh6+86wEuBhmujIXbDBBMDEw" +
         "DQYJYIZIAWUDBAIBBQAEIJBoW6mySHEEcCFBlUu/lsGY5OJfy2pSAd7jkgUAyxKCBAgPUbV2rhpN" +
         "EwICCAA")!
-    )!
 
     /// The same key and certificate with unencrypted bags (direct
     /// `keyBag` path), password `plain-bag`.
@@ -101,8 +100,7 @@ final class PKCS12FallbackTests: XCTestCase {
         "CDW9WxegX8JQ9o0lZxhciZ2TKuweQs/Q+eO7rnVmQNcMKDlcjd/4NNi8gsHw7kOOdzC96qeWg5Pk" +
         "DlecQcj+gLCTvyrE4N9I8YYlZCJfy203xIKmEPcMGKCQdx3PtFzu4aHIiNpjccms6w+OE/yzicS3" +
         "EP8a0kStL/r6HVPkMSUwIwYJKoZIhvcNAQkVMRYEFMojZwGRemQqHr7zrAS4GGa6MhdsMDEwITAJ" +
-        "BgUrDgMCGgUABBTq4clhnoMNO4ME3gG1/qTl3mq3DwQIOo+w0k7x6IcCAggA"")!
-    )!
+        "BgUrDgMCGgUABBTq4clhnoMNO4ME3gG1/qTl3mq3DwQIOo+w0k7x6IcCAggA")!
 
     func testPBES2ArchiveParses() throws {
         let parsed = try PKCS12FallbackReader.parse(

@@ -17,7 +17,6 @@ final class ArchiveEdgeTests: XCTestCase {
         "cnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmq" +
         "q6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj" +
         "5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/wIAAP0GVjWLLfxVGQ=")!
-    )!
     private static let compressedPayload = Data(base64Encoded:
         "VGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJy" +
         "b3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1w" +
@@ -69,7 +68,6 @@ final class ArchiveEdgeTests: XCTestCase {
         "b3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaan" +
         "qKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g" +
         "4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=")!
-    )!
 
     func testDecodesCompressedZstdFrame() throws {
         let decoded = try ZstdDecoder.decode(Self.compressedFrame)

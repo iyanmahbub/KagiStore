@@ -53,7 +53,7 @@ public enum AppleCertificateChain {
             "p50h5wESA5/NQFjQAde/MoMrU1goPO6cn1R2PWQnxn6NHThNLa6B5rmluJyJlPefx4elUWY0Gzlx" +
             "OSTjh2fvpbFoe4zuPfeutnvi0v/fYcZqdUmVIkSoBPyUuAsuORFJEtHlgepZAE9bPFo22noicwkJ" +
             "ac3AfOriJP6YRLj477JxPxpd1F1+M02cHSS+APCQA1iZQT0xWmJArzmoUUOSqwSonMJNsUvSq3xK" +
-            "X+udO7xPiEAGE/+QF4oIRynoYpgppU8RBWk6z/Kf"")!,
+            "X+udO7xPiEAGE/+QF4oIRynoYpgppU8RBWk6z/Kf")!,
         // AppleWWDRCAG5
         Data(base64Encoded:
             "MIIEVTCCAz2gAwIBAgIUO36ACu7TAqHm7NuX2cqsKJzxaZQwDQYJKoZIhvcNAQELBQAwYjELMAkG" +
@@ -75,7 +75,7 @@ public enum AppleCertificateChain {
             "Y4tCidIY30GzWJ4GCIdI3UCvI9Xt6yxg5eukfxzpnIPWlF9MYjmKTq4TjX1DuNxerL4YQPLmDyxd" +
             "E5Pxe2WowmhI3v+0lpsM+zI2np4NlV84CouW0hJst4sLjtc+7G8Bqs5NRWDbhHFmYuUZZTDNiv9F" +
             "U/tu+4h3Q8NIY/n3UbNyXnniVs+8u4S5OFp4rhFIUrsNNYuU3sx0mmj1SWCUrPKosxWGkNDMMEOG" +
-            "0+VwAlG0gcCol9Tq6rCMCUDvOJOyzSID62dDZchF"")!,
+            "0+VwAlG0gcCol9Tq6rCMCUDvOJOyzSID62dDZchF")!,
         // AppleWWDRCAG6
         Data(base64Encoded:
             "MIIDFjCCApygAwIBAgIUIsGhRwp0c2nvU4YSycafPTjzbNcwCgYIKoZIzj0EAwMwZzEbMBkGA1UE" +
@@ -128,7 +128,7 @@ public enum AppleCertificateChain {
             "sa/Nw0Uwj6ODDc4dR7Txk4qjdJukw5hyhzs+r0ULklS5MruQGFNrCk4QttkdUGwhgAqJTleMa1s8" +
             "Pab93vcNIx0LSiaHP7qRkkykGRIZbVf1eliHe2iK5IaMSuviSRSqpd1VAKmuu0swruGgsbwpgOYJ" +
             "d+W+NKIByn/c4grmO7i77LpilfMFY0GCzQ87HUyVpNur+cmV6U/kTecmmYHpvPm0KdIBembhLoz2" +
-            "IYrF+Hjhga6/05Cdqa3zr/04GpZnMBxRpVzscYqCtGwPDBUf"")!,
+            "IYrF+Hjhga6/05Cdqa3zr/04GpZnMBxRpVzscYqCtGwPDBUf")!,
         // AppleIncRootCertificate
         Data(base64Encoded:
             "MIIEuzCCA6OgAwIBAgIBAjANBgkqhkiG9w0BAQUFADBiMQswCQYDVQQGEwJVUzETMBEGA1UEChMK" +
@@ -152,7 +152,7 @@ public enum AppleCertificateChain {
             "UyDTOMSxv5pPCmv/K/xZpwUJfBdAVhEedNO3iyM7R6PVbyTi69G3cN8PReEnyvFteO3ntRcXqNx+" +
             "IjXKJdXZD9Zr1KIkIxH3oayPc4FgxhtbCS+SsvhESPBgOJ4V9T0mZyCKM2r3DYLP3uujL/lTaltk" +
             "wGMzd/c6ByxW69oPIQ7aunMZT7XZNn/Bh1XZp5m5MkL72NVxnn6hUrcbvZNCJBIqxw8dtk2cXmPI" +
-            "S4AXUKqK1drk/NAJBzewdXUh"")!,
+            "S4AXUKqK1drk/NAJBzewdXUh")!,
         // AppleRootCA_G2
         Data(base64Encoded:
             "MIIFkjCCA3qgAwIBAgIIAeDltYNno+AwDQYJKoZIhvcNAQEMBQAwZzEbMBkGA1UEAwwSQXBwbGUg" +
