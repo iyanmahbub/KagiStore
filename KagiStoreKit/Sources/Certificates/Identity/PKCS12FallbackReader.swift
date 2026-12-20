@@ -100,7 +100,10 @@ enum PKCS12FallbackReader {
         }
 
         // AuthenticatedSafe ::= SEQUENCE OF ContentInfo
-        var safe = Cursor(at: 0, end: authBytes.count, bytes: authBytes)
+        var safeRoot = Cursor(at: 0, end: authBytes.count, bytes: authBytes)
+        let safeValue = try safeRoot.expect(0x30)
+        var safe = Cursor(at: safeValue.lowerBound, end: safeValue.upperBound,
+                          bytes: authBytes)
         var store = BagStore()
         while !safe.atEnd {
             let item = try safe.expect(0x30)

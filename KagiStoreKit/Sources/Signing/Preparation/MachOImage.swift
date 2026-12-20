@@ -548,11 +548,11 @@ public struct MachOImage {
             guard commandSize >= 8, cursor + commandSize <= commandsEnd else { break }
             if command == Self.lcSegment64, commandSize >= 72 {
                 // LC_SEGMENT_64: nsects at offset 64; each section_64 is 80
-                // bytes with its file offset at +40 within the structure.
+                // bytes with its file offset at +48 within the structure.
                 let nsects = Int(Self.u32(bytes, at: cursor + 64))
                 var sectionCursor = cursor + 72
                 for _ in 0..<nsects where sectionCursor + 80 <= cursor + commandSize {
-                    let sectionOffset = Int(Self.u32(bytes, at: sectionCursor + 40))
+                    let sectionOffset = Int(Self.u32(bytes, at: sectionCursor + 48))
                     if sectionOffset > 0 {
                         lowest = min(lowest ?? sectionOffset, sectionOffset)
                     }

@@ -143,7 +143,7 @@ jobs:
       - name: Test (app, UI, kit)
         run: |
           set +e
-          phone=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPhone' | sed -E 's/^ +(.+) \([0-9A-F-]+\) \(.+\)$/\1/' | head -n 1)
+          phone=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPhone' | sed -E 's/^[[:space:]]+(.+)[[:space:]]+\([0-9A-Fa-f-]{36}\)[[:space:]]+\(.+\)$/\1/' | head -n 1 | xargs)
           echo "Simulator iPhone: '$phone'"
           if [ -z "$phone" ]; then echo "::error::no available iPhone simulator"; exit 1; fi
           xcodebuild test \
@@ -155,15 +155,15 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            { grep -E "\.swift:[0-9]+: error:" /tmp/app-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/app-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/app-annots || true
-            if [ ! -s /tmp/app-annots ]; then tail -n 10 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots; fi
+            { grep -E "error:|Unable to find" /tmp/app-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/app-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/app-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/app-annots || true
+            if [ ! -s /tmp/app-annots ]; then tail -n 60 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots; fi
             cat /tmp/app-annots
             exit "$status"
           fi
       - name: Test (iPad, size classes)
         run: |
           set +e
-          pad=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPad' | sed -E 's/^ +(.+) \([0-9A-F-]+\) \(.+\)$/\1/' | head -n 1)
+          pad=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPad' | sed -E 's/^[[:space:]]+(.+)[[:space:]]+\([0-9A-Fa-f-]{36}\)[[:space:]]+\(.+\)$/\1/' | head -n 1 | xargs)
           echo "Simulator iPad: '$pad'"
           if [ -z "$pad" ]; then echo "::error::no available iPad simulator"; exit 1; fi
           xcodebuild test \
@@ -175,8 +175,8 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            { grep -E "\.swift:[0-9]+: error:" /tmp/ipad-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/ipad-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/ipad-annots || true
-            if [ ! -s /tmp/ipad-annots ]; then tail -n 10 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-annots; fi
+            { grep -E "error:|Unable to find" /tmp/ipad-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/ipad-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/ipad-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/ipad-annots || true
+            if [ ! -s /tmp/ipad-annots ]; then tail -n 60 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-annots; fi
             cat /tmp/ipad-annots
             exit "$status"
           fi
