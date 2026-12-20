@@ -45,7 +45,12 @@ public struct GPXRoute: Equatable, Sendable {
         let parser = XMLParser(data: data)
         parser.delegate = collector
         parser.shouldProcessNamespaces = true
-        guard parser.parse() else {
+        let parsedOK = parser.parse()
+        // Sever the unowned delegate before local lifetimes end: the parser
+        // can outlive the collector through an autorelease pool and trap on
+        // the dangling reference during later teardown.
+        parser.delegate = nil
+        guard parsedOK else {
             throw StoreError.decodingFailed("not XML")
         }
         guard collector.sawRoot else {

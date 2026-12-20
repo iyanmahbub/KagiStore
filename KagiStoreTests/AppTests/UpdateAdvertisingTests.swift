@@ -5,6 +5,7 @@ import KagiStoreKit
 /// Update advertising under the identity gate: a catalog newer build
 /// is only announced when some stored identity could actually sign
 /// it; otherwise every flag is cleared.
+@MainActor
 final class UpdateAdvertisingTests: XCTestCase {
     private var libraryURL: URL!
     private var store: LibraryStore!
