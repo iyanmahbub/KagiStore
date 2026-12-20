@@ -21,7 +21,8 @@ public struct DERElement: Sendable {
 
     /// Content bytes out of a buffer.
     public func content<D: DataProtocol>(in buffer: D) -> Data {
-        buffer.withUnsafeBytes { Data($0[contentRange]) }
+        let data = Data(buffer)
+        return data[contentRange]
     }
 }
 

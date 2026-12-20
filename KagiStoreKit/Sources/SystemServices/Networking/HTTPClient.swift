@@ -167,7 +167,7 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
             buffer.reserveCapacity(64 * 1024)
             for try await chunk in bytes {
                 buffer.append(chunk)
-                received += Int64(chunk.count)
+                received += 1  // URLSession.AsyncBytes yields single bytes
                 if let limit, received > limit {
                     // Abandon the transfer; the connection drops with the
                     // throwing iteration.

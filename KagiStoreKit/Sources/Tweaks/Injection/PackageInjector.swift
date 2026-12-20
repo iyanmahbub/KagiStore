@@ -181,7 +181,7 @@ public struct PackageInjector: Sendable {
         // Extensions resolve paths relative to their own executable.
         if options.injectIntoExtensions, !copiedDylibs.isEmpty {
             let plugins = appDirectory.appendingPathComponent("PlugIns")
-            let extensions = ((try? fileManager.contentsOfDirectory(at: plugins.path)) ?? [])
+            let extensions = ((try? fileManager.contentsOfDirectory(atPath: plugins.path)) ?? [])
                 .filter { $0.hasSuffix(".appex") }
             for extensionName in extensions {
                 let extensionBundle = plugins.appendingPathComponent(extensionName)

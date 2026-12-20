@@ -255,8 +255,8 @@ public enum CMSSigner {
     #if canImport(Security)
     private static func describe(_ error: Unmanaged<CFError>?) -> String {
         guard let error else { return "unknown" }
-        return error.takeRetainedValue() as Error as NSError
-            .localizedDescription
+        let nsError = error.takeRetainedValue() as Error as NSError
+        return nsError.localizedDescription
     }
     #endif
 }
