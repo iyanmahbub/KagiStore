@@ -124,9 +124,8 @@ public enum EscapeScanner {
         let bundle = url.deletingLastPathComponent()
         let bundleType = bundle.pathExtension.lowercased()
 
-        if ["app", "appex"].contains(bundleType),
-           NSDictionary(contentsOf: bundle.appendingPathComponent("Info.plist"))?
-            ["CFBundleExecutable"] as? String == url.lastPathComponent {
+        let executable = NSDictionary(contentsOf: bundle.appendingPathComponent("Info.plist"))?["CFBundleExecutable"] as? String
+        if ["app", "appex"].contains(bundleType), executable == url.lastPathComponent {
             return bundleType == "appex" ? .appExtension : .app
         }
         if bundleType == "framework" { return .framework }

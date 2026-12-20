@@ -615,15 +615,15 @@ enum ZstdDecoder {
             symbol += 1
             if count == 0 {
                 while true {
-                    let repeat = Int(readBits(2)) & 3
+                    let repeatCount = Int(readBits(2)) & 3
                     bitPosition += 2
                     var extra = 0
-                    while extra < repeat && symbol <= maxSymbol {
+                    while extra < repeatCount && symbol <= maxSymbol {
                         normal[symbol] = 0
                         symbol += 1
                         extra += 1
                     }
-                    if repeat != 3 { break }
+                    if repeatCount != 3 { break }
                 }
             }
             while remaining < threshold {
