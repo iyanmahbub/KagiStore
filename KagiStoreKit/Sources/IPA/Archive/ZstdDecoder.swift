@@ -567,7 +567,7 @@ enum ZstdDecoder {
             let ns = next[symbol]
             next[symbol] &+= 1
             guard ns > 0 else { throw ZstdError.malformed("bad FSE table") }
-            let highBit = 31 - ns.leadingZeroBitCount
+            let highBit = 31 - UInt32(ns).leadingZeroBitCount
             table.bits[index] = UInt8(log - highBit)
             table.bases[index] = UInt16((Int(ns) << (log - highBit)) - size)
         }
