@@ -429,7 +429,7 @@ final class SigningStore: ObservableObject {
         }
     }
 
-    func profiles(covering bundleIdentifier: String) -> [ProvisioningProfile] {
+    func matchingProfiles(covering bundleIdentifier: String) -> [ProvisioningProfile] {
         profiles.filter { $0.covers(bundleIdentifier: bundleIdentifier) }
     }
 

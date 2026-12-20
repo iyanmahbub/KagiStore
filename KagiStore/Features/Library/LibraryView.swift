@@ -351,7 +351,7 @@ private struct LibraryDetailView: View {
             readiness = RefreshReadiness(status: .needsPackage)
             return
         }
-        let profile = signingStore.profiles(covering: entry.bundleIdentifier).first
+        let profile = signingStore.matchingProfiles(covering: entry.bundleIdentifier).first
         readiness = RefreshReadiness.evaluate(hasPackage: entry.packageURL != nil,
                                               hasIdentity: !signingStore.identities.isEmpty,
                                               profile: profile)
@@ -514,7 +514,7 @@ private struct LibraryDetailView: View {
                             ExpiryPill(expiry: entry.profileExpiry)
                         }
                         if entry.signedWith != nil {
-                            let profiles = signingStore.profiles(covering: bundleIdentifier)
+                            let profiles = signingStore.matchingProfiles(covering: bundleIdentifier)
                             if profiles.isEmpty {
                                 Text("Import a profile covering this app to refresh it.")
                                     .font(.footnote)

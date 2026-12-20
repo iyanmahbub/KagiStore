@@ -293,8 +293,7 @@ struct CertificatesView: View {
                     .foregroundStyle(.secondary)
                     .cardStyle()
             }
-            ForEach(signingStore.profiles.indices, id: \.self) { index in
-                let profile = signingStore.profiles[index]
+            ForEach(signingStore.profiles, id: \.ProvisioningProfile.uuid) { profile in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Image(systemName: "doc.badge.gearshape")

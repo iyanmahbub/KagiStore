@@ -64,14 +64,15 @@ final class ConfigurationTests: XCTestCase {
     // MARK: - Store errors
 
     func testStoreErrorUserFacingCopy() {
-        let offline = StoreError.networkUnavailable
+        let offline = StoreError.networkUnavailable("host unreachable")
         XCTAssertFalse(offline.localizedDescription.isEmpty)
         XCTAssertNotNil(offline.recoverySuggestion)
 
         let decoding = StoreError.decodingFailed("missing key 'apps'")
         XCTAssertTrue(decoding.localizedDescription.contains("missing key 'apps'"))
 
-        XCTAssertNotNil(StoreError.notFound.localizedDescription)
+        XCTAssertNotNil(StoreError.httpStatus(code: 404,
+                                           url: "https://example.invalid/apps").localizedDescription)
         XCTAssertNotNil(StoreError.cancelled.localizedDescription)
     }
 
