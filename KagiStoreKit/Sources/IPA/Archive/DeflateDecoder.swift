@@ -99,7 +99,7 @@ public enum DeflateDecoder {
             throw DecodeError.invalidLengthOrDistance
         }
         let extra = Self.lengthExtra[baseIndex]
-        return Self.lengthBase[baseIndex] + try reader.readBits(extra)
+        return try Self.lengthBase[baseIndex] + reader.readBits(extra)
     }
 
     private static func decodeDistance(symbol: Int, from reader: inout BitReader) throws -> Int {
@@ -107,7 +107,7 @@ public enum DeflateDecoder {
             throw DecodeError.invalidLengthOrDistance
         }
         let extra = Self.distanceExtra[symbol]
-        return Self.distanceBase[symbol] + try reader.readBits(extra)
+        return try Self.distanceBase[symbol] + reader.readBits(extra)
     }
 
     // MARK: - Dynamic trees
@@ -137,13 +137,13 @@ public enum DeflateDecoder {
                 guard let previous = lengths.last else {
                     throw DecodeError.invalidCodeLengths
                 }
-                let repeatCount = 3 + try reader.readBits(2)
+                let repeatCount = try reader.readBits(2) + 3
                 for _ in 0..<repeatCount { lengths.append(previous) }
             case 17:
-                let zeroCount = 3 + try reader.readBits(3)
+                let zeroCount = try reader.readBits(3) + 3
                 for _ in 0..<zeroCount { lengths.append(0) }
             case 18:
-                let zeroCount = 11 + try reader.readBits(7)
+                let zeroCount = try reader.readBits(7) + 11
                 for _ in 0..<zeroCount { lengths.append(0) }
             default:
                 throw DecodeError.invalidCodeLengths

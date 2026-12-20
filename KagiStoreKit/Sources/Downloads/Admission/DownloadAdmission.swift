@@ -40,6 +40,8 @@ public struct DownloadAdmission: Sendable {
             case .unusable(.expired(let date)):
                 return "The signing certificate expired on "
                     + date.formatted(date: .abbreviated, time: .omitted) + "."
+            case .unusable(.usable):
+                return "The signing identity is not usable for this install."
             }
         }
     }

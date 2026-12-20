@@ -318,8 +318,9 @@ public enum OCSPCore {
 
     public static func parse(response data: Data, serial: Data) throws -> ParsedResponse {
         var root = DERReader(data: data)
-        guard let top = try root.next(), top.isSequence else {
-            throw DERError.unexpectedTag(expected: 0x30, found: top?.tag ?? 0)
+        let topNode = try root.next()
+        guard let top = topNode, top.isSequence else {
+            throw DERError.unexpectedTag(expected: 0x30, found: topNode?.tag ?? 0)
         }
         var topReader = root.nested(top)
         let topParts = try topReader.all()
@@ -348,10 +349,12 @@ public enum OCSPCore {
 
         let basicData = bytesParts[1].content(in: data)
         var basicReader = DERReader(data: basicData)
-        guard let basic = try basicReader.next(), basic.isSequence else {
-            throw DERError.unexpectedTag(expected: 0x30, found: basic?.tag ?? 0)
+        let basicNode = try basicReader.next()
+        guard let basic = basicNode, basic.isSequence else {
+            throw DERError.unexpectedTag(expected: 0x30, found: basicNode?.tag ?? 0)
         }
-        let basicParts = try basicReader.nested(basic).all()
+        var basicNested = basicReader.nested(basic)
+        let basicParts = try basicNested.all()
         guard basicParts.count >= 3 else { throw DERError.truncated }
 
         let tbs = basicParts[0]
@@ -382,10 +385,12 @@ public enum OCSPCore {
         // ResponseData ::= SEQUENCE { version [0] OPTIONAL, responderID, producedAt, responses, ... }
         let tbsData = tbs.content(in: basicData)
         var tbsReader = DERReader(data: tbsData)
-        guard let tbsRoot = try tbsReader.next(), tbsRoot.isSequence else {
-            throw DERError.unexpectedTag(expected: 0x30, found: tbsRoot?.tag ?? 0)
+        let tbsNode = try tbsReader.next()
+        guard let tbsRoot = tbsNode, tbsRoot.isSequence else {
+            throw DERError.unexpectedTag(expected: 0x30, found: tbsNode?.tag ?? 0)
         }
-        var tbsParts = try tbsReader.nested(tbsRoot).all()
+        var tbsNested = tbsReader.nested(tbsRoot)
+        var tbsParts = try tbsNested.all()
         // Only the [0] version wrapper may be skipped; a [1] responderID
         // must stay in place.
         if let first = tbsParts.first, first.tag == 0xA0 {

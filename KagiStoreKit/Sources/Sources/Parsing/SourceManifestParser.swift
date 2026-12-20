@@ -15,6 +15,8 @@ import Foundation
 /// - A document that is just an array of feed URLs (the plain list dialect)
 ///   parses as an empty catalog for that identity instead of failing.
 public struct SourceManifestParser: Sendable {
+    public init() {}
+
     /// Decoder preconfigured for the formats feeds actually publish.
     private static func makeDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
