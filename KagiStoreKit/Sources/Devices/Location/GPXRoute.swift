@@ -133,8 +133,8 @@ public struct GPXRoute: Equatable, Sendable {
     /// Exports the route back to GPX, preserving point order and offsets.
     public func gpxData() -> Data {
         var lines: [String] = [
-            '<?xml version="1.0" encoding="UTF-8"?>',
-            '<gpx version="1.1" creator="KagiStore" xmlns="http://www.topografix.com/GPX/1/1">',
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<gpx version=\"1.1\" creator=\"KagiStore\" xmlns=\"http://www.topografix.com/GPX/1/1\">",
             "  <trk><name>\(escape(name))</name><trkseg>",
         ]
         let start = Date()
