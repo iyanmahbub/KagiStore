@@ -32,17 +32,25 @@ jobs:
 
       - name: Build without signing
         run: |
+          set +e
           xcodebuild build \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
-            -quiet \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            PROVISIONING_PROFILE_SPECIFIER=""
+            PROVISIONING_PROFILE_SPECIFIER="" 2>&1 | tee /tmp/unsigned-build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -E "error:" /tmp/unsigned-build.log | head -n 60 | sed 's/^/::error::/' > /tmp/unsigned-annots || true
+            if [ ! -s /tmp/unsigned-annots ]; then tail -n 40 /tmp/unsigned-build.log | sed 's/^/::error::/' > /tmp/unsigned-annots; fi
+            cat /tmp/unsigned-annots
+            exit "$status"
+          fi
 
       - name: Package IPA
         run: |
