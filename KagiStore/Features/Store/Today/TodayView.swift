@@ -70,10 +70,11 @@ struct TodayView: View {
                 libraryStore.checkForUpdates(catalog: sourceStore.catalog,
                                         hasUsableIdentity: environment.signingStore.hasUsableIdentity)
             }
+            // Search remains on the stack's root child, but wraps the
+            // completed toolbar subtree rather than sitting between the
+            // title and toolbar modifiers.
+            .searchable(text: $searchText, prompt: "Search apps and developers")
         }
-        // Attach search to the stack rather than interleaving its
-        // SearchPrimitive modifiers with this screen's toolbar tree.
-        .searchable(text: $searchText, prompt: "Search apps and developers")
     }
 
     @ViewBuilder

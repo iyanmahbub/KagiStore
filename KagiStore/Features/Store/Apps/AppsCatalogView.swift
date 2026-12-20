@@ -73,9 +73,10 @@ struct AppsCatalogView: View {
                 environment.pendingAppDetail = nil
                 presentDetail(identifier)
             }
+            // Search stays on this navigation root child and wraps the
+            // completed toolbar subtree.
+            .searchable(text: $searchText, prompt: "Search apps and developers")
         }
-        // Keep SearchPrimitive outside the screen's toolbar subtree.
-        .searchable(text: $searchText, prompt: "Search apps and developers")
     }
 
     /// A deep link can arrive before this tab has ever been shown, so
