@@ -86,10 +86,10 @@ final class ProfileSelectionTests: XCTestCase {
         let main = profile(uuid: "MAIN",
                            applicationIdentifier: "TEAMID.com.example.app",
                            expires: future)
-        let extension = profile(uuid: "EXT",
+        let widgetProfile = profile(uuid: "EXT",
                                 applicationIdentifier: "TEAMID.com.example.app.widget",
                                 expires: future)
-        let matcher = ProfileMatcher(profiles: [main, extension])
+        let matcher = ProfileMatcher(profiles: [main, widgetProfile])
 
         let resolved = try matcher.validate(
             mainIdentifier: "com.example.app",
