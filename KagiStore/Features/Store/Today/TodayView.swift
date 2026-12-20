@@ -75,10 +75,6 @@ struct TodayView: View {
                 libraryStore.checkForUpdates(catalog: sourceStore.catalog,
                                         hasUsableIdentity: environment.signingStore.hasUsableIdentity)
             }
-            // Search remains on the stack's root child, but wraps the
-            // completed toolbar subtree rather than sitting between the
-            // title and toolbar modifiers.
-            .searchable(text: $searchText, prompt: "Search apps and developers")
         }
     }
 
@@ -86,6 +82,8 @@ struct TodayView: View {
     private var content: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
+                SearchBarView(text: $searchText,
+                              placeholder: "Search apps and developers")
                 browseSection
                 if sourceStore.catalog.entries.isEmpty {
                     EmptyStateView(
