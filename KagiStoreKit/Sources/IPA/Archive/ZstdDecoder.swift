@@ -320,9 +320,9 @@ enum ZstdDecoder {
             let offsetValue = (UInt64(1) << offsetCode)
                 + reader.read(offsetCode)
             let matchLength = UInt64(matchBases[matchCode])
-                + reader.read(matchBits[matchCode])
+                + reader.read(Int(matchBits[matchCode]))
             let literalLength = UInt64(lengthBases[lengthCode])
-                + reader.read(lengthBits[lengthCode])
+                + reader.read(Int(lengthBits[lengthCode]))
 
             var offset: UInt64
             if offsetValue > 3 {
@@ -369,12 +369,12 @@ enum ZstdDecoder {
             }
 
             if index + 1 < sequenceCount {
-                lengthState = context.lengthTable.bases[lengthState]
-                    + Int(reader.read(context.lengthTable.bits[lengthState]))
-                matchState = context.matchTable.bases[matchState]
-                    + Int(reader.read(context.matchTable.bits[matchState]))
-                offsetState = context.offsetTable.bases[offsetState]
-                    + Int(reader.read(context.offsetTable.bits[offsetState]))
+                lengthState = Int(context.lengthTable.bases[lengthState])
+                    + Int(reader.read(Int(context.lengthTable.bits[lengthState])))
+                matchState = Int(context.matchTable.bases[matchState])
+                    + Int(reader.read(Int(context.matchTable.bits[matchState])))
+                offsetState = Int(context.offsetTable.bases[offsetState])
+                    + Int(reader.read(Int(context.offsetTable.bits[offsetState])))
             }
         }
         guard literalPosition <= literals.count else {
@@ -429,14 +429,14 @@ enum ZstdDecoder {
                     throw ZstdError.malformed("bad Huffman weights")
                 }
                 weights.append(tableStorage.symbols[s1])
-                s1 = tableStorage.bases[s1] + Int(reader.read(tableStorage.bits[s1]))
+                s1 = Int(tableStorage.bases[s1]) + Int(reader.read(Int(tableStorage.bits[s1])))
                 if reader.bit < 0 {
                     weights.append(tableStorage.symbols[s2])
                     break
                 }
                 if weights.count >= 255 { break }
                 weights.append(tableStorage.symbols[s2])
-                s2 = tableStorage.bases[s2] + Int(reader.read(tableStorage.bits[s2]))
+                s2 = Int(tableStorage.bases[s2]) + Int(reader.read(Int(tableStorage.bits[s2])))
                 if reader.bit < 0 {
                     weights.append(tableStorage.symbols[s1])
                     break
