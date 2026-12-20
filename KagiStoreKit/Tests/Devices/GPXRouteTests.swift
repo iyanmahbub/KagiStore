@@ -33,10 +33,13 @@ final class GPXRouteTests: XCTestCase {
         <gpx version="1.1"><wpt lat="1.5" lon="2.5"/><wpt lat="3.5" lon="4.5"/>
         <wpt lat="5.5" lon="6.5"/></gpx>
         """)
-        XCTAssertEqual(route.coordinateCount, 3)
+        XCTAssertEqual(route.coordinateCount, 3,
+                       "all three waypoints load, got \(route.points.count)")
         XCTAssertEqual(route.points.map(\.offset), [0, 1, 2],
                        "no times means a defined one-second playback pace")
-        XCTAssertEqual(route.points[2].latitude, 5.5, accuracy: 0.0001)
+        if route.points.count > 2 {
+            XCTAssertEqual(route.points[2].latitude, 5.5, accuracy: 0.0001)
+        }
     }
 
     func testMixedTimesFallBackToEvenSpacing() throws {

@@ -207,6 +207,6 @@ final class MachOFatSliceTests: XCTestCase {
     func testUnsupportedMagicNeverReachesSlicePatching() {
         // The refusal path is what protects the bundle: a non-fat input
         // must not produce a container at all.
-        XCTAssertThrowsError(try MachOFatImage.parse(Data("not a fat file")))
+        XCTAssertThrowsError(try MachOFatImage.parse(Data("not a fat file".utf8)))
     }
 }
