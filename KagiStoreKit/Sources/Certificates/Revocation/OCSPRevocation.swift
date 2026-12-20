@@ -394,7 +394,8 @@ public enum OCSPCore {
             throw DERError.unexpectedTag(expected: 0x30, found: tbs.tag)
         }
         let tbsData = tbs.content(in: basicData)
-        var tbsParts = try DERReader(data: tbsData).all()
+        var tbsReader = DERReader(data: tbsData)
+        var tbsParts = try tbsReader.all()
         // Only the [0] version wrapper may be skipped; a [1] responderID
         // must stay in place.
         if let first = tbsParts.first, first.tag == 0xA0 {
