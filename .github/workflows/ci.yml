@@ -94,7 +94,7 @@ jobs:
             if grep -qE "signal code|Fatal error" /tmp/kit-test.log; then
               tail -n 10 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots
             else
-              grep -E "error:|failed|Fatal|KagiStoreKitTests\.[A-Za-z]" /tmp/kit-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/kit-annots || true
+              { grep -E "\.swift:[0-9]+: error:" /tmp/kit-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/kit-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/kit-annots || true
             fi
             if [ ! -s /tmp/kit-annots ]; then tail -n 40 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
@@ -159,7 +159,7 @@ jobs:
             if grep -qE "signal code|Fatal error" /tmp/app-test.log; then
               tail -n 10 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots
             else
-              grep -E "error:|failed|Fatal|KagiStoreTests\.[A-Za-z]" /tmp/app-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/app-test-annots || true
+              { grep -E "\.swift:[0-9]+: error:" /tmp/app-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/app-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/app-test-annots || true
             fi
             if [ ! -s /tmp/app-test-annots ]; then tail -n 40 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-test-annots; fi
             cat /tmp/app-test-annots
@@ -180,7 +180,7 @@ jobs:
             if grep -qE "signal code|Fatal error" /tmp/ipad-test.log; then
               tail -n 10 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-annots
             else
-              grep -E "error:|failed|Fatal|KagiStoreTests\.[A-Za-z]" /tmp/ipad-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/ipad-test-annots || true
+              { grep -E "\.swift:[0-9]+: error:" /tmp/ipad-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/ipad-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/ipad-test-annots || true
             fi
             if [ ! -s /tmp/ipad-test-annots ]; then tail -n 40 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-test-annots; fi
             cat /tmp/ipad-test-annots
