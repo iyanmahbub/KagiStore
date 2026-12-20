@@ -202,7 +202,7 @@ public struct IPAInspector: Sendable {
 
         var encrypted = false
         var dylibs: [String] = []
-        if let header = thinHeader(bytes, at: slice.offset, limit: slice.offset + slice.size) {
+        if let header = thinHeader(bytes: bytes, at: slice.offset, limit: slice.offset + slice.size) {
             if archs.isEmpty {
                 archs.append(architectureName(header.cpuType, subtype: header.cpuSubtype))
             }
@@ -213,9 +213,9 @@ public struct IPAInspector: Sendable {
         }
 
         guard !archs.isEmpty else { return nil }
-        return ExecutableFacts(archs,
-                               encrypted,
-                               Array(Set(dylibs)).sorted())
+        return ExecutableFacts(architectures: archs,
+                               encrypted: encrypted,
+                               linkedLibraries: Array(Set(dylibs)).sorted())
     }
 
     private struct ThinHeader {
@@ -270,7 +270,8 @@ public struct IPAInspector: Sendable {
             }
             cursor += commandSize
         }
-        return ThinHeader(cpuType, cpuSubtype, encrypted, dylibs)
+        return ThinHeader(cpuType: cpuType, cpuSubtype: cpuSubtype,
+                          encrypted: encrypted, dylibPaths: dylibs)
     }
 
     private static func readU32(_ bytes: [UInt8], at offset: Int,
