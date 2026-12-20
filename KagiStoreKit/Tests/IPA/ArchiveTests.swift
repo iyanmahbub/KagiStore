@@ -18,7 +18,7 @@ final class ArchiveTests: XCTestCase {
         try try writer.addFile(path: "hello.txt", data: Data("hello kagi".utf8))
         try writer.addFile(path: "zeros.bin", data: Data(repeating: 0x5A, count: 300))
 
-        let archive = ZipArchiveReader(data: writer.serialized())
+        let archive = try ZipArchiveReader(data: writer.serialized())
         for entry in archive.allEntries { _ = try archive.extract(entry) }
 
         XCTAssertEqual(archive.allEntries.map(\.name).sorted(), ["hello.txt", "zeros.bin"])
@@ -38,7 +38,7 @@ final class ArchiveTests: XCTestCase {
         var writer = ZipArchiveWriter()
         try writer.addFile(path: "big.txt", data: payload)
 
-        let archive = ZipArchiveReader(data: writer.serialized())
+        let archive = try ZipArchiveReader(data: writer.serialized())
         for entry in archive.allEntries { _ = try archive.extract(entry) }
         let entry = try XCTUnwrap(archive.entry(named: "big.txt"))
         XCTAssertLessThan(entry.compressedSize, entry.uncompressedSize,
@@ -58,7 +58,7 @@ final class ArchiveTests: XCTestCase {
             .appendingPathComponent("kagi-extract-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let archive = ZipArchiveReader(data: writer.serialized())
+        let archive = try ZipArchiveReader(data: writer.serialized())
         try archive.extract(prefix: "Payload/", to: root)
 
         let extracted = root.appendingPathComponent("App.app/Info.plist")
@@ -72,7 +72,7 @@ final class ArchiveTests: XCTestCase {
         try writer.addFile(path: "Payload/", data: Data())
         try writer.addFile(path: "Payload/file.txt", data: Data("x".utf8))
 
-        let names = ZipArchiveReader(data: writer.serialized()).allEntries.map(\.name)
+        let names = try ZipArchiveReader(data: writer.serialized()).allEntries.map(\.name)
         XCTAssertTrue(names.contains("Payload/"))
         XCTAssertTrue(names.contains("Payload/file.txt"))
     }
