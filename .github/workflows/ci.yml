@@ -91,7 +91,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            { grep -B4 -A20 -E "\.swift:[0-9]+: error:|Test Case .* failed|unexpected signal|Fatal error" /tmp/kit-test.log | head -n 16; grep "Test Case" /tmp/kit-test.log | tail -n 8; } | sed 's/^/::error::/' > /tmp/kit-annots || true
+            grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
             if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
             exit "$status"
@@ -111,6 +111,18 @@ jobs:
             cat /tmp/kit-build-annots
             exit "$status"
           fi
+      - name: Preserve package test failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-test-diagnostics-${{ github.run_id }}
+          path: |
+            /tmp/kit-test.log
+            /tmp/kit-build.log
+            /Users/runner/Library/Logs/DiagnosticReports/*.crash
+            /Users/runner/Library/Logs/DiagnosticReports/*.ips
+          if-no-files-found: ignore
+          retention-days: 5
 
   app-build:
     name: App build (simulator)
@@ -152,11 +164,16 @@ jobs:
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$phone" \
+            -resultBundlePath /tmp/app-test.xcresult \
             CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/app-test.log
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            { echo "picked destination: $phone"; grep -E "error:|Unable to find" /tmp/app-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/app-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/app-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/app-annots || true
+            {
+              echo "picked destination: $phone"
+              grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|crashed in|Failed to application|XCTAssertTrue failed|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP" /tmp/app-test.log | tail -n 18
+              grep -E "error:|Unable to find" /tmp/app-test.log | tail -n 8
+            } | sed 's/^/::error::/' > /tmp/app-annots || true
             if [ ! -s /tmp/app-annots ]; then tail -n 60 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots; fi
             cat /tmp/app-annots
             exit "$status"
@@ -173,6 +190,7 @@ jobs:
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$pad" \
+            -resultBundlePath /tmp/ipad-test.xcresult \
             CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/ipad-test.log
           status=${PIPESTATUS[0]}
           set -e
@@ -182,3 +200,17 @@ jobs:
             cat /tmp/ipad-annots
             exit "$status"
           fi
+      - name: Preserve simulator failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-test-diagnostics-${{ github.run_id }}
+          path: |
+            /tmp/app-test.log
+            /tmp/app-test.xcresult
+            /tmp/ipad-test.log
+            /tmp/ipad-test.xcresult
+            /Users/runner/Library/Logs/DiagnosticReports/*.crash
+            /Users/runner/Library/Logs/DiagnosticReports/*.ips
+          if-no-files-found: ignore
+          retention-days: 5
