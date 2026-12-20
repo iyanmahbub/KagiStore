@@ -78,9 +78,6 @@ struct AppsCatalogView: View {
                 environment.pendingAppDetail = nil
                 presentDetail(identifier)
             }
-            // Search stays on this navigation root child and wraps the
-            // completed toolbar subtree.
-            .searchable(text: $searchText, prompt: "Search apps and developers")
         }
     }
 
@@ -108,11 +105,17 @@ struct AppsCatalogView: View {
     private var content: some View {
         if sourceStore.catalog.entries.isEmpty {
             ScrollView {
-                EmptyStateView(
-                    icon: "square.grid.2x2",
-                    title: sourceStore.isRefreshing ? "Loading sources…" : "No apps yet",
-                    message: "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
-                    .padding(.top, 60)
+                VStack(spacing: 16) {
+                    SearchBarView(text: $searchText,
+                                  placeholder: "Search apps and developers")
+                    EmptyStateView(
+                        icon: "square.grid.2x2",
+                        title: sourceStore.isRefreshing ? "Loading sources…" : "No apps yet",
+                        message: "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
+                        .padding(.top, 60)
+                }
+                .padding(.horizontal)
+                .padding(.top, 12)
             }
         } else {
             ScrollView {
@@ -120,6 +123,8 @@ struct AppsCatalogView: View {
                 // regular-width (iPad), the stack on compact.
                 if sizeClass == .regular {
                     VStack(spacing: 16) {
+                        SearchBarView(text: $searchText,
+                                      placeholder: "Search apps and developers")
                         categoryBar
                         AdaptiveGridLayout(minimumItemWidth: 240) {
                             ForEach(results, id: \.app.bundleIdentifier) { entry in
@@ -131,6 +136,8 @@ struct AppsCatalogView: View {
                     .padding(.bottom, 24)
                 } else {
                     LazyVStack(spacing: 16) {
+                        SearchBarView(text: $searchText,
+                                      placeholder: "Search apps and developers")
                         categoryBar
                         ForEach(results, id: \.app.bundleIdentifier) { entry in
                             appButton(entry)

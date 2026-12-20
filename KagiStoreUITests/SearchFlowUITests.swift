@@ -12,5 +12,8 @@ final class SearchFlowUITests: XCTestCase {
         apps.tap()
         XCTAssertTrue(app.navigationBars["Apps"].waitForExistence(timeout: 10),
                       "Apps browse should be visible on the Apps tab")
+        XCTAssertTrue(app.textFields["Search apps and developers"]
+            .waitForExistence(timeout: 5),
+            "Apps browse should expose its inline search field")
     }
 }
