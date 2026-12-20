@@ -223,14 +223,16 @@ public enum DebArchive {
                 return Int(text, radix: 8)
             }
 
-            let nameField = String(decoding: header[0..<100], as: UTF8.self)
-                .trimmingCharacters(in: .whitespaces)
+            let nameField = String(
+                decoding: header[0..<100].prefix { $0 != 0 }, as: UTF8.self
+            ).trimmingCharacters(in: .whitespaces)
             guard let size = octal(124..<136) else {
                 throw DebError.malformedEntry("bad tar size")
             }
             let typeFlag = Character(UnicodeScalar(header[156]))
-            let prefix = String(decoding: header[345..<500], as: UTF8.self)
-                .trimmingCharacters(in: .whitespaces)
+            let prefix = String(
+                decoding: header[345..<500].prefix { $0 != 0 }, as: UTF8.self
+            ).trimmingCharacters(in: .whitespaces)
 
             let dataStart = offset + 512
             let dataEnd = min(dataStart + size, data.count)
@@ -253,8 +255,9 @@ public enum DebArchive {
                 }
             case "2": // symbolic link — the target lives in the header
                 let path = pendingLongName ?? joinedPath(prefix: prefix, name: nameField)
-                let headerTarget = String(decoding: header[157..<257], as: UTF8.self)
-                    .trimmingCharacters(in: .whitespaces)
+                let headerTarget = String(
+                    decoding: header[157..<257].prefix { $0 != 0 }, as: UTF8.self
+                ).trimmingCharacters(in: .whitespaces)
                 let target = pendingLongLink
                     ?? (headerTarget.isEmpty ? nil : headerTarget)
                 if let path, let target {
