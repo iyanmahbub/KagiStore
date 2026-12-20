@@ -112,7 +112,8 @@ public actor InstallQueue {
         runningID = job.id
 
         let task = Task { [weak self] in
-            await self?.execute(job)
+            guard let self else { return }
+            await self.execute(job)
         }
         runningTask = task
     }

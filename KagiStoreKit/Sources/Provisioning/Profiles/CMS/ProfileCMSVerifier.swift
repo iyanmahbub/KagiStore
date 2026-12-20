@@ -66,7 +66,9 @@ public enum ProfileCMSVerifier {
               DERReader.oidString(dataOID, in: data) == "1.2.840.113549.1.7.1" else {
             throw VerificationError.notSignedData
         }
-        let contentExplicit = try eci.next()
+        guard let contentExplicit = try eci.next() else {
+            throw VerificationError.notSignedData
+        }
         var eex = root.nested(contentExplicit)
         guard let payload = try eex.next(), payload.isOctetString else {
             throw VerificationError.notSignedData
@@ -88,11 +90,13 @@ public enum ProfileCMSVerifier {
         guard let digestAlgorithm = try si.next(), digestAlgorithm.isSequence else {
             throw VerificationError.noSignerInfo
         }
-        var next = try si.next()
+        guard let next = try si.next() else {
+            throw VerificationError.noSignerInfo
+        }
         var authenticatedAttributes: Data?
         if next.tag == 0xA0 {
             authenticatedAttributes = next.content(in: data)
-            next = try si.next()  // digestEncryptionAlgorithm
+            _ = try si.next()  // digestEncryptionAlgorithm
         }
         guard let encryptedDigest = try si.next(), encryptedDigest.isOctetString else {
             throw VerificationError.noSignerInfo
@@ -179,7 +183,8 @@ public enum ProfileCMSVerifier {
                 continue
             }
             let certData = Data(bag[start..<certificate.contentRange.upperBound])
-            guard let certSequence = try? DERReader(data: certData).all().first,
+            var certReader = DERReader(data: certData)
+            guard let certSequence = try? certReader.all().first,
                   certSequence.isSequence else { continue }
             var body = DERReader(data: certData).nested(certSequence)
             guard let tbs = try? body.next(), tbs.isSequence else { continue }

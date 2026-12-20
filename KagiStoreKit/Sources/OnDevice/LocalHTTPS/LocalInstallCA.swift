@@ -116,8 +116,8 @@ public enum LocalInstallCA {
         ]
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecSuccess, let key = item as? SecKey {
-            return key
+        if status == errSecSuccess, let item, CFGetTypeID(item) == SecKeyGetTypeID() {
+            return unsafeDowncast(item, to: SecKey.self)
         }
         let privateAttributes: [CFString: Any] = [
             kSecAttrIsPermanent: true,

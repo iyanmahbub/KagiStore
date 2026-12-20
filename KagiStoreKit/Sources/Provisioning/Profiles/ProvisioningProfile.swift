@@ -42,7 +42,8 @@ public enum CMSExtractor {
         }
 
         // SignedData: version, digestAlgorithms, encapContentInfo, ...
-        var signedElements = try signedReader.nested(signedData).all()
+        var signedNested = signedReader.nested(signedData)
+        var signedElements = try signedNested.all()
         guard signedElements.count >= 3 else { throw CMSError.malformed("SignedData too short") }
         let encapInfo = signedElements[2]
         guard encapInfo.isSequence else { throw CMSError.malformed("encapContentInfo missing") }
