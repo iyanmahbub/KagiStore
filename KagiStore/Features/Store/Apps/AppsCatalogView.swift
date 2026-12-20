@@ -48,7 +48,6 @@ struct AppsCatalogView: View {
                 screenBackground()
                 content
             }
-            .navBarGlass()
             .navigationTitle("Apps")
             .toolbar {
                 toolbarItems
