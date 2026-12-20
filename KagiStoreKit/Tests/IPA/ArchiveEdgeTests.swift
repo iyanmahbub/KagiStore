@@ -115,7 +115,7 @@ final class ArchiveEdgeTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: destination) }
         try reader.extract(prefix: "Payload/", to: destination)
 
-        let link = destination.appendingPathComponent("inner")
+        let link = destination.appendingPathComponent("Demo.app/inner")
         let target = try FileManager.default.destinationOfSymbolicLink(atPath: link.path)
         XCTAssertEqual(target, "Frameworks/Guest.framework")
     }
@@ -133,7 +133,7 @@ final class ArchiveEdgeTests: XCTestCase {
         try reader.extract(prefix: "Payload/", to: destination)
 
         XCTAssertTrue(FileManager.default.fileExists(
-            atPath: destination.appendingPathComponent("Info.plist").path))
+            atPath: destination.appendingPathComponent("Demo.app/Info.plist").path))
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: destination.appendingPathComponent("__MACOSX").path))
     }
