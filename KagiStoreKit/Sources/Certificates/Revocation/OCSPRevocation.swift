@@ -200,8 +200,8 @@ public struct X509Certificate: Sendable {
             var wrapperReader = tbsReader.nested(wrapper)
             if let extensionList = (try? wrapperReader.all())?.first {
                 var listReader = tbsReader.nested(extensionList)
-                for extension in (try? listReader.all()) ?? [] where extension.isSequence {
-                    var extReader = tbsReader.nested(extension)
+                for ext in (try? listReader.all()) ?? [] where ext.isSequence {
+                    var extReader = tbsReader.nested(ext)
                     let parts = (try? extReader.all()) ?? []
                     guard let oidElement = parts.first, oidElement.isOID,
                           let valueElement = parts.last, valueElement.isOctetString else { continue }

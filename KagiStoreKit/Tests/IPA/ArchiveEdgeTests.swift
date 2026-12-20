@@ -16,7 +16,7 @@ final class ArchiveEdgeTests: XCTestCase {
         "OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3Bx" +
         "cnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmq" +
         "q6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj" +
-        "5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/wIAAP0GVjWLLfxVGQ=="")!
+        "5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/wIAAP0GVjWLLfxVGQ=")!
     )!
     private static let compressedPayload = Data(base64Encoded:
         "VGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJy" +
@@ -68,7 +68,7 @@ final class ArchiveEdgeTests: XCTestCase {
         "Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1u" +
         "b3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaan" +
         "qKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g" +
-        "4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=="")!
+        "4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w=")!
     )!
 
     func testDecodesCompressedZstdFrame() throws {

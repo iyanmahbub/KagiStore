@@ -54,7 +54,7 @@ final class PKCS12FallbackTests: XCTestCase {
         "SbFfztELQS6cC53htDdXCBybK9O0GiXcan9yPvHL14x6L+yNDwnA9k1kjT8tuSzv0GV3bOAEHG9q" +
         "PrPeLDtq3BUcl/yZLTElMCMGCSqGSIb3DQEJFTEWBBTKI2cBkXpkKh6+86wEuBhmujIXbDBBMDEw" +
         "DQYJYIZIAWUDBAIBBQAEIJBoW6mySHEEcCFBlUu/lsGY5OJfy2pSAd7jkgUAyxKCBAgPUbV2rhpN" +
-        "EwICCAA="")!
+        "EwICCAA")!
     )!
 
     /// The same key and certificate with unencrypted bags (direct

@@ -15,17 +15,53 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Layout, tokens, and website location
-        run: python3 scripts/check_repo.py
+        run: |
+          set +e
+          python3 scripts/check_repo.py 2>&1 | tee /tmp/check-repo.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            tail -n 40 /tmp/check-repo.log | sed 's/^/::error::/'
+            exit "$status"
+          fi
       - name: Static site validation
-        run: python3 scripts/check_website.py
+        run: |
+          set +e
+          python3 scripts/check_website.py 2>&1 | tee /tmp/check-site.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            tail -n 40 /tmp/check-site.log | sed 's/^/::error::/'
+            exit "$status"
+          fi
       - name: Feed is up to date
-        run: python3 scripts/generate_feed.py --check
+        run: |
+          set +e
+          python3 scripts/generate_feed.py --check 2>&1 | tee /tmp/check-feed.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            tail -n 40 /tmp/check-feed.log | sed 's/^/::error::/'
+            exit "$status"
+          fi
       - name: Script unit tests
-        run: python3 -m unittest discover -s scripts/tests -v
+        run: |
+          set +e
+          python3 -m unittest discover -s scripts/tests -v 2>&1 | tee /tmp/script-tests.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -E "FAIL:|Error:|error" /tmp/script-tests.log | head -n 60 | sed 's/^/::error::/' > /tmp/st-annots || true
+            if [ ! -s /tmp/st-annots ]; then tail -n 40 /tmp/script-tests.log | sed 's/^/::error::/' > /tmp/st-annots; fi
+            cat /tmp/st-annots
+            exit "$status"
+          fi
 
   javascript:
     name: Website JavaScript
@@ -43,9 +79,11 @@ jobs:
 
   kit-tests:
     name: KagiStoreKit tests
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - name: Run package tests
         run: |
           set +e
@@ -76,9 +114,11 @@ jobs:
 
   app-build:
     name: App build (simulator)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - name: Install xcodegen
         run: brew install xcodegen
       - name: Generate project
