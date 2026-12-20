@@ -91,7 +91,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            grep -B8 -A2 -E "\.swift:[0-9]+: error:|Test Case .* failed|unexpected signal|Fatal error" /tmp/kit-test.log | head -n 14 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            { grep -B8 -A2 -E "\.swift:[0-9]+: error:|Test Case .* failed|unexpected signal|Fatal error" /tmp/kit-test.log | head -n 12; grep "Test Case" /tmp/kit-test.log | tail -n 12; } | sed 's/^/::error::/' > /tmp/kit-annots || true
             if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
             exit "$status"

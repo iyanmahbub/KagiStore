@@ -82,7 +82,7 @@ final class MachOParserSafetyTests: XCTestCase {
     }
 
     func testForeignDataIsNotMachO() {
-        for bytes in [Data("PK\x03\x04".utf8), Data(repeating: 0, count: 64)] {
+        for bytes in [Data([0x50, 0x4B, 0x03, 0x04]), Data(repeating: 0, count: 64)] {
             XCTAssertThrowsError(try MachOImage(data: bytes)) { error in
                 XCTAssertEqual(error as? MachOImage.MachOError, .notMachO)
             }
@@ -161,7 +161,7 @@ final class MachOParserSafetyTests: XCTestCase {
         XCTAssertTrue(MachOImage.looksLikeMachO(Data([0xCE, 0xFA, 0xED, 0xFE])))
         XCTAssertTrue(MachOImage.looksLikeMachO(Data([0xCA, 0xFE, 0xBA, 0xBE])))
         XCTAssertTrue(MachOImage.looksLikeMachO(Data([0xBE, 0xBA, 0xFE, 0xCA])))
-        XCTAssertFalse(MachOImage.looksLikeMachO(Data("PK\x03\x04".utf8)))
+        XCTAssertFalse(MachOImage.looksLikeMachO(Data([0x50, 0x4B, 0x03, 0x04])))
         XCTAssertFalse(MachOImage.looksLikeMachO(Data([0xCF, 0xFA])))
         XCTAssertFalse(MachOImage.looksLikeMachO(Data()))
     }
