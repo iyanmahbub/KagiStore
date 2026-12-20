@@ -92,7 +92,7 @@ jobs:
           set -e
           if [ "$status" -ne 0 ]; then
             if grep -qE "signal code|Fatal error" /tmp/kit-test.log; then
-              tail -n 60 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots
+              tail -n 10 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots
             else
               grep -E "error:|failed|Fatal|KagiStoreKitTests\.[A-Za-z]" /tmp/kit-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/kit-annots || true
             fi
@@ -157,7 +157,7 @@ jobs:
           set -e
           if [ "$status" -ne 0 ]; then
             if grep -qE "signal code|Fatal error" /tmp/app-test.log; then
-              tail -n 60 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots
+              tail -n 10 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots
             else
               grep -E "error:|failed|Fatal|KagiStoreTests\.[A-Za-z]" /tmp/app-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/app-test-annots || true
             fi
@@ -178,7 +178,7 @@ jobs:
           set -e
           if [ "$status" -ne 0 ]; then
             if grep -qE "signal code|Fatal error" /tmp/ipad-test.log; then
-              tail -n 60 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-annots
+              tail -n 10 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-annots
             else
               grep -E "error:|failed|Fatal|KagiStoreTests\.[A-Za-z]" /tmp/ipad-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/ipad-test-annots || true
             fi
