@@ -57,6 +57,11 @@ final class SourceRefreshProvenanceTests: XCTestCase {
         func metadata(for request: URLRequest) async throws -> HTTPURLResponse {
             throw StoreError.networkUnavailable("not used")
         }
+
+        func bytes(for request: URLRequest, limit: Int64?,
+                   onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
+            throw StoreError.networkUnavailable("not used")
+        }
     }
 
     private var directory: URL!
