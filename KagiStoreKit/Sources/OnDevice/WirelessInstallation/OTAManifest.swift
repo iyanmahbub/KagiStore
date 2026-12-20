@@ -73,18 +73,21 @@ public enum OTAManifest {
     /// - Parameters:
     ///   - manifestURL: where the manifest plist is reachable over HTTPS.
     public static func installLink(manifestURL: URL) throws -> URL {
-        guard var components = URLComponents(url: manifestURL,
-                                             resolvingAgainstBaseURL: false) else {
+        // The system installer only fetches manifests over HTTPS.
+        guard manifestURL.scheme?.lowercased() == "https" else {
             throw OTAError.invalidBaseURL
         }
-        components.scheme = "itms-services"
-        components.host = nil
-        components.path = ""
-        components.queryItems = [
-            URLQueryItem(name: "action", value: "download-manifest"),
-            URLQueryItem(name: "url", value: manifestURL.absoluteString),
-        ]
-        guard let link = components.url else {
+        // Percent-encode the manifest URL for the query value: URLComponents
+        // would leave `:` and `/` bare, but the installer expects the whole
+        // URL escaped inside `url=`.
+        guard let encoded = manifestURL.absoluteString.addingPercentEncoding(
+            withAllowedCharacters: CharacterSet(
+                charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+            )
+        ) else {
+            throw OTAError.invalidBaseURL
+        }
+        guard let link = URL(string: "itms-services:?action=download-manifest&url=\(encoded)") else {
             throw OTAError.invalidBaseURL
         }
         return link

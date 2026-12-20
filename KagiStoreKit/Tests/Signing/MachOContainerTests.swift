@@ -91,7 +91,7 @@ final class MachOContainerTests: XCTestCase {
                 fileoff: UInt64(Self.linkeditStart), filesize: 512)
 
         var header = Data()
-        header.appendUInt32(0xFACE_FACF)
+        header.appendUInt32(0xFEED_FACF)
         header.appendUInt32(0x0100_000C)
         header.appendUInt32(0)
         header.appendUInt32(2)              // MH_EXECUTE
