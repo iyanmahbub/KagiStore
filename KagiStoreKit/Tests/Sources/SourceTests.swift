@@ -212,4 +212,34 @@ final class SourceTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Feed safety (feed-check topics)
+
+    func testHTMLInsteadOfJSONThrowsTypedDecodingError() {
+        let html = Data("<html><body>rate limited</body></html>".utf8)
+        XCTAssertThrowsError(try parser.parse(html)) { error in
+            guard case StoreError.decodingFailed = error else {
+                return XCTFail("expected decodingFailed, got \(error)")
+            }
+        }
+    }
+
+    func testAppWithoutAnyDownloadParsesAndStaysUninstallable() throws {
+        let json = """
+        {"name":"Bare","apps":[{"bundleIdentifier":"com.bare.app",
+        "name":"Bare"}]}
+        """
+        let source = try parser.parse(Data(json.utf8),
+                                      feedURL: URL(string: "https://b.test/f")!)
+        let app = try XCTUnwrap(source.apps.first)
+        XCTAssertNil(app.latestVersion,
+                     "an entry without a build parses but offers nothing to install")
+    }
+
+    func testEmptyAppsArrayIsValidButYieldsNoCatalog() throws {
+        let json = #"{"name":"Empty","apps":[]}"#
+        let source = try parser.parse(Data(json.utf8),
+                                      feedURL: URL(string: "https://e.test/f")!)
+        XCTAssertTrue(source.apps.isEmpty)
+    }
 }

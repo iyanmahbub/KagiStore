@@ -11,6 +11,7 @@ struct SettingsView: View {
     @EnvironmentObject private var signingStore: SigningStore
     @EnvironmentObject private var downloadStore: DownloadStore
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var appearance: AppearanceStore
 
     @State private var showResetConfirm = false
     @State private var loopbackConfig: String?
@@ -86,10 +87,15 @@ struct SettingsView: View {
 
     private var appearanceSection: some View {
         Section {
-            Picker("Appearance", selection: $settingsStore.appearance) {
-                Text("System").tag(StoreConfiguration.Appearance.system)
-                Text("Light").tag(StoreConfiguration.Appearance.light)
-                Text("Dark").tag(StoreConfiguration.Appearance.dark)
+            NavigationLink {
+                AppearanceView()
+            } label: {
+                HStack {
+                    Text("Theme, font & tint")
+                    Spacer()
+                    Text(appearance.visualTheme.titleKey)
+                        .foregroundStyle(.secondary)
+                }
             }
         } header: {
             Text("Appearance")

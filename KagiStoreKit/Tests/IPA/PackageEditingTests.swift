@@ -144,11 +144,15 @@ final class PackageEditingTests: XCTestCase {
         let otherURL = app.appendingPathComponent("photo.png")
         try Data([0x02]).write(to: otherURL)
 
+        // A real 1×1 PNG: the editor refuses undecodable payloads, so
+        // slot selection is exercised with a valid image.
+        let validPNG = Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
         var options = PackageEditOptions()
-        options.iconPNG = Data([0xAA, 0xBB])
+        options.iconPNG = validPNG
         try PackageEditor().apply(options, to: app)
 
-        XCTAssertEqual(try Data(contentsOf: iconURL), Data([0xAA, 0xBB]))
+        XCTAssertEqual(try Data(contentsOf: iconURL), validPNG)
         XCTAssertEqual(try Data(contentsOf: otherURL), Data([0x02]),
                        "unrelated PNGs are left alone")
     }

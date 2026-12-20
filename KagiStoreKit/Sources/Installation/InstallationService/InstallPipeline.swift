@@ -65,6 +65,14 @@ public actor InstallPipeline {
     public func run(_ request: InstallRequest) async throws -> SigningResult {
         report(.validating, progress: 0, detail: nil)
 
+        // Stage 0 — the single identity rule, before any download row
+        // exists: resolve the material now (bundle hints arrive after
+        // inspection anyway) so a refused identity never queues a
+        // transfer that could not be signed.
+        let admitted = try await material(request)
+        let admission = DownloadAdmission(registering: admitted.identity)
+        try admit(admission, candidate: admitted.identity)
+
         // Stage 1 — materialize the package.
         let packageURL: URL
         switch request.source {
@@ -106,6 +114,10 @@ public actor InstallPipeline {
         report(.inspecting, progress: 1, detail: appInfo.displayName)
 
         // Stage 3 — sign with the material the provider selected.
+        // The provider runs again so the object that signs is checked
+        // against the object admitted before the download: a re-import
+        // mid-transfer replaces the stored instance and must not slip
+        // through on certificate bytes alone.
         report(.signing, progress: 0, detail: appInfo.displayName)
         let signing: SigningMaterial
         do {
@@ -115,6 +127,7 @@ public actor InstallPipeline {
         } catch {
             throw InstallFailure.identityUnavailable(error.localizedDescription)
         }
+        try admit(admission, candidate: signing.identity)
 
         guard signing.profile.isValid() else {
             throw InstallFailure.profileRejected("profile expired \(signing.profile.expirationDate)")
@@ -178,6 +191,17 @@ public actor InstallPipeline {
     }
 
     // MARK: - Reporting
+
+    /// Applies the admission rule, mapping a typed refusal onto the
+    /// install failure the pipeline already speaks.
+    private func admit(_ admission: DownloadAdmission,
+                       candidate: PKCS12Identity?) throws {
+        do {
+            try admission.admit(candidate).get()
+        } catch let refusal as DownloadAdmission.Refusal {
+            throw InstallFailure.identityUnavailable(refusal.detail)
+        }
+    }
 
     private func report(_ stage: InstallStage, progress: Double, detail: String?) {
         let overall = InstallProgress.fraction(for: stage, stageProgress: progress)

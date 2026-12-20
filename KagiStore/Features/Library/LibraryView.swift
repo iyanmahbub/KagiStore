@@ -13,6 +13,9 @@ struct LibraryView: View {
     @State private var showImporter = false
     @State private var showDownloads = false
     @State private var refreshReport: String?
+    @State private var selectedLibraryID: String?
+
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Rows in the order Settings currently asks for.
     private var entries: [LibraryEntry] {
@@ -38,62 +41,95 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                screenBackground()
-                content
-                    .alert("Import", isPresented: Binding(
-                        get: { environment.importStatus != nil },
-                        set: { if !$0 { environment.importStatus = nil } }
-                    )) {
-                        Button("OK", role: .cancel) {}
-                    } message: {
-                        Text(environment.importStatus ?? "")
-                    }
+        Group {
+            if sizeClass == .regular {
+                librarySplit
+            } else {
+                libraryStack
             }
-            .navigationTitle("Library")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showDownloads = true
-                    } label: {
-                        Label("Downloads", systemImage: "arrow.down.circle")
-                    }
-                    .badge(downloadStore.activeCount)
+        }
+    }
+
+    /// Compact width: the push stack the app shipped with.
+    private var libraryStack: some View {
+        libraryChrome(
+            NavigationStack {
+                ZStack {
+                    screenBackground()
+                    rowsList(pushes: true)
+                        .navigationDestination(for: String.self) { identifier in
+                            LibraryDetailView(bundleIdentifier: identifier)
+                        }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            showImporter = true
-                        } label: {
-                            Label("Import IPA or TIPA", systemImage: "square.and.arrow.down")
-                        }
-                        Button {
-                            Task { await refreshAll() }
-                        } label: {
-                            Label("Refresh all apps", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                        Picker(selection: $settingsStore.configuration.librarySort) {
-                            ForEach(StoreConfiguration.LibrarySort.allCases,
-                                    id: \.self) { sort in
-                                Text(sort.displayName).tag(sort)
-                            }
-                        } label: {
-                            Label("Sort", systemImage: "arrow.up.arrow.down")
-                        }
-                    } label: {
-                        Label("Add", systemImage: "plus")
-                    }
+                .navBarGlass()
+                .navigationTitle("Library")
+                .toolbar { libraryToolbar }
+                .refreshable {
+                    sourceStore.rebuildCatalog()
+                    libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                            hasUsableIdentity: environment.signingStore.hasUsableIdentity)
                 }
+            }
+        )
+    }
+
+    /// Regular width (iPad): the same rows in a list column beside
+    /// the same detail view — no iPad-specific feature fork.
+    private var librarySplit: some View {
+        libraryChrome(
+            NavigationSplitView {
+                ZStack {
+                    screenBackground()
+                    rowsList(pushes: false)
+                        .navigationDestination(isPresented: $showDownloads) {
+                            DownloadsView()
+                        }
+                }
+                .navBarGlass()
+                .navigationTitle("Library")
+                .toolbar { libraryToolbar }
+                .refreshable {
+                    sourceStore.rebuildCatalog()
+                    libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                            hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+                }
+            } detail: {
+                splitDetail
+            }
+        )
+    }
+
+    private var splitDetail: some View {
+        ZStack {
+            screenBackground()
+            if let identifier = selectedLibraryID {
+                LibraryDetailView(bundleIdentifier: identifier)
+            } else {
+                EmptyStateView(
+                    icon: "square.stack",
+                    title: "Select an app",
+                    message: "Pick an app from the list to see its details, updates, and actions.")
+            }
+        }
+    }
+
+    /// Importer, refresh report, and import notice — identical in
+    /// both containers.
+    private func libraryChrome<Content: View>(_ base: Content) -> some View {
+        base
+            .alert("Import", isPresented: Binding(
+                get: { environment.importStatus != nil },
+                set: { if !$0 { environment.importStatus = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(environment.importStatus ?? "")
             }
             .fileImporter(isPresented: $showImporter,
                           allowedContentTypes: [.archive, .data],
                           allowsMultipleSelection: false) { result in
                 guard case .success(let urls) = result, let url = urls.first else { return }
                 Task { await environment.importSelection(from: url) }
-            }
-            .navigationDestination(isPresented: $showDownloads) {
-                DownloadsView()
             }
             .alert("Refresh", isPresented: Binding(
                 get: { refreshReport != nil },
@@ -103,15 +139,48 @@ struct LibraryView: View {
             } message: {
                 Text(refreshReport ?? "")
             }
-            .refreshable {
-                sourceStore.rebuildCatalog()
-                libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+    }
+
+    @ToolbarContentBuilder
+    private var libraryToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                showDownloads = true
+            } label: {
+                Label("Downloads", systemImage: "arrow.down.circle")
+            }
+            .badge(downloadStore.activeCount)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button {
+                    showImporter = true
+                } label: {
+                    Label("Import IPA or TIPA", systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    Task { await refreshAll() }
+                } label: {
+                    Label("Refresh all apps", systemImage: "arrow.triangle.2.circlepath")
+                }
+                Picker(selection: $settingsStore.configuration.librarySort) {
+                    ForEach(StoreConfiguration.LibrarySort.allCases,
+                            id: \.self) { sort in
+                        Text(sort.displayName).tag(sort)
+                    }
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+            } label: {
+                Label("Add", systemImage: "plus")
             }
         }
     }
 
+    /// The list column: identical content in both containers; only
+    /// the row interaction differs (push vs selection).
     @ViewBuilder
-    private var content: some View {
+    private func rowsList(pushes: Bool) -> some View {
         if libraryStore.entries.isEmpty && environment.activeImports.isEmpty {
             EmptyStateView(
                 icon: "square.stack",
@@ -129,17 +198,28 @@ struct LibraryView: View {
                         updatesBanner
                     }
                     ForEach(entries) { entry in
-                        NavigationLink(value: entry.bundleIdentifier) {
-                            LibraryRow(entry: entry)
-                        }
-                        .buttonStyle(.plain)
+                        entryRow(entry, pushes: pushes)
                     }
                 }
                 .padding()
             }
-            .navigationDestination(for: String.self) { identifier in
-                LibraryDetailView(bundleIdentifier: identifier)
+        }
+    }
+
+    @ViewBuilder
+    private func entryRow(_ entry: LibraryEntry, pushes: Bool) -> some View {
+        if pushes {
+            NavigationLink(value: entry.bundleIdentifier) {
+                LibraryRow(entry: entry)
             }
+            .buttonStyle(.plain)
+        } else {
+            Button {
+                selectedLibraryID = entry.bundleIdentifier
+            } label: {
+                LibraryRow(entry: entry)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -151,7 +231,8 @@ struct LibraryView: View {
                 .font(.subheadline.weight(.medium))
             Spacer()
             Button("Check") {
-                libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+                libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
             }
             .font(.subheadline)
         }
@@ -160,7 +241,8 @@ struct LibraryView: View {
 
     private func refreshAll() async {
         sourceStore.rebuildCatalog()
-        libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+        libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
         let report = "Checked \(libraryStore.entries.count) apps. " +
             "\(libraryStore.updatesAvailable.count) updates, " +
             "\(libraryStore.needsRefresh.count) need a profile refresh."

@@ -16,7 +16,7 @@ app target (`KagiStore`) that is almost entirely SwiftUI and wiring.
 │  App/State       SourceStore · LibraryStore · DownloadStore ·         │
 │                  SigningStore · SettingsStore · PairingStore          │
 │  App/Environment AppEnvironment (wiring, bootstrap)                   │
-│  Features/       Store · Library · Certificates · Tools · Settings    │
+│  Features/       Today · Games · Apps · Library · Search · ProfileHub │
 │  DesignSystem/   components, themes, share sheet, QR                  │
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │ import KagiStoreKit

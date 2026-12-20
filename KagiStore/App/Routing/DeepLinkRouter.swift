@@ -15,6 +15,12 @@ enum AppRoute: Hashable {
     case location
     case settings
     case loopback
+    // Five-tab information architecture (M2).
+    case today
+    case games
+    case apps
+    case search
+    case profile
 
     var debugName: String {
         switch self {
@@ -30,6 +36,11 @@ enum AppRoute: Hashable {
         case .location: return "location"
         case .settings: return "settings"
         case .loopback: return "loopback"
+        case .today: return "today"
+        case .games: return "games"
+        case .apps: return "apps"
+        case .search: return "search"
+        case .profile: return "profile"
         }
     }
 }
@@ -43,6 +54,11 @@ enum AppRoute: Hashable {
 /// - `kagistore://library`, `kagistore://refresh`, `kagistore://pair`,
 ///   `kagistore://jit`, `kagistore://certificate`, `kagistore://settings`,
 ///   `kagistore://diagnostics`
+/// - `kagistore://today`, `kagistore://games`, `kagistore://apps`,
+///   `kagistore://search`, `kagistore://profile` — the five-tab
+///   information architecture; retired tab links (`sources`,
+///   `certificates`, `tools`, `pairing`, `location`, `loopback`)
+///   still resolve through the tabs or the Profile Hub.
 /// - `kagistore://import?tickets=<ids>&link=<encoded https URL>` —
 ///   payloads the share extension staged in the app group inbox.
 enum DeepLinkRouter {
@@ -113,6 +129,11 @@ enum DeepLinkRouter {
             guard !tickets.isEmpty || link != nil else { return nil }
             return .importStaged(tickets: tickets, link: link)
         case "loopback", "vpn": return .route(.loopback)
+        case "today": return .route(.today)
+        case "games": return .route(.games)
+        case "apps": return .route(.apps)
+        case "search": return .route(.search)
+        case "profile": return .route(.profile)
         default: return nil
         }
     }
@@ -132,6 +153,53 @@ enum DeepLinkRouter {
             return .library
         case nil:
             return nil
+        }
+    }
+}
+
+// MARK: - Five-tab navigation mapping (M2)
+//
+// Every route still parses exactly as before; these projections tell
+// the shell which root tab to select and whether the route belongs to
+// the Profile Hub orbit (certificates, tools, settings) that retired
+// as root tabs.
+
+extension AppRoute {
+    /// The root tab the shell selects for this route.
+    var rootTab: RootTab {
+        switch self {
+        // State-mutating links keep landing where they always did:
+        // the home feed that used to be the Store tab.
+        case .store: return .today
+        case .appDetail, .sources, .apps: return .apps
+        case .library, .downloads: return .library
+        case .today, .profile, .certificates, .tools, .pairing,
+             .jit, .location, .settings, .loopback:
+            return .today
+        case .games: return .games
+        case .search: return .search
+        }
+    }
+
+    /// Routes that resolve through the Profile Hub instead of their
+    /// retired root tab; `nil` for plain tab routes.
+    var profileTarget: ProfileTarget? {
+        switch self {
+        case .profile: return .hub
+        case .certificates: return .certificates
+        case .tools, .pairing, .jit, .location: return .tools
+        case .settings, .loopback: return .settings
+        default: return nil
+        }
+    }
+
+    /// Which screen inside Tools a tool route should open first.
+    var initialToolDestination: ToolDestination? {
+        switch self {
+        case .pairing: return .pairing
+        case .jit: return .jit
+        case .location: return .location
+        default: return nil
         }
     }
 }

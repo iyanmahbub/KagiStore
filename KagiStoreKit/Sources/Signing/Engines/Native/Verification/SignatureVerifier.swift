@@ -18,6 +18,7 @@ enum SignatureVerifier {
         case missingCMS(path: String)
         case specialSlotMismatch(path: String, slot: Int)
         case missingBundleFile(path: String)
+        case unreadableImage(path: String)
     }
 
     static func verify(outputURL: URL) throws {
@@ -30,8 +31,15 @@ enum SignatureVerifier {
 
         for entry in archive.allEntries where !entry.isDirectory {
             let data = try archive.extract(entry)
-            guard MachOImage.looksLikeMachO(Data(data.prefix(4))) else { continue }
-            guard let image = try? MachOImage(data: data) else { continue }
+            let prefix = Data(data.prefix(4))
+            guard MachOImage.looksLikeMachO(prefix) else { continue }
+            guard let image = try? MachOImage(data: data) else {
+                // Fat containers are signed slice-by-slice before
+                // packaging; any other Mach-O-shaped entry that cannot be
+                // read is a failed envelope, never a file to skip.
+                if MachOFatImage.looksLikeFat(prefix) { continue }
+                throw VerificationError.unreadableImage(path: entry.name)
+            }
             guard let offset = image.signatureDataOffset,
                   let size = image.signatureDataSize, size > 0 else {
                 // Unsigned images cannot appear in a finished package.

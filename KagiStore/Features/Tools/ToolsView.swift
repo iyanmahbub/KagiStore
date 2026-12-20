@@ -5,6 +5,12 @@ import KagiStoreKit
 struct ToolsView: View {
     @EnvironmentObject private var signingStore: SigningStore
 
+    /// Deep links (`kagistore://pairing` and friends) open the hub
+    /// already sitting on their destination.
+    init(initial: ToolDestination? = nil) {
+        _path = State(initialValue: initial.map { [$0] } ?? [])
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             ZStack {
@@ -24,6 +30,9 @@ struct ToolsView: View {
                 case .jit: JITView()
                 case .location: LocationView()
                 }
+            }
+            .sheet(isPresented: $showCertificates) {
+                CertificatesView()
             }
         }
     }
@@ -52,12 +61,13 @@ struct ToolsView: View {
             ToolTile(icon: "lock.shield",
                      title: "Certificates",
                      subtitle: "Manage identities and profiles") {
-                // Certificates lives in its own tab; nothing to push.
+                showCertificates = true
             }
         }
     }
 
     @State private var path: [ToolDestination] = []
+    @State private var showCertificates = false
 
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 8) {

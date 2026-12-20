@@ -88,6 +88,43 @@ class MainTests(unittest.TestCase):
         version = generate_feed.version_from_changelog()
         self.assertRegex(version, r"^\d+\.\d+\.\d+$")
 
+    def test_check_ignores_date_only_changes(self) -> None:
+        """``--check`` compares content, not the clock."""
+        generate_feed.main([
+            "--version", "3.0.0",
+            "--date", "2026-01-01T00:00:00Z",
+        ])
+        code = generate_feed.main([
+            "--version", "3.0.0",
+            "--date", "2026-06-30T12:34:56Z",
+            "--check",
+        ])
+        self.assertEqual(code, 0)
+
+    def test_check_without_a_written_feed_reports_drift(self) -> None:
+        code = generate_feed.main([
+            "--version", "1.2.3",
+            "--date", "2026-01-01T00:00:00Z",
+            "--check",
+        ])
+        self.assertEqual(code, 1, "a missing feed can never pass --check")
+
+    def test_changelog_reader_uses_topmost_heading_or_default(self) -> None:
+        original_root = generate_feed.REPO_ROOT
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                generate_feed.REPO_ROOT = root
+                self.assertEqual(generate_feed.version_from_changelog(),
+                                 "1.0.0", "no changelog means the default")
+                (root / "CHANGELOG.md").write_text(
+                    "## [4.5.6] - 2026-01-01\n\n## [1.2.3] - 2025-01-01\n",
+                    encoding="utf-8")
+                self.assertEqual(generate_feed.version_from_changelog(),
+                                 "4.5.6", "the topmost heading wins")
+        finally:
+            generate_feed.REPO_ROOT = original_root
+
 
 class RealFeedTests(unittest.TestCase):
     def test_committed_feed_matches_generator_defaults(self) -> None:

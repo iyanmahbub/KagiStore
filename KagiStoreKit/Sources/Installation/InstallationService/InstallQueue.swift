@@ -33,6 +33,14 @@ public actor InstallQueue {
     private var jobs: [Job] = []
     private var runningID: UUID?
     private var cancelledIDs: Set<UUID> = []
+    /// Incremented when a running job is cancelled. Each worker
+    /// captures the value it started under; a mismatch means the run
+    /// was retired and may only land the cancellation — never a
+    /// success or failure of its own.
+    private var operationGeneration: UInt64 = 0
+    /// The in-flight worker, so a cancel can signal it instead of
+    /// letting the pipeline run to completion unobserved.
+    private var runningTask: Task<Void, Never>?
     private var observers: [UUID: @Sendable (Job) -> Void] = [:]
 
     public init(pipeline: InstallPipeline) {
@@ -59,6 +67,11 @@ public actor InstallQueue {
     }
 
     /// Cancels a waiting job, or signals a running one to stop.
+    ///
+    /// A running cancel retires the current generation and signals the
+    /// worker. The row keeps its running state until that worker has
+    /// unwound, so the slot is never handed to a second operation
+    /// while the first is still stopping.
     public func cancel(_ id: UUID) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         switch jobs[index].state {
@@ -67,6 +80,8 @@ public actor InstallQueue {
             notify(jobs[index])
         case .running:
             cancelledIDs.insert(id)
+            operationGeneration &+= 1
+            runningTask?.cancel()
         case .succeeded, .failed, .cancelled:
             break
         }
@@ -96,23 +111,29 @@ public actor InstallQueue {
         let job = jobs[nextIndex]
         runningID = job.id
 
-        Task { [weak self] in
+        let task = Task { [weak self] in
             await self?.execute(job)
         }
+        runningTask = task
     }
 
     private func execute(_ job: Job) async {
-        guard let index = jobs.firstIndex(where: { $0.id == job.id }) else {
-            runningID = nil
-            return
-        }
-        if cancelledIDs.contains(job.id) {
+        let generation = operationGeneration
+        // Lifecycle cleanup runs for every path — including a retired
+        // generation — exactly once, so the slot frees only after the
+        // stopping worker has unwound.
+        defer {
             cancelledIDs.remove(job.id)
-            jobs[index].state = .cancelled
-            notify(jobs[index])
             runningID = nil
+            runningTask = nil
             pump()
-            return
+        }
+        guard let index = jobs.firstIndex(where: { $0.id == job.id }) else { return }
+        // A cancel that landed between claiming the slot and this
+        // worker starting wins; never overwrite it back to running.
+        if case .cancelled = jobs[index].state { return }
+        func isRetired() -> Bool {
+            cancelledIDs.contains(job.id) || generation != operationGeneration
         }
 
         jobs[index].state = .running(InstallProgress(stage: .validating,
@@ -127,20 +148,32 @@ public actor InstallQueue {
 
         do {
             let outcome = try await pipeline.run(job.request)
-            setState(.succeeded(outcome), for: id)
+            // A cancel that raced the work completing still wins: the
+            // user asked to stop, so report the cancellation.
+            if isRetired() {
+                setState(.cancelled, for: id)
+            } else {
+                setState(.succeeded(outcome), for: id)
+            }
+        } catch is CancellationError {
+            // The worker was told to stop — never shown as a failure.
+            setState(.cancelled, for: id)
         } catch let failure as InstallFailure {
             if case .cancelled = failure {
+                setState(.cancelled, for: id)
+            } else if isRetired() {
                 setState(.cancelled, for: id)
             } else {
                 setState(.failed(failure.errorDescription ?? "Install failed"),
                          for: id)
             }
         } catch {
-            setState(.failed(error.localizedDescription), for: id)
+            if isRetired() {
+                setState(.cancelled, for: id)
+            } else {
+                setState(.failed(error.localizedDescription), for: id)
+            }
         }
-
-        runningID = nil
-        pump()
     }
 
     private func applyProgress(_ progress: InstallProgress, jobID: UUID) {

@@ -93,6 +93,8 @@ final class SourceStore: ObservableObject {
         records.append(record)
         save()
         await refresh(record)
+        // Persist the provenance the refresh just recorded.
+        save()
     }
 
     /// Pins or unpins a source to the top of the list, keeping the
@@ -193,19 +195,37 @@ final class SourceStore: ObservableObject {
     }
 
     private func refresh(_ record: SourceRecord) async {
+        // Snapshot the previous accepted manifest before the fetch:
+        // a 200 overwrites the cache, so this is the baseline the
+        // delta is measured against.
+        let previous = client.cachedFeed(for: record.feedURL)
+            .flatMap { entry in
+                try? SourceManifestParser().parse(entry.body,
+                                                 feedURL: record.feedURL)
+            }
         do {
             let source = try await client.fetch(record)
             if let index = records.firstIndex(where: { $0.feedURL == record.feedURL }) {
                 records[index].displayName = source.name.isEmpty
                     ? record.displayName : source.name
                 records[index].lastRefreshed = Date()
+                records[index].lastChecked = records[index].lastRefreshed
                 records[index].lastError = nil
+                records[index].failureStreak = 0
+                // No previous manifest means no provable delta: the
+                // first check only sets the baseline.
+                records[index].lastChange = SourceChangeSummary.diff(
+                    from: previous, to: source)
             }
             lastRefreshErrors.removeValue(forKey: record.feedURL.absoluteString)
             log.debug("sources", "Refreshed \(source.name)")
         } catch {
             let message = error.localizedDescription
             if let index = records.firstIndex(where: { $0.feedURL == record.feedURL }) {
+                records[index].lastChecked = Date()
+                records[index].failureStreak += 1
+                // The failure never becomes the story: last good
+                // refresh and delta stay as they were.
                 records[index].lastError = message
             }
             lastRefreshErrors[record.feedURL.absoluteString] = message

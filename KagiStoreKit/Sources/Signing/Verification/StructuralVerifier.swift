@@ -28,8 +28,16 @@ enum StructuralVerifier {
         var signedImages = 0
         for entry in archive.allEntries where !entry.isDirectory {
             let data = try archive.extract(entry)
-            guard MachOImage.looksLikeMachO(Data(data.prefix(4))) else { continue }
-            guard let image = try? MachOImage(data: data) else { continue }
+            let prefix = Data(data.prefix(4))
+            guard MachOImage.looksLikeMachO(prefix) else { continue }
+            guard let image = try? MachOImage(data: data) else {
+                // Fat containers are signed slice-by-slice before
+                // packaging; any other Mach-O-shaped entry that cannot be
+                // read is a failed envelope, never a file to skip.
+                if MachOFatImage.looksLikeFat(prefix) { continue }
+                throw StoreError.signingFailed(
+                    "Post-sign verification: unreadable image \(entry.name)")
+            }
             guard image.hasSignatureSlot, (image.signatureDataSize ?? 0) > 0 else {
                 throw StoreError.signingFailed(
                     "Post-sign verification: unsigned image \(entry.name)")

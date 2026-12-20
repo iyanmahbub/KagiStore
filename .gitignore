@@ -22,6 +22,10 @@ Package.resolved
 /docs/website/manifests/
 /docs/website/checksums.json
 
+# Isolated research workspace (third-party clones and audit
+# scratch data; never committed)
+.research/
+
 # Local tooling
 .DS_Store
 .cache/
