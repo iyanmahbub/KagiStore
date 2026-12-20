@@ -184,7 +184,7 @@ final class ArchiveEdgeTests: XCTestCase {
         octal(size, 124, 12)
         octal(0, 136, 12)
         put(String(repeating: " ", count: 8), 148)  // checksum: unchecked
-        header[156] = UInt8(UnicodeScalar(typeflag)?.value ?? 0x30)
+        header[156] = UInt8(typeflag.unicodeScalars.first?.value ?? 0x30)
         put(linkname, 157)
         put("ustar", 257)
         put("00", 263)

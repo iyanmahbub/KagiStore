@@ -2,6 +2,28 @@ import WidgetKit
 import SwiftUI
 import KagiStoreKit
 
+/// The widget process cannot load the app's `Theme` — that type lives in
+/// the app target, which a widget extension may not link. The few tokens
+/// this widget needs are kept here with the same values: the brand
+/// default tint (#4A5CF2), the status colors, and the row date format.
+private enum WidgetTheme {
+    static let accent = Color(red: 74.0 / 255.0, green: 92.0 / 255.0, blue: 242.0 / 255.0)
+    static let success = Color.green
+    static let warning = Color.orange
+
+    static func shortDate(_ date: Date?) -> String {
+        guard let date else { return "\u{2014}" }
+        let formatter = DateFormatter()
+        if Calendar.current.isDateInToday(date) {
+            formatter.dateFormat = "HH:mm"
+        } else {
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+        }
+        return formatter.string(from: date)
+    }
+}
+
 /// Home-screen widget: library health at a glance.
 @main
 struct KagiStoreWidgetsBundle: WidgetBundle {
@@ -16,7 +38,7 @@ struct LibraryHealthWidget: Widget {
                             provider: LibraryHealthProvider()) { entry in
             LibraryHealthView(entry: entry)
                 .containerBackground(for: .widget) {
-                    Theme.accent.opacity(0.1)
+                    WidgetTheme.accent.opacity(0.1)
                 }
         }
         .configurationDisplayName("Library health")
@@ -80,11 +102,11 @@ struct LibraryHealthView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label("KagiStore", systemImage: "sparkles")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(WidgetTheme.accent)
             Spacer(minLength: 0)
-            stat("Updates", value: entry.updates, color: Theme.accent)
-            stat("Expiring", value: entry.expiring, color: Theme.warning)
-            stat("Downloading", value: entry.activeDownloads, color: Theme.success)
+            stat("Updates", value: entry.updates, color: WidgetTheme.accent)
+            stat("Expiring", value: entry.expiring, color: WidgetTheme.warning)
+            stat("Downloading", value: entry.activeDownloads, color: WidgetTheme.success)
         }
     }
 
@@ -93,16 +115,16 @@ struct LibraryHealthView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("KagiStore", systemImage: "sparkles")
                     .font(.headline)
-                    .foregroundStyle(Theme.accent)
-                Text("Library at \(Theme.shortDate(entry.date))")
+                    .foregroundStyle(WidgetTheme.accent)
+                Text("Library at \(WidgetTheme.shortDate(entry.date))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
             VStack(spacing: 8) {
-                stat("Updates", value: entry.updates, color: Theme.accent)
-                stat("Expiring soon", value: entry.expiring, color: Theme.warning)
-                stat("Active downloads", value: entry.activeDownloads, color: Theme.success)
+                stat("Updates", value: entry.updates, color: WidgetTheme.accent)
+                stat("Expiring soon", value: entry.expiring, color: WidgetTheme.warning)
+                stat("Active downloads", value: entry.activeDownloads, color: WidgetTheme.success)
             }
         }
     }
