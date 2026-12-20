@@ -217,7 +217,8 @@ public enum DebArchive {
             if header.allSatisfy({ $0 == 0 }) { break } // end-of-archive block
 
             func octal(_ range: Range<Int>) -> Int? {
-                let text = String(decoding: header[range], as: UTF8.self)
+                let text = String(decoding: header[range].prefix { $0 != 0 },
+                                  as: UTF8.self)
                     .trimmingCharacters(in: .whitespaces)
                 guard !text.isEmpty else { return 0 }
                 return Int(text, radix: 8)
