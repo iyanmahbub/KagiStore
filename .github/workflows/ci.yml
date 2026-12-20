@@ -144,14 +144,14 @@ jobs:
         run: |
           set +e
           dests=$(xcodebuild -project KagiStore.xcodeproj -scheme KagiStore -showdestinations 2>/dev/null)
-          phone=$(printf '%s\n' "$dests" | grep 'platform:iOS Simulator' | grep -E 'name:iPhone' | sed -E 's/.*name:([^}]+)}.*/\1/' | head -n 1 | xargs)
-          echo "Simulator iPhone: '$phone'"
+          phone=$(printf '%s\n' "$dests" | grep 'platform:iOS Simulator' | grep -E 'name:iPhone' | sed -E 's/.*id:([0-9A-Fa-f-]{36}).*/\1/' | head -n 1 | xargs)
+          echo "Simulator iPhone id: '$phone'"
           if [ -z "$phone" ]; then echo "::error::no available iPhone simulator"; exit 1; fi
           xcodebuild test \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -sdk iphonesimulator \
-            -destination "platform=iOS Simulator,name=$phone" \
+            -destination "platform=iOS Simulator,id=$phone" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/app-test.log
           status=${PIPESTATUS[0]}
           set -e
@@ -165,14 +165,14 @@ jobs:
         run: |
           set +e
           dests=$(xcodebuild -project KagiStore.xcodeproj -scheme KagiStore -showdestinations 2>/dev/null)
-          pad=$(printf '%s\n' "$dests" | grep 'platform:iOS Simulator' | grep -E 'name:iPad' | sed -E 's/.*name:([^}]+)}.*/\1/' | head -n 1 | xargs)
-          echo "Simulator iPad: '$pad'"
+          pad=$(printf '%s\n' "$dests" | grep 'platform:iOS Simulator' | grep -E 'name:iPad' | sed -E 's/.*id:([0-9A-Fa-f-]{36}).*/\1/' | head -n 1 | xargs)
+          echo "Simulator iPad id: '$pad'"
           if [ -z "$pad" ]; then echo "::error::no available iPad simulator"; exit 1; fi
           xcodebuild test \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -sdk iphonesimulator \
-            -destination "platform=iOS Simulator,name=$pad" \
+            -destination "platform=iOS Simulator,id=$pad" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/ipad-test.log
           status=${PIPESTATUS[0]}
           set -e

@@ -641,7 +641,8 @@ final class PackageEditingTests: XCTestCase {
             + DERBuilder.wrapped(tag: 0x02, content: serial))
 
         var single = DERBuilder()
-        single.appendTLV(tag: 0x30, content: certID)
+        // certID is already a DER sequence; appending it would double-wrap.
+        single.append(certID)
         single.appendTLV(tag: statusTag, content: statusContent)
         single.appendTLV(tag: 0x18, content: Data("250101000000Z".utf8))
         let singleResponse = DERBuilder.wrapped(tag: 0x30, content: single.data)
