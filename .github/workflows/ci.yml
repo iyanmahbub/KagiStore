@@ -91,7 +91,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            grep -E "\.swift:[0-9]+: error:|Test Case .* failed|Test crashed|Fatal error|signal|error:" /tmp/kit-test.log | head -n 12 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            grep -B8 -A2 -E "\.swift:[0-9]+: error:|Test Case .* failed|unexpected signal|Fatal error" /tmp/kit-test.log | head -n 14 | sed 's/^/::error::/' > /tmp/kit-annots || true
             if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
             exit "$status"
@@ -152,7 +152,7 @@ jobs:
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$phone" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/app-test.log
+            CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/app-test.log
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
@@ -173,7 +173,7 @@ jobs:
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$pad" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/ipad-test.log
+            CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/ipad-test.log
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
