@@ -31,7 +31,6 @@ struct AppsCatalogView: View {
             }
             .navBarGlass()
             .navigationTitle("Apps")
-            .searchable(text: $searchText, prompt: "Search apps and developers")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -75,6 +74,8 @@ struct AppsCatalogView: View {
                 presentDetail(identifier)
             }
         }
+        // Keep SearchPrimitive outside the screen's toolbar subtree.
+        .searchable(text: $searchText, prompt: "Search apps and developers")
     }
 
     /// A deep link can arrive before this tab has ever been shown, so

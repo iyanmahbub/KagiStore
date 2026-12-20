@@ -32,18 +32,143 @@ packages to the device for installation — all on the phone.
 
 ## Features
 
-| Area | What KagiStore does |
-| --- | --- |
-| **Store** | Browse one or many source feeds at once, search across them, read release notes, open an app's detail page, and start a download or install. |
-| **Sources** | Add feeds by URL, QR handoff, or bulk import (text/JSON lists), reorder and disable them without deleting, export your list, and merge everything into one deduplicated catalog. |
-| **Library** | Import IPA/TIPA archives from Files, inspect their metadata before anything is signed, track installed apps, their signing identity, and their expiry date. |
-| **Downloads** | A resumable download queue with progress, pause/resume/cancel, integrity verification, and a home-screen widget that keeps the queue visible off-screen. |
-| **Certificates** | Import a `.p12` plus its provisioning profile, or sign in with your Apple ID through a configured account relay. Review team, App ID, entitlements, and expiry at a glance. |
-| **Signing** | A pure-Swift pipeline that rewrites entitlements, embeds profiles, builds code directories, and produces CMS-signed packages ready for installation. |
-| **Install** | One pipeline with explicit stages — validate, download, inspect, sign, package, deliver — over three channels: device tunnel, OTA manifest handoff, and file export. |
-| **Tools** | Pairing record import/export, loopback VPN configuration, JIT script runner, and GPX location routes. |
-| **Refresh** | Renew provisioning profiles in place before they expire, with scheduling that respects free-account limits. |
-| **Website** | Install guides, loopback configuration, an IPA handoff page, and the app's source feed — all static, all in `docs/website/`. |
+### Accounts
+Connect an Apple ID through a configured account relay and manage the local account session.
+
+- Review account state and the device's Anisette information.
+- Keep relay configuration explicit; KagiStore does not operate an account relay.
+
+### Activity
+See the work KagiStore is doing across downloads, signing, and installation.
+
+- Follow operation status and progress without leaving the active workflow.
+- Open the relevant item from its activity entry.
+
+### Automation
+Expose supported app actions to iOS Shortcuts and App Intents.
+
+- Use system integrations to start supported workflows.
+- Keep automation behavior aligned with the same in-app services.
+
+### Backup
+Export and restore supported local app data.
+
+- Create portable backups and choose what to restore.
+- Review the backup before applying it to the current installation.
+
+### Certificates
+Import a `.p12` and provisioning profile, or use an Apple ID through a configured relay.
+
+- Review team, App ID, entitlements, and expiry.
+- Select the identity used by signing and profile renewal.
+
+### Containers
+Inspect supported app containers and their contents on device.
+
+- Browse container files and metadata.
+- Use the available device services to access app data.
+
+### Devices
+Manage device information and device-service connections.
+
+- Review paired-device records and connection state.
+- Use the device tunnel for supported on-device installation workflows.
+
+### Files
+Browse and manage files available to KagiStore.
+
+- Open, inspect, and organize supported local files.
+- Hand IPA and TIPA archives into the import workflow.
+
+### Games
+Browse the catalog's games in a dedicated surface.
+
+- Search and filter game listings from configured sources.
+- Open details and continue to download or installation.
+
+### Import
+Bring app packages and related files into the local workflow.
+
+- Select IPA/TIPA archives through Files or a share handoff.
+- Inspect package metadata before signing or installation.
+
+### Installation
+Move a package from validation through delivery in one explicit pipeline.
+
+- Validate, download, inspect, sign, package, and deliver.
+- Choose a device tunnel, OTA manifest handoff, or export to Files.
+
+### JIT
+Use the supported JIT workflows and script runner.
+
+- Configure and launch supported JIT-enabled apps.
+- Run scripts with the available on-device tools.
+
+### Library
+Keep track of imported apps and their installation state.
+
+- Review package metadata, signing identity, and profile expiry.
+- Check for updates from configured sources and manage downloads.
+
+### On-device
+Use developer services available locally on the iPhone.
+
+- Inspect supported on-device services and capabilities.
+- Keep operations on the device where the platform permits it.
+
+### Profile
+Manage the app's profile and account-related destinations.
+
+- Review profile information and signing setup.
+- Jump to the relevant account or certificate controls.
+
+### Search
+Find apps across the configured catalog.
+
+- Search app names and developers, then refine by category.
+- Open a result's details without leaving the browse flow.
+
+### Settings
+Tune KagiStore's appearance and supported app behavior.
+
+- Configure themes, user tint, feature toggles, and quick actions.
+- Review app information and loopback settings.
+
+### Signing
+Sign packages locally with the identity you control.
+
+- Rewrite entitlements, embed provisioning profiles, and build code directories.
+- Assemble CMS-signed packages ready for installation.
+
+### Store
+Browse one or many source feeds in a merged catalog.
+
+- Add and manage feeds, search across them, and read release notes.
+- Open details, start downloads, and continue to installation.
+
+### Tools
+Use device utilities for pairing, networking, and location simulation.
+
+- Import and export pairing records and configure loopback VPN.
+- Run a JIT script or load a GPX route for simulated location.
+
+### Tweaks
+Browse and manage supported tweak packages.
+
+- Inspect package details and compatibility information.
+- Use the available installation workflow for supported packages.
+
+### Updates
+Keep sources, apps, and provisioning profiles current.
+
+- Refresh catalog data and check for app updates.
+- Renew supported provisioning profiles before expiry, respecting account limits.
+
+### Extensions
+Use KagiStore's iOS extensions and system integrations.
+
+- Share files into KagiStore and access supported App Intents.
+- Keep download activity visible with the home-screen widget.
 
 ## Installation
 
