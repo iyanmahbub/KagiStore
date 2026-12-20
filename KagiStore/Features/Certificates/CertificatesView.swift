@@ -293,7 +293,7 @@ struct CertificatesView: View {
                     .foregroundStyle(.secondary)
                     .cardStyle()
             }
-            ForEach(signingStore.profiles, id: \.uuid) { profile in
+            ForEach(signingStore.profiles, id: \.ProvisioningProfile.uuid) { profile in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Image(systemName: "doc.badge.gearshape")
@@ -305,9 +305,7 @@ struct CertificatesView: View {
                         ExpiryPill(expiry: profile.expirationDate)
                     }
                     HStack(spacing: 6) {
-                        StatusPill(text: ((profile.entitlements["platforms"] as? [String])
-                                            ?? ["iOS"]).joined(separator: ", "),
-                                   color: Theme.accentSoft)
+                        StatusPill(text: platformText(profile), color: Theme.accentSoft)
                         Text(profile.entitlements.applicationIdentifier ?? "unknown app")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -317,6 +315,13 @@ struct CertificatesView: View {
                 .cardStyle()
             }
         }
+    }
+
+    /// The platforms a profile declares, defaulting to the one platform
+    /// this store signs for.
+    private func platformText(_ profile: ProvisioningProfile) -> String {
+        ((profile.entitlements["platforms"] as? [String]) ?? ["iOS"])
+            .joined(separator: ", ")
     }
 }
 
