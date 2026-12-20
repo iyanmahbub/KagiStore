@@ -43,6 +43,7 @@ struct RootTabView: View {
 
             NavigationStack {
                 SearchView()
+                    .navBarGlass()
             }
             .tabItem { Label("Search", systemImage: "magnifyingglass") }
             .tag(RootTab.search)

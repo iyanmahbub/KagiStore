@@ -30,7 +30,34 @@ struct TodayView: View {
                 screenBackground()
                 content
             }
+            .navBarGlass()
             .navigationTitle("Today")
+            .searchable(text: $searchText, prompt: "Search apps and developers")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showSourceSheet = true
+                    } label: {
+                        Label("Sources", systemImage: "square.stack.3d.up")
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        environment.profileRequest = ProfileSheetRequest(target: .hub)
+                    } label: {
+                        Label("Profile", systemImage: "person.crop.circle")
+                    }
+                    .accessibilityIdentifier("profile.open")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await sourceStore.refreshAll() }
+                    } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(sourceStore.isRefreshing)
+                }
+            }
             .sheet(isPresented: $showSourceSheet) {
                 SourcesView()
                     // Side-panel width on iPad, full width on iPhone.
@@ -51,31 +78,6 @@ struct TodayView: View {
     private var content: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                HStack(spacing: 10) {
-                    Button {
-                        showSourceSheet = true
-                    } label: {
-                        Label("Sources", systemImage: "square.stack.3d.up")
-                    }
-                    .buttonStyle(.bordered)
-                    Button {
-                        environment.profileRequest = ProfileSheetRequest(target: .hub)
-                    } label: {
-                        Label("Profile", systemImage: "person.crop.circle")
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("profile.open")
-                    Spacer(minLength: 0)
-                    Button {
-                        Task { await sourceStore.refreshAll() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(sourceStore.isRefreshing)
-                }
-                SearchBarView(text: $searchText,
-                              placeholder: "Search apps and developers")
                 browseSection
                 if sourceStore.catalog.entries.isEmpty {
                     EmptyStateView(

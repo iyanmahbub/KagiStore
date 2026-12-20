@@ -61,7 +61,9 @@ struct LibraryView: View {
                             LibraryDetailView(bundleIdentifier: identifier)
                         }
                 }
+                .navBarGlass()
                 .navigationTitle("Library")
+                .toolbar { libraryToolbar }
                 .refreshable {
                     sourceStore.rebuildCatalog()
                     libraryStore.checkForUpdates(catalog: sourceStore.catalog,
@@ -83,7 +85,9 @@ struct LibraryView: View {
                             DownloadsView()
                         }
                 }
+                .navBarGlass()
                 .navigationTitle("Library")
+                .toolbar { libraryToolbar }
                 .refreshable {
                     sourceStore.rebuildCatalog()
                     libraryStore.checkForUpdates(catalog: sourceStore.catalog,
@@ -137,21 +141,17 @@ struct LibraryView: View {
             }
     }
 
-    private var libraryActions: some View {
-        HStack {
+    @ToolbarContentBuilder
+    private var libraryToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
             Button {
                 showDownloads = true
             } label: {
-                HStack(spacing: 6) {
-                    Label("Downloads", systemImage: "arrow.down.circle")
-                    if downloadStore.activeCount > 0 {
-                        Text("\(downloadStore.activeCount)")
-                            .font(.caption.weight(.semibold))
-                    }
-                }
+                Label("Downloads", systemImage: "arrow.down.circle")
             }
-            .buttonStyle(.bordered)
-            Spacer()
+            .badge(downloadStore.activeCount)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Button {
                     showImporter = true
@@ -174,7 +174,6 @@ struct LibraryView: View {
             } label: {
                 Label("Add", systemImage: "plus")
             }
-            .buttonStyle(.bordered)
         }
     }
 
@@ -182,33 +181,29 @@ struct LibraryView: View {
     /// the row interaction differs (push vs selection).
     @ViewBuilder
     private func rowsList(pushes: Bool) -> some View {
-        VStack(spacing: 12) {
-            libraryActions
-            if libraryStore.entries.isEmpty && environment.activeImports.isEmpty {
-                EmptyStateView(
-                    icon: "square.stack",
-                    title: "Nothing here yet",
-                    message: "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed.")
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        if !environment.activeImports.isEmpty {
-                            ForEach(environment.activeImports) { controller in
-                                LibraryImportProgressRow(controller: controller)
-                            }
-                        }
-                        if !libraryStore.updatesAvailable.isEmpty {
-                            updatesBanner
-                        }
-                        ForEach(entries) { entry in
-                            entryRow(entry, pushes: pushes)
+        if libraryStore.entries.isEmpty && environment.activeImports.isEmpty {
+            EmptyStateView(
+                icon: "square.stack",
+                title: "Nothing here yet",
+                message: "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed.")
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    if !environment.activeImports.isEmpty {
+                        ForEach(environment.activeImports) { controller in
+                            LibraryImportProgressRow(controller: controller)
                         }
                     }
-                    .padding()
+                    if !libraryStore.updatesAvailable.isEmpty {
+                        updatesBanner
+                    }
+                    ForEach(entries) { entry in
+                        entryRow(entry, pushes: pushes)
+                    }
                 }
+                .padding()
             }
         }
-        .padding(.horizontal)
     }
 
     @ViewBuilder
