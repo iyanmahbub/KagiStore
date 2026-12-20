@@ -1,25 +1,25 @@
 {
   "schemaVersion": 1,
   "service": "Mac Anisette v3",
-  "lastCheckedUtc": "2026-12-19T22:43:40Z",
+  "lastCheckedUtc": "2026-12-20T23:00:41Z",
   "servers": [
     {
       "rank": 1,
       "url": "https://mac-ani.jkcoxson.com",
       "protocolVersion": "v3",
-      "latencyMs": 172
+      "latencyMs": 198
     },
     {
       "rank": 2,
-      "url": "https://ani.iloader.app",
+      "url": "https://new.ani.sidestore.io",
       "protocolVersion": "v3",
-      "latencyMs": 212
+      "latencyMs": 238
     },
     {
       "rank": 3,
-      "url": "https://new.ani.sidestore.io",
+      "url": "https://ani.iloader.app",
       "protocolVersion": "v3",
-      "latencyMs": 6438
+      "latencyMs": 384
     }
   ]
 }
