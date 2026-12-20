@@ -24,6 +24,33 @@ struct TodayView: View {
         return base.filter { $0.app.category == selectedCategory }
     }
 
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                showSourceSheet = true
+            } label: {
+                Label("Sources", systemImage: "square.stack.3d.up")
+            }
+        }
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                environment.profileRequest = ProfileSheetRequest(target: .hub)
+            } label: {
+                Label("Profile", systemImage: "person.crop.circle")
+            }
+            .accessibilityIdentifier("profile.open")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                Task { await sourceStore.refreshAll() }
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .disabled(sourceStore.isRefreshing)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -33,29 +60,7 @@ struct TodayView: View {
             .navBarGlass()
             .navigationTitle("Today")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showSourceSheet = true
-                    } label: {
-                        Label("Sources", systemImage: "square.stack.3d.up")
-                    }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        environment.profileRequest = ProfileSheetRequest(target: .hub)
-                    } label: {
-                        Label("Profile", systemImage: "person.crop.circle")
-                    }
-                    .accessibilityIdentifier("profile.open")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await sourceStore.refreshAll() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(sourceStore.isRefreshing)
-                }
+                toolbarItems
             }
             .sheet(isPresented: $showSourceSheet) {
                 SourcesView()
