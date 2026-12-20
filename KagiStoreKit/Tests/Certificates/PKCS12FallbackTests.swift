@@ -54,7 +54,7 @@ final class PKCS12FallbackTests: XCTestCase {
         "SbFfztELQS6cC53htDdXCBybK9O0GiXcan9yPvHL14x6L+yNDwnA9k1kjT8tuSzv0GV3bOAEHG9q" +
         "PrPeLDtq3BUcl/yZLTElMCMGCSqGSIb3DQEJFTEWBBTKI2cBkXpkKh6+86wEuBhmujIXbDBBMDEw" +
         "DQYJYIZIAWUDBAIBBQAEIJBoW6mySHEEcCFBlUu/lsGY5OJfy2pSAd7jkgUAyxKCBAgPUbV2rhpN" +
-        "EwICCAA")!
+        "EwICCAA=")!
 
     /// The same key and certificate with unencrypted bags (direct
     /// `keyBag` path), password `plain-bag`.
@@ -162,7 +162,8 @@ final class PKCS12FallbackTests: XCTestCase {
         // NIST SP 800-38A F.2.1 — AES-128-CBC, one block.
         let key = [UInt8](hex: "2b7e151628aed2a6abf7158809cf4f3c")
         let iv = [UInt8](hex: "000102030405060708090a0b0c0d0e0f")
-        let ciphertext = [UInt8](hex: "7649abac8119b246cee98e9b12e9197d")
+        let ciphertext = [UInt8](hex:
+            "7649abac8119b246cee98e9b12e9197d8964e0b149c10b7b682e6e39aaeb731c")
         let plaintext = try PKCS12FallbackReader.aesCBCDecrypt(
             key: key, iv: iv, ciphertext: ciphertext)
         XCTAssertEqual([UInt8](plaintext),
