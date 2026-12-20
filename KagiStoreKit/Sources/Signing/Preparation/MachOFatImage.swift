@@ -136,7 +136,6 @@ public enum MachOFatImage {
         }
 
         var out = bytes
-        var patched = false
         for index in 0..<count {
             let base = 8 + index * entrySize
             let offset: Int
@@ -159,7 +158,6 @@ public enum MachOFatImage {
                 for (i, byte) in slice.enumerated() {
                     out[offset + i] = byte
                 }
-                patched = true
             }
         }
         return Data(out)
