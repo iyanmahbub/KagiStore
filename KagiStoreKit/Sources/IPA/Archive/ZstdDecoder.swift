@@ -420,7 +420,9 @@ enum ZstdDecoder {
             guard used <= fseBytes else {
                 throw ZstdError.malformed("bad Huffman table")
             }
-            var reader = BackwardReader(bytes: Array(p[(1 + used)..<(1 + fseBytes)]))
+            guard var reader = BackwardReader(bytes: Array(p[(1 + used)..<(1 + fseBytes)])) else {
+                throw ZstdError.malformed("bad Huffman weights")
+            }
             var s1 = Int(reader.read(tableStorage.log))
             var s2 = Int(reader.read(tableStorage.log))
             while weights.count < 255 {
