@@ -294,27 +294,31 @@ struct CertificatesView: View {
                     .cardStyle()
             }
             ForEach(signingStore.profiles, id: \.ProvisioningProfile.uuid) { profile in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Image(systemName: "doc.badge.gearshape")
-                            .foregroundStyle(Theme.accent)
-                        Text(profile.name)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                        Spacer()
-                        ExpiryPill(expiry: profile.expirationDate)
-                    }
-                    HStack(spacing: 6) {
-                        StatusPill(text: platformText(profile), color: Theme.accentSoft)
-                        Text(profile.applicationIdentifier ?? "unknown app")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .cardStyle()
+                profileCard(profile)
             }
         }
+    }
+
+    private func profileCard(_ profile: ProvisioningProfile) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: "doc.badge.gearshape")
+                    .foregroundStyle(Theme.accent)
+                Text(profile.name)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                Spacer()
+                ExpiryPill(expiry: profile.expirationDate)
+            }
+            HStack(spacing: 6) {
+                StatusPill(text: platformText(profile), color: Theme.accentSoft)
+                Text(profile.applicationIdentifier ?? "unknown app")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .cardStyle()
     }
 
     /// The platforms a profile declares, defaulting to the one platform
