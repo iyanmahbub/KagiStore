@@ -166,7 +166,7 @@ public struct MachOImage {
     public mutating func prepareSignatureSlot(contentEnd: Int, blobSize: Int) throws -> Range<Int> {
         if bytes.count < contentEnd {
             // Zero-fill up to the aligned signature offset.
-            bytes.append(repeating: 0, count: contentEnd - bytes.count)
+            bytes.append(contentsOf: repeatElement(UInt8(0), count: contentEnd - bytes.count))
         }
         guard contentEnd <= bytes.count else { throw MachOError.truncated }
 
