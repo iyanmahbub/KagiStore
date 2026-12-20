@@ -30,12 +30,13 @@ public struct SourceNewsItem: Codable, Identifiable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let title = try container.decode(String.self, forKey: .title)
+        let date = try container.decodeIfPresent(Date.self, forKey: .date)
         // Feeds rarely give news a stable id; derive one from the content.
         self.id = try container.decodeIfPresent(String.self, forKey: .id)
             ?? "\(title)-\(date?.timeIntervalSince1970 ?? 0)"
         self.title = title
         self.caption = try container.decodeIfPresent(String.self, forKey: .caption)
-        self.date = try container.decodeIfPresent(Date.self, forKey: .date)
+        self.date = date
         self.appIdentifier = try container.decodeIfPresent(String.self, forKey: .appIdentifier)
         if let raw = try container.decodeIfPresent(String.self, forKey: .url) {
             self.url = URL(string: raw)

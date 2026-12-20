@@ -125,6 +125,7 @@ public struct X509Certificate: Sendable {
     }
 
     public init(der: Data) throws {
+        self.der = der
         var root = DERReader(data: der)
         let opening = try root.next()
         guard let certificate = opening, certificate.isSequence else {
@@ -161,9 +162,13 @@ public struct X509Certificate: Sendable {
         let validityParts = (try? validityReader.all()) ?? []
         if let notBeforePart = validityParts.first {
             notBefore = Self.parseTime(notBeforePart.content(in: der))
+        } else {
+            notBefore = nil
         }
         if validityParts.count > 1 {
             notAfter = Self.parseTime(validityParts[1].content(in: der))
+        } else {
+            notAfter = nil
         }
 
         // SubjectPublicKeyInfo ::= SEQUENCE { algorithm, subjectPublicKey BIT STRING }
