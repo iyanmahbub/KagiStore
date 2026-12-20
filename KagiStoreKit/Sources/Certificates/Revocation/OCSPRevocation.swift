@@ -126,8 +126,9 @@ public struct X509Certificate: Sendable {
 
     public init(der: Data) throws {
         var root = DERReader(data: der)
-        guard let certificate = try root.next(), certificate.isSequence else {
-            throw DERError.unexpectedTag(expected: 0x30, found: certificate?.tag ?? 0)
+        let opening = try root.next()
+        guard let certificate = opening, certificate.isSequence else {
+            throw DERError.unexpectedTag(expected: 0x30, found: opening?.tag ?? 0)
         }
         var certReader = root.nested(certificate)
         let certElements = try certReader.all()

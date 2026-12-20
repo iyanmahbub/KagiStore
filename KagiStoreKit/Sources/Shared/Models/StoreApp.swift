@@ -114,7 +114,7 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-extension StoreApp: Decodable {
+extension StoreApp {
     private enum CodingKeys: String, CodingKey {
         case bundleIdentifier
         case identifier
@@ -195,5 +195,19 @@ extension StoreApp: Decodable {
             self.websiteURL = nil
         }
         self.featured = try container.decodeIfPresent(Bool.self, forKey: .featured)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(bundleIdentifier, forKey: .bundleIdentifier)
+        try container.encode(name, forKey: .name)
+        try container.encodeIfPresent(subtitle, forKey: .subtitle)
+        try container.encodeIfPresent(appDescription, forKey: .appDescription)
+        try container.encodeIfPresent(developerName, forKey: .developerName)
+        try container.encodeIfPresent(iconURL?.absoluteString, forKey: .iconURL)
+        try container.encode(category, forKey: .category)
+        try container.encode(versions, forKey: .versions)
+        try container.encodeIfPresent(websiteURL?.absoluteString, forKey: .websiteURL)
+        try container.encodeIfPresent(featured, forKey: .featured)
     }
 }

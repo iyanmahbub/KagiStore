@@ -102,10 +102,12 @@ public final class PKCS12Identity: @unchecked Sendable {
             guard let items = rawItems as? [[String: Any]], let first = items.first else {
                 return try fallbackImport(data, password: password)
             }
-            guard let identity = first[kSecImportItemIdentity as String] as? SecIdentity else {
+            guard let rawIdentity = first[kSecImportItemIdentity as String] else {
                 // Imported, but no identity handle — read it ourselves.
                 return try fallbackImport(data, password: password)
             }
+            // Any -> SecIdentity is an unchecked CoreFoundation bridge.
+            let identity = rawIdentity as! SecIdentity
 
             var certificate: SecCertificate?
             let certStatus = SecIdentityCopyCertificate(identity, &certificate)
@@ -181,7 +183,8 @@ public final class PKCS12Identity: @unchecked Sendable {
             [
                 kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
                 kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
-            ] as CFDictionary) else {
+            ] as CFDictionary,
+            nil) else {
             throw ImportError.unreadable("private key not usable")
         }
 

@@ -115,7 +115,7 @@ enum PKCS12FallbackReader {
                 let bagBytes = try octets(body, bytes: authBytes)
                 try readBags(bagBytes, password: password, into: &store)
             } else if matches(authBytes, oid, oidEncryptedData) {
-                var ed = Cursor(at: body.lowerBound, end: body.upperBound, bytes: authBytes)
+                var ed = Cursor(at: body.value.lowerBound, end: body.value.upperBound, bytes: authBytes)
                 _ = try ed.expect(0x02) // version
                 let einfo = try ed.expect(0x30)
                 var eci = Cursor(at: einfo.lowerBound, end: einfo.upperBound, bytes: authBytes)
@@ -182,7 +182,10 @@ enum PKCS12FallbackReader {
                     let plain = try pbeDecrypt(algRange: alg,
                                                ciphertext: Array(bytes[ct]),
                                                password: password, bytes: bytes)
-                    pkcs8 = try takePKCS8(plain, bytes: bytes)
+                    let plainBytes = Array(plain)
+                    var plainReader = Cursor(at: 0, end: plainBytes.count, bytes: plainBytes)
+                    let pkcs8Sequence = try plainReader.expect(0x30)
+                    pkcs8 = try takePKCS8(Item(tag: 0x30, value: pkcs8Sequence), bytes: plainBytes)
                 }
                 store.key = pkcs8
                 store.keyID = id
@@ -265,7 +268,7 @@ enum PKCS12FallbackReader {
         while !kp.atEnd {
             let extra = try kp.next()
             if extra.tag == 0x02 {
-                declaredKeyLength = smallInt(bytes[extra.value])
+                declaredKeyLength = smallInt(bytes[extra.value]).map { Int($0) }
             } else if extra.tag == 0x30 {
                 var a = Cursor(at: extra.value.lowerBound,
                                end: extra.value.upperBound, bytes: bytes)
@@ -328,7 +331,7 @@ enum PKCS12FallbackReader {
         func hash(_ data: [UInt8]) -> [UInt8] {
             switch self {
             case .sha1: return [UInt8](Insecure.SHA1.hash(data: data))
-            case .sha256: return [UInt8](SHA256.hash(data: data))
+            case .sha256: return [UInt8](CryptoKit.SHA256.hash(data: data))
             }
         }
     }
@@ -339,7 +342,7 @@ enum PKCS12FallbackReader {
             return [UInt8](HMAC<Insecure.SHA1>.authenticationCode(
                 for: message, using: SymmetricKey(data: key)))
         case .sha256:
-            return [UInt8](HMAC<SHA256>.authenticationCode(
+            return [UInt8](HMAC<CryptoKit.SHA256>.authenticationCode(
                 for: message, using: SymmetricKey(data: key)))
         }
     }
