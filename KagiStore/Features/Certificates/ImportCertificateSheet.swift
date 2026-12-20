@@ -24,7 +24,7 @@ struct ImportCertificateSheet: View {
     @State var archiveExtractionDirectory: URL?
     @State private var didPresentInitialBundlePicker = false
     @State var pickingTarget: PickerTarget?
-    @State private var isPickerPresented = false
+    @State var isPickerPresented = false
     @State var isImporting = false
     @State var errorMessage: String?
     @State private var revealsPassword = false

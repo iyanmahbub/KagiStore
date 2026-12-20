@@ -23,7 +23,7 @@ final class SupportTests: XCTestCase {
         let data = Data((0..<1_000).map { UInt8($0 % 251) })
         var hasher = SHA256()
         for chunk in data.chunked(into: 137) {
-            hasher.update(data: chunk)
+            hasher.process(chunk)
         }
         XCTAssertEqual(hasher.finalize().hexEncodedString,
                        SHA256.hash(data).hexEncodedString)
@@ -91,10 +91,10 @@ final class SupportTests: XCTestCase {
     }
 }
 
-private extension Array {
-    func chunked(into size: Int) -> [Array<Element>] {
+private extension Data {
+    func chunked(into size: Int) -> [Data] {
         stride(from: 0, to: count, by: size).map {
-            Array(self[$0..<Swift.min($0 + size, count)])
+            self[$0..<Swift.min($0 + size, count)]
         }
     }
 }

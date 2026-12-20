@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import KagiStoreKit
 
 /// The theme system's settings screen: visual presets with live
 /// swatches, accent color, interface style, typography, and motion.

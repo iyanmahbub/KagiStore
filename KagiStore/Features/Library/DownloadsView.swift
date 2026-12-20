@@ -124,10 +124,10 @@ private struct DownloadRow: View {
                     HStack {
                         Text(Theme.byteCount(received))
                         Spacer()
-                        if let speed, speed > 0 {
+                        if let speed = item.speed, speed > 0 {
                             Text("\(Theme.byteCount(Int64(speed)))/s")
                         }
-                        if let eta {
+                        if let eta = item.eta {
                             Text("\(format(eta: eta)) left")
                         } else if let total {
                             Text(Theme.byteCount(total))

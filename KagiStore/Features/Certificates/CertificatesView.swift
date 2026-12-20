@@ -189,7 +189,7 @@ struct CertificatesView: View {
                     .foregroundStyle(.secondary)
                     .cardStyle()
             }
-            ForEach(signingStore.identities) { identity in
+            ForEach(signingStore.identities, id: \.certificateDER) { identity in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Image(systemName: identity.isExpired() ? "xmark.shield" : "checkmark.shield")
@@ -293,7 +293,7 @@ struct CertificatesView: View {
                     .foregroundStyle(.secondary)
                     .cardStyle()
             }
-            ForEach(signingStore.profiles) { profile in
+            ForEach(signingStore.profiles, id: \.uuid) { profile in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Image(systemName: "doc.badge.gearshape")
