@@ -60,6 +60,15 @@ public struct InstallRequest: Sendable {
         self.injectionOptions = injectionOptions
         self.appGroups = appGroups
     }
+
+    /// The package's display name: the source URL's last path component,
+    /// for example `app.ipa` for a remote link or `x.tipa` for a file.
+    public var displayName: String {
+        switch source {
+        case .remote(let url), .local(let url):
+            return url.lastPathComponent
+        }
+    }
 }
 
 /// The stages every install walks through, in order.

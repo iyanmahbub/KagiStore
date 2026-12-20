@@ -305,7 +305,9 @@ struct CertificatesView: View {
                         ExpiryPill(expiry: profile.expirationDate)
                     }
                     HStack(spacing: 6) {
-                        StatusPill(text: profile.platform.displayName, color: Theme.accentSoft)
+                        StatusPill(text: ((profile.entitlements["platforms"] as? [String])
+                                            ?? ["iOS"]).joined(separator: ", "),
+                                   color: Theme.accentSoft)
                         Text(profile.entitlements.applicationIdentifier ?? "unknown app")
                             .font(.caption)
                             .foregroundStyle(.secondary)
