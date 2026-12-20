@@ -28,9 +28,7 @@ public enum CMSSigner {
         // Signed attributes: contentType and messageDigest. The signature
         // covers the attributes re-encoded as a SET OF (RFC 5652 §5.4).
         let attributes = try signedAttributes(digest: digest, content: content)
-        var setBytes = Data([0x31])
-        setBytes.appendLength(attributes.count)
-        setBytes.append(attributes)
+        let setBytes = DERBuilder.wrapped(tag: 0x31, content: attributes)
 
         guard let privateKey = identity.privateKey else {
             throw CMSSignerError.keyUnavailable
@@ -42,7 +40,7 @@ public enum CMSSigner {
         let algorithmOID: String
         let includeNullParameters: Bool
 
-        let keyType = SecKeyCopyAttributes(privateKey)?[kSecAttrKeyType as String] as? String
+        let keyType = (SecKeyCopyAttributes(privateKey) as? [String: Any])?[kSecAttrKeyType as String] as? String
         if keyType == kSecAttrKeyTypeRSA as String {
             guard let raw = SecKeyCreateSignature(
                 privateKey, .rsaSignatureMessagePKCS1v15SHA256,

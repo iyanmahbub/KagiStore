@@ -88,7 +88,7 @@ public enum StoreError: Error, Equatable, Sendable {
             return "The file may have moved. Refresh sources and retry."
         case .httpStatus(401, _), .httpStatus(403, _):
             return "The server refused the request. Sign in again or check the URL."
-        case .httpStatus(500...):
+        case .httpStatus(500..., _):
             return "The server is having trouble. Try again in a moment."
         case .decodingFailed, .invalidJSON:
             return "The feed may be malformed. Disable it in Sources or report it."
