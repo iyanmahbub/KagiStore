@@ -91,7 +91,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            grep -E "error:|failed" /tmp/kit-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            grep -E "error:|failed|Fatal|KagiStoreKitTests\.[A-Za-z]" /tmp/kit-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/kit-annots || true
             if [ ! -s /tmp/kit-annots ]; then tail -n 40 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
             exit "$status"
@@ -152,7 +152,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            grep -E "error:|failed" /tmp/app-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/app-test-annots || true
+            grep -E "error:|failed|Fatal|KagiStoreTests\.[A-Za-z]" /tmp/app-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/app-test-annots || true
             if [ ! -s /tmp/app-test-annots ]; then tail -n 40 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-test-annots; fi
             cat /tmp/app-test-annots
             exit "$status"
@@ -169,7 +169,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            grep -E "error:|failed" /tmp/ipad-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/ipad-test-annots || true
+            grep -E "error:|failed|Fatal|KagiStoreTests\.[A-Za-z]" /tmp/ipad-test.log | head -n 60 | sed 's/^/::error::/' > /tmp/ipad-test-annots || true
             if [ ! -s /tmp/ipad-test-annots ]; then tail -n 40 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-test-annots; fi
             cat /tmp/ipad-test-annots
             exit "$status"
