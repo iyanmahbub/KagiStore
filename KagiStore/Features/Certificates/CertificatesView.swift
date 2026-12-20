@@ -306,7 +306,7 @@ struct CertificatesView: View {
                     }
                     HStack(spacing: 6) {
                         StatusPill(text: platformText(profile), color: Theme.accentSoft)
-                        Text(profile.entitlements.applicationIdentifier ?? "unknown app")
+                        Text(profile.applicationIdentifier ?? "unknown app")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
