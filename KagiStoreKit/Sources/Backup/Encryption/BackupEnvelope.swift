@@ -30,7 +30,7 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
             throw EnvelopeError.tampered
         }
         return BackupEnvelope(version: currentVersion,
-                              nonce: box.nonce,
+                              nonce: box.nonce.withUnsafeBytes { Data($0) },
                               sealed: combined)
     }
 

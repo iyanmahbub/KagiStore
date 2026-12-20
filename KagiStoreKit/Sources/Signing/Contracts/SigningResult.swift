@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a signing run produced.
-public struct SigningResult: Sendable {
+public struct SigningResult: Equatable, Sendable {
     public let outputURL: URL
     /// Bundle identifier of the signed app.
     public let bundleIdentifier: String

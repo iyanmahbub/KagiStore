@@ -71,6 +71,15 @@ public struct AppVersion: Codable, Hashable, Sendable {
         }
     }
 
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(versionString, forKey: .versionString)
+        try container.encodeIfPresent(date, forKey: .date)
+        try container.encodeIfPresent(localizedDescription, forKey: .localizedDescription)
+        try container.encode(links, forKey: .links)
+        try container.encodeIfPresent(minOSVersion, forKey: .minOSVersion)
+    }
+
     /// The preferred link: a device build first, then the smallest download.
     public var preferredLink: AppDownloadLink? {
         let deviceLinks = links.filter { $0.platform == .device }
