@@ -25,7 +25,7 @@ public struct SignerSelector: Sendable {
             }
             guard configuration.allowFallback else {
                 throw StoreError.noCompatibleSigner(
-                    "\(requested.displayName) does not satisfy \(describe(required))")
+                    "\(requested.displayName) does not satisfy \(Self.describe(required))")
             }
         }
 
@@ -33,7 +33,7 @@ public struct SignerSelector: Sendable {
         where SigningCompatibility.supports(candidate, required: required) {
             return candidate.makeSigner()
         }
-        throw StoreError.noCompatibleSigner(describe(required))
+        throw StoreError.noCompatibleSigner(Self.describe(required))
     }
 
     /// Picks a signer for a concrete request, deriving its
@@ -60,7 +60,7 @@ public struct SignerSelector: Sendable {
             } else {
                 guard configuration.allowFallback else {
                     throw StoreError.noCompatibleSigner(
-                        "\(requested.displayName) does not satisfy \(describe(required))")
+                        "\(requested.displayName) does not satisfy \(Self.describe(required))")
                 }
             }
         }
@@ -72,7 +72,7 @@ public struct SignerSelector: Sendable {
             }
         }
         guard !ordered.isEmpty else {
-            throw StoreError.noCompatibleSigner(describe(required))
+            throw StoreError.noCompatibleSigner(Self.describe(required))
         }
         return ordered
     }
@@ -108,7 +108,7 @@ public struct SignerSelector: Sendable {
                     "\(backend.displayName) failed: \(error.localizedDescription)")
             }
         }
-        throw StoreError.noCompatibleSigner(describe(
+        throw StoreError.noCompatibleSigner(Self.describe(
             SigningCompatibility.required(for: request)))
     }
 

@@ -21,7 +21,7 @@ public struct DERElement: Sendable {
 
     /// Content bytes out of a buffer.
     public func content<D: DataProtocol>(in buffer: D) -> Data {
-        Data(buffer[contentRange])
+        buffer.withUnsafeBytes { Data($0[contentRange]) }
     }
 }
 
@@ -261,8 +261,9 @@ public enum CertificateFields {
 
     public static func parse(_ certificateDER: Data) throws -> Info {
         var root = DERReader(data: certificateDER)
-        guard let certificate = try root.next(), certificate.isSequence else {
-            throw DERError.unexpectedTag(expected: 0x30, found: certificate?.tag ?? 0)
+        let certificateNode = try root.next()
+        guard let certificate = certificateNode, certificate.isSequence else {
+            throw DERError.unexpectedTag(expected: 0x30, found: certificateNode?.tag ?? 0)
         }
         var certReader = root.nested(certificate)
         let certElements = try certReader.all()

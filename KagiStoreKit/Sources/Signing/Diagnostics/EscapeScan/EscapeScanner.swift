@@ -308,8 +308,7 @@ public enum EscapeScanner {
         bytes: UnsafeRawBufferPointer) -> EscapeFingerprint {
         var hasher = SHA256()
         for range in ranges {
-            hasher.update(bufferPointer: UnsafeRawBufferPointer(
-                rebasing: bytes[range]))
+            hasher.process(bytes[range])
         }
         let digest = hasher.finalize().map {
             String(format: "%02x", $0)
