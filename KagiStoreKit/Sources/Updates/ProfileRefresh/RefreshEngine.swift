@@ -47,7 +47,7 @@ public actor RefreshEngine {
     }
 
     /// Whether an entry should be refreshed right now.
-    public func shouldRefresh(expiry: Date?, now: Date = Date()) -> Bool {
+    public nonisolated func shouldRefresh(expiry: Date?, now: Date = Date()) -> Bool {
         guard let expiry else { return false }
         return ExpiryCalculator.shouldRefresh(expiry: expiry, now: now,
                                               soonThresholdDays: warningDays)
@@ -119,7 +119,7 @@ public actor RefreshEngine {
     }
 
     /// The next moment a scheduled refresh becomes worthwhile.
-    public func nextWake(after expiries: [Date], now: Date = Date()) -> Date? {
+    public nonisolated func nextWake(after expiries: [Date], now: Date = Date()) -> Date? {
         expiries
             .compactMap {
                 ExpiryCalculator.nextRefreshDelay(expiry: $0, now: now,
