@@ -15,7 +15,7 @@ final class PlistDiffTests: XCTestCase {
     }
 
     func testNestedContainersCompareByValue() {
-        let reference = ["list": ["x", "y"], "map": ["k": 1]]
+        let reference: [String: Any] = ["list": ["x", "y"], "map": ["k": 1]]
         XCTAssertEqual(PlistDiff.match(key: "list", value: ["x", "y"],
                                        against: reference), .matches)
         XCTAssertEqual(PlistDiff.match(key: "list", value: ["x"],

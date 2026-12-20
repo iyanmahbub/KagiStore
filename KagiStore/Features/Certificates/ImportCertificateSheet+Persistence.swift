@@ -39,7 +39,7 @@ extension ImportCertificateSheet {
                 return
             }
             if let provisionData = files.provisionData {
-                _ = environment.populateDeviceUDID(fromProvisioningProfile: provisionData)
+                _ = await environment.populateDeviceUDID(fromProvisioningProfile: provisionData)
             }
             StoreLog.shared.info("certificates",
                                  "Imported certificate \(identity.label) through the import sheet")

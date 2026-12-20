@@ -15,6 +15,7 @@ struct InstallQueueStatusIntent: AppIntent {
         let message = active == 0
             ? "Nothing in the queue."
             : "\(active) item(s) active."
-        return .result(dialog: failed ? message + " Some items failed." : message)
+        let detail = failed ? message + " Some items failed." : message
+        return .result(dialog: "\(detail)")
     }
 }

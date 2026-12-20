@@ -20,6 +20,6 @@ extension View {
     /// of the stack the view sits in.
     func navBarGlass() -> some View {
         toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            .toolbar(.visible, for: .navigationBar)
     }
 }

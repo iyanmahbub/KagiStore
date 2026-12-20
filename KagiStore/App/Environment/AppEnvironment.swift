@@ -308,7 +308,7 @@ enum LocalInstallDelivery {
         let identity: LocalInstallCA.ServerIdentity
         do {
             identity = try LocalInstallCA.serverIdentity()
-            try server.start(identity: identity)
+            try server.start(identity: identity.identity)
         } catch {
             throw InstallFailure.channelUnavailable(
                 "The local install server could not start: \(error.localizedDescription)")
