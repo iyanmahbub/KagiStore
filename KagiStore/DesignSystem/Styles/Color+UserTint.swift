@@ -11,50 +11,49 @@ extension Color {
     /// theme's accent (or the brand default on `system`), so a fresh
     /// install looks exactly like it did before the theme system.
     static var userTint: Color {
-        let defaults = ThemeDefaults.current
-        let theme = VisualTheme(
-            rawValue: defaults.string(forKey: ThemePreferences.visualThemeKey) ?? "")
-            ?? .system
-        let stored = defaults.string(forKey: ThemePreferences.userTintKey)
-        return Color(
-            hex: stored
-                ?? (theme == .system || theme.isLegacyPresentation
-                    ? defaultUserTintHex
-                    : theme.defaultAccentHex))
+        Color(hex: resolvedUserTintHex)
     }
 
     /// Darker sibling for gradients, pressed states, and secondary fills.
+    /// Work directly from the stored hex value instead of round-tripping
+    /// through UIColor/ColorSync every time SwiftUI evaluates a view.
     static var userTintDeep: Color {
-        Color(uiColor: UIColor(userTint).darkened())
+        resolvedTintComponents.darkened().color
     }
 
     /// Lighter sibling for status pills and secondary highlights.
     static var userTintSoft: Color {
-        Color(uiColor: UIColor(userTint).lightened())
+        resolvedTintComponents.lightened().color
     }
 
-    /// Parses `#RGB`, `#RRGGBB`, or `#RRGGBBAA` (with or without the
-    /// leading hash). Falls back to the brand default rather than
-    /// black so a corrupted preference cannot blank the UI.
+    private static var resolvedTintComponents: UserTintRGB {
+        UserTintRGB(hex: resolvedUserTintHex)
+            ?? UserTintRGB(hex: defaultUserTintHex)!
+    }
+
+    private static var resolvedUserTintHex: String {
+        let defaults = ThemeDefaults.current
+        let theme = VisualTheme(
+            rawValue: defaults.string(forKey: ThemePreferences.visualThemeKey) ?? "")
+            ?? .system
+        return defaults.string(forKey: ThemePreferences.userTintKey)
+            ?? (theme == .system || theme.isLegacyPresentation
+                ? defaultUserTintHex
+                : theme.defaultAccentHex)
+    }
+
+    /// Parses `#RGB` or `#RRGGBB` (with or without the leading hash).
+    /// Falls back to the brand default rather than black so a corrupted
+    /// preference cannot blank the UI.
     init(hex: String) {
-        let raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        var value = raw.hasPrefix("#") ? String(raw.dropFirst()) : raw
-        if value.count == 3 {
-            value = value.map { "\($0)\($0)" }.joined()
-        }
-        var rgb: UInt64 = 0
-        guard value.count == 6, Scanner(string: value).scanHexInt64(&rgb) else {
-            self = Color(hex: Color.defaultUserTintHex)
-            return
-        }
-        self = Color(
-            red: Double((rgb >> 16) & 0xFF) / 255.0,
-            green: Double((rgb >> 8) & 0xFF) / 255.0,
-            blue: Double(rgb & 0xFF) / 255.0)
+        let components = UserTintRGB(hex: hex)
+            ?? UserTintRGB(hex: Color.defaultUserTintHex)!
+        self = components.color
     }
 
     /// The `#RRGGBB` form of this color, rounded the same way
-    /// `init(hex:)` parses so a set/read round-trip is exact.
+    /// `init(hex:)` parses so a set/read round-trip is exact. This is
+    /// used only when the user changes the tint in Settings.
     func toHex() -> String {
         var red: CGFloat = 0
         var green: CGFloat = 0
@@ -71,34 +70,81 @@ extension Color {
     }
 }
 
-private extension UIColor {
-    func darkened() -> UIColor {
-        var hue: CGFloat = 0
-        var saturation: CGFloat = 0
-        var brightness: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else { return self }
-        return UIColor(
-            hue: hue,
-            saturation: min(saturation * 1.08, 1),
-            // Floor keeps a near-black tint visible in dark mode;
-            // ceiling prevents blowout in light mode.
-            brightness: min(max(brightness * 0.64, 0.34), 0.80),
-            alpha: alpha
-        )
+/// Small, immutable sRGB value type for tint derivations. Keeping the
+/// hot-path transformations in component space avoids dynamic UIColor
+/// conversions during SwiftUI body and AttributeGraph evaluation.
+private struct UserTintRGB {
+    let red: Double
+    let green: Double
+    let blue: Double
+
+    init?(hex: String) {
+        let raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        var value = raw.hasPrefix("#") ? String(raw.dropFirst()) : raw
+        if value.count == 3 {
+            value = value.map { "\($0)\($0)" }.joined()
+        }
+        guard value.count == 6, let rgb = UInt32(value, radix: 16) else { return nil }
+        red = Double((rgb >> 16) & 0xFF) / 255
+        green = Double((rgb >> 8) & 0xFF) / 255
+        blue = Double(rgb & 0xFF) / 255
     }
 
-    /// The inverse of `darkened()`: pulled toward white so secondary
-    /// highlights stay readable on tinted fills in both appearances.
-    func lightened() -> UIColor {
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return self }
-        let mix: (CGFloat) -> CGFloat = { component in
+    private init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    var color: Color {
+        Color(red: red, green: green, blue: blue)
+    }
+
+    func darkened() -> UserTintRGB {
+        let maximum = max(red, green, blue)
+        let minimum = min(red, green, blue)
+        let delta = maximum - minimum
+        let hue: Double
+        if delta == 0 {
+            hue = 0
+        } else if maximum == red {
+            hue = ((green - blue) / delta).truncatingRemainder(dividingBy: 6) / 6
+        } else if maximum == green {
+            hue = ((blue - red) / delta + 2) / 6
+        } else {
+            hue = ((red - green) / delta + 4) / 6
+        }
+        let saturation = maximum == 0 ? 0 : delta / maximum
+        let brightness = min(max(maximum * 0.64, 0.34), 0.80)
+        return Self(hue: hue, saturation: min(saturation * 1.08, 1), brightness: brightness)
+    }
+
+    /// Pull each sRGB channel toward white by the same 0.38 factor as
+    /// the former UIColor-based implementation.
+    func lightened() -> UserTintRGB {
+        let mix: (Double) -> Double = { component in
             component + (1 - component) * 0.38
         }
-        return UIColor(red: mix(red), green: mix(green), blue: mix(blue), alpha: alpha)
+        return Self(red: mix(red), green: mix(green), blue: mix(blue))
+    }
+
+    private init(hue: Double, saturation: Double, brightness: Double) {
+        let wrappedHue = (hue + 1).truncatingRemainder(dividingBy: 1)
+        let chroma = brightness * saturation
+        let hueSector = wrappedHue * 6
+        let x = chroma * (1 - abs(hueSector.truncatingRemainder(dividingBy: 2) - 1))
+        let (r, g, b): (Double, Double, Double)
+        switch hueSector {
+        case 0..<1: (r, g, b) = (chroma, x, 0)
+        case 1..<2: (r, g, b) = (x, chroma, 0)
+        case 2..<3: (r, g, b) = (0, chroma, x)
+        case 3..<4: (r, g, b) = (0, x, chroma)
+        case 4..<5: (r, g, b) = (x, 0, chroma)
+        default: (r, g, b) = (chroma, 0, x)
+        }
+        let offset = brightness - chroma
+        red = r + offset
+        green = g + offset
+        blue = b + offset
     }
 }

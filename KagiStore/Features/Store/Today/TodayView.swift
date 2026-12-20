@@ -32,7 +32,6 @@ struct TodayView: View {
             }
             .navBarGlass()
             .navigationTitle("Today")
-            .searchable(text: $searchText, prompt: "Search apps and developers")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -72,6 +71,9 @@ struct TodayView: View {
                                         hasUsableIdentity: environment.signingStore.hasUsableIdentity)
             }
         }
+        // Attach search to the stack rather than interleaving its
+        // SearchPrimitive modifiers with this screen's toolbar tree.
+        .searchable(text: $searchText, prompt: "Search apps and developers")
     }
 
     @ViewBuilder
