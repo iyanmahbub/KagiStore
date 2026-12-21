@@ -229,8 +229,7 @@ public struct ZipArchiveReader {
                 needed: max(needed, limits.minimumFreeBytes), available: available)
         }
 
-        try control?.waitUntilResumed()
-        try cancellationCheck()
+        try checkCancellation(control: control, cancellationCheck: cancellationCheck)
         if control != nil, manager.fileExists(atPath: directory.path) {
             throw ZipError.unsupportedFeature(
                 "Cancellable extraction requires a new staging directory")
@@ -246,8 +245,7 @@ public struct ZipArchiveReader {
         onEntryProgress?(0, candidates.count)
         var completedEntries = 0
         for entry in candidates {
-            try control?.waitUntilResumed()
-            try cancellationCheck()
+            try checkCancellation(control: control, cancellationCheck: cancellationCheck)
             let relative = String(entry.name.dropFirst(prefix.count))
             let target = directory.appendingPathComponent(relative)
             if entry.isDirectory {
@@ -281,6 +279,18 @@ public struct ZipArchiveReader {
             onEntryProgress?(completedEntries, candidates.count)
         }
         extractionCompleted = true
+    }
+
+    private func checkCancellation(
+        control: ArchiveExtractionControl?,
+        cancellationCheck: () throws -> Void
+    ) throws {
+        do {
+            try control?.waitUntilResumed()
+            try cancellationCheck()
+        } catch is CancellationError {
+            throw ZipError.cancelled
+        }
     }
 
     /// A symlink target escapes when it is absolute or climbs out of the

@@ -40,11 +40,18 @@ enum AppleGrandSlamResponse {
         }
         if let value = rawHeaders["scnt"] { output["scnt"] = value }
         if let url = response.url {
-            let fields = response.allHeaderFields.reduce(into: [String: String]()) { result, pair in
-                guard let name = pair.key as? String else { return }
-                result[name] = String(describing: pair.value)
+            let cookieHeaders = response.allHeaderFields.flatMap { pair -> [String] in
+                guard let name = pair.key as? String,
+                      name.caseInsensitiveCompare("Set-Cookie") == .orderedSame else {
+                    return []
+                }
+                if let values = pair.value as? [String] { return values }
+                if let value = pair.value as? String { return [value] }
+                return [String(describing: pair.value)]
             }
-            let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+            let cookies = cookieHeaders.flatMap { header in
+                HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: url)
+            }
             if !cookies.isEmpty {
                 output["Cookie"] = cookies.map { "\($0.name)=\($0.value)" }
                     .sorted().joined(separator: "; ")
