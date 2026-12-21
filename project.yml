@@ -143,6 +143,10 @@ targets:
       Release: config/Release.xcconfig
     sources:
       - path: KagiStoreKit/Tests
+        excludes:
+          - "Certificates/Fixtures/modern-pbes2.p12"
+    resources:
+      - path: KagiStoreKit/Tests/Certificates/Fixtures/modern-pbes2.p12
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests
