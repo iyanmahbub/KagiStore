@@ -179,16 +179,22 @@ final class LocationPlayer: ObservableObject {
             withTimeInterval: 0.5,
             repeats: true
         ) { [weak self] timer in
+            guard self != nil else {
+                timer.invalidate()
+                return
+            }
             Task { @MainActor [weak self] in
-                guard let self else { timer.invalidate(); return }
+                guard let self else { return }
                 guard var step = self.state, step.isPlaying else {
-                    timer.invalidate()
+                    self.timer?.invalidate()
+                    self.timer = nil
                     return
                 }
                 step = step.advanced(by: 0.5 * self.speed)
                 self.state = step
                 if !step.isPlaying {
-                    timer.invalidate()
+                    self.timer?.invalidate()
+                    self.timer = nil
                 }
             }
         }

@@ -58,16 +58,17 @@ final class LibraryImportController: Identifiable {
             isExtracting = false
             extractionControl = nil
         }
-        let extraction = Task.detached(priority: .userInitiated) { [weak self] in
+        let onEntryProgress: @Sendable (Int, Int) -> Void = { [weak self] completed, total in
+            Task { @MainActor in
+                self?.extractionProgress = (completed, total)
+            }
+        }
+        let extraction = Task.detached(priority: .userInitiated) {
             let reader = try FileBackedZipArchiveReader(contentsOf: archive)
             try reader.extract(
                 prefix: "", to: destination, control: control,
-                onEntryProgress: { completed, total in
-                    Task { @MainActor in
-                        self?.extractionProgress = (completed, total)
-                    }
-                })
-            await MainActor.run { self?.state = .completed }
+                onEntryProgress: onEntryProgress)
+            await MainActor.run { [weak self] in self?.state = .completed }
         }
         try await withTaskCancellationHandler {
             try await extraction.value

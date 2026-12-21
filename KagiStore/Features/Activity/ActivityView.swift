@@ -133,7 +133,7 @@ private struct ActivityJobRow: View {
         if let progress = item.installProgress {
             return "\(progress.stage.displayName) · \(Int(progress.fraction * 100))%"
         }
-        switch item.state {
+        return switch item.state {
         case .queued: "Queued"
         case .running: "Downloading"
         case .paused: "Paused"
