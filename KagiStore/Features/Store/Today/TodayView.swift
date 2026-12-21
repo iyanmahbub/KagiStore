@@ -52,11 +52,9 @@ struct TodayView: View {
     /// attached to its ScrollView rather than the toolbar-bearing root.
     private var navigationContent: AnyView {
         AnyView(
-            ZStack {
-                screenBackground()
-                content
-            }
-            .navigationTitle("Today")
+            content
+                .screenBackground()
+                .navigationTitle("Today")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -135,29 +133,31 @@ struct TodayView: View {
     /// Games are root tabs now, so their chips switch tabs through the
     /// shell's route plumbing instead of pushing a second navigation
     /// stack on top of this feed.
-    private var browseSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Browse")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    shelfRoute("Apps", icon: "square.grid.2x2", route: .apps)
-                    shelfRoute("Games", icon: "gamecontroller", route: .games)
-                    shelfLink("Categories", icon: "square.grid.3x3") {
-                        CategoriesView()
+    private var browseSection: AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader(title: "Browse")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        shelfRoute("Apps", icon: "square.grid.2x2", route: .apps)
+                        shelfRoute("Games", icon: "gamecontroller", route: .games)
+                        shelfLink("Categories", icon: "square.grid.3x3") {
+                            CategoriesView()
+                        }
+                        shelfLink("Charts", icon: "chart.bar") {
+                            ChartsView()
+                        }
+                        shelfLink("Collections", icon: "rectangle.stack") {
+                            CollectionsView()
+                        }
+                        shelfLink("Featured", icon: "star") {
+                            FeaturedView()
+                        }
                     }
-                    shelfLink("Charts", icon: "chart.bar") {
-                        ChartsView()
-                    }
-                    shelfLink("Collections", icon: "rectangle.stack") {
-                        CollectionsView()
-                    }
-                    shelfLink("Featured", icon: "star") {
-                        FeaturedView()
-                    }
+                    .padding(.vertical, 4)
                 }
-                .padding(.vertical, 4)
             }
-        }
+        )
     }
 
     private func shelfLabel(_ title: String, icon: String) -> some View {
@@ -199,40 +199,44 @@ struct TodayView: View {
         sourceStore.catalog.news()
     }
 
-    private var categoryBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                CategoryChip(title: "All", isSelected: selectedCategory == nil) {
-                    selectedCategory = nil
-                }
-                ForEach(
-                    AppCategory.allCases.filter { category in
-                        sourceStore.catalog.entries.contains { $0.app.category == category }
-                    }, id: \.self
-                ) { category in
-                    CategoryChip(
-                        title: category.displayName,
-                        isSelected: selectedCategory == category
-                    ) {
-                        selectedCategory = selectedCategory == category ? nil : category
+    private var categoryBar: AnyView {
+        AnyView(
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    CategoryChip(title: "All", isSelected: selectedCategory == nil) {
+                        selectedCategory = nil
+                    }
+                    ForEach(
+                        AppCategory.allCases.filter { category in
+                            sourceStore.catalog.entries.contains { $0.app.category == category }
+                        }, id: \.self
+                    ) { category in
+                        CategoryChip(
+                            title: category.displayName,
+                            isSelected: selectedCategory == category
+                        ) {
+                            selectedCategory = selectedCategory == category ? nil : category
+                        }
                     }
                 }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
-        }
+        )
     }
 
-    private var newsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "From your sources")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(newsItems.prefix(8)) { item in
-                        NewsCard(item: item)
+    private var newsSection: AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader(title: "From your sources")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(newsItems.prefix(8)) { item in
+                            NewsCard(item: item)
+                        }
                     }
                 }
             }
-        }
+        )
     }
 }
 
@@ -240,23 +244,25 @@ private struct NewsCard: View {
     let item: SourceNewsItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(item.title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(2)
-            if let caption = item.caption {
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
+        AnyView(
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+                if let caption = item.caption {
+                    Text(caption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+                if let date = item.date {
+                    Text(Theme.shortDate(date))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
-            if let date = item.date {
-                Text(Theme.shortDate(date))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .frame(width: 240, alignment: .leading)
-        .cardStyle()
+            .frame(width: 240, alignment: .leading)
+            .cardStyle()
+        )
     }
 }

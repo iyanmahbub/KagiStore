@@ -42,60 +42,69 @@ struct RootTabView: View {
     }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            mountedTab(.today) {
-                if isolatesTodayTab {
-                    Text("KagiStore diagnostic: Today tab body isolated")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .accessibilityIdentifier("launch-diagnostic.minimal-today")
-                } else {
-                    TodayView()
+        tabHost
+            .overlay(alignment: .bottom) {
+                clipboardOverlay
+            }
+            .sheet(item: $environment.profileRequest) { request in
+                profileDestination(request.target, tool: request.tool)
+            }
+            .onAppear {
+                applyPendingRoute()
+            }
+            .onChange(of: selectedTab) { _, tab in
+                guard !mountedTabs.contains(tab) else { return }
+                mountedTabs.insert(tab)
+            }
+            .onChange(of: environment.pendingRoute) { _ in
+                applyPendingRoute()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                guard newPhase == .active else { return }
+                environment.clipboardWatcher.start()
+                Task { await environment.clipboardWatcher.inspectOnForeground() }
+            }
+    }
+
+    /// The tab view and its tab-local selection modifiers stay behind
+    /// an erasure boundary. Global overlays and sheets are hosted above
+    /// that boundary rather than propagating preferences through TabView.
+    private var tabHost: AnyView {
+        AnyView(
+            TabView(selection: $selectedTab) {
+                mountedTab(.today) {
+                    if isolatesTodayTab {
+                        Text("KagiStore diagnostic: Today tab body isolated")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityIdentifier("launch-diagnostic.minimal-today")
+                    } else {
+                        TodayView()
+                    }
                 }
+                .tabItem { Label("Today", systemImage: "sun.max") }
+                .tag(RootTab.today)
+
+                mountedTab(.games) { GamesCatalogView() }
+                    .tabItem { Label("Games", systemImage: "gamecontroller") }
+                    .tag(RootTab.games)
+
+                mountedTab(.apps) { AppsCatalogView() }
+                    .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
+                    .tag(RootTab.apps)
+
+                mountedTab(.library) { LibraryView() }
+                    .tabItem { Label("Library", systemImage: "square.stack") }
+                    .badge(downloadStore.activeCount)
+                    .tag(RootTab.library)
+
+                mountedTab(.search) {
+                    NavigationStack { AnyView(SearchView()) }
+                }
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                .tag(RootTab.search)
             }
-            .tabItem { Label("Today", systemImage: "sun.max") }
-            .tag(RootTab.today)
-
-            mountedTab(.games) { GamesCatalogView() }
-                .tabItem { Label("Games", systemImage: "gamecontroller") }
-                .tag(RootTab.games)
-
-            mountedTab(.apps) { AppsCatalogView() }
-                .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
-                .tag(RootTab.apps)
-
-            mountedTab(.library) { LibraryView() }
-                .tabItem { Label("Library", systemImage: "square.stack") }
-                .badge(downloadStore.activeCount)
-                .tag(RootTab.library)
-
-            mountedTab(.search) {
-                NavigationStack { AnyView(SearchView()) }
-            }
-            .tabItem { Label("Search", systemImage: "magnifyingglass") }
-            .tag(RootTab.search)
-        }
-        .tint(Theme.accent)
-        .overlay(alignment: .bottom) {
-            clipboardOverlay
-        }
-        .sheet(item: $environment.profileRequest) { request in
-            profileDestination(request.target, tool: request.tool)
-        }
-        .onAppear {
-            applyPendingRoute()
-        }
-        .onChange(of: selectedTab) { _, tab in
-            guard !mountedTabs.contains(tab) else { return }
-            mountedTabs.insert(tab)
-        }
-        .onChange(of: environment.pendingRoute) { _ in
-            applyPendingRoute()
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            guard newPhase == .active else { return }
-            environment.clipboardWatcher.start()
-            Task { await environment.clipboardWatcher.inspectOnForeground() }
-        }
+            .tint(Theme.accent)
+        )
     }
 
     /// Erases the optional overlay host so clipboard presentation does
