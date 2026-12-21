@@ -130,6 +130,7 @@ jobs:
             while IFS= read -r UUID_LINE; do
               [ -n "$UUID_LINE" ] || continue
               echo "$RELATIVE $UUID_LINE" >> "$UUID_SIDECAR"
+              echo "::notice title=Mach-O LC_UUID::$RELATIVE — $UUID_LINE"
             done <<< "$OBJECT_UUIDS"
             echo "PASS: Mach-O has no LC_CODE_SIGNATURE; UUID(s) match dwarfdump: $RELATIVE — $(echo "$OBJECT_UUIDS" | tr '\n' ';' | sed 's/;$//')"
           done < <(find "$APP" \( -type f -o -type l \) -print0)
@@ -201,6 +202,7 @@ jobs:
               print("Unresolved @rpath dependencies:", *failures, sep="\n  ", file=sys.stderr)
               raise SystemExit(1)
           print(f"PASS: checked {checked} @rpath dependencies against app LC_RPATH locations and the iOS SDK")
+          print(f"::notice title=@rpath audit::PASS: checked {checked} references against app LC_RPATH locations and the iOS SDK")
           PY_AUDIT
 
           BUILT_APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
