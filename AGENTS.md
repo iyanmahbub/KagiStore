@@ -22,4 +22,4 @@
 ## Dependencies and repository changes
 
 - Prefer Apple frameworks and existing first-party package targets. Add dependencies only when the package boundary and licensing are clear.
-- Do not add audit reports, roadmaps, generated artifacts, secrets, or unrelated documentation. Keep changes on the active branch; inspect the diff and run `git diff --check` before committing. Never rewrite unrelated history or force-push.
+- Do not add internal status documents, roadmaps, generated artifacts, secrets, or unrelated documentation. Keep changes on the active branch; inspect the diff and run `git diff --check` before committing. Never rewrite unrelated history or force-push.

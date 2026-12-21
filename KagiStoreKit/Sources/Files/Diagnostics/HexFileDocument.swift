@@ -13,6 +13,12 @@ public enum HexFileDocument {
     public static let pageSize = 4_096
     public static let maximumEditableSize: Int64 = 16 * 1_024 * 1_024
 
+    static func validateEditableSize(_ size: Int64) throws {
+        guard size <= maximumEditableSize else {
+            throw DocumentError.tooLargeToEdit
+        }
+    }
+
     public struct Page: Sendable, Equatable {
         public let fileSize: Int64
         public let offset: Int64
@@ -78,9 +84,7 @@ public enum HexFileDocument {
     ) throws {
         try validateLocation(url, workspace: workspace)
         let before = try fileAttributes(at: url)
-        guard before.size <= maximumEditableSize else {
-            throw DocumentError.tooLargeToEdit
-        }
+        try validateEditableSize(before.size)
         guard before.size == expectedPage.fileSize,
             before.modifiedAt == expectedPage.modifiedAt
         else {

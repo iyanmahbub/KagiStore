@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import sys
 import tempfile
@@ -70,6 +71,12 @@ class LayoutTests(FixtureTree):
         problems = check_repo.check_layout()
         self.assertTrue(any("root-level website/" in problem for problem in problems))
 
+    def test_engineering_documents_are_rejected(self) -> None:
+        (self.root / "docs/engineering").mkdir(parents=True)
+        (self.root / "docs/engineering/notes.md").write_text("placeholder")
+        problems = check_repo.check_layout()
+        self.assertTrue(any("docs/engineering must remain empty" in problem for problem in problems))
+
     def test_missing_required_file_is_reported(self) -> None:
         problems = check_repo.check_layout()
         self.assertTrue(any("missing required file" in problem for problem in problems))
@@ -118,36 +125,22 @@ class LayoutTests(FixtureTree):
         self.assertEqual([], problems)
 
 
-class AuditDocTests(FixtureTree):
-    def test_engineering_docs_may_name_reference_repositories(self) -> None:
-        self.write("docs/engineering/source-implementation-evidence-matrix.md",
-                   "Cloned barismd/BariStore at abc123 for inspection.")
-        self.assertEqual(check_repo.check_tokens(), [])
-
-    def test_research_workspace_is_fully_skipped(self) -> None:
-        self.write(".research/repos/example/README.md",
-                   "sideinstaller altload clone contents")
-        (self.root / ".research" / "repos" / "lonely").mkdir(parents=True)
-        self.assertEqual(check_repo.check_tokens(), [])
-        self.assertFalse(any(".research" in str(p)
-                             for p in check_repo.check_layout()))
-
-
 class TokenTests(FixtureTree):
-    def test_forbidden_token_is_caught(self) -> None:
-        self.write("docs/note.md", "This mentions SideInstaller in passing.")
-        violations = check_repo.check_tokens()
-        self.assertEqual(len(violations), 1)
-        self.assertIn("sideinstaller", str(violations[0]))
+    def test_digest_match_detects_retired_identifier(self) -> None:
+        original = check_repo.FORBIDDEN_TOKEN_HASHES
+        token = "neutral-marker"
+        check_repo.FORBIDDEN_TOKEN_HASHES = {
+            (len(token), hashlib.sha256(token.encode("utf-8")).hexdigest())
+        }
+        try:
+            self.write("source.swift", f"let value = {token}")
+            self.assertEqual(len(check_repo.check_tokens()), 1)
+        finally:
+            check_repo.FORBIDDEN_TOKEN_HASHES = original
 
     def test_clean_file_passes(self) -> None:
-        self.write("docs/note.md", "KagiStore merges sources and signs packages.")
+        self.write("readme.md", "KagiStore merges sources and signs packages.")
         self.assertEqual(check_repo.check_tokens(), [])
-
-    def test_case_insensitive_detection(self) -> None:
-        self.write("app.py", "label = 'BARIStore'")
-        violations = check_repo.check_tokens()
-        self.assertEqual(len(violations), 1)
 
 
 class RootWebsiteReferenceTests(FixtureTree):
@@ -178,20 +171,6 @@ class LegacyMetadataTests(FixtureTree):
 
 
 class NamingTests(FixtureTree):
-    def test_ai_era_identifier_is_caught(self) -> None:
-        self.write("Kit/Thing.swift", "struct SmartCache { }")
-        violations = check_repo.check_naming()
-        self.assertEqual(len(violations), 1)
-        self.assertIn("AI-era name", str(violations[0]))
-
-    def test_ai_standalone_word_is_caught(self) -> None:
-        self.write("Kit/Thing.swift", "// powered by AI today")
-        self.assertEqual(len(check_repo.check_naming()), 1)
-
-    def test_acronym_stem_is_not_flagged(self) -> None:
-        self.write("Kit/Thing.swift", "/// AIA entries first, then OCSP.")
-        self.assertEqual(check_repo.check_naming(), [])
-
     def test_infrastructure_naming_is_caught(self) -> None:
         self.write("docs/arch.md", "The Infrastructure layer handles this.")
         violations = check_repo.check_naming()

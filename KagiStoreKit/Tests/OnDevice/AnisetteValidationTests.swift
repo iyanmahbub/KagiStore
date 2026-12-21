@@ -9,7 +9,7 @@ import XCTest
 
 /// Shape checks for anisette payloads and user-entered server URLs —
 /// the "anisette servers" behavior checklist item from the M7 parity
-/// audit, asserted against KagiStore's own rules (custom URLs only,
+/// check, asserted against KagiStore's own rules (custom URLs only,
 /// LAN hosts may be plain HTTP, no credentials in the stored
 /// endpoint).
 final class AnisetteValidationTests: XCTestCase {

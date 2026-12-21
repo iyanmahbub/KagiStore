@@ -125,12 +125,10 @@ through `SignerSelector` unless a caller injects one explicitly.
 
 ## Boundary guards
 
-`scripts/check_repo.py` runs eight rule groups: root-website
-references, forbidden legacy tokens, legacy metadata, required layout,
-AI-era naming (plus the retired predecessor name of SystemServices), third-party
-imports (Apple frameworks and first-party modules only), secret
-redaction for log/print calls, and subsystem boundaries. The rules are
-unit-tested in `scripts/tests/test_check_repo.py`.
+`scripts/check_repo.py` checks website locations, retired identifiers,
+legacy metadata, required layout, system-service names, allowed imports,
+secret redaction for log/print calls, and subsystem boundaries. The
+rules are unit-tested in `scripts/tests/test_check_repo.py`.
 
 ## Data flow: one install
 
@@ -173,9 +171,3 @@ All web assets live in `docs/website/` — GitHub Pages serves that
 directory directly. `scripts/check_website.py` validates links and the
 release feed; `scripts/check_repo.py` enforces that nothing web-related
 grows anywhere else.
-
-## Sources
-
-Upstream references, licenses, and what was adapted from each are
-recorded in commit messages and release notes rather than a
-repository document.

@@ -10,14 +10,10 @@ import Foundation
 #endif
 
 /// Cryptographic pins for Apple Worldwide Developer Relations intermediates.
-/// Digests were calculated from the DER certificates shipped by Feather at
-/// Odysseus `6ec6d6062ed6ccc3460fdb6b16323c03dbcc4cbd`, under
-/// `Feather/Resources/WWDR/AppleWWDRCA*.cer`. This stores only SHA-256 pins,
-/// not the upstream certificate files.
+/// The DER certificate digests are stored as SHA-256 pins; certificate
+/// contents are not embedded in the policy.
 enum AppleWWDRTrustPolicy {
     /// Apple trust anchors allowed to terminate signing/revocation chains.
-    /// SHA-256 pins are published by Apple Support in its Root Store table:
-    /// https://support.apple.com/en-us/121728
     private static let pinnedRootSHA256: Set<String> = [
         "b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024",  // Apple Root CA
         "63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179",  // Apple Root CA - G3

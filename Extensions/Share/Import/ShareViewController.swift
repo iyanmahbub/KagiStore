@@ -121,8 +121,10 @@ final class ShareViewController: UIViewController {
             extensionContext?.completeRequest(returningItems: nil)
             return
         }
-        extensionContext?.open(target) { _ in
-            self.extensionContext?.completeRequest(returningItems: nil)
+        extensionContext?.open(target) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.extensionContext?.completeRequest(returningItems: nil)
+            }
         }
     }
 }

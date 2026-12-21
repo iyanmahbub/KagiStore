@@ -29,7 +29,6 @@ backup exports redact the same vocabulary before writing.
 
 ## Dependencies
 
-Apple native frameworks and first-party code only — no third-party
-SDKs, Swift packages, vendor runtimes, analytics, or tracking, and
-no AI/ML features. The import allowlist in `scripts/check_repo.py`
-enforces this on every Swift file.
+Apple system frameworks and reviewed package targets only. No
+analytics or tracking code is included. The import allowlist in
+`scripts/check_repo.py` enforces the dependency boundary on every Swift file.

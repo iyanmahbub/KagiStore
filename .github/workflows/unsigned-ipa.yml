@@ -68,7 +68,7 @@ jobs:
           STAGED_APP="$STAGE/Payload/$(basename "$APP")"
           ditto "$APP" "$STAGED_APP"
 
-          # The source OpenSSL XCFramework may carry its upstream signature.
+          # A bundled framework may carry an existing code signature.
           # An unsigned IPA must be consistently re-signed by its recipient;
           # strip signatures and provisioning profiles from every embedded
           # Mach-O before packaging, without changing security policy or code.
@@ -150,7 +150,7 @@ jobs:
           # Resolve @rpath references against their LC_RPATH entries and the
           # selected iOS SDK. App-local dependencies must exist in the bundle.
           IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          python3 - "$APP" "$IOS_SDK" <<'PY_AUDIT'
+          python3 - "$APP" "$IOS_SDK" <<'PY_CHECK'
           import os
           import pathlib
           import subprocess
@@ -205,8 +205,8 @@ jobs:
               print("Unresolved @rpath dependencies:", *failures, sep="\n  ", file=sys.stderr)
               raise SystemExit(1)
           print(f"PASS: checked {checked} @rpath dependencies against app LC_RPATH locations and the iOS SDK")
-          print(f"::notice title=@rpath audit::PASS: checked {checked} references against app LC_RPATH locations and the iOS SDK")
-          PY_AUDIT
+          print(f"::notice title=@rpath check::PASS: checked {checked} references against app LC_RPATH locations and the iOS SDK")
+          PY_CHECK
 
           BUILT_APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
           BUILT_UUIDS=$(xcrun dwarfdump --uuid "$BUILT_APP/$EXECUTABLE" | awk '{print tolower($2)}' | sort)

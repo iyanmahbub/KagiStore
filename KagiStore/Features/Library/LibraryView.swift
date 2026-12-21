@@ -469,7 +469,7 @@ private struct LibraryDetailView: View {
         libraryStore.entries.first { $0.bundleIdentifier == bundleIdentifier }
     }
 
-    /// Reads the kept package once so inspection, provisioning audit,
+    /// Reads the kept package once so inspection, profile coverage,
     /// and refresh readiness can all speak about the real bundle.
     private func loadInspection() {
         recomputeReadiness()
@@ -550,11 +550,11 @@ private struct LibraryDetailView: View {
     /// Whether every bundle the package signs would be covered by an
     /// imported profile — the app and each extension, checked against
     /// the wildcard or exact identifier each profile grants.
-    private var provisioningAuditSection: some View {
-        Section("Provisioning audit") {
-            let targets = auditTargets()
+    private var provisioningCoverageSection: some View {
+        Section("Provisioning coverage") {
+            let targets = coverageTargets()
             if signingStore.profiles.isEmpty {
-                Text("Import a provisioning profile to audit coverage.")
+                Text("Import a provisioning profile to check coverage.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -589,14 +589,14 @@ private struct LibraryDetailView: View {
         }
     }
 
-    private struct AuditTarget {
+    private struct CoverageTarget {
         let label: String
         let identifier: String
         let covered: Bool
         let coveringProfile: ProvisioningProfile?
     }
 
-    private func auditTargets() -> [AuditTarget] {
+    private func coverageTargets() -> [CoverageTarget] {
         var identifiers: [(String, String)] = [("App", bundleIdentifier)]
         if let inspection {
             identifiers += inspection.extensions.map {
@@ -607,7 +607,7 @@ private struct LibraryDetailView: View {
             let profile = signingStore.profiles.first {
                 $0.covers(bundleIdentifier: identifier)
             }
-            return AuditTarget(
+            return CoverageTarget(
                 label: label, identifier: identifier,
                 covered: profile != nil,
                 coveringProfile: profile)
@@ -678,7 +678,7 @@ private struct LibraryDetailView: View {
                     if let inspection {
                         inspectionSection(inspection)
                     }
-                    provisioningAuditSection
+                    provisioningCoverageSection
                     refreshReadinessSection
                     Section {
                         Button("Remove from library", role: .destructive) {

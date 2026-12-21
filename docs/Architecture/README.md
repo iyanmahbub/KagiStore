@@ -45,7 +45,7 @@ flowchart TB
 3. **UI never calls engine internals.** Features talk to
    `SigningStore`; engine types (`CoreSigner`, `NativeSigner`,
    `CodeSignatureBuilder`, …) appear nowhere under `KagiStore/` or
-   `Extensions/` — verified by audit, kept true by review.
+   `Extensions/` — covered by static checks and review.
 4. **Extensions use contracts only.** `Extensions/{Share, Widgets,
    AppIntents}` import `KagiStoreKit` and Apple frameworks; nothing
    else.
@@ -128,5 +128,5 @@ version parsing) — substantive code, not a decorative catch-all.
 | Folder allowlists, import allowlist, signing/install bans, stale paths, required layout | `scripts/check_repo.py` + its 63 tests |
 | Signing ⊥ Installation, boundary directories | `check_repo` (`SIGNING_ALLOWED`, `ENGINES_BANNED`, `INSTALLATION_BANNED`, `REQUIRED_DIRS`) |
 | Hybrid exception pinned | selection tests (`NativeSigningTests`, `VerificationSigningTests`) + [CoreHybridException.md](CoreHybridException.md) |
-| UI never touches engine internals | audit (this adoption) + review |
+| UI never touches engine internals | boundary checks + review |
 | Single-target package, iOS 17, zero dependencies | `Package.swift`, `project.yml`, import allowlist |

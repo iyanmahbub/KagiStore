@@ -8,7 +8,7 @@ import XCTest
 @testable import KagiStoreKit
 
 /// Route-file parsing for the location simulator. The topic list is
-/// the behavior checklist from the M7 parity audit (route-file
+/// the behavior checklist from the M7 route checks (route-file
 /// import); the expectations are KagiStore's own GPX semantics —
 /// track points and waypoints both count, times become offsets when
 /// every point carries one, and playback clamps at the ends.

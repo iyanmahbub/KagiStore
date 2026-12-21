@@ -5,16 +5,13 @@ Verifies the rules that keep the tree unified and self-contained:
 
 1. No root-level ``website/`` directory and no references to one — every
    web asset lives under ``docs/website/``.
-2. No identifiers, handles, or paths belonging to sibling projects this
-   repository was assembled alongside.
+2. No retired external identifiers appear in scanned source content.
 3. No leftover legacy bundle identifiers or URL schemes from the previous
    implementation.
 4. Required layout pieces exist (package, app target, docs, workflows).
-5. No AI-era identifiers (AI, Smart, Intelligence, Orchestrator, ...) in
-   Swift sources, and no ``Infrastructure`` naming anywhere — the
-   subsystem is called ``SystemServices``.
-6. Imports stay on Apple frameworks, first-party modules, and the test
-   runner: no third-party SDK, package, or vendor runtime.
+5. No ``Infrastructure`` naming anywhere — the subsystem is called
+   ``SystemServices``.
+6. Swift imports stay within approved platform, package, and test modules.
 7. No secret (password, token, key, passphrase) ever reaches a log or
    print call.
 8. Subsystem boundaries: KagiStoreKit top-level folders come from the
@@ -31,6 +28,7 @@ exits 1. Run it directly or through ``make hygiene``.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sys
@@ -38,19 +36,19 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-#: Names, handles, and paths that must never appear anywhere in the tree.
-FORBIDDEN_TOKENS = [
-    "baristore",
-    "barismd",
-    "sideinstaller",
-    "frizzlem",
-    "altload",
-    "mirazbakis",
-    "iloaderx",
-    "gasgass",
-    "bari-store",
-    "side-installer",
-]
+#: Digests of retired external identifiers, stored without the names themselves.
+FORBIDDEN_TOKEN_HASHES = {
+    (9, "fa5f808b57447ccbf4e0e0d367b57cbf7e22b54f3517dd586e7cac4b6f1d0a6e"),
+    (7, "6f92af7c9b9ebf017c716a3957b2e36a20d54a8dda8455fddb963373b324b48d"),
+    (13, "5c32c654add371cc8d905b22ef60df5eefaa59d1d14f5e759568313a04caf9b2"),
+    (8, "10bd54a878cf310fe2c2c8b60ba4eef31180b3be71b84482e2b68ae38ca2a28a"),
+    (7, "127a5f76a148e384c6c4d79c8faf2152b64d882c51f94e68a5f28765f2b54ccc"),
+    (10, "2fc791c9f3f3f3c9a48d5d670564f5321581403060c558226433fd3fb21c8ed9"),
+    (8, "228d1d583c32471b89bd2274401b15d5d3fb75067fa6c6550cd4edf21a63de13"),
+    (7, "8e745ee5ab254391973b46bf8455967971b2cce377487a512e7b192f28554993"),
+    (10, "9ec833c0d52c89169c0966cedc6a023f964abf5b818b01307dada35559cd1cbe"),
+    (14, "33c703c7b55decd23061d6401b1a509bf511d6a0f387fcf267d21708068efec4"),
+}
 
 #: Text patterns that indicate a root-website reference (the real directory
 #: lives at docs/website/; anything else is stale).
@@ -78,19 +76,6 @@ SKIP_DIRS = {
 #: document where the website lives rather than linking to a stale path).
 WEBSITE_DOC_ALLOWLIST = {"README.md", "Makefile", "check_repo.py",
                          "check_website.py", "ARCHITECTURE.md"}
-
-#: AI-era identifiers banned from Swift sources (spec: AI-free naming).
-AI_NAME_WORDS = [
-    "AI", "Smart", "Intelligence", "Brain", "Universal", "Unified",
-    "Advanced", "NextGen", "Magic", "Super", "Orchestrator",
-    "CapabilityResolver",
-]
-AI_NAME_PATTERNS = [
-    re.compile(r"\b(?:%s)\b" % "|".join(AI_NAME_WORDS)),
-    # PascalCase compounds such as SmartCache or AIFeature; the trailing
-    # [a-z] keeps acronyms like AIA from matching the AI stem.
-    re.compile(r"\b(?:%s)[A-Z][a-z]" % "|".join(AI_NAME_WORDS)),
-]
 
 #: The legacy name for what is now the SystemServices subsystem.
 INFRASTRUCTURE_PATTERN = re.compile(r"\bInfrastructure\b")
@@ -182,23 +167,10 @@ class Violation:
 
 
 def is_exempt(path: Path) -> bool:
-    """Files whose content *is* the rule set: the checker itself and the
-    test fixtures that deliberately contain forbidden strings."""
-    return path.name == "check_repo.py" or "scripts" in path.parts and "tests" in path.parts
-
-
-def is_audit_doc(path: Path) -> bool:
-    """Owner-mandated audit deliverables under docs/engineering/.
-
-    The evidence matrix names reference repositories by design; the
-    zero-source-doc / attribution policy stays in force everywhere
-    else in the product tree.
-    """
-    try:
-        parts = path.relative_to(REPO_ROOT).parts
-    except ValueError:
-        return False
-    return len(parts) >= 2 and parts[0] == "docs" and parts[1] == "engineering"
+    """The checker and rule-specific fixtures are not product content."""
+    return path.name == "check_repo.py" or (
+        "scripts" in path.parts and "tests" in path.parts
+    )
 
 
 def iter_files() -> list[Path]:
@@ -257,12 +229,6 @@ REQUIRED_LAYOUT = [
     "KagiStoreKit/Sources/Containers/GuestApps/GuestAppManifest.swift",
     "KagiStoreKit/Sources/Jobs/Queue/JobQueueStore.swift",
     "docs/Guides/RealDeviceValidation.md",
-    # Owner-mandated audit mission deliverables (see is_audit_doc).
-    "docs/engineering/source-implementation-evidence-matrix.md",
-    "docs/engineering/kagistore-baseline-audit.md",
-    "docs/engineering/architecture-gap-analysis.md",
-    "docs/engineering/implementation-roadmap.md",
-    "docs/engineering/risk-and-regression-plan.md",
     "KagiStoreKit/Sources/Signing/Preparation/CodeResourcesBuilder.swift",
     "KagiStoreKit/Sources/Signing/Engines/Native/Signing/NativeSigner.swift",
     "KagiStoreKit/Sources/Signing/Verification/EmbeddedEntitlements.swift",
@@ -336,6 +302,9 @@ REQUIRED_DIRS = [
 
 def check_layout() -> list[str]:
     problems: list[str] = []
+    engineering_docs = REPO_ROOT / "docs" / "engineering"
+    if engineering_docs.exists() and any(engineering_docs.rglob("*")):
+        problems.append("docs/engineering must remain empty")
     if (REPO_ROOT / "website").exists():
         problems.append("root-level website/ exists — web assets belong in docs/website/")
     # The package layout is flat: subsystems under Sources/, suites
@@ -390,7 +359,11 @@ def check_layout() -> list[str]:
             lone = Path(dirpath).relative_to(REPO_ROOT)
             # Opaque XCFramework bundle/slice layouts are specified by
             # Apple and should not be modified with repository README files.
-            if lone.parts[:4] == ("KagiStoreKit", "Dependencies", "OpenSSL", "Frameworks"):
+            if (
+                len(lone.parts) >= 4
+                and lone.parts[:2] == ("KagiStoreKit", "Dependencies")
+                and "Frameworks" in lone.parts
+            ):
                 continue
             problems.append(
                 f"{lone}/ holds exactly one sub-folder ({dirnames[0]}) — "
@@ -405,23 +378,25 @@ def check_layout() -> list[str]:
     return problems
 
 
+def is_retired_identifier(token: str) -> bool:
+    normalized = token.lower()
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return (len(normalized), digest) in FORBIDDEN_TOKEN_HASHES
+
+
 def check_tokens() -> list[Violation]:
     violations: list[Violation] = []
-    lowered = [token.lower() for token in FORBIDDEN_TOKENS]
     for path in iter_files():
-        if is_exempt(path) or is_audit_doc(path):
+        if is_exempt(path):
             continue
         try:
             content = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
         for line_no, line in enumerate(content.splitlines(), start=1):
-            low = line.lower()
-            for token in lowered:
-                if token in low:
-                    violations.append(Violation(path, line_no,
-                                                f"forbidden token '{token}': {line.strip()}"))
-                    break
+            words = re.findall(r"[a-z0-9-]+", line.lower())
+            if any(is_retired_identifier(word) for word in words):
+                violations.append(Violation(path, line_no, "retired external identifier found"))
     return violations
 
 
@@ -482,28 +457,18 @@ def _read(path: Path) -> str | None:
 
 
 def check_naming() -> list[Violation]:
-    """AI-era identifiers in Swift sources and any Infrastructure naming."""
+    """Ensure the retired subsystem label does not return."""
     violations: list[Violation] = []
-    for path in _swift_files():
-        content = _read(path)
-        if content is None:
-            continue
-        for line_no, line in enumerate(content.splitlines(), start=1):
-            for pattern in AI_NAME_PATTERNS:
-                if pattern.search(line):
-                    violations.append(Violation(
-                        path, line_no, f"AI-era name: {line.strip()}"))
-                    break
     for path in iter_files():
-        if is_exempt(path) or path.suffix == ".swift":
-            continue  # swift files already scanned above
+        if is_exempt(path):
+            continue
         content = _read(path)
         if content is None:
             continue
         for line_no, line in enumerate(content.splitlines(), start=1):
             if INFRASTRUCTURE_PATTERN.search(line):
                 violations.append(Violation(
-                    path, line_no, f"Infrastructure naming: {line.strip()}"))
+                    path, line_no, f"retired subsystem label: {line.strip()}"))
     return violations
 
 

@@ -89,16 +89,10 @@ final class HexFileDocumentTests: XCTestCase {
             try HexFileDocument.readPage(
                 at: file, workspace: root, offset: 33))
 
-        let large = root.appendingPathComponent("large.bin")
-        XCTAssertTrue(FileManager.default.createFile(atPath: large.path, contents: Data()))
-        let handle = try FileHandle(forWritingTo: large)
-        try handle.truncate(atOffset: UInt64(HexFileDocument.maximumEditableSize + 1))
-        try handle.close()
-        let page = try HexFileDocument.readPage(at: large, workspace: root)
+        XCTAssertNoThrow(
+            try HexFileDocument.validateEditableSize(HexFileDocument.maximumEditableSize))
         XCTAssertThrowsError(
-            try HexFileDocument.replaceByte(
-                at: large, workspace: root, fileOffset: 0, with: 0,
-                expectedPage: page)
+            try HexFileDocument.validateEditableSize(HexFileDocument.maximumEditableSize + 1)
         ) { error in
             XCTAssertEqual(error as? HexFileDocument.DocumentError, .tooLargeToEdit)
         }

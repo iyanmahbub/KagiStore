@@ -23,8 +23,8 @@ let package = Package(
         .library(name: "KagiStoreKit", targets: ["KagiStoreKit"])
     ],
     dependencies: [
-        // Reuses the repository's first-party vendored OpenSSL XCFramework
-        // for PKCS#12 re-protection and the narrow C SRP BIGNUM boundary.
+        // Links the bundled cryptographic framework for protected PKCS#12
+        // export and the narrow C SRP integer-arithmetic boundary.
         .package(path: "Dependencies/OpenSSL")
     ],
     targets: [
