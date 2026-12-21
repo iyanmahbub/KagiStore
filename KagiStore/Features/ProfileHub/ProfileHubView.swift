@@ -42,6 +42,7 @@ struct ProfileSheetRequest: Identifiable {
 /// The single builder for Profile Hub destinations, shared by the root
 /// shell (deep links) and the hub's own rows so a screen is never
 /// constructed two different ways.
+@MainActor
 @ViewBuilder
 func profileDestination(
     _ target: ProfileTarget,

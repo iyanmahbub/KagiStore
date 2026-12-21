@@ -37,6 +37,7 @@ enum AppMotion {
 
     /// Whether the user asked the system for less motion. Read per
     /// call, not cached.
+    @MainActor
     static var isReduceMotionEnabled: Bool {
         UIAccessibility.isReduceMotionEnabled
     }
@@ -44,6 +45,7 @@ enum AppMotion {
     /// The animation to use, or `nil` — which SwiftUI reads as "no
     /// animation" — when the user asked for less motion, or when the
     /// call site already passed `nil` for its own reasons.
+    @MainActor
     static func resolved(_ animation: Animation?) -> Animation? {
         isReduceMotionEnabled ? nil : animation
     }
@@ -55,6 +57,7 @@ enum AppMotion {
 /// The body still runs; only the animation is dropped, so state
 /// changes keep their ordering and their `onChange`/`task` side
 /// effects.
+@MainActor
 func withAppAnimation(_ animation: Animation? = AppMotion.standard, _ body: () -> Void) {
     withAnimation(AppMotion.resolved(animation), body)
 }

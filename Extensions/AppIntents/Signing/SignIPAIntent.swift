@@ -11,11 +11,11 @@ import KagiStoreKit
 /// app, which claims the ticket and walks the existing signing flow
 /// with the user's certificate choices.
 struct SignIPAIntent: AppIntent {
-    static var title: LocalizedStringResource = "Sign KagiStore IPA"
-    static var description = IntentDescription(
+    static let title: LocalizedStringResource = "Sign KagiStore IPA"
+    static let description = IntentDescription(
         "Stages an IPA file for signing in KagiStore.")
 
-    static var openAppWhenRun = true
+    static let openAppWhenRun = true
 
     @Parameter(title: "IPA File")
     var file: IntentFile

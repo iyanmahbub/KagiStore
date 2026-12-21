@@ -8,10 +8,10 @@ import AppIntents
 import KagiStoreKit
 
 struct InstallQueueStatusIntent: AppIntent {
-    static var title: LocalizedStringResource = "KagiStore Queue Status"
-    static var description = IntentDescription("Reports how many downloads and installs are active.")
+    static let title: LocalizedStringResource = "KagiStore Queue Status"
+    static let description = IntentDescription("Reports how many downloads and installs are active.")
 
-    static var openAppWhenRun = false
+    static let openAppWhenRun = false
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {

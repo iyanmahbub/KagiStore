@@ -8,10 +8,10 @@ import AppIntents
 import KagiStoreKit
 
 struct DownloadAppIntent: AppIntent {
-    static var title: LocalizedStringResource = "Download KagiStore App"
-    static var description = IntentDescription("Fetches a package by bundle identifier and queues it for install.")
+    static let title: LocalizedStringResource = "Download KagiStore App"
+    static let description = IntentDescription("Fetches a package by bundle identifier and queues it for install.")
 
-    static var openAppWhenRun = false
+    static let openAppWhenRun = false
 
     @Parameter(title: "Bundle Identifier")
     var bundleIdentifier: String

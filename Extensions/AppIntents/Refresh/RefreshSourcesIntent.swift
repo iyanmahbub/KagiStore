@@ -13,10 +13,10 @@ import KagiStoreKit
 /// sources and start downloads in the background.
 
 struct RefreshSourcesIntent: AppIntent {
-    static var title: LocalizedStringResource = "Refresh KagiStore Sources"
-    static var description = IntentDescription("Fetches every enabled source and rebuilds the catalog.")
+    static let title: LocalizedStringResource = "Refresh KagiStore Sources"
+    static let description = IntentDescription("Fetches every enabled source and rebuilds the catalog.")
 
-    static var openAppWhenRun = false
+    static let openAppWhenRun = false
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {

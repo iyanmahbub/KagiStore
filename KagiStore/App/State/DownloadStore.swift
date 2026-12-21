@@ -376,9 +376,11 @@ final class DownloadStore: ObservableObject {
             completedHistoryIDs.remove($0)
         }
         persistHistory()
+        let manager = self.manager
+        let installQueue = self.installQueue
         Task { [weak self] in
             await manager.clearFinished()
-            guard let self, let installQueue = self.installQueue else { return }
+            guard let self, let installQueue else { return }
             await installQueue.clearFinished()
             self.installQueueNotice = await installQueue.statusMessage()
         }
