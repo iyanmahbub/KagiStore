@@ -43,10 +43,10 @@ class FixtureTree(unittest.TestCase):
 class LayoutTests(FixtureTree):
     def test_clean_layout_passes(self) -> None:
         for required in check_repo.REQUIRED_LAYOUT if hasattr(check_repo, "REQUIRED_LAYOUT") else [
-            "docs/website/index.html",
-            "docs/website/install.html",
-            "docs/website/source.json",
-            "docs/website/assets/styles.css",
+            "website/index.html",
+            "website/install.html",
+            "website/source.json",
+            "website/assets/styles.css",
             "KagiStoreKit/Package.swift",
             "project.yml",
             "README.md",
@@ -66,16 +66,20 @@ class LayoutTests(FixtureTree):
             .write_text("placeholder", encoding="utf-8")
         self.assertEqual(check_repo.check_layout(), [])
 
-    def test_root_website_is_rejected(self) -> None:
-        (self.root / "website").mkdir()
+    def test_docs_directory_is_rejected(self) -> None:
+        (self.root / "docs").mkdir()
         problems = check_repo.check_layout()
-        self.assertTrue(any("root-level website/" in problem for problem in problems))
+        self.assertTrue(any("docs/ is prohibited" in problem for problem in problems))
 
-    def test_engineering_documents_are_rejected(self) -> None:
-        (self.root / "docs/engineering").mkdir(parents=True)
-        (self.root / "docs/engineering/notes.md").write_text("placeholder")
+    def test_githooks_directory_is_rejected(self) -> None:
+        (self.root / ".githooks").mkdir()
         problems = check_repo.check_layout()
-        self.assertTrue(any("docs/engineering must remain empty" in problem for problem in problems))
+        self.assertTrue(any(".githooks/ is prohibited" in problem for problem in problems))
+
+    def test_agent_instruction_file_is_rejected(self) -> None:
+        self.write("nested/AGENTS.md", "instructions")
+        problems = check_repo.check_layout()
+        self.assertTrue(any("instruction file is prohibited" in problem for problem in problems))
 
     def test_missing_required_file_is_reported(self) -> None:
         problems = check_repo.check_layout()
@@ -143,20 +147,28 @@ class TokenTests(FixtureTree):
         self.assertEqual(check_repo.check_tokens(), [])
 
 
-class RootWebsiteReferenceTests(FixtureTree):
-    def test_docs_website_is_allowed(self) -> None:
-        self.write("docs/page.md", "See docs/website/index.html for the site.")
-        self.assertEqual(check_repo.check_root_website_refs(), [])
-
-    def test_bare_website_path_is_rejected(self) -> None:
-        self.write("docs/page.md", "Deploy from website/index.html please.")
-        violations = check_repo.check_root_website_refs()
+class SecretMaterialTests(FixtureTree):
+    def test_private_key_marker_is_rejected(self) -> None:
+        marker = "-----BEGIN " + "PRIVATE KEY" + "-----"
+        self.write("secret.pem", marker)
+        violations = check_repo.check_embedded_secrets()
         self.assertEqual(len(violations), 1)
 
-    def test_readme_tree_line_is_exempt(self) -> None:
-        # README documents the layout, including the docs/website entry.
-        self.write("README.md", "  website/           the only website")
-        self.assertEqual(check_repo.check_root_website_refs(), [])
+    def test_ordinary_configuration_is_allowed(self) -> None:
+        self.write("settings.txt", "APP_DISPLAY_NAME = KagiStore")
+        self.assertEqual(check_repo.check_embedded_secrets(), [])
+
+
+class CommitTrailerTests(FixtureTree):
+    def test_disallowed_trailer_is_rejected(self) -> None:
+        self.assertEqual(
+            check_repo.check_commit_message(
+                "fix: preserve state\n\n" + "-".join(("Signed", "off", "by")) + ": Example"),
+            ["-".join(("Signed", "off", "by")) + ": Example"],
+        )
+
+    def test_normal_commit_body_is_allowed(self) -> None:
+        self.assertEqual(check_repo.check_commit_message("fix: preserve state\n\nValidate before writing."), [])
 
 
 class LegacyMetadataTests(FixtureTree):
@@ -172,7 +184,7 @@ class LegacyMetadataTests(FixtureTree):
 
 class NamingTests(FixtureTree):
     def test_infrastructure_naming_is_caught(self) -> None:
-        self.write("docs/arch.md", "The Infrastructure layer handles this.")
+        self.write("arch.md", "The Infrastructure layer handles this.")
         violations = check_repo.check_naming()
         self.assertEqual(len(violations), 1)
         self.assertIn("Infrastructure", str(violations[0]))
@@ -197,12 +209,6 @@ class StaleNameTests(FixtureTree):
 
 
 class CollisionTests(FixtureTree):
-    def test_sources_md_is_rejected(self) -> None:
-        (self.root / "docs").mkdir(exist_ok=True)
-        (self.root / "docs/SOURCES.md").write_text("# sources")
-        violations = check_repo.check_collisions()
-        self.assertTrue(any("SOURCES.md" in str(v) for v in violations))
-
     def test_file_directory_collision_is_caught(self) -> None:
         (self.root / "Kit").mkdir(parents=True)
         (self.root / "Kit/Thing.swift").write_text("")
@@ -367,11 +373,11 @@ class RealRepositoryTests(unittest.TestCase):
     def test_repository_passes(self) -> None:
         problems = check_repo.check_layout()
         violations = (check_repo.check_tokens()
-                      + check_repo.check_root_website_refs()
                       + check_repo.check_legacy_metadata()
                       + check_repo.check_naming()
                       + check_repo.check_imports()
                       + check_repo.check_secret_logging()
+                      + check_repo.check_embedded_secrets()
                       + check_repo.check_boundaries())
         self.assertEqual(problems, [])
         self.assertEqual(violations, [])

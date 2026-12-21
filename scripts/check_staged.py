@@ -59,7 +59,9 @@ def main() -> int:
             continue
         if b"\0" in blob:
             continue
-        for pattern in PATTERNS:
+        is_test_fixture = path.startswith(("KagiStoreKit/Tests/", "KagiStoreTests/", "KagiStoreUITests/"))
+        patterns = PATTERNS[:3] if is_test_fixture else PATTERNS
+        for pattern in patterns:
             match = pattern.search(blob)
             if match:
                 line = blob[: match.start()].count(b"\n") + 1

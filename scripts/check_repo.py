@@ -3,12 +3,11 @@
 
 Verifies the rules that keep the tree unified and self-contained:
 
-1. No root-level ``website/`` directory and no references to one — every
-   web asset lives under ``docs/website/``.
+1. The static site lives at the repository root; ``docs/`` is prohibited.
 2. No retired external identifiers appear in scanned source content.
 3. No leftover legacy bundle identifiers or URL schemes from the previous
    implementation.
-4. Required layout pieces exist (package, app target, docs, workflows).
+4. Required layout pieces exist (package, app target, website, workflows).
 5. No ``Infrastructure`` naming anywhere — the subsystem is called
    ``SystemServices``.
 6. Swift imports stay within approved platform, package, and test modules.
@@ -50,18 +49,12 @@ FORBIDDEN_TOKEN_HASHES = {
     (14, "33c703c7b55decd23061d6401b1a509bf511d6a0f387fcf267d21708068efec4"),
 }
 
-#: Text patterns that indicate a root-website reference (the real directory
-#: lives at docs/website/; anything else is stale).
-ROOT_WEBSITE_PATTERNS = [
-    re.compile(r"(?<!docs/)(?<![\w.-])website/"),
-    re.compile(r"href=[\"']/website"),
-    re.compile(r"pages\.yml.*\.\./website"),
-]
 
 #: File extensions that are scanned for token violations.
 SCAN_SUFFIXES = {
     ".md", ".py", ".sh", ".swift", ".yml", ".yaml", ".json", ".html",
     ".css", ".js", ".plist", ".entitlements", ".xcconfig", ".rb", ".txt",
+    ".pem", ".key",
 }
 
 #: Directories that are skipped entirely (generated or third-party).
@@ -71,11 +64,6 @@ SKIP_DIRS = {
     # Local scratch data is never part of the product tree.
     ".research",
 }
-
-#: Exact file names that are exempt from the root-website pattern (they
-#: document where the website lives rather than linking to a stale path).
-WEBSITE_DOC_ALLOWLIST = {"README.md", "Makefile", "check_repo.py",
-                         "check_website.py", "ARCHITECTURE.md"}
 
 #: The legacy name for what is now the SystemServices subsystem.
 INFRASTRUCTURE_PATTERN = re.compile(r"\bInfrastructure\b")
@@ -115,6 +103,19 @@ SECRET_LOG_CALL = re.compile(
 SECRET_WORD = re.compile(
     r"password|passphrase|private\s*key|privateKey|api[\-_]?key|"
     r"\btoken\b|\bsecret\b", re.IGNORECASE)
+EMBEDDED_SECRET_PATTERNS = (
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b"),
+    re.compile(
+        r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)"
+        r"\s*[:=]\s*['\"][^'\"\r\n]{12,}['\"]"
+    ),
+)
+DISALLOWED_TRAILERS = re.compile(
+    r"(?im)^(?:co-authored-by|signed-off-by|reviewed-by|tested-by|acked-by|"
+    r"co-committed-by|generated-by):\s*.+$"
+)
 
 #: Approved KagiStoreKit top-level subsystems (target architecture).
 ALLOWED_KIT_DIRS = {
@@ -189,10 +190,10 @@ def iter_files() -> list[Path]:
 
 #: Files the repository must always contain.
 REQUIRED_LAYOUT = [
-    "docs/website/index.html",
-    "docs/website/install.html",
-    "docs/website/source.json",
-    "docs/website/assets/styles.css",
+    "website/index.html",
+    "website/install.html",
+    "website/source.json",
+    "website/assets/styles.css",
     "KagiStoreKit/Package.swift",
     "project.yml",
     "README.md",
@@ -203,8 +204,6 @@ REQUIRED_LAYOUT = [
     "KagiStoreTests/DeepLinkRouterTests.swift",
     "KagiStoreUITests/SmokeTests.swift",
     "KagiStoreKit/Sources/Jobs/Queue/JobState.swift",
-    "docs/SECURITY.md",
-    "docs/TESTING.md",
     "KagiStore/Resources/Localizations/en.lproj/Localizable.strings",
     "KagiStore/Resources/Localizations/bn.lproj/Localizable.strings",
     "Extensions/Share/Import/ShareViewController.swift",
@@ -228,7 +227,6 @@ REQUIRED_LAYOUT = [
     "KagiStoreKit/Sources/Automation/Rules/AutomationRule.swift",
     "KagiStoreKit/Sources/Containers/GuestApps/GuestAppManifest.swift",
     "KagiStoreKit/Sources/Jobs/Queue/JobQueueStore.swift",
-    "docs/Guides/RealDeviceValidation.md",
     "KagiStoreKit/Sources/Signing/Preparation/CodeResourcesBuilder.swift",
     "KagiStoreKit/Sources/Signing/Engines/Native/Signing/NativeSigner.swift",
     "KagiStoreKit/Sources/Signing/Verification/EmbeddedEntitlements.swift",
@@ -260,9 +258,8 @@ REQUIRED_LAYOUT = [
 ]
 
 #: Directories that must exist: subsystem roots, the signing engine
-#: layout, and the boundary directories documented in
-#: docs/Architecture/README.md. Kept apart from files so fixtures can
-#: create them as directories.
+#: layout, and the boundary directories that define module ownership.
+#: Kept apart from files so fixtures can create them as directories.
 REQUIRED_DIRS = [
     "KagiStoreKit/Sources/Apps",
     "KagiStoreKit/Sources/Containers",
@@ -273,10 +270,9 @@ REQUIRED_DIRS = [
     "KagiStoreKit/Sources/Signing/Preparation",
     "KagiStoreKit/Sources/Signing/Verification",
     "KagiStoreKit/Sources/Signing/Engines/Native/Verification",
-    # Boundary folders pinned by docs/Architecture/README.md: local versus
-    # remote certificates, network versus local transfers, install
-    # versus file diagnostics, backup schema migrations, and kit-side
-    # extension bundles versus the root Extensions/ targets.
+    # Boundary folders separate local and remote certificates, network
+    # and local transfers, install and file diagnostics, backup schema
+    # migrations, and package extensions from app extension targets.
     "KagiStoreKit/Sources/Accounts/DeveloperPortal/Certificates",
     "KagiStoreKit/Sources/Downloads/Transfer",
     "KagiStoreKit/Sources/Files/Transfer",
@@ -302,11 +298,16 @@ REQUIRED_DIRS = [
 
 def check_layout() -> list[str]:
     problems: list[str] = []
-    engineering_docs = REPO_ROOT / "docs" / "engineering"
-    if engineering_docs.exists() and any(engineering_docs.rglob("*")):
-        problems.append("docs/engineering must remain empty")
-    if (REPO_ROOT / "website").exists():
-        problems.append("root-level website/ exists — web assets belong in docs/website/")
+    if (REPO_ROOT / "docs").exists():
+        problems.append("docs/ is prohibited; keep project content in maintained root locations")
+    for path in REPO_ROOT.rglob(".githooks"):
+        if ".git" not in path.parts:
+            problems.append(f".githooks/ is prohibited: {path.relative_to(REPO_ROOT)}")
+    for path in REPO_ROOT.rglob("AGENTS.md"):
+        if ".git" not in path.parts:
+            problems.append(f"agent instruction file is prohibited: {path.relative_to(REPO_ROOT)}")
+    if (REPO_ROOT / "website").is_dir() is False:
+        problems.append("website/ must exist at the repository root")
     # The package layout is flat: subsystems under Sources/, suites
     # under Tests/. A re-created target-name wrapper is the overlap
     # this layout exists to prevent.
@@ -400,26 +401,6 @@ def check_tokens() -> list[Violation]:
     return violations
 
 
-def check_root_website_refs() -> list[Violation]:
-    violations: list[Violation] = []
-    for path in iter_files():
-        if is_exempt(path) or path.name in WEBSITE_DOC_ALLOWLIST:
-            continue
-        try:
-            content = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        for line_no, line in enumerate(content.splitlines(), start=1):
-            if "docs/website" in line:
-                continue
-            for pattern in ROOT_WEBSITE_PATTERNS:
-                if pattern.search(line):
-                    violations.append(Violation(
-                        path, line_no, f"stale root website reference: {line.strip()}"))
-                    break
-    return violations
-
-
 def check_legacy_metadata() -> list[Violation]:
     violations: list[Violation] = []
     legacy_patterns = [
@@ -484,20 +465,8 @@ STALE_ENGINE_TOKENS = (
 
 
 def check_collisions() -> list[Violation]:
-    """Folder/file name collisions, self-nesting, and retired paths.
-
-    A directory sharing its basename with a sibling file breaks
-    builds differently on every tool; `CMS/CMS` style self-nesting is
-    how a move went wrong; `docs/SOURCES.md` stays deleted per the
-    zero-source-doc policy (attribution lives in commit and release
-    notes).
-    """
+    """Folder/file name collisions and self-nesting directories."""
     violations: list[Violation] = []
-    if (REPO_ROOT / "docs" / "SOURCES.md").exists():
-        violations.append(Violation(
-            REPO_ROOT / "docs", 0,
-            "docs/SOURCES.md must stay deleted; attribution belongs "
-            "in commit and release notes"))
     for path in REPO_ROOT.rglob("*"):
         if any(part in SKIP_DIRS for part in path.parts):
             continue
@@ -619,6 +588,45 @@ def check_secret_logging() -> list[Violation]:
     return violations
 
 
+
+def check_embedded_secrets() -> list[Violation]:
+    """Reject credential-shaped values in repository text files."""
+    violations: list[Violation] = []
+    for path in iter_files():
+        if is_exempt(path):
+            continue
+        content = _read(path)
+        if content is None:
+            continue
+        relative_parts = path.relative_to(REPO_ROOT).parts
+        is_test_fixture = (
+            relative_parts[:2] == ("KagiStoreKit", "Tests")
+            or relative_parts[0] in {"KagiStoreTests", "KagiStoreUITests"}
+        )
+        patterns = EMBEDDED_SECRET_PATTERNS[:3] if is_test_fixture else EMBEDDED_SECRET_PATTERNS
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            if any(pattern.search(line) for pattern in patterns):
+                violations.append(Violation(path, line_no, "possible embedded credential"))
+    return violations
+
+
+def check_commit_message(message: str) -> list[str]:
+    """Disallow attribution and signing trailers in the commit message."""
+    return [match.group(0).strip() for match in DISALLOWED_TRAILERS.finditer(message)]
+
+
+def check_current_commit() -> list[str]:
+    """Validate the current commit message when running inside a checkout."""
+    try:
+        import subprocess
+        message = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "show", "-s", "--format=%B", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    return check_commit_message(message)
+
 def _dir_names(root: Path) -> set[str]:
     if not root.is_dir():
         return set()
@@ -672,21 +680,24 @@ def check_boundaries() -> list[Violation]:
 
 def main() -> int:
     problems = check_layout()
-    violations = (check_tokens() + check_root_website_refs()
-                  + check_legacy_metadata() + check_naming()
+    violations = (check_tokens() + check_legacy_metadata() + check_naming()
                   + check_imports() + check_composition_root()
-                  + check_secret_logging()
+                  + check_secret_logging() + check_embedded_secrets()
                   + check_boundaries() + check_stale_names()
                   + check_collisions())
 
+    commit_problems = check_current_commit()
     for problem in problems:
         print(f"[layout] {problem}")
+    for problem in commit_problems:
+        print(f"[commit] {problem}")
     for violation in violations:
         print(f"[token]  {violation}")
 
-    if problems or violations:
+    if problems or violations or commit_problems:
         print(f"\ncheck_repo: {len(problems)} layout problem(s), "
-              f"{len(violations)} token violation(s)")
+              f"{len(violations)} content violation(s), "
+              f"{len(commit_problems)} commit violation(s)")
         return 1
     print("check_repo: OK")
     return 0

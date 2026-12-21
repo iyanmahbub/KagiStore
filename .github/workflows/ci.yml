@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate branding manifest output
-        run: python3 scripts/rebrand.py --check
+        run: scripts/rebrand.sh --check
       - name: Check changed content for embedded credentials and oversized files
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -33,7 +33,18 @@ jobs:
             base="$(git rev-parse HEAD^)"
           fi
           python3 scripts/check_staged.py --range "$base" HEAD
-      - name: Layout, tokens, and website location
+      - name: Validate commit messages and protected headers
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          base="$BASE_SHA"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD^)"
+          fi
+          python3 scripts/check_commits.py --range "$base" HEAD
+          python3 scripts/check_license_headers.py "$base" HEAD
+      - name: Layout, content, and commit checks
         run: |
           set +e
           python3 scripts/check_repo.py 2>&1 | tee /tmp/check-repo.log
@@ -86,7 +97,7 @@ jobs:
           node-version: "22"
       - name: Syntax check
         run: |
-          for file in docs/website/assets/*.js; do
+          for file in website/assets/*.js; do
             node --check "$file"
           done
 

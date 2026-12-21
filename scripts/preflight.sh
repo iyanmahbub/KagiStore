@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-python3 scripts/rebrand.py --check
+scripts/rebrand.sh --check
 python3 scripts/check_repo.py
 python3 scripts/check_website.py
 python3 scripts/generate_feed.py --check
