@@ -66,8 +66,13 @@ jobs:
           cp -R "$APP" "$STAGE/Payload/"
           (cd "$STAGE" && zip -qry "$GITHUB_WORKSPACE/build/KagiStore-unsigned.ipa" Payload)
 
-      - name: Record checksum
+      - name: Record checksum and executable slice UUID
         run: |
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos \
+            -maxdepth 1 -name '*.app' | head -n 1)
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          UUIDS=$(xcrun dwarfdump --uuid "$APP/$EXECUTABLE")
+          printf '%s\n' "$UUIDS" > build/KagiStore-unsigned.slice-uuid.txt
           SHA=$(shasum -a 256 build/KagiStore-unsigned.ipa | awk '{print $1}')
           SIZE=$(stat -f%z build/KagiStore-unsigned.ipa)
           {
@@ -76,6 +81,7 @@ jobs:
             echo "- Configuration: Release (app.kagistore.ios)"
             echo "- Size: $SIZE bytes"
             echo "- SHA-256: \`$SHA\`"
+            echo "- Executable slice UUID: \`$UUIDS\`"
             echo "- Note: the package carries no signature — re-sign it with your own certificate before installing."
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -83,6 +89,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KagiStore-unsigned-ipa
-          path: build/KagiStore-unsigned.ipa
+          path: |
+            build/KagiStore-unsigned.ipa
+            build/KagiStore-unsigned.slice-uuid.txt
           if-no-files-found: error
           retention-days: 14
