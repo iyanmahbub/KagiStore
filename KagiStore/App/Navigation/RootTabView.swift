@@ -21,36 +21,32 @@ struct RootTabView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var selectedTab: RootTab = .today
-    /// Search owns the only search field in the root tab graph. Keep its
-    /// navigation/search environment out of initial toolbar resolution;
-    /// materialize it only after the user first selects Search.
-    @State private var hasOpenedSearch = false
+    /// Keep inactive root stacks out of the initial toolbar/search
+    /// preference graph. Mount each tab only when first selected, then
+    /// retain it so that tab-local navigation and search state survive.
+    @State private var mountedTabs: Set<RootTab> = [.today]
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            TodayView()
+            mountedTab(.today) { TodayView() }
                 .tabItem { Label("Today", systemImage: "sun.max") }
                 .tag(RootTab.today)
 
-            GamesCatalogView()
+            mountedTab(.games) { GamesCatalogView() }
                 .tabItem { Label("Games", systemImage: "gamecontroller") }
                 .tag(RootTab.games)
 
-            AppsCatalogView()
+            mountedTab(.apps) { AppsCatalogView() }
                 .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
                 .tag(RootTab.apps)
 
-            LibraryView()
+            mountedTab(.library) { LibraryView() }
                 .tabItem { Label("Library", systemImage: "square.stack") }
                 .badge(downloadStore.activeCount)
                 .tag(RootTab.library)
 
-            NavigationStack {
-                if hasOpenedSearch {
-                    SearchView()
-                } else {
-                    EmptyView()
-                }
+            mountedTab(.search) {
+                NavigationStack { SearchView() }
             }
             .tabItem { Label("Search", systemImage: "magnifyingglass") }
             .tag(RootTab.search)
@@ -71,8 +67,8 @@ struct RootTabView: View {
             applyPendingRoute()
         }
         .onChange(of: selectedTab) { _, tab in
-            guard tab == .search, !hasOpenedSearch else { return }
-            hasOpenedSearch = true
+            guard !mountedTabs.contains(tab) else { return }
+            mountedTabs.insert(tab)
         }
         .onChange(of: environment.pendingRoute) { _ in
             applyPendingRoute()
@@ -81,6 +77,21 @@ struct RootTabView: View {
             guard newPhase == .active else { return }
             environment.clipboardWatcher.start()
             Task { await environment.clipboardWatcher.inspectOnForeground() }
+        }
+    }
+
+    /// Leaves inactive tabs as a lightweight placeholder so their
+    /// NavigationStacks, toolbars, and search fields are not constructed
+    /// while SwiftUI resolves the first selected tab's toolbar graph.
+    @ViewBuilder
+    private func mountedTab<Content: View>(
+        _ tab: RootTab,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        if mountedTabs.contains(tab) {
+            content()
+        } else {
+            Color.clear.accessibilityHidden(true)
         }
     }
 
