@@ -1,5 +1,0 @@
-module KagiNativeSignC {
-    umbrella header "kagi_native_sign.h"
-    export *
-    module * { export * }
-}

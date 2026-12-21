@@ -1,0 +1,255 @@
+import Foundation
+import SwiftUI
+import KagiStoreKit
+
+/// Owns the user's source list and the merged catalog.
+///
+/// Persistence is a small JSON file next to the configuration; fetching
+/// goes through `SourceClient`, which handles caching and conditional
+/// requests. The published `catalog` is what the Store tab renders.
+@MainActor
+final class SourceStore: ObservableObject {
+    @Published private(set) var records: [SourceRecord] = []
+    @Published private(set) var catalog = SourceCatalog(sources: [])
+    @Published private(set) var isRefreshing = false
+    @Published private(set) var lastRefreshErrors: [String: String] = [:]
+    @Published var importError: String?
+
+    private let client: SourceClient
+    private let log: StoreLog
+    private let fileURL: URL
+
+    init(client: SourceClient, log: StoreLog = .shared, fileURL: URL? = nil) {
+        self.client = client
+        self.log = log
+        if let fileURL {
+            self.fileURL = fileURL
+        } else {
+            let base = AppEnvironment.workspaceDirectory
+            self.fileURL = base.appendingPathComponent("sources.json")
+        }
+    }
+
+    // MARK: - Persistence
+
+    func load() {
+        guard let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode([SourceRecord].self, from: data) else {
+            records = Self.builtinRecords()
+            save()
+            return
+        }
+        records = decoded.sorted { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+            return lhs.sortOrder < rhs.sortOrder
+        }
+    }
+
+    /// Encodes every record, favorites and order included, for backups.
+    func backupRecordsJSON() -> Data {
+        (try? JSONEncoder().encode(records)) ?? Data()
+    }
+
+    /// Replaces the current list with the one from a backup.
+    func restoreRecords(from data: Data) throws {
+        let decoded = try JSONDecoder().decode([SourceRecord].self, from: data)
+        records = decoded.sorted { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+            return lhs.sortOrder < rhs.sortOrder
+        }
+        save()
+    }
+
+    func save() {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(records) else { return }
+        try? FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        try? data.write(to: fileURL, options: .atomic)
+    }
+
+    /// First-run state: no sources. The Store tab shows an empty state that
+    /// links to the sources sheet, where feeds are added explicitly.
+    private static func builtinRecords() -> [SourceRecord] {
+        []
+    }
+
+    // MARK: - List management
+
+    func addSource(url: URL) async {
+        // A repository link becomes its releases endpoint, so the regular
+        // refresh path reads the release list KagiStore understands.
+        let feedURL = url.host?.lowercased() == "github.com"
+            ? (try? GitHubRepository(url.absoluteString))?.releasesAPIURL ?? url
+            : url
+        guard !records.contains(where: { $0.feedURL == feedURL }) else {
+            importError = "That source is already in your list."
+            return
+        }
+        let record = SourceRecord(feedURL: feedURL,
+                                  sortOrder: (records.map(\.sortOrder).max() ?? -1) + 1)
+        records.append(record)
+        save()
+        await refresh(record)
+        // Persist the provenance the refresh just recorded.
+        save()
+    }
+
+    /// Pins or unpins a source to the top of the list, keeping the
+    /// stored order consistent with what the list shows.
+    func toggleFavorite(id: URL) {
+        guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return }
+        records[index].isFavorite.toggle()
+        records.sort { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+            return lhs.sortOrder < rhs.sortOrder
+        }
+        for (position, record) in records.enumerated() {
+            records[position].sortOrder = position
+        }
+        save()
+    }
+
+    func removeSource(id: URL) {
+        records.removeAll { $0.feedURL == id }
+        client.clearCache(for: id)
+        rebuildCatalog()
+        save()
+    }
+
+    func moveSource(from offsets: IndexSet, to destination: Int) {
+        records.move(fromOffsets: offsets, toOffset: destination)
+        for (index, record) in records.enumerated() {
+            records[index].sortOrder = index
+        }
+        rebuildCatalog()
+        save()
+    }
+
+    func setEnabled(_ enabled: Bool, id: URL) {
+        guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return }
+        records[index].isEnabled = enabled
+        rebuildCatalog()
+        save()
+    }
+
+    func rename(id: URL, to name: String) {
+        guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return }
+        records[index].displayName = name
+        save()
+    }
+
+    // MARK: - Import / export
+
+    func importList(_ text: String) async {
+        do {
+            let format = SourceListCodec.detectFormat(text)
+            let result = try SourceListCodec.importList(text, format: format)
+            var added = 0
+            for url in result.urls where !records.contains(where: { $0.feedURL == url }) {
+                records.append(SourceRecord(
+                    feedURL: url,
+                    sortOrder: records.count))
+                added += 1
+            }
+            save()
+            log.info("sources", "Imported \(added) sources (\(result.rejected.count) rejected)")
+            await refreshAll()
+        } catch let failure as SourceListCodec.ListError {
+            switch failure {
+            case .emptyDocument:
+                importError = "The list is empty."
+            case .noValidEntries:
+                importError = "No valid source URLs were found."
+            case .undecodableJSON(let detail):
+                importError = "Could not read the list: \(detail)"
+            }
+        } catch {
+            importError = error.localizedDescription
+        }
+    }
+
+    func exportList(format: SourceListCodec.Format) -> String? {
+        let urls = records.filter(\.isEnabled).map(\.feedURL)
+        return try? SourceListCodec.exportList(urls, format: format)
+    }
+
+    // MARK: - Refresh
+
+    func refreshAll() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+
+        await withTaskGroup(of: Void.self) { group in
+            for record in records where record.isEnabled {
+                group.addTask { [weak self] in
+                    await self?.refresh(record)
+                }
+            }
+        }
+        rebuildCatalog()
+        save()
+    }
+
+    private func refresh(_ record: SourceRecord) async {
+        // Snapshot the previous accepted manifest before the fetch:
+        // a 200 overwrites the cache, so this is the baseline the
+        // delta is measured against.
+        let previous = client.cachedFeed(for: record.feedURL)
+            .flatMap { entry in
+                try? SourceManifestParser().parse(entry.body,
+                                                 feedURL: record.feedURL)
+            }
+        do {
+            let source = try await client.fetch(record)
+            if let index = records.firstIndex(where: { $0.feedURL == record.feedURL }) {
+                records[index].displayName = source.name.isEmpty
+                    ? record.displayName : source.name
+                records[index].lastRefreshed = Date()
+                records[index].lastChecked = records[index].lastRefreshed
+                records[index].lastError = nil
+                records[index].failureStreak = 0
+                // No previous manifest means no provable delta: the
+                // first check only sets the baseline.
+                records[index].lastChange = SourceChangeSummary.diff(
+                    from: previous, to: source)
+            }
+            lastRefreshErrors.removeValue(forKey: record.feedURL.absoluteString)
+            log.debug("sources", "Refreshed \(source.name)")
+        } catch {
+            let message = error.localizedDescription
+            if let index = records.firstIndex(where: { $0.feedURL == record.feedURL }) {
+                records[index].lastChecked = Date()
+                records[index].failureStreak += 1
+                // The failure never becomes the story: last good
+                // refresh and delta stay as they were.
+                records[index].lastError = message
+            }
+            lastRefreshErrors[record.feedURL.absoluteString] = message
+            log.notice("sources", "Refresh failed for \(record.feedURL.host ?? "?"): \(message)")
+        }
+    }
+
+    /// Rebuilds the merged catalog from the sources that are enabled and
+    /// have been fetched at least once.
+    func rebuildCatalog() {
+        let fetched = records.filter { $0.isEnabled }.compactMap { record -> AppSource? in
+            guard let entry = client.cachedFeed(for: record.feedURL) else { return nil }
+            return try? SourceManifestParser().parse(entry.body, feedURL: record.feedURL)
+        }
+        catalog = SourceCatalog(sources: fetched)
+    }
+
+    /// Looks up one app across the catalog.
+    func app(bundleIdentifier: String) -> StoreApp? {
+        catalog.entry(bundleIdentifier: bundleIdentifier)?.app
+    }
+
+    /// Which enabled sources publish a given app.
+    func sources(publishing bundleIdentifier: String) -> [AppSource] {
+        catalog.sources(publishing: bundleIdentifier)
+    }
+}

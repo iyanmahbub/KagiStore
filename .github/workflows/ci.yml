@@ -1,0 +1,212 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, arena/2e081702-kagistore]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Layout, tokens, and website location
+        run: |
+          set +e
+          python3 scripts/check_repo.py 2>&1 | tee /tmp/check-repo.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            tail -n 40 /tmp/check-repo.log | sed 's/^/::error::/'
+            exit "$status"
+          fi
+      - name: Static site validation
+        run: |
+          set +e
+          python3 scripts/check_website.py 2>&1 | tee /tmp/check-site.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            tail -n 40 /tmp/check-site.log | sed 's/^/::error::/'
+            exit "$status"
+          fi
+      - name: Feed is up to date
+        run: |
+          set +e
+          python3 scripts/generate_feed.py --check 2>&1 | tee /tmp/check-feed.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            tail -n 40 /tmp/check-feed.log | sed 's/^/::error::/'
+            exit "$status"
+          fi
+      - name: Script unit tests
+        run: |
+          set +e
+          python3 -m unittest discover -s scripts/tests -v 2>&1 | tee /tmp/script-tests.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -E "FAIL:|Error:|error" /tmp/script-tests.log | head -n 60 | sed 's/^/::error::/' > /tmp/st-annots || true
+            if [ ! -s /tmp/st-annots ]; then tail -n 40 /tmp/script-tests.log | sed 's/^/::error::/' > /tmp/st-annots; fi
+            cat /tmp/st-annots
+            exit "$status"
+          fi
+
+  javascript:
+    name: Website JavaScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax check
+        run: |
+          for file in docs/website/assets/*.js; do
+            node --check "$file"
+          done
+
+  kit-tests:
+    name: KagiStoreKit tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Run package tests
+        run: |
+          set +e
+          swift test --package-path KagiStoreKit 2>&1 | tee /tmp/kit-test.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
+            cat /tmp/kit-annots
+            exit "$status"
+          fi
+      - name: Preserve package test failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-test-diagnostics-${{ github.run_id }}
+          path: |
+            /tmp/kit-test.log
+            /tmp/kit-build.log
+            /Users/runner/Library/Logs/DiagnosticReports/*.crash
+            /Users/runner/Library/Logs/DiagnosticReports/*.ips
+          if-no-files-found: ignore
+          retention-days: 5
+
+  app-build:
+    name: App build (simulator)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Install xcodegen when the project manifest exists
+        if: ${{ hashFiles('project.yml') != '' }}
+        run: brew install xcodegen
+      - name: Generate project when the project manifest exists
+        if: ${{ hashFiles('project.yml') != '' }}
+        run: xcodegen generate
+      - name: Build
+        run: |
+          set +e
+          xcodebuild build \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/app-build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -E "error:" /tmp/app-build.log | head -n 60 | sed 's/^/::error::/' > /tmp/app-build-annots || true
+            if [ ! -s /tmp/app-build-annots ]; then tail -n 40 /tmp/app-build.log | sed 's/^/::error::/' > /tmp/app-build-annots; fi
+            cat /tmp/app-build-annots
+            exit "$status"
+          fi
+      - name: Test (app, UI, kit)
+        run: |
+          set +e
+          dests=$(xcodebuild -project KagiStore.xcodeproj -scheme KagiStore -showdestinations 2>/dev/null)
+          phone=$(printf '%s\n' "$dests" | grep 'platform:iOS Simulator' | grep -E 'name:iPhone' | sed -E 's/.*id:([0-9A-Fa-f-]{36}).*/\1/' | head -n 1 | xargs)
+          echo "Simulator iPhone id: '$phone'"
+          if [ -z "$phone" ]; then
+            xcrun simctl list devices available
+            echo "::error::No iPhone simulator is installed on macos-15. Install an iOS simulator runtime or use the reported available destination ID."
+            exit 1
+          fi
+          xcodebuild test \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=$phone" \
+            -resultBundlePath /tmp/app-test.xcresult \
+            CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/app-test.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            {
+              echo "picked destination: $phone"
+              grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|crashed in|Failed to application|XCTAssertTrue failed|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP" /tmp/app-test.log | tail -n 18
+              grep -E "error:|Unable to find" /tmp/app-test.log | tail -n 8
+            } | sed 's/^/::error::/' > /tmp/app-annots || true
+            if [ ! -s /tmp/app-annots ]; then tail -n 60 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots; fi
+            cat /tmp/app-annots
+            exit "$status"
+          fi
+      - name: Test (iPad, size classes)
+        run: |
+          set +e
+          dests=$(xcodebuild -project KagiStore.xcodeproj -scheme KagiStore -showdestinations 2>/dev/null)
+          pad=$(printf '%s\n' "$dests" | grep 'platform:iOS Simulator' | grep -E 'name:iPad' | sed -E 's/.*id:([0-9A-Fa-f-]{36}).*/\1/' | head -n 1 | xargs)
+          echo "Simulator iPad id: '$pad'"
+          if [ -z "$pad" ]; then
+            xcrun simctl list devices available
+            echo "::error::No iPad simulator is installed on macos-15. The iPhone test still runs; install an iPad runtime or use the reported available destination ID."
+            exit 1
+          fi
+          xcodebuild test \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=$pad" \
+            -resultBundlePath /tmp/ipad-test.xcresult \
+            CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/ipad-test.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            { echo "picked destination: $pad"; grep -E "error:|Unable to find" /tmp/ipad-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/ipad-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/ipad-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/ipad-annots || true
+            if [ ! -s /tmp/ipad-annots ]; then tail -n 60 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-annots; fi
+            cat /tmp/ipad-annots
+            exit "$status"
+          fi
+      - name: Preserve simulator failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-test-diagnostics-${{ github.run_id }}
+          path: |
+            /tmp/app-build.log
+            /tmp/app-test.log
+            /tmp/app-test.xcresult
+            /tmp/ipad-test.log
+            /tmp/ipad-test.xcresult
+            /Users/runner/Library/Logs/DiagnosticReports/*.crash
+            /Users/runner/Library/Logs/DiagnosticReports/*.ips
+          if-no-files-found: ignore
+          retention-days: 5

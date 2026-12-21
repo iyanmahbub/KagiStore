@@ -1,0 +1,547 @@
+import Foundation
+import SwiftUI
+import KagiStoreKit
+
+/// Signing identities, provisioning profiles, and the account session.
+///
+/// Imported `.p12` files are sealed into the keychain with their password;
+/// profiles are plain documents and live in the workspace. The store
+/// answers the pipeline's material request by matching a profile to the
+/// bundle identifier being installed.
+@MainActor
+final class SigningStore: ObservableObject {
+    @Published private(set) var identities: [PKCS12Identity] = []
+    @Published private(set) var profiles: [ProvisioningProfile] = []
+    /// Every session that has signed in and not been signed out.
+    @Published private(set) var accounts: [AccountSession] = []
+    /// Native Apple sessions are separate from relay/provider AccountSession values.
+    @Published private(set) var nativeAppleSessions: [AppleIDNativeSession] = []
+    var nativeAppleSession: AppleIDNativeSession? { nativeAppleSessions.last }
+    /// The session operations run against, by Apple ID email.
+    @Published private(set) var activeAccountID: String?
+
+    /// The session currently in effect, if any.
+    var account: AccountSession? {
+        accounts.first { $0.appleIDEmail == activeAccountID }
+    }
+    /// Non-fatal warning from the most recent import, for example a
+    /// certificate and profile that belong to different teams.
+    @Published var importNotice: String?
+    @Published var lastError: String?
+    /// Set when the relay demands a second-factor code for the last attempt.
+    @Published private(set) var verificationCodeRequired = false
+    @Published private(set) var nativeVerificationDelivery: AppleIDTwoFactorDelivery?
+    /// Revocation answers from the last OCSP check, keyed by identity label.
+    @Published private(set) var revocation: [String: RevocationStatus] = [:]
+    /// True while a revocation check is in flight.
+    @Published private(set) var checkingRevocation = false
+
+    private let vault: CredentialVault
+    private let nativeAppleAuthorizer: GrandSlamNativeAppleAccountAuthorizer
+    private var pendingNativeChallenge: NativeAppleTwoFactorChallenge?
+    private let log: StoreLog
+    private let profilesDirectory: URL
+    private let identityIndexKey = "identities"
+
+    init(vault: CredentialVault, log: StoreLog = .shared) {
+        self.vault = vault
+        self.nativeAppleAuthorizer = GrandSlamNativeAppleAccountAuthorizer(vault: vault)
+        self.nativeAppleSessions = AppleIDSessionVault(vault: vault).loadAll()
+        self.log = log
+        self.profilesDirectory = AppEnvironment.workspaceDirectory
+            .appendingPathComponent("Profiles", isDirectory: true)
+        restoreAccounts()
+    }
+
+    // MARK: - Loading
+
+    func load() {
+        // Profiles first: they are on disk in plain sight.
+        let manager = FileManager.default
+        if let files = try? manager.contentsOfDirectory(at: profilesDirectory,
+                                                       includingPropertiesForKeys: nil) {
+            for file in files where file.pathExtension == "mobileprovision" {
+                if let profile = try? ProvisioningProfile.parse(contentsOf: file) {
+                    profiles.append(profile)
+                }
+            }
+        }
+        profiles.sort { $0.expirationDate < $1.expirationDate }
+
+        // Then identities: each is a keychain blob keyed by index.
+        if let blob = try? vault.readString(forKey: identityIndexKey),
+           let entries = try? JSONDecoder().decode([StoredIdentity].self,
+                                                   from: Data(blob.utf8)) {
+            for entry in entries {
+                guard let p12 = Data(base64Encoded: entry.p12Base64),
+                      let profileData = Data(base64Encoded: entry.profileBase64) else { continue }
+                do {
+                    let identity = try PKCS12Identity.importFrom(p12,
+                                                                password: entry.password)
+                    identities.append(identity)
+                    _ = profileData // profiles are re-read from disk
+                } catch {
+                    log.notice("signing", "Could not restore \(entry.label): \(error)")
+                }
+            }
+        }
+    }
+
+    /// Record kept in the vault so identities can be re-imported at launch.
+    private struct StoredIdentity: Codable {
+        let label: String
+        let p12Base64: String
+        let password: String
+        let profileBase64: String
+    }
+
+    // MARK: - Import
+
+    /// CMS authenticity notice for the import UI. A warning does not turn
+    /// an invalid CMS envelope into usable signing material: profile parsing
+    /// rejects failed CMS verification, while plain plist data remains
+    /// diagnostic-only and cannot pass `ProvisioningProfile.isValid()`.
+    private static func profileAuthenticityNotice(_ data: Data) -> String? {
+        do {
+            try ProfileCMSVerifier.verify(data)
+            return nil
+        } catch {
+            return "The profile's signature could not be verified (\(error)). It was imported anyway — treat it as untrusted."
+        }
+    }
+
+    /// Imports a `.p12` with its password and optionally a profile.
+    func importP12(data: Data, password: String, profileData: Data? = nil) {
+        importNotice = nil
+        do {
+            let identity = try PKCS12Identity.importFrom(data, password: password)
+            identities.removeAll { $0.certificateDER == identity.certificateDER }
+            identities.append(identity)
+
+            var stored = (try? vault.readString(forKey: identityIndexKey))
+                .flatMap { try? JSONDecoder().decode([StoredIdentity].self,
+                                                     from: Data($0.utf8)) } ?? []
+            stored.append(StoredIdentity(
+                label: identity.label,
+                p12Base64: data.base64EncodedString(),
+                password: password,
+                profileBase64: (profileData ?? Data()).base64EncodedString()))
+            if let encoded = try? JSONEncoder().encode(stored) {
+                try? vault.store(string: String(data: encoded, encoding: .utf8) ?? "[]",
+                                 forKey: identityIndexKey)
+            }
+
+            if let profileData {
+                importProfile(data: profileData)
+                // A pairing that cannot work is worth saying out loud:
+                // the profile must belong to the certificate's team.
+                if let profile = try? ProvisioningProfile.parse(profileData) {
+                    if importNotice == nil, let team = identity.teamIdentifier,
+                       !profile.teamIdentifiers.isEmpty,
+                       !profile.teamIdentifiers.contains(team) {
+                        importNotice = "The profile is for team \(profile.teamIdentifiers.joined(separator: ", ")), but the certificate belongs to team \(team). Signing with this pair will be refused."
+                    } else if importNotice == nil, !profile.isValid() {
+                        importNotice = "The bundled profile expired on \(profile.expirationDate.formatted(date: .abbreviated, time: .omitted)); renew it before signing."
+                    }
+                }
+            }
+            lastError = nil
+            log.info("signing", "Imported certificate \(identity.label)")
+        } catch {
+            lastError = "Could not import that certificate: \(error.localizedDescription)"
+            log.error("signing", lastError ?? "")
+        }
+    }
+
+    /// The stored identities as backup entries: the original `.p12`
+    /// bytes, their passwords, and any profile that came with them.
+    func exportableCertificates() -> [BackupBundle.SavedCertificate] {
+        guard let blob = try? vault.readString(forKey: identityIndexKey),
+              let entries = try? JSONDecoder().decode([StoredIdentity].self,
+                                                      from: Data(blob.utf8)) else {
+            return []
+        }
+        return entries.compactMap { entry in
+            guard let p12 = Data(base64Encoded: entry.p12Base64) else { return nil }
+            let profile = Data(base64Encoded: entry.profileBase64)
+            return BackupBundle.SavedCertificate(
+                label: entry.label,
+                p12: p12,
+                password: entry.password,
+                profile: (profile?.isEmpty ?? true) ? nil : profile)
+        }
+    }
+
+    /// Convenience for a Files import of a `.p12`.
+    func importP12(contentsOf url: URL, password: String) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            lastError = "Could not read the selected file."
+            return
+        }
+        importP12(data: data, password: password)
+    }
+
+    /// Imports a provisioning profile from Files.
+    func importProfile(contentsOf url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            lastError = "Could not read the selected profile."
+            return
+        }
+        importProfile(data: data)
+    }
+
+    func importProfile(data: Data) {
+        // Authenticity is checked separately from extraction: a
+        // readable payload says nothing about who signed the envelope.
+        if let warning = Self.profileAuthenticityNotice(data) {
+            importNotice = warning
+        }
+        do {
+            let profile = try ProvisioningProfile.parse(data)
+            profiles.removeAll { $0.uuid == profile.uuid }
+            profiles.append(profile)
+            profiles.sort { $0.expirationDate < $1.expirationDate }
+            try FileManager.default.createDirectory(at: profilesDirectory,
+                                                    withIntermediateDirectories: true)
+            try data.write(to: profilesDirectory
+                .appendingPathComponent("\(profile.uuid).mobileprovision"),
+                           options: .atomic)
+            lastError = nil
+            log.info("signing", "Imported profile \(profile.name)")
+        } catch {
+            lastError = "Could not import that profile: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Account
+
+    var nativeAppleReadiness: NativeAppleAccountReadiness {
+        NativeAppleAccountReadiness.evaluate(
+            authorizer: nativeAppleAuthorizer,
+            anisetteServerURL: SettingsStore.snapshot.anisetteServerURL)
+    }
+
+    func signIn(email: String, password: String, code: String?) async {
+        verificationCodeRequired = false
+        guard nativeAppleReadiness.isReady else {
+            lastError = nativeAppleReadiness.userMessage
+                ?? "Native Apple Account authorization is unavailable."
+            return
+        }
+        do {
+            let anisette = try await currentAnisetteBundle()
+            let result: NativeAppleAccountAuthorization
+            if let pendingNativeChallenge {
+                guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    verificationCodeRequired = true
+                    lastError = "Enter the verification code sent by Apple."
+                    return
+                }
+                result = try await nativeAppleAuthorizer.submitVerificationCode(
+                    code, for: pendingNativeChallenge)
+            } else {
+                guard let serviceURL = URL(string: "https://gsa.apple.com/grandslam/GsService2") else {
+                    throw AppleIDServiceError.invalidInput("Apple GrandSlam endpoint is invalid.")
+                }
+                result = try await nativeAppleAuthorizer.beginSignIn(
+                    email: email, password: password,
+                    serviceURL: serviceURL, anisette: anisette)
+            }
+            switch result {
+            case .verificationRequired(let challenge):
+                pendingNativeChallenge = challenge
+                nativeVerificationDelivery = challenge.delivery
+                verificationCodeRequired = true
+                lastError = "Apple sent a verification code. Enter it to continue."
+            case .authorized(let session):
+                pendingNativeChallenge = nil
+                nativeVerificationDelivery = nil
+                nativeAppleSessions.removeAll {
+                    $0.email.caseInsensitiveCompare(session.email) == .orderedSame
+                }
+                nativeAppleSessions.append(session)
+                verificationCodeRequired = false
+                lastError = nil
+            }
+        } catch {
+            lastError = error.localizedDescription
+            if let serviceError = error as? AppleIDServiceError,
+               case .verificationCompleted = serviceError {
+                pendingNativeChallenge = nil
+                nativeVerificationDelivery = nil
+                verificationCodeRequired = false
+            } else if pendingNativeChallenge != nil {
+                verificationCodeRequired = true
+            }
+        }
+    }
+
+    func refreshNativeAppleSession(_ requestedSession: AppleIDNativeSession? = nil) async {
+        guard let session = requestedSession ?? nativeAppleSession else { return }
+        do {
+            let anisette = try await currentAnisetteBundle()
+            let updated = try await nativeAppleAuthorizer.refreshSession(session, anisette: anisette)
+            nativeAppleSessions.removeAll { $0.email.caseInsensitiveCompare(updated.email) == .orderedSame }
+            nativeAppleSessions.append(updated)
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func removeNativeAppleSessionLocally(_ requestedSession: AppleIDNativeSession? = nil) async {
+        guard let session = requestedSession ?? nativeAppleSession else { return }
+        do {
+            try await nativeAppleAuthorizer.removeSessionLocally(session)
+            nativeAppleSessions.removeAll { $0.email.caseInsensitiveCompare(session.email) == .orderedSame }
+            pendingNativeChallenge = nil
+            nativeVerificationDelivery = nil
+            verificationCodeRequired = false
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func currentAnisetteBundle() async throws -> AnisetteHeaderBundle {
+        let provider = ProvisionedAnisetteProvider(
+            serverURL: SettingsStore.snapshot.anisetteServerURL,
+            vault: vault)
+        var headers = try await provider.headers()
+        guard let clientInfo = headers.removeValue(forKey: "X-MMe-Client-Info"),
+              let userAgent = headers.removeValue(forKey: "User-Agent"),
+              !clientInfo.isEmpty, !userAgent.isEmpty else {
+            throw AppleIDServiceError.unavailable("The configured Anisette endpoint did not return a complete identity.")
+        }
+        return AnisetteHeaderBundle(clientInfo: clientInfo,
+                                    userAgent: userAgent,
+                                    headers: headers)
+    }
+
+    /// Signs the active account out, keeping any others signed in.
+    func signOut() {
+        guard let active = activeAccountID else { return }
+        accounts.removeAll { $0.appleIDEmail == active }
+        activeAccountID = accounts.last?.appleIDEmail
+        persistAccounts()
+    }
+
+    /// Makes another stored session the active one.
+    func switchAccount(to session: AccountSession) {
+        guard accounts.contains(where: { $0.appleIDEmail == session.appleIDEmail }) else { return }
+        activeAccountID = session.appleIDEmail
+        persistAccounts()
+    }
+
+    /// Pins the active session to one of the account's teams so signing
+    /// and issuance use that membership.
+    func setPreferredTeam(_ identifier: String) {
+        guard let index = accounts.firstIndex(where: { $0.appleIDEmail == activeAccountID }),
+              accounts[index].teams.contains(where: { $0.identifier == identifier }) else {
+            return
+        }
+        accounts[index].preferredTeamIdentifier = identifier
+        persistAccounts()
+    }
+
+    /// Writes every session and the active pointer to the vault;
+    /// failures are logged, never surfaced as operation errors.
+    private func persistAccounts() {
+        let records = accounts.map { AccountRecord(email: $0.appleIDEmail,
+                                                   session: $0) }
+        guard let data = try? JSONEncoder().encode(records),
+              let text = String(data: data, encoding: .utf8) else { return }
+        do {
+            try vault.store(string: text, forKey: Self.accountKey)
+            if let active = activeAccountID {
+                try vault.store(string: active, forKey: Self.activeAccountKey)
+            } else {
+                try vault.delete(forKey: Self.activeAccountKey)
+            }
+        } catch {
+            log.notice("signing", "Session persisted with an error: \(error.localizedDescription)")
+        }
+    }
+
+    /// Restores saved sessions at launch; expired ones are dropped. A
+    /// blob written before multi-account support holds one record rather
+    /// than a list, and is read as such.
+    private func restoreAccounts() {
+        guard let blob = try? vault.readString(forKey: Self.accountKey) else { return }
+        let data = Data(blob.utf8)
+        let records = (try? JSONDecoder().decode([AccountRecord].self,
+                                                 from: data))
+            ?? (try? JSONDecoder().decode(AccountRecord.self, from: data)).map { [$0] }
+            ?? []
+        accounts = records
+            .filter { $0.session.isValid() }
+            .map { $0.session }
+        guard !accounts.isEmpty else { return }
+        let stored = try? vault.readString(forKey: Self.activeAccountKey)
+        if let stored, accounts.contains(where: { $0.appleIDEmail == stored }) {
+            activeAccountID = stored
+        } else {
+            activeAccountID = accounts.last?.appleIDEmail
+        }
+    }
+
+    private struct AccountRecord: Codable {
+        let email: String
+        let session: AccountSession
+    }
+
+    private static let accountKey = "apple-account"
+    private static let activeAccountKey = "apple-account-active"
+
+    // MARK: - Pipeline material
+
+    /// Supplies identity + profile for a pipeline run.
+    func signingMaterial(identityReference: String?,
+                         bundleHint: String?) async throws -> InstallPipeline.SigningMaterial {
+        let identity = try pickIdentity(identityReference)
+        let status: RevocationStatus
+        if let cached = revocation[identity.label], cached.isFreshVerifiedGood(for: identity.certificateDER) {
+            status = cached
+        } else {
+            status = await CertificateRevocationChecker.check(
+                certificateDER: identity.certificateDER)
+            revocation[identity.label] = status
+        }
+        guard status.isFreshVerifiedGood(for: identity.certificateDER) else {
+            throw InstallFailure.identityUnavailable(
+                "The certificate's OCSP status is revoked, stale, unverifiable, or unavailable; signing is blocked.")
+        }
+
+        let eligibleProfiles = profiles.filter {
+            $0.isValid()
+                && $0.developerCertificates.contains(identity.certificateDER)
+                && $0.applicationSeed == identity.teamIdentifier
+        }
+        let profile: ProvisioningProfile
+        if let bundleHint, !bundleHint.isEmpty {
+            guard let match = ProfileProvisioner.bestMatch(
+                in: eligibleProfiles, for: bundleHint) else {
+                throw InstallFailure.profileRejected(
+                    "No verified profile for this certificate covers the app. Import a matching profile.")
+            }
+            profile = match
+        } else if let first = eligibleProfiles.first {
+            // The installer does not know a remote package's bundle ID yet.
+            // Return eligible material; InstallPipeline selects the best match
+            // after bounded archive inspection, before signing.
+            profile = first
+        } else {
+            throw InstallFailure.profileRejected(
+                "No verified provisioning profile authorizes this certificate.")
+        }
+        let extensionProfiles = eligibleProfiles.filter { $0.uuid != profile.uuid }
+        return InstallPipeline.SigningMaterial(
+            identity: identity, profile: profile,
+            extensionProfiles: extensionProfiles,
+            revocationStatus: status)
+    }
+
+    /// Picks the identity for one signing run under the shared
+    /// availability rule: an explicit reference must pass every leg,
+    /// and the fallback walks past expired or revoked identities
+    /// instead of stopping at the first merely unexpired one.
+    private func pickIdentity(_ reference: String?) throws -> PKCS12Identity {
+        if let reference {
+            guard let match = identities.first(where: { $0.label == reference }) else {
+                throw InstallFailure.identityUnavailable(
+                    "No stored certificate is named \"\(reference)\".")
+            }
+            let verdict = SigningIdentityAvailability.verdict(
+                SigningIdentityAvailability.snapshot(
+                    for: match, isRevoked: isRevoked(match)))
+            switch verdict {
+            case .usable:
+                return match
+            case .revoked:
+                throw InstallFailure.identityUnavailable(
+                    "The signing certificate \(match.label) has been revoked.")
+            case .expired(let date):
+                throw InstallFailure.identityUnavailable(
+                    "The signing certificate \(match.label) expired on "
+                    + date.formatted(date: .abbreviated, time: .omitted) + ".")
+            case .notConsented:
+                throw InstallFailure.identityUnavailable(
+                    "The signing identity \(match.label) has not been approved for use.")
+            }
+        }
+        guard let usable = identities.first(where: { candidate in
+            SigningIdentityAvailability.isUsable(
+                SigningIdentityAvailability.snapshot(
+                    for: candidate, isRevoked: isRevoked(candidate)))
+        }) else {
+            if identities.isEmpty {
+                throw InstallFailure.identityUnavailable(
+                    "Import a certificate in Certificates first.")
+            }
+            throw InstallFailure.identityUnavailable(
+                "No usable signing identity remains — every stored "
+                + "certificate is expired or revoked.")
+        }
+        return usable
+    }
+
+    /// Revocation evidence for one stored identity.
+    func isRevoked(_ identity: PKCS12Identity) -> Bool {
+        revocation[identity.label]?.state == .revoked
+    }
+
+    /// Records a fresh revocation answer — the checker's write path,
+    /// and the seam tests use to pin the availability rule.
+    func recordRevocation(_ status: RevocationStatus,
+                          for identity: PKCS12Identity) {
+        revocation[identity.label] = status
+    }
+
+    /// The single question update advertising and queue admission
+    /// ask: does any stored identity pass the shared rule?
+    var hasUsableIdentity: Bool {
+        SigningIdentityAvailability.hasUsableIdentity(
+            in: identities.map { identity in
+                SigningIdentityAvailability.snapshot(
+                    for: identity, isRevoked: isRevoked(identity))
+            })
+    }
+
+    /// Profiles that could sign a given bundle identifier right now.
+    /// Asks each certificate's OCSP responder whether it is still good.
+    /// A revoked certificate is shown in the UI so the user can swap it
+    /// out before an install fails.
+    func checkRevocation() async {
+        guard !identities.isEmpty, !checkingRevocation else { return }
+        checkingRevocation = true
+        defer { checkingRevocation = false }
+        for identity in identities {
+            let status = await CertificateRevocationChecker.check(
+                certificateDER: identity.certificateDER)
+            revocation[identity.label] = status
+            if status.state == .revoked {
+                log.notice("signing",
+                           "Certificate \(identity.label) is revoked")
+            }
+        }
+    }
+
+    func matchingProfiles(covering bundleIdentifier: String) -> [ProvisioningProfile] {
+        profiles.filter { $0.covers(bundleIdentifier: bundleIdentifier) }
+    }
+
+    /// The identity a new signing run picks by default — the first
+    /// that passes the shared availability rule, so an expired or
+    /// revoked certificate is never advertised as the active pick.
+    var preferredIdentity: PKCS12Identity? {
+        identities.first { identity in
+            SigningIdentityAvailability.isUsable(
+                SigningIdentityAvailability.snapshot(
+                    for: identity, isRevoked: isRevoked(identity)))
+        }
+    }
+}

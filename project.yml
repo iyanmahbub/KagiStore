@@ -1,25 +1,22 @@
 name: KagiStore
-# CI builds on GitHub Actions xcode-27 (macOS 27 arm64, default Xcode 27.1); keep iOS deployment at 17.0.
 options:
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
 configs:
-  Test: debug
   Dev: debug
   Beta: release
-  Staging: release
-  RC: release
   Release: release
 settings:
   base:
-    SWIFT_VERSION: "6.0"
+    SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: complete
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
 packages:
-  # The KagiStoreMachO product uses SwiftPM source discovery, including AppContainerRuntime.swift.
-  KagiStoreCore:
-    path: KagiStoreCore
+  KagiStoreKit:
+    path: KagiStoreKit
 targets:
   KagiStore:
     type: application
@@ -29,220 +26,140 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/KagiStore.entitlements"
-          - "Resources/KagiStore-Test.entitlements"
-      - path: KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md
-        buildPhase: resources
-      - path: KagiStoreCore/Legal/GPL-3.0.txt
-        buildPhase: resources
-      - path: KagiStoreCore/Legal/StandardSigner-MIT.txt
-        buildPhase: resources
+          - "**/.gitkeep"
+      - path: Extensions/AppIntents
     configFiles:
-      Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig
       Beta: config/Beta.xcconfig
-      Staging: config/Staging.xcconfig
-      RC: config/RC.xcconfig
       Release: config/Release.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         INFOPLIST_FILE: KagiStore/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: KagiStore/Resources/KagiStore.entitlements
-        GENERATE_INFOPLIST_FILE: YES
+        GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UIFileSharingEnabled: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "SkyMint BerrySunset ObsidianFrost Zeus Midnight"
-        # Optional metadata hint; runtime App Group access must tolerate stripped entitlements.
-        INFOPLIST_KEY_AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
-        ENABLE_TESTING_SEARCH_PATHS: NO
-        ENABLE_TESTABILITY: NO
-      configs:
-        Test:
-          CODE_SIGN_ENTITLEMENTS: KagiStore/Resources/KagiStore-Test.entitlements
-          ENABLE_TESTING_SEARCH_PATHS: NO
-          ENABLE_TESTABILITY: YES
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
-      - package: KagiStoreCore
-        product: KagiFoundation
-      - package: KagiStoreCore
-        product: Archives
-      - package: KagiStoreCore
-        product: KagiStoreMachO
-      - package: KagiStoreCore
-        product: Signing
-      - package: KagiStoreCore
-        product: CoreSigner
-      - package: KagiStoreCore
-        product: SigningModels
-      - package: KagiStoreCore
-        product: NativeStandaloneSigner
-      - package: KagiStoreCore
-        product: KagiStoreNetwork
-      - package: KagiStoreCore
-        product: Storage
+      - package: KagiStoreKit
+        product: KagiStoreKit
       - target: KagiStoreWidgets
+        embed: true
       - target: KagiStoreShare
-  KagiStoreWidgets:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: KagiStoreWidgets
-        excludes:
-          - KagiStoreWidgets.entitlements
-          - KagiStoreWidgets-Test.entitlements
-    configFiles:
-      Test: config/Test.xcconfig
-      Dev: config/Dev.xcconfig
-      Beta: config/Beta.xcconfig
-      Staging: config/Staging.xcconfig
-      RC: config/RC.xcconfig
-      Release: config/Release.xcconfig
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets
-        INFOPLIST_FILE: KagiStoreWidgets/Info.plist
-        GENERATE_INFOPLIST_FILE: YES
-        CODE_SIGN_ENTITLEMENTS: KagiStoreWidgets/KagiStoreWidgets.entitlements
-        # Optional metadata hint; runtime App Group access must tolerate stripped entitlements.
-        INFOPLIST_KEY_AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
-        ENABLE_TESTING_SEARCH_PATHS: NO
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_VERSION: "6.0"
-      configs:
-        Test:
-          CODE_SIGN_ENTITLEMENTS: KagiStoreWidgets/KagiStoreWidgets-Test.entitlements
-          ENABLE_TESTING_SEARCH_PATHS: NO
-          ENABLE_TESTABILITY: NO
-    dependencies:
-      - package: KagiStoreCore
-        product: KagiFoundation
-      - package: KagiStoreCore
-        product: KagiStoreNetwork
+        embed: true
+    entitlements:
+      path: KagiStore/Resources/KagiStore.entitlements
   KagiStoreShare:
     type: app-extension
     platform: iOS
-    sources:
-      - path: KagiStoreShare
-        excludes:
-          - KagiStoreShare.entitlements
-          - KagiStoreShare-Test.entitlements
     configFiles:
-      Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig
       Beta: config/Beta.xcconfig
-      Staging: config/Staging.xcconfig
-      RC: config/RC.xcconfig
       Release: config/Release.xcconfig
+    sources:
+      - path: Extensions/Share
+        excludes:
+          - "Info.plist"
+          - "KagiStoreShare.entitlements"
+          - "**/.gitkeep"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).share
-        INFOPLIST_FILE: KagiStoreShare/Info.plist
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_HostURLScheme: $(URL_SCHEME)
-        # Optional metadata hint; runtime App Group access must tolerate stripped entitlements.
-        INFOPLIST_KEY_AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
-        CODE_SIGN_ENTITLEMENTS: KagiStoreShare/KagiStoreShare.entitlements
-        ENABLE_TESTING_SEARCH_PATHS: NO
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_VERSION: "6.0"
-      configs:
-        Test:
-          CODE_SIGN_ENTITLEMENTS: KagiStoreShare/KagiStoreShare-Test.entitlements
-          ENABLE_TESTING_SEARCH_PATHS: NO
-          ENABLE_TESTABILITY: NO
+        INFOPLIST_FILE: Extensions/Share/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/Share/KagiStoreShare.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
-      - package: KagiStoreCore
-        product: KagiFoundation
-      - package: KagiStoreCore
-        product: KagiStoreNetwork
-      - package: KagiStoreCore
-        product: Storage
-  KagiStoreUnitTests:
-    type: bundle.unit-test
+      - package: KagiStoreKit
+        product: KagiStoreKit
+  KagiStoreWidgets:
+    type: app-extension
     platform: iOS
-    sources:
-      - KagiStoreTests/AppConfigurationTests.swift
-      - KagiStoreTests/AppShortcutsProviderTests.swift
-      - KagiStoreTests/ClipboardWatcherTests.swift
-      - KagiStoreTests/NavigationConfigurationTests.swift
-      - KagiStoreTests/FoundationTests.swift
-      - KagiStoreTests/CertificateArchivePasswordDiscoveryTests.swift
-      - KagiStoreTests/PackageLinkageTests.swift
-      - KagiStoreTests/AutomaticInstallWindowAppTests.swift
-      - KagiStoreTests/ExternalGuestStorefrontAccountDiagnosticsTests.swift
-      - KagiStoreTests/InstallationCoordinatorFallbackTests.swift
-      - KagiStoreTests/SnapshotTests
     configFiles:
-      Test: config/Test.xcconfig
       Dev: config/Dev.xcconfig
       Beta: config/Beta.xcconfig
-      Staging: config/Staging.xcconfig
-      RC: config/RC.xcconfig
       Release: config/Release.xcconfig
+    sources:
+      - path: Extensions/Widgets
+        excludes:
+          - "Info.plist"
+          - "KagiStoreWidgets.entitlements"
+          - "**/.gitkeep"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets
+        INFOPLIST_FILE: Extensions/Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/Widgets/KagiStoreWidgets.entitlements
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: KagiStoreKit
+        product: KagiStoreKit
+  KagiStoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
+    sources:
+      - path: KagiStoreTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).app-tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/KagiStore.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KagiStore"
+    dependencies:
+      - target: KagiStore
+      - package: KagiStoreKit
+        product: KagiStoreKit
+  KagiStoreUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
+    sources:
+      - path: KagiStoreUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).ui-tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KagiStore
+    dependencies:
+      - target: KagiStore
+  KagiStoreKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
+    sources:
+      - path: KagiStoreKit/Tests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests
         GENERATE_INFOPLIST_FILE: YES
-      configs:
-        Test:
-          ENABLE_TESTING_SEARCH_PATHS: YES
-          ENABLE_TESTABILITY: YES
     dependencies:
-      - target: KagiStore
-      - package: KagiStoreCore
-        product: KagiFoundation
-      - package: KagiStoreCore
-        product: Archives
-      - package: KagiStoreCore
-        product: KagiStoreMachO
-      - package: KagiStoreCore
-        product: Signing
-      - package: KagiStoreCore
-        product: KagiStoreNetwork
-      - package: KagiStoreCore
-        product: Storage
-  KagiStoreUITests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [KagiStoreTests/UITests]
-    configFiles:
-      Test: config/Test.xcconfig
-      Dev: config/Dev.xcconfig
-      Beta: config/Beta.xcconfig
-      Staging: config/Staging.xcconfig
-      RC: config/RC.xcconfig
-      Release: config/Release.xcconfig
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).uitests
-        GENERATE_INFOPLIST_FILE: YES
-      configs:
-        Test:
-          ENABLE_TESTING_SEARCH_PATHS: YES
-          ENABLE_TESTABILITY: YES
-    dependencies:
-      - target: KagiStore
+      - package: KagiStoreKit
+        product: KagiStoreKit
 schemes:
   KagiStore:
     build:
       targets:
         KagiStore: all
-        KagiStoreWidgets: all
-        KagiStoreShare: all
-        KagiStoreUnitTests: [test]
-        KagiStoreUITests: [test]
-    test:
-      config: Test
-      targets:
-        - KagiStoreUnitTests
-        - KagiStoreUITests
     run:
       config: Dev
-    profile:
-      config: Release
-    analyze:
+    test:
       config: Dev
-    archive:
-      config: Release
+      targets:
+        - KagiStoreKitTests
+        - KagiStoreTests
+        - KagiStoreUITests

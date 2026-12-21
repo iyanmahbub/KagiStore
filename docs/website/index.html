@@ -1,123 +1,171 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f5f5f7">
-  <link rel="icon" href="assets/favicon.png" type="image/png">
-  <link rel="stylesheet" href="assets/style.css">
-  <title>KagiStore</title>
+  <title>KagiStore — sideload apps from your own sources</title>
+  <meta name="description" content="KagiStore is an on-device app store for iOS: merge source feeds, sign with your own certificates, and install over a loopback tunnel.">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="assets/styles.css">
+  <meta property="og:title" content="KagiStore">
+  <meta property="og:description" content="One store for every source you trust. Sign, install, and refresh on device.">
+  <meta property="og:image" content="assets/banner.png">
 </head>
-<body data-page="home" id="top">
-  <header class="site-header shell">
-    <a class="wordmark" href="./" aria-label="Home"><span class="mark" aria-hidden="true">K</span><span id="brand-name">KagiStore</span></a>
-    <nav aria-label="Main navigation">
-      <a href="#features">Features</a>
-      <a href="#compatibility">Compatibility</a>
-      <a href="verify-ipa.html">Verify IPA</a>
-      <a href="loopback.html">Local Loopback Tunnel</a>
-      <a href="certificate-bootstrap.html">Encrypted certificate handoff</a>
-      <a id="repository-link" href="#repository">Repository</a>
-    </nav>
-  </header>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <a class="brand" href="index.html">
+        <img src="assets/app-icon.png" alt="KagiStore icon">
+        KagiStore
+      </a>
+      <nav class="nav">
+        <a href="index.html#features">Features</a>
+        <a href="install.html">Install</a>
+        <a href="source.json">Source feed</a>
+        <a href="https://github.com/iyanmahbub/KagiStore">GitHub</a>
+      </nav>
+    </header>
 
-  <main>
-    <section class="hero shell">
-      <p class="eyebrow">A considered way to manage your apps</p>
-      <h1>More control.<br><span>Less ceremony.</span></h1>
-      <p class="hero-copy">A private iOS storefront for discovering, signing and organizing apps from the sources you trust.</p>
-      <div class="hero-actions">
-        <a class="button button-primary" id="hero-download" href="#download">Get the latest release</a>
-        <a class="button button-secondary" href="#download">How to install</a>
+    <section class="hero">
+      <img class="logo" src="assets/app-icon.png" alt="KagiStore">
+      <h1>One store for every source you trust.</h1>
+      <p class="lead">
+        KagiStore merges your favorite app feeds into a single catalog, signs
+        packages with certificates you control, and installs them from the
+        device itself — no computer, no subscription.
+      </p>
+      <div class="cta-row">
+        <a class="button primary" href="install.html">Install KagiStore</a>
+        <a class="button ghost" href="https://github.com/iyanmahbub/KagiStore">View source</a>
       </div>
-      <p class="release-note" id="release-note">Release information is loading.</p>
+      <p class="lead" style="margin-top:18px;font-size:14px;">
+        Latest release: <strong id="version-badge">1.0.0</strong> · GPL-3.0
+      </p>
     </section>
 
-    <section class="download-panel shell" id="download" aria-labelledby="download-title">
-      <div class="section-heading">
-        <p class="eyebrow">Choose a route</p>
-        <h2 id="download-title">Set up on your iPhone.</h2>
-        <p>Choose a direct download or a PC-less handoff from a-Shell mini.</p>
-      </div>
-      <div class="route-switcher" role="tablist" aria-label="Installation route">
-        <button class="route-tab is-selected" id="route-direct" role="tab" aria-selected="true" aria-controls="direct-route" type="button">Direct IPA download</button>
-        <button class="route-tab" id="route-shell" role="tab" aria-selected="false" aria-controls="shell-route" type="button">PC-less a-Shell mini</button>
-      </div>
-      <div class="route-content" id="direct-route" role="tabpanel" aria-labelledby="route-direct">
-        <div>
-          <h3>Download the signed package</h3>
-          <p>Open the latest IPA on your iPhone, then choose the installation path supported by your device and signing setup.</p>
+    <section id="features">
+      <h2>Everything sideloading needs, in one app</h2>
+      <p class="sub">Built as a single cohesive toolkit — from feed to installed app.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="icon">📚</div>
+          <h3>Merged sources</h3>
+          <p>Add any JSON source feed. KagiStore deduplicates by bundle
+             identifier, keeps the newest version, and shows every publisher
+             an app comes from.</p>
         </div>
-        <a class="button button-primary" id="direct-download" href="#download" aria-disabled="true">Find release</a>
-      </div>
-      <div class="route-content is-hidden" id="shell-route" role="tabpanel" aria-labelledby="route-shell" hidden>
-        <div>
-          <h3>Start from a-Shell mini</h3>
-          <p>Copy the command into a-Shell mini. It downloads the latest IPA and opens the app handoff. After signing and installation, return to the transfer page to import the generated pairing record and handoff_certificate.p12.</p>
+        <div class="card">
+          <div class="icon">🔏</div>
+          <h3>Certificates you own</h3>
+          <p>Import a <code>.p12</code> and its provisioning profile for the
+             fully local path, or sign in through your own account relay.
+             Profiles are checked, matched, and embedded at install time.</p>
         </div>
-        <div class="command-box">
-          <code id="shell-command">Loading the repository address…</code>
-          <button class="copy-button" id="copy-command" type="button" disabled>Copy</button>
+        <div class="card">
+          <div class="icon">🧰</div>
+          <h3>Real code signing</h3>
+          <p>Code directories, requirement sets, entitlement rewriting, and
+             CMS signatures are built on device — verified with the same
+             fixed-point loop the platform expects.</p>
         </div>
-        <p class="quiet-note">The bootstrapper downloads the release package; a compatible installer and signing method are still required.</p>
-      </div>
-      <p class="status-message" id="download-status" aria-live="polite"></p>
-    </section>
-
-    <section class="feature-section shell" id="features">
-      <div class="section-heading">
-        <p class="eyebrow">Made for the whole workflow</p>
-        <h2>Useful tools, in one place.</h2>
-      </div>
-      <div class="feature-grid">
-        <article class="feature-card"><span class="feature-number">01</span><h3>Discover</h3><p>Browse trusted app sources and keep useful release notes close at hand.</p></article>
-        <article class="feature-card"><span class="feature-number">02</span><h3>Sign &amp; organize</h3><p>Manage signing identities, provisioning, app copies and local archives on device.</p></article>
-        <article class="feature-card"><span class="feature-number">03</span><h3>Transfer privately</h3><p>Move packages over your local network with a browser upload page and WebDAV.</p></article>
-        <article class="feature-card"><span class="feature-number">04</span><h3>Automate</h3><p>Use Shortcuts, certificate checks and a seven-day renewal window for eligible apps.</p></article>
-        <article class="feature-card"><span class="feature-number">05</span><h3>Track App ID quota</h3><p>Review active identifiers, unused slots, expiration dates and secure password-protected certificate handoffs.</p></article>
-      </div>
-    </section>
-
-    <section class="compatibility shell" id="compatibility">
-      <div class="section-heading">
-        <p class="eyebrow">Before you install</p>
-        <h2>Check your iOS version.</h2>
-        <p>Install routes depend on the signing method, device policy and the release you choose.</p>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">iOS version</th><th scope="col">Recommended route</th><th scope="col">Notes</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">iOS 17.0+</th><td>KagiStore app</td><td>Follow the signing and trust requirements for the selected package.</td></tr>
-            <tr><th scope="row">iOS 17.4–26.3</th><td>Pairing-file import</td><td>Imported pairing records select the matching service transport through the local 10.7.1.1 route.</td></tr>
-            <tr><th scope="row">iOS 26.4–26.x</th><td>Remote Pairing required</td><td>Remote Pairing records establish a pair-verified CDTunnel and open AFC, installation_proxy, and misagent service channels.</td></tr>
-            <tr><th scope="row">iOS 27+</th><td>On-device pairing</td><td>The pairing workflow uses a validated short verification code and its pairing state.</td></tr>
-            <tr><th scope="row">All supported versions</th><td>Local HTTPS or external manifest</td><td>HTTPS installation requires a trusted certificate and a reachable host. Device policies may restrict installation.</td></tr>
-          </tbody>
-        </table>
+        <div class="card">
+          <div class="icon">🔁</div>
+          <h3>Refresh engine</h3>
+          <p>Expiry windows, in-place profile renewal, and a wake schedule
+             keep installed apps alive without re-downloading anything.
+             Each app shows a readiness check that names the next step
+             before the clock runs out.</p>
+        </div>
+        <div class="card">
+          <div class="icon">📥</div>
+          <h3>Share sheet installs</h3>
+          <p>Share an <code>.ipa</code>, profile, certificate, or link from
+             any app straight into KagiStore. Files land in a staging
+             inbox, open the right screen, and are cleared once handled.</p>
+        </div>
+        <div class="card">
+          <div class="icon">📡</div>
+          <h3>Three install channels</h3>
+          <p>Structured tunnel stages, OTA <code>itms-services</code>
+             manifests, or plain file export — the same pipeline behind
+             every channel.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🧪</div>
+          <h3>Developer tools</h3>
+          <p>Pairing records, JIT scripts, GPX location playback, and
+             shortcut actions round out the toolbox. Library entries open
+             an inspection panel — architectures, FairPlay encryption,
+             linked libraries, and a provisioning audit per team.</p>
+        </div>
       </div>
     </section>
 
-    <section class="source-panel shell" id="repository">
-      <div>
-        <p class="eyebrow">Open source</p>
-        <h2>Follow the project.</h2>
-        <p>Review the source, read release notes or add the generated app feed to a compatible source manager.</p>
+    <section>
+      <h2>How it fits together</h2>
+      <p class="sub">Five tabs, one pipeline.</p>
+      <div class="shots">
+        <div class="shot"><b>Discover</b><span>Merged catalog, search, categories, source news</span></div>
+        <div class="shot"><b>Library</b><span>Installed apps, expiry health, one-tap updates</span></div>
+        <div class="shot"><b>Certificates</b><span>Identities, profiles, account sign-in</span></div>
+        <div class="shot"><b>Tools</b><span>Pairing, JIT, location simulation</span></div>
+        <div class="shot"><b>Settings</b><span>Appearance, refresh policy, loopback config</span></div>
       </div>
-      <div class="source-actions">
-        <a class="button button-secondary" id="source-link" href="#repository">Repository</a>
-        <a class="button button-secondary" id="releases-link" href="#repository">Releases</a>
-        <button class="button button-secondary" id="feed-download" type="button" disabled>Download app feed</button>
-      </div>
-      <p class="quiet-note" id="feed-note">The app feed is assembled from this page’s repository and latest release at download time.</p>
     </section>
-  </main>
 
-  <footer class="site-footer shell">
-    <p>Designed for clarity. Built for your own device.</p>
-    <a href="#top" id="top-link">Back to top</a>
+    <section>
+      <h2>Get started</h2>
+      <p class="sub">Two minutes from zero to installed.</p>
+      <div class="steps">
+        <div class="step">
+          <div>
+            <h3>Install KagiStore</h3>
+            <p>Grab the signed IPA from the <a href="install.html">install page</a>
+               or via OTA, then open it on your device.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h3>Add your sources</h3>
+            <p>Paste feed URLs in Discover → Sources, or import a whole list
+               as text or JSON.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h3>Bring a certificate</h3>
+            <p>Import a <code>.p12</code> plus its profile in Certificates —
+               everything stays on device.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h3>Install an app</h3>
+            <p>Pick a version, choose a channel, and watch the pipeline
+               validate, sign, package, and deliver.</p>
+          </div>
+        </div>
+      </div>
+      <p class="note" style="margin-top:18px;">
+        <strong>Prefer building it yourself?</strong>
+        Clone the repository and follow
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/DEVELOPMENT.md">docs/DEVELOPMENT.md</a> —
+        <code>make generate &amp;&amp; make build</code> is the whole story.
+      </p>
+    </section>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap row">
+      <span>KagiStore is free software under the GPL-3.0.</span>
+      <span>
+        <a href="source.json">source.json</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore">Repository</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md">Security</a>
+      </span>
+    </div>
   </footer>
-  <script src="assets/app.js" defer></script>
+
+  <script src="assets/site.js"></script>
 </body>
 </html>
