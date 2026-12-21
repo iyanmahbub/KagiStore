@@ -147,7 +147,10 @@ final class PKCS12FallbackTests: XCTestCase {
         XCTAssertEqual(identity.commonName, "KagiStore Fallback Test")
         #if canImport(Security)
         XCTAssertNotNil(identity.privateKey)
-        XCTAssertTrue(KeychainPrivateKeyStore.containsKey(for: identity.certificateDER))
+        // Native SecPKCS12Import returns a platform identity directly;
+        // PBES2 fallback persists the extracted key under the certificate tag.
+        XCTAssertTrue(identity.identity != nil
+                      || KeychainPrivateKeyStore.containsKey(for: identity.certificateDER))
         try KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER)
         #endif
     }

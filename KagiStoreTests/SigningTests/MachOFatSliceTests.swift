@@ -86,7 +86,7 @@ final class MachOFatSliceTests: XCTestCase {
         let armv7 = thinPayload(tag: 0xBB, size: 48)
         let fat = fatContainer(slices: [
             (cputype: 0x0100_000C, cpusubtype: 0, offset: 48, data: arm64),
-            (cputype: 0x0000_000C, cpusubtype: 9, offset: 48 + 64, data: armv7),
+            (cputype: 0x0000_000C, cpusubtype: 9, offset: UInt32(112), data: armv7),
         ])
         let slices = try MachOFatImage.parse(fat)
         XCTAssertEqual(slices.count, 2)

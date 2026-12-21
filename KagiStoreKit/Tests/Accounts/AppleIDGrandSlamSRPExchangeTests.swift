@@ -66,7 +66,10 @@ final class AppleIDGrandSlamSRPExchangeTests: XCTestCase {
         XCTAssertEqual(completeRequest["M1"] as? Data, exchange.clientProof)
         XCTAssertEqual(completeRequest["c"] as? String, "challenge-cookie")
         XCTAssertNil(completeRequest["password"])
-        XCTAssertEqual(requests[1].value(forHTTPHeaderField: "Cookie"), "flow=two; session=one")
+        // The complete response has not arrived when this request is sent;
+        // only the init response's cookie is available at this point. The
+        // exchange result above verifies the subsequently merged flow cookie.
+        XCTAssertEqual(requests[1].value(forHTTPHeaderField: "Cookie"), "session=one")
         XCTAssertEqual(requests[0].value(forHTTPHeaderField: "X-Apple-I-MD"), "machine-otp")
     }
 
