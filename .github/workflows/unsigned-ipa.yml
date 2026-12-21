@@ -23,6 +23,17 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
+      - name: Verify checkout revision
+        run: |
+          set -euo pipefail
+          ACTUAL_SHA=$(git rev-parse HEAD)
+          if [ "$ACTUAL_SHA" != "$GITHUB_SHA" ]; then
+            echo "checkout revision $ACTUAL_SHA does not match workflow revision $GITHUB_SHA" >&2
+            exit 1
+          fi
+          echo "Building commit $ACTUAL_SHA"
+          echo "::notice title=Unsigned IPA source::Building commit $ACTUAL_SHA"
+
       - name: Verify stable Swift toolchain
         run: scripts/check_swift_toolchain.sh
 
@@ -34,8 +45,9 @@ jobs:
 
       - name: Build without signing
         run: |
+          rm -rf build/DerivedData
           set +e
-          xcodebuild build \
+          xcodebuild clean build \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration Release \
@@ -227,6 +239,7 @@ jobs:
           {
             echo "### KagiStore unsigned IPA"
             echo ""
+            echo "- Source commit: \`$GITHUB_SHA\` (checkout verified before project generation; clean DerivedData build)."
             echo "- Configuration: Release ($BUNDLE_ID)"
             echo "- Size: $SIZE bytes"
             echo "- SHA-256: \`$SHA\`"

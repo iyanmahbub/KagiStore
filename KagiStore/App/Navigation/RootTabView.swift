@@ -108,15 +108,20 @@ struct RootTabView: View {
     /// Leaves inactive tabs as a lightweight placeholder so their
     /// NavigationStacks, toolbars, and search fields are not constructed
     /// while SwiftUI resolves the first selected tab's toolbar graph.
-    @ViewBuilder
+    /// Erases each tab's concrete view type before it enters `TabView`.
+    /// The root screens carry deep navigation, toolbar, refresh, and
+    /// presentation modifier trees; keeping those concrete types in the
+    /// tab container makes SwiftUI's launch-time generic metadata and
+    /// preference graph unnecessarily recursive. Inactive tabs remain
+    /// lightweight until selected, then their erased root is retained.
     private func mountedTab<Content: View>(
         _ tab: RootTab,
         @ViewBuilder content: () -> Content
-    ) -> some View {
+    ) -> AnyView {
         if mountedTabs.contains(tab) {
-            content()
+            AnyView(content())
         } else {
-            Color.clear.accessibilityHidden(true)
+            AnyView(Color.clear.accessibilityHidden(true))
         }
     }
 
