@@ -285,43 +285,18 @@ public struct AnisetteGenerator: Sendable {
         request.httpBody = body
         let route = Self.routeLabel(url.path)
         let host = url.host ?? "unknown"
-        await DiagnosticLogger.shared.record(
-            domain: .network,
-            operation: "anisette-request",
-            stage: "started",
-            severity: .trace,
-            humanSummary: "Anisette \(route) request started (\(method)).",
-            state: ["host": host, "route": route, "method": method]
-        )
+        NSLog("Anisette \(route) request started (\(method)) for \(host).")
         do {
             let (data, response) = try await transport(request)
-            await DiagnosticLogger.shared.record(
-                domain: .network,
-                operation: "anisette-request",
-                stage: "http-response",
-                severity: (200..<300).contains(response.statusCode) ? .trace : .warning,
-                errorCode: (200..<300).contains(response.statusCode) ? nil : String(response.statusCode),
-                humanSummary: "Anisette \(route) request returned HTTP \(response.statusCode).",
-                state: [
-                    "host": host,
-                    "route": route,
-                    "httpStatus": String(response.statusCode),
-                    "byteCount": String(data.count)
-                ]
-            )
+            if (200..<300).contains(response.statusCode) {
+                NSLog("Anisette \(route) request returned HTTP \(response.statusCode) (\(data.count) bytes).")
+            } else {
+                NSLog("Anisette \(route) request returned HTTP \(response.statusCode).")
+            }
             return (data, response)
         } catch {
             let nsError = error as NSError
-            await DiagnosticLogger.shared.record(
-                domain: .network,
-                operation: "anisette-request",
-                stage: "transport-failed",
-                severity: .error,
-                errorCode: "\(nsError.domain):\(nsError.code)",
-                humanSummary: "Anisette \(route) request failed.",
-                technicalDetail: error.localizedDescription,
-                state: ["host": host, "route": route, "method": method]
-            )
+            NSLog("Anisette \(route) request failed: \(nsError.domain) (\(nsError.code)).")
             throw error
         }
     }
