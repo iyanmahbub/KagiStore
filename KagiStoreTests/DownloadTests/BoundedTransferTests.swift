@@ -1,0 +1,302 @@
+import XCTest
+@testable import KagiStoreKit
+
+/// Bounded transfers: the byte budget is enforced by the client on
+/// both the advertised length and the streamed total, and a refused
+/// or unverifiable download never produces a finished file.
+final class BoundedTransferTests: XCTestCase {
+    // MARK: - Client enforcement (stubbed transport)
+
+    private final class StubURLProtocol: URLProtocol {
+        struct Script {
+            let headers: [String: String]
+            let chunks: [Data]
+        }
+        static var script: Script?
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+        override func startLoading() {
+            guard let script = Self.script, let url = request.url,
+                  let response = HTTPURLResponse(url: url, statusCode: 200,
+                                                 httpVersion: "HTTP/1.1",
+                                                 headerFields: script.headers) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            client?.urlProtocol(self, didReceive: response,
+                                cacheStoragePolicy: .notAllowed)
+            for chunk in script.chunks {
+                client?.urlProtocol(self, didLoad: chunk)
+            }
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
+    }
+
+    private func stubbedClient() -> URLSessionHTTPClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+        return URLSessionHTTPClient(configuration: configuration)
+    }
+
+    override func tearDown() {
+        StubURLProtocol.script = nil
+    }
+
+    func testAdvertisedOversizeIsRefusedBeforeTheBody() async throws {
+        StubURLProtocol.script = .init(
+            headers: ["Content-Length": "100"],
+            chunks: [Data(repeating: 1, count: 1)])
+        do {
+            _ = try await stubbedClient().bytes(
+                for: URLRequest(url: URL(string: "https://x.test/a")!),
+                limit: 10) { _, _, _ in }
+            XCTFail("expected downloadTooLarge")
+        } catch let error as StoreError {
+            guard case .downloadTooLarge(let limit) = error else {
+                return XCTFail("expected downloadTooLarge, got \(error)")
+            }
+            XCTAssertEqual(limit, 10)
+        }
+    }
+
+    func testStreamOverBudgetIsRefusedMidFlight() async throws {
+        StubURLProtocol.script = .init(
+            headers: ["Content-Type": "application/octet-stream"],
+            chunks: [Data(repeating: 1, count: 6),
+                     Data(repeating: 2, count: 6)])
+        do {
+            _ = try await stubbedClient().bytes(
+                for: URLRequest(url: URL(string: "https://x.test/b")!),
+                limit: 10) { _, _, _ in }
+            XCTFail("expected downloadTooLarge")
+        } catch let error as StoreError {
+            guard case .downloadTooLarge = error else {
+                return XCTFail("expected downloadTooLarge, got \(error)")
+            }
+        }
+    }
+
+    func testExactBytesWithinTheBudgetArePreserved() async throws {
+        let payload = Data("verified download".utf8)
+        StubURLProtocol.script = .init(
+            headers: ["Content-Length": "\(payload.count)"],
+            chunks: [payload])
+        var received = Data()
+        let response = try await stubbedClient().bytes(
+            for: URLRequest(url: URL(string: "https://x.test/c")!),
+            limit: 1_024) { chunk, _, _ in received.append(chunk) }
+        XCTAssertEqual(response.statusCode, 200)
+        XCTAssertEqual(received, payload)
+    }
+
+    // MARK: - Queue behaviour (scripted client)
+
+    private final class FakeHTTPClient: HTTPClient, @unchecked Sendable {
+        enum Script: Sendable {
+            /// Stream these chunks; a compliant client refuses once the
+            /// running total passes the limit it was handed.
+            case stream(chunks: [Data], total: Int64?)
+            /// Fail the transfer with this error.
+            case refuse(StoreError)
+        }
+
+        private let script: Script
+        private let delayNanoseconds: UInt64
+        private let onChunkDone: (@Sendable () -> Void)?
+        private(set) var receivedLimit: Int64?
+
+        init(script: Script, delayNanoseconds: UInt64 = 0,
+             onChunkDone: (@Sendable () -> Void)? = nil) {
+            self.script = script
+            self.delayNanoseconds = delayNanoseconds
+            self.onChunkDone = onChunkDone
+        }
+
+        func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            throw StoreError.networkUnavailable("not used")
+        }
+
+        func metadata(for request: URLRequest) async throws -> HTTPURLResponse {
+            throw StoreError.networkUnavailable("not used")
+        }
+
+        func bytes(for request: URLRequest, limit: Int64?,
+                   onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
+            receivedLimit = limit
+            let url = request.url ?? URL(string: "https://x.test/")!
+            switch script {
+            case .refuse(let error):
+                throw error
+            case .stream(let chunks, let total):
+                var received: Int64 = 0
+                for (index, chunk) in chunks.enumerated() {
+                    // Never write into a transfer the queue already
+                    // cancelled — including one cancelled before this
+                    // call started.
+                    try Task.checkCancellation()
+                    // The first chunk lands immediately so a partial
+                    // file exists; later chunks are slow enough that
+                    // a cancel can land mid-stream.
+                    if index > 0, delayNanoseconds > 0 {
+                        try await Task.sleep(nanoseconds: delayNanoseconds)
+                    }
+                    received += Int64(chunk.count)
+                    if let limit, received > limit {
+                        throw StoreError.downloadTooLarge(limit: limit)
+                    }
+                    onChunk(chunk, received, total)
+                }
+                onChunkDone?()
+                return HTTPURLResponse(url: url, statusCode: 200,
+                                       httpVersion: "HTTP/1.1",
+                                       headerFields: [:])!
+            }
+        }
+    }
+
+    private struct Transfer {
+        let id: UUID
+        let destination: URL
+    }
+
+    private func enqueue(_ manager: DownloadManager,
+                         checksum: String? = nil,
+                         size: Int64? = nil,
+                         name: String = "pkg.ipa") async -> Transfer {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dl-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory,
+                                                 withIntermediateDirectories: true)
+        let destination = directory.appendingPathComponent(name)
+        let request = DownloadRequest(
+            url: URL(string: "https://downloads.test/\(name)")!,
+            destination: destination,
+            expectedChecksum: checksum,
+            expectedSize: size)
+        let id = await manager.enqueue(request)
+        return Transfer(id: id, destination: destination)
+    }
+
+    private func wait(for manager: DownloadManager, id: UUID,
+                      timeout: TimeInterval = 5,
+                      until predicate: @escaping (DownloadState) -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let state = await manager.state(of: id), predicate(state) {
+                return
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("state never matched within \(timeout)s")
+    }
+
+    private func partialFile(of transfer: Transfer) -> URL {
+        transfer.destination.deletingLastPathComponent()
+            .appendingPathComponent(".\(transfer.id.uuidString).part")
+    }
+
+    func testByteLimitIsHandedToTheClient() async throws {
+        let payload = Data(repeating: 7, count: 8)
+        let fake = FakeHTTPClient(script: .stream(chunks: [payload], total: 8))
+        let manager = DownloadManager(http: fake)
+        await manager.setByteLimit(42)
+        let transfer = await enqueue(manager, size: 8)
+        try await wait(for: manager, id: transfer.id) {
+            if case .finished = $0 { return true }
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertEqual(fake.receivedLimit, 42,
+                       "the configured budget reaches the transport")
+    }
+
+    func testFinishedTransferKeepsExactlyTheStreamedBytes() async throws {
+        let payload = Data("verified download".utf8)
+        let manager = DownloadManager(http: FakeHTTPClient(script: .stream(
+            chunks: [payload], total: Int64(payload.count))))
+        let transfer = await enqueue(manager, size: Int64(payload.count))
+        try await wait(for: manager, id: transfer.id) {
+            if case .finished = $0 { return true }
+            return false
+        }
+        XCTAssertEqual(try Data(contentsOf: transfer.destination), payload)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partialFile(of: transfer).path))
+    }
+
+    func testSizeMismatchFailsWithoutProducingAFile() async throws {
+        let payload = Data("short".utf8)
+        let manager = DownloadManager(http: FakeHTTPClient(script: .stream(
+            chunks: [payload], total: 99)))
+        let transfer = await enqueue(manager, size: 99)
+        try await wait(for: manager, id: transfer.id) {
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path),
+                       "a size mismatch never produces an IPA")
+    }
+
+    func testChecksumMismatchFailsWithoutProducingAFile() async throws {
+        let payload = Data("tampered".utf8)
+        let wrongChecksum = String(repeating: "0", count: 64)
+        let manager = DownloadManager(http: FakeHTTPClient(script: .stream(
+            chunks: [payload], total: Int64(payload.count))))
+        let transfer = await enqueue(manager, checksum: wrongChecksum)
+        try await wait(for: manager, id: transfer.id) {
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path),
+                       "a checksum mismatch never produces an IPA")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partialFile(of: transfer).path),
+                       "the partial is removed so nothing pollutes the cache")
+    }
+
+    func testOversizeStreamFailsAndKeepsTheBudget() async throws {
+        let chunks = [Data(repeating: 1, count: 6), Data(repeating: 2, count: 6)]
+        let fake = FakeHTTPClient(script: .stream(chunks: chunks, total: 12))
+        let manager = DownloadManager(http: fake)
+        await manager.setByteLimit(10)
+        let transfer = await enqueue(manager)
+        try await wait(for: manager, id: transfer.id) {
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertEqual(fake.receivedLimit, 10)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path))
+    }
+
+    func testCancelRemovesThePartialFile() async throws {
+        let chunks = [Data(repeating: 9, count: 4), Data(repeating: 8, count: 4)]
+        let fake = FakeHTTPClient(script: .stream(chunks: chunks, total: 8),
+                                  delayNanoseconds: 400_000_000)
+        let manager = DownloadManager(http: fake)
+        let transfer = await enqueue(manager)
+        try await wait(for: manager, id: transfer.id) {
+            if case .running = $0 { return true }
+            return false
+        }
+        // Wait until the first chunk has actually hit the partial
+        // file, so the cancel is proven to delete a real file.
+        let partial = partialFile(of: transfer)
+        let deadline = Date().addingTimeInterval(5)
+        while !FileManager.default.fileExists(atPath: partial.path),
+              Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: partial.path),
+                      "the first chunk must land before the cancel")
+        await manager.cancel(transfer.id)
+        try await wait(for: manager, id: transfer.id) {
+            if case .cancelled = $0 { return true }
+            return false
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partialFile(of: transfer).path),
+                       "cancel deletes the partial file")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path))
+    }
+}

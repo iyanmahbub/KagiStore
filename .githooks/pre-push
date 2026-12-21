@@ -1,7 +1,10 @@
-#!/bin/sh
-set -eu
-repo_root="$(git rev-parse --show-toplevel)"
-cd "$repo_root"
+#!/usr/bin/env bash
+# Pre-push hook: run the script test suite before any push.
+set -euo pipefail
 
-# Catch missing package imports and other deterministic issues before a remote push.
-python3 scripts/ci-preflight.py
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+echo "pre-push: script tests"
+python3 -m unittest discover -s scripts/tests
+echo "pre-push: OK"

@@ -1,7 +1,5 @@
-// Copyright (c) KagiStore. All rights reserved.
-
-import Storage
 import SwiftUI
+import KagiStoreKit
 
 /// Library row for a file that is being copied into app storage, with pause, resume, and cancel.
 struct LibraryImportProgressRow: View {
@@ -11,7 +9,9 @@ struct LibraryImportProgressRow: View {
         if controller.isPaused { return "Paused" }
         if controller.isExtracting {
             let progress = controller.extractionProgress
-            return progress.total == 0 ? "Preparing extraction…" : "Entry \(progress.completed) of \(progress.total)"
+            return progress.total == 0
+                ? "Preparing extraction…"
+                : "Entry \(progress.completed) of \(progress.total)"
         }
         let progress = controller.progress
         guard progress.totalBytes > 0 else { return "Preparing…" }
@@ -25,7 +25,7 @@ struct LibraryImportProgressRow: View {
             HStack(spacing: 10) {
                 Image(systemName: "square.and.arrow.down.fill")
                     .font(.title3)
-                    .foregroundStyle(AppTheme.accent)
+                    .foregroundStyle(Theme.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(controller.fileName)
                         .font(.subheadline.weight(.semibold))
@@ -53,7 +53,9 @@ struct LibraryImportProgressRow: View {
             .buttonStyle(.borderless)
             if controller.isExtracting {
                 let progress = controller.extractionProgress
-                ProgressView(value: progress.total > 0 ? Double(progress.completed) / Double(progress.total) : nil)
+                ProgressView(value: progress.total > 0
+                    ? Double(progress.completed) / Double(progress.total)
+                    : nil)
                     .progressViewStyle(.linear)
             } else {
                 ProgressView(value: controller.progress.fraction)

@@ -1,266 +1,540 @@
-// Copyright (c) KagiStore. All rights reserved.
-
-import Foundation
-import KagiStoreNetwork
-import Signing
-import Storage
-import SwiftData
 import SwiftUI
+import UIKit
+import KagiStoreKit
+import UniformTypeIdentifiers
 
-/// Native inset-grouped settings dashboard with direct searchable section jumps.
+/// Preferences: appearance, refresh, downloads, signing, and more.
 struct SettingsView: View {
-    let container: AppContainer
+    @EnvironmentObject private var settingsStore: SettingsStore
+    @EnvironmentObject private var sourceStore: SourceStore
+    @EnvironmentObject private var libraryStore: LibraryStore
+    @EnvironmentObject private var signingStore: SigningStore
+    @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var appearance: AppearanceStore
 
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.appReduceMotionEnabled) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @FocusState private var searchFocused: Bool
-    @SceneStorage("settings.session.query") private var searchText = ""
-    @SceneStorage("settings.session.scrollAnchor") private var lastScrollAnchor = "settings.header"
-    @SceneStorage("settings.session.recentChips") private var recentChipStorage = ""
-    @State private var highlightedSection: String?
-    @State private var anisetteCooldownRemaining: TimeInterval = 0
-    @State private var logEntries: [String] = []
-    @State private var showingLogs = false
-
-    @Query(sort: \StoredAppleIDAccount.updatedAt, order: .reverse)
-    private var accounts: [StoredAppleIDAccount]
-    @Query(sort: \StoredCertificate.importedAt, order: .reverse)
-    private var certificates: [StoredCertificate]
-    @AppStorage("defaultSigningTeamID") private var preferredTeamID = ""
-    @AppStorage("defaultAppleIDAccountID") private var preferredAccountID = ""
-    @AppStorage("defaultCertificateID") private var preferredCertificateID = ""
-
-    private var preferredAccount: StoredAppleIDAccount? {
-        accounts.first(where: { $0.id.uuidString == preferredAccountID })
-            ?? accounts.first(where: {
-                !preferredTeamID.isEmpty && $0.teamIdentifier.caseInsensitiveCompare(preferredTeamID) == .orderedSame
-            })
-            ?? accounts.first
-    }
-
-    private var preferredCertificate: StoredCertificate? {
-        if let id = UUID(uuidString: preferredCertificateID), let selected = certificates.first(where: { $0.id == id }) {
-            return selected
-        }
-        return certificates.first(where: {
-            !preferredTeamID.isEmpty && $0.teamIdentifier?.caseInsensitiveCompare(preferredTeamID) == .orderedSame
-        }) ?? certificates.first
-    }
-
-    private var searchResults: [SettingsSearchEntry] { SettingsSearchIndex.search(searchText) }
-
-    private var anisetteHost: String? {
-        preferredAccount?.anisetteServerURL.host ?? container.configuration.anisetteServerURL?.host
-    }
-
-    private var recentChips: [String] {
-        Array(recentChipStorage.split(separator: "\n").map(String.init).prefix(3))
-    }
-
-    private var topScrollEdgeFade: some View {
-        AppTheme.canvasBackground
-            .mask {
-                LinearGradient(
-                    colors: [.black.opacity(0.92), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .frame(height: 14)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private var bottomScrollEdgeFade: some View {
-        AppTheme.canvasBackground
-            .mask {
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.88)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .frame(height: 24)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
+    @State private var showResetConfirm = false
+    @State private var loopbackConfig: String?
+    @State private var shareItems: [Any]?
+    @State private var statusMessage: String?
+    @State private var showBackupImporter = false
+    @State private var githubTokenDraft = ""
+    @State private var githubTokenSaved = false
+    @State private var localServerRunning = false
+    @State private var updateNotice: String?
+    @State private var updateURL: URL?
+    @State private var showAnisetteSheet = false
 
     var body: some View {
-        ScrollViewReader { proxy in
-            List {
-                SettingsWorkflowHeader(
-                    account: preferredAccount,
-                    certificate: preferredCertificate,
-                    configuredAnisetteHost: anisetteHost,
-                    searchText: $searchText,
-                    searchFocused: $searchFocused,
-                    recentChips: recentChips,
-                    results: searchResults,
-                    highlightedSection: $highlightedSection,
-                    onOpenSearchResult: { entry in jump(to: entry, using: proxy) },
-                    onSelectRecentChip: { searchText = $0; searchFocused = true },
-                    onCommitSearch: { rememberChip($0); searchFocused = false },
-                    onOpenSigner: {
-                        dismiss()
-                        container.tabs.select(.library)
-                    },
-                    onOpenGames: {
-                        dismiss()
-                        container.tabs.select(.games)
-                    },
-                    cooldown: anisetteCooldownRemaining,
-                    onSwitchServer: { jumpToSection("settings.account", using: proxy) }
-                )
-                SettingsAppleAccountWorkflowSection(container: container, account: preferredAccount, highlightedSection: $highlightedSection)
-                SettingsTrustWorkflowSection(container: container, certificate: preferredCertificate, highlightedSection: $highlightedSection)
-                SettingsSigningBundleWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsTweakWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsSourcesWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsPairingWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsLocalTransferWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsToolsStudioWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsAppearanceWorkflowSection(highlightedSection: $highlightedSection)
-                SettingsNavigationWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsPrivacyWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsBackupStorageWorkflowSection(container: container, highlightedSection: $highlightedSection)
-                SettingsUpdatesDiagnosticsWorkflowSection(
-                    container: container,
-                    highlightedSection: $highlightedSection,
-                    logEntries: $logEntries,
-                    showingLogs: $showingLogs
-                )
-                SettingsAboutAndResetWorkflowSection(container: container)
+        NavigationStack {
+            Form {
+                SettingsHomeView()
+                appearanceSection
+                refreshSection
+                downloadsSection
+                signingSection
+                installSection
+                backupSection
+                storageSection
+                githubSection
+                infoSection
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background { AppTheme.canvasBackground.ignoresSafeArea() }
-            .scrollDismissesKeyboard(.interactively)
-            .overlay(alignment: .top) { topScrollEdgeFade }
-            .overlay(alignment: .bottom) { bottomScrollEdgeFade }
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .tint(AppTheme.accent)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        searchFocused = true
-                    } label: {
-                        Image(systemName: "magnifyingglass")
+            .onAppear {
+                if updateNotice == nil {
+                    Task { await checkForUpdate() }
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { loopbackConfig != nil },
+                set: { if !$0 { loopbackConfig = nil } }
+            )) {
+                if let loopbackConfig {
+                    LoopbackView(generatedConfiguration: loopbackConfig)
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { shareItems != nil },
+                set: { if !$0 { shareItems = nil } }
+            )) {
+                if let shareItems {
+                    ShareSheet(items: shareItems)
+                }
+            }
+            .fileImporter(isPresented: $showBackupImporter,
+                          allowedContentTypes: [.zip]) { result in
+                guard case .success(let url) = result else { return }
+                Task { await restoreBackup(from: url) }
+            }
+            .alert("Backup", isPresented: Binding(
+                get: { statusMessage != nil },
+                set: { if !$0 { statusMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(statusMessage ?? "")
+            }
+            .alert("Reset settings", isPresented: $showResetConfirm) {
+                Button("Reset", role: .destructive) {
+                    settingsStore.reset()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("All preferences return to their defaults. Sources, libraries, and certificates are untouched.")
+            }
+        }
+    }
+
+    private var appearanceSection: some View {
+        Section {
+            NavigationLink {
+                AppearanceView()
+            } label: {
+                HStack {
+                    Text("Theme, font & tint")
+                    Spacer()
+                    Text(appearance.visualTheme.titleKey)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Appearance")
+        }
+    }
+
+    private var refreshSection: some View {
+        Section {
+            Picker("Source refresh", selection: $settingsStore.refreshPolicy) {
+                Text("Manual only").tag(StoreConfiguration.RefreshPolicy.manual)
+                Text("When the app opens").tag(StoreConfiguration.RefreshPolicy.automatic)
+                Text("Keep them always fresh").tag(StoreConfiguration.RefreshPolicy.aggressive)
+            }
+            Button("Refresh sources now") {
+                Task { await sourceStore.refreshAll() }
+            }
+            if sourceStore.isRefreshing {
+                LabeledContent("Refreshing…") {
+                    ProgressView()
+                }
+            } else if let newest = sourceStore.records.compactMap(\.lastRefreshed).max() {
+                LabeledContent("Last refresh", value: Theme.shortDate(newest))
+            }
+        } header: {
+            Text("Sources")
+        } footer: {
+            Text("The repository feed URL is fixed at build time and always refreshed alongside your own sources.")
+        }
+    }
+
+    private var downloadsSection: some View {
+        Section {
+            Toggle("Allow cellular downloads",
+                   isOn: $settingsStore.allowsCellularDownloads)
+            Toggle("Verify SHA-256 checksums",
+                   isOn: $settingsStore.verifiesDownloads)
+            Toggle("Keep signed packages",
+                   isOn: $settingsStore.retainsSignedPackages)
+            Toggle(isOn: Binding(get: { settingsStore.configuration.enforcesDownloadLimit },
+                                 set: { settingsStore.configuration.enforcesDownloadLimit = $0 })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Size guard")
+                    Text("Refuse downloads larger than \(ByteCountFormatter.string(fromByteCount: DownloadManager.defaultByteLimit, countStyle: .file)).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .onChange(of: settingsStore.configuration.enforcesDownloadLimit) { _, enabled in
+                let limit: Int64? = enabled ? DownloadManager.defaultByteLimit : nil
+                Task { await environment.downloadManager.setByteLimit(limit) }
+            }
+            Toggle(isOn: Binding(get: { environment.clipboardWatcher.isEnabled },
+                                 set: { environment.clipboardWatcher.setEnabled($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Clipboard IPA imports")
+                    Text("Offer a one-time import when a direct IPA link is copied.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Downloads")
+        }
+    }
+
+    private var signingSection: some View {
+        Section {
+            Picker("Signing Mode", selection: $settingsStore.configuration.signingMode) {
+                Text("Automatic").tag(SigningBackendSelection.automatic)
+                Text("Core").tag(SigningBackendSelection.core)
+                Text("Standard").tag(SigningBackendSelection.standard)
+                Text("Native").tag(SigningBackendSelection.native)
+            }
+
+            Button {
+                showAnisetteSheet = true
+            } label: {
+                HStack {
+                    Text("Anisette server")
+                    Spacer()
+                    Text(settingsStore.anisetteServerURL?.host ?? "Not configured")
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .sheet(isPresented: $showAnisetteSheet) {
+                AnisetteServerSheet(serverURLString: Binding(
+                    get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
+                    set: { settingsStore.anisetteServerURL = URL(string: $0) }
+                ))
+            }
+
+            TextField("Account relay", text: Binding(
+                get: { settingsStore.accountRelayURL?.absoluteString ?? "" },
+                set: { settingsStore.accountRelayURL = URL(string: $0) }
+            ))
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            Text(
+                "Relay-based Apple ID password and verification-code transmission is disabled by default. "
+                    + "A native GrandSlam/SRP sign-in is not yet available."
+            )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            LabeledContent("Certificates",
+                           value: "\(signingStore.identities.count)")
+            LabeledContent("Profiles",
+                           value: "\(signingStore.profiles.count)")
+        } header: {
+            Text("Signing")
+        } footer: {
+            Text("Leave these empty to use only imported .p12 certificates and profiles — the fully local path.")
+        }
+    }
+
+    private var installSection: some View {
+        Section {
+            Picker("Default channel", selection: $settingsStore.preferredChannel) {
+                Text("Tunnel").tag(InstallRequest.Channel.tunnel)
+                Text("OTA").tag(InstallRequest.Channel.ota)
+                Text("Export").tag(InstallRequest.Channel.export)
+            }
+            Button("Generate loopback VPN configuration") {
+                guard let keys = LoopbackTunnel.generateKeyPair() else {
+                    loopbackConfig = nil
+                    return
+                }
+                let tunnel = LoopbackTunnel(responderPublicKey: keys.publicKey)
+                loopbackConfig = tunnel.wireGuardConfiguration()
+            }
+            Toggle("Local install server", isOn: Binding(
+                get: { localServerRunning },
+                set: { running in
+                    if running {
+                        startLocalServer()
+                    } else {
+                        environment.installServer.stop()
+                        localServerRunning = false
                     }
-                    .accessibilityLabel("Focus Settings search")
-                    .accessibilityIdentifier("settings.searchCapsule")
-                    .keyboardShortcut("f", modifiers: .command)
-                    .hoverEffect(.highlight)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(searchText.isEmpty ? "Done" : "Clear Search") {
-                        if searchText.isEmpty {
-                            dismiss()
-                        } else {
-                            searchText = ""
-                            searchFocused = false
-                        }
-                    }
-                    .tint(AppTheme.accent)
-                    .accessibilityIdentifier("settings.done")
-                    .keyboardShortcut(.cancelAction)
-                }
+            ))
+            Button("Export trust profile…") {
+                exportTrustProfile()
             }
-            .sheet(isPresented: $showingLogs) {
-                ActivityLogsView(logger: container.diagnostics, initialEventID: nil) { showingLogs = false }
-            }
-            .task(id: preferredAccount?.anisetteServerURL.absoluteString) {
-                await refreshAnisetteCooldownPeriodically()
-            }
-            .task {
-                await Task.yield()
-                proxy.scrollTo(lastScrollAnchor, anchor: .top)
-                await refreshOnActivation()
-            }
-            .onChange(of: scenePhase) { _, phase in
-                guard phase == .active else { return }
-                Task { await refreshOnActivation() }
-            }
+        } header: {
+            Text("Install")
+        } footer: {
+            Text("The loopback configuration is generated on demand — KagiStore never runs a VPN in the background. The local server lets the OTA channel install from this device; export and install the trust profile once so the system accepts its certificate.")
         }
     }
 
-    @MainActor
-    private func refreshOnActivation() async {
-        if let serverURL = preferredAccount?.anisetteServerURL {
-            anisetteCooldownRemaining = await AnisetteServerCircuitBreaker.shared.cooldownRemaining(for: serverURL)
-        } else {
-            anisetteCooldownRemaining = 0
+    private func startLocalServer() {
+        do {
+            let identity = try LocalInstallCA.serverIdentity()
+            try environment.installServer.start(identity: identity.identity)
+            localServerRunning = true
+        } catch {
+            localServerRunning = false
+            statusMessage = "The local install server could not start: \(error.localizedDescription)"
         }
-        do { _ = try await container.checkCertificateHealth() } catch { }
     }
 
-    @MainActor
-    private func refreshAnisetteCooldownPeriodically() async {
-        while !Task.isCancelled {
-            if let serverURL = preferredAccount?.anisetteServerURL {
-                anisetteCooldownRemaining = await AnisetteServerCircuitBreaker.shared.cooldownRemaining(for: serverURL)
-            } else {
-                anisetteCooldownRemaining = 0
+    private func exportTrustProfile() {
+        do {
+            let profile = try LocalInstallCA.trustProfile()
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-Local-Install-CA.mobileconfig")
+            try profile.write(to: url, options: .atomic)
+            shareItems = [url]
+        } catch {
+            statusMessage = "The trust profile could not be created: \(error.localizedDescription)"
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            Button("Export backup") {
+                exportBackup()
             }
-            try? await Task.sleep(for: .seconds(15))
+            Button("Restore backup…") {
+                showBackupImporter = true
+            }
+        } header: {
+            Text("Backup")
+        } footer: {
+            Text("A backup carries your sources, settings, and signing certificates — including private keys — so treat the file as sensitive. Restoring replaces what is stored now.")
         }
     }
 
-    private func jump(to entry: SettingsSearchEntry, using proxy: ScrollViewProxy) {
-        rememberChip(entry.title)
-        lastScrollAnchor = sectionID(for: entry)
-        jumpToSection(lastScrollAnchor, using: proxy)
-    }
-
-    private func sectionID(for entry: SettingsSearchEntry) -> String {
-        let anchor = entry.anchor.lowercased()
-        if anchor.contains("identity") || anchor.contains("anisette") { return "settings.account" }
-        if anchor.contains("revocation") || anchor.contains("certificate") || anchor.contains("signing-policies") { return "settings.trust" }
-        if anchor.contains("engine") || anchor.contains("bundle") || anchor.contains("entitlement") { return "settings.signing" }
-        if anchor.contains("tweak") || anchor.contains("jit") || anchor.contains("container") { return "settings.tweaks" }
-        if anchor.contains("source") || anchor.contains("download") || anchor.contains("clipboard") { return "settings.sources" }
-        if anchor.contains("pairing") || anchor.contains("installation") || anchor.contains("connectivity") { return "settings.pairing" }
-        if anchor.contains("transfer") || anchor.contains("webdav") { return "settings.transfer" }
-        if anchor.contains("appearance") || anchor.contains("theme") { return "settings.appearance" }
-        if anchor.contains("navigation") || anchor.contains("language") { return "settings.navigation" }
-        if anchor.contains("privacy") || anchor.contains("notification") || anchor.contains("spotlight") { return "settings.privacy" }
-        if anchor.contains("storage") || anchor.contains("backup") { return "settings.backup" }
-        if anchor.contains("diagnostic") || anchor.contains("update") || anchor.contains("about") { return "settings.updates" }
-        return switch entry.group {
-        case .general: "settings.appearance"
-        case .signingProtection: "settings.signing"
-        case .connectivityServer: "settings.pairing"
-        case .sourcesNetworkAutomation: "settings.sources"
-        case .appearancePrivacyStorage: "settings.privacy"
-        }
-    }
-
-    private func jumpToSection(_ target: String, using proxy: ScrollViewProxy) {
-        lastScrollAnchor = target
-        highlightedSection = nil
-        Task { @MainActor in
-            await Task.yield()
-            if reduceMotion {
-                proxy.scrollTo(target, anchor: .top)
-            } else {
-                withAnimation(.snappy(duration: 0.22, extraBounce: 0.03)) {
-                    proxy.scrollTo(target, anchor: .top)
+    private var storageSection: some View {
+        Section {
+            ForEach(Self.storageSlices(), id: \.label) { slice in
+                LabeledContent(slice.label) {
+                    Text(ByteCountFormatter.string(fromByteCount: slice.size,
+                                                   countStyle: .file))
+                        .font(.subheadline)
                 }
             }
-            highlightedSection = target
-            try? await Task.sleep(for: .milliseconds(1_200))
-            if highlightedSection == target { highlightedSection = nil }
+            Button("Clear exports") {
+                Self.clear(directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Exports", isDirectory: true))
+                statusMessage = "Exports cleared."
+            }
+            Button("Clear source cache") {
+                Self.clear(directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Sources", isDirectory: true))
+                statusMessage = "Source cache cleared; feeds refresh on next fetch."
+            }
+            Button("Clear finished downloads") {
+                Self.clear(directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Downloads", isDirectory: true))
+                statusMessage = "Finished downloads cleared."
+            }
+            Button("Remove unused packages") {
+                let removed = removeUnusedPackages()
+                statusMessage = removed == 0
+                    ? "No unused packages found."
+                    : "Removed \(removed) unused package(s)."
+            }
+        } header: {
+            Text("Storage")
+        } footer: {
+            Text("Exports, cached feeds, and finished downloads can always be fetched again. Unused packages are files no library entry points at.")
         }
     }
 
-    private func rememberChip(_ value: String) {
-        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty else { return }
-        var values = recentChipStorage.split(separator: "\n").map(String.init).filter { $0 != normalized }
-        values.insert(normalized, at: 0)
-        recentChipStorage = values.prefix(3).joined(separator: "\n")
+    /// One top-level bucket of the workspace with its byte total.
+    private struct StorageSlice {
+        let label: String
+        let size: Int64
+    }
+
+    private static func directorySize(_ url: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
+            total += Int64(values?.fileSize ?? 0)
+        }
+        return total
+    }
+
+    private static func storageSlices() -> [StorageSlice] {
+        let workspace = AppEnvironment.workspaceDirectory
+        let named = [("Exports", "Exports"),
+                     ("Downloads", "Downloads"),
+                     ("Sources", "Source cache")]
+        var slices: [StorageSlice] = named.map { folder, label in
+            StorageSlice(label: label,
+                         size: directorySize(workspace
+                            .appendingPathComponent(folder, isDirectory: true)))
+        }
+        // Loose files at the workspace root are kept packages.
+        let root = (try? FileManager.default.contentsOfDirectory(
+            at: workspace, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        var packages: Int64 = 0
+        for url in root where (try? url.resourceValues(
+            forKeys: [.isDirectoryKey]))?.isDirectory != true {
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+            packages += Int64(values?.fileSize ?? 0)
+        }
+        slices.append(StorageSlice(label: "Kept packages", size: packages))
+        return slices
+    }
+
+    private static func clear(directory: URL) {
+        let contents = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil)) ?? []
+        for item in contents {
+            try? FileManager.default.removeItem(at: item)
+        }
+    }
+
+    /// Deletes workspace files no library entry still points at.
+    private func removeUnusedPackages() -> Int {
+        let workspace = AppEnvironment.workspaceDirectory
+        let referenced = Set(libraryStore.entries.compactMap(\.packageURL)
+            .map { $0.standardizedFileURL.path })
+        let root = (try? FileManager.default.contentsOfDirectory(
+            at: workspace, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        var removed = 0
+        for url in root {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
+            guard values?.isDirectory != true,
+                  !referenced.contains(url.standardizedFileURL.path) else { continue }
+            // Leave the operational folders alone; their contents are
+            // managed by the buttons above.
+            if ["Exports", "Downloads", "Sources"].contains(url.lastPathComponent) {
+                continue
+            }
+            if (try? FileManager.default.removeItem(at: url)) != nil {
+                removed += 1
+            }
+        }
+        return removed
+    }
+
+    private var githubSection: some View {
+        GitHubSettingsView(tokenDraft: $githubTokenDraft,
+                           isSaved: githubTokenSaved,
+                           onSave: saveGitHubToken,
+                           onRemove: removeGitHubToken)
+    }
+
+    /// Persists the token in the credential vault and attaches it to the
+    /// shared source client immediately.
+    private func saveGitHubToken() {
+        let token = githubTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return }
+        do {
+            try environment.credentialVault.store(string: token,
+                                                  forKey: AppEnvironment.githubTokenKey)
+            environment.sourceClient.githubToken = token
+            githubTokenSaved = true
+            githubTokenDraft = ""
+        } catch {
+            statusMessage = "Could not save the token: \(error.localizedDescription)"
+        }
+    }
+
+    private func removeGitHubToken() {
+        try? environment.credentialVault.delete(forKey: AppEnvironment.githubTokenKey)
+        environment.sourceClient.githubToken = nil
+        githubTokenSaved = false
+        githubTokenDraft = ""
+    }
+
+    private var infoSection: some View {
+        AboutView(updateNotice: updateNotice,
+                  updateURL: updateURL,
+                  onOpenUpdate: {
+                      if let updateURL { UIApplication.shared.open(updateURL) }
+                  },
+                  onExportDiagnostics: { shareItems = [diagnosticsText()] },
+                  onReset: { showResetConfirm = true })
+    }
+
+    // MARK: - Backup
+
+    private func exportBackup() {
+        let sources = sourceStore.backupRecordsJSON()
+        let settings = (try? JSONEncoder().encode(settingsStore.configuration)) ?? Data()
+        let certificates = signingStore.exportableCertificates()
+        do {
+            let contents = BackupBundle.Contents(sourcesJSON: sources,
+                                                 settingsJSON: settings,
+                                                 certificates: certificates)
+            let data = try BackupBundle.encode(contents)
+            let stamp = ISO8601DateFormatter().string(from: Date())
+                .replacingOccurrences(of: ":", with: "")
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-backup-\(stamp).zip")
+            try data.write(to: url, options: .atomic)
+            shareItems = [url]
+        } catch {
+            statusMessage = "The backup could not be created: \(error.localizedDescription)"
+        }
+    }
+
+    private func restoreBackup(from url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            statusMessage = "That file could not be read."
+            return
+        }
+        do {
+            let contents = try BackupBundle.decode(data)
+            if !contents.sourcesJSON.isEmpty {
+                try sourceStore.restoreRecords(from: contents.sourcesJSON)
+            }
+            if !contents.settingsJSON.isEmpty,
+               let configuration = try? JSONDecoder().decode(StoreConfiguration.self,
+                                                             from: contents.settingsJSON) {
+                settingsStore.configuration = configuration
+            }
+            for certificate in contents.certificates {
+                signingStore.importP12(data: certificate.p12,
+                                       password: certificate.password,
+                                       profileData: certificate.profile)
+            }
+            statusMessage = "Restored \(contents.certificates.count) certificates."
+        } catch {
+            statusMessage = "The backup could not be restored: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Diagnostics and updates
+
+    private func diagnosticsText() -> String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        var lines: [String] = [
+            "KagiStore diagnostics",
+            "Version \(version) (\(build))",
+            "System \(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
+            "Sources \(sourceStore.records.count) (\(sourceStore.records.filter(\.isEnabled).count) enabled)",
+            "Library entries \(libraryStore.entries.count)",
+            "Certificates \(signingStore.identities.count), profiles \(signingStore.profiles.count)",
+            "Downloads \(downloadStore.items.count)",
+            "Local install server \(environment.installServer.isRunning ? "running" : "stopped")",
+        ]
+        for event in environment.installServer.recentEvents {
+            lines.append("  server \(event.status) \(event.path)")
+        }
+        lines.append("")
+        lines.append("--- Log ---")
+        lines.append(StoreLog.shared.exportText())
+        return lines.joined(separator: "\n")
+    }
+
+    private func checkForUpdate() async {
+        guard let feedString = Bundle.main.object(
+            forInfoDictionaryKey: "KagiRepositoryFeedURL") as? String,
+              let feedURL = URL(string: feedString),
+              let (data, _) = try? await URLSession.shared.data(from: feedURL),
+              let feed = try? JSONDecoder().decode(RepositoryFeed.self, from: data),
+              let latest = feed.apps.first?.version,
+              let current = Bundle.main.object(
+                forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              VersionNumber(latest) > VersionNumber(current) else { return }
+        updateNotice = "Version \(latest) is available"
+        updateURL = feed.apps.first.flatMap { app in
+            app.website.flatMap(URL.init(string:)) ?? app.downloadURL.flatMap(URL.init(string:))
+        } ?? URL(string: "https://github.com/iyanmahbub/KagiStore/releases")
+    }
+
+    /// The repository feed this build checks for its own updates.
+    private struct RepositoryFeed: Decodable {
+        struct App: Decodable {
+            let version: String?
+            let downloadURL: String?
+            let website: String?
+        }
+        let apps: [App]
     }
 }
-
-typealias SettingsFeatureView = SettingsView

@@ -1,0 +1,81 @@
+import SwiftUI
+import UIKit
+import KagiStoreKit
+
+/// One app row in the Store list: icon, name, developer, version.
+struct StoreAppRow: View {
+    let entry: SourceCatalog.Entry
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AppIconView(url: entry.app.iconURL, size: 52)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(entry.app.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if entry.app.featured == true {
+                        Image(systemName: "star.fill")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.warning)
+                            .accessibilityLabel("Featured")
+                    }
+                }
+                if let subtitle = entry.app.subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if let developer = entry.app.developerName {
+                    Text(developer)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                HStack(spacing: 6) {
+                    if let version = entry.newestVersion {
+                        Text(version.versionString)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    if entry.sources.count > 1 {
+                        StatusPill(text: "\(entry.sources.count) sources",
+                                   color: Theme.accentSoft)
+                    }
+                }
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(10)
+        .background(Theme.cardBackground,
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// One category filter chip in a store browse surface.
+struct CategoryChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? Theme.accent : Theme.cardBackground,
+                    in: Capsule()
+                )
+                .foregroundStyle(isSelected ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+    }
+}

@@ -1,0 +1,180 @@
+import SwiftUI
+import KagiStoreKit
+
+/// Accounts destination: every signed-in Apple ID session, team choice,
+/// usage lines the relay reports, and the entry points for adding another
+/// account or retuning the anisette server.
+struct AccountsView: View {
+    @EnvironmentObject private var signingStore: SigningStore
+    @EnvironmentObject private var settingsStore: SettingsStore
+
+    @State private var showingSignIn = false
+    @State private var showingAnisetteSheet = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                screenBackground()
+                content
+            }
+            .navigationTitle("Accounts")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Sign in with Apple ID", systemImage: "person.badge.key") {
+                            showingSignIn = true
+                        }
+                        Button("Anisette server", systemImage: "server.rack") {
+                            showingAnisetteSheet = true
+                        }
+                    } label: {
+                        Label("Add", systemImage: "plus")
+                    }
+                }
+            }
+            .sheet(isPresented: $showingSignIn) {
+                AppleIDSignInSheet()
+            }
+            .sheet(isPresented: $showingAnisetteSheet) {
+                AnisetteServerSheet(serverURLString: Binding(
+                    get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
+                    set: { settingsStore.anisetteServerURL = URL(string: $0) }
+                ))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if signingStore.accounts.isEmpty && signingStore.nativeAppleSessions.isEmpty {
+            EmptyStateView(
+                icon: "person.crop.circle",
+                title: "No accounts yet",
+                message: "Sign in with an Apple ID to create a native Apple session. Developer Portal actions remain separately gated.")
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    ForEach(signingStore.nativeAppleSessions, id: \.email) { session in
+                        nativeSessionRow(session)
+                    }
+                    ForEach(signingStore.accounts, id: \.appleIDEmail) { account in
+                        accountRow(account)
+                    }
+                    anisetteCard
+                }
+                .padding()
+            }
+        }
+    }
+
+    private func nativeSessionRow(_ session: AppleIDNativeSession) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(session.email, systemImage: "person.crop.circle.badge.checkmark")
+                .font(.headline)
+                .lineLimit(1)
+            Text("Native Apple session saved in Keychain. Full session refresh, team inventory, and Developer Portal issuance are unavailable until their authenticated contracts are verified.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack {
+                Button("Refresh session") {
+                    Task { await signingStore.refreshNativeAppleSession(session) }
+                }
+                Spacer()
+                Button("Remove from this device", role: .destructive) {
+                    Task { await signingStore.removeNativeAppleSessionLocally(session) }
+                }
+            }
+            .font(.subheadline)
+        }
+        .padding(14)
+        .cardStyle()
+    }
+
+    private func accountRow(_ account: AccountSession) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 9) {
+                Image(systemName: "person.crop.circle.badge.checkmark")
+                    .font(.title3)
+                    .foregroundStyle(Theme.accent)
+                Text(account.displayEmail)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                if account.appleIDEmail == signingStore.activeAccountID {
+                    StatusPill(text: "Active", color: Theme.success)
+                }
+            }
+            if let team = account.preferredTeam {
+                Text("\(team.name) · Team \(team.identifier)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if account.teams.count > 1 {
+                Picker("Team", selection: Binding(
+                    get: { account.preferredTeamIdentifier ?? account.teams.first?.identifier ?? "" },
+                    set: { signingStore.setPreferredTeam($0) }
+                )) {
+                    ForEach(account.teams, id: \.identifier) { team in
+                        Text(team.name).tag(team.identifier)
+                    }
+                }
+                .font(.caption)
+            }
+            HStack(spacing: 8) {
+                if let team = account.preferredTeam, let used = team.appIDUsed {
+                    Label("\(used) App IDs registered", systemImage: "square.stack.3d.up")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    if let limit = team.appIDLimit {
+                        Text("of \(limit)")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .foregroundStyle(Theme.accent)
+                            .background(Theme.accent.opacity(0.13), in: Capsule())
+                    }
+                } else {
+                    Label("Usage not reported by the relay",
+                          systemImage: "questionmark.circle")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                if account.appleIDEmail == signingStore.activeAccountID {
+                    Button("Sign out") {
+                        signingStore.signOut()
+                    }
+                    .font(.caption.weight(.semibold))
+                } else {
+                    Button("Use") {
+                        signingStore.switchAccount(to: account)
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+            }
+        }
+        .padding(14)
+        .cardStyle()
+    }
+
+    private var anisetteCard: some View {
+        HStack {
+            Image(systemName: "server.rack")
+                .foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Anisette server")
+                    .font(.subheadline.weight(.medium))
+                Text(settingsStore.anisetteServerURL?.host ?? "Not configured")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Change") { showingAnisetteSheet = true }
+                .font(.subheadline)
+        }
+        .padding(14)
+        .cardStyle()
+    }
+}

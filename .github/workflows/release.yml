@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tooling
+        run: brew install xcodegen
+
+      - name: Resolve version
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          VERSION="${VERSION#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build IPA
+        run: |
+          ./scripts/build_ipa.sh \
+            --configuration Release \
+            --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/manifest.plist"
+
+      - name: Compute checksum and size
+        id: digest
+        run: |
+          SHA=$(shasum -a 256 build/KagiStore.ipa | awk '{print $1}')
+          SIZE=$(stat -f%z build/KagiStore.ipa)
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release feed
+        run: |
+          python3 scripts/generate_feed.py \
+            --version "${{ steps.version.outputs.version }}" \
+            --sha256 "${{ steps.digest.outputs.sha256 }}" \
+            --size "${{ steps.digest.outputs.size }}"
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME:-v${{ steps.version.outputs.version }}}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "KagiStore ${{ steps.version.outputs.version }}" \
+              --generate-notes
+          fi
+          gh release upload "$TAG" \
+            build/KagiStore.ipa \
+            build/manifest.plist \
+            docs/website/source.json \
+            --clobber
+
+      - name: Commit refreshed feed
+        run: |
+          if git diff --quiet docs/website/source.json; then
+            echo "feed unchanged"
+            exit 0
+          fi
+          git config user.name "kagistore-release"
+          git config user.email "release@kagistore.invalid"
+          git add docs/website/source.json
+          git commit -m "chore(feed): publish ${{ steps.version.outputs.version }} release entry"
+          git push

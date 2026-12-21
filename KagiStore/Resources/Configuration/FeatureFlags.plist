@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Build-time feature switches. Runtime preferences live in
+         StoreConfiguration; this file records what a given build
+         ships enabled, independent of user settings. -->
+    <key>SourceNews</key>
+    <true/>
+    <key>DownloadSizeGuard</key>
+    <true/>
+    <key>OnDeviceInstall</key>
+    <true/>
+    <key>GitHubTokenAuth</key>
+    <true/>
+    <key>ShareImport</key>
+    <true/>
+</dict>
+</plist>

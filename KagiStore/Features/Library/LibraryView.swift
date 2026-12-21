@@ -1,0 +1,569 @@
+import SwiftUI
+import KagiStoreKit
+import UniformTypeIdentifiers
+
+/// The local library: imported and installed apps, expiry, updates.
+struct LibraryView: View {
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var libraryStore: LibraryStore
+    @EnvironmentObject private var sourceStore: SourceStore
+    @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var settingsStore: SettingsStore
+
+    @State private var showImporter = false
+    @State private var showDownloads = false
+    @State private var refreshReport: String?
+    @State private var selectedLibraryID: String?
+
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// Rows in the order Settings currently asks for.
+    private var entries: [LibraryEntry] {
+        let base = libraryStore.entries
+        switch settingsStore.configuration.librarySort {
+        case .name:
+            return base.sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+        case .added:
+            return base.sorted { $0.importedAt > $1.importedAt }
+        case .version:
+            return base.sorted { $0.parsedVersion > $1.parsedVersion }
+        case .size:
+            return base.sorted { Self.packageSize($0) > Self.packageSize($1) }
+        }
+    }
+
+    private static func packageSize(_ entry: LibraryEntry) -> Int64 {
+        guard let url = entry.packageURL else { return 0 }
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return (attributes?[.size] as? Int64) ?? 0
+    }
+
+    var body: some View {
+        Group {
+            if sizeClass == .regular {
+                librarySplit
+            } else {
+                libraryStack
+            }
+        }
+    }
+
+    /// Compact width: the push stack the app shipped with.
+    private var libraryStack: some View {
+        libraryChrome(
+            NavigationStack {
+                ZStack {
+                    screenBackground()
+                    rowsList(pushes: true)
+                        .navigationDestination(for: String.self) { identifier in
+                            LibraryDetailView(bundleIdentifier: identifier)
+                        }
+                }
+                .navBarGlass()
+                .navigationTitle("Library")
+                .toolbar { libraryToolbar }
+                .refreshable {
+                    sourceStore.rebuildCatalog()
+                    libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                            hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+                }
+            }
+        )
+    }
+
+    /// Regular width (iPad): the same rows in a list column beside
+    /// the same detail view — no iPad-specific feature fork.
+    private var librarySplit: some View {
+        libraryChrome(
+            NavigationSplitView {
+                ZStack {
+                    screenBackground()
+                    rowsList(pushes: false)
+                        .navigationDestination(isPresented: $showDownloads) {
+                            DownloadsView()
+                        }
+                }
+                .navBarGlass()
+                .navigationTitle("Library")
+                .toolbar { libraryToolbar }
+                .refreshable {
+                    sourceStore.rebuildCatalog()
+                    libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                            hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+                }
+            } detail: {
+                splitDetail
+            }
+        )
+    }
+
+    private var splitDetail: some View {
+        ZStack {
+            screenBackground()
+            if let identifier = selectedLibraryID {
+                LibraryDetailView(bundleIdentifier: identifier)
+            } else {
+                EmptyStateView(
+                    icon: "square.stack",
+                    title: "Select an app",
+                    message: "Pick an app from the list to see its details, updates, and actions.")
+            }
+        }
+    }
+
+    /// Importer, refresh report, and import notice — identical in
+    /// both containers.
+    private func libraryChrome<Content: View>(_ base: Content) -> some View {
+        base
+            .alert("Import", isPresented: Binding(
+                get: { environment.importStatus != nil },
+                set: { if !$0 { environment.importStatus = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(environment.importStatus ?? "")
+            }
+            .fileImporter(isPresented: $showImporter,
+                          allowedContentTypes: [.archive, .data],
+                          allowsMultipleSelection: false) { result in
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                Task { await environment.importSelection(from: url) }
+            }
+            .alert("Refresh", isPresented: Binding(
+                get: { refreshReport != nil },
+                set: { if !$0 { refreshReport = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(refreshReport ?? "")
+            }
+    }
+
+    @ToolbarContentBuilder
+    private var libraryToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                showDownloads = true
+            } label: {
+                Label("Downloads", systemImage: "arrow.down.circle")
+            }
+            .badge(downloadStore.activeCount)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button {
+                    showImporter = true
+                } label: {
+                    Label("Import IPA or TIPA", systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    Task { await refreshAll() }
+                } label: {
+                    Label("Refresh all apps", systemImage: "arrow.triangle.2.circlepath")
+                }
+                Picker(selection: $settingsStore.configuration.librarySort) {
+                    ForEach(StoreConfiguration.LibrarySort.allCases,
+                            id: \.self) { sort in
+                        Text(sort.displayName).tag(sort)
+                    }
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+            } label: {
+                Label("Add", systemImage: "plus")
+            }
+        }
+    }
+
+    /// The list column: identical content in both containers; only
+    /// the row interaction differs (push vs selection).
+    @ViewBuilder
+    private func rowsList(pushes: Bool) -> some View {
+        if libraryStore.entries.isEmpty && environment.activeImports.isEmpty {
+            EmptyStateView(
+                icon: "square.stack",
+                title: "Nothing here yet",
+                message: "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed.")
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    if !environment.activeImports.isEmpty {
+                        ForEach(environment.activeImports) { controller in
+                            LibraryImportProgressRow(controller: controller)
+                        }
+                    }
+                    if !libraryStore.updatesAvailable.isEmpty {
+                        updatesBanner
+                    }
+                    ForEach(entries) { entry in
+                        entryRow(entry, pushes: pushes)
+                    }
+                }
+                .padding()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func entryRow(_ entry: LibraryEntry, pushes: Bool) -> some View {
+        if pushes {
+            NavigationLink(value: entry.bundleIdentifier) {
+                LibraryRow(entry: entry)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Button {
+                selectedLibraryID = entry.bundleIdentifier
+            } label: {
+                LibraryRow(entry: entry)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var updatesBanner: some View {
+        HStack {
+            Image(systemName: "arrow.down.circle.fill")
+                .foregroundStyle(Theme.accent)
+            Text("\(libraryStore.updatesAvailable.count) update\(libraryStore.updatesAvailable.count == 1 ? "" : "s") available")
+                .font(.subheadline.weight(.medium))
+            Spacer()
+            Button("Check") {
+                libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+            }
+            .font(.subheadline)
+        }
+        .cardStyle()
+    }
+
+    private func refreshAll() async {
+        sourceStore.rebuildCatalog()
+        libraryStore.checkForUpdates(catalog: sourceStore.catalog,
+                                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+        let report = "Checked \(libraryStore.entries.count) apps. " +
+            "\(libraryStore.updatesAvailable.count) updates, " +
+            "\(libraryStore.needsRefresh.count) need a profile refresh."
+        refreshReport = report
+    }
+}
+
+/// Row for one library entry.
+struct LibraryRow: View {
+    let entry: LibraryEntry
+    @EnvironmentObject private var libraryStore: LibraryStore
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AppIconView(url: nil, size: 46)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(entry.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if entry.hasUpdate {
+                        StatusPill(text: "update", color: Theme.accent)
+                    }
+                }
+                Text("\(entry.bundleIdentifier) · \(entry.versionString)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    StatusPill(text: entry.status.rawValue, color: statusColor)
+                    ExpiryPill(expiry: entry.profileExpiry)
+                }
+            }
+
+            Spacer()
+
+            if entry.needsRefresh {
+                Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                    .foregroundStyle(Theme.warning)
+            }
+        }
+        .cardStyle()
+        .contextMenu {
+            if entry.hasUpdate, let update = entry.updateAvailableVersion {
+                Button {
+                    libraryStore.skipUpdate(bundleIdentifier: entry.bundleIdentifier,
+                                            version: update)
+                } label: {
+                    Label("Skip version \(update)", systemImage: "arrow.uturn.forward")
+                }
+                Button {
+                    libraryStore.ignoreUpdates(bundleIdentifier: entry.bundleIdentifier)
+                } label: {
+                    Label("Ignore updates", systemImage: "bell.slash")
+                }
+            }
+            if entry.updatesIgnored || entry.skippedVersion != nil {
+                Button {
+                    libraryStore.resumeUpdates(bundleIdentifier: entry.bundleIdentifier)
+                } label: {
+                    Label("Resume updates", systemImage: "bell")
+                }
+            }
+        }
+    }
+
+    private var statusColor: Color {
+        switch entry.status {
+        case .installed: return Theme.success
+        case .failed: return Theme.danger
+        case .signing, .installing: return Theme.accent
+        default: return .secondary
+        }
+    }
+}
+
+/// Pushed detail for one library entry: metadata, expiry, actions.
+private struct LibraryDetailView: View {
+    let bundleIdentifier: String
+
+    @EnvironmentObject private var libraryStore: LibraryStore
+    @EnvironmentObject private var signingStore: SigningStore
+    @EnvironmentObject private var settingsStore: SettingsStore
+    @State private var confirmDelete = false
+    @State private var inspection: AppBundleInfo?
+    @State private var readiness: RefreshReadiness?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var entry: LibraryEntry? {
+        libraryStore.entries.first { $0.bundleIdentifier == bundleIdentifier }
+    }
+
+    /// Reads the kept package once so inspection, provisioning audit,
+    /// and refresh readiness can all speak about the real bundle.
+    private func loadInspection() {
+        recomputeReadiness()
+        guard inspection == nil, let url = entry?.packageURL else { return }
+        inspection = try? IPAInspector().inspect(contentsOf: url)
+    }
+
+    /// Collects the package, identity, and profile ingredients into the
+    /// shared verdict type.
+    private func recomputeReadiness() {
+        guard let entry else {
+            readiness = RefreshReadiness(status: .needsPackage)
+            return
+        }
+        let profile = signingStore.matchingProfiles(covering: entry.bundleIdentifier).first
+        readiness = RefreshReadiness.evaluate(hasPackage: entry.packageURL != nil,
+                                              hasIdentity: !signingStore.identities.isEmpty,
+                                              profile: profile)
+    }
+
+    /// What the kept package's executable says: architectures,
+    /// encryption state, and any linked tweak libraries.
+    @ViewBuilder
+    private func inspectionSection(_ info: AppBundleInfo) -> some View {
+        Section("Inspection") {
+            if let archs = info.architectures, !archs.isEmpty {
+                LabeledContent("Architectures") {
+                    HStack(spacing: 4) {
+                        ForEach(archs, id: \.self) { arch in
+                            Text(arch)
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Theme.accent.opacity(0.15),
+                                            in: Capsule())
+                        }
+                    }
+                }
+            }
+            if let encrypted = info.isEncrypted {
+                LabeledContent("Encryption") {
+                    Text(encrypted ? "FairPlay encrypted" : "decrypted")
+                        .font(.subheadline)
+                        .foregroundStyle(encrypted ? Theme.warning : Theme.success)
+                }
+            }
+            if let linked = info.linkedLibraries, !linked.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Linked libraries")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(linked.prefix(8), id: \.self) { path in
+                        Text(path)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    if linked.count > 8 {
+                        Text("and \(linked.count - 8) more…")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            if info.architectures == nil && info.isEncrypted == nil
+                && info.linkedLibraries == nil {
+                Text("Executable facts are unavailable for this package.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Whether every bundle the package signs would be covered by an
+    /// imported profile — the app and each extension, checked against
+    /// the wildcard or exact identifier each profile grants.
+    private var provisioningAuditSection: some View {
+        Section("Provisioning audit") {
+            let targets = auditTargets()
+            if signingStore.profiles.isEmpty {
+                Text("Import a provisioning profile to audit coverage.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(targets, id: \.identifier) { target in
+                    HStack {
+                        Image(systemName: target.covered
+                              ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundStyle(target.covered
+                                             ? Theme.success : Theme.danger)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(target.label)
+                                .font(.subheadline)
+                            Text(target.identifier)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer()
+                        if let profile = target.coveringProfile {
+                            Text(profile.name)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private struct AuditTarget {
+        let label: String
+        let identifier: String
+        let covered: Bool
+        let coveringProfile: ProvisioningProfile?
+    }
+
+    private func auditTargets() -> [AuditTarget] {
+        var identifiers: [(String, String)] = [("App", bundleIdentifier)]
+        if let inspection {
+            identifiers += inspection.extensions.map {
+                ("Extension", $0.bundleIdentifier)
+            }
+        }
+        return identifiers.map { label, identifier in
+            let profile = signingStore.profiles.first {
+                $0.covers(bundleIdentifier: identifier)
+            }
+            return AuditTarget(label: label, identifier: identifier,
+                              covered: profile != nil,
+                              coveringProfile: profile)
+        }
+    }
+
+    /// How ready a refresh is, phrased as the next thing to do.
+    private var refreshReadinessSection: some View {
+        Section("Refresh") {
+            if let readiness {
+                Label {
+                    Text(readiness.summary)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: readiness.isReady
+                        ? "checkmark.circle.fill"
+                        : "arrow.triangle.2.circlepath")
+                        .foregroundStyle(readiness.isReady ? Theme.success : Theme.warning)
+                }
+            } else {
+                Text("Checking refresh readiness…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let entry {
+                List {
+                    Section("App") {
+                        LabeledContent("Name", value: entry.name)
+                        LabeledContent("Bundle ID", value: entry.bundleIdentifier)
+                        LabeledContent("Version", value: entry.versionString)
+                        LabeledContent("Status", value: entry.status.rawValue)
+                    }
+                    Section("Signing") {
+                        LabeledContent("Identity") {
+                            Text(entry.signedWith ?? "not signed yet")
+                        }
+                        LabeledContent("Profile expiry") {
+                            ExpiryPill(expiry: entry.profileExpiry)
+                        }
+                        if entry.signedWith != nil {
+                            let profiles = signingStore.matchingProfiles(covering: bundleIdentifier)
+                            if profiles.isEmpty {
+                                Text("Import a profile covering this app to refresh it.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                LabeledContent("Renewable profiles",
+                                               value: "\(profiles.count)")
+                            }
+                        }
+                    }
+                    if let error = entry.lastError {
+                        Section("Last error") {
+                            Text(error)
+                                .font(.footnote)
+                                .foregroundStyle(Theme.danger)
+                        }
+                    }
+                    if let inspection {
+                        inspectionSection(inspection)
+                    }
+                    provisioningAuditSection
+                    refreshReadinessSection
+                    Section {
+                        Button("Remove from library", role: .destructive) {
+                            confirmDelete = true
+                        }
+                    }
+                }
+                .navigationTitle(entry.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .onAppear(perform: loadInspection)
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active,
+                          settingsStore.configuration.expiryRecheckOnActive else { return }
+                    recomputeReadiness()
+                }
+                .confirmationDialog("Remove \(entry.name)?",
+                                    isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Remove", role: .destructive) {
+                        libraryStore.remove(bundleIdentifier: bundleIdentifier)
+                    }
+                } message: {
+                    Text("The package stays in Files; only KagiStore's record is removed.")
+                }
+            } else {
+                EmptyStateView(icon: "questionmark.circle",
+                               title: "Not found",
+                               message: "This entry is no longer in the library.")
+            }
+        }
+    }
+}
