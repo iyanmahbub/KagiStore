@@ -38,7 +38,7 @@ let package = Package(
             name: "CCompression",
             path: "Sources/CCompression",
             publicHeadersPath: "include",
-            linkerSettings: [.linkedFramework("Compression")]
+            linkerSettings: [.linkedLibrary("compression")]
         ),
         .target(
             name: "KagiStoreKit",
