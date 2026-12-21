@@ -1,6 +1,90 @@
 import Foundation
 import KagiStoreKit
 
+private struct StoredPairingVault: Codable, Sendable {
+    let records: [PairingRecord]
+    let preferredUDID: String?
+}
+
+private struct PairingStoreLoadResult: Sendable {
+    let records: [PairingRecord]
+    let errorMessage: String?
+}
+
+private enum PairingStoreLoader {
+    static func decode(_ data: Data) -> StoredPairingVault? {
+        guard data.count <= 1_000_000 else { return nil }
+        let isoDecoder = JSONDecoder()
+        isoDecoder.dateDecodingStrategy = .iso8601
+        if let stored = try? isoDecoder.decode(StoredPairingVault.self, from: data) {
+            return stored
+        }
+        return try? JSONDecoder().decode(StoredPairingVault.self, from: data)
+    }
+
+    static func restore(vault: CredentialVault, legacyFileURL: URL,
+                        vaultKey: String) -> PairingStoreLoadResult {
+        do {
+            let data = try vault.read(forKey: vaultKey)
+            guard let stored = decode(data) else {
+                return PairingStoreLoadResult(
+                    records: [],
+                    errorMessage: "Saved pairing records are unreadable; existing records were left unchanged.")
+            }
+            return PairingStoreLoadResult(records: stored.records, errorMessage: nil)
+        } catch VaultError.notFound {
+            // Only a genuine missing key is eligible for legacy migration.
+        } catch {
+            return PairingStoreLoadResult(
+                records: [],
+                errorMessage: "Pairing records could not be read from the device Keychain.")
+        }
+
+        let legacyData: Data
+        do {
+            legacyData = try Data(contentsOf: legacyFileURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return PairingStoreLoadResult(records: [], errorMessage: nil)
+        } catch {
+            return PairingStoreLoadResult(
+                records: [],
+                errorMessage: "The legacy pairing file could not be read; it was left untouched.")
+        }
+        guard let legacy = decode(legacyData) else {
+            return PairingStoreLoadResult(
+                records: [],
+                errorMessage: "The legacy pairing file is invalid; it was left untouched.")
+        }
+        do {
+            let stored = StoredPairingVault(
+                records: legacy.records,
+                preferredUDID: legacy.records.first?.deviceUDID)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(stored)
+            guard data.count <= 1_000_000 else {
+                return PairingStoreLoadResult(
+                    records: legacy.records,
+                    errorMessage: "Pairing records exceed the Keychain storage limit; the legacy file was left untouched.")
+            }
+            try vault.store(data, forKey: vaultKey)
+            do {
+                try FileManager.default.removeItem(at: legacyFileURL)
+            } catch {
+                return PairingStoreLoadResult(
+                    records: legacy.records,
+                    errorMessage: "Pairing records migrated, but the legacy file could not be removed.")
+            }
+            return PairingStoreLoadResult(records: legacy.records, errorMessage: nil)
+        } catch {
+            return PairingStoreLoadResult(
+                records: legacy.records,
+                errorMessage: "Pairing records could not be migrated to the device Keychain; the legacy file was left untouched.")
+        }
+    }
+}
+
 /// Reads and writes pairing records in the device-only Keychain and publishes
 /// their non-secret display metadata. Imported pairing payloads never live in
 /// the workspace JSON file; the old file is read once and removed only after a
@@ -13,82 +97,42 @@ final class PairingStore: ObservableObject {
     private let vault: CredentialVault
     private let legacyFileURL: URL
     private let vaultKey = CertificateVaultKeys.pairingRecords
+    private var didLoad = false
+    private var isLoading = false
 
     init(fileURL: URL? = nil, vault: CredentialVault) {
         self.vault = vault
         self.legacyFileURL = fileURL ?? AppEnvironment.workspaceDirectory
             .appendingPathComponent("pairing.json")
-        reload()
     }
 
-    /// The persisted vault, decoded from the Keychain first.
-    private struct StoredVault: Codable {
-        var records: [PairingRecord]
-        var preferredUDID: String?
-    }
-
-    func reload() {
-        do {
-            let data = try vault.read(forKey: vaultKey)
-            guard let stored = decode(data) else {
-                errorMessage = "Saved pairing records are unreadable; existing records were left unchanged."
-                StoreLog.shared.error("pairing", "Stored pairing records could not be decoded.")
-                return
-            }
-            records = stored.records
-            errorMessage = nil
-            return
-        } catch VaultError.notFound {
-            // Only a genuine missing key is eligible for legacy migration.
-        } catch {
-            errorMessage = "Pairing records could not be read from the device Keychain."
-            StoreLog.shared.error("pairing", "Keychain read failed.")
-            return
+    /// Restores Keychain state and performs any legacy migration away from
+    /// the main actor so a cold launch is not held by synchronous Keychain I/O.
+    func reload() async {
+        guard !didLoad, !isLoading else { return }
+        isLoading = true
+        let vault = self.vault
+        let legacyFileURL = self.legacyFileURL
+        let vaultKey = self.vaultKey
+        let result = await Task.detached(priority: .utility) {
+            PairingStoreLoader.restore(vault: vault,
+                                       legacyFileURL: legacyFileURL,
+                                       vaultKey: vaultKey)
+        }.value
+        records = result.records
+        errorMessage = result.errorMessage
+        isLoading = false
+        didLoad = result.errorMessage == nil
+        if errorMessage != nil {
+            StoreLog.shared.notice("pairing", "Saved pairing state could not be fully restored.")
         }
-
-        // Migrate the old plaintext file only when the key is genuinely
-        // absent. Keep the file if the Keychain write or cleanup fails.
-        let legacyData: Data
-        do {
-            legacyData = try Data(contentsOf: legacyFileURL)
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            records = []
-            errorMessage = nil
-            return
-        } catch {
-            errorMessage = "The legacy pairing file could not be read; it was left untouched."
-            StoreLog.shared.error("pairing", "Legacy pairing file could not be read.")
-            return
-        }
-        guard let legacy = decode(legacyData) else {
-            errorMessage = "The legacy pairing file is invalid; it was left untouched."
-            StoreLog.shared.error("pairing", "Legacy pairing data could not be decoded.")
-            return
-        }
-        records = legacy.records
-        guard persist() else { return }
-        do {
-            try FileManager.default.removeItem(at: legacyFileURL)
-        } catch {
-            errorMessage = "Pairing records migrated, but the legacy file could not be removed."
-            StoreLog.shared.notice("pairing", "Legacy pairing file remains after migration.")
-        }
-    }
-
-    private func decode(_ data: Data) -> StoredVault? {
-        guard data.count <= 1_000_000 else { return nil }
-        let isoDecoder = JSONDecoder()
-        isoDecoder.dateDecodingStrategy = .iso8601
-        if let stored = try? isoDecoder.decode(StoredVault.self, from: data) { return stored }
-        // The legacy workspace JSON used JSONEncoder's numeric Date format.
-        return try? JSONDecoder().decode(StoredVault.self, from: data)
     }
 
     /// Persists opaque pairing payloads in the device-only Keychain.
     @discardableResult
     private func persist() -> Bool {
-        let stored = StoredVault(records: records,
-                                 preferredUDID: records.first?.deviceUDID)
+        let stored = StoredPairingVault(records: records,
+                                        preferredUDID: records.first?.deviceUDID)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -100,6 +144,7 @@ final class PairingStore: ObservableObject {
             }
             try vault.store(data, forKey: vaultKey)
             errorMessage = nil
+            didLoad = true
             return true
         } catch {
             errorMessage = "Pairing data could not be saved to the device Keychain."

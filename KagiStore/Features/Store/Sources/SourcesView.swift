@@ -63,6 +63,14 @@ struct SourcesView: View {
                     }
                 }
 
+                if let error = sourceStore.persistenceError {
+                    Section {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                    }
+                }
+
                 if let error = sourceStore.importError {
                     Section {
                         Text(error)

@@ -43,6 +43,25 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         }
     }
 
+    func testCorruptSavedSigningIndexDoesNotPreventStoreRestore() async throws {
+        let vault = InMemoryCredentialVault()
+        try vault.store(string: "not-json", forKey: "identities")
+        let store = SigningStore(vault: vault)
+
+        await store.load()
+
+        XCTAssertTrue(store.identities.isEmpty)
+        XCTAssertNotNil(store.lastError)
+    }
+
+    func testFreshSigningStoreLoadsWithoutKeychainEntries() async {
+        let store = SigningStore(vault: InMemoryCredentialVault())
+        await store.load()
+        XCTAssertTrue(store.identities.isEmpty)
+        XCTAssertTrue(store.accounts.isEmpty)
+        XCTAssertTrue(store.nativeAppleSessions.isEmpty)
+    }
+
     func testImportedIdentityIsUsable() {
         let store = makeStore()
         importFixture(into: store)

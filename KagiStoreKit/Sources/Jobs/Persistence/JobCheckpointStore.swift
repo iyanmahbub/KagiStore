@@ -14,10 +14,14 @@ public actor JobCheckpointStore {
         /// Explicit continuation offset that the job owner has declared
         /// safe to resume without replaying a destructive step.
         public let safeResumeStep: Int?
+        /// Non-secret UI label retained so interrupted work can be shown
+        /// without persisting the request or credentials needed to replay it.
+        public let title: String?
         public let updatedAt: Date
 
         public init(jobID: String, state: JobState, step: Int,
                     safeResumeStep: Int? = nil,
+                    title: String? = nil,
                     updatedAt: Date = Date()) {
             self.jobID = jobID
             self.state = state
@@ -101,6 +105,13 @@ public actor JobCheckpointStore {
     private func validateStep(_ checkpoint: Checkpoint) throws {
         guard checkpoint.step >= 0,
               checkpoint.safeResumeStep.map({ $0 >= 0 && $0 <= checkpoint.step }) ?? true else {
+            throw CheckpointError.invalidStep(checkpoint.jobID)
+        }
+        if let title = checkpoint.title,
+           title.utf8.count > 240
+            || title.unicodeScalars.contains(where: {
+                CharacterSet.controlCharacters.contains($0)
+            }) {
             throw CheckpointError.invalidStep(checkpoint.jobID)
         }
     }

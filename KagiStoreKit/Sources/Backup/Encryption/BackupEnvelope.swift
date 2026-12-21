@@ -101,7 +101,7 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
         }
         let passwordData = Data(password.utf8)
         let hmacKey = SymmetricKey(data: passwordData)
-        var u = Data(HMAC<SHA256>.authenticationCode(
+        var u = Data(HMAC<CryptoKit.SHA256>.authenticationCode(
             for: salt + Data([0, 0, 0, 1]), using: hmacKey))
         var accumulator = [UInt8](u)
         guard accumulator.count == 32 else {
@@ -109,7 +109,7 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
         }
         if iterations > 1 {
             for _ in 1..<iterations {
-                u = Data(HMAC<SHA256>.authenticationCode(for: u, using: hmacKey))
+                u = Data(HMAC<CryptoKit.SHA256>.authenticationCode(for: u, using: hmacKey))
                 for index in accumulator.indices {
                     accumulator[index] ^= u[index]
                 }

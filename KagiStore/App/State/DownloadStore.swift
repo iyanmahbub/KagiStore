@@ -32,6 +32,8 @@ final class DownloadStore: ObservableObject {
         case finished
         case failed
         case cancelled
+        case interrupted
+        case completed
     }
 
     private struct HistoryRecord: Codable {
@@ -60,6 +62,8 @@ final class DownloadStore: ObservableObject {
     private var installAttempts: [UUID: Int] = [:]
     private var observed: Set<UUID> = []
     private var reservedDownloadDestinations: Set<URL> = []
+    private var interruptedHistoryIDs: Set<UUID> = []
+    private var completedHistoryIDs: Set<UUID> = []
     /// Recent progress samples per download, for rate estimation.
     private var samples: [UUID: [(date: Date, received: Int64)]] = [:]
     #if canImport(ActivityKit) && os(iOS)
@@ -123,6 +127,31 @@ final class DownloadStore: ObservableObject {
         guard let installQueue else { return }
         await installQueue.prepareForStartup()
         installQueueNotice = await installQueue.statusMessage()
+        let recovered = await installQueue.recoveredJobs()
+        var insertedRecoveredRow = false
+        for record in recovered {
+            guard let id = UUID(uuidString: record.id),
+                  !items.contains(where: { $0.id == id }) else { continue }
+            let message: String
+            switch record.state {
+            case .completed:
+                message = "This install completed in a previous session. Verify the package and device state before retrying."
+                completedHistoryIDs.insert(id)
+            case .failed:
+                message = "This install failed in a previous session. Review it and submit again if needed."
+            case .cancelled:
+                message = "This install was cancelled in a previous session."
+            case .interrupted, .queued, .preparing, .running, .verifying, .retryPending:
+                message = "This install was interrupted by the previous session and was not replayed. Review it and submit again."
+                interruptedHistoryIDs.insert(id)
+            }
+            items.append(Item(id: id, title: record.title,
+                              state: .failed(message), installProgress: nil,
+                              isInstall: true, speed: nil, eta: nil,
+                              canRetry: false))
+            insertedRecoveredRow = true
+        }
+        if insertedRecoveredRow { persistHistory() }
     }
 
     /// Starts a plain download with progress observation.
@@ -309,6 +338,8 @@ final class DownloadStore: ObservableObject {
         removedIDs.forEach {
             installRequests[$0] = nil
             installAttempts[$0] = nil
+            interruptedHistoryIDs.remove($0)
+            completedHistoryIDs.remove($0)
         }
         persistHistory()
         Task { [weak self] in
@@ -365,7 +396,12 @@ final class DownloadStore: ObservableObject {
         if let item = items.first(where: { $0.id == id }) {
             updateLiveActivity(for: item)
         }
-        if !state.isActive { persistHistory() }
+        if state.isActive {
+            if interruptedHistoryIDs.insert(id).inserted { persistHistory() }
+        } else {
+            interruptedHistoryIDs.remove(id)
+            persistHistory()
+        }
     }
 
     /// Samples progress over the last few seconds and turns the slope
@@ -444,8 +480,11 @@ final class DownloadStore: ObservableObject {
         if let item = items.first(where: { $0.id == id }) {
             updateLiveActivity(for: item)
         }
-        if !state.isActive {
+        if state.isActive {
+            if interruptedHistoryIDs.insert(id).inserted { persistHistory() }
+        } else {
             stopNovaDNSRefresh(for: id)
+            interruptedHistoryIDs.remove(id)
             persistHistory()
         }
         refreshInstallQueueNotice()
@@ -475,6 +514,14 @@ final class DownloadStore: ObservableObject {
                 restoredState = .failed("This item failed before the previous app session ended.")
             case .cancelled:
                 restoredState = .cancelled
+            case .interrupted:
+                interruptedHistoryIDs.insert(entry.id)
+                restoredState = .failed(
+                    "This item was interrupted by the previous app session and was not replayed. Submit it again if needed.")
+            case .completed:
+                completedHistoryIDs.insert(entry.id)
+                restoredState = .failed(
+                    "This install completed in a previous session. Verify its result before retrying.")
             }
             return Item(id: entry.id, title: entry.title, state: restoredState,
                         installProgress: nil, isInstall: entry.isInstall,
@@ -490,13 +537,17 @@ final class DownloadStore: ObservableObject {
                                      destination: destination, isInstall: item.isInstall)
             case .failed:
                 // Do not persist raw server errors; they may contain source URLs.
-                return HistoryRecord(id: item.id, title: item.title, state: .failed,
+                let state: HistoryState = completedHistoryIDs.contains(item.id)
+                    ? .completed
+                    : (interruptedHistoryIDs.contains(item.id) ? .interrupted : .failed)
+                return HistoryRecord(id: item.id, title: item.title, state: state,
                                      destination: nil, isInstall: item.isInstall)
             case .cancelled:
                 return HistoryRecord(id: item.id, title: item.title, state: .cancelled,
                                      destination: nil, isInstall: item.isInstall)
             case .queued, .running, .paused, .verifying:
-                return nil
+                return HistoryRecord(id: item.id, title: item.title, state: .interrupted,
+                                     destination: nil, isInstall: item.isInstall)
             }
         }
         do {

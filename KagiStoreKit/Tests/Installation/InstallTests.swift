@@ -181,7 +181,8 @@ final class InstallTests: XCTestCase {
         try await jobStore.transition(id, to: .preparing)
         try await jobStore.transition(id, to: .running)
         let checkpoints = JobCheckpointStore(directory: directory)
-        try await checkpoints.save(.init(jobID: id, state: .running, step: 3))
+        try await checkpoints.save(.init(jobID: id, state: .running, step: 3,
+                                         title: "Interrupted package"))
         let queue = InstallQueue(
             pipeline: InstallPipeline(material: { _ in
                 throw InstallFailure.identityUnavailable("must not run")
@@ -197,6 +198,11 @@ final class InstallTests: XCTestCase {
         XCTAssertTrue(notice?.contains("not automatically replayed") == true)
         let visibleJobs = await queue.snapshot()
         XCTAssertTrue(visibleJobs.isEmpty)
+        let history = await queue.recoveredJobs()
+        XCTAssertEqual(history.count, 1)
+        XCTAssertEqual(history.first?.title, "Interrupted package")
+        XCTAssertEqual(history.first?.state, .interrupted)
+        XCTAssertEqual(history.first?.step, 3)
     }
 
     func testQueueCancelMarksJobCancelled() async {

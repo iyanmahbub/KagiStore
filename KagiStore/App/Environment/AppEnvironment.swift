@@ -73,9 +73,6 @@ final class AppEnvironment: ObservableObject {
         self.configurationStore = FileConfigurationStore()
         self.credentialVault = KeychainVault()
         self.sourceClient = SourceClient(log: log)
-        if let token = try? self.credentialVault.readString(forKey: Self.githubTokenKey) {
-            self.sourceClient.githubToken = token
-        }
         self.downloadManager = DownloadManager(
             log: log, allowedRoot: Self.workspaceDirectory)
         self.inspector = IPAInspector()
@@ -152,6 +149,20 @@ final class AppEnvironment: ObservableObject {
         guard !bootstrapped else { return }
         bootstrapped = true
 
+        // Keychain access can block on a locked device. Keep it off the main
+        // actor so a cold launch still reaches its first interactive frame.
+        do {
+            let vault = credentialVault
+            let tokenKey = Self.githubTokenKey
+            sourceClient.githubToken = try await Task.detached(priority: .utility) {
+                try vault.readString(forKey: tokenKey)
+            }.value
+        } catch VaultError.notFound {
+            // A missing optional GitHub token is the normal fresh-install case.
+        } catch {
+            log.notice("credentials", "Optional source authentication could not be restored.")
+        }
+
         // The cleaner is scoped to stale, app-prefixed temporary folders and
         // runs before any install jobs are admitted in this process.
         do {
@@ -179,7 +190,8 @@ final class AppEnvironment: ObservableObject {
 
         sourceStore.load()
         libraryStore.load()
-        signingStore.load()
+        await signingStore.load()
+        await pairingStore.reload()
         clipboardWatcher.migrateToOptInDefaultIfNeeded()
         if clipboardWatcher.isEnabled {
             clipboardWatcher.start()

@@ -2,6 +2,27 @@ import Foundation
 import SwiftUI
 import KagiStoreKit
 
+private struct StoredSigningIdentity: Codable, Sendable {
+    let label: String
+    let p12Base64: String
+    let password: String
+    let profileBase64: String
+}
+
+private struct StoredSigningAccount: Codable, Sendable {
+    let email: String
+    let session: AccountSession
+}
+
+private struct SigningStoreLoadSnapshot: Sendable {
+    let identities: [PKCS12Identity]
+    let profiles: [ProvisioningProfile]
+    let accounts: [AccountSession]
+    let nativeAppleSessions: [AppleIDNativeSession]
+    let activeAccountID: String?
+    let warnings: [String]
+}
+
 /// Signing identities, provisioning profiles, and the account session.
 ///
 /// Imported `.p12` files are sealed into the keychain with their password;
@@ -42,57 +63,137 @@ final class SigningStore: ObservableObject {
     private let log: StoreLog
     private let profilesDirectory: URL
     private let identityIndexKey = "identities"
+    private var didLoad = false
 
     init(vault: CredentialVault, log: StoreLog = .shared) {
         self.vault = vault
         self.nativeAppleAuthorizer = GrandSlamNativeAppleAccountAuthorizer(vault: vault)
-        self.nativeAppleSessions = AppleIDSessionVault(vault: vault).loadAll()
         self.log = log
         self.profilesDirectory = AppEnvironment.workspaceDirectory
             .appendingPathComponent("Profiles", isDirectory: true)
-        restoreAccounts()
     }
 
     // MARK: - Loading
 
-    func load() {
-        // Profiles first: they are on disk in plain sight.
-        let manager = FileManager.default
-        if let files = try? manager.contentsOfDirectory(at: profilesDirectory,
-                                                       includingPropertiesForKeys: nil) {
-            for file in files where file.pathExtension == "mobileprovision" {
-                if let profile = try? ProvisioningProfile.parse(contentsOf: file) {
-                    profiles.append(profile)
+    /// Reads Keychain and certificate material away from the main actor.
+    /// PKCS#12 parsing is CPU-heavy on older devices and must not block the
+    /// first frame while the root view is being restored.
+    func load() async {
+        guard !didLoad else { return }
+        didLoad = true
+        let vault = self.vault
+        let profilesDirectory = self.profilesDirectory
+        let identityIndexKey = self.identityIndexKey
+        let snapshot = await Task.detached(priority: .utility) {
+            var warnings: [String] = []
+            var restoredProfiles: [ProvisioningProfile] = []
+            do {
+                let files = try FileManager.default.contentsOfDirectory(
+                    at: profilesDirectory, includingPropertiesForKeys: nil)
+                for file in files where file.pathExtension == "mobileprovision" {
+                    do {
+                        let values = try file.resourceValues(forKeys: [
+                            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+                        ])
+                        guard values.isRegularFile == true,
+                              values.isSymbolicLink != true,
+                              let size = values.fileSize,
+                              size <= 4 * 1_048_576 else {
+                            warnings.append("A saved provisioning profile was unsafe or exceeded size limits.")
+                            continue
+                        }
+                        restoredProfiles.append(try ProvisioningProfile.parse(contentsOf: file))
+                    } catch {
+                        warnings.append("A saved provisioning profile could not be loaded.")
+                    }
                 }
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                // A fresh install has no profile directory.
+            } catch {
+                warnings.append("Saved provisioning profiles could not be read.")
             }
-        }
-        profiles.sort { $0.expirationDate < $1.expirationDate }
+            restoredProfiles.sort { $0.expirationDate < $1.expirationDate }
 
-        // Then identities: each is a keychain blob keyed by index.
-        if let blob = try? vault.readString(forKey: identityIndexKey),
-           let entries = try? JSONDecoder().decode([StoredIdentity].self,
-                                                   from: Data(blob.utf8)) {
-            for entry in entries {
-                guard let p12 = Data(base64Encoded: entry.p12Base64),
-                      let profileData = Data(base64Encoded: entry.profileBase64) else { continue }
+            var restoredIdentities: [PKCS12Identity] = []
+            do {
+                let blob = try vault.readString(forKey: identityIndexKey)
+                let indexData = Data(blob.utf8)
+                guard indexData.count <= 16 * 1_048_576 else {
+                    throw VaultError.unexpectedData
+                }
+                let entries = try JSONDecoder().decode(
+                    [StoredSigningIdentity].self, from: indexData)
+                guard entries.count <= 64 else { throw VaultError.unexpectedData }
+                for entry in entries {
+                    guard let p12 = Data(base64Encoded: entry.p12Base64),
+                          p12.count <= 8 * 1_048_576 else {
+                        warnings.append("A saved signing identity exceeded safe size limits and was skipped.")
+                        continue
+                    }
+                    do {
+                        restoredIdentities.append(try PKCS12Identity.importFrom(
+                            p12, password: entry.password))
+                    } catch {
+                        warnings.append("A saved signing identity could not be restored.")
+                    }
+                }
+            } catch VaultError.notFound {
+                // No signing identities is normal on a fresh install.
+            } catch {
+                warnings.append("The saved signing identity index could not be read.")
+            }
+
+            var restoredAccounts: [AccountSession] = []
+            var activeAccountID: String?
+            do {
+                let data = Data(try vault.readString(forKey: "apple-account").utf8)
+                guard data.count <= 4 * 1_048_576 else { throw VaultError.unexpectedData }
+                let records: [StoredSigningAccount]
                 do {
-                    let identity = try PKCS12Identity.importFrom(p12,
-                                                                password: entry.password)
-                    identities.append(identity)
-                    _ = profileData // profiles are re-read from disk
+                    records = try JSONDecoder().decode(
+                        [StoredSigningAccount].self, from: data)
                 } catch {
-                    log.notice("signing", "Could not restore \(entry.label): \(error)")
+                    do {
+                        records = [try JSONDecoder().decode(
+                            StoredSigningAccount.self, from: data)]
+                    } catch {
+                        warnings.append("Saved account sessions could not be decoded.")
+                        records = []
+                    }
                 }
+                restoredAccounts = records.map(\.session).filter { $0.isValid() }
+                if !restoredAccounts.isEmpty,
+                   let active = try? vault.readString(forKey: "apple-account-active"),
+                   restoredAccounts.contains(where: { $0.appleIDEmail == active }) {
+                    activeAccountID = active
+                } else {
+                    activeAccountID = restoredAccounts.last?.appleIDEmail
+                }
+            } catch VaultError.notFound {
+                // No relay account is normal on a fresh install.
+            } catch {
+                warnings.append("Saved account sessions could not be read.")
             }
-        }
-    }
 
-    /// Record kept in the vault so identities can be re-imported at launch.
-    private struct StoredIdentity: Codable {
-        let label: String
-        let p12Base64: String
-        let password: String
-        let profileBase64: String
+            let nativeSessions = AppleIDSessionVault(vault: vault).loadAll()
+            return SigningStoreLoadSnapshot(
+                identities: restoredIdentities,
+                profiles: restoredProfiles,
+                accounts: restoredAccounts,
+                nativeAppleSessions: nativeSessions,
+                activeAccountID: activeAccountID,
+                warnings: warnings)
+        }.value
+
+        identities = snapshot.identities
+        profiles = snapshot.profiles
+        accounts = snapshot.accounts
+        nativeAppleSessions = snapshot.nativeAppleSessions
+        activeAccountID = snapshot.activeAccountID
+        if !snapshot.warnings.isEmpty {
+            lastError = "Some saved signing data could not be loaded. The app remains available; review or re-import the affected credentials."
+            log.notice("signing", "Saved signing data restore reported recoverable errors.")
+        }
     }
 
     // MARK: - Import
@@ -116,17 +217,17 @@ final class SigningStore: ObservableObject {
         importNotice = nil
         do {
             let identity = try PKCS12Identity.importFrom(data, password: password)
-            var stored: [StoredIdentity]
+            var stored: [StoredSigningIdentity]
             do {
                 let encoded = try vault.readString(forKey: identityIndexKey)
-                stored = try JSONDecoder().decode([StoredIdentity].self,
+                stored = try JSONDecoder().decode([StoredSigningIdentity].self,
                                                    from: Data(encoded.utf8))
             } catch VaultError.notFound {
                 stored = []
             }
             let p12Base64 = data.base64EncodedString()
             stored.removeAll { $0.p12Base64 == p12Base64 }
-            stored.append(StoredIdentity(
+            stored.append(StoredSigningIdentity(
                 label: identity.label,
                 p12Base64: p12Base64,
                 password: password,
@@ -172,7 +273,7 @@ final class SigningStore: ObservableObject {
         guard !certificates.isEmpty else { return 0 }
         struct Prepared {
             let identity: PKCS12Identity
-            let stored: StoredIdentity
+            let stored: StoredSigningIdentity
             let profile: ProvisioningProfile?
             let profileData: Data?
         }
@@ -197,7 +298,7 @@ final class SigningStore: ObservableObject {
             }
             return Prepared(
                 identity: identity,
-                stored: StoredIdentity(
+                stored: StoredSigningIdentity(
                     label: identity.label,
                     p12Base64: certificate.p12.base64EncodedString(),
                     password: certificate.password,
@@ -212,12 +313,12 @@ final class SigningStore: ObservableObject {
         } catch VaultError.notFound {
             oldString = nil
         }
-        let oldEntries: [StoredIdentity]
+        let oldEntries: [StoredSigningIdentity]
         if let oldString {
             guard let data = oldString.data(using: .utf8) else {
                 throw VaultError.unexpectedData
             }
-            oldEntries = try JSONDecoder().decode([StoredIdentity].self, from: data)
+            oldEntries = try JSONDecoder().decode([StoredSigningIdentity].self, from: data)
         } else {
             oldEntries = []
         }
@@ -324,7 +425,7 @@ final class SigningStore: ObservableObject {
     /// bytes, their passwords, and any profile that came with them.
     func exportableCertificates() -> [BackupBundle.SavedCertificate] {
         guard let blob = try? vault.readString(forKey: identityIndexKey),
-              let entries = try? JSONDecoder().decode([StoredIdentity].self,
+              let entries = try? JSONDecoder().decode([StoredSigningIdentity].self,
                                                       from: Data(blob.utf8)) else {
             return []
         }
@@ -518,7 +619,7 @@ final class SigningStore: ObservableObject {
     /// Writes every session and the active pointer to the vault;
     /// failures are logged, never surfaced as operation errors.
     private func persistAccounts() {
-        let records = accounts.map { AccountRecord(email: $0.appleIDEmail,
+        let records = accounts.map { StoredSigningAccount(email: $0.appleIDEmail,
                                                    session: $0) }
         guard let data = try? JSONEncoder().encode(records),
               let text = String(data: data, encoding: .utf8) else { return }
@@ -532,33 +633,6 @@ final class SigningStore: ObservableObject {
         } catch {
             log.notice("signing", "Session persisted with an error: \(error.localizedDescription)")
         }
-    }
-
-    /// Restores saved sessions at launch; expired ones are dropped. A
-    /// blob written before multi-account support holds one record rather
-    /// than a list, and is read as such.
-    private func restoreAccounts() {
-        guard let blob = try? vault.readString(forKey: Self.accountKey) else { return }
-        let data = Data(blob.utf8)
-        let records = (try? JSONDecoder().decode([AccountRecord].self,
-                                                 from: data))
-            ?? (try? JSONDecoder().decode(AccountRecord.self, from: data)).map { [$0] }
-            ?? []
-        accounts = records
-            .filter { $0.session.isValid() }
-            .map { $0.session }
-        guard !accounts.isEmpty else { return }
-        let stored = try? vault.readString(forKey: Self.activeAccountKey)
-        if let stored, accounts.contains(where: { $0.appleIDEmail == stored }) {
-            activeAccountID = stored
-        } else {
-            activeAccountID = accounts.last?.appleIDEmail
-        }
-    }
-
-    private struct AccountRecord: Codable {
-        let email: String
-        let session: AccountSession
     }
 
     private static let accountKey = "apple-account"

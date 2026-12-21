@@ -13,6 +13,7 @@ final class SourceStore: ObservableObject {
     @Published private(set) var catalog = SourceCatalog(sources: [])
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastRefreshErrors: [String: String] = [:]
+    @Published private(set) var persistenceError: String?
     @Published var importError: String?
 
     private let client: SourceClient
@@ -33,15 +34,23 @@ final class SourceStore: ObservableObject {
     // MARK: - Persistence
 
     func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([SourceRecord].self, from: data) else {
+        do {
+            let data = try Data(contentsOf: fileURL)
+            let decoded = try JSONDecoder().decode([SourceRecord].self, from: data)
+            records = decoded.sorted { lhs, rhs in
+                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+                return lhs.sortOrder < rhs.sortOrder
+            }
+            persistenceError = nil
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             records = Self.builtinRecords()
             save()
-            return
-        }
-        records = decoded.sorted { lhs, rhs in
-            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
-            return lhs.sortOrder < rhs.sortOrder
+        } catch {
+            // Preserve corrupt or unreadable user data. Starting with an
+            // empty in-memory list is safer than replacing the only copy.
+            records = Self.builtinRecords()
+            persistenceError = "Saved sources could not be read. The existing file was left untouched."
+            log.error("sources", "Saved source records could not be decoded or read.")
         }
     }
 
@@ -62,17 +71,24 @@ final class SourceStore: ObservableObject {
         let encoded = try encoder.encode(restored)
         try AtomicFileWriter().write(encoded, to: fileURL)
         records = restored
+        persistenceError = nil
         rebuildCatalog()
     }
 
     func save() {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(records) else { return }
-        try? FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        try? data.write(to: fileURL, options: .atomic)
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(records)
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try AtomicFileWriter().write(data, to: fileURL)
+            persistenceError = nil
+        } catch {
+            persistenceError = "Source changes are available for this session but could not be saved. Check available storage and try again."
+            log.error("sources", "Source records could not be persisted.")
+        }
     }
 
     /// First-run state: no sources. The Store tab shows an empty state that

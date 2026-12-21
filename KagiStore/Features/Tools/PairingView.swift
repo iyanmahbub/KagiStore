@@ -48,7 +48,7 @@ struct PairingView: View {
         }
         .navigationTitle("Pairing")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { store.reload() }
+        .task { await store.reload() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

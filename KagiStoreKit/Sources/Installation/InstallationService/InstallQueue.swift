@@ -49,6 +49,8 @@ public actor InstallQueue {
     private var persistenceError: String?
     private var recoveryNotice: String?
     private var checkpointSteps: [UUID: Int] = [:]
+    private var checkpointTitles: [UUID: String] = [:]
+    private var recoveredHistory: [JobRecoveryCoordinator.RecoveredJob] = []
     private var jobs: [Job] = []
     private var runningID: UUID?
     private var cancelledIDs: Set<UUID> = []
@@ -84,21 +86,11 @@ public actor InstallQueue {
         startupPrepared = true
         guard startupReady, let jobStore else { return }
         do {
-            let interrupted = try await jobStore.interruptActiveJobs()
-            if let checkpointStore {
-                let checkpoints = try await checkpointStore.all()
-                let prior = Dictionary(uniqueKeysWithValues:
-                    checkpoints.map { ($0.jobID, $0) })
-                for id in interrupted {
-                    let previous = prior[id]
-                    try await checkpointStore.save(.init(
-                        jobID: id, state: .interrupted,
-                        step: previous?.step ?? 0,
-                        safeResumeStep: nil))
-                }
-            }
-            if !interrupted.isEmpty {
-                recoveryNotice = "\(interrupted.count) install job(s) were interrupted by the previous session and were not automatically replayed. Review and submit them again."
+            recoveredHistory = try await JobRecoveryCoordinator().recover(
+                jobStore: jobStore, checkpointStore: checkpointStore)
+            let interruptedCount = recoveredHistory.filter { $0.state == .interrupted }.count
+            if interruptedCount > 0 {
+                recoveryNotice = "\(interruptedCount) install job(s) were interrupted by the previous session and were not automatically replayed. Review and submit them again."
             }
         } catch {
             startupReady = false
@@ -109,6 +101,12 @@ public actor InstallQueue {
     /// Non-secret status surfaced by the app's install store.
     public func statusMessage() -> String? {
         persistenceError ?? recoveryNotice
+    }
+
+    /// Persisted journal summaries for the UI. No request, URL, credential,
+    /// or replay token is restored from disk.
+    public func recoveredJobs() -> [JobRecoveryCoordinator.RecoveredJob] {
+        recoveredHistory
     }
 
     /// Adds a job and starts the queue if it is idle. A supplied
@@ -140,8 +138,10 @@ public actor InstallQueue {
             if let jobStore {
                 _ = try await jobStore.enqueue(id: id.uuidString)
                 do {
+                    let safeTitle = Self.safeJournalTitle(title)
                     try await checkpointStore?.save(.init(
-                        jobID: id.uuidString, state: .queued, step: 0))
+                        jobID: id.uuidString, state: .queued, step: 0,
+                        title: safeTitle))
                 } catch {
                     try? await jobStore.remove(id: id.uuidString)
                     throw error
@@ -162,6 +162,7 @@ public actor InstallQueue {
                       idempotencyKey: idempotencyKey)
         jobs.append(job)
         checkpointSteps[id] = 0
+        checkpointTitles[id] = Self.safeJournalTitle(title)
         notify(job)
         pump()
         return id
@@ -216,6 +217,7 @@ public actor InstallQueue {
             }
             observers[job.id] = nil
             checkpointSteps[job.id] = nil
+            checkpointTitles[job.id] = nil
         }
         let removableIDs = Set(removable.map(\.id))
         jobs.removeAll { removableIDs.contains($0.id) }
@@ -355,7 +357,8 @@ public actor InstallQueue {
         try await jobStore?.transition(id.uuidString, to: state)
         try await checkpointStore?.save(.init(jobID: id.uuidString,
                                               state: state, step: step,
-                                              safeResumeStep: nil))
+                                              safeResumeStep: nil,
+                                              title: checkpointTitles[id]))
     }
 
     private func applyProgress(_ progress: InstallProgress, jobID: UUID) async {
@@ -378,7 +381,8 @@ public actor InstallQueue {
         do {
             try await checkpointStore.save(.init(jobID: jobID.uuidString,
                                                  state: .running, step: step,
-                                                 safeResumeStep: nil))
+                                                 safeResumeStep: nil,
+                                                 title: checkpointTitles[jobID]))
             checkpointSteps[jobID] = step
         } catch {
             persistenceError = "Install progress could not be checkpointed; the operation is stopping safely: \(error.localizedDescription)"
@@ -394,5 +398,14 @@ public actor InstallQueue {
 
     private func notify(_ job: Job) {
         observers[job.id]?(job)
+    }
+
+    private static func safeJournalTitle(_ title: String) -> String {
+        let scalars = title.unicodeScalars.filter {
+            !CharacterSet.controlCharacters.contains($0)
+        }
+        let result = String(String.UnicodeScalarView(scalars.prefix(120)))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return result.isEmpty ? "Install" : result
     }
 }

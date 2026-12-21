@@ -28,8 +28,11 @@ public struct AppleIDSessionVault: Sendable {
     }
 
     public func loadAll() -> [AppleIDNativeSession] {
-        guard let encoded = try? vault.readString(forKey: Self.indexKey) else { return [] }
-        return encoded.split(separator: "\n").compactMap { rawIdentifier in
+        guard let encoded = try? vault.readString(forKey: Self.indexKey),
+              encoded.utf8.count <= 16_384 else { return [] }
+        let identifiers = encoded.split(separator: "\n")
+        guard identifiers.count <= 64 else { return [] }
+        return identifiers.compactMap { rawIdentifier in
             guard let identifier = try? AppleIDAccountIdentifier(adsid: String(rawIdentifier)) else { return nil }
             return try? load(for: identifier)
         }
