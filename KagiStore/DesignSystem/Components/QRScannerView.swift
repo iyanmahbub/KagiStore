@@ -101,17 +101,20 @@ final class ScannerUIView: UIView, AVCaptureMetadataOutputObjectsDelegate {
         session.startRunning()
     }
 
-    func metadataOutput(
+    nonisolated func metadataOutput(
         _ output: AVCaptureMetadataOutput,
         didOutput metadataObjects: [AVMetadataObject],
         from connection: AVCaptureConnection
     ) {
-        guard !didReport,
+        guard
             let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
             let value = object.stringValue
         else { return }
-        didReport = true
-        session.stopRunning()
-        onScanned?(value)
+        Task { @MainActor [weak self] in
+            guard let self, !self.didReport else { return }
+            self.didReport = true
+            self.session.stopRunning()
+            self.onScanned?(value)
+        }
     }
 }
