@@ -32,6 +32,39 @@ struct AppsCatalogView: View {
 
     var body: some View {
         NavigationStack {
+            navigationContent
+        }
+        .sheet(isPresented: $showSourceSheet) {
+            AnyView(
+                SourcesView()
+                    // A width cap turns the sheet into a side panel
+                    // on iPad instead of a full-screen modal.
+                    .frame(maxWidth: sizeClass == .regular ? 480 : .infinity)
+            )
+        }
+        .sheet(item: $selectedApp) { app in
+            AnyView(AppDetailsView(app: app))
+        }
+        .onAppear {
+            consumePendingNavigation()
+        }
+        .onChange(of: environment.pendingSourcesOpen) { _, open in
+            guard open else { return }
+            environment.pendingSourcesOpen = false
+            showSourceSheet = true
+        }
+        .onChange(of: environment.pendingAppDetail) { _, identifier in
+            guard let identifier else { return }
+            environment.pendingAppDetail = nil
+            presentDetail(identifier)
+        }
+    }
+
+    /// Isolates toolbar preferences from scroll refresh and modal hosts;
+    /// NavigationStack sees one erased page root instead of the full
+    /// ModifiedContent tree for the catalog screen.
+    private var navigationContent: AnyView {
+        AnyView(
             ZStack {
                 screenBackground()
                 content
@@ -54,32 +87,7 @@ struct AppsCatalogView: View {
                     .disabled(sourceStore.isRefreshing)
                 }
             }
-            .sheet(isPresented: $showSourceSheet) {
-                SourcesView()
-                    // A width cap turns the sheet into a side panel
-                    // on iPad instead of a full-screen modal.
-                    .frame(maxWidth: sizeClass == .regular ? 480 : .infinity)
-            }
-            .sheet(item: $selectedApp) { app in
-                AppDetailsView(app: app)
-            }
-            .refreshable {
-                await sourceStore.refreshAll()
-            }
-            .onAppear {
-                consumePendingNavigation()
-            }
-            .onChange(of: environment.pendingSourcesOpen) { _, open in
-                guard open else { return }
-                environment.pendingSourcesOpen = false
-                showSourceSheet = true
-            }
-            .onChange(of: environment.pendingAppDetail) { _, identifier in
-                guard let identifier else { return }
-                environment.pendingAppDetail = nil
-                presentDetail(identifier)
-            }
-        }
+        )
     }
 
     /// A deep link can arrive before this tab has ever been shown, so
@@ -122,6 +130,7 @@ struct AppsCatalogView: View {
                 }
                 .padding(.horizontal)
             }
+            .refreshable { await sourceStore.refreshAll() }
         } else {
             ScrollView {
                 // Same rows, different density: a reflowing grid on
@@ -155,6 +164,7 @@ struct AppsCatalogView: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
+            .refreshable { await sourceStore.refreshAll() }
         }
     }
 

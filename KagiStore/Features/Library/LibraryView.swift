@@ -59,52 +59,49 @@ struct LibraryView: View {
         }
     }
 
-    /// Compact width: the push stack the app shipped with.
+    /// Compact width: the push stack the app shipped with. The stack
+    /// sees an erased page root, while its destination is erased as well.
     private var libraryStack: some View {
         libraryChrome(
-            NavigationStack {
-                ZStack {
-                    screenBackground()
-                    rowsList(pushes: true)
-                        .navigationDestination(for: String.self) { identifier in
-                            LibraryDetailView(bundleIdentifier: identifier)
+            AnyView(
+                NavigationStack {
+                    AnyView(
+                        ZStack {
+                            screenBackground()
+                            rowsList(pushes: true)
+                                .navigationDestination(for: String.self) { identifier in
+                                    AnyView(LibraryDetailView(bundleIdentifier: identifier))
+                                }
                         }
+                        .navigationTitle("Library")
+                        .toolbar { libraryToolbar }
+                    )
                 }
-                .navigationTitle("Library")
-                .toolbar { libraryToolbar }
-                .refreshable {
-                    sourceStore.rebuildCatalog()
-                    libraryStore.checkForUpdates(
-                        catalog: sourceStore.catalog,
-                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
-                }
-            }
+            )
         )
     }
 
-    /// Regular width (iPad): the same rows in a list column beside
-    /// the same detail view — no separate tablet feature.
+    /// Regular width (iPad): each split column has its own erased root,
+    /// separating list toolbar preferences from the detail subtree.
     private var librarySplit: some View {
         libraryChrome(
-            NavigationSplitView {
-                ZStack {
-                    screenBackground()
-                    rowsList(pushes: false)
-                        .navigationDestination(isPresented: $showDownloads) {
-                            DownloadsView()
+            AnyView(
+                NavigationSplitView {
+                    AnyView(
+                        ZStack {
+                            screenBackground()
+                            rowsList(pushes: false)
+                                .navigationDestination(isPresented: $showDownloads) {
+                                    AnyView(DownloadsView())
+                                }
                         }
+                        .navigationTitle("Library")
+                        .toolbar { libraryToolbar }
+                    )
+                } detail: {
+                    AnyView(splitDetail)
                 }
-                .navigationTitle("Library")
-                .toolbar { libraryToolbar }
-                .refreshable {
-                    sourceStore.rebuildCatalog()
-                    libraryStore.checkForUpdates(
-                        catalog: sourceStore.catalog,
-                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
-                }
-            } detail: {
-                splitDetail
-            }
+            )
         )
     }
 
@@ -124,8 +121,9 @@ struct LibraryView: View {
 
     /// Importer, refresh report, and import notice — identical in
     /// both containers.
-    private func libraryChrome<Content: View>(_ base: Content) -> some View {
-        base
+    private func libraryChrome(_ base: AnyView) -> AnyView {
+        AnyView(
+            base
             .alert(
                 "Import",
                 isPresented: Binding(
@@ -167,6 +165,7 @@ struct LibraryView: View {
             } message: {
                 Text(batchNotice ?? "")
             }
+        )
     }
 
     @ToolbarContentBuilder
@@ -227,40 +226,47 @@ struct LibraryView: View {
 
     /// The list column: identical content in both containers; only
     /// the row interaction differs (push vs selection).
-    @ViewBuilder
     private func rowsList(pushes: Bool) -> some View {
-        if libraryStore.entries.isEmpty && environment.activeImports.isEmpty
-            && libraryStore.persistenceError == nil
-        {
-            EmptyStateView(
-                icon: "square.stack",
-                title: "Nothing here yet",
-                message:
-                    "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed."
-            )
-        } else {
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    if let persistenceError = libraryStore.persistenceError {
-                        Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.danger)
-                            .cardStyle()
-                    }
-                    if !environment.activeImports.isEmpty {
-                        ForEach(environment.activeImports) { controller in
-                            LibraryImportProgressRow(controller: controller)
+        Group {
+            if libraryStore.entries.isEmpty && environment.activeImports.isEmpty
+                && libraryStore.persistenceError == nil
+            {
+                EmptyStateView(
+                    icon: "square.stack",
+                    title: "Nothing here yet",
+                    message:
+                        "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed."
+                )
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        if let persistenceError = libraryStore.persistenceError {
+                            Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.danger)
+                                .cardStyle()
+                        }
+                        if !environment.activeImports.isEmpty {
+                            ForEach(environment.activeImports) { controller in
+                                LibraryImportProgressRow(controller: controller)
+                            }
+                        }
+                        if !libraryStore.updatesAvailable.isEmpty {
+                            updatesBanner
+                        }
+                        ForEach(entries) { entry in
+                            entryRow(entry, pushes: pushes)
                         }
                     }
-                    if !libraryStore.updatesAvailable.isEmpty {
-                        updatesBanner
-                    }
-                    ForEach(entries) { entry in
-                        entryRow(entry, pushes: pushes)
-                    }
+                    .padding()
                 }
-                .padding()
             }
+        }
+        .refreshable {
+            sourceStore.rebuildCatalog()
+            libraryStore.checkForUpdates(
+                catalog: sourceStore.catalog,
+                hasUsableIdentity: environment.signingStore.hasUsableIdentity)
         }
     }
 

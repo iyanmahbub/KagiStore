@@ -34,22 +34,31 @@ private struct KagiStoreRuntimeRoot: View {
     @StateObject private var appearance = AppearanceStore.shared
 
     var body: some View {
-        RootTabView()
-            .environmentObject(environment)
-            .environmentObject(environment.sourceStore)
-            .environmentObject(environment.libraryStore)
-            .environmentObject(environment.downloadStore)
-            .environmentObject(environment.signingStore)
-            .environmentObject(environment.settingsStore)
-            .environmentObject(environment.pairingStore)
-            .environmentObject(environment.packageOptionsStore)
-            .environmentObject(appearance)
-            .preferredColorScheme(appearance.effectiveColorScheme)
+        configuredTabs
             .onOpenURL { url in
                 environment.handleDeepLink(url)
             }
             .task {
                 await environment.bootstrap()
             }
+    }
+
+    /// Collapse the environment-injection modifier stack before adding
+    /// scene lifecycle modifiers. This keeps the WindowGroup root's
+    /// concrete SwiftUI metadata independent of the dependency list.
+    private var configuredTabs: AnyView {
+        AnyView(
+            RootTabView()
+                .environmentObject(environment)
+                .environmentObject(environment.sourceStore)
+                .environmentObject(environment.libraryStore)
+                .environmentObject(environment.downloadStore)
+                .environmentObject(environment.signingStore)
+                .environmentObject(environment.settingsStore)
+                .environmentObject(environment.pairingStore)
+                .environmentObject(environment.packageOptionsStore)
+                .environmentObject(appearance)
+                .preferredColorScheme(appearance.effectiveColorScheme)
+        )
     }
 }

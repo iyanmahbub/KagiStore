@@ -29,61 +29,63 @@ struct ActivityView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                if downloadStore.items.isEmpty {
-                    ContentUnavailableView(
-                        "No recent jobs",
-                        systemImage: "arrow.down.circle",
-                        description: Text("Downloads and installs will appear here while they run and after they finish."))
-                } else {
-                    ForEach(downloadStore.items.reversed()) { item in
-                        ActivityJobRow(item: item) { action in
-                            switch action {
-                            case .cancel: downloadStore.cancel(id: item.id)
-                            case .retry: downloadStore.retry(id: item.id)
-                            case .pause: downloadStore.pause(id: item.id)
-                            case .resume: downloadStore.resume(id: item.id)
+        AnyView(
+            List {
+                Section {
+                    if downloadStore.items.isEmpty {
+                        ContentUnavailableView(
+                            "No recent jobs",
+                            systemImage: "arrow.down.circle",
+                            description: Text("Downloads and installs will appear here while they run and after they finish."))
+                    } else {
+                        ForEach(downloadStore.items.reversed()) { item in
+                            ActivityJobRow(item: item) { action in
+                                switch action {
+                                case .cancel: downloadStore.cancel(id: item.id)
+                                case .retry: downloadStore.retry(id: item.id)
+                                case .pause: downloadStore.pause(id: item.id)
+                                case .resume: downloadStore.resume(id: item.id)
+                                }
                             }
                         }
                     }
-                }
-            } header: {
-                HStack {
-                    Text("Downloads & installs")
-                    Spacer()
-                    if downloadStore.activeCount > 0 {
-                        Text("\(downloadStore.activeCount) active")
-                            .foregroundStyle(.secondary)
+                } header: {
+                    HStack {
+                        Text("Downloads & installs")
+                        Spacer()
+                        if downloadStore.activeCount > 0 {
+                            Text("\(downloadStore.activeCount) active")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
-            }
 
-            Section {
-                Picker("Minimum level", selection: $selectedLevel) {
-                    Text("Debug and above").tag(LogLevel.debug)
-                    Text("Info and above").tag(LogLevel.info)
-                    Text("Notices and errors").tag(LogLevel.notice)
-                    Text("Errors only").tag(LogLevel.error)
-                }
-                if visibleEntries.isEmpty {
-                    ContentUnavailableView(
-                        searchText.isEmpty ? "No log entries" : "No matching entries",
-                        systemImage: "text.alignleft",
-                        description: Text("KagiStore keeps a bounded, redacted diagnostic log on this device."))
-                } else {
-                    ForEach(Array(visibleEntries.enumerated()), id: \.offset) { item in
-                        LogEntryRow(entry: item.element)
+                Section {
+                    Picker("Minimum level", selection: $selectedLevel) {
+                        Text("Debug and above").tag(LogLevel.debug)
+                        Text("Info and above").tag(LogLevel.info)
+                        Text("Notices and errors").tag(LogLevel.notice)
+                        Text("Errors only").tag(LogLevel.error)
                     }
+                    if visibleEntries.isEmpty {
+                        ContentUnavailableView(
+                            searchText.isEmpty ? "No log entries" : "No matching entries",
+                            systemImage: "text.alignleft",
+                            description: Text("KagiStore keeps a bounded, redacted diagnostic log on this device."))
+                    } else {
+                        ForEach(Array(visibleEntries.enumerated()), id: \.offset) { item in
+                            LogEntryRow(entry: item.element)
+                        }
+                    }
+                } header: {
+                    Text("Diagnostics · \(entries.count) recent entries")
+                } footer: {
+                    Text("Log entries are redacted before storage. Review any report before sharing it.")
                 }
-            } header: {
-                Text("Diagnostics · \(entries.count) recent entries")
-            } footer: {
-                Text("Log entries are redacted before storage. Review any report before sharing it.")
             }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle("Activity")
+                .listStyle(.insetGrouped)
+                .navigationTitle("Activity")
+        )
         .searchable(text: $searchText, prompt: "Filter activity")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

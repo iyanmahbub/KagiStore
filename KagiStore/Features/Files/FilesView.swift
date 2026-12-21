@@ -620,6 +620,52 @@ private struct ArchiveContentsSheet: View {
 
     var body: some View {
         NavigationStack {
+            archiveContent
+        }
+        .task { load() }
+        .sheet(
+            isPresented: Binding(
+                get: { selectedText != nil },
+                set: { if !$0 { selectedText = nil } }
+            )
+        ) {
+            if let selectedText {
+                AnyView(
+                    NavigationStack {
+                        AnyView(
+                            ScrollView {
+                                Text(selectedText)
+                                    .textSelection(.enabled)
+                                    .font(.system(.body, design: .monospaced))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding()
+                            }
+                            .navigationTitle("Archive member")
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button("Done") { self.selectedText = nil }
+                                }
+                            }
+                        )
+                    }
+                )
+            }
+        }
+        .alert(
+            "Archive member",
+            isPresented: Binding(
+                get: { status != nil && selectedText == nil },
+                set: { if !$0 { status = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { status = nil }
+        } message: {
+            Text(status ?? "")
+        }
+    }
+
+    private var archiveContent: AnyView {
+        AnyView(
             List {
                 if let status {
                     ContentUnavailableView(
@@ -655,37 +701,7 @@ private struct ArchiveContentsSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .task { load() }
-            .sheet(
-                isPresented: Binding(
-                    get: { selectedText != nil },
-                    set: { if !$0 { selectedText = nil } }
-                )
-            ) {
-                if let selectedText {
-                    NavigationStack {
-                        ScrollView {
-                            Text(selectedText).textSelection(.enabled).font(.system(.body, design: .monospaced)).frame(
-                                maxWidth: .infinity, alignment: .leading
-                            ).padding()
-                        }
-                        .navigationTitle("Archive member")
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { self.selectedText = nil } } }
-                    }
-                }
-            }
-            .alert(
-                "Archive member",
-                isPresented: Binding(
-                    get: { status != nil && selectedText == nil },
-                    set: { if !$0 { status = nil } }
-                )
-            ) {
-                Button("OK", role: .cancel) { status = nil }
-            } message: {
-                Text(status ?? "")
-            }
-        }
+        )
     }
 
     private func load() {

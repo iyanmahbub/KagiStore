@@ -20,57 +20,59 @@ struct SourceNewsView: View {
     }
 
     var body: some View {
-        List {
-            if sourcesWithNews.isEmpty {
-                ContentUnavailableView(
-                    "No source news",
-                    systemImage: "newspaper",
-                    description: Text("Enabled sources have not published news items yet. Refresh sources to check for updates."))
-            } else {
-                ForEach(sourcesWithNews, id: \.id) { source in
-                    Section {
-                        ForEach(source.news.filter { matches($0, source: source) }) { item in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(item.title)
-                                    .font(.headline)
-                                if let caption = item.caption, !caption.isEmpty {
-                                    Text(caption)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+        AnyView(
+            List {
+                if sourcesWithNews.isEmpty {
+                    ContentUnavailableView(
+                        "No source news",
+                        systemImage: "newspaper",
+                        description: Text("Enabled sources have not published news items yet. Refresh sources to check for updates."))
+                } else {
+                    ForEach(sourcesWithNews, id: \.id) { source in
+                        Section {
+                            ForEach(source.news.filter { matches($0, source: source) }) { item in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(item.title)
+                                        .font(.headline)
+                                    if let caption = item.caption, !caption.isEmpty {
+                                        Text(caption)
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    HStack(spacing: 8) {
+                                        if let date = item.date {
+                                            Text(date, style: .date)
+                                                .font(.caption)
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        if let appIdentifier = item.appIdentifier {
+                                            Text(appIdentifier)
+                                                .font(.caption2.monospaced())
+                                                .foregroundStyle(.tertiary)
+                                                .lineLimit(1)
+                                        }
+                                        if let url = item.url {
+                                            Link("Read more", destination: url)
+                                                .font(.caption.weight(.medium))
+                                        }
+                                    }
                                 }
-                                HStack(spacing: 8) {
-                                    if let date = item.date {
-                                        Text(date, style: .date)
-                                            .font(.caption)
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                    if let appIdentifier = item.appIdentifier {
-                                        Text(appIdentifier)
-                                            .font(.caption2.monospaced())
-                                            .foregroundStyle(.tertiary)
-                                            .lineLimit(1)
-                                    }
-                                    if let url = item.url {
-                                        Link("Read more", destination: url)
-                                            .font(.caption.weight(.medium))
-                                    }
-                                }
+                                .padding(.vertical, 3)
                             }
-                            .padding(.vertical, 3)
-                        }
-                    } header: {
-                        HStack {
-                            Text(source.name)
-                            Spacer()
-                            Text("\(source.news.filter { matches($0, source: source) }.count)")
-                                .foregroundStyle(.secondary)
+                        } header: {
+                            HStack {
+                                Text(source.name)
+                                Spacer()
+                                Text("\(source.news.filter { matches($0, source: source) }.count)")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
             }
-        }
-        .navigationTitle("Source News")
-        .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Source News")
+            .navigationBarTitleDisplayMode(.inline)
+        )
         .searchable(text: $searchText, prompt: "Search source news")
     }
 

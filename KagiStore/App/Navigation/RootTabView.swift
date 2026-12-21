@@ -69,21 +69,14 @@ struct RootTabView: View {
                 .tag(RootTab.library)
 
             mountedTab(.search) {
-                NavigationStack { SearchView() }
+                NavigationStack { AnyView(SearchView()) }
             }
             .tabItem { Label("Search", systemImage: "magnifyingglass") }
             .tag(RootTab.search)
         }
         .tint(Theme.accent)
         .overlay(alignment: .bottom) {
-            if let suggestion = environment.clipboardWatcher.suggestion {
-                ClipboardImportPrompt(
-                    suggestion: suggestion,
-                    watcher: environment.clipboardWatcher,
-                    downloads: downloadStore
-                )
-                .padding(.bottom, 12)
-            }
+            clipboardOverlay
         }
         .sheet(item: $environment.profileRequest) { request in
             profileDestination(request.target, tool: request.tool)
@@ -105,15 +98,27 @@ struct RootTabView: View {
         }
     }
 
-    /// Leaves inactive tabs as a lightweight placeholder so their
-    /// NavigationStacks, toolbars, and search fields are not constructed
-    /// while SwiftUI resolves the first selected tab's toolbar graph.
-    /// Erases each tab's concrete view type before it enters `TabView`.
-    /// The root screens carry deep navigation, toolbar, refresh, and
-    /// presentation modifier trees; keeping those concrete types in the
-    /// tab container makes SwiftUI's launch-time generic metadata and
-    /// preference graph unnecessarily recursive. Inactive tabs remain
-    /// lightweight until selected, then their erased root is retained.
+    /// Erases the optional overlay host so clipboard presentation does
+    /// not add its own conditional type tree to the TabView preferences.
+    private var clipboardOverlay: AnyView {
+        guard let suggestion = environment.clipboardWatcher.suggestion else {
+            return AnyView(EmptyView())
+        }
+        return AnyView(
+            ClipboardImportPrompt(
+                suggestion: suggestion,
+                watcher: environment.clipboardWatcher,
+                downloads: downloadStore
+            )
+            .padding(.bottom, 12)
+        )
+    }
+
+    /// Leaves inactive tabs as lightweight placeholders so their
+    /// NavigationStacks, toolbars, and search fields are not mounted
+    /// until selected. Each mounted root is erased at the tab boundary;
+    /// complex navigation pages also establish narrower boundaries
+    /// inside their own stacks and presentation hosts.
     private func mountedTab<Content: View>(
         _ tab: RootTab,
         @ViewBuilder content: () -> Content

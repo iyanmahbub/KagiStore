@@ -33,6 +33,25 @@ struct TodayView: View {
 
     var body: some View {
         NavigationStack {
+            navigationContent
+        }
+        .sheet(isPresented: $showSourceSheet) {
+            AnyView(
+                SourcesView()
+                    // Side-panel width on iPad, full width on iPhone.
+                    .frame(maxWidth: sizeClass == .regular ? 480 : .infinity)
+            )
+        }
+        .sheet(item: $selectedApp) { app in
+            AnyView(AppDetailsView(app: app))
+        }
+    }
+
+    /// Keep the navigation container's root type erased. Toolbar
+    /// preferences stay inside this page boundary; pull-to-refresh is
+    /// attached to its ScrollView rather than the toolbar-bearing root.
+    private var navigationContent: AnyView {
+        AnyView(
             ZStack {
                 screenBackground()
                 content
@@ -63,21 +82,7 @@ struct TodayView: View {
                     .disabled(sourceStore.isRefreshing)
                 }
             }
-            .sheet(isPresented: $showSourceSheet) {
-                SourcesView()
-                    // Side-panel width on iPad, full width on iPhone.
-                    .frame(maxWidth: sizeClass == .regular ? 480 : .infinity)
-            }
-            .sheet(item: $selectedApp) { app in
-                AppDetailsView(app: app)
-            }
-            .refreshable {
-                await sourceStore.refreshAll()
-                libraryStore.checkForUpdates(
-                    catalog: sourceStore.catalog,
-                    hasUsableIdentity: environment.signingStore.hasUsableIdentity)
-            }
-        }
+        )
     }
 
     @ViewBuilder
@@ -117,6 +122,12 @@ struct TodayView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.immediately)
+        .refreshable {
+            await sourceStore.refreshAll()
+            libraryStore.checkForUpdates(
+                catalog: sourceStore.catalog,
+                hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+        }
     }
 
     /// Shelf destinations — the browse entry points every catalog
@@ -177,7 +188,7 @@ struct TodayView: View {
         @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink {
-            destination()
+            AnyView(destination())
         } label: {
             shelfLabel(title, icon: icon)
         }

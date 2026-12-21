@@ -28,6 +28,17 @@ struct GamesCatalogView: View {
 
     var body: some View {
         NavigationStack {
+            navigationContent
+        }
+        .sheet(item: $selectedApp) { app in
+            AnyView(AppDetailsView(app: app))
+        }
+    }
+
+    /// The navigation container hosts an erased page root. Pull-to-refresh
+    /// lives on the individual scrolling branch, outside the toolbar graph.
+    private var navigationContent: AnyView {
+        AnyView(
             ZStack {
                 screenBackground()
                 content
@@ -43,13 +54,7 @@ struct GamesCatalogView: View {
                     .disabled(sourceStore.isRefreshing)
                 }
             }
-            .sheet(item: $selectedApp) { app in
-                AppDetailsView(app: app)
-            }
-            .refreshable {
-                await sourceStore.refreshAll()
-            }
-        }
+        )
     }
 
     @ViewBuilder
@@ -63,6 +68,7 @@ struct GamesCatalogView: View {
                 )
                 .padding(.top, 60)
             }
+            .refreshable { await sourceStore.refreshAll() }
         } else {
             ScrollView {
                 // Same rows, different density: grid on regular
@@ -85,6 +91,7 @@ struct GamesCatalogView: View {
                     .padding(.bottom, 24)
                 }
             }
+            .refreshable { await sourceStore.refreshAll() }
         }
     }
 
