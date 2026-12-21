@@ -68,11 +68,46 @@ jobs:
 
       - name: Record checksum and executable slice UUID
         run: |
-          APP=$(find build/DerivedData/Build/Products/Release-iphoneos \
-            -maxdepth 1 -name '*.app' | head -n 1)
-          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
-          UUIDS=$(xcrun dwarfdump --uuid "$APP/$EXECUTABLE")
-          printf '%s\n' "$UUIDS" > build/KagiStore-unsigned.slice-uuid.txt
+          IPA_STAGE=$(mktemp -d)
+          ditto -x -k build/KagiStore-unsigned.ipa "$IPA_STAGE"
+          APP="$IPA_STAGE/Payload/KagiStore.app"
+          INFO="$APP/Info.plist"
+          BINARY="$APP/KagiStore"
+          plutil -lint "$INFO"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO")
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")
+          if [ "$BUNDLE_ID" != "app.kagistore.ios" ] || [ "$EXECUTABLE" != "KagiStore" ]; then
+            echo "unexpected app identity: bundle=$BUNDLE_ID executable=$EXECUTABLE" >&2
+            exit 1
+          fi
+          UUID_LINES=$(xcrun dwarfdump --uuid "$BINARY")
+          UUIDS=$(echo "$UUID_LINES" | awk '{print $2 " " $3}')
+          DWARF_UUIDS=$(echo "$UUID_LINES" | awk '{print tolower($2)}' | sort)
+          LC_UUIDS=$(xcrun otool -l "$BINARY" | awk '$1 == "cmd" && $2 == "LC_UUID" { wanted=1; next } wanted && $1 == "uuid" { print tolower($2); wanted=0 }' | sort)
+          if [ -z "$DWARF_UUIDS" ] || [ "$DWARF_UUIDS" != "$LC_UUIDS" ]; then
+            echo "LC_UUID does not match dwarfdump output" >&2
+            echo "dwarfdump UUIDs: $DWARF_UUIDS" >&2
+            echo "otool LC_UUIDs: $LC_UUIDS" >&2
+            exit 1
+          fi
+          OLD_UUID="4e976f1c-26d7-377f-ab34-643b25109743"
+          if echo "$DWARF_UUIDS" | grep -Fqi "$OLD_UUID"; then
+            echo "unsigned IPA still has stale LC_UUID $OLD_UUID" >&2
+            exit 1
+          fi
+          BUILT_APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          BUILT_UUIDS=$(xcrun dwarfdump --uuid "$BUILT_APP/$EXECUTABLE" | awk '{print tolower($2)}' | sort)
+          if [ "$DWARF_UUIDS" != "$BUILT_UUIDS" ]; then
+            echo "packaged LC_UUID differs from built app" >&2
+            exit 1
+          fi
+          HAS_CODE_SIGNATURE=$(xcrun otool -l "$BINARY" | awk '$1 == "cmd" && $2 == "LC_CODE_SIGNATURE" { found=1 } END { print found+0 }')
+          if [ -e "$APP/embedded.mobileprovision" ] || [ -e "$APP/_CodeSignature" ] || [ "$HAS_CODE_SIGNATURE" -eq 1 ]; then
+            echo "unsigned app unexpectedly contains a provisioning profile or code signature/entitlements" >&2
+            exit 1
+          fi
+          echo "$UUIDS" > build/KagiStore-unsigned.slice-uuid.txt
+          echo "::notice title=Unsigned IPA executable LC_UUID::$UUIDS"
           SHA=$(shasum -a 256 build/KagiStore-unsigned.ipa | awk '{print $1}')
           SIZE=$(stat -f%z build/KagiStore-unsigned.ipa)
           {
@@ -82,6 +117,9 @@ jobs:
             echo "- Size: $SIZE bytes"
             echo "- SHA-256: \`$SHA\`"
             echo "- Executable slice UUID: \`$UUIDS\`"
+            echo "- LC_UUID: matches both otool and dwarfdump; differs from the reported stale UUID."
+            echo "- Bundle identity: $BUNDLE_ID (Info.plist lint passed)."
+            echo "- Entitlements/signing: no embedded.mobileprovision, _CodeSignature, or LC_CODE_SIGNATURE; unsigned for user re-signing."
             echo "- Note: the package carries no signature — re-sign it with your own certificate before installing."
           } >> "$GITHUB_STEP_SUMMARY"
 

@@ -26,11 +26,28 @@ struct RootTabView: View {
     /// retain it so that tab-local navigation and search state survive.
     @State private var mountedTabs: Set<RootTab> = [.today]
 
+    /// Opt-in launch probe: preserves the root tab shell but replaces
+    /// TodayView (NavigationStack, toolbar, and inline search) with a
+    /// plain label. Pass this argument to distinguish first-tab crashes
+    /// from RootTabView/app-environment crashes. Normal launches are unchanged.
+    private var isolatesTodayTab: Bool {
+        ProcessInfo.processInfo.arguments.contains(
+            "-kagistore-diagnostic-minimal-today")
+    }
+
     var body: some View {
         TabView(selection: $selectedTab) {
-            mountedTab(.today) { TodayView() }
-                .tabItem { Label("Today", systemImage: "sun.max") }
-                .tag(RootTab.today)
+            mountedTab(.today) {
+                if isolatesTodayTab {
+                    Text("KagiStore diagnostic: Today tab body isolated")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("launch-diagnostic.minimal-today")
+                } else {
+                    TodayView()
+                }
+            }
+            .tabItem { Label("Today", systemImage: "sun.max") }
+            .tag(RootTab.today)
 
             mountedTab(.games) { GamesCatalogView() }
                 .tabItem { Label("Games", systemImage: "gamecontroller") }
