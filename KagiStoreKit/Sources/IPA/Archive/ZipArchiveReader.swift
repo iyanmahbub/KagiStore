@@ -287,6 +287,12 @@ public struct ZipArchiveReader {
     ) throws {
         do {
             try control?.waitUntilResumed()
+        } catch is CancellationError {
+            // A user-initiated pause/cancel remains standard cooperative
+            // cancellation so async callers can handle it consistently.
+            throw CancellationError()
+        }
+        do {
             try cancellationCheck()
         } catch is CancellationError {
             throw ZipError.cancelled

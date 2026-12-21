@@ -49,12 +49,28 @@ enum AppleGrandSlamResponse {
                 if let value = pair.value as? String { return [value] }
                 return [String(describing: pair.value)]
             }
-            let cookies = cookieHeaders.flatMap { header in
-                HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: url)
+            let cookies = cookieHeaders.flatMap { header -> [String] in
+                let parsed = HTTPCookie.cookies(
+                    withResponseHeaderFields: ["Set-Cookie": header], for: url)
+                if !parsed.isEmpty {
+                    return parsed.map { "\($0.name)=\($0.value)" }
+                }
+                // Some Foundation versions expose a single Set-Cookie field
+                // through HTTPURLResponse in a form HTTPCookie cannot parse.
+                // Preserve its cookie pair without forwarding attributes.
+                guard let pair = header.split(separator: ";", maxSplits: 1).first,
+                      let separator = pair.firstIndex(of: "=") else { return [] }
+                let name = String(pair[..<separator]).trimmingCharacters(in: .whitespaces)
+                let value = String(pair[pair.index(after: separator)...])
+                    .trimmingCharacters(in: .whitespaces)
+                let controls = CharacterSet.controlCharacters
+                guard !name.isEmpty, !value.isEmpty,
+                      name.rangeOfCharacter(from: controls) == nil,
+                      value.rangeOfCharacter(from: controls) == nil else { return [] }
+                return ["\(name)=\(value)"]
             }
             if !cookies.isEmpty {
-                output["Cookie"] = cookies.map { "\($0.name)=\($0.value)" }
-                    .sorted().joined(separator: "; ")
+                output["Cookie"] = cookies.sorted().joined(separator: "; ")
             }
         }
         return output
