@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// Inline search field used at the top of the Store and Library
-/// lists.
+/// lists. Root tabs intentionally use this plain `String` binding rather
+/// than `.searchable`: on iOS 27 the latter can recurse through SwiftUI's
+/// search/toolbar preference graph during launch.
 struct SearchBarView: View {
     @Binding var text: String
     let placeholder: String
