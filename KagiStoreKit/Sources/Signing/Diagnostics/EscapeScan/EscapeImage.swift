@@ -95,8 +95,8 @@ struct EscapeImage {
         let name = reader.name(cursor + 8)
         guard
             let address = reader.u64(cursor + 24),
-            let offset = reader.u64(cursor + 40).flatMap { Int(exactly: $0) },
-            let size = reader.u64(cursor + 48).flatMap { Int(exactly: $0) },
+            let offset = reader.u64(cursor + 40).flatMap({ Int(exactly: $0) }),
+            let size = reader.u64(cursor + 48).flatMap({ Int(exactly: $0) }),
             let protection = reader.u32(cursor + 60),
             let range = reader.range(offset, size)
         else { return }
@@ -108,7 +108,7 @@ struct EscapeImage {
         for index in 0..<count {
             let header = cursor + 72 + index * 80
             guard
-                let size = reader.u64(header + 40).flatMap { Int(exactly: $0) },
+                let size = reader.u64(header + 40).flatMap({ Int(exactly: $0) }),
                 let offset = reader.u32(header + 48),
                 let flags = reader.u32(header + 64),
                 offset != 0,
