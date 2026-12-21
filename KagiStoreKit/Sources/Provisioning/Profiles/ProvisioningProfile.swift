@@ -43,13 +43,13 @@ public enum CMSExtractor {
 
         // SignedData: version, digestAlgorithms, encapContentInfo, ...
         var signedNested = signedReader.nested(signedData)
-        var signedElements = try signedNested.all()
+        let signedElements = try signedNested.all()
         guard signedElements.count >= 3 else { throw CMSError.malformed("SignedData too short") }
         let encapInfo = signedElements[2]
         guard encapInfo.isSequence else { throw CMSError.malformed("encapContentInfo missing") }
 
         var encapReader = signedReader.nested(encapInfo)
-        var encapElements = try encapReader.all()
+        let encapElements = try encapReader.all()
         guard let contentType = encapElements.first, contentType.isOID,
               DERReader.oidString(contentType, in: data) == dataOID else {
             throw CMSError.malformed("unsupported encapsulated content type")

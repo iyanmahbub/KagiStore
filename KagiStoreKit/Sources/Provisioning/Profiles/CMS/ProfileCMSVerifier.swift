@@ -240,7 +240,8 @@ public enum ProfileCMSVerifier {
     /// DER certificates carried by SignedData's [0] certificate set.
     private static func certificateDERs(from element: DERElement, data: Data) -> [Data] {
         let bag = Data(element.content(in: data))
-        guard let elements = try? DERReader(data: bag).all() else { return [] }
+        var reader = DERReader(data: bag)
+        guard let elements = try? reader.all() else { return [] }
         return elements.filter(\.isSequence).compactMap { item in
             let start = item.contentRange.lowerBound - item.headerLength
             guard start >= 0, item.contentRange.upperBound <= bag.count else { return nil }
