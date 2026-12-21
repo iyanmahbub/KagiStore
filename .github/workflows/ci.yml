@@ -94,6 +94,8 @@ jobs:
           stderr_tee_pid=$!
           set +e
           swift test --package-path KagiStoreKit \
+            -Xlinker -F \
+            -Xlinker "$(xcrun --sdk macosx --show-sdk-path)/System/Library/Frameworks" \
             > /tmp/kit-test.stdout.pipe \
             2> /tmp/kit-test.stderr.pipe
           status=$?
@@ -143,6 +145,7 @@ jobs:
           xcodebuild build \
             -scheme KagiStoreKit \
             -destination 'generic/platform=iOS Simulator' \
+            "FRAMEWORK_SEARCH_PATHS=\$(inherited) $(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/kit-build.log
           status=${PIPESTATUS[0]}
           set -e
@@ -194,6 +197,7 @@ jobs:
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
+            "FRAMEWORK_SEARCH_PATHS=\$(inherited) $(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks" \
             CODE_SIGNING_ALLOWED=NO \
             > /tmp/app-build.stdout.pipe \
             2> /tmp/app-build.stderr.pipe
@@ -251,6 +255,7 @@ jobs:
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$phone" \
             -resultBundlePath /tmp/app-test.xcresult \
+            "FRAMEWORK_SEARCH_PATHS=\$(inherited) $(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks" \
             CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/app-test.log
           status=${PIPESTATUS[0]}
           set -e
@@ -306,6 +311,7 @@ jobs:
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$pad" \
             -resultBundlePath /tmp/ipad-test.xcresult \
+            "FRAMEWORK_SEARCH_PATHS=\$(inherited) $(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks" \
             CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/ipad-test.log
           status=${PIPESTATUS[0]}
           set -e
