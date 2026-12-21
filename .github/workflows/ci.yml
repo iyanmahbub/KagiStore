@@ -94,6 +94,18 @@ jobs:
             grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
             if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
+            {
+              echo '## KagiStoreKit swift test failure'
+              echo '```text'
+              tail -n 80 /tmp/kit-test.log
+              echo '```'
+              if [ -s /tmp/app-build.log ]; then
+                echo '## App build log tail (if available in this job)'
+                echo '```text'
+                tail -n 80 /tmp/app-build.log
+                echo '```'
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
             exit "$status"
           fi
       - name: Preserve package test failure diagnostics
@@ -137,6 +149,13 @@ jobs:
             grep -E "error:" /tmp/app-build.log | head -n 60 | sed 's/^/::error::/' > /tmp/app-build-annots || true
             if [ ! -s /tmp/app-build-annots ]; then tail -n 40 /tmp/app-build.log | sed 's/^/::error::/' > /tmp/app-build-annots; fi
             cat /tmp/app-build-annots
+            tail -n 100 /tmp/app-build.log
+            {
+              echo '## xcodebuild app-build failure'
+              echo '```text'
+              tail -n 100 /tmp/app-build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             exit "$status"
           fi
       - name: Test (app, UI, kit)
@@ -167,6 +186,31 @@ jobs:
             } | sed 's/^/::error::/' > /tmp/app-annots || true
             if [ ! -s /tmp/app-annots ]; then tail -n 60 /tmp/app-test.log | sed 's/^/::error::/' > /tmp/app-annots; fi
             cat /tmp/app-annots
+            tail -n 100 /tmp/app-build.log
+            {
+              echo '## iPhone xcodebuild test failure'
+              echo '### App build log tail'
+              echo '```text'
+              tail -n 100 /tmp/app-build.log
+              echo '```'
+              echo '### iPhone test log tail'
+              echo '```text'
+              tail -n 100 /tmp/app-test.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [ -d /tmp/app-test.xcresult ]; then
+              if xcrun xcresulttool get test-results summary --path /tmp/app-test.xcresult --format json > /tmp/app-test-summary.json 2>/tmp/app-xcresult-summary-error.log; then
+                {
+                  echo '### iPhone xcresult summary'
+                  echo '```json'
+                  python3 -m json.tool /tmp/app-test-summary.json
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo 'xcresult summary extraction failed:' >> "$GITHUB_STEP_SUMMARY"
+                cat /tmp/app-xcresult-summary-error.log >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
             exit "$status"
           fi
       - name: Test (iPad, size classes)
@@ -193,6 +237,31 @@ jobs:
             { echo "picked destination: $pad"; grep -E "error:|Unable to find" /tmp/ipad-test.log | head -n 8; grep -E "\.swift:[0-9]+: error:" /tmp/ipad-test.log | head -n 5; grep -E "Test Case .* failed" /tmp/ipad-test.log | head -n 5; } | sed 's/^/::error::/' > /tmp/ipad-annots || true
             if [ ! -s /tmp/ipad-annots ]; then tail -n 60 /tmp/ipad-test.log | sed 's/^/::error::/' > /tmp/ipad-annots; fi
             cat /tmp/ipad-annots
+            tail -n 100 /tmp/app-build.log
+            {
+              echo '## iPad xcodebuild test failure'
+              echo '### App build log tail'
+              echo '```text'
+              tail -n 100 /tmp/app-build.log
+              echo '```'
+              echo '### iPad test log tail'
+              echo '```text'
+              tail -n 100 /tmp/ipad-test.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [ -d /tmp/ipad-test.xcresult ]; then
+              if xcrun xcresulttool get test-results summary --path /tmp/ipad-test.xcresult --format json > /tmp/ipad-test-summary.json 2>/tmp/ipad-xcresult-summary-error.log; then
+                {
+                  echo '### iPad xcresult summary'
+                  echo '```json'
+                  python3 -m json.tool /tmp/ipad-test-summary.json
+                  echo '```'
+                } >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo 'xcresult summary extraction failed:' >> "$GITHUB_STEP_SUMMARY"
+                cat /tmp/ipad-xcresult-summary-error.log >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
             exit "$status"
           fi
       - name: Preserve simulator failure diagnostics
