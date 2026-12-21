@@ -27,6 +27,7 @@ public actor JobCheckpointStore {
             self.state = state
             self.step = step
             self.safeResumeStep = safeResumeStep
+            self.title = title
             self.updatedAt = updatedAt
         }
     }
