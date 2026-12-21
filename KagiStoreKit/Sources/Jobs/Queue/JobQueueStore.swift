@@ -2,14 +2,15 @@ import Foundation
 
 /// Where a queue's states live between launches.
 ///
-/// The queue stays the owner of transition rules; persistence only
-/// mirrors what it already accepted, so a store that fails to save
-/// never fails a queue operation.
+/// The queue stays the owner of transition rules. When persistence is
+/// configured, a transition is committed in memory only if its durable
+/// mirror succeeds; failures are returned to the caller and rolled back.
 public protocol JobQueuePersisting: Sendable {
     /// Returns previously saved states, or an empty dictionary when
     /// nothing has been saved yet.
     func loadStates() throws -> [String: JobState]
-    /// Mirrors the queue's current states.
+    /// Durably mirrors the queue's current states or throws without
+    /// changing the caller's committed state.
     func saveStates(_ states: [String: JobState]) throws
 }
 
@@ -29,9 +30,10 @@ public struct FileJobQueuePersistence: JobQueuePersisting {
     }
 
     public func loadStates() throws -> [String: JobState] {
-        guard let data = try? Data(contentsOf: fileURL) else {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return [:]
         }
+        let data = try Data(contentsOf: fileURL)
         return try JSONDecoder().decode([String: JobState].self, from: data)
     }
 
@@ -50,6 +52,8 @@ public struct FileJobQueuePersistence: JobQueuePersisting {
 /// Callers that construct the store without persistence get the
 /// plain in-memory behavior; passing a `JobQueuePersisting` restores
 /// the last saved states and mirrors every accepted mutation back.
+/// Restoration is throwing so unreadable or corrupt state cannot look
+/// like an empty queue.
 public actor JobQueueStore {
     public enum QueueError: Error, Equatable {
         case duplicateJob(String)
@@ -68,10 +72,10 @@ public actor JobQueueStore {
     /// Queue that mirrors its states through `persistence`. A failed
     /// restore starts empty rather than blocking the caller; failed
     /// saves are swallowed after the mutation already succeeded.
-    public init(persistence: JobQueuePersisting?) {
+    public init(persistence: JobQueuePersisting?) throws {
         self.persistence = persistence
-        if let persistence, let restored = try? persistence.loadStates() {
-            states = restored
+        if let persistence {
+            states = try persistence.loadStates()
         }
     }
 
@@ -82,7 +86,12 @@ public actor JobQueueStore {
             throw QueueError.duplicateJob(id)
         }
         states[id] = .queued
-        persist()
+        do {
+            try persist()
+        } catch {
+            states[id] = nil
+            throw error
+        }
         return .queued
     }
 
@@ -101,7 +110,12 @@ public actor JobQueueStore {
             throw QueueError.illegalTransition(from: current, to: next)
         }
         states[id] = next
-        persist()
+        do {
+            try persist()
+        } catch {
+            states[id] = current
+            throw error
+        }
     }
 
     /// Jobs that still have somewhere to go.
@@ -109,15 +123,18 @@ public actor JobQueueStore {
         states.values.filter { !$0.isTerminal }.count
     }
 
-    public func removeAll() {
+    public func removeAll() throws {
+        let previous = states
         states.removeAll()
-        persist()
+        do {
+            try persist()
+        } catch {
+            states = previous
+            throw error
+        }
     }
 
-    /// Best-effort mirror: the mutation already stuck, so a write
-    /// failure must not surface as a queue error.
-    private func persist() {
-        guard let persistence else { return }
-        try? persistence.saveStates(states)
+    private func persist() throws {
+        try persistence?.saveStates(states)
     }
 }

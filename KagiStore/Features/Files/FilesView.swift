@@ -14,6 +14,7 @@ struct FilesView: View {
     @State private var previewURL: URL?
     @State private var archiveURL: URL?
     @State private var editorURL: URL?
+    @State private var hexURL: URL?
     @State private var shareItems: [Any]?
     @State private var statusMessage: String?
 
@@ -52,6 +53,8 @@ struct FilesView: View {
                             shareItems = [item.url]
                         } onDelete: {
                             selectedForDelete = item
+                        } onHex: {
+                            hexURL = item.url
                         }
                     }
                 }
@@ -86,6 +89,14 @@ struct FilesView: View {
         )) {
             if let editorURL {
                 WorkspaceTextEditor(url: editorURL, root: rootDirectory)
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { hexURL != nil },
+            set: { if !$0 { hexURL = nil; reload() } }
+        )) {
+            if let hexURL {
+                HexEditorView(url: hexURL, workspace: rootDirectory)
             }
         }
         .sheet(isPresented: Binding(
@@ -242,6 +253,17 @@ private struct WorkspaceRow: View {
     let onOpen: () -> Void
     let onShare: () -> Void
     let onDelete: () -> Void
+    let onHex: () -> Void
+
+    private var icon: String {
+        switch item.url.pathExtension.lowercased() {
+        case "ipa", "tipa": "app.dashed"
+        case "zip", "deb": "archivebox"
+        case "mobileprovision", "p12", "pfx": "lock.shield"
+        case "txt", "log", "md": "doc.text"
+        default: "doc"
+        }
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -263,6 +285,7 @@ private struct WorkspaceRow: View {
             .buttonStyle(.plain)
             Menu {
                 if !item.isDirectory && !item.isSymbolicLink {
+                    Button("Inspect bytes", systemImage: "number", action: onHex)
                     Button("Share / export", systemImage: "square.and.arrow.up", action: onShare)
                 }
                 Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
@@ -272,14 +295,261 @@ private struct WorkspaceRow: View {
             .disabled(item.isSymbolicLink)
         }
     }
+}
 
-    private var icon: String {
-        switch item.url.pathExtension.lowercased() {
-        case "ipa", "tipa": "app.dashed"
-        case "zip", "deb": "archivebox"
-        case "mobileprovision", "p12", "pfx": "lock.shield"
-        case "txt", "log", "md": "doc.text"
-        default: "doc"
+private struct HexEditorView: View {
+    let url: URL
+    let workspace: URL
+    @Environment(\.dismiss) private var dismiss
+    @State private var page: HexFileDocument.Page?
+    @State private var offsetText = "0"
+    @State private var editingOffset: Int64?
+    @State private var isLoading = false
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    private var lineCount: Int {
+        guard let page else { return 0 }
+        return (page.bytes.count + 15) / 16
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading && page == nil {
+                    ProgressView("Reading file…")
+                } else if let page {
+                    List {
+                        Section {
+                            HStack {
+                                TextField("Byte offset", text: $offsetText)
+                                    .keyboardType(.asciiCapable)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .font(.system(.body, design: .monospaced))
+                                Button("Go") { jumpToOffset() }
+                            }
+                            LabeledContent("File size", value: ByteCountFormatter.string(fromByteCount: page.fileSize, countStyle: .file))
+                            LabeledContent("Page", value: "\(page.offset)–\(page.offset + Int64(page.bytes.count))")
+                        }
+
+                        Section("Offset · Hex bytes · ASCII") {
+                            ForEach(0..<lineCount, id: \.self) { line in
+                                hexLine(line, page: page)
+                            }
+                        }
+                    }
+                    .listStyle(.plain)
+                } else {
+                    ContentUnavailableView("File unavailable",
+                                           systemImage: "exclamationmark.triangle",
+                                           description: Text(errorMessage ?? "The file could not be inspected."))
+                }
+            }
+            .navigationTitle(url.lastPathComponent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Next", systemImage: "chevron.right") { nextPage() }
+                        .disabled(page.map { $0.offset + Int64($0.bytes.count) >= $0.fileSize } ?? true)
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Previous", systemImage: "chevron.left") { previousPage() }
+                        .disabled(page.map { $0.offset == 0 } ?? true)
+                }
+            }
+            .task { await loadPage(at: 0) }
+            .sheet(isPresented: Binding(
+                get: { editingOffset != nil },
+                set: { if !$0 { editingOffset = nil } }
+            )) {
+                if let editingOffset, let page {
+                    let localOffset = Int(editingOffset - page.offset)
+                    if page.bytes.indices.contains(localOffset) {
+                        HexByteEditorSheet(offset: editingOffset,
+                                           value: page.bytes[localOffset]) { value in
+                            await replaceByte(value, at: editingOffset, page: page)
+                        }
+                    }
+                }
+            }
+            .alert("Hex editor", isPresented: Binding(
+                get: { errorMessage != nil && page != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+            .overlay {
+                if isSaving { ProgressView("Saving…").padding().background(.regularMaterial, in: Capsule()) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func hexLine(_ line: Int, page: HexFileDocument.Page) -> some View {
+        let start = line * 16
+        let end = min(start + 16, page.bytes.count)
+        let bytes = Array(page.bytes[start..<end])
+        let lineOffset = page.offset + Int64(start)
+        HStack(alignment: .top, spacing: 8) {
+            Text(String(format: "%08llX", lineOffset))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 74, alignment: .leading)
+            HStack(spacing: 2) {
+                ForEach(bytes.indices, id: \.self) { index in
+                    Button(String(format: "%02X", bytes[index])) {
+                        editingOffset = lineOffset + Int64(index)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.primary)
+                    .frame(minWidth: 19)
+                    .accessibilityLabel("Byte at offset \(lineOffset + Int64(index)): \(String(format: "%02X", bytes[index]))")
+                }
+                Spacer(minLength: 0)
+            }
+            Text(ascii(bytes))
+                .foregroundStyle(Theme.success)
+                .lineLimit(1)
+        }
+        .font(.system(.caption2, design: .monospaced))
+        .textSelection(.enabled)
+        .padding(.vertical, 2)
+    }
+
+    private func ascii(_ bytes: [UInt8]) -> String {
+        String(bytes.map { byte in
+            (byte >= 32 && byte <= 126) ? Character(UnicodeScalar(byte)) : "."
+        })
+    }
+
+    private func jumpToOffset() {
+        let trimmed = offsetText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let offset: Int64?
+        if trimmed.lowercased().hasPrefix("0x") {
+            offset = Int64(trimmed.dropFirst(2), radix: 16)
+        } else {
+            offset = Int64(trimmed)
+        }
+        guard let offset, let page, offset >= 0, offset <= page.fileSize else {
+            errorMessage = "Enter a valid decimal offset or 0x-prefixed hexadecimal offset within the file."
+            return
+        }
+        Task { await loadPage(at: offset) }
+    }
+
+    private func previousPage() {
+        guard let page else { return }
+        Task { await loadPage(at: max(0, page.offset - Int64(HexFileDocument.pageSize))) }
+    }
+
+    private func nextPage() {
+        guard let page else { return }
+        Task { await loadPage(at: page.offset + Int64(page.bytes.count)) }
+    }
+
+    private func loadPage(at offset: Int64) async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let loaded = try await Task.detached(priority: .userInitiated) {
+                try HexFileDocument.readPage(at: url, workspace: workspace,
+                                             offset: offset)
+            }.value
+            page = loaded
+            offsetText = String(loaded.offset)
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func replaceByte(_ value: UInt8, at offset: Int64,
+                             page expectedPage: HexFileDocument.Page) async -> Bool {
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try HexFileDocument.replaceByte(at: url, workspace: workspace,
+                                                fileOffset: offset, with: value,
+                                                expectedPage: expectedPage)
+            }.value
+            await loadPage(at: expectedPage.offset)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+}
+
+private struct HexByteEditorSheet: View {
+    let offset: Int64
+    let value: UInt8
+    let onSave: (UInt8) async -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    init(offset: Int64, value: UInt8, onSave: @escaping (UInt8) async -> Bool) {
+        self.offset = offset
+        self.value = value
+        self.onSave = onSave
+        _text = State(initialValue: String(format: "%02X", value))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Byte at offset \(offset)") {
+                    TextField("00–FF", text: $text)
+                        .font(.system(.title2, design: .monospaced))
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .keyboardType(.asciiCapable)
+                    Text("Enter exactly two hexadecimal digits. File size is unchanged.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let errorMessage {
+                    Text(errorMessage).foregroundStyle(Theme.danger)
+                }
+            }
+            .navigationTitle("Edit byte")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(isSaving || parsedValue == nil)
+                }
+            }
+            .overlay {
+                if isSaving { ProgressView("Writing…").padding().background(.regularMaterial, in: Capsule()) }
+            }
+        }
+    }
+
+    private var parsedValue: UInt8? {
+        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.count == 2 else { return nil }
+        return UInt8(normalized, radix: 16)
+    }
+
+    private func save() async {
+        guard let parsedValue else { return }
+        isSaving = true
+        defer { isSaving = false }
+        if await onSave(parsedValue) {
+            dismiss()
+        } else {
+            errorMessage = "The byte was not written. The file may have changed or may no longer be editable."
         }
     }
 }

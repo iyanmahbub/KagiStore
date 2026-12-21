@@ -40,15 +40,24 @@ final class StoragePersistenceTests: XCTestCase {
         let directory = try temporaryDirectory()
         let persistence = FileJobQueuePersistence(directory: directory)
 
-        let first = JobQueueStore(persistence: persistence)
+        let first = try JobQueueStore(persistence: persistence)
         _ = try await first.enqueue(id: "job")
         try await first.transition("job", to: .running)
 
-        let restored = JobQueueStore(persistence: persistence)
+        let restored = try JobQueueStore(persistence: persistence)
         let state = await restored.state(of: "job")
         XCTAssertEqual(state, .running)
         let active = await restored.activeCount
         XCTAssertEqual(active, 1)
+    }
+
+    func testCorruptQueueLedgerRefusesRestore() throws {
+        let directory = try temporaryDirectory()
+        try Data("not-json".utf8).write(
+            to: directory.appendingPathComponent(".queue.json"))
+
+        XCTAssertThrowsError(try JobQueueStore(
+            persistence: FileJobQueuePersistence(directory: directory)))
     }
 
     func testPlainQueueNeverWritesTheLedger() async throws {

@@ -74,6 +74,56 @@ final class UpdateAdvertisingTests: XCTestCase {
         XCTAssertEqual(store.entries[0].updateAvailableVersion, "2.0")
     }
 
+    func testOlderOrMissingCatalogVersionClearsStaleUpdate() {
+        store.checkForUpdates(catalog: catalog(newest: "2.0"),
+                              hasUsableIdentity: true)
+        store.checkForUpdates(catalog: catalog(newest: "1.0"),
+                              hasUsableIdentity: true)
+        XCTAssertNil(store.entries[0].updateAvailableVersion)
+
+        store.checkForUpdates(catalog: SourceCatalog(sources: []),
+                              hasUsableIdentity: true)
+        XCTAssertNil(store.entries[0].updateAvailableVersion)
+    }
+
+    func testMergedMultiSourceVersionsAdvertiseTheHighestBuild() {
+        let first = AppSource(
+            id: URL(string: "https://sources.test/first")!, name: "First",
+            apps: [StoreApp(bundleIdentifier: "com.example.app", name: "Example",
+                            versions: [AppVersion(versionString: "2.0", links: [])])])
+        let second = AppSource(
+            id: URL(string: "https://sources.test/second")!, name: "Second",
+            apps: [StoreApp(bundleIdentifier: "com.example.app", name: "Example",
+                            versions: [AppVersion(versionString: "3.0", links: [])])])
+
+        store.checkForUpdates(catalog: SourceCatalog(sources: [first, second]),
+                              hasUsableIdentity: true)
+
+        XCTAssertEqual(store.entries[0].updateAvailableVersion, "3.0")
+        XCTAssertEqual(store.updatesAvailable.count, 1)
+    }
+
+    func testIgnoreAndResumeUpdateAdvertising() {
+        store.checkForUpdates(catalog: catalog(newest: "2.0"),
+                              hasUsableIdentity: true)
+        store.ignoreUpdates(bundleIdentifier: "com.example.app")
+        XCTAssertTrue(store.updatesAvailable.isEmpty)
+
+        store.resumeUpdates(bundleIdentifier: "com.example.app")
+        XCTAssertEqual(store.updatesAvailable.count, 1)
+    }
+
+    func testSkipAppliesOnlyToTheSkippedVersion() {
+        store.checkForUpdates(catalog: catalog(newest: "2.0"),
+                              hasUsableIdentity: true)
+        store.skipUpdate(bundleIdentifier: "com.example.app", version: "2.0")
+        XCTAssertTrue(store.updatesAvailable.isEmpty)
+
+        store.checkForUpdates(catalog: catalog(newest: "3.0"),
+                              hasUsableIdentity: true)
+        XCTAssertEqual(store.updatesAvailable.count, 1)
+    }
+
     func testNoEntryOutsideTheCatalogIsTouched() {
         store.checkForUpdate(bundleIdentifier: "com.missing.app",
                              catalog: catalog(newest: "9.0"),

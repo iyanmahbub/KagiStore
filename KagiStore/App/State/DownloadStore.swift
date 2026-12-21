@@ -25,6 +25,9 @@ final class DownloadStore: ObservableObject {
         var canRetry = false
     }
 
+    /// Bound persisted operation history while leaving active rows untouched.
+    private static let historyLimit = 500
+
     private enum HistoryState: String, Codable {
         case finished
         case failed
@@ -40,11 +43,18 @@ final class DownloadStore: ObservableObject {
     }
 
     @Published private(set) var items: [Item] = []
+    /// App composition may hand a completed plain download to an opted-in
+    /// follow-up workflow; queue ownership remains in this store.
+    var onCompletedDownload: ((URL, String) -> Void)?
 
     private let manager: DownloadManager
     private let log: StoreLog
     private let historyURL: URL
+    private let novaDNSDynamicEnabled: @MainActor () -> Bool
+    private let novaDNSDynamicClient: NovaDNSDynamicClient
+    private var novaDNSDynamicTasks: [UUID: Task<Void, Never>] = [:]
     private var installQueue: InstallQueue?
+    private var installRequests: [UUID: InstallRequest] = [:]
     private var observed: Set<UUID> = []
     /// Recent progress samples per download, for rate estimation.
     private var samples: [UUID: [(date: Date, received: Int64)]] = [:]
@@ -53,9 +63,13 @@ final class DownloadStore: ObservableObject {
     #endif
 
     init(manager: DownloadManager, log: StoreLog = .shared,
-         historyURL: URL? = nil) {
+         historyURL: URL? = nil,
+         novaDNSDynamicEnabled: @escaping @MainActor () -> Bool = { false },
+         novaDNSDynamicClient: NovaDNSDynamicClient = NovaDNSDynamicClient()) {
         self.manager = manager
         self.log = log
+        self.novaDNSDynamicEnabled = novaDNSDynamicEnabled
+        self.novaDNSDynamicClient = novaDNSDynamicClient
         self.historyURL = historyURL ?? AppEnvironment.workspaceDirectory
             .appendingPathComponent("download-history.json")
         restoreHistory()
@@ -124,10 +138,48 @@ final class DownloadStore: ObservableObject {
             return
         }
         let jobID = await queue.submit(request, title: title)
+        installRequests[jobID] = request
         items.append(Item(id: jobID, title: title, state: .queued,
                           installProgress: InstallProgress(stage: .validating, fraction: 0),
                           isInstall: true, speed: nil, eta: nil))
         await observeInstall(queue: queue, id: jobID, title: title)
+    }
+
+    private func requestNovaDNSActivation() async {
+        do {
+            let status = try await novaDNSDynamicClient.enablePPQ()
+            log.info("novadns", "PPQ activation endpoint returned HTTP \(status).")
+        } catch is CancellationError {
+            log.notice("novadns", "PPQ activation request was cancelled; continuing with the standard install path.")
+        } catch let error as NovaDNSDynamicClient.ClientError {
+            switch error {
+            case .httpStatus(let status):
+                log.notice("novadns", "PPQ activation endpoint returned HTTP \(status); continuing with the standard install path.")
+            case .invalidResponse:
+                log.notice("novadns", "PPQ activation returned an invalid response; continuing with the standard install path.")
+            }
+        } catch {
+            log.notice("novadns", "PPQ activation request failed; continuing with the standard install path.")
+        }
+    }
+
+    private func startNovaDNSRefresh(for jobID: UUID) {
+        guard novaDNSDynamicTasks[jobID] == nil else { return }
+        novaDNSDynamicTasks[jobID] = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.novaDNSDynamicEnabled() else { break }
+                await self.requestNovaDNSActivation()
+                do {
+                    try await Task.sleep(nanoseconds: 10_000_000_000)
+                } catch {
+                    break
+                }
+            }
+        }
+    }
+
+    private func stopNovaDNSRefresh(for jobID: UUID) {
+        novaDNSDynamicTasks.removeValue(forKey: jobID)?.cancel()
     }
 
     func pause(id: UUID) {
@@ -149,11 +201,18 @@ final class DownloadStore: ObservableObject {
         }
     }
 
-    /// Retries a failed/cancelled plain download from byte zero. Install jobs
-    /// remain owned by InstallQueue and are never replayed implicitly.
+    /// Retries a failed/cancelled transfer or explicitly re-submits a failed
+    /// install request. Install work is never replayed without a user action.
     func retry(id: UUID) {
-        guard let item = items.first(where: { $0.id == id }), !item.isInstall,
-              item.canRetry else { return }
+        guard let index = items.firstIndex(where: { $0.id == id }),
+              items[index].canRetry else { return }
+        if items[index].isInstall {
+            guard let request = installRequests[id] else { return }
+            let title = items[index].title
+            items[index].canRetry = false
+            Task { await startInstall(request, title: "Retry · \(title)") }
+            return
+        }
         Task { [weak self] in
             guard let self, await manager.retry(id) else { return }
             observed.remove(id)
@@ -164,14 +223,14 @@ final class DownloadStore: ObservableObject {
     }
 
     func clearFinished() {
-        items.removeAll { item in
+        let removedIDs = items.compactMap { item -> UUID? in
             switch item.state {
-            case .finished, .failed, .cancelled:
-                return true
-            default:
-                return false
+            case .finished, .failed, .cancelled: item.id
+            default: nil
             }
         }
+        items.removeAll { removedIDs.contains($0.id) }
+        removedIDs.forEach { installRequests[$0] = nil }
         persistHistory()
         Task {
             await manager.clearFinished()
@@ -192,6 +251,10 @@ final class DownloadStore: ObservableObject {
     }
 
     private func applyDownloadState(_ state: DownloadState, id: UUID, title: String) {
+        let wasFinished = items.first(where: { $0.id == id }).map { item in
+            if case .finished = item.state { return true }
+            return false
+        } ?? false
         var speed: Double?
         var eta: TimeInterval?
         if case .running(let received, let total) = state {
@@ -214,8 +277,9 @@ final class DownloadStore: ObservableObject {
                               installProgress: nil, isInstall: false,
                               speed: speed, eta: eta, canRetry: canRetry))
         }
-        if case .finished = state {
+        if case .finished(let url) = state {
             log.info("downloads", "Finished \(title)")
+            if !wasFinished { onCompletedDownload?(url, title) }
         }
         if let item = items.first(where: { $0.id == id }) {
             updateLiveActivity(for: item)
@@ -254,35 +318,52 @@ final class DownloadStore: ObservableObject {
     private func applyInstallState(_ job: InstallQueue.Job, id: UUID, title: String) {
         let progress: InstallProgress?
         let state: DownloadState
+        let canRetry: Bool
         switch job.state {
         case .waiting:
             progress = InstallProgress(stage: .validating, fraction: 0)
             state = .queued
+            canRetry = false
         case .running(let update):
             progress = update
             state = .running(received: 0, total: nil)
+            canRetry = false
+            if update.stage == .delivering,
+               let installRequest = installRequests[id],
+               installRequest.channel != .export,
+               novaDNSDynamicEnabled() {
+                startNovaDNSRefresh(for: id)
+            }
         case .succeeded(let result):
             progress = InstallProgress(stage: .finished, fraction: 1)
             state = .finished(result.outputURL)
+            canRetry = false
+            installRequests[id] = nil
         case .failed(let message):
             progress = nil
             state = .failed(message)
+            canRetry = installRequests[id] != nil
         case .cancelled:
             progress = nil
             state = .cancelled
+            canRetry = installRequests[id] != nil
         }
         if let index = items.firstIndex(where: { $0.id == id }) {
             items[index].state = state
             items[index].installProgress = progress
+            items[index].canRetry = canRetry
         } else {
             items.append(Item(id: id, title: title, state: state,
                               installProgress: progress, isInstall: true,
-                              speed: nil, eta: nil))
+                              speed: nil, eta: nil, canRetry: canRetry))
         }
         if let item = items.first(where: { $0.id == id }) {
             updateLiveActivity(for: item)
         }
-        if !state.isActive { persistHistory() }
+        if !state.isActive {
+            stopNovaDNSRefresh(for: id)
+            persistHistory()
+        }
     }
 
     // MARK: - Persistent terminal history
@@ -328,7 +409,8 @@ final class DownloadStore: ObservableObject {
             try FileManager.default.createDirectory(
                 at: historyURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(records)
+            let retained = Array(records.suffix(Self.historyLimit))
+            let data = try JSONEncoder().encode(retained)
             try data.write(to: historyURL, options: .atomic)
         } catch {
             log.error("downloads", "Download history could not be saved.")

@@ -65,6 +65,10 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     public var expiryRecheckOnActive: Bool
     /// Which signing backend installs use by default.
     public var signingMode: SigningBackendSelection
+    /// Opt in to queueing an export-only signing job after a package import or download.
+    public var automaticallySignPackages: Bool
+    /// Repeatedly request NovaDNS Dynamic PPQ during tunnel/OTA install jobs.
+    public var useNovaDNSDynamic: Bool
 
     public init(appearance: Appearance = .system,
                 refreshPolicy: RefreshPolicy = .automatic,
@@ -83,7 +87,9 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
                 librarySort: LibrarySort = .added,
                 enforcesDownloadLimit: Bool = true,
                 expiryRecheckOnActive: Bool = true,
-                signingMode: SigningBackendSelection = .automatic) {
+                signingMode: SigningBackendSelection = .automatic,
+                automaticallySignPackages: Bool = false,
+                useNovaDNSDynamic: Bool = false) {
         self.appearance = appearance
         self.refreshPolicy = refreshPolicy
         self.preferredChannel = preferredChannel
@@ -102,6 +108,8 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         self.enforcesDownloadLimit = enforcesDownloadLimit
         self.expiryRecheckOnActive = expiryRecheckOnActive
         self.signingMode = signingMode
+        self.automaticallySignPackages = automaticallySignPackages
+        self.useNovaDNSDynamic = useNovaDNSDynamic
     }
 
     public static let `default` = StoreConfiguration()
@@ -136,7 +144,7 @@ extension StoreConfiguration {
              anisetteServerURL, accountRelayURL, loopbackAddress, loopbackPort,
              preferredPairingUDID, showsSourceNews, retainsSignedPackages,
              librarySort, enforcesDownloadLimit, expiryRecheckOnActive,
-             signingMode
+             signingMode, automaticallySignPackages, useNovaDNSDynamic
     }
 
     public init(from decoder: Decoder) throws {
@@ -196,6 +204,12 @@ extension StoreConfiguration {
         signingMode = try container.decodeIfPresent(SigningBackendSelection.self,
                                                     forKey: .signingMode)
             ?? defaults.signingMode
+        automaticallySignPackages = try container.decodeIfPresent(
+            Bool.self, forKey: .automaticallySignPackages)
+            ?? defaults.automaticallySignPackages
+        useNovaDNSDynamic = try container.decodeIfPresent(
+            Bool.self, forKey: .useNovaDNSDynamic)
+            ?? defaults.useNovaDNSDynamic
     }
 }
 

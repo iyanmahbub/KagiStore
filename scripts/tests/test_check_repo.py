@@ -253,9 +253,22 @@ class ImportTests(FixtureTree):
         self.assertIn("third-party import", str(violations[0]))
 
     def test_apple_and_first_party_imports_pass(self) -> None:
-        self.write("Kit/Thing.swift", "import SwiftUI\nimport KagiStoreKit")
+        self.write("Kit/Thing.swift", "import Darwin\nimport SwiftUI\nimport KagiStoreKit")
         self.write("AppTests/T.swift", "@testable import KagiStore")
         self.assertEqual(check_repo.check_imports(), [])
+
+    def test_swiftui_is_rejected_in_kit_sources(self) -> None:
+        self.write("KagiStoreKit/Sources/Feature.swift", "import SwiftUI")
+        violations = check_repo.check_imports()
+        self.assertEqual(len(violations), 1)
+        self.assertIn("must not import SwiftUI", str(violations[0]))
+
+    def test_package_and_app_self_imports_are_rejected(self) -> None:
+        self.write("KagiStoreKit/Sources/Thing.swift", "import KagiStoreKit")
+        self.write("KagiStore/Thing.swift", "import KagiStore")
+        violations = check_repo.check_imports()
+        self.assertEqual(len(violations), 2)
+        self.assertTrue(all("must not import" in str(item) for item in violations))
 
     def test_testable_import_passes(self) -> None:
         self.write("Tests/T.swift", "@testable import KagiStoreKit")

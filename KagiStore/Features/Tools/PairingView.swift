@@ -118,6 +118,7 @@ private struct PairingDetailSheet: View {
     let record: PairingRecord
     let store: PairingStore
 
+    @EnvironmentObject private var libraryStore: LibraryStore
     @State private var link = TunnelDeviceLink()
     @State private var linkState: DeviceLinkState = .disconnected
     @State private var busy = false
@@ -148,6 +149,12 @@ private struct PairingDetailSheet: View {
                     }
                     LabeledContent("State") {
                         statePill
+                    }
+                    if linkState.isReady {
+                        Button(busy ? "Reading device apps…" : "Sync installed apps to Library") {
+                            Task { await syncInstalledApps() }
+                        }
+                        .disabled(busy)
                     }
                     if !statusText.isEmpty {
                         Text(statusText)
@@ -194,6 +201,19 @@ private struct PairingDetailSheet: View {
 
     private func selectedDone() {
         Task { await link.disconnect() }
+    }
+
+    private func syncInstalledApps() async {
+        guard linkState.isReady, !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let apps = try await link.installedApps()
+            let count = libraryStore.reconcileInstalledApps(apps)
+            statusText = "Reconciled \(count) sideloaded app record\(count == 1 ? "" : "s") into the Library."
+        } catch {
+            statusText = "Installed apps could not be read from this paired device: \(error.localizedDescription)"
+        }
     }
 
     private func connect() async {

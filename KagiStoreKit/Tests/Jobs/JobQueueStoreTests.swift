@@ -4,6 +4,36 @@ import XCTest
 /// Queue transitions: legal moves, idempotent repeats, typed
 /// failures for illegal ones.
 final class JobQueueStoreTests: XCTestCase {
+    private enum PersistenceFailure: Error { case unavailable }
+
+    private struct FailingPersistence: JobQueuePersisting {
+        let failLoad: Bool
+
+        func loadStates() throws -> [String: JobState] {
+            if failLoad { throw PersistenceFailure.unavailable }
+            return [:]
+        }
+
+        func saveStates(_ states: [String: JobState]) throws {
+            throw PersistenceFailure.unavailable
+        }
+    }
+
+    func testPersistenceFailureDoesNotCommitAnInMemoryTransition() async throws {
+        let store = try JobQueueStore(persistence: FailingPersistence(failLoad: false))
+        do {
+            _ = try await store.enqueue(id: "durable")
+            XCTFail("a failed durable write must refuse the enqueue")
+        } catch PersistenceFailure.unavailable {
+            let state = await store.state(of: "durable")
+            XCTAssertNil(state)
+        }
+    }
+
+    func testRestoreFailureIsNotReportedAsAnEmptyQueue() {
+        XCTAssertThrowsError(try JobQueueStore(
+            persistence: FailingPersistence(failLoad: true)))
+    }
     func testEnqueueStartsQueuedAndRejectsDuplicates() async throws {
         let store = JobQueueStore()
         let first = try await store.enqueue(id: "a")

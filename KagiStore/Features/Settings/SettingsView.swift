@@ -27,6 +27,13 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 SettingsHomeView()
+                if let persistenceError = settingsStore.persistenceError {
+                    Section {
+                        Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                    }
+                }
                 appearanceSection
                 refreshSection
                 downloadsSection
@@ -127,6 +134,22 @@ struct SettingsView: View {
                    isOn: $settingsStore.verifiesDownloads)
             Toggle("Keep signed packages",
                    isOn: $settingsStore.retainsSignedPackages)
+            Toggle(isOn: $settingsStore.useNovaDNSDynamic) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("NovaDNS Dynamic PPQ")
+                    Text("Requests PPQ activation every 10 seconds during tunnel or OTA installs. If NovaDNS is unavailable, installation continues normally.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Toggle(isOn: $settingsStore.automaticallySignPackages) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Auto-sign imported and downloaded apps")
+                    Text("Queues the existing signing pipeline and exports the signed IPA. It never installs automatically; check Activity for failures.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Toggle(isOn: Binding(get: { settingsStore.configuration.enforcesDownloadLimit },
                                  set: { settingsStore.configuration.enforcesDownloadLimit = $0 })) {
                 VStack(alignment: .leading, spacing: 2) {

@@ -14,6 +14,9 @@ struct LibraryView: View {
     @State private var showDownloads = false
     @State private var refreshReport: String?
     @State private var selectedLibraryID: String?
+    @State private var isSelectingBatch = false
+    @State private var selectedBatchIDs: Set<String> = []
+    @State private var batchNotice: String?
 
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -137,6 +140,14 @@ struct LibraryView: View {
             } message: {
                 Text(refreshReport ?? "")
             }
+            .alert("Batch signing", isPresented: Binding(
+                get: { batchNotice != nil },
+                set: { if !$0 { batchNotice = nil } }
+            )) {
+                Button("OK", role: .cancel) { batchNotice = nil }
+            } message: {
+                Text(batchNotice ?? "")
+            }
     }
 
     @ToolbarContentBuilder
@@ -151,6 +162,22 @@ struct LibraryView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                Button {
+                    isSelectingBatch.toggle()
+                    if !isSelectingBatch { selectedBatchIDs.removeAll() }
+                } label: {
+                    Label(isSelectingBatch ? "Cancel app selection" : "Select apps",
+                          systemImage: isSelectingBatch ? "xmark.circle" : "checkmark.circle")
+                }
+                if isSelectingBatch {
+                    Button {
+                        Task { await signSelectedApps() }
+                    } label: {
+                        Label("Sign & export \(selectedBatchIDs.count)",
+                              systemImage: "signature")
+                    }
+                    .disabled(selectedBatchIDs.isEmpty)
+                }
                 Button {
                     showImporter = true
                 } label: {
@@ -179,7 +206,8 @@ struct LibraryView: View {
     /// the row interaction differs (push vs selection).
     @ViewBuilder
     private func rowsList(pushes: Bool) -> some View {
-        if libraryStore.entries.isEmpty && environment.activeImports.isEmpty {
+        if libraryStore.entries.isEmpty && environment.activeImports.isEmpty
+            && libraryStore.persistenceError == nil {
             EmptyStateView(
                 icon: "square.stack",
                 title: "Nothing here yet",
@@ -187,6 +215,12 @@ struct LibraryView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 10) {
+                    if let persistenceError = libraryStore.persistenceError {
+                        Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                            .cardStyle()
+                    }
                     if !environment.activeImports.isEmpty {
                         ForEach(environment.activeImports) { controller in
                             LibraryImportProgressRow(controller: controller)
@@ -206,7 +240,22 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func entryRow(_ entry: LibraryEntry, pushes: Bool) -> some View {
-        if pushes {
+        if isSelectingBatch {
+            Button {
+                if !selectedBatchIDs.insert(entry.bundleIdentifier).inserted {
+                    selectedBatchIDs.remove(entry.bundleIdentifier)
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: selectedBatchIDs.contains(entry.bundleIdentifier)
+                          ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selectedBatchIDs.contains(entry.bundleIdentifier)
+                                         ? Theme.accent : Color.secondary)
+                    LibraryRow(entry: entry)
+                }
+            }
+            .buttonStyle(.plain)
+        } else if pushes {
             NavigationLink(value: entry.bundleIdentifier) {
                 LibraryRow(entry: entry)
             }
@@ -235,6 +284,58 @@ struct LibraryView: View {
             .font(.subheadline)
         }
         .cardStyle()
+    }
+
+    /// Submits selected local packages to the existing serial install queue.
+    /// The queue supplies the established validation, signing, verification,
+    /// cancellation, retry, and export lifecycles for each row.
+    private func signSelectedApps() async {
+        guard !selectedBatchIDs.isEmpty else { return }
+        let workspace = AppEnvironment.workspaceDirectory.standardizedFileURL
+            .resolvingSymlinksInPath()
+        let options = environment.packageOptionsStore
+        var queued = 0
+        var rejected: [String] = []
+        let selected = libraryStore.entries
+            .filter { selectedBatchIDs.contains($0.bundleIdentifier) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+
+        for entry in selected {
+            guard let packageURL = entry.packageURL,
+                  packageURL.isFileURL,
+                  ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()),
+                  let values = try? packageURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                  values.isRegularFile == true, values.isSymbolicLink != true else {
+                rejected.append(entry.name)
+                continue
+            }
+            let resolved = packageURL.standardizedFileURL.resolvingSymlinksInPath()
+            guard resolved.path.hasPrefix(workspace.path + "/") else {
+                rejected.append(entry.name)
+                continue
+            }
+            let request = InstallRequest(
+                source: .local(resolved),
+                channel: .export,
+                workspaceDirectory: workspace,
+                deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+                edits: options.installEdits,
+                injections: options.injections,
+                injectionOptions: options.injectionOptions,
+                appGroups: options.installAppGroups)
+            await downloadStore.startInstall(request, title: "Batch · \(entry.name)")
+            queued += 1
+        }
+
+        selectedBatchIDs.removeAll()
+        isSelectingBatch = false
+        var message = "Queued \(queued) app\(queued == 1 ? "" : "s") in the existing serial signing pipeline."
+        if !rejected.isEmpty {
+            message += " Skipped \(rejected.count) without a safe local IPA/TIPA: "
+                + rejected.joined(separator: ", ") + "."
+        }
+        batchNotice = message
     }
 
     private func refreshAll() async {

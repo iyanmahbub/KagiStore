@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Network
 import Security
@@ -180,15 +181,8 @@ public final class InstallServer: @unchecked Sendable {
     /// — nothing, not even the manifest, is revealed.
     public static func route(target: String,
                              served: ServedPackage?) -> RoutedResponse {
-        let segments = target.split(separator: "?", maxSplits: 1)
-        let path = String(segments[0])
-        let query = segments.count > 1 ? String(segments[1]) : ""
-        let token = query.split(separator: "&").compactMap { item -> String? in
-            let pair = item.split(separator: "=", maxSplits: 1)
-            guard pair.count == 2, pair[0] == "token" else { return nil }
-            return String(pair[1])
-        }.first
-        guard let served, let token, token == served.token else {
+        let path = requestPath(target)
+        guard isAuthorized(target: target, served: served), let served else {
             return RoutedResponse(path: path, status: 403,
                                   body: Data("Forbidden".utf8),
                                   contentType: "text/plain")
@@ -215,47 +209,245 @@ public final class InstallServer: @unchecked Sendable {
         }
     }
 
+    private static func requestPath(_ target: String) -> String {
+        String(target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+    }
+
+    private static func isAuthorized(target: String,
+                                     served: ServedPackage?) -> Bool {
+        guard let served else { return false }
+        let segments = target.split(separator: "?", maxSplits: 1,
+                                     omittingEmptySubsequences: false)
+        guard segments.count == 2 else { return false }
+        var tokens: [String] = []
+        for item in segments[1].split(separator: "&",
+                                      omittingEmptySubsequences: false) {
+            let pair = item.split(separator: "=", maxSplits: 1,
+                                  omittingEmptySubsequences: false)
+            guard pair.first == "token" else { continue }
+            guard pair.count == 2 else { return false }
+            tokens.append(String(pair[1]))
+        }
+        return tokens.count == 1 && tokens[0] == served.token
+    }
+
     private func handle(_ connection: NWConnection, request: Data) {
-        guard let firstLine = String(data: request, encoding: .utf8)?
-            .components(separatedBy: "\r\n").first else {
+        guard let text = String(data: request, encoding: .utf8),
+              let firstLine = text.components(separatedBy: "\r\n").first else {
             respond(connection, path: "-", status: 400,
                     body: Data("Bad Request".utf8), contentType: "text/plain")
             return
         }
         let parts = firstLine.split(separator: " ")
-        guard parts.count >= 2, parts[0] == "GET" else {
+        guard parts.count >= 2 else {
+            respond(connection, path: "-", status: 400,
+                    body: Data("Bad Request".utf8), contentType: "text/plain")
+            return
+        }
+        let method = String(parts[0])
+        guard method == "GET" || method == "HEAD" else {
             respond(connection, path: "-", status: 405,
                     body: Data("Method Not Allowed".utf8),
                     contentType: "text/plain")
             return
         }
-        let routed = Self.route(target: String(parts[1]), served: package)
+        let target = String(parts[1])
+        let rangeHeader = text.components(separatedBy: "\r\n").dropFirst()
+            .compactMap { line -> String? in
+                guard let colon = line.firstIndex(of: ":"),
+                      line[..<colon].trimmingCharacters(in: .whitespaces)
+                        .caseInsensitiveCompare("Range") == .orderedSame else { return nil }
+                return String(line[line.index(after: colon)...])
+                    .trimmingCharacters(in: .whitespaces)
+            }.first
+        let path = Self.requestPath(target)
+        if path == "/app.ipa" {
+            guard Self.isAuthorized(target: target, served: package),
+                  let served = package else {
+                respond(connection, path: path, status: 403,
+                        body: Data("Forbidden".utf8),
+                        contentType: "text/plain")
+                return
+            }
+            servePackage(connection, path: path, package: served,
+                         rangeHeader: rangeHeader, headOnly: method == "HEAD")
+            return
+        }
+        let routed = Self.route(target: target, served: package)
         respond(connection, path: routed.path, status: routed.status,
-                body: routed.body, contentType: routed.contentType)
+                body: method == "HEAD" ? Data() : routed.body,
+                contentType: routed.contentType,
+                contentLength: Int64(routed.body.count))
+    }
+
+    private func servePackage(_ connection: NWConnection, path: String,
+                              package: ServedPackage, rangeHeader: String?,
+                              headOnly: Bool) {
+        do {
+            let handle = try openRegularPackage(at: package.packageURL)
+            let size = try packageSize(of: handle)
+            let resolution = HTTPByteRange.resolve(rangeHeader, fileSize: size)
+            switch resolution {
+            case .unsatisfiable:
+                try? handle.close()
+                respond(connection, path: path, status: 416, body: Data(),
+                        contentType: "application/octet-stream", contentLength: 0,
+                        additionalHeaders: ["Content-Range: bytes */\(size)"])
+            case .full(let length):
+                if headOnly {
+                    try? handle.close()
+                    respond(connection, path: path, status: 200, body: Data(),
+                            contentType: "application/octet-stream",
+                            contentLength: length)
+                } else {
+                    streamPackage(connection, path: path, handle: handle,
+                                  offset: 0, length: length, status: 200,
+                                  contentRange: nil)
+                }
+            case .partial(let range):
+                let length = range.upperBound - range.lowerBound + 1
+                let header = "bytes \(range.lowerBound)-\(range.upperBound)/\(size)"
+                if headOnly {
+                    try? handle.close()
+                    respond(connection, path: path, status: 206, body: Data(),
+                            contentType: "application/octet-stream",
+                            contentLength: length,
+                            additionalHeaders: ["Content-Range: \(header)"])
+                } else {
+                    streamPackage(connection, path: path, handle: handle,
+                                  offset: range.lowerBound, length: length,
+                                  status: 206, contentRange: header)
+                }
+            }
+        } catch {
+            respond(connection, path: path, status: 500,
+                    body: Data("Package Unavailable".utf8),
+                    contentType: "text/plain")
+        }
+    }
+
+    private enum FileServerError: Error {
+        case invalidPackage
+    }
+
+    /// Opens one regular package file without following a symbolic link,
+    /// then keeps that descriptor for the complete response stream.
+    private func openRegularPackage(at url: URL) throws -> FileHandle {
+        guard url.isFileURL else { throw FileServerError.invalidPackage }
+        let descriptor = url.path.withCString {
+            Darwin.open($0, O_RDONLY | O_NOFOLLOW)
+        }
+        guard descriptor >= 0 else { throw FileServerError.invalidPackage }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard Darwin.fstat(descriptor, &info) == 0,
+              (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size >= 0 else {
+            try? handle.close()
+            throw FileServerError.invalidPackage
+        }
+        return handle
+    }
+
+    private func packageSize(of handle: FileHandle) throws -> Int64 {
+        var info = stat()
+        guard Darwin.fstat(handle.fileDescriptor, &info) == 0,
+              (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size >= 0 else {
+            throw FileServerError.invalidPackage
+        }
+        return Int64(info.st_size)
+    }
+
+    private func streamPackage(_ connection: NWConnection, path: String,
+                               handle: FileHandle, offset: Int64, length: Int64,
+                               status: Int, contentRange: String?) {
+        do {
+            try handle.seek(toOffset: UInt64(offset))
+            let headers = contentRange.map { ["Content-Range: \($0)"] } ?? []
+            let head = responseHead(status: status,
+                                    contentType: "application/octet-stream",
+                                    contentLength: length,
+                                    additionalHeaders: headers)
+            record(path: path, status: status)
+            connection.send(content: Data(head.utf8),
+                            completion: .contentProcessed { [weak self] error in
+                guard let self else { try? handle.close(); connection.cancel(); return }
+                guard error == nil else { try? handle.close(); connection.cancel(); return }
+                self.sendFileChunks(connection, handle: handle, remaining: length)
+            })
+        } catch {
+            respond(connection, path: path, status: 500,
+                    body: Data("Package Unavailable".utf8),
+                    contentType: "text/plain")
+        }
+    }
+
+    private func sendFileChunks(_ connection: NWConnection,
+                                handle: FileHandle, remaining: Int64) {
+        guard remaining > 0 else {
+            try? handle.close()
+            connection.cancel()
+            return
+        }
+        do {
+            let count = Int(min(Int64(64 * 1_024), remaining))
+            guard let chunk = try handle.read(upToCount: count), !chunk.isEmpty,
+                  Int64(chunk.count) <= remaining else {
+                try? handle.close()
+                connection.cancel()
+                return
+            }
+            let left = remaining - Int64(chunk.count)
+            connection.send(content: chunk,
+                            completion: .contentProcessed { [weak self] error in
+                guard let self, error == nil else {
+                    try? handle.close()
+                    connection.cancel()
+                    return
+                }
+                self.sendFileChunks(connection, handle: handle, remaining: left)
+            })
+        } catch {
+            try? handle.close()
+            connection.cancel()
+        }
     }
 
     private func respond(_ connection: NWConnection, path: String,
-                         status: Int, body: Data, contentType: String) {
+                         status: Int, body: Data, contentType: String,
+                         contentLength: Int64? = nil,
+                         additionalHeaders: [String] = []) {
         record(path: path, status: status)
+        let head = responseHead(status: status, contentType: contentType,
+                                contentLength: contentLength ?? Int64(body.count),
+                                additionalHeaders: additionalHeaders)
+        var message = Data(head.utf8)
+        message.append(body)
+        connection.send(content: message,
+                        completion: .contentProcessed { _ in connection.cancel() })
+    }
+
+    private func responseHead(status: Int, contentType: String,
+                              contentLength: Int64,
+                              additionalHeaders: [String] = []) -> String {
         let reason: String
         switch status {
         case 200: reason = "OK"
+        case 206: reason = "Partial Content"
         case 400: reason = "Bad Request"
         case 403: reason = "Forbidden"
         case 404: reason = "Not Found"
         case 405: reason = "Method Not Allowed"
+        case 416: reason = "Range Not Satisfiable"
         default: reason = "Error"
         }
-        let head = "HTTP/1.1 \(status) \(reason)\r\n"
+        return "HTTP/1.1 \(status) \(reason)\r\n"
             + "Content-Type: \(contentType)\r\n"
-            + "Content-Length: \(body.count)\r\n"
+            + "Accept-Ranges: bytes\r\n"
+            + "Content-Length: \(contentLength)\r\n"
+            + additionalHeaders.map { $0 + "\r\n" }.joined()
             + "Connection: close\r\n\r\n"
-        var message = Data(head.utf8)
-        message.append(body)
-        connection.send(content: message,
-                        completion: .contentProcessed { _ in
-                            connection.cancel()
-                        })
     }
 
     private func record(path: String, status: Int) {

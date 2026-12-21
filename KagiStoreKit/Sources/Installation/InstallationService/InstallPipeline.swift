@@ -8,7 +8,7 @@ import Foundation
 /// logic unit-testable without a network, a keychain, or a device.
 public actor InstallPipeline {
     /// Download stage: fetches a remote package into the workspace.
-    public typealias Downloader = @Sendable (URL, URL) async throws -> Void
+    public typealias Downloader = @Sendable (InstallRequest, URL) async throws -> Void
     /// Delivery stage: hands a signed package to the channel.
     public typealias Deliverer = @Sendable (URL, InstallRequest.Channel) async throws -> Void
 
@@ -95,7 +95,7 @@ public actor InstallPipeline {
                 .appendingPathComponent(url.lastPathComponent.isEmpty
                     ? "package.ipa" : url.lastPathComponent)
             do {
-                try await download(url, destination)
+                try await download(request, destination)
             } catch {
                 throw InstallFailure.downloadFailed(error.localizedDescription)
             }
@@ -224,9 +224,14 @@ public actor InstallPipeline {
     // MARK: - Default stage implementations
 
     /// Downloads with resume support and progress forwarded to the caller.
-    public static let defaultDownload: Downloader = { url, destination in
+    public static let defaultDownload: Downloader = { installRequest, destination in
+        guard case .remote(let url) = installRequest.source else {
+            throw InstallFailure.invalidPackage("local packages cannot enter the remote downloader")
+        }
         let manager = DownloadManager()
-        let request = DownloadRequest(url: url, destination: destination)
+        let request = DownloadRequest(url: url, destination: destination,
+                                      expectedChecksum: installRequest.expectedChecksum,
+                                      expectedSize: installRequest.expectedSize)
         let id = await manager.enqueue(request)
         while true {
             guard let state = await manager.state(of: id) else {

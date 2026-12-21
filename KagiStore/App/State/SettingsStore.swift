@@ -9,9 +9,16 @@ final class SettingsStore: ObservableObject {
         didSet {
             guard configuration != oldValue else { return }
             Self.currentConfiguration = configuration
-            try? configurationStore.save(configuration)
+            do {
+                try configurationStore.save(configuration)
+                persistenceError = nil
+            } catch {
+                persistenceError = "Settings changed for this session but could not be saved. Check available storage and try again."
+                StoreLog.shared.error("settings", "Configuration could not be persisted.")
+            }
         }
     }
+    @Published private(set) var persistenceError: String?
 
     private let configurationStore: ConfigurationStore
 
@@ -19,9 +26,11 @@ final class SettingsStore: ObservableObject {
     /// helpers such as the signing material provider.
     private static var currentConfiguration: StoreConfiguration = .default
 
-    init(configuration: StoreConfiguration, configurationStore: ConfigurationStore) {
+    init(configuration: StoreConfiguration, configurationStore: ConfigurationStore,
+         initialPersistenceError: String? = nil) {
         self.configuration = configuration
         self.configurationStore = configurationStore
+        self.persistenceError = initialPersistenceError
         Self.currentConfiguration = configuration
     }
 
@@ -63,6 +72,16 @@ final class SettingsStore: ObservableObject {
     var retainsSignedPackages: Bool {
         get { configuration.retainsSignedPackages }
         set { configuration.retainsSignedPackages = newValue }
+    }
+
+    var automaticallySignPackages: Bool {
+        get { configuration.automaticallySignPackages }
+        set { configuration.automaticallySignPackages = newValue }
+    }
+
+    var useNovaDNSDynamic: Bool {
+        get { configuration.useNovaDNSDynamic }
+        set { configuration.useNovaDNSDynamic = newValue }
     }
 
     var anisetteServerURL: URL? {

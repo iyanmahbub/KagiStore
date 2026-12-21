@@ -31,13 +31,25 @@ extension AppEnvironment {
         await routeStagedSelection(staged)
     }
 
+    /// Imports a staged IPA/TIPA and conditionally queues the existing
+    /// export-only auto-sign pipeline when the user has opted in.
+    @discardableResult
+    func importStagedPackageAndMaybeSign(at staged: URL) -> URL? {
+        guard let imported = libraryStore.importStagedPackage(at: staged) else { return nil }
+        queueAutomaticSigningIfEnabled(imported, title: imported.deletingPathExtension().lastPathComponent)
+        return imported
+    }
+
     /// Routes an already-staged file by what it contains.
     func routeStagedSelection(_ staged: URL) async {
         switch staged.pathExtension.lowercased() {
         case "ipa", "tipa":
             pendingRoute = .library
-            libraryStore.importStagedPackage(at: staged)
-            importStatus = "App imported to your Library."
+            if importStagedPackageAndMaybeSign(at: staged) != nil {
+                importStatus = "App imported to your Library."
+            } else {
+                importStatus = libraryStore.importError ?? "The package could not be added to the Library."
+            }
         case "zip":
             await classifyZIPImport(staged)
         default:
@@ -120,8 +132,11 @@ extension AppEnvironment {
         } else {
             renamed = staged
         }
-        libraryStore.importStagedPackage(at: renamed)
-        importStatus = "App imported to your Library."
+        if importStagedPackageAndMaybeSign(at: renamed) != nil {
+            importStatus = "App imported to your Library."
+        } else {
+            importStatus = libraryStore.importError ?? "The package could not be added to the Library."
+        }
     }
 
     /// Hands a ZIP that pairs exactly one identity with exactly one

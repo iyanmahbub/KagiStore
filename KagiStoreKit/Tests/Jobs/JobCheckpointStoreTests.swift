@@ -47,6 +47,54 @@ final class JobCheckpointStoreTests: XCTestCase {
         }
     }
 
+    func testCorruptCheckpointIsReportedInsteadOfTreatedAsMissing() async throws {
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("broken.json")
+        try Data("not-json".utf8).write(to: file)
+        let store = JobCheckpointStore(directory: directory)
+
+        do {
+            _ = try await store.load(jobID: "broken")
+            XCTFail("corrupt checkpoint data must be surfaced")
+        } catch {
+            XCTAssertFalse(error is JobCheckpointStore.CheckpointError)
+        }
+        do {
+            _ = try await store.all()
+            XCTFail("enumerating checkpoints must report corrupt records")
+        } catch {
+            XCTAssertFalse(error is JobCheckpointStore.CheckpointError)
+        }
+    }
+
+    func testAllRejectsCheckpointWhoseEmbeddedIDEscapesFileNameRules() async throws {
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("ordinary.json")
+        let checkpoint = JobCheckpointStore.Checkpoint(
+            jobID: "../outside", state: .running, step: 1)
+        try JSONEncoder().encode(checkpoint).write(to: file)
+        let store = JobCheckpointStore(directory: directory)
+
+        do {
+            _ = try await store.all()
+            XCTFail("unsafe identifiers in persisted data must be rejected")
+        } catch let error as JobCheckpointStore.CheckpointError {
+            XCTAssertEqual(error, .unsafeJobID("../outside"))
+        }
+    }
+
+    func testAllIgnoresHiddenQueueLedgerJSON() async throws {
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: directory.appendingPathComponent(".queue.json"))
+        let store = JobCheckpointStore(directory: directory)
+
+        let checkpoints = try await store.all()
+        XCTAssertEqual(checkpoints, [])
+    }
+
     func testAllReturnsSortedCheckpoints() async throws {
         let store = JobCheckpointStore(directory: directory)
         for id in ["b", "a"] {

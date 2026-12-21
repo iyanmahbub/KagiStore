@@ -98,6 +98,7 @@ INFRASTRUCTURE_PATTERN = re.compile(r"\bInfrastructure\b")
 #: and the test runner. Anything else is a third-party dependency.
 IMPORT_ALLOWLIST = {
     "AVFoundation", "AVKit", "AppIntents", "BackgroundTasks", "CFNetwork",
+    "Darwin",
     "Combine", "CommonCrypto", "Compression", "CCompression", "CPKCS12Fallback", "CSRP", "Contacts", "CoreBluetooth", "CoreData", "CoreFoundation",
     "CoreGraphics", "CoreImage", "CoreLocation", "CoreMotion", "CoreNFC",
     "CoreText", "CryptoKit", "EventKit", "ExternalAccessory", "FileProvider",
@@ -580,9 +581,24 @@ def check_imports() -> list[Violation]:
             continue
         for line_no, line in enumerate(content.splitlines(), start=1):
             match = IMPORT_PATTERN.match(line)
-            if match and match.group(1) not in IMPORT_ALLOWLIST:
+            if not match:
+                continue
+            module = match.group(1)
+            if module not in IMPORT_ALLOWLIST:
                 violations.append(Violation(
                     path, line_no, f"third-party import: {line.strip()}"))
+                continue
+            relative = path.relative_to(REPO_ROOT).parts
+            if relative[:2] == ("KagiStoreKit", "Sources") and module == "SwiftUI":
+                violations.append(Violation(
+                    path, line_no, "KagiStoreKit source must not import SwiftUI"))
+            if relative[:2] == ("KagiStoreKit", "Sources") and module in {
+                    "KagiStoreKit", "KagiStore"}:
+                violations.append(Violation(
+                    path, line_no, f"KagiStoreKit source must not import {module}"))
+            if relative and relative[0] == "KagiStore" and module == "KagiStore":
+                violations.append(Violation(
+                    path, line_no, "KagiStore source must not import itself"))
     return violations
 
 

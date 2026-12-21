@@ -32,6 +32,7 @@ struct ToolsView: View {
                 case .activity: ActivityView()
                 case .files: FilesView()
                 case .backup: BackupView()
+                case .diagnostics: DeviceDiagnosticsView()
                 }
             }
             .sheet(isPresented: $showCertificates) {
@@ -81,6 +82,11 @@ struct ToolsView: View {
                      subtitle: "Protect and restore KagiStore data") {
                 path.append(.backup)
             }
+            ToolTile(icon: "waveform.path.ecg",
+                     title: "Device Diagnostics",
+                     subtitle: "Review privacy-safe device and app state") {
+                path.append(.diagnostics)
+            }
         }
     }
 
@@ -119,4 +125,5 @@ enum ToolDestination: Hashable {
     case activity
     case files
     case backup
+    case diagnostics
 }

@@ -9,7 +9,9 @@ struct UpdatesView: View {
     @EnvironmentObject private var sourceStore: SourceStore
 
     @State private var isChecking = false
+    @State private var isUpdatingAll = false
     @State private var checkedAt: Date?
+    @State private var errorMessage: String?
 
     private var pendingUpdates: [LibraryEntry] {
         libraryStore.updatesAvailable.sorted {
@@ -46,6 +48,18 @@ struct UpdatesView: View {
                     .accessibilityLabel("Check for updates")
                 }
                 .padding(.vertical, 4)
+            }
+
+            if !pendingUpdates.isEmpty {
+                Section {
+                    Button {
+                        Task { await queueAllUpdates() }
+                    } label: {
+                        Label(isUpdatingAll ? "Queueing updates…" : "Queue all updates",
+                              systemImage: "arrow.down.circle.fill")
+                    }
+                    .disabled(isUpdatingAll || isChecking)
+                }
             }
 
             if pendingUpdates.isEmpty {
@@ -87,6 +101,14 @@ struct UpdatesView: View {
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await checkForUpdates() }
+        .alert("Update", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
     }
 
     private var statusDescription: String {
@@ -126,6 +148,14 @@ struct UpdatesView: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
 
+            Button {
+                Task { await queueUpdate(entry) }
+            } label: {
+                Label("Queue update", systemImage: "arrow.down.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .disabled(isUpdatingAll || downloadableVersion(for: entry) == nil)
+
             HStack {
                 Button("Skip this version") {
                     guard let version = entry.updateAvailableVersion else { return }
@@ -141,6 +171,53 @@ struct UpdatesView: View {
             }
         }
         .padding(.vertical, 5)
+    }
+
+    private func downloadableVersion(for entry: LibraryEntry) -> (AppVersion, AppDownloadLink)? {
+        guard let target = entry.updateAvailableVersion,
+              let catalogEntry = sourceStore.catalog.entry(
+                bundleIdentifier: entry.bundleIdentifier) else { return nil }
+        let targetVersion = VersionNumber(target)
+        return catalogEntry.app.versions
+            .filter { $0.parsedVersion == targetVersion }
+            .compactMap { version in version.preferredLink.map { (version, $0) } }
+            .min { lhs, rhs in
+                (lhs.1.size ?? .max) < (rhs.1.size ?? .max)
+            }
+    }
+
+    private func queueUpdate(_ entry: LibraryEntry) async {
+        guard let (version, link) = downloadableVersion(for: entry) else {
+            errorMessage = "No installable package is available for \(entry.name) at the selected update version."
+            return
+        }
+        let options = environment.packageOptionsStore
+        let request = InstallRequest(
+            source: .remote(link.url),
+            channel: .export,
+            workspaceDirectory: AppEnvironment.workspaceDirectory,
+            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            edits: options.installEdits,
+            injections: options.injections,
+            injectionOptions: options.injectionOptions,
+            appGroups: options.installAppGroups,
+            expectedChecksum: link.checksum,
+            expectedSize: link.size)
+        await environment.downloadStore.startInstall(
+            request, title: "Update · \(entry.name) \(version.versionString)")
+    }
+
+    private func queueAllUpdates() async {
+        guard !isUpdatingAll else { return }
+        isUpdatingAll = true
+        defer { isUpdatingAll = false }
+        // The existing InstallQueue is the only worker queue; submitting
+        // entries in catalog order keeps signing serialized and deduplicates
+        // app identifiers without introducing a batch subsystem.
+        var seen = Set<String>()
+        for entry in pendingUpdates where seen.insert(entry.bundleIdentifier).inserted {
+            await queueUpdate(entry)
+        }
     }
 
     private func checkForUpdates() async {

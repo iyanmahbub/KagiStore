@@ -24,6 +24,7 @@ public actor JobCheckpointStore {
 
     public enum CheckpointError: Error, Equatable {
         case unsafeJobID(String)
+        case unsafeCheckpointFile(String)
     }
 
     private let directory: URL
@@ -44,22 +45,31 @@ public actor JobCheckpointStore {
 
     public func load(jobID: String) throws -> Checkpoint? {
         let url = try fileURL(for: jobID)
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data = try Data(contentsOf: url)
         return try decoder.decode(Checkpoint.self, from: data)
     }
 
     public func all() throws -> [Checkpoint] {
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil) else {
-            return []
-        }
+        guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
+        let files = try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil)
         return try files
-            .filter { $0.pathExtension == "json" }
-            .compactMap { url in
-                guard let data = try? Data(contentsOf: url) else {
-                    return nil
+            .filter { $0.pathExtension == "json"
+                && !$0.lastPathComponent.hasPrefix(".") }
+            .map { url in
+                let values = try url.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                    throw CheckpointError.unsafeCheckpointFile(url.lastPathComponent)
                 }
-                return try decoder.decode(Checkpoint.self, from: data)
+                let data = try Data(contentsOf: url)
+                let checkpoint = try decoder.decode(Checkpoint.self, from: data)
+                guard try fileURL(for: checkpoint.jobID).standardizedFileURL
+                    == url.standardizedFileURL else {
+                    throw CheckpointError.unsafeJobID(checkpoint.jobID)
+                }
+                return checkpoint
             }
             .sorted { $0.jobID < $1.jobID }
     }

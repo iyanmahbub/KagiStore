@@ -41,6 +41,9 @@ public struct InstallRequest: Sendable {
     public let injectionOptions: InjectionOptions
     /// App-group subset to keep when the profile grants several.
     public let appGroups: Set<String>?
+    /// Feed-published integrity metadata applied to remote package transfers.
+    public let expectedChecksum: String?
+    public let expectedSize: Int64?
 
     public init(source: Source, channel: Channel,
                 identityReference: String? = nil,
@@ -51,7 +54,9 @@ public struct InstallRequest: Sendable {
                 edits: PackageEditOptions? = nil,
                 injections: [URL] = [],
                 injectionOptions: InjectionOptions = InjectionOptions(),
-                appGroups: Set<String>? = nil) {
+                appGroups: Set<String>? = nil,
+                expectedChecksum: String? = nil,
+                expectedSize: Int64? = nil) {
         self.source = source
         self.channel = channel
         self.identityReference = identityReference
@@ -63,6 +68,8 @@ public struct InstallRequest: Sendable {
         self.injections = injections
         self.injectionOptions = injectionOptions
         self.appGroups = appGroups
+        self.expectedChecksum = expectedChecksum
+        self.expectedSize = expectedSize
     }
 
     /// The package's display name: the source URL's last path component,

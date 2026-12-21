@@ -78,10 +78,21 @@ final class AppEnvironment: ObservableObject {
         self.downloadManager = DownloadManager(log: log)
         self.inspector = IPAInspector()
 
-        let configuration = (try? configurationStore.load()) ?? .default
+        let configuration: StoreConfiguration
+        let configurationLoadError: String?
+        do {
+            configuration = try configurationStore.load()
+            configurationLoadError = nil
+        } catch {
+            configuration = .default
+            configurationLoadError = "Saved settings could not be read; defaults are active for this session."
+            log.error("settings", "Configuration could not be loaded.")
+        }
 
-        self.settingsStore = SettingsStore(configuration: configuration,
-                                           configurationStore: configurationStore)
+        self.settingsStore = SettingsStore(
+            configuration: configuration,
+            configurationStore: configurationStore,
+            initialPersistenceError: configurationLoadError)
 
         let enforceLimit = configuration.enforcesDownloadLimit
         Task { [downloadManager] in
@@ -91,7 +102,11 @@ final class AppEnvironment: ObservableObject {
         }
         self.sourceStore = SourceStore(client: sourceClient, log: log)
         self.libraryStore = LibraryStore(inspector: inspector, log: log)
-        self.downloadStore = DownloadStore(manager: downloadManager, log: log)
+        let settingsStore = self.settingsStore
+        self.downloadStore = DownloadStore(
+            manager: downloadManager,
+            log: log,
+            novaDNSDynamicEnabled: { settingsStore.useNovaDNSDynamic })
         self.signingStore = SigningStore(vault: credentialVault, log: log)
         self.packageOptionsStore = PackageOptionsStore()
         self.installServer = InstallServer()
@@ -100,12 +115,55 @@ final class AppEnvironment: ObservableObject {
         // Downloads screen a real cancellation handle for each job.
         let pipeline = makeInstallPipeline()
         downloadStore.configureInstallQueue(InstallQueue(pipeline: pipeline))
+        downloadStore.onCompletedDownload = { [weak self] url, title in
+            self?.queueAutomaticSigningIfEnabled(url, title: title)
+        }
+    }
+
+    /// Opt-in, export-only follow-up for a completed package import or
+    /// download. The existing InstallQueue serializes signing and its
+    /// pipeline retains all identity/profile/device/post-sign checks.
+    func queueAutomaticSigningIfEnabled(_ url: URL, title: String) {
+        guard settingsStore.configuration.automaticallySignPackages,
+              url.isFileURL,
+              ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
+              let values = try? url.resourceValues(forKeys: [.isRegularFileKey,
+                                                            .isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink != true else { return }
+        let workspace = Self.workspaceDirectory.standardizedFileURL
+            .resolvingSymlinksInPath()
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard resolved.path.hasPrefix(workspace.path + "/") else { return }
+        let options = packageOptionsStore
+        let request = InstallRequest(
+            source: .local(resolved),
+            channel: .export,
+            workspaceDirectory: workspace,
+            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            edits: options.installEdits,
+            injections: options.injections,
+            injectionOptions: options.injectionOptions,
+            appGroups: options.installAppGroups)
+        log.info("auto-sign", "Queued opted-in signing for \(title)")
+        Task { await downloadStore.startInstall(request, title: "Auto-sign · \(title)") }
     }
 
     /// First-run work: load persisted stores and warm the catalog.
     func bootstrap() async {
         guard !bootstrapped else { return }
         bootstrapped = true
+
+        // The cleaner is scoped to stale, app-prefixed temporary folders and
+        // runs before any install jobs are admitted in this process.
+        do {
+            let report = try TemporaryArtifactCleaner.removeStaleArtifacts(
+                olderThan: 24 * 60 * 60)
+            if report.removedCount > 0 {
+                log.info("cleanup", "Removed \(report.removedCount) stale temporary workspaces (\(report.removedBytes) bytes)")
+            }
+        } catch {
+            log.notice("cleanup", "Stale temporary artifacts could not be fully cleaned.")
+        }
 
         sourceStore.load()
         libraryStore.load()
@@ -164,8 +222,11 @@ final class AppEnvironment: ObservableObject {
             switch ext {
             case "ipa", "tipa":
                 pendingRoute = .library
-                libraryStore.importStagedPackage(at: file.url)
-                importStatus = "App imported to your Library."
+                if importStagedPackageAndMaybeSign(at: file.url) != nil {
+                    importStatus = "App imported to your Library."
+                } else {
+                    importStatus = libraryStore.importError ?? "The package could not be added to the Library."
+                }
             case "mobileprovision", "provisionprofile", "mobileprovisionprofile":
                 signingStore.importProfile(contentsOf: file.url)
                 pendingRoute = .certificates
@@ -198,8 +259,15 @@ final class AppEnvironment: ObservableObject {
         return InstallPipeline(
             configuration: SigningConfiguration(
                 selection: settingsStore.configuration.signingMode),
-            download: { url, destination in
-                let request = DownloadRequest(url: url, destination: destination)
+            download: { installRequest, destination in
+                guard case .remote(let url) = installRequest.source else {
+                    throw InstallFailure.invalidPackage(
+                        "Local packages cannot enter the remote downloader.")
+                }
+                let request = DownloadRequest(
+                    url: url, destination: destination,
+                    expectedChecksum: installRequest.expectedChecksum,
+                    expectedSize: installRequest.expectedSize)
                 let id = await downloads.enqueue(request)
                 while true {
                     guard let state = await downloads.state(of: id) else {
@@ -243,6 +311,24 @@ final class AppEnvironment: ObservableObject {
 
 /// Delivery helper that closes over the environment's directories.
 enum EnvironmentDelivery {
+    static func uniqueExportURL(named name: String, in directory: URL,
+                                fileManager: FileManager = .default) -> URL {
+        let safeName = URL(fileURLWithPath: name).lastPathComponent
+        let requested = directory.appendingPathComponent(safeName)
+        guard fileManager.fileExists(atPath: requested.path) else { return requested }
+        let ext = requested.pathExtension
+        let stem = requested.deletingPathExtension().lastPathComponent
+        var suffix = 2
+        while true {
+            let candidateName = ext.isEmpty
+                ? "\(stem)-\(suffix)"
+                : "\(stem)-\(suffix).\(ext)"
+            let candidate = directory.appendingPathComponent(candidateName)
+            if !fileManager.fileExists(atPath: candidate.path) { return candidate }
+            suffix += 1
+        }
+    }
+
     static func deliver(url: URL, channel: InstallRequest.Channel,
                         workspace: URL,
                         server: InstallServer? = nil) async throws {
@@ -251,8 +337,10 @@ enum EnvironmentDelivery {
             let exports = workspace.appendingPathComponent("Exports", isDirectory: true)
             try FileManager.default.createDirectory(at: exports,
                                                     withIntermediateDirectories: true)
-            let destination = exports.appendingPathComponent(url.lastPathComponent)
-            try? FileManager.default.removeItem(at: destination)
+            let destination = uniqueExportURL(named: url.lastPathComponent,
+                                              in: exports)
+            // Never overwrite a prior export: a later signed build can have
+            // the same name while still representing user-owned output.
             try FileManager.default.copyItem(at: url, to: destination)
         case .tunnel:
             throw InstallFailure.channelUnavailable(

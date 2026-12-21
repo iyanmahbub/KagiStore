@@ -73,6 +73,28 @@ final class LoopbackServingTests: XCTestCase {
         XCTAssertEqual(routed.status, 404)
     }
 
+    func testTokenCanBeAccompaniedByUnrelatedQueryItems() throws {
+        let served = try makeServed(token: "t0ken")
+        let routed = InstallServer.route(
+            target: "/manifest.plist?campaign=test&token=t0ken", served: served)
+        XCTAssertEqual(routed.path, "/manifest.plist",
+                       "query values never become logged route paths")
+        XCTAssertEqual(routed.status, 200)
+    }
+
+    func testDuplicateTokenParametersFailClosed() throws {
+        let served = try makeServed(token: "t0ken")
+        let wrongFirst = InstallServer.route(
+            target: "/manifest.plist?token=wrong&token=t0ken", served: served)
+        let correctFirst = InstallServer.route(
+            target: "/manifest.plist?token=t0ken&token=wrong", served: served)
+        let malformedSecond = InstallServer.route(
+            target: "/manifest.plist?token=t0ken&token", served: served)
+        XCTAssertEqual(wrongFirst.status, 403)
+        XCTAssertEqual(correctFirst.status, 403)
+        XCTAssertEqual(malformedSecond.status, 403)
+    }
+
     func testMissingPackageFileIsARefusalNotACrash() throws {
         let served = try makeServed(packageExists: false)
         let routed = InstallServer.route(target: "/app.ipa?token=token",

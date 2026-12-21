@@ -7,6 +7,7 @@ import KagiStoreKit
 final class LibraryStore: ObservableObject {
     @Published private(set) var entries: [LibraryEntry] = []
     @Published var importError: String?
+    @Published private(set) var persistenceError: String?
 
     private let inspector: IPAInspector
     private let log: StoreLog
@@ -26,22 +27,37 @@ final class LibraryStore: ObservableObject {
     // MARK: - Persistence
 
     func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([LibraryEntry].self, from: data) else {
-            return
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            entries = try decoder.decode([LibraryEntry].self, from: data)
+            persistenceError = nil
+        } catch {
+            persistenceError = "The saved Library could not be read. Existing package files were left untouched."
+            log.error("library", "Library index could not be loaded.")
         }
-        entries = decoded
     }
 
-    func save() {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(entries) else { return }
-        try? FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true)
-        try? data.write(to: fileURL, options: .atomic)
+    @discardableResult
+    func save() -> Bool {
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(entries)
+            try FileManager.default.createDirectory(
+                at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try data.write(to: fileURL, options: .atomic)
+            persistenceError = nil
+            return true
+        } catch {
+            persistenceError = "The Library index could not be saved. Your current session remains available; free storage and retry."
+            log.error("library", "Library index could not be persisted.")
+            return false
+        }
     }
 
     // MARK: - Imports
@@ -62,7 +78,8 @@ final class LibraryStore: ObservableObject {
 
     /// Adds a package that has already been staged inside app storage,
     /// moving it into the workspace under a unique name.
-    func importStagedPackage(at url: URL) {
+    @discardableResult
+    func importStagedPackage(at url: URL) -> URL? {
         do {
             let info = try inspector.inspect(contentsOf: url)
             let destination = uniqueDestination(for: url)
@@ -72,10 +89,12 @@ final class LibraryStore: ObservableObject {
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: url, to: destination)
             adopt(info: info, packageURL: destination)
+            return destination
         } catch {
             importError = "Could not read that package: \(error.localizedDescription)"
             log.error("library", "Import failed: \(error.localizedDescription)")
             try? FileManager.default.removeItem(at: url)
+            return nil
         }
     }
 
@@ -145,9 +164,17 @@ final class LibraryStore: ObservableObject {
             }
             return
         }
-        guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
-              let entry = catalog.entry(bundleIdentifier: bundleIdentifier),
-              let newest = entry.newestVersion else { return }
+        guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else {
+            return
+        }
+        guard let newest = catalog.entry(bundleIdentifier: bundleIdentifier)?.newestVersion,
+              newest.parsedVersion > entries[index].parsedVersion else {
+            if entries[index].updateAvailableVersion != nil {
+                entries[index].updateAvailableVersion = nil
+                save()
+            }
+            return
+        }
         entries[index].updateAvailableVersion = newest.versionString
         save()
     }
@@ -160,13 +187,13 @@ final class LibraryStore: ObservableObject {
                 entries[index].updateAvailableVersion = nil
                 continue
             }
-            guard let entry = catalog.entry(bundleIdentifier: entries[index].bundleIdentifier),
-                  let newest = entry.newestVersion else { continue }
-            if newest.parsedVersion > entries[index].parsedVersion {
-                entries[index].updateAvailableVersion = newest.versionString
-            } else {
+            guard let newest = catalog.entry(
+                bundleIdentifier: entries[index].bundleIdentifier)?.newestVersion,
+                  newest.parsedVersion > entries[index].parsedVersion else {
                 entries[index].updateAvailableVersion = nil
+                continue
             }
+            entries[index].updateAvailableVersion = newest.versionString
         }
         save()
     }
@@ -204,6 +231,40 @@ final class LibraryStore: ObservableObject {
         entries[index].status = status
         entries[index].lastError = error
         save()
+    }
+
+    /// Reconciles device-owned installed-app facts into the existing library
+    /// records. It never removes local entries or overwrites package paths.
+    @discardableResult
+    func reconcileInstalledApps(_ installedApps: [DeviceAppRecord]) -> Int {
+        var changed = 0
+        var seen = Set<String>()
+        for app in installedApps where app.isSideloaded {
+            let identifier = app.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard seen.insert(identifier).inserted,
+                  !identifier.isEmpty, identifier.contains("."),
+                  !app.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !app.versionString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                continue
+            }
+            if let index = entries.firstIndex(where: { $0.bundleIdentifier == identifier }) {
+                entries[index].name = app.name
+                entries[index].versionString = app.versionString
+                entries[index].status = .installed
+                entries[index].lastError = nil
+            } else {
+                entries.append(LibraryEntry(
+                    bundleIdentifier: identifier,
+                    name: app.name,
+                    versionString: app.versionString,
+                    origin: .link,
+                    packageURL: nil,
+                    status: .installed))
+            }
+            changed += 1
+        }
+        if changed > 0 { save() }
+        return changed
     }
 
     func recordInstall(bundleIdentifier: String, signedWith: String?,

@@ -17,6 +17,8 @@ final class ConfigurationTests: XCTestCase {
         configuration.allowsCellularDownloads = true
         configuration.refreshWarningDays = 7
         configuration.anisetteServerURL = URL(string: "https://anisette.example.test")
+        configuration.automaticallySignPackages = true
+        configuration.useNovaDNSDynamic = true
 
         try store.save(configuration)
         let loaded = try store.load()
@@ -30,6 +32,15 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertEqual(try store.load(), .default)
     }
 
+    func testOlderConfigurationDefaultsAutomaticSigningToOff() throws {
+        let data = Data(#"{"appearance":"dark","retainsSignedPackages":true}"#.utf8)
+        let configuration = try JSONDecoder().decode(StoreConfiguration.self, from: data)
+        XCTAssertEqual(configuration.appearance, .dark)
+        XCTAssertTrue(configuration.retainsSignedPackages)
+        XCTAssertFalse(configuration.automaticallySignPackages)
+        XCTAssertFalse(configuration.useNovaDNSDynamic)
+    }
+
     func testDefaultConfigurationIsSane() {
         let configuration = StoreConfiguration.default
         XCTAssertEqual(configuration.appearance, .system)
@@ -40,6 +51,8 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertNil(configuration.anisetteServerURL)
         XCTAssertNil(configuration.accountRelayURL)
         XCTAssertGreaterThanOrEqual(configuration.refreshWarningDays, 1)
+        XCTAssertFalse(configuration.automaticallySignPackages,
+                       "automatic signing is opt-in")
     }
 
     // MARK: - Credential vault

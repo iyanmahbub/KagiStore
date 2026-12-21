@@ -53,6 +53,16 @@ struct SourcesView: View {
                     }
                 }
 
+                if sourceStore.catalog.sources.contains(where: { !$0.news.isEmpty }) {
+                    Section {
+                        NavigationLink {
+                            SourceNewsView()
+                        } label: {
+                            Label("Source news", systemImage: "newspaper")
+                        }
+                    }
+                }
+
                 if let error = sourceStore.importError {
                     Section {
                         Text(error)
