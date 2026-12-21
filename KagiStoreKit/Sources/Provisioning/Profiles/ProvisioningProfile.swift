@@ -172,7 +172,7 @@ public struct ProvisioningProfile: Sendable {
 
     /// Parses a `.mobileprovision` file.
     public static func parse(_ data: Data) throws -> ProvisioningProfile {
-        let plistData: Data
+        var plistData: Data
         let signatureVerified: Bool
         do {
             plistData = try CMSExtractor.extractContent(data)
