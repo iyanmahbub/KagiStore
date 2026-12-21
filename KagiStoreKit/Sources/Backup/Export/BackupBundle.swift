@@ -3,10 +3,11 @@ import Foundation
 /// A portable archive of the store's configuration: sources, settings,
 /// and signing identities.
 ///
-/// Backups travel as a plain zip so they can land in Files or any share
-/// target. Identities go in as the `.p12` bytes that were imported, so a
-/// restore re-imports them exactly as the original import did; the file
-/// therefore carries private keys and should be treated as sensitive.
+/// This ZIP is an internal plaintext payload. Portable backup files must
+/// wrap it in `BackupEnvelope` before they leave the app because identity
+/// entries contain private keys and their import passwords. Identities go
+/// in as the `.p12` bytes that were imported, so restore re-imports them
+/// through the same validated signing-identity path.
 public enum BackupBundle {
     public enum BackupError: Error, Equatable {
         case emptyBundle

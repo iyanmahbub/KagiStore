@@ -29,6 +29,9 @@ struct ToolsView: View {
                 case .pairing: PairingView()
                 case .jit: JITView()
                 case .location: LocationView()
+                case .activity: ActivityView()
+                case .files: FilesView()
+                case .backup: BackupView()
                 }
             }
             .sheet(isPresented: $showCertificates) {
@@ -62,6 +65,21 @@ struct ToolsView: View {
                      title: "Certificates",
                      subtitle: "Manage identities and profiles") {
                 showCertificates = true
+            }
+            ToolTile(icon: "arrow.down.doc",
+                     title: "Activity",
+                     subtitle: "Downloads, installs, and diagnostics") {
+                path.append(.activity)
+            }
+            ToolTile(icon: "folder",
+                     title: "Files",
+                     subtitle: "Browse and manage local workspace") {
+                path.append(.files)
+            }
+            ToolTile(icon: "externaldrive.badge.person.crop",
+                     title: "Backup & Restore",
+                     subtitle: "Protect and restore KagiStore data") {
+                path.append(.backup)
             }
         }
     }
@@ -98,4 +116,7 @@ enum ToolDestination: Hashable {
     case pairing
     case jit
     case location
+    case activity
+    case files
+    case backup
 }

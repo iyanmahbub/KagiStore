@@ -46,8 +46,8 @@ final class SourceStore: ObservableObject {
     }
 
     /// Encodes every record, favorites and order included, for backups.
-    func backupRecordsJSON() -> Data {
-        (try? JSONEncoder().encode(records)) ?? Data()
+    func backupRecordsJSON() throws -> Data {
+        try JSONEncoder().encode(records)
     }
 
     /// Replaces the current list with the one from a backup.

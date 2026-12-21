@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import KagiStoreKit
-import UniformTypeIdentifiers
 
 /// Preferences: appearance, refresh, downloads, signing, and more.
 struct SettingsView: View {
@@ -17,7 +16,6 @@ struct SettingsView: View {
     @State private var loopbackConfig: String?
     @State private var shareItems: [Any]?
     @State private var statusMessage: String?
-    @State private var showBackupImporter = false
     @State private var githubTokenDraft = ""
     @State private var githubTokenSaved = false
     @State private var localServerRunning = false
@@ -60,11 +58,6 @@ struct SettingsView: View {
                 if let shareItems {
                     ShareSheet(items: shareItems)
                 }
-            }
-            .fileImporter(isPresented: $showBackupImporter,
-                          allowedContentTypes: [.zip]) { result in
-                guard case .success(let url) = result else { return }
-                Task { await restoreBackup(from: url) }
             }
             .alert("Backup", isPresented: Binding(
                 get: { statusMessage != nil },
@@ -276,16 +269,15 @@ struct SettingsView: View {
 
     private var backupSection: some View {
         Section {
-            Button("Export backup") {
-                exportBackup()
-            }
-            Button("Restore backup…") {
-                showBackupImporter = true
+            NavigationLink {
+                BackupView()
+            } label: {
+                Label("Backup & Restore", systemImage: "lock.doc")
             }
         } header: {
             Text("Backup")
         } footer: {
-            Text("A backup carries your sources, settings, and signing certificates — including private keys — so treat the file as sensitive. Restoring replaces what is stored now.")
+            Text("Backups are encrypted with a passphrase before export. The passphrase is never saved by KagiStore.")
         }
     }
 
@@ -436,56 +428,6 @@ struct SettingsView: View {
                   },
                   onExportDiagnostics: { shareItems = [diagnosticsText()] },
                   onReset: { showResetConfirm = true })
-    }
-
-    // MARK: - Backup
-
-    private func exportBackup() {
-        let sources = sourceStore.backupRecordsJSON()
-        let settings = (try? JSONEncoder().encode(settingsStore.configuration)) ?? Data()
-        let certificates = signingStore.exportableCertificates()
-        do {
-            let contents = BackupBundle.Contents(sourcesJSON: sources,
-                                                 settingsJSON: settings,
-                                                 certificates: certificates)
-            let data = try BackupBundle.encode(contents)
-            let stamp = ISO8601DateFormatter().string(from: Date())
-                .replacingOccurrences(of: ":", with: "")
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("KagiStore-backup-\(stamp).zip")
-            try data.write(to: url, options: .atomic)
-            shareItems = [url]
-        } catch {
-            statusMessage = "The backup could not be created: \(error.localizedDescription)"
-        }
-    }
-
-    private func restoreBackup(from url: URL) async {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else {
-            statusMessage = "That file could not be read."
-            return
-        }
-        do {
-            let contents = try BackupBundle.decode(data)
-            if !contents.sourcesJSON.isEmpty {
-                try sourceStore.restoreRecords(from: contents.sourcesJSON)
-            }
-            if !contents.settingsJSON.isEmpty,
-               let configuration = try? JSONDecoder().decode(StoreConfiguration.self,
-                                                             from: contents.settingsJSON) {
-                settingsStore.configuration = configuration
-            }
-            for certificate in contents.certificates {
-                signingStore.importP12(data: certificate.p12,
-                                       password: certificate.password,
-                                       profileData: certificate.profile)
-            }
-            statusMessage = "Restored \(contents.certificates.count) certificates."
-        } catch {
-            statusMessage = "The backup could not be restored: \(error.localizedDescription)"
-        }
     }
 
     // MARK: - Diagnostics and updates

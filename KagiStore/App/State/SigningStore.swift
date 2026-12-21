@@ -111,7 +111,8 @@ final class SigningStore: ObservableObject {
     }
 
     /// Imports a `.p12` with its password and optionally a profile.
-    func importP12(data: Data, password: String, profileData: Data? = nil) {
+    @discardableResult
+    func importP12(data: Data, password: String, profileData: Data? = nil) -> Bool {
         importNotice = nil
         do {
             let identity = try PKCS12Identity.importFrom(data, password: password)
@@ -147,9 +148,11 @@ final class SigningStore: ObservableObject {
             }
             lastError = nil
             log.info("signing", "Imported certificate \(identity.label)")
+            return true
         } catch {
             lastError = "Could not import that certificate: \(error.localizedDescription)"
             log.error("signing", lastError ?? "")
+            return false
         }
     }
 

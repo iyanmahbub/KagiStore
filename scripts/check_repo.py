@@ -106,7 +106,7 @@ IMPORT_ALLOWLIST = {
     "LinkPresentation",
     "LocalAuthentication", "MapKit", "MessageUI", "Metal", "MultipeerConnectivity",
     "NaturalLanguage", "Network", "Observation", "OSLog", "PackageDescription",
-    "PencilKit", "PhotosUI", "QuartzCore", "ReplayKit", "SceneKit", "Security",
+    "PencilKit", "PhotosUI", "QuickLook", "QuartzCore", "ReplayKit", "SceneKit", "Security",
     "SafariServices", "Social", "SpriteKit", "StoreKit", "SwiftUI",
     "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications",
     "Vision", "WebKit", "WidgetKit", "XCTest",
