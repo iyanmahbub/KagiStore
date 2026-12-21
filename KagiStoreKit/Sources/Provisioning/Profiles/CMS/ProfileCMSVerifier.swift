@@ -201,7 +201,7 @@ public enum ProfileCMSVerifier {
     /// Verifies the signed messageDigest attribute against encapsulated bytes.
     private static func messageDigestMatches(_ attributes: Data, payload: Data,
                                             digestOID: String) throws -> Bool {
-        let root = DERReader(data: attributes)
+        var root = DERReader(data: attributes)
         let fields = try root.all()
         var expectedDigest: Data?
         for attribute in fields where attribute.isSequence {
