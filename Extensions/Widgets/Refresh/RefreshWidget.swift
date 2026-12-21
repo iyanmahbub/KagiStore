@@ -5,8 +5,10 @@ import AppIntents
 /// One-tap timeline reload — the widget-side refresh control.
 struct RefreshWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "RefreshWidget",
-                            provider: RefreshTimelineProvider()) { entry in
+        StaticConfiguration(
+            kind: "RefreshWidget",
+            provider: RefreshTimelineProvider()
+        ) { entry in
             RefreshWidgetView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
@@ -19,8 +21,8 @@ struct RefreshWidget: Widget {
 /// Reloads every KagiStore timeline; the widgets pick up whatever the
 /// app last persisted.
 struct ReloadKagiStoreTimelinesIntent: AppIntent {
-    static var title: LocalizedStringResource = "Reload KagiStore Widgets"
-    static var description = IntentDescription(
+    static let title: LocalizedStringResource = "Reload KagiStore Widgets"
+    static let description = IntentDescription(
         "Asks KagiStore to refresh the data every widget reads.")
 
     func perform() async throws -> some IntentResult {
@@ -40,18 +42,25 @@ struct RefreshTimelineProvider: TimelineProvider {
         RefreshEntry(date: Date(), updates: 3, expiringSoon: 1)
     }
 
-    func getSnapshot(in context: Context,
-                     completion: @escaping (RefreshEntry) -> Void) {
+    func getSnapshot(
+        in context: Context,
+        completion: @escaping (RefreshEntry) -> Void
+    ) {
         let summary = WidgetDataStore().loadLibrarySummary()
-        completion(RefreshEntry(date: Date(), updates: summary.updates,
-                               expiringSoon: summary.expiringSoon))
+        completion(
+            RefreshEntry(
+                date: Date(), updates: summary.updates,
+                expiringSoon: summary.expiringSoon))
     }
 
-    func getTimeline(in context: Context,
-                     completion: @escaping (Timeline<RefreshEntry>) -> Void) {
+    func getTimeline(
+        in context: Context,
+        completion: @escaping (Timeline<RefreshEntry>) -> Void
+    ) {
         let summary = WidgetDataStore().loadLibrarySummary()
-        let entry = RefreshEntry(date: Date(), updates: summary.updates,
-                                expiringSoon: summary.expiringSoon)
+        let entry = RefreshEntry(
+            date: Date(), updates: summary.updates,
+            expiringSoon: summary.expiringSoon)
         completion(Timeline(entries: [entry], policy: .atEnd))
     }
 }
