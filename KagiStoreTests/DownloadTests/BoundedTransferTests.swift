@@ -14,11 +14,34 @@ final class BoundedTransferTests: XCTestCase {
     // MARK: - Client enforcement (stubbed transport)
 
     private final class StubURLProtocol: URLProtocol {
-        struct Script {
+        struct Script: Sendable {
             let headers: [String: String]
             let chunks: [Data]
         }
-        static var script: Script?
+
+        private final class ScriptStorage: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: Script?
+
+            func read() -> Script? {
+                lock.lock()
+                defer { lock.unlock() }
+                return value
+            }
+
+            func write(_ value: Script?) {
+                lock.lock()
+                defer { lock.unlock() }
+                self.value = value
+            }
+        }
+
+        private static let scriptStorage = ScriptStorage()
+
+        static var script: Script? {
+            get { scriptStorage.read() }
+            set { scriptStorage.write(newValue) }
+        }
 
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

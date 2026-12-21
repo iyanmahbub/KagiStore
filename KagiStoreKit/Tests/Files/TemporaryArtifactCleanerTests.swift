@@ -78,6 +78,7 @@ final class TemporaryArtifactCleanerTests: XCTestCase {
         let workspaceOutsideTemporaryRoot = root
             .deletingLastPathComponent()
             .deletingLastPathComponent()
+
         XCTAssertThrowsError(
             try TemporaryArtifactCleaner.removeStaleArtifacts(
                 in: workspaceOutsideTemporaryRoot, olderThan: 60))
