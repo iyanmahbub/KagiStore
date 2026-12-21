@@ -56,7 +56,7 @@ public struct AppleIDSessionVault: Sendable {
     private static let indexKey = "appleid.native-session.index.v1"
 
     private static func key(for identifier: AppleIDAccountIdentifier) -> String {
-        let digest = SHA256.hash(data: Data(identifier.adsid.utf8))
+        let digest = CryptoKit.SHA256.hash(data: Data(identifier.adsid.utf8))
         let suffix = digest.map { String(format: "%02x", $0) }.joined()
         return CertificateVaultKeys.appleNativeSession(suffix)
     }

@@ -163,7 +163,7 @@ enum AppleGrandSlamResponse {
     }
 
     static func expectedServerProof(clientPublicKey: Data, clientProof: Data, sessionKey: Data) -> Data {
-        Data(SHA256.hash(data: clientPublicKey + clientProof + sessionKey))
+        Data(CryptoKit.SHA256.hash(data: clientPublicKey + clientProof + sessionKey))
     }
 
     static func serverProofMatches(_ proof: Data?, clientPublicKey: Data,

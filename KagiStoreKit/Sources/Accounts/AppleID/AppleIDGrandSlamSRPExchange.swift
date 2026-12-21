@@ -90,7 +90,7 @@ struct AppleIDGrandSlamSRPExchange {
             throw AppleIDServiceError.unavailable("Apple requested an unsupported GrandSlam password protocol.")
         }
 
-        let passwordDigest = Data(SHA256.hash(data: Data(request.password.utf8)))
+        let passwordDigest = Data(CryptoKit.SHA256.hash(data: Data(request.password.utf8)))
         let pbkdfPassword: Data
         if protocolName == "s2k_fo" {
             pbkdfPassword = Data(passwordDigest.map { String(format: "%02x", $0) }.joined().utf8)
@@ -98,21 +98,21 @@ struct AppleIDGrandSlamSRPExchange {
             pbkdfPassword = passwordDigest
         }
         let passwordKey = try Self.pbkdf2SHA256(password: pbkdfPassword, salt: salt, iterations: iterations)
-        let inner = Data(SHA256.hash(data: Data([0x3A]) + passwordKey))
-        let verifierExponent = Data(SHA256.hash(data: salt + inner))
-        let multiplier = Data(SHA256.hash(data: modulus + generator))
-        let scrambling = Data(SHA256.hash(data: clientPublic + serverPublic))
+        let inner = Data(CryptoKit.SHA256.hash(data: Data([0x3A]) + passwordKey))
+        let verifierExponent = Data(CryptoKit.SHA256.hash(data: salt + inner))
+        let multiplier = Data(CryptoKit.SHA256.hash(data: modulus + generator))
+        let scrambling = Data(CryptoKit.SHA256.hash(data: clientPublic + serverPublic))
         let sessionKey = try cryptoSession.finish(
             serverPublic: serverPublic,
             verifierExponent: verifierExponent,
             multiplier: multiplier,
             scramblingParameter: scrambling)
 
-        let hashN = [UInt8](SHA256.hash(data: modulus))
-        let hashG = [UInt8](SHA256.hash(data: generator))
+        let hashN = [UInt8](CryptoKit.SHA256.hash(data: modulus))
+        let hashG = [UInt8](CryptoKit.SHA256.hash(data: generator))
         let xorNG = Data(zip(hashN, hashG).map { $0.0 ^ $0.1 })
-        let hashUser = Data(SHA256.hash(data: Data(request.email.utf8)))
-        let clientProof = Data(SHA256.hash(
+        let hashUser = Data(CryptoKit.SHA256.hash(data: Data(request.email.utf8)))
+        let clientProof = Data(CryptoKit.SHA256.hash(
             data: xorNG + hashUser + salt + clientPublic + serverPublic + sessionKey))
         let completePayload = GrandSlamSRPFrame.completion(
             email: request.email,
