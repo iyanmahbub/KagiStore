@@ -108,6 +108,21 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit "$status"
           fi
+      - name: Build package for iOS
+        run: |
+          set +e
+          xcodebuild build \
+            -scheme KagiStoreKit \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/kit-build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -E "error:" /tmp/kit-build.log | head -n 60 | sed 's/^/::error::/' > /tmp/kit-build-annots || true
+            if [ ! -s /tmp/kit-build-annots ]; then tail -n 40 /tmp/kit-build.log | sed 's/^/::error::/' > /tmp/kit-build-annots; fi
+            cat /tmp/kit-build-annots
+            exit "$status"
+          fi
       - name: Preserve package test failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
