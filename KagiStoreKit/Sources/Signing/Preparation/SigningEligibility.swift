@@ -69,15 +69,22 @@ enum SigningEligibility {
         guard let identityTeam = identity.teamIdentifier, !identityTeam.isEmpty else {
             throw StoreError.profileUnavailable("the signing certificate has no team identifier")
         }
-        let profileTeams = Set(profile.teamIdentifiers +
-            [profile.teamIdentifierFromEntitlements].compactMap { $0 })
-        let entitlementTeam = profile.entitlements["com.apple.developer.team-identifier"] as? String
-        guard profileTeams.count == 1,
-              profileTeams.contains(identityTeam),
-              profile.applicationSeed == identityTeam,
-              entitlementTeam == nil || entitlementTeam == identityTeam else {
+        guard teamMatches(identityTeam: identityTeam, profile: profile) else {
             throw StoreError.profileUnavailable(
                 "the profile team does not match the signing certificate team")
         }
+    }
+
+    /// Pure team-binding policy so provisioning regressions can be tested
+    /// without manufacturing a platform private-key handle.
+    static func teamMatches(identityTeam: String,
+                            profile: ProvisioningProfile) -> Bool {
+        let profileTeams = Set(profile.teamIdentifiers +
+            [profile.teamIdentifierFromEntitlements].compactMap { $0 })
+        let entitlementTeam = profile.entitlements["com.apple.developer.team-identifier"] as? String
+        return profileTeams.count == 1
+            && profileTeams.contains(identityTeam)
+            && profile.applicationSeed == identityTeam
+            && (entitlementTeam == nil || entitlementTeam == identityTeam)
     }
 }

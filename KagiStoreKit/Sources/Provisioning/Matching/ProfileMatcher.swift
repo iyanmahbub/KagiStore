@@ -36,8 +36,19 @@ public struct ProfileMatcher: Sendable {
                          extensionIdentifiers: [String]) throws -> [String: ProvisioningProfile] {
         var resolved: [String: ProvisioningProfile] = [:]
         for identifier in [mainIdentifier] + extensionIdentifiers {
-            guard let profile = covering(identifier) else {
+            let matching = profiles.filter {
+                $0.isValid() && $0.covers(bundleIdentifier: identifier)
+            }
+            let exact = matching.filter {
+                $0.applicationIdentifier
+                    == "\($0.applicationSeed ?? "").\(identifier)"
+            }
+            let preferred = exact.isEmpty ? matching : exact
+            guard !preferred.isEmpty else {
                 throw MatchError.uncovered(identifier: identifier)
+            }
+            guard preferred.count == 1, let profile = preferred.first else {
+                throw MatchError.ambiguous(identifier: identifier)
             }
             resolved[identifier] = profile
         }
@@ -49,5 +60,6 @@ public struct ProfileMatcher: Sendable {
         /// including the case where only the main app's profile exists
         /// and an extension needs its own.
         case uncovered(identifier: String)
+        case ambiguous(identifier: String)
     }
 }

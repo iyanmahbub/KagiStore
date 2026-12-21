@@ -50,6 +50,32 @@ final class ProfileMatcherTests: XCTestCase {
                        "TEAM123.com.example.app.widget")
     }
 
+    func testDuplicateExactProfilesAreRejectedAsAmbiguous() {
+        let first = makeProfile(appID: "TEAM123.com.example.app")
+        let second = makeProfile(appID: "TEAM123.com.example.app")
+        let matcher = ProfileMatcher(profiles: [first, second])
+
+        XCTAssertThrowsError(try matcher.validate(
+            mainIdentifier: "com.example.app", extensionIdentifiers: [])) { error in
+            XCTAssertEqual(error as? ProfileMatcher.MatchError,
+                           .ambiguous(identifier: "com.example.app"))
+        }
+    }
+
+    func testEachOfSeveralExtensionsMustHaveItsOwnCoverage() throws {
+        let profiles = [
+            makeProfile(appID: "TEAM123.com.example.app"),
+            makeProfile(appID: "TEAM123.com.example.app.widget"),
+        ]
+        let matcher = ProfileMatcher(profiles: profiles)
+        XCTAssertThrowsError(try matcher.validate(
+            mainIdentifier: "com.example.app",
+            extensionIdentifiers: ["com.example.app.widget", "com.example.app.share"])) { error in
+            XCTAssertEqual(error as? ProfileMatcher.MatchError,
+                           .uncovered(identifier: "com.example.app.share"))
+        }
+    }
+
     func testWildcardProfileCoversMainAndExtension() throws {
         let wildcard = makeProfile(appID: "TEAM123.*")
         let matcher = ProfileMatcher(profiles: [wildcard])
@@ -62,6 +88,40 @@ final class ProfileMatcherTests: XCTestCase {
         for profile in resolved.values {
             XCTAssertEqual(profile.applicationIdentifier, "TEAM123.*")
         }
+    }
+
+    func testInstallProfileProvisionerRejectsDuplicateExactMatches() {
+        let first = makeProfile(appID: "TEAM123.com.example.app")
+        let second = makeProfile(appID: "TEAM123.com.example.app")
+        XCTAssertNil(ProfileProvisioner.bestMatch(
+            in: [first, second], for: "com.example.app"))
+    }
+
+    func testInstallProfileProvisionerDoesNotSelectUnrelatedWildcard() {
+        let wrongTeam = makeProfile(appID: "OTHER.*", teams: ["OTHER"],
+                                    entitlementTeam: "OTHER")
+        XCTAssertNil(ProfileProvisioner.bestMatch(
+            in: [wrongTeam], for: "com.example.app"))
+    }
+
+    func testSigningEligibilityRejectsMismatchedProfileTeams() {
+        let aligned = makeProfile(appID: "TEAM123.com.example.app")
+        XCTAssertTrue(SigningEligibility.teamMatches(identityTeam: "TEAM123",
+                                                      profile: aligned))
+
+        let mismatchedList = makeProfile(appID: "TEAM123.com.example.app",
+                                         teams: ["OTHER"])
+        XCTAssertFalse(SigningEligibility.teamMatches(identityTeam: "TEAM123",
+                                                       profile: mismatchedList))
+
+        let mismatchedAppID = makeProfile(appID: "OTHER.com.example.app")
+        XCTAssertFalse(SigningEligibility.teamMatches(identityTeam: "TEAM123",
+                                                       profile: mismatchedAppID))
+
+        let mismatchedEntitlement = makeProfile(
+            appID: "TEAM123.com.example.app", entitlementTeam: "OTHER")
+        XCTAssertFalse(SigningEligibility.teamMatches(identityTeam: "TEAM123",
+                                                       profile: mismatchedEntitlement))
     }
 
     func testDeviceEligibilityRequiresListedUDID() {
@@ -93,18 +153,23 @@ final class ProfileMatcherTests: XCTestCase {
     private func makeProfile(appID: String,
                              expires: Date = Date().addingTimeInterval(30 * 86_400),
                              devices: [String]? = nil,
-                             allDevices: Bool = false) -> ProvisioningProfile {
-        let entitlements: [String: Any] = [
+                             allDevices: Bool = false,
+                             teams: [String] = ["TEAM123"],
+                             entitlementTeam: String? = "TEAM123") -> ProvisioningProfile {
+        var entitlements: [String: Any] = [
             "application-identifier": appID,
-            "team-identifier": "TEAM123",
+            "team-identifier": entitlementTeam ?? "",
         ]
+        if let entitlementTeam {
+            entitlements["com.apple.developer.team-identifier"] = entitlementTeam
+        }
         let data = try! PropertyListSerialization.data(fromPropertyList: entitlements,
                                                        format: .binary, options: 0)
         return ProvisioningProfile(
             name: "Test Profile",
             uuid: "00000000-0000-0000-0000-000000000001",
             teamName: "Example Team",
-            teamIdentifiers: ["TEAM123"],
+            teamIdentifiers: teams,
             appName: nil,
             creationDate: nil,
             expirationDate: expires,

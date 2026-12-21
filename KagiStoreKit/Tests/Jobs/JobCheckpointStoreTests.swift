@@ -28,6 +28,27 @@ final class JobCheckpointStoreTests: XCTestCase {
         XCTAssertEqual(loaded?.step, 3)
     }
 
+    func testCheckpointStoreRejectsSymlinkDirectory() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("checkpoint-link-\(UUID().uuidString)",
+                                    isDirectory: true)
+        let target = root.appendingPathComponent("target", isDirectory: true)
+        let link = root.appendingPathComponent("linked", isDirectory: true)
+        try FileManager.default.createDirectory(at: target,
+                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root,
+                                                withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let store = JobCheckpointStore(directory: link)
+        do {
+            try await store.save(.init(jobID: "safe", state: .queued, step: 0))
+            XCTFail("a checkpoint must not write through a symlinked directory")
+        } catch let error as JobCheckpointStore.CheckpointError {
+            XCTAssertEqual(error, .unsafeDirectory)
+        }
+    }
+
     func testCheckpointRejectsInvalidSafeResumeOffset() async throws {
         let store = JobCheckpointStore(directory: directory)
         let invalid = JobCheckpointStore.Checkpoint(

@@ -76,7 +76,8 @@ final class AppEnvironment: ObservableObject {
         if let token = try? self.credentialVault.readString(forKey: Self.githubTokenKey) {
             self.sourceClient.githubToken = token
         }
-        self.downloadManager = DownloadManager(log: log)
+        self.downloadManager = DownloadManager(
+            log: log, allowedRoot: Self.workspaceDirectory)
         self.inspector = IPAInspector()
 
         let configuration: StoreConfiguration
@@ -120,10 +121,26 @@ final class AppEnvironment: ObservableObject {
             isEnabled: { settingsStore.automaticallySignPackages },
             deviceUDID: { UserDefaults.standard.string(forKey: "deviceUDID") })
 
-        // The shared queue serializes every installation and gives the
-        // Downloads screen a real cancellation handle for each job.
+        // The one existing queue serializes installs. Its journal stores
+        // stable IDs and stage checkpoints, not credential-bearing requests;
+        // a prior active run is marked interrupted and never replayed blindly.
         let pipeline = makeInstallPipeline()
-        downloadStore.configureInstallQueue(InstallQueue(pipeline: pipeline))
+        let jobDirectory = Self.workspaceDirectory
+            .appendingPathComponent("Jobs", isDirectory: true)
+        let installQueue: InstallQueue
+        do {
+            let stateStore = try JobQueueStore(
+                persistence: FileJobQueuePersistence(directory: jobDirectory))
+            let checkpointStore = JobCheckpointStore(directory: jobDirectory)
+            installQueue = InstallQueue(pipeline: pipeline,
+                                        jobStore: stateStore,
+                                        checkpointStore: checkpointStore)
+        } catch {
+            installQueue = InstallQueue(
+                pipeline: pipeline,
+                initializationError: "Saved install history is unavailable: \(error.localizedDescription)")
+        }
+        downloadStore.configureInstallQueue(installQueue)
         let automaticSigningCoordinator = self.automaticSigningCoordinator
         downloadStore.onCompletedDownload = { [weak automaticSigningCoordinator] url, title in
             automaticSigningCoordinator?.enqueueIfEnabled(url, title: title)
@@ -145,6 +162,19 @@ final class AppEnvironment: ObservableObject {
             }
         } catch {
             log.notice("cleanup", "Stale temporary artifacts could not be fully cleaned.")
+        }
+
+        await downloadStore.prepareInstallQueue()
+        do {
+            let downloads = Self.workspaceDirectory
+                .appendingPathComponent("Downloads", isDirectory: true)
+            let removed = try await downloadManager.cleanStalePartials(
+                in: downloads, olderThan: 24 * 60 * 60)
+            if removed > 0 {
+                log.info("cleanup", "Removed \(removed) stale interrupted download partials")
+            }
+        } catch {
+            log.notice("cleanup", "Stale download partials could not be fully cleaned.")
         }
 
         sourceStore.load()

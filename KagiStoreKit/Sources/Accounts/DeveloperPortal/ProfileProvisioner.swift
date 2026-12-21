@@ -61,16 +61,23 @@ public enum ProfileProvisioner {
     public static func bestMatch(in profiles: [ProvisioningProfile],
                                  for bundleIdentifier: String,
                                  now: Date = Date()) -> ProvisioningProfile? {
-        let valid = profiles.filter { $0.isValid(now: now) }
-        let exact = valid.filter { $0.applicationIdentifier?.hasSuffix(".\(bundleIdentifier)") == true }
-            .sorted { $0.expirationDate < $1.expirationDate }
-        if let match = exact.first {
-            return match
+        let matching = profiles.filter {
+            $0.isValid(now: now) && $0.covers(bundleIdentifier: bundleIdentifier)
         }
-        let wildcard = valid.filter {
-            guard let identifier = $0.applicationIdentifier else { return false }
-            return identifier.hasSuffix(".*")
-        }.sorted { $0.expirationDate < $1.expirationDate }
-        return wildcard.first
+        let exact = matching.filter {
+            $0.applicationIdentifier
+                == "\($0.applicationSeed ?? "").\(bundleIdentifier)"
+        }
+        if !exact.isEmpty {
+            // Identical App IDs do not establish which profile's remaining
+            // entitlements should authorize this signing operation.
+            return exact.count == 1 ? exact[0] : nil
+        }
+        let wildcard = matching.filter {
+            guard let identifier = $0.applicationIdentifier,
+                  let seed = $0.applicationSeed else { return false }
+            return identifier == "\(seed).*"
+        }
+        return wildcard.count == 1 ? wildcard[0] : nil
     }
 }

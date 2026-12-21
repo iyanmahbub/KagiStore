@@ -224,10 +224,23 @@ struct BackupView: View {
             _ = try JSONDecoder().decode(StoreConfiguration.self, from: contents.settingsJSON)
         }
         for certificate in contents.certificates {
+            let identity = try PKCS12Identity.importFrom(certificate.p12,
+                                                         password: certificate.password)
             if let profileData = certificate.profile {
                 let profile = try ProvisioningProfile.parse(profileData)
                 guard profile.signatureVerified else {
                     throw ProvisioningProfile.ProfileError.invalidSignature
+                }
+                guard try DeveloperCertificateAuthorizer.authorizes(
+                    certificateDER: identity.certificateDER, in: profileData) else {
+                    throw StoreError.profileUnavailable(
+                        "a backed-up profile does not authorize its signing certificate")
+                }
+                guard let team = identity.teamIdentifier,
+                      profile.teamIdentifiers.contains(team),
+                      profile.applicationSeed == team else {
+                    throw StoreError.profileUnavailable(
+                        "a backed-up profile and signing certificate have different teams")
                 }
             }
         }
@@ -237,32 +250,44 @@ struct BackupView: View {
         guard let contents = pendingContents else { return }
         pendingContents = nil
         do {
-            if !contents.sourcesJSON.isEmpty {
-                try sourceStore.restoreRecords(from: contents.sourcesJSON)
-            }
-            if !contents.settingsJSON.isEmpty {
-                let configuration = try JSONDecoder().decode(
-                    StoreConfiguration.self, from: contents.settingsJSON)
-                settingsStore.configuration = configuration
-            }
+            let previousSources = try sourceStore.backupRecordsJSON()
+            let previousConfiguration = settingsStore.configuration
+            var sourcesApplied = false
             var imported = 0
-            var rejected: [String] = []
-            for certificate in contents.certificates {
-                if signingStore.importP12(data: certificate.p12,
-                                          password: certificate.password,
-                                          profileData: certificate.profile) {
-                    imported += 1
-                } else {
-                    rejected.append(certificate.label)
+            do {
+                if !contents.sourcesJSON.isEmpty {
+                    try sourceStore.restoreRecords(from: contents.sourcesJSON)
+                    sourcesApplied = true
                 }
+                if !contents.settingsJSON.isEmpty {
+                    let configuration = try JSONDecoder().decode(
+                        StoreConfiguration.self, from: contents.settingsJSON)
+                    try settingsStore.restoreConfiguration(configuration)
+                }
+                imported = try signingStore.restoreCertificates(contents.certificates)
+            } catch {
+                var rollbackErrors: [String] = []
+                if sourcesApplied {
+                    do { try sourceStore.restoreRecords(from: previousSources) }
+                    catch { rollbackErrors.append("sources: \(error.localizedDescription)") }
+                }
+                if settingsStore.configuration != previousConfiguration {
+                    do { try settingsStore.restoreConfiguration(previousConfiguration) }
+                    catch { rollbackErrors.append("settings: \(error.localizedDescription)") }
+                }
+                let rollbackDetail = rollbackErrors.isEmpty
+                    ? " Previous source and settings state was restored."
+                    : " Rollback also failed for \(rollbackErrors.joined(separator: ", "))."
+                statusMessage = "Restore was rolled back because local data could not be saved: \(error.localizedDescription).\(rollbackDetail)"
+                return
             }
+
             let restoredParts = [
                 contents.sourcesJSON.isEmpty ? nil : "sources",
                 contents.settingsJSON.isEmpty ? nil : "settings",
                 contents.certificates.isEmpty ? nil : "\(imported)/\(contents.certificates.count) identities"
             ].compactMap { $0 }
-            let rejectedText = rejected.isEmpty ? "" : " Rejected: \(rejected.joined(separator: ", "))."
-            statusMessage = "Restored \(restoredParts.joined(separator: ", ")). Existing certificate records were retained.\(rejectedText)"
+            statusMessage = "Restored \(restoredParts.joined(separator: ", ")). Existing certificate records were retained."
         } catch {
             statusMessage = "Restore stopped before completion: \(error.localizedDescription)"
         }

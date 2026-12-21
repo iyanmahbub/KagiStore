@@ -103,20 +103,100 @@ final class InstallTests: XCTestCase {
         let id = await queue.submit(request, title: "Example")
 
         // The pipeline fails fast; poll until the queue settles.
-        var final: InstallQueue.JobState = .waiting
+        var finalState: InstallQueue.JobState = .waiting
         for _ in 0..<50 {
             let jobs = await queue.snapshot()
             if let job = jobs.first(where: { $0.id == id }) {
-                final = job.state
-                if case .failed = final { break }
+                finalState = job.state
+                if case .failed = finalState { break }
             }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
-        guard case .failed(let message) = final else {
-            return XCTFail("expected failure, got \(final)")
+        guard case .failed(let message) = finalState else {
+            return XCTFail("expected failure, got \(finalState)")
         }
         XCTAssertTrue(message.contains("certificate") || message.contains("certificate") ,
                       message)
+    }
+
+    func testQueueDeduplicatesAnActiveIdempotencyKey() async {
+        let pipeline = InstallPipeline(material: { _ in
+            try await Task.sleep(nanoseconds: 300_000_000)
+            throw InstallFailure.identityUnavailable("test")
+        })
+        let queue = InstallQueue(pipeline: pipeline)
+        let request = InstallRequest(
+            source: .remote(URL(string: "https://example.com/dedup.ipa")!),
+            channel: .export, workspaceDirectory: URL(fileURLWithPath: "/tmp"))
+        let first = await queue.submit(request, title: "Auto-sign",
+                                       idempotencyKey: "auto-sign:/tmp/app.ipa")
+        let second = await queue.submit(request, title: "Auto-sign retry",
+                                        idempotencyKey: "auto-sign:/tmp/app.ipa")
+        let jobs = await queue.snapshot()
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(jobs.count, 1)
+    }
+
+    func testPersistentQueueRecordsFailureAndCheckpoint() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("install-journal-\(UUID().uuidString)",
+                                    isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let jobStore = try JobQueueStore(
+            persistence: FileJobQueuePersistence(directory: directory))
+        let checkpointStore = JobCheckpointStore(directory: directory)
+        let pipeline = InstallPipeline(material: { _ in
+            throw InstallFailure.identityUnavailable("missing identity")
+        })
+        let queue = InstallQueue(pipeline: pipeline, jobStore: jobStore,
+                                 checkpointStore: checkpointStore)
+        let id = await queue.submit(
+            InstallRequest(source: .remote(URL(string: "https://e.test/job.ipa")!),
+                           channel: .export,
+                           workspaceDirectory: URL(fileURLWithPath: "/tmp")),
+            title: "Persisted")
+
+        for _ in 0..<100 {
+            let jobs = await queue.snapshot()
+            if let job = jobs.first(where: { $0.id == id }),
+               case .failed = job.state { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let persisted = await jobStore.state(of: id.uuidString)
+        let checkpoint = try await checkpointStore.load(jobID: id.uuidString)
+        XCTAssertEqual(persisted, .failed)
+        XCTAssertEqual(checkpoint?.state, .failed)
+        XCTAssertNil(checkpoint?.safeResumeStep)
+    }
+
+    func testStartupMarksActiveInstallInterruptedAndDoesNotReplayIt() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("install-recovery-\(UUID().uuidString)",
+                                    isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let jobStore = try JobQueueStore(
+            persistence: FileJobQueuePersistence(directory: directory))
+        let id = UUID().uuidString
+        _ = try await jobStore.enqueue(id: id)
+        try await jobStore.transition(id, to: .preparing)
+        try await jobStore.transition(id, to: .running)
+        let checkpoints = JobCheckpointStore(directory: directory)
+        try await checkpoints.save(.init(jobID: id, state: .running, step: 3))
+        let queue = InstallQueue(
+            pipeline: InstallPipeline(material: { _ in
+                throw InstallFailure.identityUnavailable("must not run")
+            }), jobStore: jobStore, checkpointStore: checkpoints)
+
+        await queue.prepareForStartup()
+        let state = await jobStore.state(of: id)
+        let checkpoint = try await checkpoints.load(jobID: id)
+        let notice = await queue.statusMessage()
+        XCTAssertEqual(state, .interrupted)
+        XCTAssertEqual(checkpoint?.state, .interrupted)
+        XCTAssertNil(checkpoint?.safeResumeStep)
+        XCTAssertTrue(notice?.contains("not automatically replayed") == true)
+        let visibleJobs = await queue.snapshot()
+        XCTAssertTrue(visibleJobs.isEmpty)
     }
 
     func testQueueCancelMarksJobCancelled() async {
@@ -140,21 +220,21 @@ final class InstallTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 50_000_000)
         await queue.cancel(id)
 
-        var final: InstallQueue.JobState = .waiting
+        var finalState: InstallQueue.JobState = .waiting
         for _ in 0..<50 {
             let jobs = await queue.snapshot()
             if let job = jobs.first(where: { $0.id == id }) {
-                final = job.state
-                if case .cancelled = final { break }
-                if case .failed = final { break }
+                finalState = job.state
+                if case .cancelled = finalState { break }
+                if case .failed = finalState { break }
             }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
-        switch final {
+        switch finalState {
         case .cancelled, .failed:
             break // a race that ends failed is still a settled terminal state
         default:
-            XCTFail("expected cancelled, got \(final)")
+            XCTFail("expected cancelled, got \(finalState)")
         }
     }
 

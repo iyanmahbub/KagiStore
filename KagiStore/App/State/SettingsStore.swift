@@ -9,6 +9,7 @@ final class SettingsStore: ObservableObject {
         didSet {
             guard configuration != oldValue else { return }
             Self.currentConfiguration = configuration
+            guard !isApplyingRestore else { return }
             do {
                 try configurationStore.save(configuration)
                 persistenceError = nil
@@ -21,6 +22,7 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var persistenceError: String?
 
     private let configurationStore: ConfigurationStore
+    private var isApplyingRestore = false
 
     /// The configuration as last written, readable from non-isolated
     /// helpers such as the signing material provider.
@@ -92,6 +94,16 @@ final class SettingsStore: ObservableObject {
     var accountRelayURL: URL? {
         get { configuration.accountRelayURL }
         set { configuration.accountRelayURL = newValue }
+    }
+
+    /// Writes a backup configuration before publishing it. A persistence
+    /// failure leaves the current in-memory settings unchanged.
+    func restoreConfiguration(_ restored: StoreConfiguration) throws {
+        try configurationStore.save(restored)
+        isApplyingRestore = true
+        configuration = restored
+        isApplyingRestore = false
+        persistenceError = nil
     }
 
     /// Applies a fresh default configuration (used by "Reset settings").

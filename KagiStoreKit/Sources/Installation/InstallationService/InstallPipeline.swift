@@ -43,7 +43,6 @@ public actor InstallPipeline {
     private let log: StoreLog
 
     private var progressHandler: (@Sendable (InstallProgress) -> Void)?
-    private var currentTask: Task<Void, Never>?
 
     public init(signer: CodeSigner? = nil,
                 configuration: SigningConfiguration = .default,
@@ -100,9 +99,13 @@ public actor InstallPipeline {
 
         case .remote(let url):
             report(.downloading, progress: 0, detail: url.host)
+            let sourceName = URL(fileURLWithPath: url.lastPathComponent)
+                .lastPathComponent
+            let safeName = sourceName.isEmpty || sourceName == "." || sourceName == ".."
+                ? "package.ipa" : sourceName
             let destination = request.workspaceDirectory
-                .appendingPathComponent(url.lastPathComponent.isEmpty
-                    ? "package.ipa" : url.lastPathComponent)
+                .appendingPathComponent("InstallDownloads", isDirectory: true)
+                .appendingPathComponent("\(UUID().uuidString)-\(safeName)")
             do {
                 try await download(request, destination)
             } catch is CancellationError {

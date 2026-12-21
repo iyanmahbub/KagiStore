@@ -239,6 +239,81 @@ final class BoundedTransferTests: XCTestCase {
         XCTAssertEqual(fake.requests.count, 1)
     }
 
+    func testStalePartialCleanupIsScopedToOldUUIDFiles() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("partial-cleanup-\(UUID().uuidString)",
+                                    isDirectory: true)
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let oldID = UUID()
+        let stale = directory.appendingPathComponent(".\(oldID.uuidString).part")
+        try Data("stale".utf8).write(to: stale)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-2 * 86_400)],
+            ofItemAtPath: stale.path)
+        let unrelated = directory.appendingPathComponent(".keep.part")
+        try Data("keep".utf8).write(to: unrelated)
+        let manager = DownloadManager(http: FakeHTTPClient(
+            script: .refuse(.networkUnavailable("unused"))))
+
+        let removed = try await manager.cleanStalePartials(
+            in: directory, olderThan: 86_400)
+        XCTAssertEqual(removed, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unrelated.path))
+    }
+
+    func testExistingDestinationIsNotOverwritten() async throws {
+        let original = Data("keep existing file".utf8)
+        let fake = FakeHTTPClient(script: .stream(
+            chunks: [Data("replacement".utf8)], total: 11))
+        let manager = DownloadManager(http: fake)
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("no-overwrite-\(UUID().uuidString)",
+                                    isDirectory: true)
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let destination = directory.appendingPathComponent("existing.ipa")
+        try original.write(to: destination)
+        let request = DownloadRequest(
+            url: URL(string: "https://downloads.test/existing.ipa")!,
+            destination: destination)
+        let id = await manager.enqueue(request)
+        try await wait(for: manager, id: id) {
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertEqual(try Data(contentsOf: destination), original)
+        XCTAssertTrue(fake.requests.isEmpty, "refuse before making a network request")
+    }
+
+    func testSymlinkDestinationIsRejected() async throws {
+        let fake = FakeHTTPClient(script: .stream(chunks: [Data([1])], total: 1))
+        let manager = DownloadManager(http: fake)
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("symlink-dest-\(UUID().uuidString)",
+                                    isDirectory: true)
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let target = directory.appendingPathComponent("target.ipa")
+        let link = directory.appendingPathComponent("link.ipa")
+        let original = Data("target".utf8)
+        try original.write(to: target)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let id = await manager.enqueue(DownloadRequest(
+            url: URL(string: "https://downloads.test/link.ipa")!,
+            destination: link))
+        try await wait(for: manager, id: id) {
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertEqual(try Data(contentsOf: target), original)
+        XCTAssertTrue(fake.requests.isEmpty)
+    }
+
     func testByteLimitIsHandedToTheClient() async throws {
         let payload = Data(repeating: 7, count: 8)
         let fake = FakeHTTPClient(script: .stream(chunks: [payload], total: 8))

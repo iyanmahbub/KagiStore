@@ -10,7 +10,10 @@ public struct RetryPolicy: Sendable, Equatable {
                 baseDelay: TimeInterval = 2,
                 maxDelay: TimeInterval = 60) {
         precondition(maxAttempts >= 1, "at least one attempt is allowed")
-        precondition(baseDelay > 0, "base delay must be positive")
+        precondition(baseDelay.isFinite && baseDelay > 0,
+                     "base delay must be finite and positive")
+        precondition(maxDelay.isFinite && maxDelay > 0,
+                     "maximum delay must be finite and positive")
         self.maxAttempts = maxAttempts
         self.baseDelay = baseDelay
         self.maxDelay = maxDelay

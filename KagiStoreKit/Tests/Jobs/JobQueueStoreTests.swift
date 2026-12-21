@@ -47,6 +47,30 @@ final class JobQueueStoreTests: XCTestCase {
         }
     }
 
+    func testStartupInterruptionRetiresActiveWorkWithoutRequeueing() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("job-recovery-\(UUID().uuidString)",
+                                    isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let persistence = FileJobQueuePersistence(directory: directory)
+        let first = try JobQueueStore(persistence: persistence)
+        _ = try await first.enqueue(id: "active")
+        try await first.transition("active", to: .preparing)
+        try await first.transition("active", to: .running)
+        _ = try await first.enqueue(id: "waiting")
+
+        let restored = try JobQueueStore(persistence: persistence)
+        let interrupted = try await restored.interruptActiveJobs()
+        XCTAssertEqual(interrupted, ["active", "waiting"])
+        let states = await restored.snapshot()
+        XCTAssertEqual(states["active"], .interrupted)
+        XCTAssertEqual(states["waiting"], .interrupted)
+        XCTAssertEqual(JobRecoveryCoordinator().requeuePlan(from: [
+            .init(jobID: "active", state: .interrupted, step: 2),
+            .init(jobID: "waiting", state: .interrupted, step: 0),
+        ]), [])
+    }
+
     func testRestoreFailureIsNotReportedAsAnEmptyQueue() {
         XCTAssertThrowsError(try JobQueueStore(
             persistence: FailingPersistence(failLoad: true)))

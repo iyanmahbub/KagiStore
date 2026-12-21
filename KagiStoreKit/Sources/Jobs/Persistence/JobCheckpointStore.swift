@@ -30,6 +30,7 @@ public actor JobCheckpointStore {
     public enum CheckpointError: Error, Equatable {
         case unsafeJobID(String)
         case unsafeCheckpointFile(String)
+        case unsafeDirectory
         case invalidStep(String)
     }
 
@@ -43,6 +44,7 @@ public actor JobCheckpointStore {
 
     public func save(_ checkpoint: Checkpoint) throws {
         try validateStep(checkpoint)
+        try validateDirectory()
         let url = try fileURL(for: checkpoint.jobID)
         try validateCheckpointFile(url)
         try FileManager.default.createDirectory(
@@ -52,6 +54,7 @@ public actor JobCheckpointStore {
     }
 
     public func load(jobID: String) throws -> Checkpoint? {
+        try validateDirectory()
         let url = try fileURL(for: jobID)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         try validateCheckpointFile(url)
@@ -66,6 +69,7 @@ public actor JobCheckpointStore {
     }
 
     public func all() throws -> [Checkpoint] {
+        try validateDirectory()
         guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
         let files = try FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil)
@@ -87,6 +91,7 @@ public actor JobCheckpointStore {
     }
 
     public func remove(jobID: String) throws {
+        try validateDirectory()
         let url = try fileURL(for: jobID)
         if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
@@ -97,6 +102,15 @@ public actor JobCheckpointStore {
         guard checkpoint.step >= 0,
               checkpoint.safeResumeStep.map({ $0 >= 0 && $0 <= checkpoint.step }) ?? true else {
             throw CheckpointError.invalidStep(checkpoint.jobID)
+        }
+    }
+
+    private func validateDirectory() throws {
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        let values = try directory.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else {
+            throw CheckpointError.unsafeDirectory
         }
     }
 

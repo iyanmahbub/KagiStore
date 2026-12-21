@@ -57,12 +57,19 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
                 kSecAttrService as String: service,
                 kSecAttrAccount as String: key,
             ]
-            SecItemDelete(query as CFDictionary)
-            var add = query
-            add[kSecValueData as String] = secret
-            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            let status = SecItemAdd(add as CFDictionary, nil)
-            guard status == errSecSuccess else {
+            var update = [String: Any]()
+            update[kSecValueData as String] = secret
+            let updateStatus = SecItemUpdate(query as CFDictionary,
+                                             update as CFDictionary)
+            if updateStatus == errSecItemNotFound {
+                var add = query
+                add[kSecValueData as String] = secret
+                add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                let addStatus = SecItemAdd(add as CFDictionary, nil)
+                guard addStatus == errSecSuccess else {
+                    throw VaultError.accessDenied
+                }
+            } else if updateStatus != errSecSuccess {
                 throw VaultError.accessDenied
             }
             #else

@@ -32,6 +32,37 @@ final class BackupBundleTests: XCTestCase {
         XCTAssertNil(decoded.certificates[1].profile)
     }
 
+    func testFormatOneCertificateIndexMigratesToCurrentContents() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "manifest.json",
+                           data: Data(#"{"created":"2026-01-01T00:00:00Z","format":1}"#.utf8))
+        try writer.addFile(path: "certificates/index.json",
+                           data: Data(#"{"items":[{"label":"Legacy","password":"p12-pass","hasProfile":true}]}"#.utf8))
+        try writer.addFile(path: "certificates/00.p12", data: Data([0x30, 0x01]))
+        try writer.addFile(path: "certificates/00.mobileprovision", data: Data([0x31, 0x02]))
+
+        let migrated = try BackupBundle.decode(writer.serialized())
+        XCTAssertEqual(migrated.certificates.count, 1)
+        XCTAssertEqual(migrated.certificates[0].label, "Legacy")
+        XCTAssertEqual(migrated.certificates[0].password, "p12-pass")
+        XCTAssertEqual(migrated.certificates[0].p12, Data([0x30, 0x01]))
+        XCTAssertEqual(migrated.certificates[0].profile, Data([0x31, 0x02]))
+    }
+
+    func testCurrentFormatRejectsCertificatePathTraversal() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "manifest.json",
+                           data: Data(#"{"created":"2026-01-01T00:00:00Z","format":2}"#.utf8))
+        try writer.addFile(path: "certificates/index.json",
+                           data: Data(#"{"items":[{"label":"x","password":"p","packagePath":"../../outside.p12","profilePath":null}]}"#.utf8))
+        try writer.addFile(path: "certificates/00.p12", data: Data([0x30]))
+
+        XCTAssertThrowsError(try BackupBundle.decode(writer.serialized())) { error in
+            XCTAssertEqual(error as? BackupBundle.BackupError,
+                           .undecodable("unsafe certificate archive path"))
+        }
+    }
+
     func testUnsupportedBackupFormatIsRejectedBeforeRestoreDataIsRead() throws {
         var writer = ZipArchiveWriter()
         try writer.addFile(path: "manifest.json",

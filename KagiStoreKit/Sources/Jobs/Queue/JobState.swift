@@ -51,7 +51,7 @@ public enum JobState: String, Codable, Sendable, Hashable, CaseIterable {
     /// Whether `self → next` is a legal transition.
     public func canTransition(to next: JobState) -> Bool {
         switch (self, next) {
-        case (.queued, .preparing), (.queued, .cancelled),
+        case (.queued, .preparing), (.queued, .interrupted), (.queued, .cancelled),
              (.preparing, .running), (.preparing, .failed),
              (.preparing, .interrupted), (.preparing, .cancelled),
              (.running, .verifying), (.running, .failed),
@@ -59,7 +59,8 @@ public enum JobState: String, Codable, Sendable, Hashable, CaseIterable {
              (.verifying, .completed), (.verifying, .failed),
              (.verifying, .interrupted), (.verifying, .cancelled),
              (.failed, .retryPending), (.failed, .cancelled),
-             (.retryPending, .queued), (.retryPending, .cancelled),
+             (.retryPending, .queued), (.retryPending, .interrupted),
+             (.retryPending, .cancelled),
              (.interrupted, .queued), (.interrupted, .retryPending),
              (.interrupted, .cancelled):
             return true

@@ -13,6 +13,15 @@ struct DownloadsView: View {
         ZStack {
             screenBackground()
             VStack(spacing: 12) {
+                if let notice = downloadStore.installQueueNotice {
+                    Label(notice, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .cardStyle()
+                        .padding(.horizontal)
+                }
                 if let link = environment.lastInstallLink {
                     installLinkCard(link)
                 }

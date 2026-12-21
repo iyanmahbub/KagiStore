@@ -43,6 +43,7 @@ final class DownloadStore: ObservableObject {
     }
 
     @Published private(set) var items: [Item] = []
+    @Published private(set) var installQueueNotice: String?
     /// App composition may hand a completed plain download to an opted-in
     /// follow-up workflow; queue ownership remains in this store.
     var onCompletedDownload: ((URL, String) -> Void)?
@@ -58,6 +59,7 @@ final class DownloadStore: ObservableObject {
     private var installRequests: [UUID: InstallRequest] = [:]
     private var installAttempts: [UUID: Int] = [:]
     private var observed: Set<UUID> = []
+    private var reservedDownloadDestinations: Set<URL> = []
     /// Recent progress samples per download, for rate estimation.
     private var samples: [UUID: [(date: Date, received: Int64)]] = [:]
     #if canImport(ActivityKit) && os(iOS)
@@ -115,13 +117,19 @@ final class DownloadStore: ObservableObject {
         installQueue = queue
     }
 
+    /// Performs startup recovery before new installs are admitted and
+    /// publishes any interruption or persistence warning for the UI.
+    func prepareInstallQueue() async {
+        guard let installQueue else { return }
+        await installQueue.prepareForStartup()
+        installQueueNotice = await installQueue.statusMessage()
+    }
+
     /// Starts a plain download with progress observation.
     func enqueueDownload(url: URL, title: String,
                          expectedChecksum: String? = nil,
                          expectedSize: Int64? = nil) async {
-        let destination = AppEnvironment.workspaceDirectory
-            .appendingPathComponent("Downloads", isDirectory: true)
-            .appendingPathComponent(url.lastPathComponent)
+        let destination = reserveDownloadDestination(named: url.lastPathComponent)
         let request = DownloadRequest(url: url, destination: destination,
                                       expectedChecksum: expectedChecksum,
                                       expectedSize: expectedSize)
@@ -132,9 +140,39 @@ final class DownloadStore: ObservableObject {
         await observe(id: id, title: title)
     }
 
+    private func reserveDownloadDestination(named name: String) -> URL {
+        let directory = AppEnvironment.workspaceDirectory
+            .appendingPathComponent("Downloads", isDirectory: true)
+        let proposedName = URL(fileURLWithPath: name).lastPathComponent
+        let safeName = proposedName.isEmpty || proposedName == "." || proposedName == ".."
+            ? "download.bin" : proposedName
+        let original = directory.appendingPathComponent(safeName)
+        guard FileManager.default.fileExists(atPath: original.path)
+                || reservedDownloadDestinations.contains(original) else {
+            reservedDownloadDestinations.insert(original)
+            return original
+        }
+        let ext = original.pathExtension
+        let stem = original.deletingPathExtension().lastPathComponent
+        var suffix = 2
+        while true {
+            let candidateName = ext.isEmpty
+                ? "\(stem)-\(suffix)"
+                : "\(stem)-\(suffix).\(ext)"
+            let candidate = directory.appendingPathComponent(candidateName)
+            if !FileManager.default.fileExists(atPath: candidate.path),
+               !reservedDownloadDestinations.contains(candidate) {
+                reservedDownloadDestinations.insert(candidate)
+                return candidate
+            }
+            suffix += 1
+        }
+    }
+
     /// Runs a full install through the environment's pipeline.
     func startInstall(_ request: InstallRequest, title: String,
-                      retryAttempt: Int = 1) async {
+                      retryAttempt: Int = 1,
+                      idempotencyKey: String? = nil) async {
         guard let queue = installQueue else {
             items.append(Item(id: UUID(), title: title,
                               state: .failed("Installation services are not ready."),
@@ -142,7 +180,10 @@ final class DownloadStore: ObservableObject {
                               speed: nil, eta: nil))
             return
         }
-        let jobID = await queue.submit(request, title: title)
+        let jobID = await queue.submit(request, title: title,
+                                       idempotencyKey: idempotencyKey)
+        installQueueNotice = await queue.statusMessage()
+        guard !items.contains(where: { $0.id == jobID }) else { return }
         installRequests[jobID] = request
         installAttempts[jobID] = max(1, retryAttempt)
         items.append(Item(id: jobID, title: title, state: .queued,
@@ -270,9 +311,11 @@ final class DownloadStore: ObservableObject {
             installAttempts[$0] = nil
         }
         persistHistory()
-        Task {
+        Task { [weak self] in
             await manager.clearFinished()
-            await installQueue?.clearFinished()
+            guard let self, let installQueue = self.installQueue else { return }
+            await installQueue.clearFinished()
+            self.installQueueNotice = await installQueue.statusMessage()
         }
     }
 
@@ -404,6 +447,16 @@ final class DownloadStore: ObservableObject {
         if !state.isActive {
             stopNovaDNSRefresh(for: id)
             persistHistory()
+        }
+        refreshInstallQueueNotice()
+    }
+
+    private func refreshInstallQueueNotice() {
+        guard let installQueue else { return }
+        Task { [weak self] in
+            let message = await installQueue.statusMessage()
+            guard let self else { return }
+            self.installQueueNotice = message
         }
     }
 

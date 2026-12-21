@@ -116,22 +116,29 @@ final class SigningStore: ObservableObject {
         importNotice = nil
         do {
             let identity = try PKCS12Identity.importFrom(data, password: password)
-            identities.removeAll { $0.certificateDER == identity.certificateDER }
-            identities.append(identity)
-
-            var stored = (try? vault.readString(forKey: identityIndexKey))
-                .flatMap { try? JSONDecoder().decode([StoredIdentity].self,
-                                                     from: Data($0.utf8)) } ?? []
+            var stored: [StoredIdentity]
+            do {
+                let encoded = try vault.readString(forKey: identityIndexKey)
+                stored = try JSONDecoder().decode([StoredIdentity].self,
+                                                   from: Data(encoded.utf8))
+            } catch VaultError.notFound {
+                stored = []
+            }
+            let p12Base64 = data.base64EncodedString()
+            stored.removeAll { $0.p12Base64 == p12Base64 }
             stored.append(StoredIdentity(
                 label: identity.label,
-                p12Base64: data.base64EncodedString(),
+                p12Base64: p12Base64,
                 password: password,
                 profileBase64: (profileData ?? Data()).base64EncodedString()))
-            if let encoded = try? JSONEncoder().encode(stored) {
-                try? vault.store(string: String(data: encoded, encoding: .utf8) ?? "[]",
-                                 forKey: identityIndexKey)
+            let encodedIndex = try JSONEncoder().encode(stored)
+            guard let encodedString = String(data: encodedIndex, encoding: .utf8) else {
+                throw VaultError.unexpectedData
             }
+            try vault.store(string: encodedString, forKey: identityIndexKey)
 
+            identities.removeAll { $0.certificateDER == identity.certificateDER }
+            identities.append(identity)
             if let profileData {
                 importProfile(data: profileData)
                 // A pairing that cannot work is worth saying out loud:
@@ -154,6 +161,163 @@ final class SigningStore: ObservableObject {
             log.error("signing", lastError ?? "")
             return false
         }
+    }
+
+    /// Restores a validated certificate batch as one Keychain index update.
+    /// Provisioning profiles are staged before the Keychain commit and rolled
+    /// back if any profile move fails, so a partial batch is never reported as
+    /// complete.
+    @discardableResult
+    func restoreCertificates(_ certificates: [BackupBundle.SavedCertificate]) throws -> Int {
+        guard !certificates.isEmpty else { return 0 }
+        struct Prepared {
+            let identity: PKCS12Identity
+            let stored: StoredIdentity
+            let profile: ProvisioningProfile?
+            let profileData: Data?
+        }
+
+        let prepared = try certificates.map { certificate -> Prepared in
+            let identity = try PKCS12Identity.importFrom(
+                certificate.p12, password: certificate.password)
+            var profile: ProvisioningProfile?
+            if let profileData = certificate.profile {
+                let parsed = try ProvisioningProfile.parse(profileData)
+                guard parsed.signatureVerified,
+                      try DeveloperCertificateAuthorizer.authorizes(
+                        certificateDER: identity.certificateDER,
+                        in: profileData),
+                      let team = identity.teamIdentifier,
+                      parsed.teamIdentifiers.contains(team),
+                      parsed.applicationSeed == team else {
+                    throw StoreError.profileUnavailable(
+                        "A restored profile does not authorize its certificate and team.")
+                }
+                profile = parsed
+            }
+            return Prepared(
+                identity: identity,
+                stored: StoredIdentity(
+                    label: identity.label,
+                    p12Base64: certificate.p12.base64EncodedString(),
+                    password: certificate.password,
+                    profileBase64: (certificate.profile ?? Data()).base64EncodedString()),
+                profile: profile,
+                profileData: certificate.profile)
+        }
+
+        let oldString: String?
+        do {
+            oldString = try vault.readString(forKey: identityIndexKey)
+        } catch VaultError.notFound {
+            oldString = nil
+        }
+        let oldEntries: [StoredIdentity]
+        if let oldString {
+            guard let data = oldString.data(using: .utf8) else {
+                throw VaultError.unexpectedData
+            }
+            oldEntries = try JSONDecoder().decode([StoredIdentity].self, from: data)
+        } else {
+            oldEntries = []
+        }
+        var nextEntries = oldEntries
+        for item in prepared {
+            nextEntries.removeAll { $0.p12Base64 == item.stored.p12Base64 }
+            nextEntries.append(item.stored)
+        }
+        let encoded = try JSONEncoder().encode(nextEntries)
+        guard let nextString = String(data: encoded, encoding: .utf8) else {
+            throw VaultError.unexpectedData
+        }
+
+        try FileManager.default.createDirectory(at: profilesDirectory,
+                                                withIntermediateDirectories: true)
+        let directoryValues = try profilesDirectory.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard directoryValues.isDirectory == true,
+              directoryValues.isSymbolicLink != true else {
+            throw StoreError.preconditionFailed(
+                "The provisioning profile directory is not safe to write.")
+        }
+        var staged: [(temporary: URL, destination: URL)] = []
+        var alreadyPresent: [ProvisioningProfile] = []
+        do {
+            for item in prepared {
+                guard let profile = item.profile,
+                      let data = item.profileData else { continue }
+                let destination = profilesDirectory
+                    .appendingPathComponent("\(profile.uuid).mobileprovision")
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    let values = try destination.resourceValues(
+                        forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                    guard values.isRegularFile == true,
+                          values.isSymbolicLink != true,
+                          try Data(contentsOf: destination) == data else {
+                        throw StoreError.preconditionFailed(
+                            "A different or unsafe profile already exists for UUID \(profile.uuid).")
+                    }
+                    alreadyPresent.append(profile)
+                    continue
+                }
+                let temporary = profilesDirectory.appendingPathComponent(
+                    ".restore-\(UUID().uuidString).tmp")
+                try data.write(to: temporary, options: [.atomic, .completeFileProtection])
+                staged.append((temporary, destination))
+            }
+
+            try vault.store(string: nextString, forKey: identityIndexKey)
+            var installed: [URL] = []
+            do {
+                for file in staged {
+                    try FileManager.default.moveItem(at: file.temporary,
+                                                     to: file.destination)
+                    installed.append(file.destination)
+                }
+            } catch {
+                let commitError = error.localizedDescription
+                var rollbackErrors: [String] = []
+                for url in installed {
+                    do { try FileManager.default.removeItem(at: url) }
+                    catch { rollbackErrors.append("profile cleanup failed") }
+                }
+                do {
+                    if let oldString {
+                        try vault.store(string: oldString, forKey: identityIndexKey)
+                    } else {
+                        try vault.delete(forKey: identityIndexKey)
+                    }
+                } catch {
+                    rollbackErrors.append("credential index rollback failed")
+                }
+                if rollbackErrors.isEmpty { throw error }
+                throw StoreError.preconditionFailed(
+                    "Profile restore failed (\(commitError)); \(rollbackErrors.joined(separator: ", ")). Check restored identities and profiles before retrying.")
+            }
+        } catch {
+            for file in staged { try? FileManager.default.removeItem(at: file.temporary) }
+            throw error
+        }
+
+        for item in prepared {
+            if !identities.contains(where: {
+                $0.certificateDER == item.identity.certificateDER
+            }) {
+                identities.append(item.identity)
+            }
+            if let profile = item.profile,
+               !profiles.contains(where: { $0.uuid == profile.uuid }) {
+                profiles.append(profile)
+            }
+        }
+        for profile in alreadyPresent where !profiles.contains(where: {
+            $0.uuid == profile.uuid
+        }) {
+            profiles.append(profile)
+        }
+        profiles.sort { $0.expirationDate < $1.expirationDate }
+        lastError = nil
+        return prepared.count
     }
 
     /// The stored identities as backup entries: the original `.p12`

@@ -22,6 +22,7 @@ public protocol JobQueuePersisting: Sendable {
 public struct FileJobQueuePersistence: JobQueuePersisting {
     public enum PersistenceError: Error, Equatable {
         case unsafeLedgerFile
+        case unsafeLedgerDirectory
     }
 
     /// Where the ledger is written; a dot-prefixed file name in the
@@ -33,6 +34,7 @@ public struct FileJobQueuePersistence: JobQueuePersisting {
     }
 
     public func loadStates() throws -> [String: JobState] {
+        try validateDirectory()
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return [:]
         }
@@ -46,6 +48,7 @@ public struct FileJobQueuePersistence: JobQueuePersisting {
     }
 
     public func saveStates(_ states: [String: JobState]) throws {
+        try validateDirectory()
         if FileManager.default.fileExists(atPath: fileURL.path) {
             let values = try fileURL.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
@@ -55,6 +58,16 @@ public struct FileJobQueuePersistence: JobQueuePersisting {
         }
         let data = try JSONEncoder().encode(states)
         try AtomicFileWriter().write(data, to: fileURL)
+    }
+
+    private func validateDirectory() throws {
+        let directory = fileURL.deletingLastPathComponent()
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        let values = try directory.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else {
+            throw PersistenceError.unsafeLedgerDirectory
+        }
     }
 }
 
@@ -118,6 +131,46 @@ public actor JobQueueStore {
 
     public func state(of id: String) -> JobState? {
         states[id]
+    }
+
+    /// Stable snapshot used by the owning queue to recover after a process
+    /// restart. The caller must not infer that an interrupted operation is
+    /// safe to replay from this state alone.
+    public func snapshot() -> [String: JobState] {
+        states
+    }
+
+    /// Retires all persisted in-flight work at startup. Requests themselves
+    /// are intentionally not reconstructed, so uncertain work is never
+    /// replayed without an explicit safe checkpoint and original inputs.
+    @discardableResult
+    public func interruptActiveJobs() throws -> [String] {
+        let interrupted = states.compactMap { id, state in
+            state.isActive ? id : nil
+        }.sorted()
+        guard !interrupted.isEmpty else { return [] }
+        let previous = states
+        for id in interrupted {
+            states[id] = .interrupted
+        }
+        do {
+            try persist()
+        } catch {
+            states = previous
+            throw error
+        }
+        return interrupted
+    }
+
+    /// Removes one retained job from the durable ledger transactionally.
+    public func remove(id: String) throws {
+        guard let previous = states.removeValue(forKey: id) else { return }
+        do {
+            try persist()
+        } catch {
+            states[id] = previous
+            throw error
+        }
     }
 
     /// Moves a job forward; repeating the current state succeeds

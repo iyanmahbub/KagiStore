@@ -73,6 +73,7 @@ public actor DownloadManager {
     private let http: HTTPClient
     private let log: StoreLog
     private let retryPolicy: RetryPolicy
+    private let allowedRoot: URL?
     private var jobs: [UUID: Job] = [:]
     private var order: [UUID] = []
     private var current: UUID?
@@ -89,11 +90,70 @@ public actor DownloadManager {
         byteLimit = limit
     }
 
+    /// Removes only aged, UUID-named partials in the app's downloads
+    /// directory. Active queue entries and symlinks are never touched;
+    /// partials from a prior process are not resumed without their original
+    /// request and are discarded after the retention window.
+    @discardableResult
+    public func cleanStalePartials(
+        in directory: URL,
+        olderThan age: TimeInterval,
+        now: Date = Date()
+    ) throws -> Int {
+        guard directory.isFileURL, age >= 0 else {
+            throw StoreError.preconditionFailed("The partial cleanup directory or age is invalid.")
+        }
+        let root = directory.standardizedFileURL
+        if let allowedRoot {
+            let allowed = allowedRoot.resolvingSymlinksInPath().standardizedFileURL
+            let prefix = allowed.path == "/" ? "/" : allowed.path + "/"
+            guard root.path.hasPrefix(prefix) else {
+                throw StoreError.preconditionFailed(
+                    "Partial cleanup must remain inside the app workspace.")
+            }
+        }
+        guard FileManager.default.fileExists(atPath: root.path) else { return 0 }
+        let rootValues = try root.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true else {
+            throw StoreError.preconditionFailed("The partial cleanup directory is unsafe.")
+        }
+        let activeIDs = Set(jobs.values.compactMap { job -> UUID? in
+            switch job.state {
+            case .queued, .running, .paused, .verifying: return job.request.id
+            case .finished, .failed, .cancelled: return nil
+            }
+        })
+        let cutoff = now.addingTimeInterval(-age)
+        let files = try FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: [
+                .isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey,
+            ])
+        var removed = 0
+        for file in files {
+            let name = file.lastPathComponent
+            guard name.hasPrefix("."), name.hasSuffix(".part"),
+                  let id = UUID(uuidString: String(name.dropFirst().dropLast(5))),
+                  !activeIDs.contains(id) else { continue }
+            let values = try file.resourceValues(forKeys: [
+                .isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey,
+            ])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                  let modified = values.contentModificationDate,
+                  modified < cutoff else { continue }
+            try FileManager.default.removeItem(at: file)
+            removed += 1
+        }
+        return removed
+    }
+
     public init(http: HTTPClient = URLSessionHTTPClient(), log: StoreLog = .shared,
-                retryPolicy: RetryPolicy = RetryPolicy()) {
+                retryPolicy: RetryPolicy = RetryPolicy(),
+                allowedRoot: URL? = nil) {
         self.http = http
         self.log = log
         self.retryPolicy = retryPolicy
+        self.allowedRoot = allowedRoot?.standardizedFileURL
     }
 
     /// Adds a request to the queue and starts it when the queue is idle.
@@ -230,6 +290,9 @@ public actor DownloadManager {
             }
         }.keys
         for id in removable {
+            if let job = jobs[id] {
+                _ = removePartial(for: job.request)
+            }
             jobs[id] = nil
             observers[id] = nil
             order.removeAll { $0 == id }
@@ -256,6 +319,13 @@ public actor DownloadManager {
             return
         }
         let partialURL = partialFile(for: request)
+        do {
+            try validateOutputPaths(for: request, partialURL: partialURL)
+        } catch {
+            setState(.failed(error.localizedDescription), for: request.id)
+            finishWorker(for: request)
+            return
+        }
         let existing = Self.fileSize(at: partialURL)
 
         setState(.running(received: existing, total: request.expectedSize ?? existing),
@@ -305,6 +375,7 @@ public actor DownloadManager {
             case .paused?, .cancelled?:
                 break
             default:
+                _ = removePartial(for: request)
                 setState(.failed(error.localizedDescription), for: request.id)
                 log.error("downloads",
                           "Failed \(request.suggestedName): \(error.localizedDescription)")
@@ -396,11 +467,11 @@ public actor DownloadManager {
         let manager = FileManager.default
         try manager.createDirectory(at: destination.deletingLastPathComponent(),
                                     withIntermediateDirectories: true)
-        if manager.fileExists(atPath: destination.path) {
-            _ = try manager.replaceItemAt(destination, withItemAt: partial)
-        } else {
-            try manager.moveItem(at: partial, to: destination)
+        guard !manager.fileExists(atPath: destination.path) else {
+            throw StoreError.preconditionFailed(
+                "A file appeared at the download destination; it was not overwritten.")
         }
+        try manager.moveItem(at: partial, to: destination)
         return destination
     }
 
@@ -429,16 +500,131 @@ public actor DownloadManager {
         observers[job.request.id]?(job.request, job.state)
     }
 
+    private func validateOutputPaths(for request: DownloadRequest,
+                                     partialURL: URL) throws {
+        let destination = request.destination.standardizedFileURL
+        guard destination.isFileURL,
+              !request.destination.path.split(separator: "/").contains(".."),
+              !destination.lastPathComponent.isEmpty,
+              destination.lastPathComponent != ".",
+              destination.lastPathComponent != "..",
+              !destination.lastPathComponent.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              }) else {
+            throw StoreError.preconditionFailed("The download destination path is invalid.")
+        }
+
+        if let allowedRoot {
+            let root = allowedRoot.resolvingSymlinksInPath().standardizedFileURL
+            let prefix = root.path == "/" ? "/" : root.path + "/"
+            guard destination.path.hasPrefix(prefix) else {
+                throw StoreError.preconditionFailed(
+                    "The download destination must remain inside the app workspace.")
+            }
+            let relative = String(destination.path.dropFirst(prefix.count))
+            let components = relative.split(separator: "/").map(String.init)
+            guard !components.isEmpty else {
+                throw StoreError.preconditionFailed("The workspace itself is not a file destination.")
+            }
+            var cursor = root
+            for component in components.dropLast() {
+                cursor.appendPathComponent(component, isDirectory: true)
+                if FileManager.default.fileExists(atPath: cursor.path) {
+                    let values = try cursor.resourceValues(
+                        forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                    guard values.isDirectory == true, values.isSymbolicLink != true else {
+                        throw StoreError.preconditionFailed(
+                            "The download destination traverses a non-directory or symbolic link.")
+                    }
+                }
+            }
+        } else {
+            let parent = destination.deletingLastPathComponent()
+            if FileManager.default.fileExists(atPath: parent.path) {
+                let values = try parent.resourceValues(
+                    forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard values.isDirectory == true, values.isSymbolicLink != true else {
+                    throw StoreError.preconditionFailed(
+                        "The download destination directory is not a regular directory.")
+                }
+            }
+        }
+
+        let destinationValues = try? destination.resourceValues(
+            forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard destinationValues?.isSymbolicLink != true else {
+            throw StoreError.preconditionFailed(
+                "The download destination is a symbolic link.")
+        }
+        if FileManager.default.fileExists(atPath: destination.path) {
+            let values = try destination.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                throw StoreError.preconditionFailed(
+                    "The existing download destination is not a regular file.")
+            }
+            throw StoreError.preconditionFailed(
+                "A file already exists at the download destination; it will not be overwritten.")
+        }
+        let partialValues = try? partialURL.resourceValues(
+            forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard partialValues?.isSymbolicLink != true else {
+            throw StoreError.preconditionFailed(
+                "The partial download path is a symbolic link.")
+        }
+        if FileManager.default.fileExists(atPath: partialURL.path) {
+            let values = try partialURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                throw StoreError.preconditionFailed(
+                    "The partial download path is not a regular file.")
+            }
+        }
+    }
+
     private func partialFile(for request: DownloadRequest) -> URL {
         request.destination
             .deletingLastPathComponent()
             .appendingPathComponent(".\(request.id.uuidString).part")
     }
 
+    private func hasSafeParent(_ parent: URL) -> Bool {
+        guard parent.isFileURL else { return false }
+        if let allowedRoot {
+            let root = allowedRoot.resolvingSymlinksInPath().standardizedFileURL
+            let directory = parent.standardizedFileURL
+            let prefix = root.path == "/" ? "/" : root.path + "/"
+            guard directory.path == root.path || directory.path.hasPrefix(prefix) else {
+                return false
+            }
+            let relative = directory.path == root.path
+                ? "" : String(directory.path.dropFirst(prefix.count))
+            var cursor = root
+            for component in relative.split(separator: "/") {
+                cursor.appendPathComponent(String(component), isDirectory: true)
+                guard FileManager.default.fileExists(atPath: cursor.path),
+                      let values = try? cursor.resourceValues(
+                        forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                      values.isDirectory == true, values.isSymbolicLink != true else {
+                    return false
+                }
+            }
+            return true
+        }
+        guard FileManager.default.fileExists(atPath: parent.path),
+              let values = try? parent.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
+        return values.isDirectory == true && values.isSymbolicLink != true
+    }
+
     @discardableResult
     private func removePartial(for request: DownloadRequest) -> Bool {
         let url = partialFile(for: request)
         guard FileManager.default.fileExists(atPath: url.path) else { return true }
+        guard hasSafeParent(url.deletingLastPathComponent()) else {
+            log.notice("downloads", "Temporary partial file was not removed because its parent path is unsafe.")
+            return false
+        }
         do {
             try FileManager.default.removeItem(at: url)
             return true
