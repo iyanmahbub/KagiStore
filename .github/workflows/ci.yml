@@ -109,15 +109,17 @@ jobs:
           fi
           cat /tmp/kit-test.stdout.log /tmp/kit-test.stderr.log > /tmp/kit-test.log
           if [ "$status" -ne 0 ]; then
-            grep -niE 'undefined symbols?|duplicate symbols?|ld:|clang: error: linker command failed|symbol.*not found' /tmp/kit-test.log > /tmp/kit-linker-failures.log || true
+            grep -niE -A 20 'undefined symbols?|duplicate symbols?|ld:|clang: error: linker command failed|symbol.*not found' /tmp/kit-test.log > /tmp/kit-linker-failures.log || true
             grep -niE "Test Case .* failed|Test Suite .* failed|Test .* failed|✘|error:|XCTAssert|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|unexpected signal|Executed .* with [1-9][0-9]* failures?" /tmp/kit-test.log > /tmp/kit-test-failures.log || true
             if [ -s /tmp/kit-linker-failures.log ]; then
               echo 'KagiStoreKit linker failure lines:'
               cat /tmp/kit-linker-failures.log
+              sed 's/^/::error::/' /tmp/kit-linker-failures.log
             fi
             if [ -s /tmp/kit-test-failures.log ]; then
               echo 'KagiStoreKit swift test failure lines:'
               cat /tmp/kit-test-failures.log
+              sed 's/^/::error::/' /tmp/kit-test-failures.log
             fi
             grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
             if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
@@ -208,13 +210,16 @@ jobs:
           fi
           cat /tmp/app-build.stdout.log /tmp/app-build.stderr.log > /tmp/app-build.log
           if [ "$status" -ne 0 ]; then
-            grep -niE 'undefined symbols?|duplicate symbols?|ld:|clang: error: linker command failed|symbol.*not found' /tmp/app-build.log > /tmp/app-linker-failures.log || true
+            grep -niE -A 20 'undefined symbols?|duplicate symbols?|ld:|clang: error: linker command failed|symbol.*not found' /tmp/app-build.log > /tmp/app-linker-failures.log || true
             if [ -s /tmp/app-linker-failures.log ]; then
               echo 'App linker failure lines:'
               cat /tmp/app-linker-failures.log
+              sed 's/^/::error::/' /tmp/app-linker-failures.log
             else
               echo 'No linker-pattern lines found; app build error lines follow:'
-              grep -niE "error:" /tmp/app-build.log | head -n 80 || true
+              grep -niE "error:" /tmp/app-build.log | head -n 80 > /tmp/app-build-errors.log || true
+              cat /tmp/app-build-errors.log
+              sed 's/^/::error::/' /tmp/app-build-errors.log
             fi
             {
               echo '## xcodebuild app-build failure'
