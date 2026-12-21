@@ -367,11 +367,37 @@ class BoundaryTests(FixtureTree):
         self.assertEqual(check_repo.check_boundaries(), [])
 
 
+class ProductIdentityTests(FixtureTree):
+    def test_distinct_target_product_settings_pass(self) -> None:
+        sections = []
+        for target, settings in check_repo.XCODE_PRODUCT_IDENTITY.items():
+            lines = [f"  {target}:", "    settings:", "      base:"]
+            lines.extend(f"        {key}: {value}" for key, value in settings.items())
+            sections.extend(lines)
+        content = "targets:\n" + "\n".join(sections) + "\nschemes:\n"
+        self.write("project.yml", content)
+        self.assertEqual(check_repo.check_xcode_product_identity(), [])
+
+    def test_duplicate_or_missing_target_identity_is_rejected(self) -> None:
+        sections = []
+        for target, settings in check_repo.XCODE_PRODUCT_IDENTITY.items():
+            lines = [f"  {target}:", "    settings:", "      base:"]
+            lines.extend(f"        {key}: {value}" for key, value in settings.items())
+            sections.extend(lines)
+        content = "targets:\n" + "\n".join(sections) + "\nschemes:\n"
+        content = content.replace(
+            "PRODUCT_NAME: KagiStoreShare", "PRODUCT_NAME: KagiStoreWidgets")
+        self.write("project.yml", content)
+        problems = check_repo.check_xcode_product_identity()
+        self.assertTrue(any("PRODUCT_NAME" in problem for problem in problems))
+        self.assertTrue(any("must be distinct" in problem for problem in problems))
+
+
 class RealRepositoryTests(unittest.TestCase):
     """The checks must pass against the actual checkout."""
 
     def test_repository_passes(self) -> None:
-        problems = check_repo.check_layout()
+        problems = check_repo.check_layout() + check_repo.check_xcode_product_identity()
         violations = (check_repo.check_tokens()
                       + check_repo.check_legacy_metadata()
                       + check_repo.check_naming()

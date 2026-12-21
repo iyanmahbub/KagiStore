@@ -76,24 +76,60 @@ final class HexFileDocumentTests: XCTestCase {
         XCTAssertThrowsError(try HexFileDocument.readPage(at: link, workspace: root))
     }
 
-    func testBoundsPageLengthAndFileSizeForEditing() throws {
+    func testRejectsNegativePageOffset() throws {
         let (root, file) = try makeDocument(Data(repeating: 0xAA, count: 32))
         defer { try? FileManager.default.removeItem(at: root) }
-        XCTAssertThrowsError(
-            try HexFileDocument.readPage(
-                at: file, workspace: root, offset: -1))
-        XCTAssertThrowsError(
-            try HexFileDocument.readPage(
-                at: file, workspace: root, length: HexFileDocument.pageSize + 1))
-        XCTAssertThrowsError(
-            try HexFileDocument.readPage(
-                at: file, workspace: root, offset: 33))
 
+        XCTAssertThrowsError(
+            try HexFileDocument.readPage(
+                at: file, workspace: root, offset: -1)) { error in
+            XCTAssertEqual(error as? HexFileDocument.DocumentError, .invalidOffset)
+        }
+    }
+
+    func testRejectsPageLengthBeyondLimit() throws {
+        let (root, file) = try makeDocument(Data(repeating: 0xAA, count: 32))
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        XCTAssertThrowsError(
+            try HexFileDocument.readPage(
+                at: file, workspace: root, length: HexFileDocument.pageSize + 1)) { error in
+            XCTAssertEqual(error as? HexFileDocument.DocumentError, .invalidOffset)
+        }
+    }
+
+    func testRejectsOffsetPastEndOfFile() throws {
+        let (root, file) = try makeDocument(Data(repeating: 0xAA, count: 32))
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        XCTAssertThrowsError(
+            try HexFileDocument.readPage(
+                at: file, workspace: root, offset: 33)) { error in
+            XCTAssertEqual(error as? HexFileDocument.DocumentError, .invalidOffset)
+        }
+    }
+
+    func testRejectsMaximumOffsetWithoutOverflow() throws {
+        let (root, file) = try makeDocument(Data(repeating: 0xAA, count: 32))
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        XCTAssertThrowsError(
+            try HexFileDocument.readPage(
+                at: file, workspace: root, offset: Int64.max)) { error in
+            XCTAssertEqual(error as? HexFileDocument.DocumentError, .invalidOffset)
+        }
+    }
+
+    func testEditableSizeBoundaryAndMaximumInteger() throws {
         XCTAssertNoThrow(
             try HexFileDocument.validateEditableSize(HexFileDocument.maximumEditableSize))
         XCTAssertThrowsError(
             try HexFileDocument.validateEditableSize(HexFileDocument.maximumEditableSize + 1)
         ) { error in
+            XCTAssertEqual(error as? HexFileDocument.DocumentError, .tooLargeToEdit)
+        }
+        XCTAssertThrowsError(
+            try HexFileDocument.validateEditableSize(Int64.max)) { error in
             XCTAssertEqual(error as? HexFileDocument.DocumentError, .tooLargeToEdit)
         }
     }

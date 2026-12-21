@@ -299,6 +299,62 @@ REQUIRED_DIRS = [
 ]
 
 
+XCODE_PRODUCT_IDENTITY = {
+    "KagiStore": {
+        "PRODUCT_NAME": "$(APP_PRODUCT_NAME)",
+        "PRODUCT_MODULE_NAME": "KagiStore",
+        "EXECUTABLE_NAME": "$(PRODUCT_NAME)",
+        "WRAPPER_NAME": "$(PRODUCT_NAME).app",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(APP_BUNDLE_ID)",
+    },
+    "KagiStoreShare": {
+        "PRODUCT_NAME": "KagiStoreShare",
+        "PRODUCT_MODULE_NAME": "KagiStoreShare",
+        "EXECUTABLE_NAME": "$(PRODUCT_NAME)",
+        "WRAPPER_NAME": "$(PRODUCT_NAME).appex",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(APP_BUNDLE_ID).share",
+    },
+    "KagiStoreWidgets": {
+        "PRODUCT_NAME": "KagiStoreWidgets",
+        "PRODUCT_MODULE_NAME": "KagiStoreWidgets",
+        "EXECUTABLE_NAME": "$(PRODUCT_NAME)",
+        "WRAPPER_NAME": "$(PRODUCT_NAME).appex",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(APP_BUNDLE_ID).widgets",
+    },
+}
+
+
+def check_xcode_product_identity() -> list[str]:
+    """Keep app and extension output identities independent."""
+    manifest = REPO_ROOT / "project.yml"
+    try:
+        content = manifest.read_text(encoding="utf-8")
+    except OSError:
+        return ["project manifest cannot be read"]
+
+    problems: list[str] = []
+    names: list[str] = []
+    for target, expected in XCODE_PRODUCT_IDENTITY.items():
+        match = re.search(
+            rf"(?ms)^  {re.escape(target)}:\n(.*?)(?=^  [A-Za-z][A-Za-z0-9]+:\n|^schemes:)",
+            content,
+        )
+        if match is None:
+            problems.append(f"missing Xcode target: {target}")
+            continue
+        section = match.group(1)
+        for key, value in expected.items():
+            setting = re.search(rf"(?m)^        {key}: (.+)$", section)
+            if setting is None or setting.group(1).strip() != value:
+                problems.append(f"{target} must set {key} to {value}")
+        product = re.search(r"(?m)^        PRODUCT_NAME: (.+)$", section)
+        if product is not None:
+            names.append(product.group(1).strip())
+    if len(names) != len(set(names)):
+        problems.append("app and extension product names must be distinct")
+    return problems
+
+
 def check_layout() -> list[str]:
     problems: list[str] = []
     if (REPO_ROOT / FORMER_CONTENT_DIR).exists():
@@ -682,7 +738,7 @@ def check_boundaries() -> list[Violation]:
 
 
 def main() -> int:
-    problems = check_layout()
+    problems = check_layout() + check_xcode_product_identity()
     violations = (check_tokens() + check_legacy_metadata() + check_naming()
                   + check_imports() + check_composition_root()
                   + check_secret_logging() + check_embedded_secrets()

@@ -9,7 +9,6 @@ configs:
   Release: release
 settings:
   base:
-    PRODUCT_NAME: $(APP_PRODUCT_NAME)
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
@@ -35,6 +34,10 @@ targets:
       Release: config/Release.xcconfig
     settings:
       base:
+        PRODUCT_NAME: $(APP_PRODUCT_NAME)
+        PRODUCT_MODULE_NAME: KagiStore
+        EXECUTABLE_NAME: $(PRODUCT_NAME)
+        WRAPPER_NAME: $(PRODUCT_NAME).app
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         INFOPLIST_FILE: KagiStore/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: KagiStore/Resources/KagiStore.entitlements
@@ -69,6 +72,10 @@ targets:
           - "**/.gitkeep"
     settings:
       base:
+        PRODUCT_NAME: KagiStoreShare
+        PRODUCT_MODULE_NAME: KagiStoreShare
+        EXECUTABLE_NAME: $(PRODUCT_NAME)
+        WRAPPER_NAME: $(PRODUCT_NAME).appex
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).share
         INFOPLIST_FILE: Extensions/Share/Info.plist
         CODE_SIGN_ENTITLEMENTS: Extensions/Share/KagiStoreShare.entitlements
@@ -93,6 +100,10 @@ targets:
           - "**/.gitkeep"
     settings:
       base:
+        PRODUCT_NAME: KagiStoreWidgets
+        PRODUCT_MODULE_NAME: KagiStoreWidgets
+        EXECUTABLE_NAME: $(PRODUCT_NAME)
+        WRAPPER_NAME: $(PRODUCT_NAME).appex
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets
         INFOPLIST_FILE: Extensions/Widgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: Extensions/Widgets/KagiStoreWidgets.entitlements

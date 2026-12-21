@@ -370,7 +370,7 @@ enum BundleSigningSupport {
                         increaseMemoryLimit: request.increaseMemoryLimit,
                         appGroups: request.appGroups)
                 } else {
-                    // Each extension gets entitlements from its own exact profile.
+                    // Each extension gets entitlements from its selected profile.
                     entitlements = try EntitlementsPolicy.resolve(
                         profile: selectedProfile, bundleIdentifier: bundle.identifier,
                         requested: requestedEntitlements,

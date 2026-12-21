@@ -108,6 +108,46 @@ final class ProfileMatcherTests: XCTestCase {
         }
     }
 
+    func testSigningEligibilityAcceptsAnAuthorizingWildcardForAnExtension() throws {
+        let main = makeProfile(appID: "TEAM123.com.example.app")
+        let wildcard = makeProfile(appID: "TEAM123.*")
+
+        let selected = try SigningEligibility.profile(
+            for: "com.example.app.share",
+            isMainBundle: false,
+            mainProfile: main,
+            extensionProfiles: [wildcard])
+
+        XCTAssertEqual(selected.applicationIdentifier, "TEAM123.*")
+    }
+
+    func testSigningEligibilityPrefersExactExtensionProfile() throws {
+        let main = makeProfile(appID: "TEAM123.com.example.app")
+        let wildcard = makeProfile(appID: "TEAM123.*")
+        let exact = makeProfile(appID: "TEAM123.com.example.app.share")
+
+        let selected = try SigningEligibility.profile(
+            for: "com.example.app.share",
+            isMainBundle: false,
+            mainProfile: main,
+            extensionProfiles: [wildcard, exact])
+
+        XCTAssertEqual(selected.applicationIdentifier, "TEAM123.com.example.app.share")
+    }
+
+    func testSigningEligibilityRejectsAmbiguousWildcardProfiles() {
+        let main = makeProfile(appID: "TEAM123.com.example.app")
+        let first = makeProfile(appID: "TEAM123.*")
+        let second = makeProfile(appID: "TEAM123.*")
+
+        XCTAssertThrowsError(
+            try SigningEligibility.profile(
+                for: "com.example.app.share",
+                isMainBundle: false,
+                mainProfile: main,
+                extensionProfiles: [first, second]))
+    }
+
     func testInstallProfileProvisionerRejectsDuplicateExactMatches() {
         let first = makeProfile(appID: "TEAM123.com.example.app")
         let second = makeProfile(appID: "TEAM123.com.example.app")

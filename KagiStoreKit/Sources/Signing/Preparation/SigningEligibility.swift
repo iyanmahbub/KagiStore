@@ -29,14 +29,17 @@ enum SigningEligibility {
         }
 
         for appExtension in appInfo.extensions {
-            let matches = extensionProfiles.filter {
-                $0.isValid()
-                    && $0.applicationIdentifier == "\($0.applicationSeed ?? "").\(appExtension.bundleIdentifier)"
-                    && $0.covers(bundleIdentifier: appExtension.bundleIdentifier)
+            let matches = ProfileMatcher.preferredMatches(
+                for: appExtension.bundleIdentifier,
+                among: extensionProfiles)
+            guard !matches.isEmpty else {
+                throw StoreError.profileUnavailable(
+                    "no valid profile covers extension " + appExtension.bundleIdentifier)
             }
             guard matches.count == 1, let extensionProfile = matches.first else {
                 throw StoreError.profileUnavailable(
-                    "an extension requires exactly one valid, exact-match profile: \(appExtension.bundleIdentifier)")
+                    "multiple preferred profiles cover extension "
+                        + appExtension.bundleIdentifier)
             }
             try validateTeam(
                 identity: identity, profile: extensionProfile,
@@ -51,13 +54,15 @@ enum SigningEligibility {
         extensionProfiles: [ProvisioningProfile]
     ) throws -> ProvisioningProfile {
         if isMainBundle { return mainProfile }
-        let matches = extensionProfiles.filter {
-            $0.isValid()
-                && $0.applicationIdentifier == "\($0.applicationSeed ?? "").\(bundleIdentifier)"
+        let matches = ProfileMatcher.preferredMatches(
+            for: bundleIdentifier, among: extensionProfiles)
+        guard !matches.isEmpty else {
+            throw StoreError.profileUnavailable(
+                "no valid profile covers bundle " + bundleIdentifier)
         }
         guard matches.count == 1, let profile = matches.first else {
             throw StoreError.profileUnavailable(
-                "no unique exact-match profile covers bundle \(bundleIdentifier)")
+                "multiple preferred profiles cover bundle " + bundleIdentifier)
         }
         return profile
     }

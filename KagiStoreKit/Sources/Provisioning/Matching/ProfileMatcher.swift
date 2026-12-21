@@ -23,16 +23,28 @@ public struct ProfileMatcher: Sendable {
     }
 
     /// The best profile covering `bundleIdentifier`: an exact App ID
-    /// match wins over a wildcard, the earliest expiry wins ties.
+    /// match wins over a wildcard; among profiles of the same kind, the
+    /// one expiring soonest is selected.
     public func covering(_ bundleIdentifier: String) -> ProvisioningProfile? {
-        let matches = profiles.filter {
+        Self.preferredMatches(for: bundleIdentifier, among: profiles)
+            .min { $0.expirationDate < $1.expirationDate }
+    }
+
+    /// The shared policy for selecting profile candidates. An exact App
+    /// ID takes precedence; otherwise only valid profiles whose own
+    /// application identifier covers the bundle are returned.
+    static func preferredMatches(
+        for bundleIdentifier: String,
+        among profiles: [ProvisioningProfile]
+    ) -> [ProvisioningProfile] {
+        let covering = profiles.filter {
             $0.isValid() && $0.covers(bundleIdentifier: bundleIdentifier)
         }
-        let exact = matches.filter {
-            ($0.applicationIdentifier ?? "") == "\($0.applicationSeed ?? "").\(bundleIdentifier)"
+        let exact = covering.filter {
+            $0.applicationIdentifier
+                == "\($0.applicationSeed ?? "").\(bundleIdentifier)"
         }
-        let pool = exact.isEmpty ? matches : exact
-        return pool.min { $0.expirationDate < $1.expirationDate }
+        return exact.isEmpty ? covering : exact
     }
 
     /// Validates the main identifier and every extension identifier
@@ -44,14 +56,8 @@ public struct ProfileMatcher: Sendable {
     ) throws -> [String: ProvisioningProfile] {
         var resolved: [String: ProvisioningProfile] = [:]
         for identifier in [mainIdentifier] + extensionIdentifiers {
-            let matching = profiles.filter {
-                $0.isValid() && $0.covers(bundleIdentifier: identifier)
-            }
-            let exact = matching.filter {
-                $0.applicationIdentifier
-                    == "\($0.applicationSeed ?? "").\(identifier)"
-            }
-            let preferred = exact.isEmpty ? matching : exact
+            let preferred = Self.preferredMatches(
+                for: identifier, among: profiles)
             guard !preferred.isEmpty else {
                 throw MatchError.uncovered(identifier: identifier)
             }
