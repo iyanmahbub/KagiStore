@@ -98,8 +98,11 @@ public enum KeychainPrivateKeyStore {
         guard status == errSecSuccess, let result else {
             throw StoreError.keychainStatus(status)
         }
-        guard CFGetTypeID(result) == SecKeyGetTypeID() else { throw StoreError.invalidKey }
-        return (result as! SecKey)
+        guard CFGetTypeID(result) == SecKeyGetTypeID(),
+              let key = result as? SecKey else {
+            throw StoreError.invalidKey
+        }
+        return key
     }
 
     private static func applicationTag(for certificateDER: Data) -> Data {

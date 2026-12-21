@@ -76,10 +76,10 @@ final class HexFileDocumentTests: XCTestCase {
             at: file, workspace: root, offset: 33))
 
         let large = root.appendingPathComponent("large.bin")
-        XCTAssertTrue(FileManager.default.createFile(atPath: large.path, contents: nil))
-        let handle = try FileHandle(forWritingTo: large)
-        try handle.truncate(atOffset: UInt64(HexFileDocument.maximumEditableSize + 1))
-        try handle.close()
+        let oversizedContents = Data(
+            repeating: 0xAA,
+            count: Int(HexFileDocument.maximumEditableSize) + 1)
+        try oversizedContents.write(to: large)
         let page = try HexFileDocument.readPage(at: large, workspace: root)
         XCTAssertThrowsError(try HexFileDocument.replaceByte(
             at: large, workspace: root, fileOffset: 0, with: 0,

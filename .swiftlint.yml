@@ -1,0 +1,6 @@
+only_rules:
+  - force_cast
+  - trailing_whitespace
+  - vertical_whitespace
+
+reporter: xcode

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+mode="staged"
+if [[ "${1:-}" == "--all" ]]; then
+  mode="all"
+  shift
+elif [[ "${1:-}" == "--staged" ]]; then
+  scripts/check_staged_swift.sh format
+  exit $?
+fi
+
+if [[ $# -gt 0 ]]; then
+  files=("$@")
+elif [[ "$mode" == "all" ]]; then
+  mapfile -d '' files < <(git ls-files -z -- '*.swift')
+else
+  mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift')
+fi
+
+if [[ ${#files[@]} -eq 0 ]]; then
+  echo "format-check: no Swift files selected"
+  exit 0
+fi
+command -v swift >/dev/null 2>&1 || { echo "format-check: Swift 6 toolchain is required" >&2; exit 1; }
+swift format lint --strict --configuration .swift-format "${files[@]}"

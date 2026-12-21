@@ -1,4 +1,4 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.0
 // KagiStoreKit — the core of KagiStore: models, networking, source feeds,
 // archive handling, signing, sideloading, and the device layer.
 //
@@ -21,6 +21,7 @@ let package = Package(
         // for PKCS#12 re-protection and the narrow C SRP BIGNUM boundary.
         .package(path: "Dependencies/OpenSSL"),
     ],
+    swiftLanguageModes: [.v6],
     targets: [
         .target(
             name: "CPKCS12Fallback",

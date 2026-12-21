@@ -118,7 +118,9 @@ public final class PKCS12Identity: @unchecked Sendable {
             guard CFGetTypeID(rawIdentity as CFTypeRef) == SecIdentityGetTypeID() else {
                 return try fallbackImport(data, password: password)
             }
-            let identity = rawIdentity as! SecIdentity
+            guard let identity = rawIdentity as? SecIdentity else {
+                throw ImportError.unreadable("identity handle has an unexpected type")
+            }
 
             var certificate: SecCertificate?
             let certStatus = SecIdentityCopyCertificate(identity, &certificate)

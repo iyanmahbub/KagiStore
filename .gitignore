@@ -31,8 +31,3 @@ Package.resolved
 .cache/
 *.pyc
 __pycache__/
-
-# Assistant / editor artifacts
-.cursor/
-.cursorrules
-.github/copilot-instructions.md

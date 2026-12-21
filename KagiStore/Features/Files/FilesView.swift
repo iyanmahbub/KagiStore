@@ -68,7 +68,9 @@ struct FilesView: View {
                 Button("Refresh", systemImage: "arrow.clockwise", action: reload)
             }
         }
-        .task(perform: reload)
+        .task {
+            reload()
+        }
         .fileImporter(isPresented: $showingImporter,
                       allowedContentTypes: [.data]) { result in
             guard case .success(let url) = result else { return }
@@ -644,7 +646,7 @@ private struct ArchiveContentsSheet: View {
             } else if let text = String(data: data, encoding: .utf8) {
                 selectedText = text
             } else {
-                selectedText = data.map { String(format: "%02x", $0) }.chunkedHexPreview
+                selectedText = Array(data).chunkedHexPreview
             }
         } catch {
             status = error.localizedDescription

@@ -1,14 +1,14 @@
 # KagiStore — common developer entry points.
-# Every target here runs on a plain checkout with no extra setup beyond the
-# toolchain described in docs/DEVELOPMENT.md.
+# Targets are explicit about the local tools they require; CI remains an
+# independent verification gate.
 
 SHELL := /bin/bash
 PYTHON ?= python3
 XCODEGEN ?= xcodegen
 
-.PHONY: all generate check hygiene website test build archive hooks clean help
+.PHONY: all generate check hygiene website script-tests test build archive hooks clean help format lint preflight quality
 
-all: check test
+all: quality
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -16,7 +16,19 @@ help: ## Show available targets
 generate: ## Regenerate the Xcode project from project.yml
 	$(XCODEGEN) generate
 
-check: hygiene website script-tests ## Run every repository validation step
+check: preflight ## Run repository validation checks
+
+preflight: ## Run static repository checks and script tests
+	scripts/preflight.sh
+
+quality: ## Run all local quality gates
+	scripts/quality-check.sh
+
+format: ## Check formatting for staged Swift changes
+	scripts/format-check.sh --staged
+
+lint: ## Lint staged Swift changes
+	scripts/lint.sh --staged
 
 hygiene: ## Repository hygiene rules (layout, markers, website location)
 	$(PYTHON) scripts/check_repo.py
@@ -27,8 +39,8 @@ website: ## Validate the static site under docs/website
 script-tests: ## Unit tests for the repository scripts
 	$(PYTHON) -m unittest discover -s scripts/tests -v
 
-test: ## Run the KagiStoreKit unit tests
-	swift test --package-path KagiStoreKit
+test: ## Run package and available simulator tests
+	scripts/test.sh
 
 build: generate ## Debug build of the app for the iOS simulator
 	xcodebuild build -project KagiStore.xcodeproj -scheme KagiStore \
@@ -38,8 +50,8 @@ build: generate ## Debug build of the app for the iOS simulator
 archive: generate ## Release archive of the app for devices
 	./scripts/build_ipa.sh
 
-hooks: ## Install the repository's git hooks for this checkout
-	git config core.hooksPath .githooks
+hooks: ## Install the repository's local validation hooks
+	scripts/setup-hooks.sh
 
 clean: ## Remove build products
 	rm -rf build DerivedData KagiStore.xcodeproj KagiStoreKit/.build

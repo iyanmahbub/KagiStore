@@ -19,7 +19,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/iOS-17.0%2B-blue?style=flat-square" alt="iOS 17.0+" />
-  <img src="https://img.shields.io/badge/Swift-6.0-orange?style=flat-square" alt="Swift 6" />
+  <img src="https://img.shields.io/badge/Swift-6-orange?style=flat-square" alt="Swift 6" />
   <img src="https://img.shields.io/badge/license-GPL--3.0-green?style=flat-square" alt="GPL-3.0" />
 </p>
 
