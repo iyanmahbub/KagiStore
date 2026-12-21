@@ -86,25 +86,52 @@ jobs:
           ref: ${{ github.head_ref || github.ref_name }}
       - name: Run package tests
         run: |
+          rm -f /tmp/kit-test.stdout.pipe /tmp/kit-test.stderr.pipe
+          mkfifo /tmp/kit-test.stdout.pipe /tmp/kit-test.stderr.pipe
+          tee /tmp/kit-test.stdout.log < /tmp/kit-test.stdout.pipe &
+          stdout_tee_pid=$!
+          tee /tmp/kit-test.stderr.log < /tmp/kit-test.stderr.pipe >&2 &
+          stderr_tee_pid=$!
           set +e
-          swift test --package-path KagiStoreKit 2>&1 | tee /tmp/kit-test.log
-          status=${PIPESTATUS[0]}
+          swift test --package-path KagiStoreKit \
+            > /tmp/kit-test.stdout.pipe \
+            2> /tmp/kit-test.stderr.pipe
+          status=$?
+          wait "$stdout_tee_pid"
+          stdout_tee_status=$?
+          wait "$stderr_tee_pid"
+          stderr_tee_status=$?
           set -e
+          rm -f /tmp/kit-test.stdout.pipe /tmp/kit-test.stderr.pipe
+          if [ "$stdout_tee_status" -ne 0 ] || [ "$stderr_tee_status" -ne 0 ]; then
+            echo '::error::Failed to capture complete swift test stdout/stderr.'
+            exit 1
+          fi
+          cat /tmp/kit-test.stdout.log /tmp/kit-test.stderr.log > /tmp/kit-test.log
           if [ "$status" -ne 0 ]; then
-            grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            grep -niE 'undefined symbols?|duplicate symbols?|ld:|clang: error: linker command failed|symbol.*not found' /tmp/kit-test.log > /tmp/kit-linker-failures.log || true
+            grep -niE "Test Case .* failed|Test Suite .* failed|Test .* failed|✘|error:|XCTAssert|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|unexpected signal|Executed .* with [1-9][0-9]* failures?" /tmp/kit-test.log > /tmp/kit-test-failures.log || true
+            if [ -s /tmp/kit-linker-failures.log ]; then
+              echo 'KagiStoreKit linker failure lines:'
+              cat /tmp/kit-linker-failures.log
+            fi
+            if [ -s /tmp/kit-test-failures.log ]; then
+              echo 'KagiStoreKit swift test failure lines:'
+              cat /tmp/kit-test-failures.log
+            fi
+            grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
             if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
             {
               echo '## KagiStoreKit swift test failure'
+              echo '### Linker failure lines'
               echo '```text'
-              tail -n 80 /tmp/kit-test.log
+              if [ -s /tmp/kit-linker-failures.log ]; then cat /tmp/kit-linker-failures.log; else echo 'No linker-pattern lines were found.'; fi
               echo '```'
-              if [ -s /tmp/app-build.log ]; then
-                echo '## App build log tail (if available in this job)'
-                echo '```text'
-                tail -n 80 /tmp/app-build.log
-                echo '```'
-              fi
+              echo '### Swift test failure lines'
+              echo '```text'
+              if [ -s /tmp/kit-test-failures.log ]; then cat /tmp/kit-test-failures.log; else tail -n 80 /tmp/kit-test.log; fi
+              echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit "$status"
           fi
@@ -130,6 +157,8 @@ jobs:
           name: package-test-diagnostics-${{ github.run_id }}
           path: |
             /tmp/kit-test.log
+            /tmp/kit-test.stdout.log
+            /tmp/kit-test.stderr.log
             /tmp/kit-build.log
             /Users/runner/Library/Logs/DiagnosticReports/*.crash
             /Users/runner/Library/Logs/DiagnosticReports/*.ips
@@ -151,22 +180,49 @@ jobs:
         run: xcodegen generate
       - name: Build
         run: |
+          rm -f /tmp/app-build.stdout.pipe /tmp/app-build.stderr.pipe
+          mkfifo /tmp/app-build.stdout.pipe /tmp/app-build.stderr.pipe
+          tee /tmp/app-build.stdout.log < /tmp/app-build.stdout.pipe &
+          stdout_tee_pid=$!
+          tee /tmp/app-build.stderr.log < /tmp/app-build.stderr.pipe >&2 &
+          stderr_tee_pid=$!
           set +e
           xcodebuild build \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/app-build.log
-          status=${PIPESTATUS[0]}
+            CODE_SIGNING_ALLOWED=NO \
+            > /tmp/app-build.stdout.pipe \
+            2> /tmp/app-build.stderr.pipe
+          status=$?
+          wait "$stdout_tee_pid"
+          stdout_tee_status=$?
+          wait "$stderr_tee_pid"
+          stderr_tee_status=$?
           set -e
+          rm -f /tmp/app-build.stdout.pipe /tmp/app-build.stderr.pipe
+          if [ "$stdout_tee_status" -ne 0 ] || [ "$stderr_tee_status" -ne 0 ]; then
+            echo '::error::Failed to capture complete xcodebuild stdout/stderr.'
+            exit 1
+          fi
+          cat /tmp/app-build.stdout.log /tmp/app-build.stderr.log > /tmp/app-build.log
           if [ "$status" -ne 0 ]; then
-            grep -E "error:" /tmp/app-build.log | head -n 60 | sed 's/^/::error::/' > /tmp/app-build-annots || true
-            if [ ! -s /tmp/app-build-annots ]; then tail -n 40 /tmp/app-build.log | sed 's/^/::error::/' > /tmp/app-build-annots; fi
-            cat /tmp/app-build-annots
-            tail -n 100 /tmp/app-build.log
+            grep -niE 'undefined symbols?|duplicate symbols?|ld:|clang: error: linker command failed|symbol.*not found' /tmp/app-build.log > /tmp/app-linker-failures.log || true
+            if [ -s /tmp/app-linker-failures.log ]; then
+              echo 'App linker failure lines:'
+              cat /tmp/app-linker-failures.log
+            else
+              echo 'No linker-pattern lines found; app build error lines follow:'
+              grep -niE "error:" /tmp/app-build.log | head -n 80 || true
+            fi
             {
               echo '## xcodebuild app-build failure'
+              echo '### Linker diagnostics'
+              echo '```text'
+              if [ -s /tmp/app-linker-failures.log ]; then cat /tmp/app-linker-failures.log; else grep -niE "error:" /tmp/app-build.log | head -n 80 || true; fi
+              echo '```'
+              echo '### App build log tail'
               echo '```text'
               tail -n 100 /tmp/app-build.log
               echo '```'
@@ -286,6 +342,8 @@ jobs:
           name: simulator-test-diagnostics-${{ github.run_id }}
           path: |
             /tmp/app-build.log
+            /tmp/app-build.stdout.log
+            /tmp/app-build.stderr.log
             /tmp/app-test.log
             /tmp/app-test.xcresult
             /tmp/ipad-test.log
