@@ -24,5 +24,5 @@ if [[ ${#files[@]} -eq 0 ]]; then
   echo "format-check: no Swift files selected"
   exit 0
 fi
-command -v swift >/dev/null 2>&1 || { echo "format-check: Swift 6 toolchain is required" >&2; exit 1; }
-swift format lint --strict --configuration .swift-format "${files[@]}"
+command -v swift-format >/dev/null 2>&1 || { echo "format-check: swift-format is required" >&2; exit 1; }
+swift-format lint --strict --configuration .swift-format "${files[@]}"

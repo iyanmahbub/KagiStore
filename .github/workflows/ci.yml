@@ -99,7 +99,7 @@ jobs:
       - name: Verify stable Swift toolchain
         run: scripts/check_swift_toolchain.sh
       - name: Install SwiftLint
-        run: brew install swiftlint
+        run: brew install swift-format swiftlint
       - name: Check changed Swift sources
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

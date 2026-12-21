@@ -10,5 +10,5 @@ for file in "$@"; do
   [[ "$file" == *.swift ]] || { echo "format-fix: expected a Swift source path: $file" >&2; exit 2; }
   git ls-files --error-unmatch -- "$file" >/dev/null
 done
-command -v swift >/dev/null 2>&1 || { echo "format-fix: Swift 6 toolchain is required" >&2; exit 1; }
-swift format format --in-place --configuration .swift-format "$@"
+command -v swift-format >/dev/null 2>&1 || { echo "format-fix: swift-format is required" >&2; exit 1; }
+swift-format format --in-place --configuration .swift-format "$@"

@@ -21,7 +21,6 @@ let package = Package(
         // for PKCS#12 re-protection and the narrow C SRP BIGNUM boundary.
         .package(path: "Dependencies/OpenSSL"),
     ],
-    swiftLanguageModes: [.v6],
     targets: [
         .target(
             name: "CPKCS12Fallback",
@@ -53,5 +52,6 @@ let package = Package(
             path: "Tests",
             resources: [.process("Certificates/Fixtures")]
         ),
-    ]
+    ],
+    swiftLanguageModes: [.v6]
 )
