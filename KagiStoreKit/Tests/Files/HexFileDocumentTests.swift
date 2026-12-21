@@ -7,8 +7,9 @@ final class HexFileDocumentTests: XCTestCase {
         let (root, file) = try makeDocument(Data((0..<64).map(UInt8.init)))
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let page = try HexFileDocument.readPage(at: file, workspace: root,
-                                                offset: 16, length: 12)
+        let page = try HexFileDocument.readPage(
+            at: file, workspace: root,
+            offset: 16, length: 12)
 
         XCTAssertEqual(page.fileSize, 64)
         XCTAssertEqual(page.offset, 16)
@@ -21,15 +22,17 @@ final class HexFileDocumentTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let page = try HexFileDocument.readPage(at: file, workspace: root)
 
-        try HexFileDocument.replaceByte(at: file, workspace: root,
-                                        fileOffset: 5, with: 0xFE,
-                                        expectedPage: page)
+        try HexFileDocument.replaceByte(
+            at: file, workspace: root,
+            fileOffset: 5, with: 0xFE,
+            expectedPage: page)
 
         var expected = initial
         expected[5] = 0xFE
         XCTAssertEqual(try Data(contentsOf: file), expected)
-        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int,
-                       initial.count)
+        XCTAssertEqual(
+            try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int,
+            initial.count)
     }
 
     func testRejectsStalePageAndOutOfRangeEdit() throws {
@@ -38,11 +41,13 @@ final class HexFileDocumentTests: XCTestCase {
         let page = try HexFileDocument.readPage(at: file, workspace: root)
         try Data("newer".utf8).write(to: file, options: .atomic)
 
-        XCTAssertThrowsError(try HexFileDocument.replaceByte(
-            at: file, workspace: root, fileOffset: 0, with: 0,
-            expectedPage: page)) { error in
-                XCTAssertEqual(error as? HexFileDocument.DocumentError, .fileChanged)
-            }
+        XCTAssertThrowsError(
+            try HexFileDocument.replaceByte(
+                at: file, workspace: root, fileOffset: 0, with: 0,
+                expectedPage: page)
+        ) { error in
+            XCTAssertEqual(error as? HexFileDocument.DocumentError, .fileChanged)
+        }
     }
 
     func testRejectsOutsidePathsAndSymbolicLinks() throws {
@@ -68,24 +73,29 @@ final class HexFileDocumentTests: XCTestCase {
     func testBoundsPageLengthAndFileSizeForEditing() throws {
         let (root, file) = try makeDocument(Data(repeating: 0xAA, count: 32))
         defer { try? FileManager.default.removeItem(at: root) }
-        XCTAssertThrowsError(try HexFileDocument.readPage(
-            at: file, workspace: root, offset: -1))
-        XCTAssertThrowsError(try HexFileDocument.readPage(
-            at: file, workspace: root, length: HexFileDocument.pageSize + 1))
-        XCTAssertThrowsError(try HexFileDocument.readPage(
-            at: file, workspace: root, offset: 33))
+        XCTAssertThrowsError(
+            try HexFileDocument.readPage(
+                at: file, workspace: root, offset: -1))
+        XCTAssertThrowsError(
+            try HexFileDocument.readPage(
+                at: file, workspace: root, length: HexFileDocument.pageSize + 1))
+        XCTAssertThrowsError(
+            try HexFileDocument.readPage(
+                at: file, workspace: root, offset: 33))
 
         let large = root.appendingPathComponent("large.bin")
-        let oversizedContents = Data(
-            repeating: 0xAA,
-            count: Int(HexFileDocument.maximumEditableSize) + 1)
-        try oversizedContents.write(to: large)
+        XCTAssertTrue(FileManager.default.createFile(atPath: large.path, contents: Data()))
+        let handle = try FileHandle(forWritingTo: large)
+        try handle.truncate(atOffset: UInt64(HexFileDocument.maximumEditableSize + 1))
+        try handle.close()
         let page = try HexFileDocument.readPage(at: large, workspace: root)
-        XCTAssertThrowsError(try HexFileDocument.replaceByte(
-            at: large, workspace: root, fileOffset: 0, with: 0,
-            expectedPage: page)) { error in
-                XCTAssertEqual(error as? HexFileDocument.DocumentError, .tooLargeToEdit)
-            }
+        XCTAssertThrowsError(
+            try HexFileDocument.replaceByte(
+                at: large, workspace: root, fileOffset: 0, with: 0,
+                expectedPage: page)
+        ) { error in
+            XCTAssertEqual(error as? HexFileDocument.DocumentError, .tooLargeToEdit)
+        }
     }
 
     private func makeDocument(_ data: Data) throws -> (URL, URL) {
