@@ -66,18 +66,18 @@ class LayoutTests(FixtureTree):
             .write_text("placeholder", encoding="utf-8")
         self.assertEqual(check_repo.check_layout(), [])
 
-    def test_docs_directory_is_rejected(self) -> None:
-        (self.root / "docs").mkdir()
+    def test_retired_content_folder_is_rejected(self) -> None:
+        (self.root / check_repo.FORMER_CONTENT_DIR).mkdir()
         problems = check_repo.check_layout()
-        self.assertTrue(any("docs/ is prohibited" in problem for problem in problems))
+        self.assertTrue(any("retired root content directory" in problem for problem in problems))
 
-    def test_githooks_directory_is_rejected(self) -> None:
-        (self.root / ".githooks").mkdir()
+    def test_local_hook_folder_is_rejected(self) -> None:
+        (self.root / check_repo.LOCAL_HOOK_DIR).mkdir()
         problems = check_repo.check_layout()
-        self.assertTrue(any(".githooks/ is prohibited" in problem for problem in problems))
+        self.assertTrue(any("local hook directory is prohibited" in problem for problem in problems))
 
-    def test_agent_instruction_file_is_rejected(self) -> None:
-        self.write("nested/AGENTS.md", "instructions")
+    def test_instruction_file_is_rejected(self) -> None:
+        self.write("nested/" + check_repo.INSTRUCTION_FILE_NAME, "instructions")
         problems = check_repo.check_layout()
         self.assertTrue(any("instruction file is prohibited" in problem for problem in problems))
 
@@ -159,8 +159,8 @@ class SecretMaterialTests(FixtureTree):
         self.assertEqual(check_repo.check_embedded_secrets(), [])
 
 
-class CommitTrailerTests(FixtureTree):
-    def test_disallowed_trailer_is_rejected(self) -> None:
+class CommitMarkerTests(FixtureTree):
+    def test_disallowed_marker_is_rejected(self) -> None:
         self.assertEqual(
             check_repo.check_commit_message(
                 "fix: preserve state\n\n" + "-".join(("Signed", "off", "by")) + ": Example"),

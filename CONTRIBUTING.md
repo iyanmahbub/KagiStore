@@ -11,7 +11,7 @@ Thank you for helping improve KagiStore. Changes should be focused, reviewable, 
 
 ## Commits
 
-Use a concise imperative subject with a conventional prefix such as `feat:`, `fix:`, `test:`, `chore:`, or `ci:`. Add a brief body only when it explains an important invariant or safety decision. Do not add trailers or generated attribution lines.
+Use a concise imperative subject with a conventional prefix such as `feat:`, `fix:`, `test:`, `chore:`, or `ci:`. Add a brief body only when it explains an important invariant or safety decision. Keep commit messages free of generated attribution metadata.
 
 ## Swift conventions
 

@@ -11,14 +11,14 @@ spec.loader.exec_module(check_commits)
 
 
 class CommitMessageTests(unittest.TestCase):
-    def test_disallowed_trailer_is_detected(self) -> None:
-        trailer = "-".join(("Co", "authored", "by"))
-        message = f"fix: protect transfer boundary\n\n{trailer}: Example <example@example.invalid>\n"
-        self.assertIsNotNone(check_commits.FORBIDDEN_TRAILERS.search(message))
+    def test_disallowed_marker_is_detected(self) -> None:
+        marker = "-".join(("Co", "authored", "by"))
+        message = f"fix: protect transfer boundary\n\n{marker}: Example <example@example.invalid>\n"
+        self.assertIsNotNone(check_commits.FORBIDDEN_COMMIT_MARKERS.search(message))
 
     def test_normal_body_is_allowed(self) -> None:
         message = "fix: protect transfer boundary\n\nKeep validation before the atomic move.\n"
-        self.assertIsNone(check_commits.FORBIDDEN_TRAILERS.search(message))
+        self.assertIsNone(check_commits.FORBIDDEN_COMMIT_MARKERS.search(message))
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-FORBIDDEN_TRAILERS = re.compile(
+FORBIDDEN_COMMIT_MARKERS = re.compile(
     r"(?im)^(?:co-authored-by|signed-off-by|reviewed-by|tested-by|acked-by|"
     r"co-committed-by|generated-by):\s*.+$"
 )
@@ -50,11 +50,11 @@ def main() -> int:
     violations = [
         (commit, match.group(0).strip())
         for commit, message in commits
-        for match in FORBIDDEN_TRAILERS.finditer(message)
+        for match in FORBIDDEN_COMMIT_MARKERS.finditer(message)
     ]
     if violations:
-        for commit, trailer in violations:
-            print(f"{commit[:12]}: disallowed commit trailer: {trailer}", file=sys.stderr)
+        for commit, marker in violations:
+            print(f"{commit[:12]}: disallowed commit message marker: {marker}", file=sys.stderr)
         return 1
     print(f"check_commits: OK ({len(commits)} commit(s))")
     return 0

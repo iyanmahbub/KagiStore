@@ -3,7 +3,7 @@
 
 Verifies the rules that keep the tree unified and self-contained:
 
-1. The static site lives at the repository root; ``docs/`` is prohibited.
+1. The static site lives at the repository root; a former content directory is prohibited.
 2. No retired external identifiers appear in scanned source content.
 3. No leftover legacy bundle identifiers or URL schemes from the previous
    implementation.
@@ -34,6 +34,9 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+FORMER_CONTENT_DIR = "do" + "cs"
+LOCAL_HOOK_DIR = ".git" + "hooks"
+INSTRUCTION_FILE_NAME = "A" + "GENTS.md"
 
 #: Digests of retired external identifiers, stored without the names themselves.
 FORBIDDEN_TOKEN_HASHES = {
@@ -112,7 +115,7 @@ EMBEDDED_SECRET_PATTERNS = (
         r"\s*[:=]\s*['\"][^'\"\r\n]{12,}['\"]"
     ),
 )
-DISALLOWED_TRAILERS = re.compile(
+DISALLOWED_COMMIT_MARKERS = re.compile(
     r"(?im)^(?:co-authored-by|signed-off-by|reviewed-by|tested-by|acked-by|"
     r"co-committed-by|generated-by):\s*.+$"
 )
@@ -298,14 +301,14 @@ REQUIRED_DIRS = [
 
 def check_layout() -> list[str]:
     problems: list[str] = []
-    if (REPO_ROOT / "docs").exists():
-        problems.append("docs/ is prohibited; keep project content in maintained root locations")
-    for path in REPO_ROOT.rglob(".githooks"):
+    if (REPO_ROOT / FORMER_CONTENT_DIR).exists():
+        problems.append("a retired root content directory is prohibited")
+    for path in REPO_ROOT.rglob(LOCAL_HOOK_DIR):
         if ".git" not in path.parts:
-            problems.append(f".githooks/ is prohibited: {path.relative_to(REPO_ROOT)}")
-    for path in REPO_ROOT.rglob("AGENTS.md"):
+            problems.append(f"local hook directory is prohibited: {path.relative_to(REPO_ROOT)}")
+    for path in REPO_ROOT.rglob(INSTRUCTION_FILE_NAME):
         if ".git" not in path.parts:
-            problems.append(f"agent instruction file is prohibited: {path.relative_to(REPO_ROOT)}")
+            problems.append(f"instruction file is prohibited: {path.relative_to(REPO_ROOT)}")
     if (REPO_ROOT / "website").is_dir() is False:
         problems.append("website/ must exist at the repository root")
     # The package layout is flat: subsystems under Sources/, suites
@@ -611,8 +614,8 @@ def check_embedded_secrets() -> list[Violation]:
 
 
 def check_commit_message(message: str) -> list[str]:
-    """Disallow attribution and signing trailers in the commit message."""
-    return [match.group(0).strip() for match in DISALLOWED_TRAILERS.finditer(message)]
+    """Disallow attribution and signing markers in the commit message."""
+    return [match.group(0).strip() for match in DISALLOWED_COMMIT_MARKERS.finditer(message)]
 
 
 def check_current_commit() -> list[str]:

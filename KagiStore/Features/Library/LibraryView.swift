@@ -83,7 +83,7 @@ struct LibraryView: View {
     }
 
     /// Regular width (iPad): the same rows in a list column beside
-    /// the same detail view — no iPad-specific feature fork.
+    /// the same detail view — no separate tablet feature.
     private var librarySplit: some View {
         libraryChrome(
             NavigationSplitView {

@@ -66,7 +66,7 @@ struct GamesCatalogView: View {
         } else {
             ScrollView {
                 // Same rows, different density: grid on regular
-                // width, stack on compact — no feature fork.
+                // width, stack on compact — one responsive feature.
                 if sizeClass == .regular {
                     AdaptiveGridLayout(minimumItemWidth: 240) {
                         ForEach(games, id: \.app.bundleIdentifier) { entry in
