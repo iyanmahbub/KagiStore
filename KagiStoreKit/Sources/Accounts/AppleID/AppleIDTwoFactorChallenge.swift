@@ -84,8 +84,10 @@ public enum AppleIDTwoFactorChallenge {
         anisette: AnisetteHeaderBundle,
         sessionHeaders: [String: String]
     ) throws -> URLRequest {
-        let cleanCode = code
-        guard code == code.trimmingCharacters(in: .whitespacesAndNewlines),
+        let cleanCode = code.trimmingCharacters(in: .whitespaces)
+        guard code.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters.contains($0)
+              }),
               (4...12).contains(cleanCode.count),
               cleanCode.allSatisfy({ $0.isASCII && $0.isNumber }) else {
             throw FramingError.invalidCode
