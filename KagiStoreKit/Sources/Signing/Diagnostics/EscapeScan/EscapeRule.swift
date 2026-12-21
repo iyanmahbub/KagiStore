@@ -2,7 +2,7 @@ import Foundation
 
 /// One signature of sandbox-escape technique: a title, the exploits it
 /// maps to, and the byte needles that reveal it inside a binary.
-public struct EscapeRule: Hashable {
+public struct EscapeRule: Hashable, Sendable {
     public let id: String
     public let title: String
     public let exploits: String

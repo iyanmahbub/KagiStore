@@ -8,10 +8,10 @@ public enum SigningWarnings {
     public static let expiryWindow: TimeInterval = 14 * 24 * 60 * 60
 
     /// Collects the warnings `request` warrants, in a stable order.
-    public static func collect(for request: SigningRequest) -> [String] {
-        collect(identityExpiration: request.identity.notAfter,
-                profile: request.profile,
-                requested: request.entitlementOverrides)
+    public static func collect(for request: SigningRequest) throws -> [String] {
+        try collect(identityExpiration: request.identity.notAfter,
+                    profile: request.profile,
+                    requested: request.entitlementOverrides.propertyListValues())
     }
 
     /// The same collection over plain inputs, so the rules can be

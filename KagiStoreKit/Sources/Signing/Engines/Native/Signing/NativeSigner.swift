@@ -115,7 +115,7 @@ public struct NativeSigner: CodeSigner {
             signedImageCount: signedCount,
             profileUUID: request.profile.uuid,
             duration: Date().timeIntervalSince(startedAt),
-            warnings: SigningWarnings.collect(for: request)
+            warnings: try SigningWarnings.collect(for: request)
         )
         #else
         throw StoreError.signingFailed("Signing requires the platform security framework.")

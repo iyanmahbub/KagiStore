@@ -235,7 +235,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
     // MARK: - Session material and app token
 
     private static func credentials(from exchange: GrandSlamSRPExchange) throws -> AppleIDGrandSlamCredentials {
-        let response = exchange.response["Response"] as? [String: Any] ?? exchange.response
+        let decodedResponse = try AnisetteGenerator.propertyList(from: exchange.responseData)
+        let response = decodedResponse["Response"] as? [String: Any] ?? decodedResponse
         guard let encrypted = AppleGrandSlamResponse.binaryValue(response["spd"]),
               encrypted.count >= 16, encrypted.count.isMultiple(of: 16) else {
             throw AppleIDServiceError.unavailable("Apple did not return a valid encrypted sign-in session. Sign in again.")

@@ -25,4 +25,8 @@ if [[ ${#files[@]} -eq 0 ]]; then
   exit 0
 fi
 command -v swift-format >/dev/null 2>&1 || { echo "format-check: swift-format is required" >&2; exit 1; }
-swift-format lint --strict --configuration .swift-format "${files[@]}"
+echo "format-check: linting ${#files[@]} Swift file(s) with $(command -v swift-format)"
+if ! swift-format lint --strict --configuration .swift-format "${files[@]}"; then
+  echo "::error::swift-format failed for the selected Swift sources"
+  exit 1
+fi

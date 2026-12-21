@@ -180,7 +180,7 @@ public actor InstallPipeline {
                 profile: selectedProfile,
                 revocationStatus: signing.revocationStatus,
                 deviceUDID: request.deviceUDID,
-                entitlementOverrides: request.entitlementOverrides,
+                entitlementOverrides: try request.entitlementOverrides.propertyListValues(),
                 increaseMemoryLimit: request.increaseMemoryLimit,
                 edits: request.edits,
                 injections: request.injections,

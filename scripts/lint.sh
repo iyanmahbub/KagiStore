@@ -25,4 +25,5 @@ if [[ ${#files[@]} -eq 0 ]]; then
   exit 0
 fi
 command -v swiftlint >/dev/null 2>&1 || { echo "lint: SwiftLint is required" >&2; exit 1; }
+echo "lint: checking ${#files[@]} Swift file(s) with $(command -v swiftlint)"
 swiftlint lint --strict --config .swiftlint.yml "${files[@]}"

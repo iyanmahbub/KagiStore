@@ -118,9 +118,9 @@ public final class PKCS12Identity: @unchecked Sendable {
             guard CFGetTypeID(rawIdentity as CFTypeRef) == SecIdentityGetTypeID() else {
                 return try fallbackImport(data, password: password)
             }
-            guard let identity = rawIdentity as? SecIdentity else {
-                throw ImportError.unreadable("identity handle has an unexpected type")
-            }
+            // The Core Foundation runtime type was checked immediately above;
+            // bridge the verified opaque handle without a conditional CF cast.
+            let identity = unsafeBitCast(rawIdentity as CFTypeRef, to: SecIdentity.self)
 
             var certificate: SecCertificate?
             let certStatus = SecIdentityCopyCertificate(identity, &certificate)

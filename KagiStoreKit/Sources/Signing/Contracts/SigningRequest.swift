@@ -15,7 +15,7 @@ public struct SigningRequest: Sendable {
     /// UDID selected for the install target, when known.
     public let deviceUDID: String?
     /// Extra entitlements to merge when the profile grants them.
-    public let entitlementOverrides: [String: Any]
+    public let entitlementOverrides: EntitlementOverrides
     /// Ask for the increased-memory-limit capability.
     public let increaseMemoryLimit: Bool
     /// Identifier written into each code directory; defaults to each
@@ -58,7 +58,7 @@ public struct SigningRequest: Sendable {
         self.profile = profile
         self.revocationStatus = revocationStatus
         self.deviceUDID = deviceUDID
-        self.entitlementOverrides = entitlementOverrides
+        self.entitlementOverrides = EntitlementOverrides(entitlementOverrides)
         self.increaseMemoryLimit = increaseMemoryLimit
         self.identifierOverride = identifierOverride
         self.edits = edits

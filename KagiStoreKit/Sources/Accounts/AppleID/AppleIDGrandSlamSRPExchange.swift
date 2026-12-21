@@ -14,21 +14,16 @@ struct GrandSlamSRPRequest {
 
 /// One completed SRP exchange. The session key and proof are sensitive and
 /// must remain transient; they are never included in diagnostics.
-struct GrandSlamSRPExchange {
-    let response: [String: Any]
+struct GrandSlamSRPExchange: Sendable {
+    /// Property-list bytes keep mutable Foundation containers within the
+    /// authorization actor while the exchange crosses async boundaries.
+    let responseData: Data
+    let authStatus: String?
+    let requiresTwoFactor: Bool
     let srpSessionKey: Data
     let clientPublicKey: Data
     let clientProof: Data
     let sessionHeaders: [String: String]
-
-    var authStatus: String? {
-        let status = response["Status"] as? [String: Any]
-        return (status?["au"] as? String) ?? (response["au"] as? String)
-    }
-
-    var requiresTwoFactor: Bool {
-        AppleGrandSlamResponse.isTwoFactorChallenge(response)
-    }
 }
 
 /// Injectable, two-request GrandSlam SRP client. It does not retain account
@@ -143,8 +138,16 @@ struct AppleIDGrandSlamSRPExchange {
             throw AppleIDServiceError.unavailable("Apple GrandSlam server proof was missing or invalid.")
         }
 
+        let responseData = try PropertyListSerialization.data(
+            fromPropertyList: complete.payload,
+            format: .binary,
+            options: 0)
+        let status = complete.payload["Status"] as? [String: Any]
+        let authStatus = (status?["au"] as? String) ?? (complete.payload["au"] as? String)
         return GrandSlamSRPExchange(
-            response: complete.payload,
+            responseData: responseData,
+            authStatus: authStatus,
+            requiresTwoFactor: isTwoFactor,
             srpSessionKey: sessionKey,
             clientPublicKey: clientPublic,
             clientProof: clientProof,

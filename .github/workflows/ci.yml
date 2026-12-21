@@ -98,8 +98,12 @@ jobs:
           fetch-depth: 0
       - name: Verify stable Swift toolchain
         run: scripts/check_swift_toolchain.sh
-      - name: Install SwiftLint
+      - name: Install Swift format and lint tools
         run: brew install swift-format swiftlint
+      - name: Report format and lint tool versions
+        run: |
+          swift-format --version
+          swiftlint version
       - name: Check changed Swift sources
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

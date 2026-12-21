@@ -502,9 +502,23 @@ public enum OCSPCore {
 ///
 /// The check runs in both directions: a certificate that previously failed
 /// can come back valid, and a valid one can be revoked at any time.
+#if canImport(Security) && canImport(CryptoKit)
+private actor OCSPIssuerCertificateCache {
+    private let storage = NSCache<NSData, NSData>()
+
+    func value(for key: Data) -> Data? {
+        storage.object(forKey: key as NSData) as Data?
+    }
+
+    func insert(_ value: Data, for key: Data) {
+        storage.setObject(value as NSData, forKey: key as NSData)
+    }
+}
+#endif
+
 public enum CertificateRevocationChecker {
     #if canImport(Security) && canImport(CryptoKit)
-    private static let issuerCache = NSCache<NSData, NSData>()
+    private static let issuerCache = OCSPIssuerCertificateCache()
 
     /// Runs a full revocation check against the certificate's responder.
     public static func check(certificateDER: Data,
@@ -642,8 +656,8 @@ public enum CertificateRevocationChecker {
     /// caIssuers URL when one is listed, cached across checks.
     static func issuer(for leaf: X509Certificate) async -> X509Certificate? {
         for url in leaf.caIssuerURLs {
-            let key = url.absoluteString.data(using: .utf8)! as NSData
-            if let cached = issuerCache.object(forKey: key) {
+            let key = Data(url.absoluteString.utf8)
+            if let cached = await issuerCache.value(for: key) {
                 if let cert = try? X509Certificate(der: cached as Data),
                    cert.subjectNameDER == leaf.issuerNameDER {
                     return cert
@@ -652,7 +666,7 @@ public enum CertificateRevocationChecker {
             guard let (data, _) = try? await URLSession.shared.data(from: url),
                   let cert = try? X509Certificate(der: data),
                   cert.subjectNameDER == leaf.issuerNameDER else { continue }
-            issuerCache.setObject(data as NSData, forKey: key)
+            await issuerCache.insert(data, for: key)
             return cert
         }
         return nil

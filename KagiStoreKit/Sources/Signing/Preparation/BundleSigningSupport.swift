@@ -304,6 +304,7 @@ enum BundleSigningSupport {
         var identifier = bundle.identifier
         var entitlements: [String: Any]?
         if bundle.isAppBundle {
+            let requestedEntitlements = try request.entitlementOverrides.propertyListValues()
             let selectedProfile = try SigningEligibility.profile(
                 for: bundle.identifier,
                 isMainBundle: isRoot,
@@ -315,14 +316,14 @@ enum BundleSigningSupport {
                 identifier = request.identifierOverride ?? signedIdentifier
                 entitlements = try EntitlementsPolicy.resolve(
                     profile: selectedProfile, bundleIdentifier: signedIdentifier,
-                    requested: request.entitlementOverrides,
+                    requested: requestedEntitlements,
                     increaseMemoryLimit: request.increaseMemoryLimit,
                     appGroups: request.appGroups)
             } else {
                 // Each extension gets entitlements from its own exact profile.
                 entitlements = try EntitlementsPolicy.resolve(
                     profile: selectedProfile, bundleIdentifier: bundle.identifier,
-                    requested: request.entitlementOverrides,
+                    requested: requestedEntitlements,
                     increaseMemoryLimit: request.increaseMemoryLimit,
                     appGroups: request.appGroups)
             }

@@ -322,7 +322,7 @@ public enum EscapeScanner {
 }
 
 /// One pass for all needles, indexed by their first two bytes.
-private struct NeedleSet {
+private struct NeedleSet: Sendable {
     struct Match {
         let rule: EscapeRule
         let needle: String

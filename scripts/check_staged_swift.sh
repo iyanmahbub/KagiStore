@@ -19,8 +19,14 @@ for file in "${files[@]}"; do
   staged+=("$tmp/$file")
 done
 if [[ "$mode" == format || "$mode" == both ]]; then
-  swift-format lint --strict --configuration "$ROOT/.swift-format" "${staged[@]}"
+  if ! swift-format lint --strict --configuration "$ROOT/.swift-format" "${staged[@]}"; then
+    echo "staged Swift formatting failed" >&2
+    exit 1
+  fi
 fi
 if [[ "$mode" == lint || "$mode" == both ]]; then
-  swiftlint lint --strict --config "$ROOT/.swiftlint.yml" "${staged[@]}"
+  if ! swiftlint lint --strict --config "$ROOT/.swiftlint.yml" "${staged[@]}"; then
+    echo "staged Swift lint failed" >&2
+    exit 1
+  fi
 fi

@@ -27,8 +27,6 @@ public enum CertificateIssuer {
         public let commonName: String
         public let teamIdentifier: String
         #if canImport(Security)
-        /// The keypair the certificate will bind to; stays in the keychain.
-        let privateKey: SecKey
         let publicKeyDER: Data
         #endif
     }
@@ -74,7 +72,7 @@ public enum CertificateIssuer {
         let csr = assembleCSR(info: info, signature: signature as Data)
         return PendingRequest(csrDER: csr, commonName: commonName,
                               teamIdentifier: teamIdentifier,
-                              privateKey: privateKey, publicKeyDER: publicKeyDER)
+                              publicKeyDER: publicKeyDER)
         #else
         throw IssuerError.platformUnavailable
         #endif

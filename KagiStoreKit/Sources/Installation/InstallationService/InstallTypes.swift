@@ -26,7 +26,7 @@ public struct InstallRequest: Sendable {
     /// default from the identity store.
     public let identityReference: String?
     /// Extra entitlements to request when the profile allows them.
-    public let entitlementOverrides: [String: Any]
+    public let entitlementOverrides: EntitlementOverrides
     /// Ask for the increased-memory-limit capability.
     public let increaseMemoryLimit: Bool
     /// Where a downloaded or exported package should land.
@@ -60,7 +60,7 @@ public struct InstallRequest: Sendable {
         self.source = source
         self.channel = channel
         self.identityReference = identityReference
-        self.entitlementOverrides = entitlementOverrides
+        self.entitlementOverrides = EntitlementOverrides(entitlementOverrides)
         self.increaseMemoryLimit = increaseMemoryLimit
         self.workspaceDirectory = workspaceDirectory
         self.deviceUDID = deviceUDID

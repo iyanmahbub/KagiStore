@@ -411,6 +411,19 @@ final class SigningTests: XCTestCase {
             requested: [:]).isEmpty)
     }
 
+    func testEntitlementOverridesAreSnapshottedAndValidated() throws {
+        var values: [String: Any] = ["com.example.flag": true]
+        let snapshot = EntitlementOverrides(values)
+        values["com.example.flag"] = false
+
+        XCTAssertEqual(try snapshot.propertyListValues()["com.example.flag"] as? Bool, true)
+
+        let invalid = EntitlementOverrides(["com.example.invalid": URL(fileURLWithPath: "/tmp/item")])
+        XCTAssertThrowsError(try invalid.propertyListValues()) { error in
+            XCTAssertEqual(error as? EntitlementOverrides.ValidationError, .invalidPropertyList)
+        }
+    }
+
     func testEmbeddedEntitlementsReaderOnFatImage() throws {
         var image = try MachOImage(data: Self.makeMachO())
         let plist = try PropertyListSerialization.data(
