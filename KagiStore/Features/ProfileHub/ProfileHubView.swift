@@ -41,26 +41,28 @@ struct ProfileSheetRequest: Identifiable {
 
 /// The single builder for Profile Hub destinations, shared by the root
 /// shell (deep links) and the hub's own rows so a screen is never
-/// constructed two different ways.
+/// constructed two different ways. `AnyView` is an intentional type-erasure
+/// boundary: ProfileHubView presents destinations with this same builder, so
+/// returning an opaque result here would make its generic view metadata
+/// recursively contain itself during launch.
 @MainActor
-@ViewBuilder
 func profileDestination(
     _ target: ProfileTarget,
     tool: ToolDestination? = nil
-) -> some View {
+) -> AnyView {
     switch target {
     case .hub:
-        ProfileHubView()
+        AnyView(ProfileHubView())
     case .signing:
-        NavigationStack { SigningModeView() }
+        AnyView(NavigationStack { SigningModeView() })
     case .certificates:
-        CertificatesView()
+        AnyView(CertificatesView())
     case .accounts:
-        AccountsView()
+        AnyView(AccountsView())
     case .tools:
-        ToolsView(initial: tool)
+        AnyView(ToolsView(initial: tool))
     case .settings:
-        SettingsView()
+        AnyView(SettingsView())
     }
 }
 
