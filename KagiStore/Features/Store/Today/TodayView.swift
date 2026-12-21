@@ -30,9 +30,7 @@ struct TodayView: View {
                 screenBackground()
                 content
             }
-            .navBarGlass()
             .navigationTitle("Today")
-            .searchable(text: $searchText, prompt: "Search apps and developers")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -78,6 +76,8 @@ struct TodayView: View {
     private var content: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
+                SearchBarView(text: $searchText,
+                              placeholder: "Search apps and developers")
                 browseSection
                 if sourceStore.catalog.entries.isEmpty {
                     EmptyStateView(
