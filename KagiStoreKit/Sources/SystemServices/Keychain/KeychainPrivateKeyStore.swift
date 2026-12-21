@@ -95,14 +95,15 @@ public enum KeychainPrivateKeyStore {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let key = result as? SecKey else {
+        guard status == errSecSuccess, let result else {
             throw StoreError.keychainStatus(status)
         }
-        return key
+        guard CFGetTypeID(result) == SecKeyGetTypeID() else { throw StoreError.invalidKey }
+        return result as! SecKey
     }
 
     private static func applicationTag(for certificateDER: Data) -> Data {
-        Data(SHA256.hash(data: certificateDER))
+        Data(CryptoKit.SHA256.hash(data: certificateDER))
     }
 
     private static func externalRepresentation(_ key: SecKey) -> Data? {
