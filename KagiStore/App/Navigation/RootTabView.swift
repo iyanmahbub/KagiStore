@@ -21,6 +21,10 @@ struct RootTabView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var selectedTab: RootTab = .today
+    /// Search owns the only search field in the root tab graph. Keep its
+    /// navigation/search environment out of initial toolbar resolution;
+    /// materialize it only after the user first selects Search.
+    @State private var hasOpenedSearch = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -42,7 +46,11 @@ struct RootTabView: View {
                 .tag(RootTab.library)
 
             NavigationStack {
-                SearchView()
+                if hasOpenedSearch {
+                    SearchView()
+                } else {
+                    EmptyView()
+                }
             }
             .tabItem { Label("Search", systemImage: "magnifyingglass") }
             .tag(RootTab.search)
@@ -61,6 +69,10 @@ struct RootTabView: View {
         }
         .onAppear {
             applyPendingRoute()
+        }
+        .onChange(of: selectedTab) { _, tab in
+            guard tab == .search, !hasOpenedSearch else { return }
+            hasOpenedSearch = true
         }
         .onChange(of: environment.pendingRoute) { _ in
             applyPendingRoute()
