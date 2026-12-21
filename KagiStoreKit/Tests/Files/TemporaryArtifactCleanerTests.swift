@@ -75,11 +75,12 @@ final class TemporaryArtifactCleanerTests: XCTestCase {
     }
 
     func testRejectsWorkspaceOutsideTemporaryRootAndNegativeAge() {
-        let workspace = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Documents", isDirectory: true)
+        let workspaceOutsideTemporaryRoot = root
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
         XCTAssertThrowsError(
             try TemporaryArtifactCleaner.removeStaleArtifacts(
-                in: workspace, olderThan: 60))
+                in: workspaceOutsideTemporaryRoot, olderThan: 60))
         XCTAssertThrowsError(
             try TemporaryArtifactCleaner.removeStaleArtifacts(
                 in: root, olderThan: -1))
