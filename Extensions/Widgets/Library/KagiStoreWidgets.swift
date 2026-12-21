@@ -196,8 +196,11 @@ struct WidgetDataStore {
     }
 
     private func container() -> URL? {
-        FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.app.kagistore.ios")
+        guard let groupIdentifier = BrandingConfiguration.applicationGroupIdentifier else {
+            return nil
+        }
+        return FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: groupIdentifier)
     }
 
     private func appSupport() -> URL? {

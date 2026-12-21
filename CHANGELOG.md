@@ -15,5 +15,5 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Settings tabs, deep links, and import flows.
 - Live Activities for pairing codes and download progress.
 - Static website, install guides, and loopback configuration under
-  `docs/website/`, served by GitHub Pages.
+  `website/`, served by GitHub Pages.
 - CI, release, and Pages workflows plus repository validation scripts.

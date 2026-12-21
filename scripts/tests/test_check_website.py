@@ -20,6 +20,11 @@ def _load_module(name: str, path: Path):
 
 check_website = _load_module("check_website", REPO_ROOT / "scripts" / "check_website.py")
 
+MINIMAL_BRANDING = {
+    "displayName": "KagiStore",
+    "bundleIdentifier": "app.kagistore.ios",
+}
+
 MINIMAL_FEED = {
     "name": "KagiStore",
     "identifier": "app.kagistore.ios.feed",
@@ -42,8 +47,11 @@ class FixtureSite(unittest.TestCase):
         self._original_root = check_website.REPO_ROOT
         self._original_site = check_website.SITE_ROOT
         check_website.REPO_ROOT = self.root
-        check_website.SITE_ROOT = self.root / "docs" / "website"
+        check_website.SITE_ROOT = self.root / "website"
         check_website.SITE_ROOT.mkdir(parents=True)
+        branding = check_website.SITE_ROOT / "assets" / "branding.json"
+        branding.parent.mkdir(parents=True, exist_ok=True)
+        branding.write_text(json.dumps(MINIMAL_BRANDING), encoding="utf-8")
 
     def tearDown(self) -> None:
         check_website.REPO_ROOT = self._original_root
@@ -132,7 +140,7 @@ class SourceFeedTests(FixtureSite):
 
 
 class RealSiteTests(unittest.TestCase):
-    """The real docs/website must pass every check."""
+    """The real website must pass every check."""
 
     def test_repository_site_passes(self) -> None:
         problems = (check_website.check_required_files()

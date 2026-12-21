@@ -51,8 +51,15 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
     private let service: String
     private let queue = DispatchQueue(label: "kagistore.vault")
 
-    public init(service: String = "app.kagistore.ios.credentials") {
-        self.service = service
+    public init(service: String? = nil) {
+        let bundleIdentifier =
+            BrandingConfiguration.bundleIdentifier
+            ?? Bundle.main.bundleIdentifier
+            ?? "application"
+        self.service =
+            service
+            ?? BrandingConfiguration.credentialServiceIdentifier
+            ?? "\(bundleIdentifier).credentials"
     }
 
     public func store(_ secret: Data, forKey key: String) throws {

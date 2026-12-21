@@ -68,7 +68,7 @@ enum AppRoute: Hashable {
 /// - `kagistore://import?tickets=<ids>&link=<encoded https URL>` —
 ///   payloads the share extension staged in the app group inbox.
 enum DeepLinkRouter {
-    static let scheme = "kagistore"
+    static var scheme: String? { BrandingConfiguration.urlScheme }
 
     /// What the link asked the app to do.
     enum Action: Equatable {
@@ -85,7 +85,7 @@ enum DeepLinkRouter {
     }
 
     static func action(from url: URL) -> Action? {
-        guard url.scheme?.lowercased() == scheme else { return nil }
+        guard let scheme, url.scheme?.lowercased() == scheme else { return nil }
         let host = url.host?.lowercased() ?? ""
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         func query(_ name: String) -> String? {

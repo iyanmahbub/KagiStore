@@ -557,7 +557,10 @@ struct SettingsView: View {
         updateURL =
             feed.apps.first.flatMap { app in
                 app.website.flatMap(URL.init(string:)) ?? app.downloadURL.flatMap(URL.init(string:))
-            } ?? URL(string: "https://github.com/iyanmahbub/KagiStore/releases")
+            }
+            ?? BrandingConfiguration.repositoryURL.flatMap {
+                URL(string: $0)?.appendingPathComponent("releases")
+            }
     }
 
     /// The repository feed this build checks for its own updates.

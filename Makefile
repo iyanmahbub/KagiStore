@@ -33,7 +33,7 @@ lint: ## Lint staged Swift changes
 hygiene: ## Repository hygiene rules (layout, markers, website location)
 	$(PYTHON) scripts/check_repo.py
 
-website: ## Validate the static site under docs/website
+website: ## Validate the static site under website
 	$(PYTHON) scripts/check_website.py
 
 script-tests: ## Unit tests for the repository scripts

@@ -128,8 +128,8 @@ class MainTests(unittest.TestCase):
 
 class RealFeedTests(unittest.TestCase):
     def test_committed_feed_matches_generator_defaults(self) -> None:
-        """docs/website/source.json must be a valid, current feed."""
-        feed_path = REPO_ROOT / "docs" / "website" / "source.json"
+        """website/source.json must be a valid, current feed."""
+        feed_path = REPO_ROOT / "website" / "source.json"
         feed = json.loads(feed_path.read_text(encoding="utf-8"))
         self.assertEqual(feed["identifier"], "app.kagistore.ios.feed")
         self.assertTrue(feed["apps"], "feed must list the app")

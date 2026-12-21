@@ -24,12 +24,9 @@ public enum ShareStaging {
         public let filename: String
     }
 
-    /// The literal used when the embedded profile does not say otherwise.
-    public static let fallbackGroupIdentifier = "group.app.kagistore.ios"
-
     /// The app group this build signs with, read from the embedded
-    /// provisioning profile so the extension and host always agree.
-    public static func groupIdentifier() -> String {
+    /// provisioning profile or the generated bundle settings.
+    public static func groupIdentifier() -> String? {
         guard
             let path = Bundle.main.path(
                 forResource: "embedded",
@@ -40,15 +37,16 @@ public enum ShareStaging {
                 as? [String],
             let first = groups.first, !first.isEmpty
         else {
-            return fallbackGroupIdentifier
+            return BrandingConfiguration.applicationGroupIdentifier
         }
         return first
     }
 
     /// Where staged files wait to be claimed.
     public static func inboxURL() -> URL? {
-        FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier())?
+        guard let groupIdentifier = groupIdentifier() else { return nil }
+        return FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier)?
             .appendingPathComponent("ShareInbox", isDirectory: true)
     }
 

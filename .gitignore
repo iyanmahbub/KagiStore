@@ -18,9 +18,9 @@ Package.resolved
 *.kagibackup
 
 # Generated release artifacts (published by CI, never committed)
-/docs/website/releases/
-/docs/website/manifests/
-/docs/website/checksums.json
+/website/releases/
+/website/manifests/
+/website/checksums.json
 
 # Isolated local scratch data; never committed
 .research/

@@ -17,7 +17,7 @@ make test
 make check
 ```
 
-Build configurations are Dev, Beta, and Release. App display name, bundle identifiers, application group, URL scheme, repository URLs, and release filename are defined in `config/branding.json`; run `python3 scripts/rebrand.py` to regenerate shared settings and Swift headers.
+Build configurations are Dev, Beta, and Release. App display name, bundle identifiers, application group, URL scheme, repository URLs, and release filename are defined in `config/branding.json`; run `scripts/rebrand.sh` to update shared settings, asset metadata, and eligible Swift headers.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ The app composes services in `AppEnvironment`. The package does not import UI fr
 
 The app supports source feeds, package import, local signing, device installation, backups, certificates, widgets, and Shortcuts actions. Apple ID authentication requires a relay configured by the user. Signing and certificate secrets are stored in Keychain. Package extraction and file transfers validate paths and integrity before use.
 
-See [the website](docs/website/index.html), [development instructions](docs/DEVELOPMENT.md), [architecture](docs/ARCHITECTURE.md), [signing](docs/SIGNING.md), and [security](SECURITY.md).
+See [the website](website/index.html) and [security policy](SECURITY.md).
 
 ## License
 

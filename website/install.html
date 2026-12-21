@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Install KagiStore</title>
-  <meta name="description" content="Install KagiStore on your iPhone or iPad: direct IPA download, OTA manifest, or build from source.">
+  <title data-branding-title data-page-title="install">Install KagiStore</title>
+  <meta data-branding-description name="description" content="Install the app on your iPhone or iPad.">
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -13,18 +13,18 @@
     <header class="site-header">
       <a class="brand" href="index.html">
         <img src="assets/app-icon.png" alt="KagiStore icon">
-        KagiStore
+        <span data-branding-text="displayName">KagiStore</span>
       </a>
       <nav class="nav">
         <a href="index.html#features">Features</a>
         <a href="install.html">Install</a>
         <a href="source.json">Source feed</a>
-        <a href="https://github.com/iyanmahbub/KagiStore">GitHub</a>
+        <a href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">GitHub</a>
       </nav>
     </header>
 
     <section class="hero" style="padding-bottom:24px;">
-      <h1 style="font-size:clamp(30px,5vw,44px);">Install KagiStore</h1>
+      <h1 style="font-size:clamp(30px,5vw,44px);" data-branding-text="installLabel">Install KagiStore</h1>
       <p class="lead">
         Pick the path that fits your setup. Every release is built from the
         public repository and signed with the project certificate.
@@ -40,8 +40,8 @@
             <h3>Download the package</h3>
             <p>
               <a class="button primary" id="ipa-link"
-                 href="https://github.com/iyanmahbub/KagiStore/releases/latest/download/KagiStore.ipa">
-                Download KagiStore.ipa
+                 href="https://github.com/iyanmahbub/KagiStore/releases/latest/download/KagiStore.ipa" data-branding-href="ipaURL">
+                <span data-branding-text="downloadLabel">Download KagiStore.ipa</span>
               </a>
             </p>
           </div>
@@ -72,7 +72,7 @@
             <h3>Tap the OTA link</h3>
             <p>
               <a class="button primary"
-                 href="itms-services?action=download-manifest&url=https%3A%2F%2Fgithub.com%2Fiyanmahbub%2FKagiStore%2Freleases%2Flatest%2Fdownload%2Fmanifest.plist">
+                 href="itms-services?action=download-manifest&url=https%3A%2F%2Fgithub.com%2Fiyanmahbub%2FKagiStore%2Freleases%2Flatest%2Fdownload%2Fmanifest.plist" data-branding-href="otaURL">
                 Install via OTA
               </a>
             </p>
@@ -106,12 +106,12 @@
 
     <section>
       <h2>Build from source</h2>
-      <div class="code">git clone https://github.com/iyanmahbub/KagiStore.git
+      <div class="code" data-branding-text="cloneCommand">git clone https://github.com/iyanmahbub/KagiStore.git
 cd KagiStore
 make generate &amp;&amp; make build</div>
       <p class="sub" style="margin-top:12px;">
         Full instructions, requirements, and signing notes live in
-        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/DEVELOPMENT.md">docs/DEVELOPMENT.md</a>.
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/README.md" data-branding-href="readmeURL">README.md</a>.
       </p>
     </section>
   </div>
@@ -121,7 +121,7 @@ make generate &amp;&amp; make build</div>
       <span>KagiStore is free software under the GPL-3.0.</span>
       <span>
         <a href="index.html">Home</a> ·
-        <a href="https://github.com/iyanmahbub/KagiStore">Repository</a>
+        <a href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">Repository</a>
       </span>
     </div>
   </footer>

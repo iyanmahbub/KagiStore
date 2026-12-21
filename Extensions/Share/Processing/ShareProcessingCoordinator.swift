@@ -27,9 +27,11 @@ enum ShareProcessingCoordinator {
         tickets: [String],
         link: URL?
     ) -> URL? {
-        guard !tickets.isEmpty || link != nil else { return nil }
+        guard !tickets.isEmpty || link != nil,
+            let scheme = BrandingConfiguration.urlScheme
+        else { return nil }
         var components = URLComponents()
-        components.scheme = "kagistore"
+        components.scheme = scheme
         components.host = "import"
         var query: [URLQueryItem] = []
         if !tickets.isEmpty {

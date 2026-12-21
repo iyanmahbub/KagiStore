@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static-site validation for ``docs/website``.
+"""Static-site validation for ``website``.
 
 Checks that the distribution surface is complete and self-consistent:
 
@@ -25,7 +25,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SITE_ROOT = REPO_ROOT / "docs" / "website"
+SITE_ROOT = REPO_ROOT / "website"
 
 REQUIRED_FILES = [
     "index.html",
@@ -34,6 +34,7 @@ REQUIRED_FILES = [
     "assets/styles.css",
     "assets/site.js",
     "assets/favicon.png",
+    "assets/branding.json",
 ]
 
 REQUIRED_SOURCE_KEYS = ["name", "identifier", "apps", "news"]
@@ -57,7 +58,7 @@ def check_required_files() -> list[str]:
     problems = []
     for relative in REQUIRED_FILES:
         if not (SITE_ROOT / relative).exists():
-            problems.append(f"missing: docs/website/{relative}")
+            problems.append(f"missing: website/{relative}")
     return problems
 
 
@@ -70,16 +71,16 @@ def check_links() -> list[str]:
             if ref.startswith(EXTERNAL_PREFIXES):
                 if "localhost" in ref or "127.0.0.1" in ref:
                     problems.append(
-                        f"docs/website/{html_file.name}:{line_no}: localhost link: {ref}")
+                        f"website/{html_file.name}:{line_no}: localhost link: {ref}")
                 continue
             if ref.startswith("/website") or ref.startswith("../website"):
                 problems.append(
-                    f"docs/website/{html_file.name}:{line_no}: stale root website link: {ref}")
+                    f"website/{html_file.name}:{line_no}: stale root website link: {ref}")
                 continue
             target = (html_file.parent / ref.split("#")[0]).resolve()
             if not target.exists():
                 problems.append(
-                    f"docs/website/{html_file.name}:{line_no}: broken local link: {ref}")
+                    f"website/{html_file.name}:{line_no}: broken local link: {ref}")
     return problems
 
 
@@ -87,12 +88,19 @@ def check_source_feed() -> list[str]:
     problems: list[str] = []
     feed_path = SITE_ROOT / "source.json"
     if not feed_path.exists():
-        return ["docs/website/source.json missing"]
+        return ["website/source.json missing"]
     try:
         feed = json.loads(feed_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         return [f"source.json does not parse: {error}"]
 
+    branding_path = SITE_ROOT / "assets" / "branding.json"
+    branding = {}
+    if branding_path.exists():
+        try:
+            branding = json.loads(branding_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            problems.append(f"branding.json does not parse: {error}")
     for key in REQUIRED_SOURCE_KEYS:
         if key not in feed:
             problems.append(f"source.json missing key '{key}'")
@@ -107,8 +115,16 @@ def check_source_feed() -> list[str]:
             problems.append(f"source.json downloadURL must be https: {download}")
         if "releases" not in download:
             problems.append(f"source.json downloadURL should point at releases: {download}")
-    if not str(feed.get("identifier", "")).startswith("app.kagistore"):
-        problems.append("source.json identifier should be namespaced app.kagistore.*")
+    app_identifiers = [app.get("bundleIdentifier") for app in feed.get("apps", [])]
+    if app_identifiers and feed.get("identifier") != f"{app_identifiers[0]}.feed":
+        problems.append("source.json identifier does not match the app bundle identifier")
+    if feed.get("apps") and feed.get("name") != feed["apps"][0].get("name"):
+        problems.append("source.json app name does not match feed name")
+    if branding:
+        if feed.get("name") != branding.get("displayName"):
+            problems.append("source.json name does not match branding.json")
+        if app_identifiers and app_identifiers[0] != branding.get("bundleIdentifier"):
+            problems.append("source.json bundle identifier does not match branding.json")
     return problems
 
 
@@ -123,7 +139,7 @@ def check_javascript() -> list[str]:
             capture_output=True, text=True, check=False)
         if result.returncode != 0:
             problems.append(
-                f"docs/website/{js_file.relative_to(SITE_ROOT)}: {result.stderr.strip()}")
+                f"website/{js_file.relative_to(SITE_ROOT)}: {result.stderr.strip()}")
     return problems
 
 
@@ -136,13 +152,13 @@ def check_no_inline_secrets() -> list[str]:
         for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(line):
                 problems.append(
-                    f"docs/website/{path.relative_to(SITE_ROOT)}:{line_no}: possible embedded secret")
+                    f"website/{path.relative_to(SITE_ROOT)}:{line_no}: possible embedded secret")
     return problems
 
 
 def main() -> int:
     if not SITE_ROOT.is_dir():
-        print("check_website: docs/website/ is missing")
+        print("check_website: website/ is missing")
         return 1
 
     problems = (

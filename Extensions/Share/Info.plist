@@ -39,5 +39,15 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
 	</dict>
+	<key>KagiURLScheme</key>
+	<string>$(URL_SCHEME)</string>
+	<key>KagiApplicationGroupIdentifier</key>
+	<string>$(APP_GROUP_ID)</string>
+	<key>KagiCredentialServiceIdentifier</key>
+	<string>$(APP_BUNDLE_ID).credentials</string>
+	<key>KagiRepositoryURL</key>
+	<string>$(APP_REPOSITORY_URL)</string>
+	<key>KagiBundleIdentifier</key>
+	<string>$(APP_BUNDLE_ID)</string>
 </dict>
 </plist>

@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KagiStore — sideload apps from your own sources</title>
-  <meta name="description" content="KagiStore is an on-device app store for iOS: merge source feeds, sign with your own certificates, and install over a loopback tunnel.">
+  <title data-branding-title>KagiStore — sideload apps from your own sources</title>
+  <meta data-branding-description name="description" content="KagiStore is an on-device app store for iOS.">
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="assets/styles.css">
-  <meta property="og:title" content="KagiStore">
+  <meta data-branding-description property="og:title" content="KagiStore">
   <meta property="og:description" content="One store for every source you trust. Sign, install, and refresh on device.">
   <meta property="og:image" content="assets/banner.png">
 </head>
@@ -16,13 +16,13 @@
     <header class="site-header">
       <a class="brand" href="index.html">
         <img src="assets/app-icon.png" alt="KagiStore icon">
-        KagiStore
+        <span data-branding-text="displayName">KagiStore</span>
       </a>
       <nav class="nav">
         <a href="index.html#features">Features</a>
         <a href="install.html">Install</a>
         <a href="source.json">Source feed</a>
-        <a href="https://github.com/iyanmahbub/KagiStore">GitHub</a>
+        <a href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">GitHub</a>
       </nav>
     </header>
 
@@ -30,13 +30,13 @@
       <img class="logo" src="assets/app-icon.png" alt="KagiStore">
       <h1>One store for every source you trust.</h1>
       <p class="lead">
-        KagiStore merges your favorite app feeds into a single catalog, signs
+        <span data-branding-text="displayName">KagiStore</span> merges your favorite app feeds into a single catalog, signs
         packages with certificates you control, and installs them from the
         device itself — no computer, no subscription.
       </p>
       <div class="cta-row">
-        <a class="button primary" href="install.html">Install KagiStore</a>
-        <a class="button ghost" href="https://github.com/iyanmahbub/KagiStore">View source</a>
+        <a class="button primary" href="install.html" data-branding-text="installLabel">Install KagiStore</a>
+        <a class="button ghost" href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">View source</a>
       </div>
       <p class="lead" style="margin-top:18px;font-size:14px;">
         Latest release: <strong id="version-badge">1.0.0</strong> · GPL-3.0
@@ -149,7 +149,7 @@
       <p class="note" style="margin-top:18px;">
         <strong>Prefer building it yourself?</strong>
         Clone the repository and follow
-        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/DEVELOPMENT.md">docs/DEVELOPMENT.md</a> —
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/README.md" data-branding-href="readmeURL">README.md</a> —
         <code>make generate &amp;&amp; make build</code> is the whole story.
       </p>
     </section>
@@ -160,8 +160,8 @@
       <span>KagiStore is free software under the GPL-3.0.</span>
       <span>
         <a href="source.json">source.json</a> ·
-        <a href="https://github.com/iyanmahbub/KagiStore">Repository</a> ·
-        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">Repository</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md" data-branding-href="securityURL">Security</a>
       </span>
     </div>
   </footer>
