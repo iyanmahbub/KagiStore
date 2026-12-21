@@ -311,7 +311,13 @@ public struct FileBackedZipArchiveReader: Sendable {
         let eocdAbsolute = fileSize - UInt64(tailLength) + UInt64(eocd)
         let needs64 = legacyCount == UInt64(UInt16.max)
             || legacySize == UInt64(UInt32.max) || legacyOffset == UInt64(UInt32.max)
-        if needs64 || (eocdAbsolute >= 20 && (try readUInt32(at: eocdAbsolute - 20, in: input)) == 0x07064B50) {
+        let hasZip64Locator: Bool
+        if !needs64 && eocdAbsolute >= 20 {
+            hasZip64Locator = try readUInt32(at: eocdAbsolute - 20, in: input) == 0x07064B50
+        } else {
+            hasZip64Locator = false
+        }
+        if needs64 || hasZip64Locator {
             guard eocdAbsolute >= 20 else { throw ReaderError.invalidArchive("Missing ZIP64 locator.") }
             let locator = [UInt8](try readRange(input, offset: eocdAbsolute - 20, count: 20))
             guard u32(locator, 0) == 0x07064B50, u32(locator, 4) == 0,

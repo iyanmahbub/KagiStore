@@ -46,7 +46,7 @@ enum AppleWWDRTrustPolicy {
                                     fingerprints: Set<String>) -> Bool {
         #if canImport(CryptoKit)
         return certificateDERs.contains { der in
-            let digest = SHA256.hash(data: der)
+            let digest = CryptoKit.SHA256.hash(data: der)
             let value = digest.map { String(format: "%02x", $0) }.joined()
             return fingerprints.contains(value)
         }

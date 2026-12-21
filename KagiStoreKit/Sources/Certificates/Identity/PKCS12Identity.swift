@@ -115,9 +115,10 @@ public final class PKCS12Identity: @unchecked Sendable {
                 // Imported, but no identity handle — read it ourselves.
                 return try fallbackImport(data, password: password)
             }
-            guard let identity = rawIdentity as? SecIdentity else {
+            guard CFGetTypeID(rawIdentity as CFTypeRef) == SecIdentityGetTypeID() else {
                 return try fallbackImport(data, password: password)
             }
+            let identity = rawIdentity as! SecIdentity
 
             var certificate: SecCertificate?
             let certStatus = SecIdentityCopyCertificate(identity, &certificate)

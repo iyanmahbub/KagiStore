@@ -245,7 +245,7 @@ struct AppleIDGrandSlamSRPExchange {
                           let salt = saltBytes.bindMemory(to: UInt8.self).baseAddress else { return -1 }
                     return CCKeyDerivationPBKDF(
                         CCPBKDFAlgorithm(kCCPBKDF2), pass, password.count,
-                        salt, salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
+                        salt, saltBytes.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
                         UInt32(iterations), output, 32)
                 }
             }

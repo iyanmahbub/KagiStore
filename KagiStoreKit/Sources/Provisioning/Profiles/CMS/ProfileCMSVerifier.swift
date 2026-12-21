@@ -187,7 +187,7 @@ public enum ProfileCMSVerifier {
             throw VerificationError.untrustedSigner
         }
         let chainDERs = chain.map { SecCertificateCopyData($0) as Data }
-        guard AppleWWDRTrustPolicy.containsPinnedAppleRoot([SecCertificateCopyData(root) as Data]),
+        guard AppleWWDRTrustPolicy.containsPinnedAppleRoot(in: [SecCertificateCopyData(root) as Data]),
               AppleWWDRTrustPolicy.containsPinnedIntermediate(in: chainDERs) else {
             throw VerificationError.untrustedSigner
         }
@@ -226,7 +226,7 @@ public enum ProfileCMSVerifier {
         let actual: Data
         switch digestOID {
         case "1.3.14.3.2.26": actual = Data(Insecure.SHA1.hash(data: payload))
-        case "2.16.840.1.101.3.4.2.1": actual = Data(SHA256.hash(data: payload))
+        case "2.16.840.1.101.3.4.2.1": actual = Data(CryptoKit.SHA256.hash(data: payload))
         case "2.16.840.1.101.3.4.2.2": actual = Data(SHA384.hash(data: payload))
         case "2.16.840.1.101.3.4.2.3": actual = Data(SHA512.hash(data: payload))
         default: throw VerificationError.unsupportedDigest(digestOID)

@@ -67,7 +67,7 @@ public struct RevocationStatus: Sendable, Equatable {
     public func isFreshVerifiedGood(for certificateDER: Data,
                                     now: Date = Date()) -> Bool {
         #if canImport(CryptoKit)
-        let expectedFingerprint = Data(SHA256.hash(data: certificateDER))
+        let expectedFingerprint = Data(CryptoKit.SHA256.hash(data: certificateDER))
         guard state == .valid, signatureVerified,
               certificateFingerprint == expectedFingerprint,
               let producedAt,
@@ -527,7 +527,7 @@ public enum CertificateRevocationChecker {
                                      issuerKeyHash: issuerKeyHash,
                                      serial: leaf.serial)
         let requestBody = OCSPCore.request(certID: certID)
-        let certificateFingerprint = Data(SHA256.hash(data: certificateDER))
+        let certificateFingerprint = Data(CryptoKit.SHA256.hash(data: certificateDER))
 
         var lastError = "No OCSP responder is listed in the certificate."
         for url in responderURLs(for: leaf) {
@@ -704,7 +704,7 @@ public enum CertificateRevocationChecker {
         guard let chainCerts = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
               let root = chainCerts.last else { return .unverifiable }
         let rootDER = SecCertificateCopyData(root) as Data
-        guard AppleWWDRTrustPolicy.containsPinnedAppleRoot([rootDER]) else {
+        guard AppleWWDRTrustPolicy.containsPinnedAppleRoot(in: [rootDER]) else {
             return .unverifiable
         }
         return .verified

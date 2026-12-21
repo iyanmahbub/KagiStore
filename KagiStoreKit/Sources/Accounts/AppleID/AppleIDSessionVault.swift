@@ -47,7 +47,7 @@ public struct AppleIDSessionVault: Sendable {
             .map { $0.split(separator: "\n").map(String.init) } ?? []
         let remaining = identifiers.filter { $0 != identifier.adsid }
         if remaining.isEmpty {
-            try? vault.delete(Self.indexKey)
+            try? vault.delete(forKey: Self.indexKey)
         } else {
             try? vault.store(string: remaining.joined(separator: "\n"), forKey: Self.indexKey)
         }

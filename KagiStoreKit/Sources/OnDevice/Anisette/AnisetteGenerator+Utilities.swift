@@ -77,7 +77,7 @@ extension AnisetteGenerator {
 
     /// SHA-256 of the identifier, rendered as lowercase hex for `X-Apple-I-MD-LU`.
     public static func localUserID(from identifier: Data) -> String {
-        SHA256.hash(data: identifier).map { String(format: "%02x", $0) }.joined()
+        CryptoKit.SHA256.hash(data: identifier).map { String(format: "%02x", $0) }.joined()
     }
 
     /// RFC 3339 timestamp used in `X-Apple-I-Client-Time`.
