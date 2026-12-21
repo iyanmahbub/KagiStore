@@ -1,4 +1,4 @@
 // Development channel: distinct bundle identity for side-by-side installs.
 #include? "Shared.xcconfig"
-APP_BUNDLE_ID = app.kagistore.ios.dev
+APP_BUNDLE_ID = $(APP_BUNDLE_ID_BASE).dev
 APP_CHANNEL = dev

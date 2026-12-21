@@ -1,0 +1,7 @@
+APP_DISPLAY_NAME = KagiStore
+URL_SCHEME = kagistore
+APP_BUNDLE_ID_BASE = app.kagistore.ios
+APP_GROUP_ID = group.app.kagistore.ios
+APP_REPOSITORY_URL = https://github.com/iyanmahbub/KagiStore
+APP_WEBSITE_URL = https://iyanmahbub.github.io/KagiStore
+APP_IPA_FILENAME = KagiStore.ipa

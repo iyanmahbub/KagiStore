@@ -64,15 +64,13 @@ ROOT_WEBSITE_PATTERNS = [
 SCAN_SUFFIXES = {
     ".md", ".py", ".sh", ".swift", ".yml", ".yaml", ".json", ".html",
     ".css", ".js", ".plist", ".entitlements", ".xcconfig", ".rb", ".txt",
-    ".githooks",
 }
 
 #: Directories that are skipped entirely (generated or third-party).
 SKIP_DIRS = {
     ".git", "node_modules", "build", "DerivedData", "dist", ".build",
     "__pycache__", ".venv", "vendor",
-    # Isolated third-party research clones (owner audit mission);
-    # never part of the product tree.
+    # Local scratch data is never part of the product tree.
     ".research",
 }
 

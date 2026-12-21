@@ -96,8 +96,9 @@ jobs:
           BINARY="$APP/KagiStore"
           plutil -lint "$INFO"
           BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO")
+          EXPECTED_BUNDLE_ID=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["bundle_identifier"])')
           EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")
-          if [ "$BUNDLE_ID" != "app.kagistore.ios" ] || [ "$EXECUTABLE" != "KagiStore" ] || [ ! -f "$APP/$EXECUTABLE" ]; then
+          if [ "$BUNDLE_ID" != "$EXPECTED_BUNDLE_ID" ] || [ "$EXECUTABLE" != "KagiStore" ] || [ ! -f "$APP/$EXECUTABLE" ]; then
             echo "unexpected app identity or missing executable: bundle=$BUNDLE_ID executable=$EXECUTABLE" >&2
             exit 1
           fi

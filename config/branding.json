@@ -1,0 +1,9 @@
+{
+  "display_name": "KagiStore",
+  "url_scheme": "kagistore",
+  "bundle_identifier": "app.kagistore.ios",
+  "application_group": "group.app.kagistore.ios",
+  "repository_url": "https://github.com/iyanmahbub/KagiStore",
+  "website_url": "https://iyanmahbub.github.io/KagiStore",
+  "ipa_filename": "KagiStore.ipa"
+}

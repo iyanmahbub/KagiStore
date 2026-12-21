@@ -26,12 +26,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FEED_PATH = REPO_ROOT / "docs" / "website" / "source.json"
 
-SITE_BASE = "https://iyanmahbub.github.io/KagiStore"
-REPO_BASE = "https://github.com/iyanmahbub/KagiStore"
-IPA_URL = f"{REPO_BASE}/releases/latest/download/KagiStore.ipa"
+BRANDING = json.loads((REPO_ROOT / "config" / "branding.json").read_text(encoding="utf-8"))
+APP_NAME = BRANDING["display_name"]
+SITE_BASE = BRANDING["website_url"].rstrip("/")
+REPO_BASE = BRANDING["repository_url"].rstrip("/")
+IPA_URL = f"{REPO_BASE}/releases/latest/download/{BRANDING['ipa_filename']}"
 ICON_URL = f"{SITE_BASE}/assets/app-icon.png"
-
-BUNDLE_IDENTIFIER = "app.kagistore.ios"
+BUNDLE_IDENTIFIER = BRANDING["bundle_identifier"]
 
 
 def version_from_changelog() -> str:
@@ -47,23 +48,23 @@ def version_from_changelog() -> str:
 
 def build_feed(version: str, date: str, size: int, sha256: str) -> dict:
     return {
-        "name": "KagiStore",
-        "identifier": "app.kagistore.ios.feed",
-        "description": "Official release feed for KagiStore.",
+        "name": APP_NAME,
+        "identifier": f"{BUNDLE_IDENTIFIER}.feed",
+        "description": f"Official release feed for {APP_NAME}.",
         "iconURL": ICON_URL,
         "website": f"{SITE_BASE}/",
         "news": [
             {
-                "title": f"KagiStore {version} is out",
+                "title": f"{APP_NAME} {version} is out",
                 "identifier": f"news-{version}",
-                "caption": "Subscribe to receive KagiStore release updates in Discover.",
+                "caption": f"Subscribe to receive {APP_NAME} release updates in Discover.",
                 "date": date,
                 "url": f"{REPO_BASE}/releases",
             }
         ],
         "apps": [
             {
-                "name": "KagiStore",
+                "name": APP_NAME,
                 "bundleIdentifier": BUNDLE_IDENTIFIER,
                 "developerName": "KagiStore Contributors",
                 "subtitle": "On-device app store with merged sources",

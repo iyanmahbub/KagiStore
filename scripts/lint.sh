@@ -15,9 +15,11 @@ fi
 if [[ $# -gt 0 ]]; then
   files=("$@")
 elif [[ "$mode" == "all" ]]; then
-  mapfile -d '' files < <(git ls-files -z -- '*.swift')
+  files=()
+  while IFS= read -r -d '' file; do files+=("$file"); done < <(git ls-files -z -- '*.swift')
 else
-  mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift')
+  files=()
+  while IFS= read -r -d '' file; do files+=("$file"); done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift')
 fi
 
 if [[ ${#files[@]} -eq 0 ]]; then

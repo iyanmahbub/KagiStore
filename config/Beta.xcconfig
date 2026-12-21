@@ -1,4 +1,4 @@
 // Beta channel: preview builds published as prereleases.
 #include? "Shared.xcconfig"
-APP_BUNDLE_ID = app.kagistore.ios.beta
+APP_BUNDLE_ID = $(APP_BUNDLE_ID_BASE).beta
 APP_CHANNEL = beta

@@ -38,8 +38,10 @@ jobs:
       - name: Compute checksum and size
         id: digest
         run: |
-          SHA=$(shasum -a 256 build/KagiStore.ipa | awk '{print $1}')
-          SIZE=$(stat -f%z build/KagiStore.ipa)
+          IPA_FILENAME=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["ipa_filename"])')
+          SHA=$(shasum -a 256 "build/$IPA_FILENAME" | awk '{print $1}')
+          SIZE=$(stat -f%z "build/$IPA_FILENAME")
+          echo "filename=$IPA_FILENAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
 
@@ -55,13 +57,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME:-v${{ steps.version.outputs.version }}}"
+          APP_DISPLAY_NAME=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["display_name"])')
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
-              --title "KagiStore ${{ steps.version.outputs.version }}" \
+              --title "$APP_DISPLAY_NAME ${{ steps.version.outputs.version }}" \
               --generate-notes
           fi
           gh release upload "$TAG" \
-            build/KagiStore.ipa \
+            "build/${{ steps.digest.outputs.filename }}" \
             build/manifest.plist \
             docs/website/source.json \
             --clobber

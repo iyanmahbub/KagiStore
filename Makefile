@@ -6,7 +6,7 @@ SHELL := /bin/bash
 PYTHON ?= python3
 XCODEGEN ?= xcodegen
 
-.PHONY: all generate check hygiene website script-tests test build archive hooks clean help format lint preflight quality
+.PHONY: all generate check hygiene website script-tests test build archive clean help format lint preflight quality
 
 all: quality
 
@@ -49,9 +49,6 @@ build: generate ## Debug build of the app for the iOS simulator
 
 archive: generate ## Release archive of the app for devices
 	./scripts/build_ipa.sh
-
-hooks: ## Install the repository's local validation hooks
-	scripts/setup-hooks.sh
 
 clean: ## Remove build products
 	rm -rf build DerivedData KagiStore.xcodeproj KagiStoreKit/.build

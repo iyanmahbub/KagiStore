@@ -4,7 +4,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 mode="${1:-both}"
 case "$mode" in format|lint|both) ;; *) echo "usage: $0 [format|lint|both]" >&2; exit 2 ;; esac
-mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift')
+files=()
+while IFS= read -r -d '' file; do
+  files+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift')
 if [[ ${#files[@]} -eq 0 ]]; then
   exit 0
 fi

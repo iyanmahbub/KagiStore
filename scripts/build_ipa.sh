@@ -4,7 +4,7 @@
 # Requires macOS with Xcode, xcodegen, and (optionally) a signing
 # configuration. Produces:
 #
-#   build/KagiStore.ipa
+#   build/<ipa_filename>
 #   build/manifest.plist        (OTA manifest, when --manifest-url is given)
 #
 # Usage:
@@ -18,6 +18,10 @@ cd "$REPO_ROOT"
 
 CONFIGURATION="Release"
 MANIFEST_URL=""
+BRANDING_VALUES="$(python3 -c 'import json; from pathlib import Path; print(json.dumps(json.loads(Path("config/branding.json").read_text(encoding="utf-8"))))')"
+APP_DISPLAY_NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["display_name"])' "$BRANDING_VALUES")"
+APP_BUNDLE_ID="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["bundle_identifier"])' "$BRANDING_VALUES")"
+IPA_FILENAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["ipa_filename"])' "$BRANDING_VALUES")"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -83,22 +87,22 @@ if [[ -z "$IPA" ]]; then
   echo "build_ipa: no IPA produced by the export step" >&2
   exit 1
 fi
-cp "$IPA" build/KagiStore.ipa
-echo "==> build/KagiStore.ipa ready"
+cp "$IPA" "build/$IPA_FILENAME"
+echo "==> build/$IPA_FILENAME ready"
 
 if [[ -n "$MANIFEST_URL" ]]; then
   echo "==> Writing OTA manifest"
-  python3 - "$MANIFEST_URL" > build/manifest.plist <<'PY'
+  python3 - "$MANIFEST_URL" "$APP_BUNDLE_ID" "$APP_DISPLAY_NAME" > build/manifest.plist <<'PY'
 import plistlib, sys
-url = sys.argv[1]
+url, bundle_id, display_name = sys.argv[1:]
 plistlib.dump({
     "items": [{
         "assets": [{"kind": "software-package", "url": url}],
         "metadata": {
-            "bundle-identifier": "app.kagistore.ios",
+            "bundle-identifier": bundle_id,
             "bundle-version": "1.0.0",
             "kind": "software",
-            "title": "KagiStore",
+            "title": display_name,
         },
     }],
 }, sys.stdout.buffer, fmt=plistlib.FMT_XML)
