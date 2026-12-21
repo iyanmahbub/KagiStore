@@ -75,7 +75,8 @@ final class TemporaryArtifactCleanerTests: XCTestCase {
     }
 
     func testRejectsWorkspaceOutsideTemporaryRootAndNegativeAge() {
-        let workspaceOutsideTemporaryRoot = root
+        let workspaceOutsideTemporaryRoot =
+            root
             .deletingLastPathComponent()
             .deletingLastPathComponent()
 
