@@ -80,6 +80,7 @@ jobs:
             echo "unexpected app identity: bundle=$BUNDLE_ID executable=$EXECUTABLE" >&2
             exit 1
           fi
+          echo "::notice title=Unsigned IPA Info.plist::PASS: plutil lint; CFBundleIdentifier=$BUNDLE_ID; CFBundleExecutable=$EXECUTABLE"
           UUID_LINES=$(xcrun dwarfdump --uuid "$BINARY")
           UUIDS=$(echo "$UUID_LINES" | awk '{print $2 " " $3}')
           DWARF_UUIDS=$(echo "$UUID_LINES" | awk '{print tolower($2)}' | sort)
@@ -106,6 +107,7 @@ jobs:
             echo "unsigned app unexpectedly contains a provisioning profile or code signature/entitlements" >&2
             exit 1
           fi
+          echo "::notice title=Unsigned IPA entitlements::PASS: embedded.mobileprovision, _CodeSignature, and LC_CODE_SIGNATURE are absent; app is unsigned and has no embedded entitlements."
           echo "$UUIDS" > build/KagiStore-unsigned.slice-uuid.txt
           echo "::notice title=Unsigned IPA executable LC_UUID::$UUIDS"
           SHA=$(shasum -a 256 build/KagiStore-unsigned.ipa | awk '{print $1}')

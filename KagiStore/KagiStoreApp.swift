@@ -3,30 +3,46 @@ import KagiStoreKit
 
 @main
 struct KagiStoreApp: App {
-    // The shared instance keeps Shortcuts and the UI on the same services.
-    @StateObject private var environment = AppEnvironment.shared
-    // The theme system's persistence; observing it re-renders the root
-    // whenever a theme, tint, font, or motion choice changes.
-    @StateObject private var appearance = AppearanceStore.shared
-
     var body: some Scene {
         WindowGroup {
-            RootTabView()
-                .environmentObject(environment)
-                .environmentObject(environment.sourceStore)
-                .environmentObject(environment.libraryStore)
-                .environmentObject(environment.downloadStore)
-                .environmentObject(environment.signingStore)
-                .environmentObject(environment.settingsStore)
-                .environmentObject(environment.packageOptionsStore)
-                .environmentObject(appearance)
-                .preferredColorScheme(appearance.effectiveColorScheme)
-                .onOpenURL { url in
-                    environment.handleDeepLink(url)
-                }
-                .task {
-                    await environment.bootstrap()
-                }
+            #if KAGISTORE_BOOT_ONLY
+            // Explicit compile-time diagnostic build only. This bypasses
+            // AppEnvironment, RootTabView, navigation, search, and startup
+            // tasks without changing normal app behavior or security paths.
+            Text("Boot OK")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("launch-diagnostic.boot-ok")
+            #else
+            KagiStoreRuntimeRoot()
+            #endif
         }
+    }
+}
+
+/// The normal app composition root is a separate view so the boot-only
+/// diagnostic build does not instantiate stores, services, or bootstrap work.
+private struct KagiStoreRuntimeRoot: View {
+    // The shared instance keeps Shortcuts and the UI on the same services.
+    @StateObject private var environment = AppEnvironment.shared
+    // Observing appearance re-renders the root when theme preferences change.
+    @StateObject private var appearance = AppearanceStore.shared
+
+    var body: some View {
+        RootTabView()
+            .environmentObject(environment)
+            .environmentObject(environment.sourceStore)
+            .environmentObject(environment.libraryStore)
+            .environmentObject(environment.downloadStore)
+            .environmentObject(environment.signingStore)
+            .environmentObject(environment.settingsStore)
+            .environmentObject(environment.packageOptionsStore)
+            .environmentObject(appearance)
+            .preferredColorScheme(appearance.effectiveColorScheme)
+            .onOpenURL { url in
+                environment.handleDeepLink(url)
+            }
+            .task {
+                await environment.bootstrap()
+            }
     }
 }
