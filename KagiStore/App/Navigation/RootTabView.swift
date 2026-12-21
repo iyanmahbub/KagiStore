@@ -1,3 +1,9 @@
+//
+//  RootTabView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -71,10 +77,12 @@ struct RootTabView: View {
         .tint(Theme.accent)
         .overlay(alignment: .bottom) {
             if let suggestion = environment.clipboardWatcher.suggestion {
-                ClipboardImportPrompt(suggestion: suggestion,
-                                      watcher: environment.clipboardWatcher,
-                                      downloads: downloadStore)
-                    .padding(.bottom, 12)
+                ClipboardImportPrompt(
+                    suggestion: suggestion,
+                    watcher: environment.clipboardWatcher,
+                    downloads: downloadStore
+                )
+                .padding(.bottom, 12)
             }
         }
         .sheet(item: $environment.profileRequest) { request in
@@ -136,8 +144,10 @@ struct RootTabView: View {
 enum AppNavigation {
     /// Applies a deep-link action that changes state instead of navigating.
     @MainActor
-    static func apply(_ action: DeepLinkRouter.Action,
-                      environment: AppEnvironment) async {
+    static func apply(
+        _ action: DeepLinkRouter.Action,
+        environment: AppEnvironment
+    ) async {
         switch action {
         case .installRemote(let url):
             let custom = environment.packageOptionsStore
@@ -150,8 +160,9 @@ enum AppNavigation {
                 injections: custom.injections,
                 injectionOptions: custom.injectionOptions,
                 appGroups: custom.installAppGroups)
-            await environment.downloadStore.startInstall(request,
-                                                         title: url.lastPathComponent)
+            await environment.downloadStore.startInstall(
+                request,
+                title: url.lastPathComponent)
         case .addSource(let url):
             await environment.sourceStore.addSource(url: url)
         case .refresh:

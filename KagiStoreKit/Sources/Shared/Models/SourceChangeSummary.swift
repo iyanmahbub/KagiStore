@@ -1,3 +1,9 @@
+//
+//  SourceChangeSummary.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// What changed in one source between the previous accepted manifest
@@ -34,8 +40,10 @@ public struct SourceChangeSummary: Codable, Hashable, Sendable {
     /// Apps are keyed by bundle identifier; a feed that repeats an
     /// identifier keeps its last row, matching how the catalog
     /// resolves lookups.
-    public static func diff(from previous: AppSource?,
-                            to current: AppSource) -> SourceChangeSummary? {
+    public static func diff(
+        from previous: AppSource?,
+        to current: AppSource
+    ) -> SourceChangeSummary? {
         guard let previous else { return nil }
         let before = Self.newestVersions(previous)
         let after = Self.newestVersions(current)
@@ -54,9 +62,10 @@ public struct SourceChangeSummary: Codable, Hashable, Sendable {
         for bundleIdentifier in before.keys where after[bundleIdentifier] == nil {
             removed += 1
         }
-        return SourceChangeSummary(addedApps: added,
-                                   removedApps: removed,
-                                   updatedApps: updated)
+        return SourceChangeSummary(
+            addedApps: added,
+            removedApps: removed,
+            updatedApps: updated)
     }
 
     private static func newestVersions(_ source: AppSource) -> [String: String] {

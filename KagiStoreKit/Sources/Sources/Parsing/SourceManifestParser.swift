@@ -1,3 +1,9 @@
+//
+//  SourceManifestParser.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Parses the canonical KagiStore source manifest.
@@ -52,13 +58,14 @@ public struct SourceManifestParser: Sendable {
         } catch {
             throw StoreError.decodingFailed(error.localizedDescription)
         }
-        return AppSource(id: feedURL,
-                         name: decoded.name,
-                         identifier: decoded.identifier,
-                         sourceDescription: decoded.sourceDescription,
-                         iconURL: decoded.iconURL,
-                         apps: decoded.apps,
-                         news: decoded.news)
+        return AppSource(
+            id: feedURL,
+            name: decoded.name,
+            identifier: decoded.identifier,
+            sourceDescription: decoded.sourceDescription,
+            iconURL: decoded.iconURL,
+            apps: decoded.apps,
+            news: decoded.news)
     }
 
     /// Parses manifest bytes when the feed URL is already known from context.
@@ -99,8 +106,8 @@ public struct SourceManifestParser: Sendable {
         case .keyNotFound(let key, let context):
             return "missing key '\(key.stringValue)' at \(pathString(context))"
         case .typeMismatch(_, let context),
-             .valueNotFound(_, let context),
-             .dataCorrupted(let context):
+            .valueNotFound(_, let context),
+            .dataCorrupted(let context):
             return "malformed value at \(pathString(context)) (\(context.debugDescription))"
         @unknown default:
             return "decoding failed"

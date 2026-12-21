@@ -1,3 +1,9 @@
+//
+//  ReleaseRulesTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -32,20 +38,25 @@ final class ReleaseRulesTests: XCTestCase {
     }
 
     func testSourceURLGuardRefusesForeignHosts() {
-        XCTAssertNil(GitHubRepository.parse(
-            sourceURL: URL(string: "https://evil.example/owner/app")!))
-        XCTAssertNil(GitHubRepository.parse(
-            sourceURL: URL(string: "https://github.com.evil.example/owner/app")!))
-        XCTAssertNotNil(GitHubRepository.parse(
-            sourceURL: URL(string: "https://github.com/owner/app")!))
+        XCTAssertNil(
+            GitHubRepository.parse(
+                sourceURL: URL(string: "https://evil.example/owner/app")!))
+        XCTAssertNil(
+            GitHubRepository.parse(
+                sourceURL: URL(string: "https://github.com.evil.example/owner/app")!))
+        XCTAssertNotNil(
+            GitHubRepository.parse(
+                sourceURL: URL(string: "https://github.com/owner/app")!))
     }
 
     func testCredentialsInASourceURLNeverReachTheAPIAddress() throws {
-        let repo = try XCTUnwrap(GitHubRepository.parse(
-            sourceURL: URL(string: "https://secret@github.com/owner/app")!))
+        let repo = try XCTUnwrap(
+            GitHubRepository.parse(
+                sourceURL: URL(string: "https://secret@github.com/owner/app")!))
         XCTAssertEqual(repo.slug, "owner/app")
-        XCTAssertFalse(repo.releasesAPIURL.absoluteString.contains("secret"),
-                       "the rebuilt API URL must not carry userinfo")
+        XCTAssertFalse(
+            repo.releasesAPIURL.absoluteString.contains("secret"),
+            "the rebuilt API URL must not carry userinfo")
         XCTAssertEqual(repo.placeholderBundleIdentifier, "github.owner.app")
     }
 
@@ -53,35 +64,37 @@ final class ReleaseRulesTests: XCTestCase {
 
     private func feedJSON() -> Data {
         let json = """
-        [
-          {"tag_name": "v3.0", "prerelease": true,
-           "published_at": "2026-11-01T00:00:00Z",
-           "assets": [{"name": "App.ipa", "size": 30,
-                       "url": "https://api.github.com/repos/o/r/releases/assets/3"}]},
-          {"tag_name": "v2.0", "prerelease": false,
-           "published_at": "2026-06-01T00:00:00Z",
-           "assets": [
-             {"name": "App.ipa", "size": 20,
-              "url": "https://api.github.com/repos/o/r/releases/assets/2"},
-             {"name": "notes.txt", "size": 9,
-              "url": "https://api.github.com/repos/o/r/releases/assets/9"}]},
-          {"tag_name": "v1.0", "prerelease": false,
-           "assets": [{"name": "notes.txt", "size": 1,
-                       "url": "https://api.github.com/repos/o/r/releases/assets/1"}]}
-        ]
-        """
+            [
+              {"tag_name": "v3.0", "prerelease": true,
+               "published_at": "2026-11-01T00:00:00Z",
+               "assets": [{"name": "App.ipa", "size": 30,
+                           "url": "https://api.github.com/repos/o/r/releases/assets/3"}]},
+              {"tag_name": "v2.0", "prerelease": false,
+               "published_at": "2026-06-01T00:00:00Z",
+               "assets": [
+                 {"name": "App.ipa", "size": 20,
+                  "url": "https://api.github.com/repos/o/r/releases/assets/2"},
+                 {"name": "notes.txt", "size": 9,
+                  "url": "https://api.github.com/repos/o/r/releases/assets/9"}]},
+              {"tag_name": "v1.0", "prerelease": false,
+               "assets": [{"name": "notes.txt", "size": 1,
+                           "url": "https://api.github.com/repos/o/r/releases/assets/1"}]}
+            ]
+            """
         return Data(json.utf8)
     }
 
     func testStableTrackKeepsOnlyStableReleasesWithPackages() throws {
         let versions = try ReleaseFeedResolver.versions(
             fromReleases: feedJSON(), track: .stable)
-        XCTAssertEqual(versions.map(\.versionString), ["2.0"],
-                       "prereleases and package-less releases are dropped")
+        XCTAssertEqual(
+            versions.map(\.versionString), ["2.0"],
+            "prereleases and package-less releases are dropped")
         let version = try XCTUnwrap(versions.first)
         XCTAssertEqual(version.links.count, 1, "only package assets survive")
-        XCTAssertEqual(version.links.first?.url.absoluteString,
-                       "https://api.github.com/repos/o/r/releases/assets/2")
+        XCTAssertEqual(
+            version.links.first?.url.absoluteString,
+            "https://api.github.com/repos/o/r/releases/assets/2")
         XCTAssertEqual(version.links.first?.size, 20)
         XCTAssertNotNil(version.date, "published_at is parsed")
     }
@@ -93,8 +106,9 @@ final class ReleaseRulesTests: XCTestCase {
 
         let everything = try ReleaseFeedResolver.versions(
             fromReleases: feedJSON(), track: .all)
-        XCTAssertEqual(everything.map(\.versionString), ["3.0", "2.0"],
-                       "feed order is preserved, newest first")
+        XCTAssertEqual(
+            everything.map(\.versionString), ["3.0", "2.0"],
+            "feed order is preserved, newest first")
     }
 
     func testCustomPackageFilterReplacesTheDefault() throws {
@@ -103,17 +117,20 @@ final class ReleaseRulesTests: XCTestCase {
             packageFilter: { assets in
                 assets.filter { $0.name.hasSuffix(".txt") }
             })
-        XCTAssertEqual(notesOnly.map(\.versionString), ["2.0", "1.0"],
-                       "a release with no matching asset is passed over")
+        XCTAssertEqual(
+            notesOnly.map(\.versionString), ["2.0", "1.0"],
+            "a release with no matching asset is passed over")
     }
 
     func testGarbageFeedIsTypedFailure() {
-        XCTAssertThrowsError(try ReleaseFeedResolver.versions(
-            fromReleases: Data("not json".utf8), track: .stable)) { error in
-                guard case StoreError.decodingFailed = error else {
-                    return XCTFail("decodingFailed expected, got \(error)")
-                }
+        XCTAssertThrowsError(
+            try ReleaseFeedResolver.versions(
+                fromReleases: Data("not json".utf8), track: .stable)
+        ) { error in
+            guard case StoreError.decodingFailed = error else {
+                return XCTFail("decodingFailed expected, got \(error)")
             }
+        }
     }
 
     func testVersionTagsLoseExactlyOneLeadingV() {
@@ -144,8 +161,9 @@ final class ReleaseRulesTests: XCTestCase {
 
     private func readBundle(_ dir: URL) throws -> [String: Any] {
         let data = try Data(contentsOf: dir.appendingPathComponent("Info.plist"))
-        return try XCTUnwrap(PropertyListSerialization.propertyList(
-            from: data, options: [], format: nil) as? [String: Any])
+        return try XCTUnwrap(
+            PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any])
     }
 
     func testEditsPreserveIncomingVersionAndBuild() throws {

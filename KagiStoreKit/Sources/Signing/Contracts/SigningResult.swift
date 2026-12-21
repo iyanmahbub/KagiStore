@@ -1,3 +1,9 @@
+//
+//  SigningResult.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// What a signing run produced.
@@ -15,10 +21,12 @@ public struct SigningResult: Equatable, Sendable {
     /// wildcard profiles, dropped entitlements, backend fallback).
     public let warnings: [String]
 
-    public init(outputURL: URL, bundleIdentifier: String,
-                signedImageCount: Int, profileUUID: String,
-                duration: TimeInterval,
-                warnings: [String] = []) {
+    public init(
+        outputURL: URL, bundleIdentifier: String,
+        signedImageCount: Int, profileUUID: String,
+        duration: TimeInterval,
+        warnings: [String] = []
+    ) {
         self.outputURL = outputURL
         self.bundleIdentifier = bundleIdentifier
         self.signedImageCount = signedImageCount

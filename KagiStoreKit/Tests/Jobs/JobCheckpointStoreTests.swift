@@ -1,3 +1,9 @@
+//
+//  JobCheckpointStoreTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -7,8 +13,9 @@ final class JobCheckpointStoreTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ckpt-\(UUID().uuidString)",
-                                    isDirectory: true)
+            .appendingPathComponent(
+                "ckpt-\(UUID().uuidString)",
+                isDirectory: true)
     }
 
     override func tearDownWithError() throws {
@@ -30,14 +37,17 @@ final class JobCheckpointStoreTests: XCTestCase {
 
     func testCheckpointStoreRejectsSymlinkDirectory() async throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("checkpoint-link-\(UUID().uuidString)",
-                                    isDirectory: true)
+            .appendingPathComponent(
+                "checkpoint-link-\(UUID().uuidString)",
+                isDirectory: true)
         let target = root.appendingPathComponent("target", isDirectory: true)
         let link = root.appendingPathComponent("linked", isDirectory: true)
-        try FileManager.default.createDirectory(at: target,
-                                                withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: root,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: target,
+            withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: root,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
         let store = JobCheckpointStore(directory: link)
@@ -72,8 +82,9 @@ final class JobCheckpointStoreTests: XCTestCase {
         let store = JobCheckpointStore(directory: directory)
         for bad in ["../escape", "a/b", "..", "", ".hidden"] {
             do {
-                try await store.save(JobCheckpointStore.Checkpoint(
-                    jobID: bad, state: .queued, step: 0))
+                try await store.save(
+                    JobCheckpointStore.Checkpoint(
+                        jobID: bad, state: .queued, step: 0))
                 XCTFail("\(bad) should be refused")
             } catch let error as JobCheckpointStore.CheckpointError {
                 XCTAssertEqual(error, .unsafeJobID(bad))
@@ -82,8 +93,9 @@ final class JobCheckpointStoreTests: XCTestCase {
     }
 
     func testCorruptCheckpointIsReportedInsteadOfTreatedAsMissing() async throws {
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("broken.json")
         try Data("not-json".utf8).write(to: file)
         let store = JobCheckpointStore(directory: directory)
@@ -103,11 +115,14 @@ final class JobCheckpointStoreTests: XCTestCase {
     }
 
     func testLoadRejectsSymbolicLinkCheckpoint() async throws {
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         let target = directory.appendingPathComponent("outside.json")
-        try JSONEncoder().encode(JobCheckpointStore.Checkpoint(
-            jobID: "link", state: .running, step: 1)).write(to: target)
+        try JSONEncoder().encode(
+            JobCheckpointStore.Checkpoint(
+                jobID: "link", state: .running, step: 1)
+        ).write(to: target)
         let link = directory.appendingPathComponent("link.json")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
         let store = JobCheckpointStore(directory: directory)
@@ -121,8 +136,9 @@ final class JobCheckpointStoreTests: XCTestCase {
     }
 
     func testAllRejectsCheckpointWhoseEmbeddedIDEscapesFileNameRules() async throws {
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("ordinary.json")
         let checkpoint = JobCheckpointStore.Checkpoint(
             jobID: "../outside", state: .running, step: 1)
@@ -138,8 +154,9 @@ final class JobCheckpointStoreTests: XCTestCase {
     }
 
     func testAllIgnoresHiddenQueueLedgerJSON() async throws {
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: directory.appendingPathComponent(".queue.json"))
         let store = JobCheckpointStore(directory: directory)
 
@@ -150,8 +167,9 @@ final class JobCheckpointStoreTests: XCTestCase {
     func testAllReturnsSortedCheckpoints() async throws {
         let store = JobCheckpointStore(directory: directory)
         for id in ["b", "a"] {
-            try await store.save(JobCheckpointStore.Checkpoint(
-                jobID: id, state: .queued, step: 0))
+            try await store.save(
+                JobCheckpointStore.Checkpoint(
+                    jobID: id, state: .queued, step: 0))
         }
         let all = try await store.all()
         XCTAssertEqual(all.map(\.jobID), ["a", "b"])

@@ -1,3 +1,9 @@
+//
+//  LocalInstallCA.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import Security
 
@@ -59,49 +65,51 @@ public enum LocalInstallCA {
     /// local server's certificate during over-the-air installs.
     public static func trustProfile() throws -> Data {
         let caDER = try caCertificateDER()
-        let base64 = caDER.base64EncodedString(options: [.lineLength64Characters,
-                                                         .endLineWithLineFeed])
+        let base64 = caDER.base64EncodedString(options: [
+            .lineLength64Characters,
+            .endLineWithLineFeed,
+        ])
         // The XML declaration must sit at byte zero; the rest may be
         // indented like the surrounding Swift.
         let head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         let body = """
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-        \t<key>PayloadContent</key>
-        \t<array>
-        \t\t<dict>
-        \t\t\t<key>PayloadCertificateFileName</key>
-        \t\t\t<string>kagistore-local-install-ca.cer</string>
-        \t\t\t<key>PayloadCertificateData</key>
-        \t\t\t<data>\(base64)</data>
-        \t\t\t<key>PayloadIdentifier</key>
-        \t\t\t<string>com.kagistore.localinstall.ca.trust</string>
-        \t\t\t<key>PayloadType</key>
-        \t\t\t<string>com.apple.security.root</string>
-        \t\t\t<key>PayloadUUID</key>
-        \t\t\t<string>3a1f7a10-4b2c-4d5e-8f90-112233445566</string>
-        \t\t\t<key>PayloadVersion</key>
-        \t\t\t<integer>1</integer>
-        \t\t\t<key>IsRoot</key>
-        \t\t\t<true/>
-        \t\t</dict>
-        \t</array>
-        \t<key>PayloadDisplayName</key>
-        \t<string>KagiStore Local Install CA</string>
-        \t<key>PayloadIdentifier</key>
-        \t<string>com.kagistore.localinstall.trust</string>
-        \t<key>PayloadName</key>
-        \t<string>KagiStore Local Install</string>
-        \t<key>PayloadType</key>
-        \t<string>Configuration</string>
-        \t<key>PayloadUUID</key>
-        \t<string>7c9e6679-7425-40de-944b-e07fc1f90ae7</string>
-        \t<key>PayloadVersion</key>
-        \t<integer>1</integer>
-        </dict>
-        </plist>
-        """
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+            \t<key>PayloadContent</key>
+            \t<array>
+            \t\t<dict>
+            \t\t\t<key>PayloadCertificateFileName</key>
+            \t\t\t<string>kagistore-local-install-ca.cer</string>
+            \t\t\t<key>PayloadCertificateData</key>
+            \t\t\t<data>\(base64)</data>
+            \t\t\t<key>PayloadIdentifier</key>
+            \t\t\t<string>com.kagistore.localinstall.ca.trust</string>
+            \t\t\t<key>PayloadType</key>
+            \t\t\t<string>com.apple.security.root</string>
+            \t\t\t<key>PayloadUUID</key>
+            \t\t\t<string>3a1f7a10-4b2c-4d5e-8f90-112233445566</string>
+            \t\t\t<key>PayloadVersion</key>
+            \t\t\t<integer>1</integer>
+            \t\t\t<key>IsRoot</key>
+            \t\t\t<true/>
+            \t\t</dict>
+            \t</array>
+            \t<key>PayloadDisplayName</key>
+            \t<string>KagiStore Local Install CA</string>
+            \t<key>PayloadIdentifier</key>
+            \t<string>com.kagistore.localinstall.trust</string>
+            \t<key>PayloadName</key>
+            \t<string>KagiStore Local Install</string>
+            \t<key>PayloadType</key>
+            \t<string>Configuration</string>
+            \t<key>PayloadUUID</key>
+            \t<string>7c9e6679-7425-40de-944b-e07fc1f90ae7</string>
+            \t<key>PayloadVersion</key>
+            \t<integer>1</integer>
+            </dict>
+            </plist>
+            """
         return Data((head + body).utf8)
     }
 
@@ -146,7 +154,8 @@ public enum LocalInstallCA {
         ]
         var item: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
+            let data = item as? Data
+        else { return nil }
         return data
     }
 
@@ -186,7 +195,8 @@ public enum LocalInstallCA {
         for identity in identities {
             var certificate: SecCertificate?
             guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess,
-                  let certificate else { continue }
+                let certificate
+            else { continue }
             let data = SecCertificateCopyData(certificate) as Data
             if data == certificateDER { return identity }
         }
@@ -198,13 +208,17 @@ public enum LocalInstallCA {
     private static func makeCACertificate(key: SecKey) throws -> Data {
         let spki = try subjectPublicKeyInfo(from: key)
         let notBefore = Date()
-        let notAfter = Calendar.current.date(byAdding: .year, value: 10,
-                                             to: notBefore) ?? notBefore.addingTimeInterval(3650 * 86_400)
+        let notAfter =
+            Calendar.current.date(
+                byAdding: .year, value: 10,
+                to: notBefore) ?? notBefore.addingTimeInterval(3650 * 86_400)
         var extensions = DERBuilder()
-        extensions.append(extensionOID: "2.5.29.19", critical: true,
-                          value: basicConstraints(ca: true))
-        extensions.append(extensionOID: "2.5.29.15", critical: true,
-                          value: keyUsage(keyCertSign: true, cRLSign: true))
+        extensions.append(
+            extensionOID: "2.5.29.19", critical: true,
+            value: basicConstraints(ca: true))
+        extensions.append(
+            extensionOID: "2.5.29.15", critical: true,
+            value: keyUsage(keyCertSign: true, cRLSign: true))
         let tbs = tbsCertificate(
             serial: randomSerial(),
             subject: caCommonName,
@@ -216,20 +230,27 @@ public enum LocalInstallCA {
         return try signedCertificate(tbs: tbs, signingKey: key)
     }
 
-    private static func makeLeafCertificate(key: SecKey, caKey: SecKey,
-                                            caCertDER: Data) throws -> Data {
+    private static func makeLeafCertificate(
+        key: SecKey, caKey: SecKey,
+        caCertDER: Data
+    ) throws -> Data {
         let spki = try subjectPublicKeyInfo(from: key)
         let issuer = try CertificateFields.parse(caCertDER).commonName ?? caCommonName
         let notBefore = Date()
-        let notAfter = Calendar.current.date(byAdding: .year, value: 1,
-                                             to: notBefore) ?? notBefore.addingTimeInterval(365 * 86_400)
+        let notAfter =
+            Calendar.current.date(
+                byAdding: .year, value: 1,
+                to: notBefore) ?? notBefore.addingTimeInterval(365 * 86_400)
         var extensions = DERBuilder()
-        extensions.append(extensionOID: "2.5.29.19", critical: true,
-                          value: basicConstraints(ca: false))
-        extensions.append(extensionOID: "2.5.29.37", critical: false,
-                          value: extendedKeyUsageServerAuth())
-        extensions.append(extensionOID: "2.5.29.17", critical: false,
-                          value: subjectAltNameLocalhost())
+        extensions.append(
+            extensionOID: "2.5.29.19", critical: true,
+            value: basicConstraints(ca: false))
+        extensions.append(
+            extensionOID: "2.5.29.37", critical: false,
+            value: extendedKeyUsageServerAuth())
+        extensions.append(
+            extensionOID: "2.5.29.17", critical: false,
+            value: subjectAltNameLocalhost())
         let tbs = tbsCertificate(
             serial: randomSerial(),
             subject: leafCommonName,
@@ -241,13 +262,15 @@ public enum LocalInstallCA {
         return try signedCertificate(tbs: tbs, signingKey: caKey)
     }
 
-    private static func tbsCertificate(serial: Data, subject: String,
-                                       issuer: String, notBefore: Date,
-                                       notAfter: Date, spki: Data,
-                                       extensions: Data) -> Data {
+    private static func tbsCertificate(
+        serial: Data, subject: String,
+        issuer: String, notBefore: Date,
+        notAfter: Date, spki: Data,
+        extensions: Data
+    ) -> Data {
         var builder = DERBuilder()
         var version = DERBuilder()
-        version.appendInteger(UInt64(2)) // v3
+        version.appendInteger(UInt64(2))  // v3
         builder.appendTLV(tag: 0xA0, content: version.data)
         builder.appendInteger(serial)
         builder.append(algorithmIdentifier())
@@ -259,17 +282,22 @@ public enum LocalInstallCA {
         builder.append(name(commonName: subject))
         builder.append(spki)
         // [3] EXPLICIT wraps the SEQUENCE OF Extension.
-        builder.appendTLV(tag: 0xA3,
-                          content: DERBuilder.wrapped(tag: 0x30, content: extensions))
+        builder.appendTLV(
+            tag: 0xA3,
+            content: DERBuilder.wrapped(tag: 0x30, content: extensions))
         return DERBuilder.wrapped(tag: 0x30, content: builder.data)
     }
 
-    private static func signedCertificate(tbs: Data,
-                                          signingKey: SecKey) throws -> Data {
+    private static func signedCertificate(
+        tbs: Data,
+        signingKey: SecKey
+    ) throws -> Data {
         var error: Unmanaged<CFError>?
-        guard let signature = SecKeyCreateSignature(
-            signingKey, .rsaSignatureMessagePKCS1v15SHA256,
-            tbs as CFData, &error) as Data? else {
+        guard
+            let signature = SecKeyCreateSignature(
+                signingKey, .rsaSignatureMessagePKCS1v15SHA256,
+                tbs as CFData, &error) as Data?
+        else {
             throw CAError.certificateCreationFailed
         }
         var builder = DERBuilder()
@@ -287,7 +315,7 @@ public enum LocalInstallCA {
 
     private static func algorithmIdentifier() -> Data {
         var algorithm = DERBuilder()
-        algorithm.appendOID("1.2.840.113549.1.1.11") // sha256WithRSAEncryption
+        algorithm.appendOID("1.2.840.113549.1.1.11")  // sha256WithRSAEncryption
         algorithm.appendTLV(tag: 0x05, content: Data())
         return DERBuilder.wrapped(tag: 0x30, content: algorithm.data)
     }
@@ -317,8 +345,9 @@ public enum LocalInstallCA {
     private static func randomSerial() -> Data {
         var serial = Data(count: 16)
         let status = serial.withUnsafeMutableBytes { buffer in
-            SecRandomCopyBytes(kSecRandomDefault, buffer.count,
-                               buffer.baseAddress!)
+            SecRandomCopyBytes(
+                kSecRandomDefault, buffer.count,
+                buffer.baseAddress!)
         }
         guard status == errSecSuccess else {
             return Data([0x01, 0x02, 0x03, 0x04])
@@ -339,15 +368,15 @@ public enum LocalInstallCA {
 
     private static func keyUsage(keyCertSign: Bool, cRLSign: Bool) -> Data {
         var bits: UInt8 = 0
-        if keyCertSign { bits |= 0x04 } // bit 5
-        if cRLSign { bits |= 0x02 }     // bit 6
+        if keyCertSign { bits |= 0x04 }  // bit 5
+        if cRLSign { bits |= 0x02 }  // bit 6
         // Nine defined bits: two data bytes with seven unused bits.
         return Data([0x03, 0x03, 0x07, bits, 0x00])
     }
 
     private static func extendedKeyUsageServerAuth() -> Data {
         var usage = DERBuilder()
-        usage.appendOID("1.3.6.1.5.5.7.3.1") // serverAuth
+        usage.appendOID("1.3.6.1.5.5.7.3.1")  // serverAuth
         return DERBuilder.wrapped(tag: 0x30, content: usage.data)
     }
 
@@ -374,7 +403,7 @@ public enum LocalInstallCA {
         // algorithm SEQUENCE (0x30) instead.
         if bytes.count > 4 && bytes[4] == 0x02 {
             var algorithm = DERBuilder()
-            algorithm.appendOID("1.2.840.113549.1.1.1") // rsaEncryption
+            algorithm.appendOID("1.2.840.113549.1.1.1")  // rsaEncryption
             algorithm.appendTLV(tag: 0x05, content: Data())
             var spki = DERBuilder()
             spki.appendTLV(tag: 0x30, content: algorithm.data)
@@ -389,8 +418,10 @@ public enum LocalInstallCA {
 
 private extension DERBuilder {
     /// Appends one X.509 `Extension` element.
-    mutating func append(extensionOID oid: String, critical: Bool,
-                         value: Data) {
+    mutating func append(
+        extensionOID oid: String, critical: Bool,
+        value: Data
+    ) {
         var extensionBuilder = DERBuilder()
         extensionBuilder.appendOID(oid)
         if critical {

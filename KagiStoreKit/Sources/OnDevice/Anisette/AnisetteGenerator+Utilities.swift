@@ -1,10 +1,15 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AnisetteGenerator+Utilities.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import CryptoKit
 import Foundation
 
 extension AnisetteGenerator {
-// MARK: - Deterministic helpers
+    // MARK: - Deterministic helpers
 
     static func endpointURL(_ relativePath: String, under baseURL: URL) -> URL? {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else { return nil }
@@ -24,13 +29,14 @@ extension AnisetteGenerator {
             concreteURL = url
         }
         guard AnisetteServerCatalog.validatedServerURL(concreteURL.absoluteString) != nil,
-              var components = URLComponents(url: concreteURL, resolvingAgainstBaseURL: false),
-              let scheme = components.scheme?.lowercased(),
-              let host = components.host, !host.isEmpty,
-              components.user == nil,
-              components.password == nil,
-              components.query == nil,
-              components.fragment == nil else {
+            var components = URLComponents(url: concreteURL, resolvingAgainstBaseURL: false),
+            let scheme = components.scheme?.lowercased(),
+            let host = components.host, !host.isEmpty,
+            components.user == nil,
+            components.password == nil,
+            components.query == nil,
+            components.fragment == nil
+        else {
             return nil
         }
         components.scheme = scheme
@@ -42,13 +48,14 @@ extension AnisetteGenerator {
 
     static func secureHTTPSURL(_ value: String) -> URL? {
         guard let url = URL(string: value),
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.scheme?.lowercased() == "https",
-              let host = components.host?.lowercased(),
-              host == "apple.com" || host.hasSuffix(".apple.com"),
-              components.port == nil || components.port == 443,
-              components.user == nil,
-              components.password == nil else {
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            components.scheme?.lowercased() == "https",
+            let host = components.host?.lowercased(),
+            host == "apple.com" || host.hasSuffix(".apple.com"),
+            components.port == nil || components.port == 443,
+            components.user == nil,
+            components.password == nil
+        else {
             return nil
         }
         return url
@@ -67,12 +74,14 @@ extension AnisetteGenerator {
     public static func deviceIdentifier(from identifier: Data) -> String {
         let bytes = [UInt8](identifier)
         guard bytes.count >= 16 else { return UUID().uuidString }
-        return UUID(uuid: (
-            bytes[0], bytes[1], bytes[2], bytes[3],
-            bytes[4], bytes[5], bytes[6], bytes[7],
-            bytes[8], bytes[9], bytes[10], bytes[11],
-            bytes[12], bytes[13], bytes[14], bytes[15]
-        )).uuidString.lowercased()
+        return UUID(
+            uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3],
+                bytes[4], bytes[5], bytes[6], bytes[7],
+                bytes[8], bytes[9], bytes[10], bytes[11],
+                bytes[12], bytes[13], bytes[14], bytes[15]
+            )
+        ).uuidString.lowercased()
     }
 
     /// SHA-256 of the identifier, rendered as lowercase hex for `X-Apple-I-MD-LU`.
@@ -100,7 +109,8 @@ extension AnisetteGenerator {
     }
 
     static func propertyList(from data: Data) throws -> [String: Any] {
-        let trimmed = String(bytes: data.prefix(64), encoding: .utf8)?
+        let trimmed =
+            String(bytes: data.prefix(64), encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var candidate = data
         if trimmed.hasPrefix("<dict") {

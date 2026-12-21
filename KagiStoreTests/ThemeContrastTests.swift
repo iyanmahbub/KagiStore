@@ -1,3 +1,9 @@
+//
+//  ThemeContrastTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import SwiftUI
 import UIKit
@@ -32,22 +38,28 @@ final class ThemeContrastTests: XCTestCase {
         return (high + 0.05) / (low + 0.05)
     }
 
-    private func assertText(_ foreground: Color, _ background: Color,
-                            _ name: String,
-                            file: StaticString = #filePath,
-                            line: UInt = #line) {
-        XCTAssertGreaterThanOrEqual(contrast(foreground, background), 4.5,
-                                    "\(name) must clear AA as text (4.5:1)",
-                                    file: file, line: line)
+    private func assertText(
+        _ foreground: Color, _ background: Color,
+        _ name: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertGreaterThanOrEqual(
+            contrast(foreground, background), 4.5,
+            "\(name) must clear AA as text (4.5:1)",
+            file: file, line: line)
     }
 
-    private func assertGraphic(_ foreground: Color, _ background: Color,
-                               _ name: String,
-                               file: StaticString = #filePath,
-                               line: UInt = #line) {
-        XCTAssertGreaterThanOrEqual(contrast(foreground, background), 3.0,
-                                    "\(name) must clear the graphics threshold (3:1)",
-                                    file: file, line: line)
+    private func assertGraphic(
+        _ foreground: Color, _ background: Color,
+        _ name: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertGreaterThanOrEqual(
+            contrast(foreground, background), 3.0,
+            "\(name) must clear the graphics threshold (3:1)",
+            file: file, line: line)
     }
 
     func testConsoleTextClearsAAOnTheConsoleBackground() {

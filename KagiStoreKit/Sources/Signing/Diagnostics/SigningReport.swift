@@ -1,3 +1,9 @@
+//
+//  SigningReport.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Outcome summary a signing run can print or attach to diagnostics:
@@ -11,10 +17,12 @@ public struct SigningReport: Codable, Equatable, Sendable {
     public let warnings: [String]
     public let completedAt: Date
 
-    public init(backendID: String, backendDisplayName: String,
-                signedImages: Int, durationSeconds: TimeInterval,
-                warnings: [String] = [],
-                completedAt: Date = Date()) {
+    public init(
+        backendID: String, backendDisplayName: String,
+        signedImages: Int, durationSeconds: TimeInterval,
+        warnings: [String] = [],
+        completedAt: Date = Date()
+    ) {
         self.backendID = backendID
         self.backendDisplayName = backendDisplayName
         self.signedImages = signedImages
@@ -25,7 +33,8 @@ public struct SigningReport: Codable, Equatable, Sendable {
 
     /// One-line summary for logs and the activity list.
     public var summary: String {
-        var line = "\(backendDisplayName) signed \(signedImages) image(s) in "
+        var line =
+            "\(backendDisplayName) signed \(signedImages) image(s) in "
             + String(format: "%.2fs", durationSeconds)
         if !warnings.isEmpty {
             line += " · \(warnings.count) warning(s)"

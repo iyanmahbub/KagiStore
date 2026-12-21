@@ -1,3 +1,9 @@
+//
+//  StoreConfiguration.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// The user-visible preferences KagiStore persists between launches.
@@ -70,26 +76,28 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     /// Repeatedly request NovaDNS Dynamic PPQ during tunnel/OTA install jobs.
     public var useNovaDNSDynamic: Bool
 
-    public init(appearance: Appearance = .system,
-                refreshPolicy: RefreshPolicy = .automatic,
-                preferredChannel: InstallChannel = .tunnel,
-                identityPreference: IdentityPreference = .certificate,
-                allowsCellularDownloads: Bool = false,
-                verifiesDownloads: Bool = true,
-                refreshWarningDays: Int = 3,
-                anisetteServerURL: URL? = nil,
-                accountRelayURL: URL? = nil,
-                loopbackAddress: String = "10.7.0.1",
-                loopbackPort: UInt16 = 49152,
-                preferredPairingUDID: String? = nil,
-                showsSourceNews: Bool = true,
-                retainsSignedPackages: Bool = false,
-                librarySort: LibrarySort = .added,
-                enforcesDownloadLimit: Bool = true,
-                expiryRecheckOnActive: Bool = true,
-                signingMode: SigningBackendSelection = .automatic,
-                automaticallySignPackages: Bool = false,
-                useNovaDNSDynamic: Bool = false) {
+    public init(
+        appearance: Appearance = .system,
+        refreshPolicy: RefreshPolicy = .automatic,
+        preferredChannel: InstallChannel = .tunnel,
+        identityPreference: IdentityPreference = .certificate,
+        allowsCellularDownloads: Bool = false,
+        verifiesDownloads: Bool = true,
+        refreshWarningDays: Int = 3,
+        anisetteServerURL: URL? = nil,
+        accountRelayURL: URL? = nil,
+        loopbackAddress: String = "10.7.0.1",
+        loopbackPort: UInt16 = 49152,
+        preferredPairingUDID: String? = nil,
+        showsSourceNews: Bool = true,
+        retainsSignedPackages: Bool = false,
+        librarySort: LibrarySort = .added,
+        enforcesDownloadLimit: Bool = true,
+        expiryRecheckOnActive: Bool = true,
+        signingMode: SigningBackendSelection = .automatic,
+        automaticallySignPackages: Bool = false,
+        useNovaDNSDynamic: Bool = false
+    ) {
         self.appearance = appearance
         self.refreshPolicy = refreshPolicy
         self.preferredChannel = preferredChannel
@@ -140,75 +148,112 @@ extension StoreConfiguration {
     /// documented default instead of failing the whole file.
     private enum LenientKeys: String, CodingKey {
         case appearance, refreshPolicy, preferredChannel, identityPreference,
-             allowsCellularDownloads, verifiesDownloads, refreshWarningDays,
-             anisetteServerURL, accountRelayURL, loopbackAddress, loopbackPort,
-             preferredPairingUDID, showsSourceNews, retainsSignedPackages,
-             librarySort, enforcesDownloadLimit, expiryRecheckOnActive,
-             signingMode, automaticallySignPackages, useNovaDNSDynamic
+            allowsCellularDownloads, verifiesDownloads, refreshWarningDays,
+            anisetteServerURL, accountRelayURL, loopbackAddress, loopbackPort,
+            preferredPairingUDID, showsSourceNews, retainsSignedPackages,
+            librarySort, enforcesDownloadLimit, expiryRecheckOnActive,
+            signingMode, automaticallySignPackages, useNovaDNSDynamic
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: LenientKeys.self)
         let defaults = StoreConfiguration.default
-        appearance = try container.decodeIfPresent(Appearance.self,
-                                                   forKey: .appearance)
+        appearance =
+            try container.decodeIfPresent(
+                Appearance.self,
+                forKey: .appearance)
             ?? defaults.appearance
-        refreshPolicy = try container.decodeIfPresent(RefreshPolicy.self,
-                                                      forKey: .refreshPolicy)
+        refreshPolicy =
+            try container.decodeIfPresent(
+                RefreshPolicy.self,
+                forKey: .refreshPolicy)
             ?? defaults.refreshPolicy
-        preferredChannel = try container.decodeIfPresent(InstallChannel.self,
-                                                         forKey: .preferredChannel)
+        preferredChannel =
+            try container.decodeIfPresent(
+                InstallChannel.self,
+                forKey: .preferredChannel)
             ?? defaults.preferredChannel
-        identityPreference = try container.decodeIfPresent(IdentityPreference.self,
-                                                           forKey: .identityPreference)
+        identityPreference =
+            try container.decodeIfPresent(
+                IdentityPreference.self,
+                forKey: .identityPreference)
             ?? defaults.identityPreference
-        allowsCellularDownloads = try container.decodeIfPresent(
-            Bool.self, forKey: .allowsCellularDownloads)
+        allowsCellularDownloads =
+            try container.decodeIfPresent(
+                Bool.self, forKey: .allowsCellularDownloads)
             ?? defaults.allowsCellularDownloads
-        verifiesDownloads = try container.decodeIfPresent(Bool.self,
-                                                          forKey: .verifiesDownloads)
+        verifiesDownloads =
+            try container.decodeIfPresent(
+                Bool.self,
+                forKey: .verifiesDownloads)
             ?? defaults.verifiesDownloads
-        refreshWarningDays = try container.decodeIfPresent(Int.self,
-                                                           forKey: .refreshWarningDays)
+        refreshWarningDays =
+            try container.decodeIfPresent(
+                Int.self,
+                forKey: .refreshWarningDays)
             ?? defaults.refreshWarningDays
-        anisetteServerURL = try container.decodeIfPresent(URL.self,
-                                                          forKey: .anisetteServerURL)
+        anisetteServerURL =
+            try container.decodeIfPresent(
+                URL.self,
+                forKey: .anisetteServerURL)
             ?? defaults.anisetteServerURL
-        accountRelayURL = try container.decodeIfPresent(URL.self,
-                                                        forKey: .accountRelayURL)
+        accountRelayURL =
+            try container.decodeIfPresent(
+                URL.self,
+                forKey: .accountRelayURL)
             ?? defaults.accountRelayURL
-        loopbackAddress = try container.decodeIfPresent(String.self,
-                                                        forKey: .loopbackAddress)
+        loopbackAddress =
+            try container.decodeIfPresent(
+                String.self,
+                forKey: .loopbackAddress)
             ?? defaults.loopbackAddress
-        loopbackPort = try container.decodeIfPresent(UInt16.self,
-                                                     forKey: .loopbackPort)
+        loopbackPort =
+            try container.decodeIfPresent(
+                UInt16.self,
+                forKey: .loopbackPort)
             ?? defaults.loopbackPort
-        preferredPairingUDID = try container.decodeIfPresent(String.self,
-                                                             forKey: .preferredPairingUDID)
+        preferredPairingUDID =
+            try container.decodeIfPresent(
+                String.self,
+                forKey: .preferredPairingUDID)
             ?? defaults.preferredPairingUDID
-        showsSourceNews = try container.decodeIfPresent(Bool.self,
-                                                        forKey: .showsSourceNews)
+        showsSourceNews =
+            try container.decodeIfPresent(
+                Bool.self,
+                forKey: .showsSourceNews)
             ?? defaults.showsSourceNews
-        retainsSignedPackages = try container.decodeIfPresent(Bool.self,
-                                                              forKey: .retainsSignedPackages)
+        retainsSignedPackages =
+            try container.decodeIfPresent(
+                Bool.self,
+                forKey: .retainsSignedPackages)
             ?? defaults.retainsSignedPackages
-        librarySort = try container.decodeIfPresent(LibrarySort.self,
-                                                    forKey: .librarySort)
+        librarySort =
+            try container.decodeIfPresent(
+                LibrarySort.self,
+                forKey: .librarySort)
             ?? defaults.librarySort
-        enforcesDownloadLimit = try container.decodeIfPresent(Bool.self,
-                                                              forKey: .enforcesDownloadLimit)
+        enforcesDownloadLimit =
+            try container.decodeIfPresent(
+                Bool.self,
+                forKey: .enforcesDownloadLimit)
             ?? defaults.enforcesDownloadLimit
-        expiryRecheckOnActive = try container.decodeIfPresent(Bool.self,
-                                                              forKey: .expiryRecheckOnActive)
+        expiryRecheckOnActive =
+            try container.decodeIfPresent(
+                Bool.self,
+                forKey: .expiryRecheckOnActive)
             ?? defaults.expiryRecheckOnActive
-        signingMode = try container.decodeIfPresent(SigningBackendSelection.self,
-                                                    forKey: .signingMode)
+        signingMode =
+            try container.decodeIfPresent(
+                SigningBackendSelection.self,
+                forKey: .signingMode)
             ?? defaults.signingMode
-        automaticallySignPackages = try container.decodeIfPresent(
-            Bool.self, forKey: .automaticallySignPackages)
+        automaticallySignPackages =
+            try container.decodeIfPresent(
+                Bool.self, forKey: .automaticallySignPackages)
             ?? defaults.automaticallySignPackages
-        useNovaDNSDynamic = try container.decodeIfPresent(
-            Bool.self, forKey: .useNovaDNSDynamic)
+        useNovaDNSDynamic =
+            try container.decodeIfPresent(
+                Bool.self, forKey: .useNovaDNSDynamic)
             ?? defaults.useNovaDNSDynamic
     }
 }
@@ -228,10 +273,14 @@ public final class FileConfigurationStore: ConfigurationStore, @unchecked Sendab
         if let fileURL {
             self.fileURL = fileURL
         } else {
-            let base = FileManager.default.urls(for: .applicationSupportDirectory,
-                                               in: .userDomainMask).first
+            let base =
+                FileManager.default.urls(
+                    for: .applicationSupportDirectory,
+                    in: .userDomainMask
+                ).first
                 ?? FileManager.default.temporaryDirectory
-            self.fileURL = base
+            self.fileURL =
+                base
                 .appendingPathComponent("KagiStore", isDirectory: true)
                 .appendingPathComponent("configuration.json")
         }
@@ -250,8 +299,9 @@ public final class FileConfigurationStore: ConfigurationStore, @unchecked Sendab
     public func save(_ configuration: StoreConfiguration) throws {
         try queue.sync {
             let directory = fileURL.deletingLastPathComponent()
-            try FileManager.default.createDirectory(at: directory,
-                                                    withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(configuration).write(to: fileURL, options: .atomic)

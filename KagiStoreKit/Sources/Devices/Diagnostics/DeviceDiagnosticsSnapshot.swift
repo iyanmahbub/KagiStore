@@ -1,3 +1,9 @@
+//
+//  DeviceDiagnosticsSnapshot.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Darwin
 import Foundation
 
@@ -11,9 +17,11 @@ public struct DeviceDiagnosticsSnapshot: Equatable, Sendable {
     public let processorCount: Int
     public let physicalMemoryBytes: UInt64
 
-    public init(hardwareIdentifier: String, processArchitecture: String,
-                operatingSystem: String, processorCount: Int,
-                physicalMemoryBytes: UInt64) {
+    public init(
+        hardwareIdentifier: String, processArchitecture: String,
+        operatingSystem: String, processorCount: Int,
+        physicalMemoryBytes: UInt64
+    ) {
         self.hardwareIdentifier = hardwareIdentifier
         self.processArchitecture = processArchitecture
         self.operatingSystem = operatingSystem
@@ -44,15 +52,15 @@ public struct DeviceDiagnosticsSnapshot: Equatable, Sendable {
 
     private static var architectureName: String {
         #if arch(arm64)
-        "arm64"
+            "arm64"
         #elseif arch(x86_64)
-        "x86_64"
+            "x86_64"
         #elseif arch(arm)
-        "arm"
+            "arm"
         #elseif arch(i386)
-        "i386"
+            "i386"
         #else
-        "unknown"
+            "unknown"
         #endif
     }
 }

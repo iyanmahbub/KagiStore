@@ -1,3 +1,9 @@
+//
+//  SigningCapabilities.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// What a signing signer is able to do.

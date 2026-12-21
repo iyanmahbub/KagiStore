@@ -1,3 +1,9 @@
+//
+//  MigrationRunnerTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -25,8 +31,9 @@ final class MigrationRunnerTests: XCTestCase {
 
         XCTAssertEqual(try runner.runPending(), [1, 2])
         XCTAssertEqual(log.values, [1, 2])
-        XCTAssertEqual(try runner.runPending(), [],
-                       "second pass is a no-op")
+        XCTAssertEqual(
+            try runner.runPending(), [],
+            "second pass is a no-op")
         XCTAssertEqual(log.values, [1, 2])
     }
 

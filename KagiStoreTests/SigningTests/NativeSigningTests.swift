@@ -1,3 +1,9 @@
+//
+//  NativeSigningTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import KagiStoreKit
 

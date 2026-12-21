@@ -1,3 +1,9 @@
+//
+//  PackageEditingTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CryptoKit
 import XCTest
 @testable import KagiStoreKit
@@ -46,16 +52,18 @@ final class PackageEditingTests: XCTestCase {
         options.bundleIdentifierSuffix = ".clone1"
         let withSuffix = try PackageEditor().apply(options, to: app)
         XCTAssertEqual(withSuffix, "com.example.demo.clone1")
-        XCTAssertEqual(try readPlist(app)["CFBundleIdentifier"] as? String,
-                       "com.example.demo.clone1")
+        XCTAssertEqual(
+            try readPlist(app)["CFBundleIdentifier"] as? String,
+            "com.example.demo.clone1")
 
         var renamed = PackageEditOptions()
         renamed.bundleIdentifier = "org.other.app"
         renamed.bundleIdentifierSuffix = "-beta"
         let final = try PackageEditor().apply(renamed, to: app)
         XCTAssertEqual(final, "org.other.app-beta")
-        XCTAssertEqual(try readPlist(app)["CFBundleIdentifier"] as? String,
-                       "org.other.app-beta")
+        XCTAssertEqual(
+            try readPlist(app)["CFBundleIdentifier"] as? String,
+            "org.other.app-beta")
     }
 
     func testRemoveFilesAndProvisioning() throws {
@@ -72,17 +80,20 @@ final class PackageEditingTests: XCTestCase {
         try PackageEditor().apply(options, to: app)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: junk.path))
-        XCTAssertFalse(FileManager.default.fileExists(
-            atPath: app.appendingPathComponent("embedded.mobileprovision").path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("embedded.mobileprovision").path))
         // Only the named path goes: the rest of the bundle survives.
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: app.appendingPathComponent("Info.plist").path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("Info.plist").path))
         // Path traversal in a removal request is ignored.
         var hostile = PackageEditOptions()
         hostile.removeFiles = ["../Info.plist"]
         try PackageEditor().apply(hostile, to: app)
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: app.appendingPathComponent("Info.plist").path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("Info.plist").path))
     }
 
     func testRenameReachesNestedBundlesAndStripsDeviceFields() throws {
@@ -93,24 +104,27 @@ final class PackageEditingTests: XCTestCase {
         // A device allow-list and FairPlay state the signer must drop.
         var root = try readPlist(app)
         root["UISupportedDevices"] = ["iPhone15,1"]
-        try PropertyListSerialization.data(fromPropertyList: root, format: .xml,
-                                           options: 0)
-            .write(to: app.appendingPathComponent("Info.plist"))
+        try PropertyListSerialization.data(
+            fromPropertyList: root, format: .xml,
+            options: 0
+        )
+        .write(to: app.appendingPathComponent("Info.plist"))
         try fileManager.createDirectory(
             at: app.appendingPathComponent("SC_Info"), withIntermediateDirectories: true)
 
         // An extension that borrowed the main identifier as its prefix.
         let extensionBundle = app.appendingPathComponent("PlugIns/Share.appex")
-        try fileManager.createDirectory(at: extensionBundle,
-                                        withIntermediateDirectories: true)
+        try fileManager.createDirectory(
+            at: extensionBundle,
+            withIntermediateDirectories: true)
         let extensionPlist = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <plist version="1.0"><dict>
-        <key>CFBundleIdentifier</key><string>com.example.demo.share</string>
-        <key>CFBundleExecutable</key><string>Share</string>
-        <key>WKAppBundleIdentifier</key><string>com.example.demo.share</string>
-        </dict></plist>
-        """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict>
+            <key>CFBundleIdentifier</key><string>com.example.demo.share</string>
+            <key>CFBundleExecutable</key><string>Share</string>
+            <key>WKAppBundleIdentifier</key><string>com.example.demo.share</string>
+            </dict></plist>
+            """
         try Data(extensionPlist.utf8).write(
             to: extensionBundle.appendingPathComponent("Info.plist"))
 
@@ -120,20 +134,25 @@ final class PackageEditingTests: XCTestCase {
         XCTAssertEqual(identifier, "org.renamed.app")
 
         let updated = try readPlist(app)
-        XCTAssertNil(updated["UISupportedDevices"],
-                     "a device allow-list would block installation elsewhere")
-        XCTAssertFalse(fileManager.fileExists(
-            atPath: app.appendingPathComponent("SC_Info").path))
+        XCTAssertNil(
+            updated["UISupportedDevices"],
+            "a device allow-list would block installation elsewhere")
+        XCTAssertFalse(
+            fileManager.fileExists(
+                atPath: app.appendingPathComponent("SC_Info").path))
 
-        let extensionUpdated = try XCTUnwrap(PropertyListSerialization.propertyList(
-            from: try Data(contentsOf: extensionBundle.appendingPathComponent("Info.plist")),
-            format: nil) as? [String: Any])
-        XCTAssertEqual(extensionUpdated["CFBundleIdentifier"] as? String,
-                       "org.renamed.app.share",
-                       "extension identifiers keep their prefix after a rename")
-        XCTAssertEqual(extensionUpdated["WKAppBundleIdentifier"] as? String,
-                       "org.renamed.app.share",
-                       "WatchKit targets follow their bundle")
+        let extensionUpdated = try XCTUnwrap(
+            PropertyListSerialization.propertyList(
+                from: try Data(contentsOf: extensionBundle.appendingPathComponent("Info.plist")),
+                format: nil) as? [String: Any])
+        XCTAssertEqual(
+            extensionUpdated["CFBundleIdentifier"] as? String,
+            "org.renamed.app.share",
+            "extension identifiers keep their prefix after a rename")
+        XCTAssertEqual(
+            extensionUpdated["WKAppBundleIdentifier"] as? String,
+            "org.renamed.app.share",
+            "WatchKit targets follow their bundle")
     }
 
     func testIconReplacementUsesDeclaredSlots() throws {
@@ -147,15 +166,17 @@ final class PackageEditingTests: XCTestCase {
 
         // A real 1×1 PNG: the editor refuses undecodable payloads, so
         // slot selection is exercised with a valid image.
-        let validPNG = Data(base64Encoded:
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+        let validPNG = Data(
+            base64Encoded:
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
         var options = PackageEditOptions()
         options.iconPNG = validPNG
         try PackageEditor().apply(options, to: app)
 
         XCTAssertEqual(try Data(contentsOf: iconURL), validPNG)
-        XCTAssertEqual(try Data(contentsOf: otherURL), Data([0x02]),
-                       "unrelated PNGs are left alone")
+        XCTAssertEqual(
+            try Data(contentsOf: otherURL), Data([0x02]),
+            "unrelated PNGs are left alone")
     }
 
     func testLocalizedNameOverride() throws {
@@ -201,8 +222,9 @@ final class PackageEditingTests: XCTestCase {
             (name: "data.tar.xz", content: Data([0xFD, 0x37])),
         ])
         XCTAssertThrowsError(try DebArchive.entries(from: deb)) { error in
-            XCTAssertEqual(error as? DebArchive.DebError,
-                           .unsupportedCompression("xz"))
+            XCTAssertEqual(
+                error as? DebArchive.DebError,
+                .unsupportedCompression("xz"))
         }
     }
 
@@ -219,14 +241,15 @@ final class PackageEditingTests: XCTestCase {
         let path = "@executable_path/Frameworks/Tweak.dylib"
 
         try image.addLoadDylib(path)
-        try image.addLoadDylib(path) // idempotent
+        try image.addLoadDylib(path)  // idempotent
         XCTAssertEqual(image.dylibLoadPaths, [path])
 
         // Survives a re-parse of the written bytes.
         var reparsed = try MachOImage(data: image.data)
         XCTAssertEqual(reparsed.dylibLoadPaths, [path])
-        XCTAssertEqual(reparsed.textSegmentRange, 0..<0x1000,
-                       "section bounds untouched by the new command")
+        XCTAssertEqual(
+            reparsed.textSegmentRange, 0..<0x1000,
+            "section bounds untouched by the new command")
 
         let removed = reparsed.removeLoadDylib(matching: [path])
         XCTAssertEqual(removed, 1)
@@ -249,10 +272,12 @@ final class PackageEditingTests: XCTestCase {
         var reparsed = try MachOImage(data: image.data)
         XCTAssertEqual(reparsed.dylibLoadPaths, [long])
 
-        XCTAssertTrue(reparsed.rewriteInstallName(
-            from: long, to: "@rpath/CydiaSubstrate.framework/CydiaSubstrate"))
-        XCTAssertEqual(try MachOImage(data: reparsed.data).dylibLoadPaths,
-                       ["@rpath/CydiaSubstrate.framework/CydiaSubstrate"])
+        XCTAssertTrue(
+            reparsed.rewriteInstallName(
+                from: long, to: "@rpath/CydiaSubstrate.framework/CydiaSubstrate"))
+        XCTAssertEqual(
+            try MachOImage(data: reparsed.data).dylibLoadPaths,
+            ["@rpath/CydiaSubstrate.framework/CydiaSubstrate"])
     }
 
     // MARK: - PackageInjector
@@ -268,8 +293,9 @@ final class PackageEditingTests: XCTestCase {
 
         let payloadDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("inject-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: payloadDir,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: payloadDir,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: payloadDir) }
         let payload = payloadDir.appendingPathComponent("Tweak.dylib")
         try makeSectionedMachO().write(to: payload)
@@ -281,16 +307,18 @@ final class PackageEditingTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: copied.path))
 
         let linked = try MachOImage(data: Data(contentsOf: executable))
-        XCTAssertEqual(linked.dylibLoadPaths,
-                       ["@executable_path/Frameworks/Tweak.dylib"])
+        XCTAssertEqual(
+            linked.dylibLoadPaths,
+            ["@executable_path/Frameworks/Tweak.dylib"])
     }
 
     // MARK: - OCSP
 
     func testCertIDAndRequestStructure() throws {
-        let certID = OCSPCore.certID(issuerNameHash: Data(repeating: 1, count: 20),
-                                     issuerKeyHash: Data(repeating: 2, count: 20),
-                                     serial: Data([0x7F]))
+        let certID = OCSPCore.certID(
+            issuerNameHash: Data(repeating: 1, count: 20),
+            issuerKeyHash: Data(repeating: 2, count: 20),
+            serial: Data([0x7F]))
         var idReader = DERReader(data: certID)
         let idSeq = try XCTUnwrap(idReader.next())
         XCTAssertTrue(idSeq.isSequence)
@@ -306,8 +334,9 @@ final class PackageEditingTests: XCTestCase {
         var requestReader = DERReader(data: request)
         let top = try XCTUnwrap(requestReader.next())
         var requestNested = requestReader.nested(top)
-        XCTAssertEqual(try requestNested.all().count, 1,
-                       "tbsRequest holds one requestList")
+        XCTAssertEqual(
+            try requestNested.all().count, 1,
+            "tbsRequest holds one requestList")
     }
 
     func testParseOCSPGoodResponse() throws {
@@ -325,13 +354,17 @@ final class PackageEditingTests: XCTestCase {
 
     func testParseOCSPRevokedResponse() throws {
         let serial = Data([0x2A])
-        let revokedTime = DERBuilder.wrapped(tag: 0x18,
-                                             content: Data("250601120000Z".utf8))
-        let reason = DERBuilder.wrapped(tag: 0xA0,
-                                        content: DERBuilder.wrapped(tag: 0x0A,
-                                                                   content: Data([1])))
-        let response = makeOCSPResponse(serial: serial, statusTag: 0xA1,
-                                        statusContent: revokedTime + reason)
+        let revokedTime = DERBuilder.wrapped(
+            tag: 0x18,
+            content: Data("250601120000Z".utf8))
+        let reason = DERBuilder.wrapped(
+            tag: 0xA0,
+            content: DERBuilder.wrapped(
+                tag: 0x0A,
+                content: Data([1])))
+        let response = makeOCSPResponse(
+            serial: serial, statusTag: 0xA1,
+            statusContent: revokedTime + reason)
         let parsed = try OCSPCore.parse(response: response, serial: serial)
         guard case .revoked(let date, let reasonCode) = try XCTUnwrap(parsed.certStatus) else {
             return XCTFail("expected revoked")
@@ -342,24 +375,27 @@ final class PackageEditingTests: XCTestCase {
     }
 
     func testParseOCSPMismatchedSerialIsNotMatched() throws {
-        let response = makeOCSPResponse(serial: Data([0x99]), statusTag: 0x80,
-                                        statusContent: Data())
+        let response = makeOCSPResponse(
+            serial: Data([0x99]), statusTag: 0x80,
+            statusContent: Data())
         let parsed = try OCSPCore.parse(response: response, serial: Data([0x2A]))
         XCTAssertEqual(parsed.responseStatus, 0)
         XCTAssertNil(parsed.certStatus, "a different serial is not this certificate")
     }
 
     func testX509CertificateParsesOCSPInformation() throws {
-        let der = makeCertificate(serial: Data([0x01, 0x02]),
-                                  commonName: "Leaf Identity",
-                                  ocspURL: "http://ocsp.example.test",
-                                  authorityKeyID: Data(repeating: 0x5A, count: 20))
+        let der = makeCertificate(
+            serial: Data([0x01, 0x02]),
+            commonName: "Leaf Identity",
+            ocspURL: "http://ocsp.example.test",
+            authorityKeyID: Data(repeating: 0x5A, count: 20))
         let certificate = try X509Certificate(der: der)
 
         XCTAssertEqual(certificate.serial, Data([0x01, 0x02]))
         XCTAssertEqual(certificate.commonName, "Leaf Identity")
-        XCTAssertEqual(certificate.ocspURLs.first?.absoluteString,
-                       "http://ocsp.example.test")
+        XCTAssertEqual(
+            certificate.ocspURLs.first?.absoluteString,
+            "http://ocsp.example.test")
         XCTAssertEqual(certificate.authorityKeyID, Data(repeating: 0x5A, count: 20))
         XCTAssertNotNil(certificate.notAfter, "validity time parses")
         XCTAssertEqual(certificate.issuerNameHash.count, 20)
@@ -367,20 +403,27 @@ final class PackageEditingTests: XCTestCase {
     }
 
     func testRevocationCheckerAsksTheCertificateResponder() async throws {
-        let der = makeCertificate(serial: Data([0x07]),
-                                  commonName: "Leaf Identity",
-                                  ocspURL: "http://ocsp.example.test",
-                                  authorityKeyID: Data(repeating: 0x33, count: 20))
-        let crafted = makeOCSPResponse(serial: Data([0x07]), statusTag: 0x80,
-                                       statusContent: Data())
+        let der = makeCertificate(
+            serial: Data([0x07]),
+            commonName: "Leaf Identity",
+            ocspURL: "http://ocsp.example.test",
+            authorityKeyID: Data(repeating: 0x33, count: 20))
+        let crafted = makeOCSPResponse(
+            serial: Data([0x07]), statusTag: 0x80,
+            statusContent: Data())
 
         let transport: (URLRequest) async throws -> (Data, URLResponse) = { request in
             XCTAssertEqual(request.url?.absoluteString, "http://ocsp.example.test")
-            XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"),
-                           "application/ocsp-request")
-            return (crafted, HTTPURLResponse(url: request.url!,
-                                             statusCode: 200, httpVersion: nil,
-                                             headerFields: nil)!)
+            XCTAssertEqual(
+                request.value(forHTTPHeaderField: "Content-Type"),
+                "application/ocsp-request")
+            return (
+                crafted,
+                HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 200, httpVersion: nil,
+                    headerFields: nil)!
+            )
         }
 
         let status = await CertificateRevocationChecker.check(
@@ -403,16 +446,22 @@ final class PackageEditingTests: XCTestCase {
     }
 
     func testRevocationCheckerRejectsStaleResponse() async throws {
-        let der = makeCertificate(serial: Data([0x08]),
-                                  commonName: "Leaf Identity",
-                                  ocspURL: "http://ocsp.example.test",
-                                  authorityKeyID: Data(repeating: 0x33, count: 20))
-        let stale = makeOCSPResponse(serial: Data([0x08]), statusTag: 0x80,
-                                     statusContent: Data(),
-                                     timestamp: Date().addingTimeInterval(-5 * 86_400))
+        let der = makeCertificate(
+            serial: Data([0x08]),
+            commonName: "Leaf Identity",
+            ocspURL: "http://ocsp.example.test",
+            authorityKeyID: Data(repeating: 0x33, count: 20))
+        let stale = makeOCSPResponse(
+            serial: Data([0x08]), statusTag: 0x80,
+            statusContent: Data(),
+            timestamp: Date().addingTimeInterval(-5 * 86_400))
         let transport: (URLRequest) async throws -> (Data, URLResponse) = { request in
-            (stale, HTTPURLResponse(url: request.url!, statusCode: 200,
-                                    httpVersion: nil, headerFields: nil)!)
+            (
+                stale,
+                HTTPURLResponse(
+                    url: request.url!, statusCode: 200,
+                    httpVersion: nil, headerFields: nil)!
+            )
         }
         let status = await CertificateRevocationChecker.check(
             certificateDER: der, transport: transport)
@@ -427,25 +476,25 @@ final class PackageEditingTests: XCTestCase {
             .appendingPathComponent("Demo-\(UUID().uuidString).app", isDirectory: true)
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         let plist = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-            <key>CFBundleIdentifier</key><string>com.example.demo</string>
-            <key>CFBundleName</key><string>Demo App</string>
-            <key>CFBundleDisplayName</key><string>Demo App</string>
-            <key>CFBundleShortVersionString</key><string>2.1.0</string>
-            <key>CFBundleExecutable</key><string>Demo</string>
-            <key>CFBundleURLTypes</key>
-            <array>
-                <dict>
-                    <key>CFBundleURLSchemes</key>
-                    <array><string>demoapp</string></array>
-                </dict>
-            </array>
-        </dict>
-        </plist>
-        """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+                <key>CFBundleIdentifier</key><string>com.example.demo</string>
+                <key>CFBundleName</key><string>Demo App</string>
+                <key>CFBundleDisplayName</key><string>Demo App</string>
+                <key>CFBundleShortVersionString</key><string>2.1.0</string>
+                <key>CFBundleExecutable</key><string>Demo</string>
+                <key>CFBundleURLTypes</key>
+                <array>
+                    <dict>
+                        <key>CFBundleURLSchemes</key>
+                        <array><string>demoapp</string></array>
+                    </dict>
+                </array>
+            </dict>
+            </plist>
+            """
         try Data(plist.utf8).write(to: app.appendingPathComponent("Info.plist"))
         try Data().write(to: app.appendingPathComponent("embedded.mobileprovision"))
         return app
@@ -453,48 +502,50 @@ final class PackageEditingTests: XCTestCase {
 
     private func readPlist(_ app: URL) throws -> [String: Any] {
         let data = try Data(contentsOf: app.appendingPathComponent("Info.plist"))
-        return try XCTUnwrap(PropertyListSerialization.propertyList(from: data,
-                                                                   format: nil)
-            as? [String: Any])
+        return try XCTUnwrap(
+            PropertyListSerialization.propertyList(
+                from: data,
+                format: nil)
+                as? [String: Any])
     }
 
     /// A 64-bit executable with one `__TEXT` section at offset 400, leaving
     /// padding after the command table for new load commands.
     private func makeSectionedMachO() -> Data {
         var data = Data([0xCF, 0xFA, 0xED, 0xFE])
-        data.appendUInt32(0x0100000C) // cputype arm64
-        data.appendUInt32(0)          // cpusubtype
-        data.appendUInt32(2)          // MH_EXECUTE
-        data.appendUInt32(1)          // ncmds
-        data.appendUInt32(152)        // sizeofcmds: segment 72 + section 80
-        data.appendUInt32(0)          // flags
-        data.appendUInt32(0)          // reserved
+        data.appendUInt32(0x0100000C)  // cputype arm64
+        data.appendUInt32(0)  // cpusubtype
+        data.appendUInt32(2)  // MH_EXECUTE
+        data.appendUInt32(1)  // ncmds
+        data.appendUInt32(152)  // sizeofcmds: segment 72 + section 80
+        data.appendUInt32(0)  // flags
+        data.appendUInt32(0)  // reserved
 
         // LC_SEGMENT_64 __TEXT with one section.
         data.appendUInt32(0x19)
         data.appendUInt32(152)
         data.append(padded(name: "__TEXT", length: 16))
-        data.appendUInt32(0); data.appendUInt32(0)   // vmaddr
-        data.appendUInt32(0); data.appendUInt32(0x1000) // vmsize
-        data.appendUInt32(0); data.appendUInt32(0)   // fileoff
-        data.appendUInt32(0x1000); data.appendUInt32(0) // filesize
-        data.appendUInt32(7)          // maxprot
-        data.appendUInt32(5)          // initprot
-        data.appendUInt32(1)          // nsects
-        data.appendUInt32(0)          // flags
+        data.appendUInt32(0); data.appendUInt32(0)  // vmaddr
+        data.appendUInt32(0); data.appendUInt32(0x1000)  // vmsize
+        data.appendUInt32(0); data.appendUInt32(0)  // fileoff
+        data.appendUInt32(0x1000); data.appendUInt32(0)  // filesize
+        data.appendUInt32(7)  // maxprot
+        data.appendUInt32(5)  // initprot
+        data.appendUInt32(1)  // nsects
+        data.appendUInt32(0)  // flags
 
         data.append(padded(name: "__text", length: 16))
         data.append(padded(name: "__TEXT", length: 16))
-        data.appendUInt32(0x100); data.appendUInt32(0) // addr
+        data.appendUInt32(0x100); data.appendUInt32(0)  // addr
         data.appendUInt32(0x40); data.appendUInt32(0)  // size
-        data.appendUInt32(400)       // offset
-        data.appendUInt32(0)         // align
-        data.appendUInt32(0)         // reloff
-        data.appendUInt32(0)         // nreloc
-        data.appendUInt32(0)         // flags
-        data.appendUInt32(0)         // reserved1
-        data.appendUInt32(0)         // reserved2
-        data.appendUInt32(0)         // reserved3
+        data.appendUInt32(400)  // offset
+        data.appendUInt32(0)  // align
+        data.appendUInt32(0)  // reloff
+        data.appendUInt32(0)  // nreloc
+        data.appendUInt32(0)  // flags
+        data.appendUInt32(0)  // reserved1
+        data.appendUInt32(0)  // reserved2
+        data.appendUInt32(0)  // reserved3
 
         while data.count < 400 { data.append(0) }
         data.append(Data(repeating: 0xC3, count: 64))
@@ -548,7 +599,7 @@ final class PackageEditingTests: XCTestCase {
             write(Data("0000000\0".utf8), at: 116)
             write(octal(entry.data.count, 12), at: 124)
             write(octal(0, 12), at: 136)
-            write(Data("        ".utf8), at: 148) // checksum placeholder
+            write(Data("        ".utf8), at: 148)  // checksum placeholder
             write(Data("0".utf8), at: 156)
             write(Data("ustar\0".utf8), at: 257)
             write(Data("00".utf8), at: 263)
@@ -569,8 +620,8 @@ final class PackageEditingTests: XCTestCase {
 
     private func gzip(_ payload: Data) -> Data {
         var out = Data([0x1F, 0x8B, 0x08, 0x00])
-        out.append(Data([0, 0, 0, 0])) // mtime
-        out.append(Data([0x00, 0x03])) // xfl, os
+        out.append(Data([0, 0, 0, 0]))  // mtime
+        out.append(Data([0x00, 0x03]))  // xfl, os
         out.append(DeflateEncoder.compress(payload))
         out.appendUInt32(CRC32.checksum(payload))
         out.appendUInt32(UInt32(payload.count))
@@ -579,15 +630,20 @@ final class PackageEditingTests: XCTestCase {
 
     /// Builds a minimal certificate carrying an AIA OCSP URL and an
     /// authority key identifier.
-    private func makeCertificate(serial: Data, commonName: String,
-                                 ocspURL: String, authorityKeyID: Data) -> Data {
+    private func makeCertificate(
+        serial: Data, commonName: String,
+        ocspURL: String, authorityKeyID: Data
+    ) -> Data {
         func name(_ common: String) -> Data {
             var rdn = DERBuilder()
             var attribute = DERBuilder()
             attribute.appendOID("2.5.4.3")
             attribute.appendTLV(tag: 0x0C, content: Data(common.utf8))
-            rdn.appendTLV(tag: 0x31, content: DERBuilder.wrapped(tag: 0x30,
-                                                                content: attribute.data))
+            rdn.appendTLV(
+                tag: 0x31,
+                content: DERBuilder.wrapped(
+                    tag: 0x30,
+                    content: attribute.data))
             return DERBuilder.wrapped(tag: 0x30, content: rdn.data)
         }
 
@@ -615,21 +671,30 @@ final class PackageEditingTests: XCTestCase {
         aia.appendTLV(tag: 0x30, content: ocspMethod.data)
         var aiaExtension = DERBuilder()
         aiaExtension.appendOID("1.3.6.1.5.5.7.1.1")
-        aiaExtension.appendTLV(tag: 0x04, content: DERBuilder.wrapped(tag: 0x30,
-                                                                    content: aia.data))
+        aiaExtension.appendTLV(
+            tag: 0x04,
+            content: DERBuilder.wrapped(
+                tag: 0x30,
+                content: aia.data))
 
         // authorityKeyIdentifier: [0] key identifier.
         var akiContent = DERBuilder()
         akiContent.appendTLV(tag: 0x80, content: authorityKeyID)
         var akiExtension = DERBuilder()
         akiExtension.appendOID("2.5.29.35")
-        akiExtension.appendTLV(tag: 0x04, content: DERBuilder.wrapped(tag: 0x30,
-                                                                    content: akiContent.data))
+        akiExtension.appendTLV(
+            tag: 0x04,
+            content: DERBuilder.wrapped(
+                tag: 0x30,
+                content: akiContent.data))
 
         var extensions = DERBuilder()
-        extensions.appendTLV(tag: 0x30, content: DERBuilder.wrapped(tag: 0x30,
-                                                                  content: aiaExtension.data)
-            + DERBuilder.wrapped(tag: 0x30, content: akiExtension.data))
+        extensions.appendTLV(
+            tag: 0x30,
+            content: DERBuilder.wrapped(
+                tag: 0x30,
+                content: aiaExtension.data)
+                + DERBuilder.wrapped(tag: 0x30, content: akiExtension.data))
         var extensionWrapper = DERBuilder()
         extensionWrapper.appendTLV(tag: 0xA3, content: extensions.data)
 
@@ -646,11 +711,13 @@ final class PackageEditingTests: XCTestCase {
         tbs.appendTLV(tag: 0x30, content: spki.data)
         tbs.append(extensionWrapper.data)
 
-        let signature = DERBuilder.wrapped(tag: 0x03,
-                                           content: Data([0x00]) + Data(repeating: 0xBB, count: 64))
-        return DERBuilder.wrapped(tag: 0x30,
-                                  content: DERBuilder.wrapped(tag: 0x30, content: tbs.data)
-                                    + signatureAlgorithm + signature)
+        let signature = DERBuilder.wrapped(
+            tag: 0x03,
+            content: Data([0x00]) + Data(repeating: 0xBB, count: 64))
+        return DERBuilder.wrapped(
+            tag: 0x30,
+            content: DERBuilder.wrapped(tag: 0x30, content: tbs.data)
+                + signatureAlgorithm + signature)
     }
 
     /// Minimal OCSP response: responseStatus plus a basic response whose
@@ -663,17 +730,21 @@ final class PackageEditingTests: XCTestCase {
         return Data(formatter.string(from: date).utf8)
     }
 
-    private func makeOCSPResponse(serial: Data, statusTag: UInt8,
-                                  statusContent: Data,
-                                  timestamp: Date = Date()) -> Data {
+    private func makeOCSPResponse(
+        serial: Data, statusTag: UInt8,
+        statusContent: Data,
+        timestamp: Date = Date()
+    ) -> Data {
         var hashAlgorithm = DERBuilder()
         hashAlgorithm.appendOID(OCSPCore.sha1OID)
         hashAlgorithm.appendTLV(tag: 0x05, content: Data())
-        let certID = DERBuilder.wrapped(tag: 0x30, content:
-            DERBuilder.wrapped(tag: 0x30, content: hashAlgorithm.data)
-            + DERBuilder.wrapped(tag: 0x04, content: Data(repeating: 0x11, count: 20))
-            + DERBuilder.wrapped(tag: 0x04, content: Data(repeating: 0x22, count: 20))
-            + DERBuilder.wrapped(tag: 0x02, content: serial))
+        let certID = DERBuilder.wrapped(
+            tag: 0x30,
+            content:
+                DERBuilder.wrapped(tag: 0x30, content: hashAlgorithm.data)
+                + DERBuilder.wrapped(tag: 0x04, content: Data(repeating: 0x11, count: 20))
+                + DERBuilder.wrapped(tag: 0x04, content: Data(repeating: 0x22, count: 20))
+                + DERBuilder.wrapped(tag: 0x02, content: serial))
 
         var single = DERBuilder()
         // certID is already a DER sequence; appending it would double-wrap.
@@ -695,8 +766,9 @@ final class PackageEditingTests: XCTestCase {
         algorithm.appendOID("1.2.840.113549.1.1.11")
         algorithm.appendTLV(tag: 0x05, content: Data())
         let signatureAlgorithm = DERBuilder.wrapped(tag: 0x30, content: algorithm.data)
-        let signature = DERBuilder.wrapped(tag: 0x03,
-                                           content: Data([0x00]) + Data(repeating: 0xAB, count: 64))
+        let signature = DERBuilder.wrapped(
+            tag: 0x03,
+            content: Data([0x00]) + Data(repeating: 0xAB, count: 64))
         let basic = DERBuilder.wrapped(tag: 0x30, content: tbs + signatureAlgorithm + signature)
 
         var responseBytes = DERBuilder()
@@ -704,9 +776,12 @@ final class PackageEditingTests: XCTestCase {
         responseBytes.appendTLV(tag: 0x04, content: basic)
 
         var top = DERBuilder()
-        top.appendTLV(tag: 0x0A, content: Data([0x00])) // successful
-        top.appendTLV(tag: 0xA0, content: DERBuilder.wrapped(tag: 0x30,
-                                                            content: responseBytes.data))
+        top.appendTLV(tag: 0x0A, content: Data([0x00]))  // successful
+        top.appendTLV(
+            tag: 0xA0,
+            content: DERBuilder.wrapped(
+                tag: 0x30,
+                content: responseBytes.data))
         return DERBuilder.wrapped(tag: 0x30, content: top.data)
     }
 
@@ -734,20 +809,25 @@ final class PackageEditingTests: XCTestCase {
         options.displayName = "Managed Name"
         options.fileSharing = true
         options.infoPlistOverrides = try PropertyListSerialization.data(
-            fromPropertyList: ["CFBundleDisplayName": "User Name",
-                               "UISupportedDevices": ["iPhone15,2"]],
+            fromPropertyList: [
+                "CFBundleDisplayName": "User Name",
+                "UISupportedDevices": ["iPhone15,2"],
+            ],
             format: .xml, options: 0)
         options.infoPlistRemovals = ["UIFileSharingEnabled"]
         let identifier = try PackageEditor().apply(options, to: app)
         XCTAssertEqual(identifier, "com.example.demo")
 
         let plist = try readPlist(app)
-        XCTAssertEqual(plist["CFBundleDisplayName"] as? String, "User Name",
-                       "user overrides beat the managed rename")
-        XCTAssertEqual(plist["UISupportedDevices"] as? [String], ["iPhone15,2"],
-                       "a user override can restore a managed removal")
-        XCTAssertNil(plist["UIFileSharingEnabled"],
-                     "user removals beat the managed toggle")
+        XCTAssertEqual(
+            plist["CFBundleDisplayName"] as? String, "User Name",
+            "user overrides beat the managed rename")
+        XCTAssertEqual(
+            plist["UISupportedDevices"] as? [String], ["iPhone15,2"],
+            "a user override can restore a managed removal")
+        XCTAssertNil(
+            plist["UIFileSharingEnabled"],
+            "user removals beat the managed toggle")
     }
 
     func testUserOverrideOfBundleIdentifierIsReturned() throws {
@@ -763,7 +843,8 @@ final class PackageEditingTests: XCTestCase {
         XCTAssertEqual(identifier, "com.example.final")
 
         let plist = try readPlist(app)
-        XCTAssertEqual(plist["CFBundleIdentifier"] as? String,
-                       "com.example.final")
+        XCTAssertEqual(
+            plist["CFBundleIdentifier"] as? String,
+            "com.example.final")
     }
 }

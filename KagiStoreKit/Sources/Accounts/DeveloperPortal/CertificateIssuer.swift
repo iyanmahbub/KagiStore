@@ -1,6 +1,12 @@
+//
+//  CertificateIssuer.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 #if canImport(Security)
-import Security
+    import Security
 #endif
 
 /// Creates a certificate signing request from a freshly generated key.
@@ -27,7 +33,7 @@ public enum CertificateIssuer {
         public let commonName: String
         public let teamIdentifier: String
         #if canImport(Security)
-        let publicKeyDER: Data
+            let publicKeyDER: Data
         #endif
     }
 
@@ -38,43 +44,50 @@ public enum CertificateIssuer {
     }
 
     /// Generates a key pair and builds the CSR for `commonName`.
-    public static func makeRequest(commonName: String,
-                                   teamIdentifier: String) throws -> PendingRequest {
+    public static func makeRequest(
+        commonName: String,
+        teamIdentifier: String
+    ) throws -> PendingRequest {
         #if canImport(Security)
-        let attributes: [String: Any] = [
-            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-            kSecAttrKeySizeInBits as String: 256,
-            kSecAttrIsPermanent as String: true,
-            kSecAttrApplicationTag as String: Data("kagistore.csr.\(teamIdentifier)".utf8),
-        ]
-        var error: Unmanaged<CFError>?
-        guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
-            let message = (error?.takeRetainedValue() as Error?)?
-                .localizedDescription ?? "unknown"
-            throw IssuerError.keyGenerationFailed(message)
-        }
-        guard let publicKey = SecKeyCopyPublicKey(privateKey) else {
-            throw IssuerError.keyGenerationFailed("public key unavailable")
-        }
-        guard let publicKeyDER = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else {
-            throw IssuerError.requestEncodingFailed
-        }
+            let attributes: [String: Any] = [
+                kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+                kSecAttrKeySizeInBits as String: 256,
+                kSecAttrIsPermanent as String: true,
+                kSecAttrApplicationTag as String: Data("kagistore.csr.\(teamIdentifier)".utf8),
+            ]
+            var error: Unmanaged<CFError>?
+            guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
+                let message =
+                    (error?.takeRetainedValue() as Error?)?
+                    .localizedDescription ?? "unknown"
+                throw IssuerError.keyGenerationFailed(message)
+            }
+            guard let publicKey = SecKeyCopyPublicKey(privateKey) else {
+                throw IssuerError.keyGenerationFailed("public key unavailable")
+            }
+            guard let publicKeyDER = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else {
+                throw IssuerError.requestEncodingFailed
+            }
 
-        let info = certificationRequestInfo(publicKeyDER: publicKeyDER,
-                                            commonName: commonName,
-                                            teamIdentifier: teamIdentifier)
-        var signatureError: Unmanaged<CFError>?
-        guard let signature = SecKeyCreateSignature(
-            privateKey, .ecdsaSignatureMessageX962SHA256,
-            info as CFData, &signatureError) else {
-            throw IssuerError.requestEncodingFailed
-        }
-        let csr = assembleCSR(info: info, signature: signature as Data)
-        return PendingRequest(csrDER: csr, commonName: commonName,
-                              teamIdentifier: teamIdentifier,
-                              publicKeyDER: publicKeyDER)
+            let info = certificationRequestInfo(
+                publicKeyDER: publicKeyDER,
+                commonName: commonName,
+                teamIdentifier: teamIdentifier)
+            var signatureError: Unmanaged<CFError>?
+            guard
+                let signature = SecKeyCreateSignature(
+                    privateKey, .ecdsaSignatureMessageX962SHA256,
+                    info as CFData, &signatureError)
+            else {
+                throw IssuerError.requestEncodingFailed
+            }
+            let csr = assembleCSR(info: info, signature: signature as Data)
+            return PendingRequest(
+                csrDER: csr, commonName: commonName,
+                teamIdentifier: teamIdentifier,
+                publicKeyDER: publicKeyDER)
         #else
-        throw IssuerError.platformUnavailable
+            throw IssuerError.platformUnavailable
         #endif
     }
 
@@ -83,10 +96,12 @@ public enum CertificateIssuer {
     /// an arbitrary issuer URL. Local key generation and CSR creation remain
     /// available through `makeRequest`.
     @available(*, deprecated, message: "Apple Developer Portal issuance is unavailable until its authenticated contract is implemented.")
-    public static func issue(_ request: PendingRequest,
-                             session: AccountSession,
-                             issuerURL: URL,
-                             http: HTTPClient = URLSessionHTTPClient()) async throws -> IssuedCertificate {
+    public static func issue(
+        _ request: PendingRequest,
+        session: AccountSession,
+        issuerURL: URL,
+        http: HTTPClient = URLSessionHTTPClient()
+    ) async throws -> IssuedCertificate {
         _ = request
         _ = session
         _ = issuerURL
@@ -99,15 +114,17 @@ public enum CertificateIssuer {
     /// Builds the `certificationRequestInfo` SEQUENCE: version, subject
     /// (CN + OU), subject public key, and an empty attribute set — the
     /// structure every portal accepts in a signing request.
-    static func certificationRequestInfo(publicKeyDER: Data, commonName: String,
-                                         teamIdentifier: String) -> Data {
+    static func certificationRequestInfo(
+        publicKeyDER: Data, commonName: String,
+        teamIdentifier: String
+    ) -> Data {
         // Subject: CN=<commonName>, OU=<teamIdentifier>.
         var subjectName = Data()
         var cn = DERBuilder()
         cn.appendOID("2.5.4.3")
         var cnValue = DERBuilder()
-        cnValue.appendTLV(tag: 0x0C, content: Data(commonName.utf8)) // UTF8String
-        cn.appendTLV(tag: 0x31, content: cnValue.data)               // SET
+        cnValue.appendTLV(tag: 0x0C, content: Data(commonName.utf8))  // UTF8String
+        cn.appendTLV(tag: 0x31, content: cnValue.data)  // SET
         subjectName.append(cn.data)
 
         var ou = DERBuilder()
@@ -121,10 +138,10 @@ public enum CertificateIssuer {
         subject.appendTLV(tag: 0x30, content: subjectName)
 
         var info = DERBuilder()
-        info.appendInteger(UInt64(0))                        // version v1
+        info.appendInteger(UInt64(0))  // version v1
         info.appendTLV(tag: 0x30, content: subject.data)
-        info.append(publicKeyDER)                            // already SPKI DER
-        info.appendTLV(tag: 0x31, content: Data())           // attributes: empty
+        info.append(publicKeyDER)  // already SPKI DER
+        info.appendTLV(tag: 0x31, content: Data())  // attributes: empty
 
         var infoWrapped = DERBuilder()
         infoWrapped.appendTLV(tag: 0x30, content: info.data)
@@ -134,7 +151,7 @@ public enum CertificateIssuer {
     /// Wraps the signed request body into a full `CertificationRequest`.
     static func assembleCSR(info: Data, signature: Data) -> Data {
         var algorithm = DERBuilder()
-        algorithm.appendOID("1.2.840.10045.4.3.2")           // ecdsa-with-SHA256
+        algorithm.appendOID("1.2.840.10045.4.3.2")  // ecdsa-with-SHA256
 
         var request = DERBuilder()
         request.appendTLV(tag: 0x30, content: info)

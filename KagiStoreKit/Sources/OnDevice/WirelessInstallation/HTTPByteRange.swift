@@ -1,3 +1,9 @@
+//
+//  HTTPByteRange.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Resolves one HTTP byte-range request against a file size. Malformed or
@@ -27,8 +33,9 @@ public enum HTTPByteRange {
         }
         let specification = value.dropFirst("bytes=".count)
         guard !specification.contains(",") else { return .full(length: fileSize) }
-        let parts = specification.split(separator: "-", maxSplits: 1,
-                                        omittingEmptySubsequences: false)
+        let parts = specification.split(
+            separator: "-", maxSplits: 1,
+            omittingEmptySubsequences: false)
         guard parts.count == 2 else { return .full(length: fileSize) }
         let lower = parts[0].trimmingCharacters(in: .whitespaces)
         let upper = parts[1].trimmingCharacters(in: .whitespaces)

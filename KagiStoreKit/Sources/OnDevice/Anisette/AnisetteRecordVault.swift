@@ -1,3 +1,9 @@
+//
+//  AnisetteRecordVault.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// URL-scoped anisette persistence with a one-time load from the former
@@ -13,8 +19,10 @@ public enum AnisetteRecordVault {
         ]
         for key in keys {
             guard let data = try? vault.read(forKey: key),
-                  let record = try? JSONDecoder().decode(AnisetteProvisioningRecord.self,
-                                                         from: data) else {
+                let record = try? JSONDecoder().decode(
+                    AnisetteProvisioningRecord.self,
+                    from: data)
+            else {
                 continue
             }
             if key != CertificateVaultKeys.anisetteRecord(serverURL) {
@@ -25,9 +33,11 @@ public enum AnisetteRecordVault {
         return nil
     }
 
-    public static func save(_ record: AnisetteProvisioningRecord,
-                            serverURL: URL,
-                            vault: CredentialVault) throws {
+    public static func save(
+        _ record: AnisetteProvisioningRecord,
+        serverURL: URL,
+        vault: CredentialVault
+    ) throws {
         let data = try JSONEncoder().encode(record)
         try vault.store(data, forKey: CertificateVaultKeys.anisetteRecord(serverURL))
     }

@@ -1,3 +1,9 @@
+//
+//  SearchFlowUITests.swift
+//  KagiStoreUITests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 
 /// The Apps tab hosts the store browse — the surface search filters
@@ -10,7 +16,8 @@ final class SearchFlowUITests: XCTestCase {
         let apps = app.tabBars.buttons["Apps"]
         XCTAssertTrue(apps.waitForExistence(timeout: 15))
         apps.tap()
-        XCTAssertTrue(app.navigationBars["Apps"].waitForExistence(timeout: 10),
-                      "Apps browse should be visible on the Apps tab")
+        XCTAssertTrue(
+            app.navigationBars["Apps"].waitForExistence(timeout: 10),
+            "Apps browse should be visible on the Apps tab")
     }
 }

@@ -1,3 +1,9 @@
+//
+//  AccountsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -36,10 +42,11 @@ struct AccountsView: View {
                 AppleIDSignInSheet()
             }
             .sheet(isPresented: $showingAnisetteSheet) {
-                AnisetteServerSheet(serverURLString: Binding(
-                    get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
-                    set: { settingsStore.anisetteServerURL = URL(string: $0) }
-                ))
+                AnisetteServerSheet(
+                    serverURLString: Binding(
+                        get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
+                        set: { settingsStore.anisetteServerURL = URL(string: $0) }
+                    ))
             }
         }
     }
@@ -72,9 +79,11 @@ struct AccountsView: View {
             Label(session.email, systemImage: "person.crop.circle.badge.checkmark")
                 .font(.headline)
                 .lineLimit(1)
-            Text("Native Apple session saved in Keychain. Full session refresh, team inventory, and Developer Portal issuance are unavailable until their authenticated contracts are verified.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                "Native Apple session saved in Keychain. Full session refresh, team inventory, and Developer Portal issuance are unavailable until their authenticated contracts are verified."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
             HStack {
                 Button("Refresh session") {
                     Task { await signingStore.refreshNativeAppleSession(session) }
@@ -112,10 +121,13 @@ struct AccountsView: View {
                     .lineLimit(1)
             }
             if account.teams.count > 1 {
-                Picker("Team", selection: Binding(
-                    get: { account.preferredTeamIdentifier ?? account.teams.first?.identifier ?? "" },
-                    set: { signingStore.setPreferredTeam($0) }
-                )) {
+                Picker(
+                    "Team",
+                    selection: Binding(
+                        get: { account.preferredTeamIdentifier ?? account.teams.first?.identifier ?? "" },
+                        set: { signingStore.setPreferredTeam($0) }
+                    )
+                ) {
                     ForEach(account.teams, id: \.identifier) { team in
                         Text(team.name).tag(team.identifier)
                     }
@@ -136,10 +148,12 @@ struct AccountsView: View {
                             .background(Theme.accent.opacity(0.13), in: Capsule())
                     }
                 } else {
-                    Label("Usage not reported by the relay",
-                          systemImage: "questionmark.circle")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Label(
+                        "Usage not reported by the relay",
+                        systemImage: "questionmark.circle"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
                 if account.appleIDEmail == signingStore.activeAccountID {

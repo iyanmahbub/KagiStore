@@ -1,3 +1,9 @@
+//
+//  ReleaseFeedResolver.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Resolves apps that publish releases instead of a source feed.
@@ -54,9 +60,11 @@ public final class ReleaseFeedResolver: @unchecked Sendable {
             case htmlURL = "html_url"
         }
 
-        public init(tagName: String, name: String? = nil, body: String? = nil,
-                    publishedAt: Date? = nil, prerelease: Bool = false,
-                    assets: [Asset] = [], htmlURL: URL? = nil) {
+        public init(
+            tagName: String, name: String? = nil, body: String? = nil,
+            publishedAt: Date? = nil, prerelease: Bool = false,
+            assets: [Asset] = [], htmlURL: URL? = nil
+        ) {
             self.tagName = tagName
             self.name = name
             self.body = body
@@ -78,7 +86,8 @@ public final class ReleaseFeedResolver: @unchecked Sendable {
             if let raw = try container.decodeIfPresent(String.self, forKey: .publishedAt) {
                 let formatter = ISO8601DateFormatter()
                 formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                self.publishedAt = formatter.date(from: raw)
+                self.publishedAt =
+                    formatter.date(from: raw)
                     ?? {
                         formatter.formatOptions = [.withInternetDateTime]
                         return formatter.date(from: raw)
@@ -114,27 +123,34 @@ public final class ReleaseFeedResolver: @unchecked Sendable {
     ///   - track: which channel to keep.
     ///   - packageFilter: picks the relevant assets; by default `.ipa`
     ///     files with a `.tipa` fallback.
-    public func versions(from feedURL: URL, track: Track = .stable,
-                         packageFilter: @Sendable ([Release.Asset]) -> [Release.Asset]
-                            = { assets in
-                                assets.filter { $0.name.lowercased().hasSuffix(".ipa")
-                                    || $0.name.lowercased().hasSuffix(".tipa") }
-                            }) async throws -> [AppVersion] {
+    public func versions(
+        from feedURL: URL, track: Track = .stable,
+        packageFilter: @Sendable ([Release.Asset]) -> [Release.Asset] = { assets in
+            assets.filter {
+                $0.name.lowercased().hasSuffix(".ipa")
+                    || $0.name.lowercased().hasSuffix(".tipa")
+            }
+        }
+    ) async throws -> [AppVersion] {
         let data = try await http.get(feedURL)
-        return try Self.versions(fromReleases: data, track: track,
-                                 packageFilter: packageFilter)
+        return try Self.versions(
+            fromReleases: data, track: track,
+            packageFilter: packageFilter)
     }
 
     /// Converts an already-fetched release list into app versions.
     ///
     /// The fetcher uses this directly when a repository's releases arrive
     /// through the source pipeline instead of `versions(from:)`.
-    public static func versions(fromReleases data: Data, track: Track = .stable,
-                                packageFilter: @Sendable ([Release.Asset]) -> [Release.Asset]
-                                   = { assets in
-                                       assets.filter { $0.name.lowercased().hasSuffix(".ipa")
-                                           || $0.name.lowercased().hasSuffix(".tipa") }
-                                   }) throws -> [AppVersion] {
+    public static func versions(
+        fromReleases data: Data, track: Track = .stable,
+        packageFilter: @Sendable ([Release.Asset]) -> [Release.Asset] = { assets in
+            assets.filter {
+                $0.name.lowercased().hasSuffix(".ipa")
+                    || $0.name.lowercased().hasSuffix(".tipa")
+            }
+        }
+    ) throws -> [AppVersion] {
         let releases: [Release]
         do {
             releases = try JSONDecoder().decode([Release].self, from: data)
@@ -156,10 +172,11 @@ public final class ReleaseFeedResolver: @unchecked Sendable {
             let links = assets.map { asset in
                 AppDownloadLink(url: asset.url, size: asset.size, platform: .device)
             }
-            return AppVersion(versionString: Self.normalize(tag: release.tagName),
-                              date: release.publishedAt,
-                              localizedDescription: release.body,
-                              links: links)
+            return AppVersion(
+                versionString: Self.normalize(tag: release.tagName),
+                date: release.publishedAt,
+                localizedDescription: release.body,
+                links: links)
         }
     }
 
@@ -168,8 +185,10 @@ public final class ReleaseFeedResolver: @unchecked Sendable {
     /// This is how apps without a feed still appear in Discover: the caller
     /// supplies the app's metadata and gets back a `StoreApp` whose versions
     /// come from the release list.
-    public func app(from feedURL: URL, metadata: StoreAppMetadata,
-                    track: Track = .stable) async throws -> StoreApp {
+    public func app(
+        from feedURL: URL, metadata: StoreAppMetadata,
+        track: Track = .stable
+    ) async throws -> StoreApp {
         let versions = try await versions(from: feedURL, track: track)
         return StoreApp(
             bundleIdentifier: metadata.bundleIdentifier,
@@ -195,10 +214,12 @@ public final class ReleaseFeedResolver: @unchecked Sendable {
         public let category: AppCategory
         public let websiteURL: URL?
 
-        public init(bundleIdentifier: String, name: String, subtitle: String? = nil,
-                    description: String? = nil, developerName: String? = nil,
-                    iconURL: URL? = nil, category: AppCategory = .other,
-                    websiteURL: URL? = nil) {
+        public init(
+            bundleIdentifier: String, name: String, subtitle: String? = nil,
+            description: String? = nil, developerName: String? = nil,
+            iconURL: URL? = nil, category: AppCategory = .other,
+            websiteURL: URL? = nil
+        ) {
             self.bundleIdentifier = bundleIdentifier
             self.name = name
             self.subtitle = subtitle

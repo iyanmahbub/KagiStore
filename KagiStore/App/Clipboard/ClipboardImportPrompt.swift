@@ -1,3 +1,9 @@
+//
+//  ClipboardImportPrompt.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// A global, opt-in prompt. The clipboard watcher never starts a transfer itself.

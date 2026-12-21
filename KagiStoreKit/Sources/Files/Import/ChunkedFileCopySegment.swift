@@ -1,3 +1,9 @@
+//
+//  ChunkedFileCopySegment.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Thread-safe pause and cancel flags shared between an import session and its copy worker.
@@ -166,7 +172,7 @@ enum ChunkedFileCopySegment {
 
     private static func inspect(_ url: URL, maximumSize: Int64?) throws -> ChunkedSourceIdentity {
         let values = try uncached(url).resourceValues(forKeys: [
-            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey
+            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey,
         ])
         guard values.isSymbolicLink != true, values.isRegularFile == true else {
             throw CopyError.notRegularFile
@@ -184,9 +190,10 @@ enum ChunkedFileCopySegment {
         let partialValues = try? uncached(request.temporary).resourceValues(forKeys: [.fileSizeKey])
         let partialSize = Int64(partialValues?.fileSize ?? 0)
         guard request.startOffset > 0,
-              request.identity == identity,
-              request.startOffset <= identity.size,
-              partialSize >= request.startOffset else { return 0 }
+            request.identity == identity,
+            request.startOffset <= identity.size,
+            partialSize >= request.startOffset
+        else { return 0 }
         return request.startOffset
     }
 
@@ -196,8 +203,10 @@ enum ChunkedFileCopySegment {
         offset: Int64
     ) throws -> (input: FileHandle, output: FileHandle) {
         let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: request.temporary.path)
-                || fileManager.createFile(atPath: request.temporary.path, contents: nil) else {
+        guard
+            fileManager.fileExists(atPath: request.temporary.path)
+                || fileManager.createFile(atPath: request.temporary.path, contents: nil)
+        else {
             throw CopyError.stagingFailed("The staging file could not be created.")
         }
         let input = try FileHandle(forReadingFrom: source)

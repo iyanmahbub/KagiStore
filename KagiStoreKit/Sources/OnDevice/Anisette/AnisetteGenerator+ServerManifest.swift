@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AnisetteGenerator+ServerManifest.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import Foundation
 
@@ -50,7 +55,8 @@ extension AnisetteGenerator {
         transport: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     ) async -> AnisetteServerProbeResult {
         guard let baseURL = Self.normalizedBaseURL(endpoint),
-              var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+            var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
+        else {
             return AnisetteServerProbeResult(endpoint: endpoint, latencyMilliseconds: nil, outcome: .unhealthy)
         }
         components.path = baseURL.path + "/v3/client_info"
@@ -67,8 +73,11 @@ extension AnisetteGenerator {
             let (data, response) = try await transport(request)
             let duration = started.duration(to: clock.now)
             let components = duration.components
-            let latency = max(0, Int((Double(components.seconds) * 1_000
-                + Double(components.attoseconds) / 1_000_000_000_000_000).rounded()))
+            let latency = max(
+                0,
+                Int(
+                    (Double(components.seconds) * 1_000
+                        + Double(components.attoseconds) / 1_000_000_000_000_000).rounded()))
             let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let grandSlamCode = (payload?["ec"] as? String) ?? (payload?["ec"] as? NSNumber)?.stringValue
             if response.statusCode != 200 {
@@ -83,10 +92,11 @@ extension AnisetteGenerator {
                 return AnisetteServerProbeResult(endpoint: endpoint, latencyMilliseconds: latency, outcome: .unhealthy)
             }
             guard let payload,
-                  let clientInfo = payload["client_info"] as? String,
-                  !clientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  let userAgent = payload["user_agent"] as? String,
-                  !userAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                let clientInfo = payload["client_info"] as? String,
+                !clientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                let userAgent = payload["user_agent"] as? String,
+                !userAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
                 return AnisetteServerProbeResult(endpoint: endpoint, latencyMilliseconds: latency, outcome: .unhealthy)
             }
             let outcome: AnisetteServerProbeResult.Outcome = latency <= 2_000 ? .healthy : .tooSlow
@@ -108,11 +118,12 @@ extension AnisetteGenerator {
         do {
             let (data, response) = try await transport(request)
             guard response.statusCode == 200, data.count <= 65_536,
-                  let manifest = try? JSONDecoder().decode(AnisetteEndpointManifest.self, from: data),
-                  manifest.schemaVersion == 1,
-                  let lastChecked = Self.parseManifestDate(manifest.lastCheckedUtc),
-                  Date.now.timeIntervalSince(lastChecked) >= 0,
-                  Date.now.timeIntervalSince(lastChecked) <= 48 * 60 * 60 else {
+                let manifest = try? JSONDecoder().decode(AnisetteEndpointManifest.self, from: data),
+                manifest.schemaVersion == 1,
+                let lastChecked = Self.parseManifestDate(manifest.lastCheckedUtc),
+                Date.now.timeIntervalSince(lastChecked) >= 0,
+                Date.now.timeIntervalSince(lastChecked) <= 48 * 60 * 60
+            else {
                 return nil
             }
             let candidates = Self.verifiedCandidates(from: manifest)
@@ -123,21 +134,25 @@ extension AnisetteGenerator {
     }
 
     private static func verifiedCandidates(from manifest: AnisetteEndpointManifest) -> [URL] {
-        let allowedHosts = Set(AnisetteServerCatalog.serverURLStrings.compactMap {
-            URL(string: $0)?.host?.lowercased()
-        })
+        let allowedHosts = Set(
+            AnisetteServerCatalog.serverURLStrings.compactMap {
+                URL(string: $0)?.host?.lowercased()
+            })
         let ranked = manifest.servers.sorted {
             if $0.rank == $1.rank { return $0.latencyMs < $1.latencyMs }
             return $0.rank < $1.rank
         }
         var candidates: [URL] = []
-        for server in ranked where server.protocolVersion == "v3"
-            && server.rank > 0 && (0...120_000).contains(server.latencyMs) {
+        for server in ranked
+        where server.protocolVersion == "v3"
+            && server.rank > 0 && (0...120_000).contains(server.latencyMs)
+        {
             guard let candidate = AnisetteServerCatalog.validatedServerURL(server.url),
-                  let host = candidate.host?.lowercased(), allowedHosts.contains(host),
-                  candidate.port == nil, candidate.query == nil, candidate.fragment == nil,
-                  candidate.path.isEmpty || candidate.path == "/",
-                  var components = URLComponents(url: candidate, resolvingAgainstBaseURL: false) else {
+                let host = candidate.host?.lowercased(), allowedHosts.contains(host),
+                candidate.port == nil, candidate.query == nil, candidate.fragment == nil,
+                candidate.path.isEmpty || candidate.path == "/",
+                var components = URLComponents(url: candidate, resolvingAgainstBaseURL: false)
+            else {
                 continue
             }
             components.path = ""

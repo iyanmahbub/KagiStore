@@ -1,3 +1,9 @@
+//
+//  SearchBarView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Inline search field used at the top of the Store and Library

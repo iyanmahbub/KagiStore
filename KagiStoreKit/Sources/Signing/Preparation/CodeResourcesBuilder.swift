@@ -1,3 +1,9 @@
+//
+//  CodeResourcesBuilder.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CryptoKit
 import Foundation
 
@@ -26,14 +32,18 @@ enum CodeResourcesBuilder {
     /// Produces the CodeResources plist for the bundle at
     /// `bundleDirectory`, excluding `mainExecutableName` (the executable
     /// hashes itself through the code directory, not the seal).
-    static func build(bundleDirectory: URL,
-                      mainExecutableName: String?) throws -> Data {
+    static func build(
+        bundleDirectory: URL,
+        mainExecutableName: String?
+    ) throws -> Data {
         let manager = FileManager.default
         let rootPath = bundleDirectory.standardizedFileURL.path
-        guard let enumerator = manager.enumerator(
-            at: bundleDirectory,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: []) else {
+        guard
+            let enumerator = manager.enumerator(
+                at: bundleDirectory,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                options: [])
+        else {
             throw BuildError.unreadableBundle(bundleDirectory)
         }
 
@@ -57,8 +67,10 @@ enum CodeResourcesBuilder {
             let values = try? entry.url.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             if values?.isSymbolicLink == true {
-                guard let target = try? manager.destinationOfSymbolicLink(
-                    atPath: entry.url.path) else {
+                guard
+                    let target = try? manager.destinationOfSymbolicLink(
+                        atPath: entry.url.path)
+                else {
                     throw BuildError.unreadableFile(entry.url)
                 }
                 files2[entry.path] = ["symlink": target]
@@ -69,7 +81,8 @@ enum CodeResourcesBuilder {
                 throw BuildError.unreadableFile(entry.url)
             }
             let sha1 = Data(Insecure.SHA1.hash(data: data))
-            let optional = entry.path.contains(".lproj/")
+            let optional =
+                entry.path.contains(".lproj/")
                 && !entry.path.hasPrefix("Base.lproj/")
             if optional {
                 files[entry.path] = ["hash": sha1, "optional": true]
@@ -81,8 +94,10 @@ enum CodeResourcesBuilder {
             }
             let sha256 = SHA256.hash(data)
             if optional {
-                files2[entry.path] = ["hash": sha1, "hash2": sha256,
-                                      "optional": true]
+                files2[entry.path] = [
+                    "hash": sha1, "hash2": sha256,
+                    "optional": true,
+                ]
             } else {
                 files2[entry.path] = ["hash": sha1, "hash2": sha256]
             }
@@ -113,7 +128,8 @@ enum CodeResourcesBuilder {
             "rules": rules,
             "rules2": rules2,
         ]
-        return try PropertyListSerialization.data(fromPropertyList: root,
-                                                 format: .xml, options: 0)
+        return try PropertyListSerialization.data(
+            fromPropertyList: root,
+            format: .xml, options: 0)
     }
 }

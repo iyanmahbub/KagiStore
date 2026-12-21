@@ -1,3 +1,9 @@
+//
+//  InstallTypes.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A request to get a package onto the device.
@@ -45,18 +51,20 @@ public struct InstallRequest: Sendable {
     public let expectedChecksum: String?
     public let expectedSize: Int64?
 
-    public init(source: Source, channel: Channel,
-                identityReference: String? = nil,
-                entitlementOverrides: [String: Any] = [:],
-                increaseMemoryLimit: Bool = false,
-                workspaceDirectory: URL,
-                deviceUDID: String? = nil,
-                edits: PackageEditOptions? = nil,
-                injections: [URL] = [],
-                injectionOptions: InjectionOptions = InjectionOptions(),
-                appGroups: Set<String>? = nil,
-                expectedChecksum: String? = nil,
-                expectedSize: Int64? = nil) {
+    public init(
+        source: Source, channel: Channel,
+        identityReference: String? = nil,
+        entitlementOverrides: [String: Any] = [:],
+        increaseMemoryLimit: Bool = false,
+        workspaceDirectory: URL,
+        deviceUDID: String? = nil,
+        edits: PackageEditOptions? = nil,
+        injections: [URL] = [],
+        injectionOptions: InjectionOptions = InjectionOptions(),
+        appGroups: Set<String>? = nil,
+        expectedChecksum: String? = nil,
+        expectedSize: Int64? = nil
+    ) {
         self.source = source
         self.channel = channel
         self.identityReference = identityReference
@@ -116,8 +124,10 @@ public struct InstallProgress: Equatable, Sendable {
     public let bytesReceived: Int64?
     public let bytesExpected: Int64?
 
-    public init(stage: InstallStage, fraction: Double, detail: String? = nil,
-                bytesReceived: Int64? = nil, bytesExpected: Int64? = nil) {
+    public init(
+        stage: InstallStage, fraction: Double, detail: String? = nil,
+        bytesReceived: Int64? = nil, bytesExpected: Int64? = nil
+    ) {
         self.stage = stage
         self.fraction = min(max(fraction, 0), 1)
         self.detail = detail

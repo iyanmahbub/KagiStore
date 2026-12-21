@@ -1,3 +1,9 @@
+//
+//  TweaksView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -13,10 +19,12 @@ struct TweaksView: View {
             Section {
                 Label {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(packageOptionsStore.injections.isEmpty
-                             ? "No tweak payloads selected"
-                             : "\(packageOptionsStore.injections.count) payload(s) selected")
-                            .font(.headline)
+                        Text(
+                            packageOptionsStore.injections.isEmpty
+                                ? "No tweak payloads selected"
+                                : "\(packageOptionsStore.injections.count) payload(s) selected"
+                        )
+                        .font(.headline)
                         Text("Tweak injection is applied to the next supported install before signing.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -40,11 +48,14 @@ struct TweaksView: View {
                 Button {
                     showingPackageOptions = true
                 } label: {
-                    Label("Configure tweaks and package options",
-                          systemImage: "slider.horizontal.3")
+                    Label(
+                        "Configure tweaks and package options",
+                        systemImage: "slider.horizontal.3")
                 }
             } footer: {
-                Text("The same Package Options used by Store installs holds the selected .dylib or .deb files. File access is session-scoped; reselect payloads after relaunch.")
+                Text(
+                    "The same Package Options used by Store installs holds the selected .dylib or .deb files. File access is session-scoped; reselect payloads after relaunch."
+                )
             }
         }
         .navigationTitle("Tweaks")

@@ -1,3 +1,9 @@
+//
+//  GitHubRepository.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A GitHub repository referenced by owner and name, recognized from a
@@ -57,12 +63,14 @@ public struct GitHubRepository: Equatable, Hashable, Sendable {
         var repo = components[1]
         if repo.hasSuffix(".git") { repo = String(repo.dropLast(4)) }
 
-        let allowed = CharacterSet(charactersIn:
-            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
+        let allowed = CharacterSet(
+            charactersIn:
+                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
         guard !owner.isEmpty, !repo.isEmpty, owner != ".", owner != "..",
-              repo != ".", repo != "..",
-              owner.unicodeScalars.allSatisfy(allowed.contains),
-              repo.unicodeScalars.allSatisfy(allowed.contains) else {
+            repo != ".", repo != "..",
+            owner.unicodeScalars.allSatisfy(allowed.contains),
+            repo.unicodeScalars.allSatisfy(allowed.contains)
+        else {
             throw RepositoryError.invalidRepository
         }
         self.owner = owner
@@ -73,7 +81,8 @@ public struct GitHubRepository: Equatable, Hashable, Sendable {
     /// plain `github.com` page link or the releases API endpoint.
     public static func parse(sourceURL: URL) -> GitHubRepository? {
         guard let host = sourceURL.host?.lowercased(),
-              host == "github.com" || host == "api.github.com" else { return nil }
+            host == "github.com" || host == "api.github.com"
+        else { return nil }
         return try? GitHubRepository(sourceURL.absoluteString)
     }
 

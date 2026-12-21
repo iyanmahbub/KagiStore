@@ -1,3 +1,9 @@
+//
+//  BackupBundle.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A portable archive of the store's configuration: sources, settings,
@@ -27,8 +33,10 @@ public enum BackupBundle {
         public let password: String
         public let profile: Data?
 
-        public init(label: String, p12: Data, password: String,
-                    profile: Data? = nil) {
+        public init(
+            label: String, p12: Data, password: String,
+            profile: Data? = nil
+        ) {
             self.label = label
             self.p12 = p12
             self.password = password
@@ -42,8 +50,10 @@ public enum BackupBundle {
         public let settingsJSON: Data
         public let certificates: [SavedCertificate]
 
-        public init(sourcesJSON: Data, settingsJSON: Data,
-                    certificates: [SavedCertificate]) {
+        public init(
+            sourcesJSON: Data, settingsJSON: Data,
+            certificates: [SavedCertificate]
+        ) {
             self.sourcesJSON = sourcesJSON
             self.settingsJSON = settingsJSON
             self.certificates = certificates
@@ -84,16 +94,19 @@ public enum BackupBundle {
 
     /// Builds the zip archive.
     public static func encode(_ contents: Contents) throws -> Data {
-        guard !contents.sourcesJSON.isEmpty || !contents.certificates.isEmpty
-                || !contents.settingsJSON.isEmpty else {
+        guard
+            !contents.sourcesJSON.isEmpty || !contents.certificates.isEmpty
+                || !contents.settingsJSON.isEmpty
+        else {
             throw BackupError.emptyBundle
         }
         var writer = ZipArchiveWriter()
         let manifest = Manifest(
             created: ISO8601DateFormatter().string(from: Date()),
             format: currentFormat)
-        try writer.addFile(path: manifestName,
-                           data: try JSONEncoder().encode(manifest))
+        try writer.addFile(
+            path: manifestName,
+            data: try JSONEncoder().encode(manifest))
         if !contents.sourcesJSON.isEmpty {
             try writer.addFile(path: sourcesName, data: contents.sourcesJSON)
         }
@@ -107,16 +120,19 @@ public enum BackupBundle {
             if let profile = certificate.profile {
                 try writer.addFile(path: stem + ".mobileprovision", data: profile)
             }
-            index.append(.init(label: certificate.label,
-                              password: certificate.password,
-                              packagePath: stem + ".p12",
-                              profilePath: certificate.profile == nil
-                                ? nil : stem + ".mobileprovision"))
+            index.append(
+                .init(
+                    label: certificate.label,
+                    password: certificate.password,
+                    packagePath: stem + ".p12",
+                    profilePath: certificate.profile == nil
+                        ? nil : stem + ".mobileprovision"))
         }
         if !index.isEmpty {
             let encoded = try JSONEncoder().encode(CertificateIndex(items: index))
-            try writer.addFile(path: certificatesPrefix + "index.json",
-                               data: encoded)
+            try writer.addFile(
+                path: certificatesPrefix + "index.json",
+                data: encoded)
         }
         return writer.serialized()
     }
@@ -128,8 +144,11 @@ public enum BackupBundle {
             throw BackupError.missingEntry(manifestName)
         }
         let manifestData = try reader.extract(manifestEntry)
-        guard let manifest = try? JSONDecoder().decode(Manifest.self,
-                                                       from: manifestData) else {
+        guard
+            let manifest = try? JSONDecoder().decode(
+                Manifest.self,
+                from: manifestData)
+        else {
             throw BackupError.undecodable("manifest")
         }
         guard manifest.format == 1 || manifest.format == currentFormat else {
@@ -151,23 +170,26 @@ public enum BackupBundle {
             case 1:
                 let legacy: LegacyV1CertificateIndex
                 do {
-                    legacy = try JSONDecoder().decode(LegacyV1CertificateIndex.self,
-                                                       from: indexData)
+                    legacy = try JSONDecoder().decode(
+                        LegacyV1CertificateIndex.self,
+                        from: indexData)
                 } catch {
                     throw BackupError.undecodable("format 1 certificate index")
                 }
                 for (position, item) in legacy.items.enumerated() {
                     let stem = certificatesPrefix + String(format: "%02d", position)
-                    certificates.append(try decodeCertificate(
-                        reader: reader, label: item.label, password: item.password,
-                        packagePath: stem + ".p12",
-                        profilePath: item.hasProfile ? stem + ".mobileprovision" : nil))
+                    certificates.append(
+                        try decodeCertificate(
+                            reader: reader, label: item.label, password: item.password,
+                            packagePath: stem + ".p12",
+                            profilePath: item.hasProfile ? stem + ".mobileprovision" : nil))
                 }
             case _ where manifest.format == currentFormat:
                 let index: CertificateIndex
                 do {
-                    index = try JSONDecoder().decode(CertificateIndex.self,
-                                                     from: indexData)
+                    index = try JSONDecoder().decode(
+                        CertificateIndex.self,
+                        from: indexData)
                 } catch {
                     throw BackupError.undecodable("certificate index")
                 }
@@ -176,24 +198,29 @@ public enum BackupBundle {
                     let expectedPackage = stem + ".p12"
                     let expectedProfile = stem + ".mobileprovision"
                     guard item.packagePath == expectedPackage,
-                          item.profilePath == nil || item.profilePath == expectedProfile else {
+                        item.profilePath == nil || item.profilePath == expectedProfile
+                    else {
                         throw BackupError.undecodable("unsafe certificate archive path")
                     }
-                    certificates.append(try decodeCertificate(
-                        reader: reader, label: item.label, password: item.password,
-                        packagePath: item.packagePath,
-                        profilePath: item.profilePath))
+                    certificates.append(
+                        try decodeCertificate(
+                            reader: reader, label: item.label, password: item.password,
+                            packagePath: item.packagePath,
+                            profilePath: item.profilePath))
                 }
             default:
                 throw BackupError.unsupportedFormat(manifest.format)
             }
         }
-        guard !sourcesJSON.isEmpty || !settingsJSON.isEmpty
-                || !certificates.isEmpty else {
+        guard
+            !sourcesJSON.isEmpty || !settingsJSON.isEmpty
+                || !certificates.isEmpty
+        else {
             throw BackupError.emptyBundle
         }
-        return Contents(sourcesJSON: sourcesJSON, settingsJSON: settingsJSON,
-                        certificates: certificates)
+        return Contents(
+            sourcesJSON: sourcesJSON, settingsJSON: settingsJSON,
+            certificates: certificates)
     }
 
     private static func decodeCertificate(
@@ -216,7 +243,8 @@ public enum BackupBundle {
         } else {
             profile = nil
         }
-        return SavedCertificate(label: label, p12: package,
-                                password: password, profile: profile)
+        return SavedCertificate(
+            label: label, p12: package,
+            password: password, profile: profile)
     }
 }

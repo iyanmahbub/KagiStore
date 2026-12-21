@@ -1,3 +1,9 @@
+//
+//  ProvisionedAnisetteProvider.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Generates Anisette v3 headers only for an explicitly supplied, validated
@@ -9,9 +15,11 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
     private let generator: AnisetteGenerator
     private let deviceName: String?
 
-    public init(serverURL: URL?, vault: CredentialVault,
-                generator: AnisetteGenerator = AnisetteGenerator(),
-                deviceName: String? = nil) {
+    public init(
+        serverURL: URL?, vault: CredentialVault,
+        generator: AnisetteGenerator = AnisetteGenerator(),
+        deviceName: String? = nil
+    ) {
         self.serverURL = serverURL
         self.vault = vault
         self.generator = generator
@@ -20,7 +28,8 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
 
     public func headers() async throws -> [String: String] {
         guard let selectedURL = serverURL,
-              let endpoint = AnisetteServerURL.validatedServerURL(selectedURL.absoluteString) else {
+            let endpoint = AnisetteServerURL.validatedServerURL(selectedURL.absoluteString)
+        else {
             throw AnisetteGenerator.GenerationError.invalidServerURL
         }
         let existing = AnisetteRecordVault.load(serverURL: endpoint, vault: vault)

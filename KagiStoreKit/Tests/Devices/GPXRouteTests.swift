@@ -1,3 +1,9 @@
+//
+//  GPXRouteTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -12,19 +18,21 @@ final class GPXRouteTests: XCTestCase {
     }
 
     func testTrackTimesBecomeOffsets() throws {
-        let route = try parse("""
-        <?xml version="1.0"?>
-        <gpx version="1.1"><name>Morning</name><trk><trkseg>
-          <trkpt lat="48.85" lon="2.35"><time>2026-11-01T10:00:00Z</time></trkpt>
-          <trkpt lat="48.86" lon="2.36"><time>2026-11-01T10:00:30.5Z</time></trkpt>
-        </trkseg></trk></gpx>
-        """)
+        let route = try parse(
+            """
+            <?xml version="1.0"?>
+            <gpx version="1.1"><name>Morning</name><trk><trkseg>
+              <trkpt lat="48.85" lon="2.35"><time>2026-11-01T10:00:00Z</time></trkpt>
+              <trkpt lat="48.86" lon="2.36"><time>2026-11-01T10:00:30.5Z</time></trkpt>
+            </trkseg></trk></gpx>
+            """)
         XCTAssertEqual(route.name, "Morning")
         XCTAssertEqual(route.coordinateCount, 2)
         XCTAssertEqual(route.points[0].latitude, 48.85, accuracy: 0.0001)
         XCTAssertEqual(route.points[0].offset, 0)
-        XCTAssertEqual(route.points[1].offset, 30.5, accuracy: 0.001,
-                       "fractional seconds parse and become offsets from the start")
+        XCTAssertEqual(
+            route.points[1].offset, 30.5, accuracy: 0.001,
+            "fractional seconds parse and become offsets from the start")
         XCTAssertEqual(route.duration, 30.5, accuracy: 0.001)
     }
 
@@ -52,10 +60,11 @@ final class GPXRouteTests: XCTestCase {
     }
 
     func testDThreeWaypointsWithoutTimesWithLineBreak() throws {
-        let route = try parse("""
-        <gpx version="1.1"><wpt lat="1.5" lon="2.5"/><wpt lat="3.5" lon="4.5"/>
-        <wpt lat="5.5" lon="6.5"/></gpx>
-        """)
+        let route = try parse(
+            """
+            <gpx version="1.1"><wpt lat="1.5" lon="2.5"/><wpt lat="3.5" lon="4.5"/>
+            <wpt lat="5.5" lon="6.5"/></gpx>
+            """)
         XCTAssertEqual(route.coordinateCount, 3)
         XCTAssertEqual(route.points.map(\.offset), [0, 1, 2])
         if route.points.count > 2 {
@@ -66,24 +75,27 @@ final class GPXRouteTests: XCTestCase {
     func testMixedTimesFallBackToEvenSpacing() throws {
         // One point without a time disqualifies the whole file from
         // time-based offsets — playback must not jump.
-        let route = try parse("""
-        <gpx version="1.1"><trk><trkseg>
-          <trkpt lat="1" lon="1"><time>2026-11-01T10:00:00Z</time></trkpt>
-          <trkpt lat="2" lon="2"/>
-        </trkseg></trk></gpx>
-        """)
+        let route = try parse(
+            """
+            <gpx version="1.1"><trk><trkseg>
+              <trkpt lat="1" lon="1"><time>2026-11-01T10:00:00Z</time></trkpt>
+              <trkpt lat="2" lon="2"/>
+            </trkseg></trk></gpx>
+            """)
         XCTAssertEqual(route.points.map(\.offset), [0, 1])
     }
 
     func testTrackPointsAndWaypointsBothCount() throws {
-        let route = try parse("""
-        <gpx version="1.1">
-          <wpt lat="1" lon="1"/>
-          <trk><trkseg><trkpt lat="2" lon="2"/></trkseg></trk>
-        </gpx>
-        """)
-        XCTAssertEqual(route.coordinateCount, 2,
-                       "document order: the waypoint and the track point both load")
+        let route = try parse(
+            """
+            <gpx version="1.1">
+              <wpt lat="1" lon="1"/>
+              <trk><trkseg><trkpt lat="2" lon="2"/></trkseg></trk>
+            </gpx>
+            """)
+        XCTAssertEqual(
+            route.coordinateCount, 2,
+            "document order: the waypoint and the track point both load")
     }
 
     func testNameFallsBackToTheDefault() throws {
@@ -112,19 +124,23 @@ final class GPXRouteTests: XCTestCase {
     }
 
     func testPointAtClampsToTheRouteEnds() throws {
-        let route = try parse("""
-        <gpx version="1.1"><trk><trkseg>
-          <trkpt lat="1" lon="1"><time>2026-11-01T10:00:00Z</time></trkpt>
-          <trkpt lat="2" lon="2"><time>2026-11-01T10:00:10Z</time></trkpt>
-        </trkseg></trk></gpx>
-        """)
-        XCTAssertEqual(route.point(at: -5)?.latitude, 1,
-                       "before the start holds the first point")
-        XCTAssertEqual(route.point(at: 4)?.latitude ?? 0, 1.4,
-                       accuracy: 0.0001,
-                       "mid-route interpolates between the bracketing points")
-        XCTAssertEqual(route.point(at: 999)?.latitude, 2,
-                       "past the end holds the last point")
+        let route = try parse(
+            """
+            <gpx version="1.1"><trk><trkseg>
+              <trkpt lat="1" lon="1"><time>2026-11-01T10:00:00Z</time></trkpt>
+              <trkpt lat="2" lon="2"><time>2026-11-01T10:00:10Z</time></trkpt>
+            </trkseg></trk></gpx>
+            """)
+        XCTAssertEqual(
+            route.point(at: -5)?.latitude, 1,
+            "before the start holds the first point")
+        XCTAssertEqual(
+            route.point(at: 4)?.latitude ?? 0, 1.4,
+            accuracy: 0.0001,
+            "mid-route interpolates between the bracketing points")
+        XCTAssertEqual(
+            route.point(at: 999)?.latitude, 2,
+            "past the end holds the last point")
     }
 
     func testDefaultNameComesFromTheFileURL() throws {
@@ -134,7 +150,8 @@ final class GPXRouteTests: XCTestCase {
             .write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         let route = try GPXRoute.parse(contentsOf: url)
-        XCTAssertEqual(route.name, "evening-ride",
-                       "a file without <name> keeps its file name")
+        XCTAssertEqual(
+            route.name, "evening-ride",
+            "a file without <name> keeps its file name")
     }
 }

@@ -1,3 +1,9 @@
+//
+//  CertificateVaultKeys.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Keychain storage keys for imported certificate material.

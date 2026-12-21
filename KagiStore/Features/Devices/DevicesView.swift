@@ -1,3 +1,9 @@
+//
+//  DevicesView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Device management entry point. Pairing records are the currently supported
@@ -22,9 +28,11 @@ struct DevicesView: View {
             Section {
                 Label("Developer Portal registration is unavailable", systemImage: "lock.shield")
                     .font(.subheadline)
-                Text("Device registration requires an authenticated Apple developer session. No relay token or imported pairing record is used as an Apple account credential.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Device registration requires an authenticated Apple developer session. No relay token or imported pairing record is used as an Apple account credential."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             } header: {
                 Text("Apple registration")
             }

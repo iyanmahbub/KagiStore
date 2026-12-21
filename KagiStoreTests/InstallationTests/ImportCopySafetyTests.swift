@@ -1,3 +1,9 @@
+//
+//  ImportCopySafetyTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -19,10 +25,12 @@ final class ImportCopySafetyTests: XCTestCase {
             .appendingPathComponent("ImportCopy-\(UUID().uuidString)")
         source = root.appendingPathComponent("source")
         destination = root.appendingPathComponent("destination")
-        try FileManager.default.createDirectory(at: source,
-                                                withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: destination,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: source,
+            withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: destination,
+            withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
@@ -41,8 +49,9 @@ final class ImportCopySafetyTests: XCTestCase {
 
         let copied = try SecurityScopedFileCopier.copy(from: file, to: destination)
         XCTAssertEqual(try Data(contentsOf: copied), Data("package-bytes".utf8))
-        XCTAssertTrue(copied.lastPathComponent.hasSuffix("package.ipa"),
-                      "the staged name keeps the original file name")
+        XCTAssertTrue(
+            copied.lastPathComponent.hasSuffix("package.ipa"),
+            "the staged name keeps the original file name")
         XCTAssertEqual(try destinationContents().count, 1)
     }
 
@@ -56,24 +65,29 @@ final class ImportCopySafetyTests: XCTestCase {
         XCTAssertThrowsError(
             try SecurityScopedFileCopier.copy(from: link, to: destination)
         ) { error in
-            XCTAssertEqual(error as? SecurityScopedFileCopier.CopyError,
-                           .notRegularFile)
+            XCTAssertEqual(
+                error as? SecurityScopedFileCopier.CopyError,
+                .notRegularFile)
         }
-        XCTAssertEqual(try destinationContents(), [],
-                       "a refused link leaves nothing behind")
-        XCTAssertEqual(try Data(contentsOf: secret), Data("top secret".utf8),
-                       "the link's target is never touched")
+        XCTAssertEqual(
+            try destinationContents(), [],
+            "a refused link leaves nothing behind")
+        XCTAssertEqual(
+            try Data(contentsOf: secret), Data("top secret".utf8),
+            "the link's target is never touched")
     }
 
     func testPlainDirectorySourceIsRefused() throws {
         let folder = source.appendingPathComponent("folder")
-        try FileManager.default.createDirectory(at: folder,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: folder,
+            withIntermediateDirectories: true)
         XCTAssertThrowsError(
             try SecurityScopedFileCopier.copy(from: folder, to: destination)
         ) { error in
-            XCTAssertEqual(error as? SecurityScopedFileCopier.CopyError,
-                           .notRegularFile)
+            XCTAssertEqual(
+                error as? SecurityScopedFileCopier.CopyError,
+                .notRegularFile)
         }
         XCTAssertEqual(try destinationContents(), [])
     }
@@ -82,13 +96,17 @@ final class ImportCopySafetyTests: XCTestCase {
         let file = source.appendingPathComponent("big.bin")
         try Data(repeating: 0x7A, count: 4_096).write(to: file)
 
-        XCTAssertThrowsError(try SecurityScopedFileCopier.copy(
-            from: file, to: destination, maximumSize: 1_024)) { error in
-                XCTAssertEqual(error as? SecurityScopedFileCopier.CopyError,
-                               .exceedsMaximumSize)
-            }
-        XCTAssertEqual(try destinationContents(), [],
-                       "the size guard must not leave a partial copy")
+        XCTAssertThrowsError(
+            try SecurityScopedFileCopier.copy(
+                from: file, to: destination, maximumSize: 1_024)
+        ) { error in
+            XCTAssertEqual(
+                error as? SecurityScopedFileCopier.CopyError,
+                .exceedsMaximumSize)
+        }
+        XCTAssertEqual(
+            try destinationContents(), [],
+            "the size guard must not leave a partial copy")
     }
 
     func testPreferredNameCannotEscapeTheDestination() throws {
@@ -97,11 +115,13 @@ final class ImportCopySafetyTests: XCTestCase {
 
         let copied = try SecurityScopedFileCopier.copy(
             from: file, to: destination, preferredName: "../../evil.txt")
-        XCTAssertEqual(copied.deletingLastPathComponent().path,
-                       destination.path,
-                       "traversal in the preferred name is neutralized")
-        XCTAssertTrue(copied.lastPathComponent.hasSuffix("-evil.txt"),
-                      "staged under the sanitized name, got \(copied.lastPathComponent)")
+        XCTAssertEqual(
+            copied.deletingLastPathComponent().path,
+            destination.path,
+            "traversal in the preferred name is neutralized")
+        XCTAssertTrue(
+            copied.lastPathComponent.hasSuffix("-evil.txt"),
+            "staged under the sanitized name, got \(copied.lastPathComponent)")
         XCTAssertFalse(copied.lastPathComponent.contains(".."))
         XCTAssertEqual(try Data(contentsOf: copied), Data("payload".utf8))
     }

@@ -1,3 +1,9 @@
+//
+//  AlternateSourceParser.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Parses the simpler app-list dialects that feeds in the wild publish.
@@ -22,7 +28,8 @@ public struct AlternateSourceParser: Sendable {
     /// not recognizable at all.
     public func parse(_ data: Data, feedURL: URL) -> AppSource? {
         guard let root = try? JSONSerialization.jsonObject(with: data),
-              let apps = extractApps(from: root) else {
+            let apps = extractApps(from: root)
+        else {
             return nil
         }
 
@@ -42,9 +49,10 @@ public struct AlternateSourceParser: Sendable {
             }
         }
 
-        return AppSource(id: feedURL, name: name, identifier: identifier,
-                         sourceDescription: description, iconURL: iconURL,
-                         apps: storeApps, news: [])
+        return AppSource(
+            id: feedURL, name: name, identifier: identifier,
+            sourceDescription: description, iconURL: iconURL,
+            apps: storeApps, news: [])
     }
 
     /// True when the document looks like one of the supported dialects.
@@ -54,7 +62,8 @@ public struct AlternateSourceParser: Sendable {
             return !array.isEmpty
         }
         if let object = root as? [String: Any],
-           let apps = object["apps"] as? [[String: Any]] {
+            let apps = object["apps"] as? [[String: Any]]
+        {
             return !apps.isEmpty && object["news"] == nil
         }
         return false
@@ -67,7 +76,8 @@ public struct AlternateSourceParser: Sendable {
             return array
         }
         if let object = root as? [String: Any],
-           let apps = object["apps"] as? [[String: Any]] {
+            let apps = object["apps"] as? [[String: Any]]
+        {
             return apps
         }
         return nil
@@ -77,7 +87,8 @@ public struct AlternateSourceParser: Sendable {
         guard let name = json["name"] as? String else { return nil }
 
         // Identifier spellings across dialects, in order of preference.
-        let identifier = (json["bundleIdentifier"] as? String)
+        let identifier =
+            (json["bundleIdentifier"] as? String)
             ?? (json["bundleID"] as? String)
             ?? (json["identifier"] as? String)
             ?? (json["bundle_id"] as? String)
@@ -85,10 +96,12 @@ public struct AlternateSourceParser: Sendable {
 
         let subtitle = json["subtitle"] as? String ?? json["tagline"] as? String
         let description = json["description"] as? String
-        let developer = (json["developerName"] as? String)
+        let developer =
+            (json["developerName"] as? String)
             ?? (json["author"] as? String)
             ?? (json["developer"] as? String)
-        let icon = (json["iconURL"] as? String).flatMap(URL.init(string:))
+        let icon =
+            (json["iconURL"] as? String).flatMap(URL.init(string:))
             ?? (json["icon"] as? String).flatMap(URL.init(string:))
         let category = AppCategory(normalizing: json["category"] as? String ?? "")
         let website = (json["websiteURL"] as? String).flatMap(URL.init(string:))
@@ -102,7 +115,8 @@ public struct AlternateSourceParser: Sendable {
                 return makeVersion(versionJSON, versionString: versionString)
             }
         } else if let versionString = json["version"] as? String {
-            let linkString = (json["download"] as? String)
+            let linkString =
+                (json["download"] as? String)
                 ?? (json["url"] as? String)
                 ?? (json["ipa"] as? String)
             if let linkString, let linkURL = URL(string: linkString) {
@@ -119,34 +133,41 @@ public struct AlternateSourceParser: Sendable {
 
         guard !versions.isEmpty else { return nil }
 
-        return StoreApp(bundleIdentifier: identifier, name: name,
-                        subtitle: subtitle, appDescription: description,
-                        developerName: developer, iconURL: icon,
-                        category: category, versions: versions,
-                        websiteURL: website)
+        return StoreApp(
+            bundleIdentifier: identifier, name: name,
+            subtitle: subtitle, appDescription: description,
+            developerName: developer, iconURL: icon,
+            category: category, versions: versions,
+            websiteURL: website)
     }
 
-    private static func makeVersion(_ json: [String: Any],
-                                    versionString: String) -> AppVersion? {
+    private static func makeVersion(
+        _ json: [String: Any],
+        versionString: String
+    ) -> AppVersion? {
         var links: [AppDownloadLink] = []
         if let rawLinks = json["links"] as? [[String: Any]] {
             for rawLink in rawLinks {
                 guard let linkString = rawLink["url"] as? String,
-                      let url = URL(string: linkString) else { continue }
-                let size = (rawLink["size"] as? Int64)
+                    let url = URL(string: linkString)
+                else { continue }
+                let size =
+                    (rawLink["size"] as? Int64)
                     ?? (rawLink["size"] as? Int).map(Int64.init)
                 links.append(AppDownloadLink(url: url, size: size))
             }
         } else if let linkString = (json["download"] as? String) ?? (json["url"] as? String),
-                  let url = URL(string: linkString) {
+            let url = URL(string: linkString)
+        {
             let size = (json["size"] as? Int64) ?? (json["size"] as? Int).map(Int64.init)
             links.append(AppDownloadLink(url: url, size: size))
         }
         guard !links.isEmpty else { return nil }
-        return AppVersion(versionString: versionString,
-                          date: (json["date"] as? String).flatMap(parseDate),
-                          localizedDescription: json["description"] as? String,
-                          links: links)
+        return AppVersion(
+            versionString: versionString,
+            date: (json["date"] as? String).flatMap(parseDate),
+            localizedDescription: json["description"] as? String,
+            links: links)
     }
 
     private static func parseDate(_ raw: String) -> Date? {

@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AppleRegisteredDeviceSelector.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import Foundation
 
@@ -27,10 +32,12 @@ public enum AppleRegisteredDeviceSelector {
         let currentFamily = deviceFamily(in: currentDeviceModel ?? "")
         let supported = devices.compactMap { device -> (udid: String, name: String)? in
             guard let normalized = DeviceUDID.normalize(device.udid),
-                  DeviceUDID.isSupported(normalized) else { return nil }
+                DeviceUDID.isSupported(normalized)
+            else { return nil }
             let description = "\(device.deviceClass) \(device.name)".lowercased()
             guard let family = deviceFamily(in: description),
-                  currentFamily == nil || family == currentFamily else { return nil }
+                currentFamily == nil || family == currentFamily
+            else { return nil }
             return (normalized, device.name)
         }
         let preferred = supported.filter {
@@ -53,7 +60,8 @@ public enum AppleIDDeviceUDIDResolver {
     public static func resolve(requestedUDID: String?, registeredUDID: String?) -> String? {
         for candidate in [requestedUDID, registeredUDID].compactMap({ $0 }) {
             guard let normalized = DeviceUDID.normalize(candidate),
-                  DeviceUDID.isSupported(normalized) else { continue }
+                DeviceUDID.isSupported(normalized)
+            else { continue }
             return normalized
         }
         return nil

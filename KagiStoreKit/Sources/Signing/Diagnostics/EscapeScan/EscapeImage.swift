@@ -1,3 +1,9 @@
+//
+//  EscapeImage.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Bounds-checked segment/section view of one arm64 Mach-O slice,
@@ -36,15 +42,18 @@ struct EscapeImage {
         case 0xcafebabe, 0xcafebabf:
             let wide = reader.u32be(0) == 0xcafebabf
             let stride = wide ? 32 : 20
-            let count = min(Int(reader.u32be(4) ?? 0),
-                            max((bytes.count - 8) / stride, 0))
+            let count = min(
+                Int(reader.u32be(4) ?? 0),
+                max((bytes.count - 8) / stride, 0))
             return (0..<max(count, 0)).compactMap { index in
                 let entry = 8 + index * stride
                 guard reader.u32be(entry) == _arm64 else { return nil }
-                let offset = wide
+                let offset =
+                    wide
                     ? reader.u64be(entry + 8).flatMap { Int(exactly: $0) }
                     : reader.u32be(entry + 8).map(Int.init)
-                let size = wide
+                let size =
+                    wide
                     ? reader.u64be(entry + 16).flatMap { Int(exactly: $0) }
                     : reader.u32be(entry + 12).map(Int.init)
                 guard let offset, let size else { return nil }
@@ -59,27 +68,32 @@ struct EscapeImage {
 
     init?(bytes: UnsafeRawBufferPointer, slice: Range<Int>) {
         self.slice = slice
-        let reader = _Reader(bytes: bytes, base: slice.lowerBound,
-                             limit: slice.upperBound)
+        let reader = _Reader(
+            bytes: bytes, base: slice.lowerBound,
+            limit: slice.upperBound)
         guard reader.u32(0) == 0xfeedfacf,
-              let commands = reader.u32(16),
-              let commandsSize = reader.u32(20) else { return nil }
-        commandsEnd = min(slice.lowerBound + 32 + Int(commandsSize),
-                          slice.upperBound)
+            let commands = reader.u32(16),
+            let commandsSize = reader.u32(20)
+        else { return nil }
+        commandsEnd = min(
+            slice.lowerBound + 32 + Int(commandsSize),
+            slice.upperBound)
 
         var cursor = 32
         for _ in 0..<min(commands, 4096) {
             guard let command = reader.u32(cursor),
-                  let size = reader.u32(cursor + 4).map(Int.init),
-                  size >= 8 else { break }
+                let size = reader.u32(cursor + 4).map(Int.init),
+                size >= 8
+            else { break }
 
             switch command {
             case 0x19: _readSegment(reader, at: cursor)
             case 0x2:
                 if let symoff = reader.u32(cursor + 8),
-                   let nsyms = reader.u32(cursor + 12),
-                   let stroff = reader.u32(cursor + 16),
-                   let strsize = reader.u32(cursor + 20) {
+                    let nsyms = reader.u32(cursor + 12),
+                    let stroff = reader.u32(cursor + 16),
+                    let strsize = reader.u32(cursor + 20)
+                {
                     _symbols = reader.range(Int(symoff), Int(nsyms) * 16)
                     _strings = reader.range(Int(stroff), Int(strsize))
                 }
@@ -101,8 +115,10 @@ struct EscapeImage {
             let range = reader.range(offset, size)
         else { return }
 
-        segments.append(Segment(name: name, address: address, range: range,
-                                executable: protection & 0x4 != 0))
+        segments.append(
+            Segment(
+                name: name, address: address, range: range,
+                executable: protection & 0x4 != 0))
 
         let count = min(Int(reader.u32(cursor + 64) ?? 0), 1024)
         for index in 0..<count {
@@ -116,8 +132,10 @@ struct EscapeImage {
                 let range = reader.range(Int(offset), size)
             else { continue }
 
-            sections.append(Section(name: reader.name(header), range: range,
-                                    isCode: flags & Self._codeFlags != 0))
+            sections.append(
+                Section(
+                    name: reader.name(header), range: range,
+                    isCode: flags & Self._codeFlags != 0))
         }
     }
 
@@ -139,14 +157,18 @@ struct EscapeImage {
         }
     }
 
-    func symbol(at address: UInt64,
-                in bytes: UnsafeRawBufferPointer) -> String? {
+    func symbol(
+        at address: UInt64,
+        in bytes: UnsafeRawBufferPointer
+    ) -> String? {
         guard let symbols = _symbols, let strings = _strings else { return nil }
         let reader = _Reader(bytes: bytes)
 
         var best: (value: UInt64, index: UInt32)?
-        for entry in stride(from: symbols.lowerBound,
-                            to: symbols.upperBound - 15, by: 16) {
+        for entry in stride(
+            from: symbols.lowerBound,
+            to: symbols.upperBound - 15, by: 16)
+        {
             guard
                 let type = reader.u8(entry + 4),
                 type & 0xe0 == 0, type & 0x0e == 0x0e,
@@ -158,9 +180,11 @@ struct EscapeImage {
         }
 
         guard let best, Int(best.index) < strings.count else { return nil }
-        return reader.cString(strings.lowerBound + Int(best.index),
-                              limit: strings.upperBound)
-            .map { $0.hasPrefix("_") ? String($0.dropFirst()) : $0 }
+        return reader.cString(
+            strings.lowerBound + Int(best.index),
+            limit: strings.upperBound
+        )
+        .map { $0.hasPrefix("_") ? String($0.dropFirst()) : $0 }
     }
 }
 
@@ -179,7 +203,8 @@ private struct _Reader {
 
     func range(_ offset: Int, _ size: Int) -> Range<Int>? {
         guard offset >= 0, size > 0, offset < limit - base,
-              size <= limit - base - offset else { return nil }
+            size <= limit - base - offset
+        else { return nil }
         return (base + offset)..<(base + offset + size)
     }
 
@@ -189,15 +214,17 @@ private struct _Reader {
 
     func u32(_ offset: Int) -> UInt32? {
         range(offset, 4).map {
-            UInt32(littleEndian: bytes.loadUnaligned(
-                fromByteOffset: $0.lowerBound, as: UInt32.self))
+            UInt32(
+                littleEndian: bytes.loadUnaligned(
+                    fromByteOffset: $0.lowerBound, as: UInt32.self))
         }
     }
 
     func u64(_ offset: Int) -> UInt64? {
         range(offset, 8).map {
-            UInt64(littleEndian: bytes.loadUnaligned(
-                fromByteOffset: $0.lowerBound, as: UInt64.self))
+            UInt64(
+                littleEndian: bytes.loadUnaligned(
+                    fromByteOffset: $0.lowerBound, as: UInt64.self))
         }
     }
 
@@ -214,7 +241,8 @@ private struct _Reader {
         guard start >= base, start < end else { return nil }
         var cursor = start
         while cursor < end, bytes[cursor] != 0 { cursor += 1 }
-        return String(decoding: UnsafeRawBufferPointer(
-            rebasing: bytes[start..<cursor]), as: UTF8.self)
+        return String(
+            decoding: UnsafeRawBufferPointer(
+                rebasing: bytes[start..<cursor]), as: UTF8.self)
     }
 }

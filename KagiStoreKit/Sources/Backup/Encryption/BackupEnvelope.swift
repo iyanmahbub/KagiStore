@@ -1,3 +1,9 @@
+//
+//  BackupEnvelope.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CryptoKit
 import Foundation
 
@@ -27,8 +33,10 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
     public let salt: Data
     public let iterations: Int
 
-    public init(version: Int, nonce: Data, sealed: Data,
-                salt: Data = Data(), iterations: Int = 0) {
+    public init(
+        version: Int, nonce: Data, sealed: Data,
+        salt: Data = Data(), iterations: Int = 0
+    ) {
         self.version = version
         self.nonce = nonce
         self.sealed = sealed
@@ -38,15 +46,18 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
 
     /// Seals `plaintext` under an already-derived key. Kept for callers
     /// that manage keys outside the backup-file workflow.
-    public static func seal(_ plaintext: Data,
-                            using key: SymmetricKey) throws -> BackupEnvelope {
+    public static func seal(
+        _ plaintext: Data,
+        using key: SymmetricKey
+    ) throws -> BackupEnvelope {
         let box = try AES.GCM.seal(plaintext, using: key)
         guard let combined = box.combined else {
             throw EnvelopeError.tampered
         }
-        return BackupEnvelope(version: currentVersion,
-                              nonce: box.nonce.withUnsafeBytes { Data($0) },
-                              sealed: combined)
+        return BackupEnvelope(
+            version: currentVersion,
+            nonce: box.nonce.withUnsafeBytes { Data($0) },
+            sealed: combined)
     }
 
     /// Opens the key-based version-1 envelope.
@@ -67,42 +78,52 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
 
     /// Encrypts a portable backup with a passphrase. The passphrase is
     /// never stored in the envelope; each file gets an independent salt.
-    public static func seal(_ plaintext: Data,
-                            password: String) throws -> BackupEnvelope {
+    public static func seal(
+        _ plaintext: Data,
+        password: String
+    ) throws -> BackupEnvelope {
         guard !password.isEmpty else { throw EnvelopeError.invalidPassword }
         let saltKey = SymmetricKey(size: .bits128)
         let salt = saltKey.withUnsafeBytes { Data($0) }
         let rounds = passwordKDFIterations
-        let key = try deriveKey(password: password, salt: salt,
-                                iterations: rounds)
-        let authenticatedMetadata = metadata(version: passwordVersion,
-                                             salt: salt,
-                                             iterations: rounds)
-        let box = try AES.GCM.seal(plaintext, using: key,
-                                   authenticating: authenticatedMetadata)
+        let key = try deriveKey(
+            password: password, salt: salt,
+            iterations: rounds)
+        let authenticatedMetadata = metadata(
+            version: passwordVersion,
+            salt: salt,
+            iterations: rounds)
+        let box = try AES.GCM.seal(
+            plaintext, using: key,
+            authenticating: authenticatedMetadata)
         guard let combined = box.combined else {
             throw EnvelopeError.tampered
         }
-        return BackupEnvelope(version: passwordVersion,
-                              nonce: box.nonce.withUnsafeBytes { Data($0) },
-                              sealed: combined,
-                              salt: salt,
-                              iterations: rounds)
+        return BackupEnvelope(
+            version: passwordVersion,
+            nonce: box.nonce.withUnsafeBytes { Data($0) },
+            sealed: combined,
+            salt: salt,
+            iterations: rounds)
     }
 
     /// Derives the password key with PBKDF2-HMAC-SHA256. Iterations are
     /// bounded both here and on decode to avoid attacker-controlled work.
-    public static func deriveKey(password: String, salt: Data,
-                                 iterations: Int) throws -> SymmetricKey {
+    public static func deriveKey(
+        password: String, salt: Data,
+        iterations: Int
+    ) throws -> SymmetricKey {
         guard !password.isEmpty else { throw EnvelopeError.invalidPassword }
         guard salt.count == saltLength,
-              (minimumKDFIterations...maximumKDFIterations).contains(iterations) else {
+            (minimumKDFIterations...maximumKDFIterations).contains(iterations)
+        else {
             throw EnvelopeError.invalidKDFParameters
         }
         let passwordData = Data(password.utf8)
         let hmacKey = SymmetricKey(data: passwordData)
-        var u = Data(HMAC<CryptoKit.SHA256>.authenticationCode(
-            for: salt + Data([0, 0, 0, 1]), using: hmacKey))
+        var u = Data(
+            HMAC<CryptoKit.SHA256>.authenticationCode(
+                for: salt + Data([0, 0, 0, 1]), using: hmacKey))
         var accumulator = [UInt8](u)
         guard accumulator.count == 32 else {
             throw EnvelopeError.invalidKDFParameters
@@ -130,12 +151,14 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
         }
         guard !password.isEmpty else { throw EnvelopeError.invalidPassword }
         guard salt.count == Self.saltLength,
-              (Self.minimumKDFIterations...Self.maximumKDFIterations)
-                .contains(iterations) else {
+            (Self.minimumKDFIterations...Self.maximumKDFIterations)
+                .contains(iterations)
+        else {
             throw EnvelopeError.invalidKDFParameters
         }
-        let key = try Self.deriveKey(password: password, salt: salt,
-                                     iterations: iterations)
+        let key = try Self.deriveKey(
+            password: password, salt: salt,
+            iterations: iterations)
         do {
             let box = try AES.GCM.SealedBox(combined: sealed)
             guard box.nonce.withUnsafeBytes({ Data($0) }) == nonce else {
@@ -144,9 +167,10 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
             return try AES.GCM.open(
                 box,
                 using: key,
-                authenticating: Self.metadata(version: version,
-                                              salt: salt,
-                                              iterations: iterations))
+                authenticating: Self.metadata(
+                    version: version,
+                    salt: salt,
+                    iterations: iterations))
         } catch let error as EnvelopeError {
             throw error
         } catch {
@@ -154,8 +178,10 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
         }
     }
 
-    private static func metadata(version: Int, salt: Data,
-                                 iterations: Int) -> Data {
+    private static func metadata(
+        version: Int, salt: Data,
+        iterations: Int
+    ) -> Data {
         var data = Data("KagiStore encrypted backup".utf8)
         data.append(0)
         var encodedVersion = UInt32(version).bigEndian

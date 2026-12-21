@@ -1,3 +1,9 @@
+//
+//  AppleIDTwoFactorChallenge.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Apple verification delivery mode supported by the GrandSlam challenge response.
@@ -41,7 +47,8 @@ public enum AppleIDTwoFactorChallenge {
         switch delivery {
         case .trustedDevice:
             guard let triggerURL = secureEndpoint(["trustedDeviceSecondaryAuth"], in: urlBag),
-                  let verifyURL = secureEndpoint(["validateCode"], in: urlBag) else {
+                let verifyURL = secureEndpoint(["validateCode"], in: urlBag)
+            else {
                 throw FramingError.missingEndpoint
             }
             var trigger = URLRequest(url: triggerURL)
@@ -54,8 +61,9 @@ public enum AppleIDTwoFactorChallenge {
                 sessionHeaders: AppleGrandSlamResponse.sessionHeadersOnly(from: sessionHeaders))
         case .sms:
             guard let authURL = secureEndpoint(["auth"], in: urlBag),
-                  let phoneURL = secureEndpoint(["phoneNumberVerification", "verifyPhoneNumber"], in: urlBag),
-                  let verifyURL = secureEndpoint(["phoneNumberSecurityCode", "verifyPhoneNumberSecurityCode"], in: urlBag) else {
+                let phoneURL = secureEndpoint(["phoneNumberVerification", "verifyPhoneNumber"], in: urlBag),
+                let verifyURL = secureEndpoint(["phoneNumberSecurityCode", "verifyPhoneNumberSecurityCode"], in: urlBag)
+            else {
                 throw FramingError.missingEndpoint
             }
             var auth = URLRequest(url: authURL)
@@ -85,11 +93,13 @@ public enum AppleIDTwoFactorChallenge {
         sessionHeaders: [String: String]
     ) throws -> URLRequest {
         let cleanCode = code.trimmingCharacters(in: .whitespaces)
-        guard code.unicodeScalars.allSatisfy({
-                  !CharacterSet.controlCharacters.contains($0)
-              }),
-              (4...12).contains(cleanCode.count),
-              cleanCode.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+        guard
+            code.unicodeScalars.allSatisfy({
+                !CharacterSet.controlCharacters.contains($0)
+            }),
+            (4...12).contains(cleanCode.count),
+            cleanCode.allSatisfy({ $0.isASCII && $0.isNumber })
+        else {
             throw FramingError.invalidCode
         }
         let identity = try identityToken(adsid: adsid, idmsToken: idmsToken)
@@ -131,7 +141,10 @@ public enum AppleIDTwoFactorChallenge {
     private static func secureEndpoint(_ keys: [String], in bag: [String: String]) -> URL? {
         for key in keys {
             if let value = bag[key],
-               let url = AnisetteGenerator.secureHTTPSURL(value) { return url }
+                let url = AnisetteGenerator.secureHTTPSURL(value)
+            {
+                return url
+            }
         }
         return nil
     }

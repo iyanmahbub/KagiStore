@@ -1,3 +1,9 @@
+//
+//  RetryPolicy.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Exponential backoff with a hard attempt ceiling and delay cap.
@@ -6,14 +12,18 @@ public struct RetryPolicy: Sendable, Equatable {
     public let baseDelay: TimeInterval
     public let maxDelay: TimeInterval
 
-    public init(maxAttempts: Int = 3,
-                baseDelay: TimeInterval = 2,
-                maxDelay: TimeInterval = 60) {
+    public init(
+        maxAttempts: Int = 3,
+        baseDelay: TimeInterval = 2,
+        maxDelay: TimeInterval = 60
+    ) {
         precondition(maxAttempts >= 1, "at least one attempt is allowed")
-        precondition(baseDelay.isFinite && baseDelay > 0,
-                     "base delay must be finite and positive")
-        precondition(maxDelay.isFinite && maxDelay > 0,
-                     "maximum delay must be finite and positive")
+        precondition(
+            baseDelay.isFinite && baseDelay > 0,
+            "base delay must be finite and positive")
+        precondition(
+            maxDelay.isFinite && maxDelay > 0,
+            "maximum delay must be finite and positive")
         self.maxAttempts = maxAttempts
         self.baseDelay = baseDelay
         self.maxDelay = maxDelay

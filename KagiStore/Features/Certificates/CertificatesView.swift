@@ -1,3 +1,9 @@
+//
+//  CertificatesView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 import UniformTypeIdentifiers
@@ -41,26 +47,32 @@ struct CertificatesView: View {
             .sheet(isPresented: $showImportSheet) {
                 ImportCertificateSheet(startsWithZIPImport: importSheetStartsWithZIP)
             }
-            .fileExporter(isPresented: Binding(
-                get: { exportedIdentity != nil },
-                set: { if !$0 { exportedIdentity = nil } }
-            ),
-            document: exportedIdentity,
-            contentType: .pkcs12) { result in
+            .fileExporter(
+                isPresented: Binding(
+                    get: { exportedIdentity != nil },
+                    set: { if !$0 { exportedIdentity = nil } }
+                ),
+                document: exportedIdentity,
+                contentType: .pkcs12
+            ) { result in
                 if case .failure(let error) = result {
-                    signingStore.lastError = "Could not export the certificate: "
+                    signingStore.lastError =
+                        "Could not export the certificate: "
                         + error.localizedDescription
                 }
             }
-            .sheet(isPresented: Binding(
-                get: { pendingExportP12 != nil },
-                set: { if !$0 { pendingExportP12 = nil; pendingExportPassword = "" } }
-            ), onDismiss: {
-                if let protected = pendingProtectedExport {
-                    exportedIdentity = ExportedPKCS12Document(data: protected)
-                    pendingProtectedExport = nil
+            .sheet(
+                isPresented: Binding(
+                    get: { pendingExportP12 != nil },
+                    set: { if !$0 { pendingExportP12 = nil; pendingExportPassword = "" } }
+                ),
+                onDismiss: {
+                    if let protected = pendingProtectedExport {
+                        exportedIdentity = ExportedPKCS12Document(data: protected)
+                        pendingProtectedExport = nil
+                    }
                 }
-            }) {
+            ) {
                 PKCS12ExportPasswordSheet { newPassword in
                     guard let original = pendingExportP12 else { return }
                     do {
@@ -70,17 +82,20 @@ struct CertificatesView: View {
                             newPassword: newPassword)
                         pendingProtectedExport = protected
                     } catch {
-                        signingStore.lastError = "Could not protect the certificate export: "
+                        signingStore.lastError =
+                            "Could not protect the certificate export: "
                             + error.localizedDescription
                     }
                     pendingExportP12 = nil
                     pendingExportPassword = ""
                 }
             }
-            .sheet(isPresented: Binding(
-                get: { pendingP12 != nil },
-                set: { if !$0 { pendingP12 = nil } }
-            )) {
+            .sheet(
+                isPresented: Binding(
+                    get: { pendingP12 != nil },
+                    set: { if !$0 { pendingP12 = nil } }
+                )
+            ) {
                 PasswordPromptSheet { password in
                     if let url = pendingP12 {
                         signingStore.importP12(contentsOf: url, password: password)
@@ -96,11 +111,13 @@ struct CertificatesView: View {
                 pendingP12 = staged
                 environment.pendingP12URL = nil
             }
-            .alert("Import",
-                   isPresented: Binding(
+            .alert(
+                "Import",
+                isPresented: Binding(
                     get: { signingStore.lastError != nil && pendingP12 == nil && !showSignIn },
                     set: { if !$0 { signingStore.lastError = nil } }
-                   )) {
+                )
+            ) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(signingStore.lastError ?? "")
@@ -114,7 +131,9 @@ struct CertificatesView: View {
             EmptyStateView(
                 icon: "lock.shield",
                 title: "No certificates yet",
-                message: "Import a .p12 certificate and its provisioning profile, or sign in with an Apple ID to let KagiStore obtain them for you.")
+                message:
+                    "Import a .p12 certificate and its provisioning profile, or sign in with an Apple ID to let KagiStore obtain them for you."
+            )
         } else {
             ScrollView {
                 LazyVStack(spacing: 14) {
@@ -237,12 +256,14 @@ struct CertificatesView: View {
                         .accessibilityLabel("Export certificate")
                         ExpiryPill(expiry: identity.notAfter)
                     }
-                    Text(identity.commonName
-                         ?? identity.teamIdentifier
-                         ?? "certificate \(identity.label)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(
+                        identity.commonName
+                            ?? identity.teamIdentifier
+                            ?? "certificate \(identity.label)"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                     if let status = signingStore.revocation[identity.label] {
                         revocationRow(status)
                     }
@@ -293,19 +314,23 @@ struct CertificatesView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .couldntCheck:
-            Label(status.detail ?? "OCSP: could not check",
-                  systemImage: "exclamationmark.triangle")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
+            Label(
+                status.detail ?? "OCSP: could not check",
+                systemImage: "exclamationmark.triangle"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
         }
     }
 
     /// Hands the stored `.p12` bytes of one identity to the export surface.
     private func exportIdentity(_ identity: PKCS12Identity) {
-        guard let stored = signingStore.exportableCertificates()
-            .first(where: { $0.label == identity.label }),
-              !stored.p12.isEmpty else {
+        guard
+            let stored = signingStore.exportableCertificates()
+                .first(where: { $0.label == identity.label }),
+            !stored.p12.isEmpty
+        else {
             signingStore.lastError = "The stored certificate bytes are unavailable for export."
             return
         }

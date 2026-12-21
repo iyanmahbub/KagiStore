@@ -1,3 +1,9 @@
+//
+//  DeviceDiagnosticsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -18,9 +24,11 @@ struct DeviceDiagnosticsView: View {
                 LabeledContent("OS", value: device.operatingSystem)
                 LabeledContent("Process architecture", value: device.processArchitecture)
                 LabeledContent("Logical processors", value: "\(device.processorCount)")
-                LabeledContent("Physical memory", value: ByteCountFormatter.string(
-                    fromByteCount: Int64(clamping: device.physicalMemoryBytes),
-                    countStyle: .memory))
+                LabeledContent(
+                    "Physical memory",
+                    value: ByteCountFormatter.string(
+                        fromByteCount: Int64(clamping: device.physicalMemoryBytes),
+                        countStyle: .memory))
             } header: {
                 Text("Device")
             } footer: {
@@ -47,7 +55,9 @@ struct DeviceDiagnosticsView: View {
             } header: {
                 Text("Operations")
             } footer: {
-                Text("The iOS sandbox does not allow this app to enumerate other apps' private containers or read a device UDID/serial number here.")
+                Text(
+                    "The iOS sandbox does not allow this app to enumerate other apps' private containers or read a device UDID/serial number here."
+                )
             }
         }
         .navigationTitle("Device Diagnostics")

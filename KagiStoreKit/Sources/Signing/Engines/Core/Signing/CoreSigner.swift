@@ -1,3 +1,9 @@
+//
+//  CoreSigner.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// The hybrid signer: it runs the deep Native pipeline first and, when
@@ -22,26 +28,29 @@ public struct CoreSigner: CodeSigner {
 
     public func sign(_ request: SigningRequest) async throws -> SigningResult {
         #if canImport(Security)
-        let startedAt = Date()
-        do {
-            return try await NativeSigner().sign(request)
-        } catch {
-            guard request.injections.isEmpty else { throw error }
-            Self.log.info("signing",
-                          "Core fell back to Standard: \(error.localizedDescription)")
-            let result = try await StandardSigner().sign(request)
-            return SigningResult(
-                outputURL: result.outputURL,
-                bundleIdentifier: result.bundleIdentifier,
-                signedImageCount: result.signedImageCount,
-                profileUUID: result.profileUUID,
-                duration: Date().timeIntervalSince(startedAt),
-                warnings: ["Native failed; signed with Standard: "
-                    + error.localizedDescription] + result.warnings)
-        }
+            let startedAt = Date()
+            do {
+                return try await NativeSigner().sign(request)
+            } catch {
+                guard request.injections.isEmpty else { throw error }
+                Self.log.info(
+                    "signing",
+                    "Core fell back to Standard: \(error.localizedDescription)")
+                let result = try await StandardSigner().sign(request)
+                return SigningResult(
+                    outputURL: result.outputURL,
+                    bundleIdentifier: result.bundleIdentifier,
+                    signedImageCount: result.signedImageCount,
+                    profileUUID: result.profileUUID,
+                    duration: Date().timeIntervalSince(startedAt),
+                    warnings: [
+                        "Native failed; signed with Standard: "
+                            + error.localizedDescription
+                    ] + result.warnings)
+            }
         #else
-        throw StoreError.signingFailed(
-            "Signing requires the platform security framework.")
+            throw StoreError.signingFailed(
+                "Signing requires the platform security framework.")
         #endif
     }
 }

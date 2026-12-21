@@ -1,3 +1,9 @@
+//
+//  DebArchive.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Compression
 import Foundation
 
@@ -25,8 +31,10 @@ public enum DebArchive {
         public let isDirectory: Bool
         public let isSymlink: Bool
 
-        public init(path: String, data: Data, isDirectory: Bool,
-                    isSymlink: Bool = false) {
+        public init(
+            path: String, data: Data, isDirectory: Bool,
+            isSymlink: Bool = false
+        ) {
             self.path = path
             self.data = data
             self.isDirectory = isDirectory
@@ -105,7 +113,7 @@ public enum DebArchive {
                 members.append(ARMember(name: name, content: content))
             }
             offset = contentStart + size
-            if offset % 2 == 1 { offset += 1 } // ar pads members to even bytes
+            if offset % 2 == 1 { offset += 1 }  // ar pads members to even bytes
         }
         return members
     }
@@ -119,19 +127,23 @@ public enum DebArchive {
             return try gunzip(content)
         }
         if content.count >= 6,
-           [UInt8](content.prefix(6)) == [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00] {
+            [UInt8](content.prefix(6)) == [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]
+        {
             return try unxz(content)
         }
         if content.count >= 4,
-           [UInt8](content.prefix(4)) == [0x28, 0xB5, 0x2F, 0xFD] {
+            [UInt8](content.prefix(4)) == [0x28, 0xB5, 0x2F, 0xFD]
+        {
             return try ZstdDecoder.decode(content)
         }
         if content.count >= 3, content[0] == 0x5D, content[1] == 0x00,
-           content[2] == 0x00 {
-            return try unxz(content) // raw LZMA alone stream
+            content[2] == 0x00
+        {
+            return try unxz(content)  // raw LZMA alone stream
         }
         if content.count >= 3, content[0] == 0x42, content[1] == 0x5A,
-           content[2] == 0x68 {
+            content[2] == 0x68
+        {
             throw DebError.unsupportedCompression("bzip2")
         }
 
@@ -164,7 +176,8 @@ public enum DebArchive {
             let written = data.withUnsafeBytes { source in
                 out.withUnsafeMutableBufferPointer { destination in
                     guard let dst = destination.baseAddress,
-                          let src = source.baseAddress else { return 0 }
+                        let src = source.baseAddress
+                    else { return 0 }
                     return compression_decode_buffer(
                         dst, capacity, src, source.count, nil, COMPRESSION_LZMA)
                 }
@@ -184,20 +197,20 @@ public enum DebArchive {
         }
         let flags = data[3]
         var offset = 10
-        if flags & 0x04 != 0 { // FEXTRA
+        if flags & 0x04 != 0 {  // FEXTRA
             guard offset + 2 <= data.count else { throw DebError.malformedEntry("gzip extra") }
             let extraLength = Int(data[offset]) | (Int(data[offset + 1]) << 8)
             offset += 2 + extraLength
         }
-        if flags & 0x08 != 0 { // FNAME
+        if flags & 0x08 != 0 {  // FNAME
             while offset < data.count, data[offset] != 0 { offset += 1 }
             offset += 1
         }
-        if flags & 0x10 != 0 { // FCOMMENT
+        if flags & 0x10 != 0 {  // FCOMMENT
             while offset < data.count, data[offset] != 0 { offset += 1 }
             offset += 1
         }
-        if flags & 0x02 != 0 { offset += 2 } // FHCRC
+        if flags & 0x02 != 0 { offset += 2 }  // FHCRC
         guard offset + 8 <= data.count else { throw DebError.malformedEntry("gzip truncated") }
 
         let compressed = Data(data[offset..<(data.count - 8)])
@@ -214,12 +227,14 @@ public enum DebArchive {
 
         while offset + 512 <= data.count {
             let header = [UInt8](data[offset..<(offset + 512)])
-            if header.allSatisfy({ $0 == 0 }) { break } // end-of-archive block
+            if header.allSatisfy({ $0 == 0 }) { break }  // end-of-archive block
 
             func octal(_ range: Range<Int>) -> Int? {
-                let text = String(decoding: header[range].prefix { $0 != 0 },
-                                  as: UTF8.self)
-                    .trimmingCharacters(in: .whitespaces)
+                let text = String(
+                    decoding: header[range].prefix { $0 != 0 },
+                    as: UTF8.self
+                )
+                .trimmingCharacters(in: .whitespaces)
                 guard !text.isEmpty else { return 0 }
                 return Int(text, radix: 8)
             }
@@ -240,13 +255,13 @@ public enum DebArchive {
             let content = Data(data[dataStart..<dataEnd])
 
             switch typeFlag {
-            case "L": // GNU long name
+            case "L":  // GNU long name
                 pendingLongName = String(data: content, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-            case "K": // GNU long link target
+            case "K":  // GNU long link target
                 pendingLongLink = String(data: content, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-            case "x", "g": // pax extended header — path overrides
+            case "x", "g":  // pax extended header — path overrides
                 for (key, value) in paxRecords(content) {
                     if key == "path" {
                         pendingLongName = value
@@ -254,20 +269,23 @@ public enum DebArchive {
                         pendingLongLink = value
                     }
                 }
-            case "2": // symbolic link — the target lives in the header
+            case "2":  // symbolic link — the target lives in the header
                 let path = pendingLongName ?? joinedPath(prefix: prefix, name: nameField)
                 let headerTarget = String(
                     decoding: header[157..<257].prefix { $0 != 0 }, as: UTF8.self
                 ).trimmingCharacters(in: .whitespaces)
-                let target = pendingLongLink
+                let target =
+                    pendingLongLink
                     ?? (headerTarget.isEmpty ? nil : headerTarget)
                 if let path, let target {
                     guard !ZipArchiveReader.symlinkTarget(target, escapes: path) else {
                         throw DebError.malformedEntry(
                             "unsafe symlink target in archive: \(path)")
                     }
-                    entries.append(Entry(path: path, data: Data(target.utf8),
-                                         isDirectory: false, isSymlink: true))
+                    entries.append(
+                        Entry(
+                            path: path, data: Data(target.utf8),
+                            isDirectory: false, isSymlink: true))
                 }
                 pendingLongName = nil
                 pendingLongLink = nil
@@ -283,7 +301,7 @@ public enum DebArchive {
                 }
                 pendingLongName = nil
                 pendingLongLink = nil
-            default: // devices, fifos, and the rest are not needed for tweaks
+            default:  // devices, fifos, and the rest are not needed for tweaks
                 pendingLongName = nil
                 pendingLongLink = nil
             }
@@ -315,12 +333,17 @@ public enum DebArchive {
             guard let space = bytes[index...].firstIndex(of: 0x20) else { break }
             let lengthText = String(decoding: bytes[index..<space], as: UTF8.self)
             guard let length = Int(lengthText), length > 0,
-                  index + length <= bytes.count else { break }
-            let record = String(decoding: bytes[(space + 1)..<(index + length - 1)],
-                                as: UTF8.self)
+                index + length <= bytes.count
+            else { break }
+            let record = String(
+                decoding: bytes[(space + 1)..<(index + length - 1)],
+                as: UTF8.self)
             if let equals = record.firstIndex(of: "=") {
-                records.append((String(record[record.startIndex..<equals]),
-                                String(record[record.index(after: equals)...])))
+                records.append(
+                    (
+                        String(record[record.startIndex..<equals]),
+                        String(record[record.index(after: equals)...])
+                    ))
             }
             index += length
         }

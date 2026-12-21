@@ -1,3 +1,9 @@
+//
+//  LogRedactionTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import KagiStoreKit
 
@@ -26,11 +32,14 @@ final class LogRedactionTests: XCTestCase {
         ]
         for sample in samples {
             let redacted = redactor.redact(sample)
-            XCTAssertFalse(redacted.contains(sample.split(separator: " ").last
-                .map(String.init) ?? sample),
+            XCTAssertFalse(
+                redacted.contains(
+                    sample.split(separator: " ").last
+                        .map(String.init) ?? sample),
                 "value survived in: \(redacted)")
-            XCTAssertTrue(redacted.contains("<redacted>"),
-                          "no marker in: \(redacted)")
+            XCTAssertTrue(
+                redacted.contains("<redacted>"),
+                "no marker in: \(redacted)")
         }
     }
 
@@ -49,8 +58,9 @@ final class LogRedactionTests: XCTestCase {
             "downloaded 42 of 100 bytes",
         ]
         for line in lines {
-            XCTAssertEqual(redactor.redact(line), line,
-                           "must not rewrite: \(line)")
+            XCTAssertEqual(
+                redactor.redact(line), line,
+                "must not rewrite: \(line)")
         }
     }
 

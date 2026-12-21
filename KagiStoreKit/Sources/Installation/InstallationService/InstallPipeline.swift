@@ -1,3 +1,9 @@
+//
+//  InstallPipeline.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// One install run, from source to delivery.
@@ -19,9 +25,11 @@ public actor InstallPipeline {
         public let extensionProfiles: [ProvisioningProfile]
         public let revocationStatus: RevocationStatus?
 
-        public init(identity: PKCS12Identity, profile: ProvisioningProfile,
-                    extensionProfiles: [ProvisioningProfile] = [],
-                    revocationStatus: RevocationStatus? = nil) {
+        public init(
+            identity: PKCS12Identity, profile: ProvisioningProfile,
+            extensionProfiles: [ProvisioningProfile] = [],
+            revocationStatus: RevocationStatus? = nil
+        ) {
             self.identity = identity
             self.profile = profile
             self.extensionProfiles = extensionProfiles
@@ -44,13 +52,15 @@ public actor InstallPipeline {
 
     private var progressHandler: (@Sendable (InstallProgress) -> Void)?
 
-    public init(signer: CodeSigner? = nil,
-                configuration: SigningConfiguration = .default,
-                inspector: IPAInspector = IPAInspector(),
-                download: @escaping Downloader = InstallPipeline.defaultDownload,
-                deliver: @escaping Deliverer = InstallPipeline.defaultDeliver,
-                material: @escaping MaterialProvider,
-                log: StoreLog = .shared) {
+    public init(
+        signer: CodeSigner? = nil,
+        configuration: SigningConfiguration = .default,
+        inspector: IPAInspector = IPAInspector(),
+        download: @escaping Downloader = InstallPipeline.defaultDownload,
+        deliver: @escaping Deliverer = InstallPipeline.defaultDeliver,
+        material: @escaping MaterialProvider,
+        log: StoreLog = .shared
+    ) {
         self.signer = signer
         self.signingConfiguration = configuration
         self.inspector = inspector
@@ -71,7 +81,8 @@ public actor InstallPipeline {
         try Task.checkCancellation()
         if case .remote(let url) = request.source {
             guard url.scheme?.lowercased() == "https", url.host != nil,
-                  url.user == nil, url.password == nil else {
+                url.user == nil, url.password == nil
+            else {
                 throw InstallFailure.invalidPackage(
                     "Remote packages must use an HTTPS URL without embedded credentials.")
             }
@@ -101,7 +112,8 @@ public actor InstallPipeline {
             report(.downloading, progress: 0, detail: url.host)
             let sourceName = URL(fileURLWithPath: url.lastPathComponent)
                 .lastPathComponent
-            let safeName = sourceName.isEmpty || sourceName == "." || sourceName == ".."
+            let safeName =
+                sourceName.isEmpty || sourceName == "." || sourceName == ".."
                 ? "package.ipa" : sourceName
             let destination = request.workspaceDirectory
                 .appendingPathComponent("InstallDownloads", isDirectory: true)
@@ -155,13 +167,16 @@ public actor InstallPipeline {
 
         // The bundle ID is now known. Select the most-specific profile from
         // verified profiles authorized for this exact identity.
-        let expectedIdentifier = request.edits?
+        let expectedIdentifier =
+            request.edits?
             .resolvedBundleIdentifier(current: appInfo.bundleIdentifier)
             ?? appInfo.bundleIdentifier
         let candidateProfiles = [signing.profile] + signing.extensionProfiles
-        guard let selectedProfile = ProfileProvisioner.bestMatch(
-            in: candidateProfiles, for: expectedIdentifier),
-              selectedProfile.developerCertificates.contains(signing.identity.certificateDER) else {
+        guard
+            let selectedProfile = ProfileProvisioner.bestMatch(
+                in: candidateProfiles, for: expectedIdentifier),
+            selectedProfile.developerCertificates.contains(signing.identity.certificateDER)
+        else {
             throw InstallFailure.profileRejected(
                 "No verified profile for this certificate covers \(expectedIdentifier).")
         }
@@ -228,8 +243,10 @@ public actor InstallPipeline {
 
     /// Applies the admission rule, mapping a typed refusal onto the
     /// install failure the pipeline already speaks.
-    private func admit(_ admission: DownloadAdmission,
-                       candidate: PKCS12Identity?) throws {
+    private func admit(
+        _ admission: DownloadAdmission,
+        candidate: PKCS12Identity?
+    ) throws {
         do {
             try admission.admit(candidate).get()
         } catch let refusal as DownloadAdmission.Refusal {
@@ -251,9 +268,10 @@ public actor InstallPipeline {
             throw InstallFailure.invalidPackage("local packages cannot enter the remote downloader")
         }
         let manager = DownloadManager()
-        let request = DownloadRequest(url: url, destination: destination,
-                                      expectedChecksum: installRequest.expectedChecksum,
-                                      expectedSize: installRequest.expectedSize)
+        let request = DownloadRequest(
+            url: url, destination: destination,
+            expectedChecksum: installRequest.expectedChecksum,
+            expectedSize: installRequest.expectedSize)
         try Task.checkCancellation()
         let id = await manager.enqueue(request)
         try await withTaskCancellationHandler {

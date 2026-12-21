@@ -1,3 +1,9 @@
+//
+//  AboutView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Version, update, diagnostics, storage, and reset rows.
@@ -10,10 +16,12 @@ struct AboutView: View {
 
     var body: some View {
         Section("About") {
-            LabeledContent("Version",
-                           value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
-            LabeledContent("Build",
-                           value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1")
+            LabeledContent(
+                "Version",
+                value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
+            LabeledContent(
+                "Build",
+                value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1")
             if let updateNotice {
                 Button(action: onOpenUpdate) {
                     Label(updateNotice, systemImage: "arrow.down.circle.fill")
@@ -33,8 +41,10 @@ struct AboutView: View {
     private static func storageSize() -> String {
         let url = AppEnvironment.workspaceDirectory
         let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey]
-        guard let enumerator = FileManager.default.enumerator(
-            at: url, includingPropertiesForKeys: keys) else { return "—" }
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: url, includingPropertiesForKeys: keys)
+        else { return "—" }
         var total: Int64 = 0
         for case let fileURL as URL in enumerator {
             let values = try? fileURL.resourceValues(forKeys: Set(keys))

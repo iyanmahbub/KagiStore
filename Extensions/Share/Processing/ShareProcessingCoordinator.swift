@@ -1,3 +1,9 @@
+//
+//  ShareProcessingCoordinator.swift
+//  KagiStoreShare
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import KagiStoreKit
 
@@ -8,27 +14,35 @@ import KagiStoreKit
 enum ShareProcessingCoordinator {
     /// Copies a shared file into the app-group inbox and returns its
     /// ticket; nil when the group is unavailable or the copy fails.
-    static func stage(fileAt url: URL,
-                      filename: String? = nil) -> String? {
+    static func stage(
+        fileAt url: URL,
+        filename: String? = nil
+    ) -> String? {
         try? ShareStaging.stage(fileAt: url, filename: filename)
     }
 
     /// Builds `kagistore://import?tickets=…&link=…`; returns nil
     /// when there is nothing to hand off.
-    static func deepLink(tickets: [String],
-                         link: URL?) -> URL? {
+    static func deepLink(
+        tickets: [String],
+        link: URL?
+    ) -> URL? {
         guard !tickets.isEmpty || link != nil else { return nil }
         var components = URLComponents()
         components.scheme = "kagistore"
         components.host = "import"
         var query: [URLQueryItem] = []
         if !tickets.isEmpty {
-            query.append(URLQueryItem(name: "tickets",
-                                      value: tickets.joined(separator: ",")))
+            query.append(
+                URLQueryItem(
+                    name: "tickets",
+                    value: tickets.joined(separator: ",")))
         }
         if let link {
-            query.append(URLQueryItem(name: "link",
-                                      value: link.absoluteString))
+            query.append(
+                URLQueryItem(
+                    name: "link",
+                    value: link.absoluteString))
         }
         components.queryItems = query
         return components.url

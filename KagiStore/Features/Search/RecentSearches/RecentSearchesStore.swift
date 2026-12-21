@@ -1,3 +1,9 @@
+//
+//  RecentSearchesStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Most-recent search terms, persisted in UserDefaults and capped so
@@ -11,9 +17,11 @@ final class RecentSearchesStore: ObservableObject {
     private let storageKey: String
     private let limit: Int
 
-    init(defaults: UserDefaults = .standard,
-         storageKey: String = "recentSearches",
-         limit: Int = RecentSearchesStore.defaultLimit) {
+    init(
+        defaults: UserDefaults = .standard,
+        storageKey: String = "recentSearches",
+        limit: Int = RecentSearchesStore.defaultLimit
+    ) {
         self.defaults = defaults
         self.storageKey = storageKey
         self.limit = max(1, limit)

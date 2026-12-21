@@ -1,3 +1,9 @@
+//
+//  QRCodeImage.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UIKit
 import CoreImage
@@ -35,8 +41,10 @@ struct QRCodeImage: View {
             return nil
         }
         let scale = CGFloat(pixels) / output.extent.width
-        let scaled = output.transformed(by: CGAffineTransform(scaleX: scale,
-                                                              y: scale))
+        let scaled = output.transformed(
+            by: CGAffineTransform(
+                scaleX: scale,
+                y: scale))
         let context = CIContext()
         guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else {
             return nil

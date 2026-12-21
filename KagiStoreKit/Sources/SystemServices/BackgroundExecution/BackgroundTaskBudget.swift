@@ -1,3 +1,9 @@
+//
+//  BackgroundTaskBudget.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Pure accounting for a background execution budget.
@@ -26,8 +32,10 @@ public struct BackgroundTaskBudget: Sendable, Equatable {
 
     /// Whether a unit of work estimated at `workSeconds` still fits
     /// before the deadline.
-    public func allows(workEstimate: TimeInterval,
-                       at date: Date = Date()) -> Bool {
+    public func allows(
+        workEstimate: TimeInterval,
+        at date: Date = Date()
+    ) -> Bool {
         workEstimate >= 0 && workEstimate <= remaining(at: date)
     }
 }

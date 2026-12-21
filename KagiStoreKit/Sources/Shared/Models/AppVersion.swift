@@ -1,3 +1,9 @@
+//
+//  AppVersion.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// One downloadable build of an app as a source feed publishes it.
@@ -13,9 +19,11 @@ public struct AppVersion: Codable, Hashable, Sendable {
     /// The smallest OS version this build supports, when published.
     public let minOSVersion: String?
 
-    public init(versionString: String, date: Date? = nil,
-                localizedDescription: String? = nil,
-                links: [AppDownloadLink], minOSVersion: String? = nil) {
+    public init(
+        versionString: String, date: Date? = nil,
+        localizedDescription: String? = nil,
+        links: [AppDownloadLink], minOSVersion: String? = nil
+    ) {
         self.versionString = versionString
         self.date = date
         self.localizedDescription = localizedDescription
@@ -45,7 +53,8 @@ public struct AppVersion: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
-        let versionString = try container.decodeIfPresent(String.self, forKey: .versionString)
+        let versionString =
+            try container.decodeIfPresent(String.self, forKey: .versionString)
             ?? container.decodeIfPresent(String.self, forKey: .version)
             ?? ""
         self.versionString = versionString
@@ -55,17 +64,21 @@ public struct AppVersion: Codable, Hashable, Sendable {
         self.minOSVersion = try container.decodeIfPresent(String.self, forKey: .minOSVersion)
 
         if let links = try container.decodeIfPresent([AppDownloadLink].self, forKey: .links),
-           !links.isEmpty {
+            !links.isEmpty
+        {
             self.links = links
         } else if let raw = try container.decodeIfPresent(String.self, forKey: .downloadURL),
-                  let url = URL(string: raw) {
+            let url = URL(string: raw)
+        {
             // Flat dialect: one implicit link.
-            self.links = [AppDownloadLink(
-                url: url,
-                size: try container.decodeIfPresent(Int64.self, forKey: .size),
-                checksum: try container.decodeIfPresent(String.self, forKey: .sha256),
-                platform: try container.decodeIfPresent(String.self, forKey: .platform)
-                    .flatMap(AppDownloadLink.Platform.init(rawValue:)) ?? .device)]
+            self.links = [
+                AppDownloadLink(
+                    url: url,
+                    size: try container.decodeIfPresent(Int64.self, forKey: .size),
+                    checksum: try container.decodeIfPresent(String.self, forKey: .sha256),
+                    platform: try container.decodeIfPresent(String.self, forKey: .platform)
+                        .flatMap(AppDownloadLink.Platform.init(rawValue:)) ?? .device)
+            ]
         } else {
             self.links = []
         }
@@ -106,8 +119,10 @@ public struct AppDownloadLink: Codable, Hashable, Sendable {
     public let checksum: String?
     public let platform: Platform
 
-    public init(url: URL, size: Int64? = nil, checksum: String? = nil,
-                platform: Platform = .device) {
+    public init(
+        url: URL, size: Int64? = nil, checksum: String? = nil,
+        platform: Platform = .device
+    ) {
         self.url = url
         self.size = size
         self.checksum = checksum

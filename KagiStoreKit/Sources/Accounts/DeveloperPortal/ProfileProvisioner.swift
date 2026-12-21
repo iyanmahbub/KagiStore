@@ -1,3 +1,9 @@
+//
+//  ProfileProvisioner.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Obtains provisioning profiles for the apps KagiStore signs.
@@ -24,8 +30,10 @@ public enum ProfileProvisioner {
         /// Use a wildcard App ID (`TEAM.*`) when the account has quota.
         public let wildcard: Bool
 
-        public init(bundleIdentifier: String, displayName: String,
-                    deviceUDIDs: [String] = [], wildcard: Bool = false) {
+        public init(
+            bundleIdentifier: String, displayName: String,
+            deviceUDIDs: [String] = [], wildcard: Bool = false
+        ) {
             self.bundleIdentifier = bundleIdentifier
             self.displayName = displayName
             self.deviceUDIDs = deviceUDIDs
@@ -37,11 +45,15 @@ public enum ProfileProvisioner {
     /// is implemented. Relay `AccountSession` tokens are not Apple portal
     /// credentials and are never transmitted. User-selected profiles remain
     /// importable through `import(contentsOf:)`.
-    @available(*, deprecated, message: "Apple Developer Portal provisioning is unavailable until its authenticated contract is implemented.")
-    public static func request(_ request: ProfileRequest,
-                               session: AccountSession,
-                               portalURL: URL,
-                               http: HTTPClient = URLSessionHTTPClient()) async throws -> ProvisioningProfile {
+    @available(
+        *, deprecated, message: "Apple Developer Portal provisioning is unavailable until its authenticated contract is implemented."
+    )
+    public static func request(
+        _ request: ProfileRequest,
+        session: AccountSession,
+        portalURL: URL,
+        http: HTTPClient = URLSessionHTTPClient()
+    ) async throws -> ProvisioningProfile {
         _ = request
         _ = session
         _ = portalURL
@@ -58,9 +70,11 @@ public enum ProfileProvisioner {
     /// an exact, unexpired match first, then a wildcard, preferring the
     /// one that expires soonest among equals so short-lived free-account
     /// profiles are not wasted.
-    public static func bestMatch(in profiles: [ProvisioningProfile],
-                                 for bundleIdentifier: String,
-                                 now: Date = Date()) -> ProvisioningProfile? {
+    public static func bestMatch(
+        in profiles: [ProvisioningProfile],
+        for bundleIdentifier: String,
+        now: Date = Date()
+    ) -> ProvisioningProfile? {
         let matching = profiles.filter {
             $0.isValid(now: now) && $0.covers(bundleIdentifier: bundleIdentifier)
         }
@@ -75,7 +89,8 @@ public enum ProfileProvisioner {
         }
         let wildcard = matching.filter {
             guard let identifier = $0.applicationIdentifier,
-                  let seed = $0.applicationSeed else { return false }
+                let seed = $0.applicationSeed
+            else { return false }
             return identifier == "\(seed).*"
         }
         return wildcard.count == 1 ? wildcard[0] : nil

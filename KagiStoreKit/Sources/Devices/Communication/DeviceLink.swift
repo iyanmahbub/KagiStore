@@ -1,3 +1,9 @@
+//
+//  DeviceLink.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Connection state of a device link.
@@ -23,8 +29,10 @@ public struct DeviceAppRecord: Codable, Hashable, Sendable {
     /// Whether KagiStore considers it sideloaded rather than system-owned.
     public let isSideloaded: Bool
 
-    public init(bundleIdentifier: String, name: String, versionString: String,
-                isSideloaded: Bool = true) {
+    public init(
+        bundleIdentifier: String, name: String, versionString: String,
+        isSideloaded: Bool = true
+    ) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
         self.versionString = versionString

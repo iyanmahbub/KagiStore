@@ -1,4 +1,5 @@
 APP_DISPLAY_NAME = KagiStore
+APP_COPYRIGHT_HOLDER = KagiStore
 URL_SCHEME = kagistore
 APP_BUNDLE_ID_BASE = app.kagistore.ios
 APP_GROUP_ID = group.app.kagistore.ios

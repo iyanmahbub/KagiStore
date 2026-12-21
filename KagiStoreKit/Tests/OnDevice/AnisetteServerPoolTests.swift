@@ -1,3 +1,9 @@
+//
+//  AnisetteServerPoolTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import XCTest
 @testable import KagiStoreKit
@@ -23,12 +29,14 @@ final class AnisetteServerPoolTests: XCTestCase {
             try XCTUnwrap(URL(string: "https://server-\(index).example.test"))
         }
         let results = urls.enumerated().map { index, endpoint in
-            AnisetteServerProbeResult(endpoint: endpoint,
-                                      latencyMilliseconds: 400 - index * 100,
-                                      outcome: .healthy)
+            AnisetteServerProbeResult(
+                endpoint: endpoint,
+                latencyMilliseconds: 400 - index * 100,
+                outcome: .healthy)
         }
-        let pool = AnisetteServerPool(maximumProbeLatencyMilliseconds: 1_000,
-                                      maximumCandidateCount: 2)
+        let pool = AnisetteServerPool(
+            maximumProbeLatencyMilliseconds: 1_000,
+            maximumCandidateCount: 2)
 
         XCTAssertEqual(pool.orderedHealthyEndpoints(from: results), [urls[3], urls[2]])
     }

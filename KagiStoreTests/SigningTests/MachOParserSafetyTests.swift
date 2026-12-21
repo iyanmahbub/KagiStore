@@ -1,3 +1,9 @@
+//
+//  MachOParserSafetyTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -26,37 +32,39 @@ final class MachOParserSafetyTests: XCTestCase {
     /// a truncation.
     private func makeThinImage() -> Data {
         var d = Data()
-        d.append(le32(0xFEED_FACF))          // MH_MAGIC_64
-        d.append(le32(0x0100_000C))          // CPU_TYPE_ARM64
-        d.append(le32(0))                    // cpusubtype
-        d.append(le32(2))                    // MH_EXECUTE
-        d.append(le32(1))                    // ncmds
-        d.append(le32(72))                   // sizeofcmds
-        d.append(le32(0))                    // flags
-        d.append(le32(0))                    // reserved
-        d.append(le32(0x19))                 // LC_SEGMENT_64
-        d.append(le32(72))                   // cmdsize
+        d.append(le32(0xFEED_FACF))  // MH_MAGIC_64
+        d.append(le32(0x0100_000C))  // CPU_TYPE_ARM64
+        d.append(le32(0))  // cpusubtype
+        d.append(le32(2))  // MH_EXECUTE
+        d.append(le32(1))  // ncmds
+        d.append(le32(72))  // sizeofcmds
+        d.append(le32(0))  // flags
+        d.append(le32(0))  // reserved
+        d.append(le32(0x19))  // LC_SEGMENT_64
+        d.append(le32(72))  // cmdsize
         d.append(Data("__TEXT".utf8) + Data(repeating: 0, count: 10))
-        d.append(le32(0)); d.append(le32(0))           // vmaddr low/high
-        d.append(le32(104)); d.append(le32(0))         // vmsize low/high
-        d.append(le32(0)); d.append(le32(0))           // fileoff low/high
-        d.append(le32(104)); d.append(le32(0))         // filesize low/high
-        d.append(le32(7))                    // maxprot
-        d.append(le32(5))                    // initprot
-        d.append(le32(0))                    // nsects
-        d.append(le32(0))                    // flags
+        d.append(le32(0)); d.append(le32(0))  // vmaddr low/high
+        d.append(le32(104)); d.append(le32(0))  // vmsize low/high
+        d.append(le32(0)); d.append(le32(0))  // fileoff low/high
+        d.append(le32(104)); d.append(le32(0))  // filesize low/high
+        d.append(le32(7))  // maxprot
+        d.append(le32(5))  // initprot
+        d.append(le32(0))  // nsects
+        d.append(le32(0))  // flags
         return d
     }
 
     /// Appends an `LC_CODE_SIGNATURE` command pointing at `dataoff`.
-    private func appendingCodeSignature(to image: Data, dataoff: UInt32,
-                                        datasize: UInt32 = 16) -> Data {
+    private func appendingCodeSignature(
+        to image: Data, dataoff: UInt32,
+        datasize: UInt32 = 16
+    ) -> Data {
         var d = image
         // ncmds: 1 -> 2, sizeofcmds: 72 -> 88.
         d.replaceSubrange(16..<20, with: le32(2))
         d.replaceSubrange(20..<24, with: le32(88))
-        d.append(le32(0x1D))                 // LC_CODE_SIGNATURE
-        d.append(le32(16))                   // cmdsize
+        d.append(le32(0x1D))  // LC_CODE_SIGNATURE
+        d.append(le32(16))  // cmdsize
         d.append(le32(dataoff))
         d.append(le32(datasize))
         return d
@@ -109,8 +117,9 @@ final class MachOParserSafetyTests: XCTestCase {
             XCTAssertThrowsError(
                 try MachOImage(data: Data(prefix)), "prefix \(size) must not parse"
             ) { error in
-                XCTAssertEqual(error as? MachOImage.MachOError, .truncated,
-                               "prefix \(size)")
+                XCTAssertEqual(
+                    error as? MachOImage.MachOError, .truncated,
+                    "prefix \(size)")
             }
         }
     }
@@ -125,7 +134,7 @@ final class MachOParserSafetyTests: XCTestCase {
 
     func testUndersizedAndOversizedCommandsAreRefused() {
         var undersized = makeThinImage()
-        undersized.replaceSubrange(36..<40, with: le32(4))   // cmdsize < 8
+        undersized.replaceSubrange(36..<40, with: le32(4))  // cmdsize < 8
         XCTAssertThrowsError(try MachOImage(data: undersized)) { error in
             XCTAssertEqual(error as? MachOImage.MachOError, .truncated)
         }
@@ -170,13 +179,13 @@ final class MachOParserSafetyTests: XCTestCase {
 
     func testEncryptedBinaryRaisesTheFlag() throws {
         var d = makeThinImage()
-        d.replaceSubrange(16..<20, with: le32(2))   // ncmds
+        d.replaceSubrange(16..<20, with: le32(2))  // ncmds
         d.replaceSubrange(20..<24, with: le32(92))  // sizeofcmds
-        d.append(le32(0x21))                       // LC_ENCRYPTION_INFO
-        d.append(le32(20))                         // cmdsize
-        d.append(le32(0))                          // cryptoff
-        d.append(le32(0))                          // cryptsize
-        d.append(le32(1))                          // cryptid: live
+        d.append(le32(0x21))  // LC_ENCRYPTION_INFO
+        d.append(le32(20))  // cmdsize
+        d.append(le32(0))  // cryptoff
+        d.append(le32(0))  // cryptsize
+        d.append(le32(1))  // cryptid: live
         let image = try MachOImage(data: d)
         XCTAssertTrue(image.isEncrypted)
     }
@@ -193,11 +202,14 @@ final class MachOParserSafetyTests: XCTestCase {
     func testFirstTimeSignatureLayoutNeedsRoomForASection() {
         // No section table and no slot: the layout guard must refuse
         // rather than point into the command bytes.
-        XCTAssertThrowsError(try MachOImage(data: makeThinImage())
-            .signatureContentEnd()) { error in
-                XCTAssertEqual(error as? MachOImage.MachOError,
-                               .noRoomForSignature)
-            }
+        XCTAssertThrowsError(
+            try MachOImage(data: makeThinImage())
+                .signatureContentEnd()
+        ) { error in
+            XCTAssertEqual(
+                error as? MachOImage.MachOError,
+                .noRoomForSignature)
+        }
     }
 }
 

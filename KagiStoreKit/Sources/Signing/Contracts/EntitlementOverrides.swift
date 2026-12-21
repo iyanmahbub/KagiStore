@@ -1,3 +1,9 @@
+//
+//  EntitlementOverrides.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// An immutable, validated property-list snapshot for requested entitlements.
@@ -26,10 +32,11 @@ public struct EntitlementOverrides: Sendable, Equatable {
             return
         }
         do {
-            storage = .snapshot(try PropertyListSerialization.data(
-                fromPropertyList: values,
-                format: .binary,
-                options: 0))
+            storage = .snapshot(
+                try PropertyListSerialization.data(
+                    fromPropertyList: values,
+                    format: .binary,
+                    options: 0))
         } catch {
             storage = .invalid
         }

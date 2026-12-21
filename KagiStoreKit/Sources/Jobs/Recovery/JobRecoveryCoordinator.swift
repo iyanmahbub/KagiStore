@@ -1,3 +1,9 @@
+//
+//  JobRecoveryCoordinator.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Decides which checkpointed jobs may be requeued after a crash or
@@ -12,8 +18,10 @@ public struct JobRecoveryCoordinator: Sendable {
         public let step: Int
         public let updatedAt: Date?
 
-        public init(id: String, state: JobState, title: String,
-                    step: Int, updatedAt: Date?) {
+        public init(
+            id: String, state: JobState, title: String,
+            step: Int, updatedAt: Date?
+        ) {
             self.id = id
             self.state = state
             self.title = title
@@ -35,8 +43,10 @@ public struct JobRecoveryCoordinator: Sendable {
     /// work. Requests, credentials, and external side effects are deliberately
     /// absent from the journal, so all active entries are retired as interrupted
     /// and returned for user review.
-    public func recover(jobStore: JobQueueStore,
-                        checkpointStore: JobCheckpointStore?) async throws -> [RecoveredJob] {
+    public func recover(
+        jobStore: JobQueueStore,
+        checkpointStore: JobCheckpointStore?
+    ) async throws -> [RecoveredJob] {
         let initialStates = await jobStore.snapshot()
         let checkpointList: [JobCheckpointStore.Checkpoint]
         if let checkpointStore {
@@ -44,19 +54,21 @@ public struct JobRecoveryCoordinator: Sendable {
         } else {
             checkpointList = []
         }
-        let checkpoints = Dictionary(uniqueKeysWithValues:
-            checkpointList.map { ($0.jobID, $0) })
+        let checkpoints = Dictionary(
+            uniqueKeysWithValues:
+                checkpointList.map { ($0.jobID, $0) })
 
         let interruptedIDs = try await jobStore.interruptActiveJobs()
         if let checkpointStore {
             for id in interruptedIDs {
                 let previous = checkpoints[id]
-                try await checkpointStore.save(.init(
-                    jobID: id,
-                    state: .interrupted,
-                    step: previous?.step ?? 0,
-                    safeResumeStep: nil,
-                    title: previous?.title))
+                try await checkpointStore.save(
+                    .init(
+                        jobID: id,
+                        state: .interrupted,
+                        step: previous?.step ?? 0,
+                        safeResumeStep: nil,
+                        title: previous?.title))
             }
         }
 

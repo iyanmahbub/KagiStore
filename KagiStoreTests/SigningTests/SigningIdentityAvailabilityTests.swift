@@ -1,3 +1,9 @@
+//
+//  SigningIdentityAvailabilityTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -7,54 +13,67 @@ import XCTest
 final class SigningIdentityAvailabilityTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
 
-    private func snapshot(notAfter: Date?,
-                          isRevoked: Bool = false,
-                          isConsented: Bool = true) -> SigningIdentityAvailability.Snapshot {
-        .init(notAfter: notAfter, isRevoked: isRevoked,
-              isConsented: isConsented)
+    private func snapshot(
+        notAfter: Date?,
+        isRevoked: Bool = false,
+        isConsented: Bool = true
+    ) -> SigningIdentityAvailability.Snapshot {
+        .init(
+            notAfter: notAfter, isRevoked: isRevoked,
+            isConsented: isConsented)
     }
 
     func testUnexpiredIdentityIsUsable() {
         let future = now.addingTimeInterval(360)
-        XCTAssertEqual(SigningIdentityAvailability.verdict(
-            snapshot(notAfter: future), at: now), .usable)
-        XCTAssertTrue(SigningIdentityAvailability.isUsable(
-            snapshot(notAfter: future), at: now))
+        XCTAssertEqual(
+            SigningIdentityAvailability.verdict(
+                snapshot(notAfter: future), at: now), .usable)
+        XCTAssertTrue(
+            SigningIdentityAvailability.isUsable(
+                snapshot(notAfter: future), at: now))
     }
 
     func testRevokedIdentityIsNeverUsableEvenWithoutExpiry() {
         let snap = snapshot(notAfter: nil, isRevoked: true)
-        XCTAssertEqual(SigningIdentityAvailability.verdict(snap, at: now),
-                       .revoked)
+        XCTAssertEqual(
+            SigningIdentityAvailability.verdict(snap, at: now),
+            .revoked)
         XCTAssertFalse(SigningIdentityAvailability.isUsable(snap, at: now))
         // Installation has no valid window: the expiry guard sees an
         // already-expired date instead of unbounded time.
-        XCTAssertEqual(SigningIdentityAvailability.installationExpiry(
-            snap, at: now), .distantPast)
+        XCTAssertEqual(
+            SigningIdentityAvailability.installationExpiry(
+                snap, at: now), .distantPast)
     }
 
     func testExpiredIdentityIsNotUsable() {
         let past = now.addingTimeInterval(-60)
         let snap = snapshot(notAfter: past)
-        XCTAssertEqual(SigningIdentityAvailability.verdict(snap, at: now),
-                       .expired(past))
+        XCTAssertEqual(
+            SigningIdentityAvailability.verdict(snap, at: now),
+            .expired(past))
         XCTAssertFalse(SigningIdentityAvailability.isUsable(snap, at: now))
-        XCTAssertEqual(SigningIdentityAvailability.installationExpiry(
-            snap, at: now), .distantPast)
+        XCTAssertEqual(
+            SigningIdentityAvailability.installationExpiry(
+                snap, at: now), .distantPast)
     }
 
     func testUnboundedExpiryIsUsableButRevocationStillWins() {
-        XCTAssertTrue(SigningIdentityAvailability.isUsable(
-            snapshot(notAfter: nil), at: now))
-        XCTAssertFalse(SigningIdentityAvailability.isUsable(
-            snapshot(notAfter: nil, isRevoked: true), at: now))
+        XCTAssertTrue(
+            SigningIdentityAvailability.isUsable(
+                snapshot(notAfter: nil), at: now))
+        XCTAssertFalse(
+            SigningIdentityAvailability.isUsable(
+                snapshot(notAfter: nil, isRevoked: true), at: now))
     }
 
     func testMissingConsentRefusesBeforeExpiryIsEvenConsidered() {
-        let snap = snapshot(notAfter: now.addingTimeInterval(360),
-                            isConsented: false)
-        XCTAssertEqual(SigningIdentityAvailability.verdict(snap, at: now),
-                       .notConsented)
+        let snap = snapshot(
+            notAfter: now.addingTimeInterval(360),
+            isConsented: false)
+        XCTAssertEqual(
+            SigningIdentityAvailability.verdict(snap, at: now),
+            .notConsented)
         XCTAssertFalse(SigningIdentityAvailability.isUsable(snap, at: now))
     }
 
@@ -63,22 +82,27 @@ final class SigningIdentityAvailabilityTests: XCTestCase {
         let expired = snapshot(notAfter: now.addingTimeInterval(-60))
         let revoked = snapshot(notAfter: nil, isRevoked: true)
 
-        XCTAssertTrue(SigningIdentityAvailability.hasUsableIdentity(
-            in: [usable, expired, revoked], at: now))
-        XCTAssertFalse(SigningIdentityAvailability.hasUsableIdentity(
-            in: [expired, revoked], at: now),
+        XCTAssertTrue(
+            SigningIdentityAvailability.hasUsableIdentity(
+                in: [usable, expired, revoked], at: now))
+        XCTAssertFalse(
+            SigningIdentityAvailability.hasUsableIdentity(
+                in: [expired, revoked], at: now),
             "a set without one usable identity must not advertise")
-        XCTAssertFalse(SigningIdentityAvailability.hasUsableIdentity(
-            in: [], at: now),
+        XCTAssertFalse(
+            SigningIdentityAvailability.hasUsableIdentity(
+                in: [], at: now),
             "an empty set never reports success")
     }
 
     func testInstallationExpiryPassesThroughTheUnexpiredDate() {
         let future = now.addingTimeInterval(360)
-        XCTAssertEqual(SigningIdentityAvailability.installationExpiry(
-            snapshot(notAfter: future), at: now), future)
-        XCTAssertNil(SigningIdentityAvailability.installationExpiry(
-            snapshot(notAfter: nil), at: now),
+        XCTAssertEqual(
+            SigningIdentityAvailability.installationExpiry(
+                snapshot(notAfter: future), at: now), future)
+        XCTAssertNil(
+            SigningIdentityAvailability.installationExpiry(
+                snapshot(notAfter: nil), at: now),
             "unbounded stays unbounded while usable")
     }
 
@@ -92,7 +116,8 @@ final class SigningIdentityAvailabilityTests: XCTestCase {
         let snap = SigningIdentityAvailability.snapshot(
             for: identity, isRevoked: false)
         XCTAssertEqual(snap.notAfter, past)
-        XCTAssertEqual(SigningIdentityAvailability.verdict(snap, at: now),
-                       .expired(past))
+        XCTAssertEqual(
+            SigningIdentityAvailability.verdict(snap, at: now),
+            .expired(past))
     }
 }

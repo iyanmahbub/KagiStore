@@ -1,4 +1,10 @@
 // swift-tools-version: 6.0
+//
+//  Package.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 // KagiStoreKit — the core of KagiStore: models, networking, source feeds,
 // archive handling, signing, sideloading, and the device layer.
 //
@@ -14,12 +20,12 @@ let package = Package(
         .macOS(.v14),
     ],
     products: [
-        .library(name: "KagiStoreKit", targets: ["KagiStoreKit"]),
+        .library(name: "KagiStoreKit", targets: ["KagiStoreKit"])
     ],
     dependencies: [
         // Reuses the repository's first-party vendored OpenSSL XCFramework
         // for PKCS#12 re-protection and the narrow C SRP BIGNUM boundary.
-        .package(path: "Dependencies/OpenSSL"),
+        .package(path: "Dependencies/OpenSSL")
     ],
     targets: [
         .target(

@@ -1,3 +1,9 @@
+//
+//  StoreComponents.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UIKit
 import KagiStoreKit
@@ -40,8 +46,9 @@ struct StoreAppRow: View {
                             .foregroundStyle(.tertiary)
                     }
                     if entry.sources.count > 1 {
-                        StatusPill(text: "\(entry.sources.count) sources",
-                                   color: Theme.accentSoft)
+                        StatusPill(
+                            text: "\(entry.sources.count) sources",
+                            color: Theme.accentSoft)
                     }
                 }
             }
@@ -53,8 +60,9 @@ struct StoreAppRow: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(10)
-        .background(Theme.cardBackground,
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(
+            Theme.cardBackground,
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

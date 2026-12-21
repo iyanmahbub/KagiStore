@@ -1,3 +1,9 @@
+//
+//  NativeAppleAccountReadiness.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Explicit gate for Apple Account credential UI. A configured endpoint alone
@@ -35,7 +41,8 @@ public enum NativeAppleAccountReadiness: Equatable, Sendable {
             return .nativeAuthorizerUnavailable
         }
         guard let anisetteServerURL,
-              AnisetteServerURL.validatedServerURL(anisetteServerURL.absoluteString) != nil else {
+            AnisetteServerURL.validatedServerURL(anisetteServerURL.absoluteString) != nil
+        else {
             return .anisetteEndpointMissing
         }
         return .ready

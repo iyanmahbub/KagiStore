@@ -1,3 +1,9 @@
+//
+//  ConfigurationTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -51,8 +57,9 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertNil(configuration.anisetteServerURL)
         XCTAssertNil(configuration.accountRelayURL)
         XCTAssertGreaterThanOrEqual(configuration.refreshWarningDays, 1)
-        XCTAssertFalse(configuration.automaticallySignPackages,
-                       "automatic signing is opt-in")
+        XCTAssertFalse(
+            configuration.automaticallySignPackages,
+            "automatic signing is opt-in")
     }
 
     // MARK: - Credential vault
@@ -84,8 +91,11 @@ final class ConfigurationTests: XCTestCase {
         let decoding = StoreError.decodingFailed("missing key 'apps'")
         XCTAssertTrue(decoding.localizedDescription.contains("missing key 'apps'"))
 
-        XCTAssertNotNil(StoreError.httpStatus(code: 404,
-                                           url: "https://example.invalid/apps").localizedDescription)
+        XCTAssertNotNil(
+            StoreError.httpStatus(
+                code: 404,
+                url: "https://example.invalid/apps"
+            ).localizedDescription)
         XCTAssertNotNil(StoreError.cancelled.localizedDescription)
     }
 

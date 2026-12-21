@@ -1,3 +1,9 @@
+//
+//  JobState.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Lifecycle of a persisted job.
@@ -52,17 +58,17 @@ public enum JobState: String, Codable, Sendable, Hashable, CaseIterable {
     public func canTransition(to next: JobState) -> Bool {
         switch (self, next) {
         case (.queued, .preparing), (.queued, .interrupted), (.queued, .cancelled),
-             (.preparing, .running), (.preparing, .failed),
-             (.preparing, .interrupted), (.preparing, .cancelled),
-             (.running, .verifying), (.running, .failed),
-             (.running, .interrupted), (.running, .cancelled),
-             (.verifying, .completed), (.verifying, .failed),
-             (.verifying, .interrupted), (.verifying, .cancelled),
-             (.failed, .retryPending), (.failed, .cancelled),
-             (.retryPending, .queued), (.retryPending, .interrupted),
-             (.retryPending, .cancelled),
-             (.interrupted, .queued), (.interrupted, .retryPending),
-             (.interrupted, .cancelled):
+            (.preparing, .running), (.preparing, .failed),
+            (.preparing, .interrupted), (.preparing, .cancelled),
+            (.running, .verifying), (.running, .failed),
+            (.running, .interrupted), (.running, .cancelled),
+            (.verifying, .completed), (.verifying, .failed),
+            (.verifying, .interrupted), (.verifying, .cancelled),
+            (.failed, .retryPending), (.failed, .cancelled),
+            (.retryPending, .queued), (.retryPending, .interrupted),
+            (.retryPending, .cancelled),
+            (.interrupted, .queued), (.interrupted, .retryPending),
+            (.interrupted, .cancelled):
             return true
         default:
             return false

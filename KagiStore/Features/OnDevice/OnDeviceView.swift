@@ -1,3 +1,9 @@
+//
+//  OnDeviceView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// On-Device destination. Content lands with its subsystem; the screen

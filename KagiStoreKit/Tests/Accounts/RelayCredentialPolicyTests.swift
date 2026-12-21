@@ -1,3 +1,9 @@
+//
+//  RelayCredentialPolicyTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import XCTest
 @testable import KagiStoreKit
@@ -22,8 +28,10 @@ private struct CountingHTTPClient: HTTPClient {
         throw UnexpectedRequest()
     }
 
-    func bytes(for request: URLRequest, limit: Int64?,
-               onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
+    func bytes(
+        for request: URLRequest, limit: Int64?,
+        onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void
+    ) async throws -> HTTPURLResponse {
         await counter.record()
         throw UnexpectedRequest()
     }

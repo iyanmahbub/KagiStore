@@ -1,3 +1,9 @@
+//
+//  PasswordProtectedPKCS12Archive.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CPKCS12Fallback
 import Foundation
 
@@ -25,9 +31,11 @@ public enum PasswordProtectedPKCS12Archive {
         }
     }
 
-    public static func reencrypt(_ data: Data,
-                                 oldPassword: String,
-                                 newPassword: String) throws -> Data {
+    public static func reencrypt(
+        _ data: Data,
+        oldPassword: String,
+        newPassword: String
+    ) throws -> Data {
         guard !data.isEmpty else { throw ReprotectionError.emptyArchive }
         guard !newPassword.isEmpty else { throw ReprotectionError.emptyNewPassword }
         guard !oldPassword.utf8.contains(0), !newPassword.utf8.contains(0) else {

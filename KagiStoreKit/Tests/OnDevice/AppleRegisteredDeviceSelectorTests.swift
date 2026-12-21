@@ -1,3 +1,9 @@
+//
+//  AppleRegisteredDeviceSelectorTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -8,7 +14,7 @@ final class AppleRegisteredDeviceSelectorTests: XCTestCase {
     func testUniquePreferredSupportedDeviceIsSelected() {
         let devices = [
             AppleRegisteredDevice(udid: phoneUDID, name: "My iPhone", deviceClass: "iPhone"),
-            AppleRegisteredDevice(udid: ipadUDID, name: "Travel iPad", deviceClass: "iPad")
+            AppleRegisteredDevice(udid: ipadUDID, name: "Travel iPad", deviceClass: "iPad"),
         ]
         XCTAssertEqual(
             AppleRegisteredDeviceSelector.select(
@@ -22,7 +28,7 @@ final class AppleRegisteredDeviceSelectorTests: XCTestCase {
         let devices = [
             AppleRegisteredDevice(udid: phoneUDID, name: "Phone One", deviceClass: "iPhone"),
             AppleRegisteredDevice(udid: String(repeating: "A", count: 40), name: "Phone Two", deviceClass: "iPhone"),
-            AppleRegisteredDevice(udid: String(repeating: "B", count: 40), name: "Mac", deviceClass: "Mac")
+            AppleRegisteredDevice(udid: String(repeating: "B", count: 40), name: "Mac", deviceClass: "Mac"),
         ]
         XCTAssertNil(AppleRegisteredDeviceSelector.select(from: devices, preferredName: "missing"))
         XCTAssertEqual(AppleRegisteredDeviceSelector.select(from: devices, preferredName: "Phone One"), phoneUDID)

@@ -1,3 +1,9 @@
+//
+//  AppleIDServiceError.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Errors used by the native Apple Account/Anisette transport layer.
@@ -12,7 +18,8 @@ public enum AppleIDServiceError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case let .invalidInput(message), let .unavailable(message),
-             let .verificationCompleted(message): message
+            let .verificationCompleted(message):
+            message
         case .sessionRefreshUnavailable:
             "Full Apple Account session refresh is unavailable until its authenticated Apple contract is verified. The existing session was not changed."
         case .remoteRevocationUnavailable:

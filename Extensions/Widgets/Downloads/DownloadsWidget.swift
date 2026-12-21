@@ -1,3 +1,9 @@
+//
+//  DownloadsWidget.swift
+//  KagiStoreWidgets
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import WidgetKit
 import SwiftUI
 
@@ -5,8 +11,10 @@ import SwiftUI
 /// refreshed whenever the timeline reloads.
 struct DownloadsWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "DownloadsWidget",
-                            provider: DownloadsTimelineProvider()) { entry in
+        StaticConfiguration(
+            kind: "DownloadsWidget",
+            provider: DownloadsTimelineProvider()
+        ) { entry in
             DownloadsWidgetView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
@@ -26,18 +34,28 @@ struct DownloadsTimelineProvider: TimelineProvider {
         DownloadsEntry(date: Date(), queueDepth: 2)
     }
 
-    func getSnapshot(in context: Context,
-                     completion: @escaping (DownloadsEntry) -> Void) {
-        completion(DownloadsEntry(date: Date(),
-                                 queueDepth: WidgetDataStore().loadQueueDepth()))
+    func getSnapshot(
+        in context: Context,
+        completion: @escaping (DownloadsEntry) -> Void
+    ) {
+        completion(
+            DownloadsEntry(
+                date: Date(),
+                queueDepth: WidgetDataStore().loadQueueDepth()))
     }
 
-    func getTimeline(in context: Context,
-                     completion: @escaping (Timeline<DownloadsEntry>) -> Void) {
-        let entry = DownloadsEntry(date: Date(),
-                                  queueDepth: WidgetDataStore().loadQueueDepth())
-        completion(Timeline(entries: [entry], policy: .after(
-            Date().addingTimeInterval(15 * 60))))
+    func getTimeline(
+        in context: Context,
+        completion: @escaping (Timeline<DownloadsEntry>) -> Void
+    ) {
+        let entry = DownloadsEntry(
+            date: Date(),
+            queueDepth: WidgetDataStore().loadQueueDepth())
+        completion(
+            Timeline(
+                entries: [entry],
+                policy: .after(
+                    Date().addingTimeInterval(15 * 60))))
     }
 }
 
@@ -51,10 +69,13 @@ struct DownloadsWidgetView: View {
                 .foregroundStyle(.secondary)
             Text("\(entry.queueDepth)")
                 .font(.system(size: 34, weight: .bold, design: .rounded))
-            Text(entry.queueDepth == 1 ? "item in the queue"
-                                       : "items in the queue")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            Text(
+                entry.queueDepth == 1
+                    ? "item in the queue"
+                    : "items in the queue"
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }

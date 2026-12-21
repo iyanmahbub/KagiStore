@@ -1,3 +1,9 @@
+//
+//  GitHubInstallSheet.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -29,8 +35,9 @@ struct GitHubInstallSheet: View {
                     Button(isLoading ? "Loading…" : "Load releases") {
                         Task { await load() }
                     }
-                    .disabled(linkText.trimmingCharacters(in: .whitespaces).isEmpty
-                              || isLoading)
+                    .disabled(
+                        linkText.trimmingCharacters(in: .whitespaces).isEmpty
+                            || isLoading)
                 }
 
                 if let repository {
@@ -133,7 +140,8 @@ struct GitHubInstallSheet: View {
 
     private func startInstall() {
         guard let selectedVersion,
-              let link = selectedVersion.preferredLink else { return }
+            let link = selectedVersion.preferredLink
+        else { return }
         let custom = packageOptionsStore
         let request = InstallRequest(
             source: .remote(link.url),

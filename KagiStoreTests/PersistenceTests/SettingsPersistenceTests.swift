@@ -1,3 +1,9 @@
+//
+//  SettingsPersistenceTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import KagiStoreKit
 @testable import KagiStore
@@ -12,8 +18,9 @@ final class SettingsPersistenceTests: XCTestCase {
     }
 
     func testSaveFailureIsObservableAndDoesNotLogPreferenceAsSaved() {
-        let store = SettingsStore(configuration: .default,
-                                  configurationStore: FailingStore())
+        let store = SettingsStore(
+            configuration: .default,
+            configurationStore: FailingStore())
 
         store.automaticallySignPackages = true
 
@@ -22,9 +29,10 @@ final class SettingsPersistenceTests: XCTestCase {
     }
 
     func testLoadFailureCanBeSurfacedDuringComposition() {
-        let store = SettingsStore(configuration: .default,
-                                  configurationStore: FailingStore(),
-                                  initialPersistenceError: "Configuration was unreadable")
+        let store = SettingsStore(
+            configuration: .default,
+            configurationStore: FailingStore(),
+            initialPersistenceError: "Configuration was unreadable")
 
         XCTAssertEqual(store.persistenceError, "Configuration was unreadable")
     }

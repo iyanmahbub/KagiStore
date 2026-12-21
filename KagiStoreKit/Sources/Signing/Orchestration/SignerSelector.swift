@@ -1,3 +1,9 @@
+//
+//  SignerSelector.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Resolves a signing configuration to a concrete signer.
@@ -15,8 +21,10 @@ public struct SignerSelector: Sendable {
     public init() {}
 
     /// Picks a signer for `required` under `configuration`.
-    public func select(required: SigningCapabilities,
-                       configuration: SigningConfiguration) throws -> any CodeSigner {
+    public func select(
+        required: SigningCapabilities,
+        configuration: SigningConfiguration
+    ) throws -> any CodeSigner {
         let requested = configuration.selection
 
         if requested != .automatic {
@@ -38,10 +46,13 @@ public struct SignerSelector: Sendable {
 
     /// Picks a signer for a concrete request, deriving its
     /// requirements from the payload it carries.
-    public func select(for request: SigningRequest,
-                       configuration: SigningConfiguration) throws -> any CodeSigner {
-        try select(required: SigningCompatibility.required(for: request),
-                   configuration: configuration)
+    public func select(
+        for request: SigningRequest,
+        configuration: SigningConfiguration
+    ) throws -> any CodeSigner {
+        try select(
+            required: SigningCompatibility.required(for: request),
+            configuration: configuration)
     }
 
     /// Backends to attempt for `required`, in order: an explicit
@@ -49,9 +60,12 @@ public struct SignerSelector: Sendable {
     /// joins only when the configuration allows falling back (or made
     /// no explicit choice), so a fail-closed run never drifts to a
     /// different backend than the one it picked.
-    static func candidates(required: SigningCapabilities,
-                           configuration: SigningConfiguration)
-        throws -> [SigningBackendSelection] {
+    static func candidates(
+        required: SigningCapabilities,
+        configuration: SigningConfiguration
+    )
+        throws -> [SigningBackendSelection]
+    {
         let requested = configuration.selection
         var ordered: [SigningBackendSelection] = []
         if requested != .automatic {
@@ -67,7 +81,8 @@ public struct SignerSelector: Sendable {
         if requested == .automatic || configuration.allowFallback {
             for candidate in Self.preferenceOrder
             where !ordered.contains(candidate)
-                && SigningCompatibility.supports(candidate, required: required) {
+                && SigningCompatibility.supports(candidate, required: required)
+            {
                 ordered.append(candidate)
             }
         }
@@ -82,9 +97,12 @@ public struct SignerSelector: Sendable {
     /// candidate if a run fails. Returns the result together with a
     /// report naming the backend that finished and any fallback
     /// warnings collected on the way.
-    public func run(for request: SigningRequest,
-                    configuration: SigningConfiguration) async throws
-        -> (result: SigningResult, report: SigningReport) {
+    public func run(
+        for request: SigningRequest,
+        configuration: SigningConfiguration
+    ) async throws
+        -> (result: SigningResult, report: SigningReport)
+    {
         let ordered = try Self.candidates(
             required: SigningCompatibility.required(for: request),
             configuration: configuration)
@@ -108,8 +126,9 @@ public struct SignerSelector: Sendable {
                     "\(backend.displayName) failed: \(error.localizedDescription)")
             }
         }
-        throw StoreError.noCompatibleSigner(Self.describe(
-            SigningCompatibility.required(for: request)))
+        throw StoreError.noCompatibleSigner(
+            Self.describe(
+                SigningCompatibility.required(for: request)))
     }
 
     private static func describe(_ capabilities: SigningCapabilities) -> String {

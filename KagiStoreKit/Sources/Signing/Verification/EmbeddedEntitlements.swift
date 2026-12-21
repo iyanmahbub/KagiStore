@@ -1,3 +1,9 @@
+//
+//  EmbeddedEntitlements.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Reads the entitlements a finished Mach-O image already carries.
@@ -17,16 +23,19 @@ public enum EmbeddedEntitlements {
         var imageData = data
         if MachOFatImage.looksLikeFat(data) {
             let slices = try MachOFatImage.parse(data)
-            guard let slice = slices.first(where: { $0.cputype == arm64CPUType })
-                    ?? slices.first else {
+            guard
+                let slice = slices.first(where: { $0.cputype == arm64CPUType })
+                    ?? slices.first
+            else {
                 return nil
             }
             imageData = slice.data
         }
         guard let image = try? MachOImage(data: imageData),
-              let offset = image.signatureDataOffset,
-              let size = image.signatureDataSize, size > 0,
-              offset + 12 <= imageData.count else {
+            let offset = image.signatureDataOffset,
+            let size = image.signatureDataSize, size > 0,
+            offset + 12 <= imageData.count
+        else {
             return nil
         }
         let end = min(offset + size, imageData.count)
@@ -55,16 +64,18 @@ public enum EmbeddedEntitlements {
             guard slot == CodeSignatureBuilder.slotEntitlements else { continue }
             let at = Int(memberOffset)
             guard at + 8 <= blob.count,
-                  uint32(at) == CodeSignatureBuilder.magicEntitlements else {
+                uint32(at) == CodeSignatureBuilder.magicEntitlements
+            else {
                 return nil
             }
             let length = Int(uint32(at + 4) ?? 0)
             guard length >= 8, at + length <= blob.count else { return nil }
             let plistStart = blob.startIndex + at + 8
             let plistData = Data(blob[plistStart..<(plistStart + length - 8)])
-            return try PropertyListSerialization.propertyList(from: plistData,
-                                                             options: [],
-                                                             format: nil) as? [String: Any]
+            return try PropertyListSerialization.propertyList(
+                from: plistData,
+                options: [],
+                format: nil) as? [String: Any]
         }
         return nil
     }

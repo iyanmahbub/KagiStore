@@ -1,3 +1,9 @@
+//
+//  CertificateArchivePasswordDiscovery.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Finds a PKCS#12 password only in deliberately named text sidecars or README-style files.
@@ -6,19 +12,21 @@ public enum CertificateArchivePasswordDiscovery {
     private static let maximumPasswordLength = 256
 
     public static func discover(in files: [URL]) -> String? {
-        let candidates = files
+        let candidates =
+            files
             .filter { ["txt", "md", "text"].contains($0.pathExtension.lowercased()) }
             .sorted { priority(for: $0) < priority(for: $1) }
 
         for file in candidates {
             guard priority(for: file) < 3,
-                  let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                  values.isRegularFile == true,
-                  let size = values.fileSize,
-                  size > 0, size <= maximumSidecarBytes,
-                  let data = try? Data(contentsOf: file),
-                  let text = String(data: data, encoding: .utf8),
-                  let password = password(in: text, allowBareValue: priority(for: file) == 0) else {
+                let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                values.isRegularFile == true,
+                let size = values.fileSize,
+                size > 0, size <= maximumSidecarBytes,
+                let data = try? Data(contentsOf: file),
+                let text = String(data: data, encoding: .utf8),
+                let password = password(in: text, allowBareValue: priority(for: file) == 0)
+            else {
                 continue
             }
             return password

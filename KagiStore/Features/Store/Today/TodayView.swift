@@ -1,3 +1,9 @@
+//
+//  TodayView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -17,7 +23,8 @@ struct TodayView: View {
     @State private var selectedApp: StoreApp?
 
     private var results: [SourceCatalog.Entry] {
-        let base = searchText.isEmpty
+        let base =
+            searchText.isEmpty
             ? sourceStore.catalog.entries
             : sourceStore.catalog.search(searchText)
         guard let selectedCategory else { return base }
@@ -66,8 +73,9 @@ struct TodayView: View {
             }
             .refreshable {
                 await sourceStore.refreshAll()
-                libraryStore.checkForUpdates(catalog: sourceStore.catalog,
-                                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+                libraryStore.checkForUpdates(
+                    catalog: sourceStore.catalog,
+                    hasUsableIdentity: environment.signingStore.hasUsableIdentity)
             }
         }
     }
@@ -76,19 +84,23 @@ struct TodayView: View {
     private var content: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                SearchBarView(text: $searchText,
-                              placeholder: "Search apps and developers")
+                SearchBarView(
+                    text: $searchText,
+                    placeholder: "Search apps and developers")
                 browseSection
                 if sourceStore.catalog.entries.isEmpty {
                     EmptyStateView(
                         icon: "square.stack.3d.up.slash",
                         title: sourceStore.isRefreshing ? "Loading sources…" : "No sources yet",
-                        message: "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
+                        message:
+                            "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
                 } else {
                     categoryBar
                     if !newsItems.isEmpty, searchText.isEmpty,
-                       environment.buildConfiguration.flag("SourceNews",
-                                                            default: true) {
+                        environment.buildConfiguration.flag(
+                            "SourceNews",
+                            default: true)
+                    {
                         newsSection
                     }
                     ForEach(results, id: \.app.bundleIdentifier) { entry in
@@ -146,9 +158,11 @@ struct TodayView: View {
             .foregroundStyle(Theme.accent)
     }
 
-    private func shelfRoute(_ title: String,
-                            icon: String,
-                            route: AppRoute) -> some View {
+    private func shelfRoute(
+        _ title: String,
+        icon: String,
+        route: AppRoute
+    ) -> some View {
         Button {
             environment.pendingRoute = route
         } label: {
@@ -162,7 +176,9 @@ struct TodayView: View {
         icon: String,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
-        NavigationLink { destination() } label: {
+        NavigationLink {
+            destination()
+        } label: {
             shelfLabel(title, icon: icon)
         }
         .buttonStyle(.plain)
@@ -178,11 +194,15 @@ struct TodayView: View {
                 CategoryChip(title: "All", isSelected: selectedCategory == nil) {
                     selectedCategory = nil
                 }
-                ForEach(AppCategory.allCases.filter { category in
-                    sourceStore.catalog.entries.contains { $0.app.category == category }
-                }, id: \.self) { category in
-                    CategoryChip(title: category.displayName,
-                                 isSelected: selectedCategory == category) {
+                ForEach(
+                    AppCategory.allCases.filter { category in
+                        sourceStore.catalog.entries.contains { $0.app.category == category }
+                    }, id: \.self
+                ) { category in
+                    CategoryChip(
+                        title: category.displayName,
+                        isSelected: selectedCategory == category
+                    ) {
                         selectedCategory = selectedCategory == category ? nil : category
                     }
                 }

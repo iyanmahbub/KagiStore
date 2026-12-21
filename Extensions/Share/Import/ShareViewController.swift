@@ -1,3 +1,9 @@
+//
+//  ShareViewController.swift
+//  KagiStoreShare
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import UIKit
 import UniformTypeIdentifiers
 
@@ -32,23 +38,26 @@ final class ShareViewController: UIViewController {
         // Web URLs and plain text can travel in the deep link directly.
         if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
             if let url = await loadURL(provider),
-               ShareProcessingCoordinator.isWebLink(url) {
+                ShareProcessingCoordinator.isWebLink(url)
+            {
                 link = url
                 return
             }
         }
         if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
             if let text = await loadText(provider),
-               let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-               ShareProcessingCoordinator.isWebLink(url) {
+                let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+                ShareProcessingCoordinator.isWebLink(url)
+            {
                 link = url
                 return
             }
         }
         // Everything else goes through the file inbox.
         if let file = await loadFile(provider),
-           let ticket = ShareProcessingCoordinator.stage(
-               fileAt: file, filename: file.lastPathComponent) {
+            let ticket = ShareProcessingCoordinator.stage(
+                fileAt: file, filename: file.lastPathComponent)
+        {
             tickets.append(ticket)
         }
     }
@@ -81,8 +90,10 @@ final class ShareViewController: UIViewController {
         return nil
     }
 
-    private func loadFileRepresentation(_ provider: NSItemProvider,
-                                       type: String) async -> URL? {
+    private func loadFileRepresentation(
+        _ provider: NSItemProvider,
+        type: String
+    ) async -> URL? {
         await withCheckedContinuation { continuation in
             provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
                 guard let url else {
@@ -103,8 +114,10 @@ final class ShareViewController: UIViewController {
     }
 
     private func finish() {
-        guard let target = ShareProcessingCoordinator.deepLink(
-            tickets: tickets, link: link) else {
+        guard
+            let target = ShareProcessingCoordinator.deepLink(
+                tickets: tickets, link: link)
+        else {
             extensionContext?.completeRequest(returningItems: nil)
             return
         }

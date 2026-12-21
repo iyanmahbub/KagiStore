@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AppleIDAuthenticationError.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import Foundation
 
@@ -39,7 +44,8 @@ public struct AppleIDAuthenticationError: LocalizedError, Equatable, Sendable {
         case .some(-27952), .some(-80045), .some(-80046), .some(-45061):
             kind = .anisetteRejected
         default:
-            kind = (grandSlamCode?.localizedCaseInsensitiveContains("bad_request") == true
+            kind =
+                (grandSlamCode?.localizedCaseInsensitiveContains("bad_request") == true
                     || reason?.localizedCaseInsensitiveContains("bad_request") == true)
                 ? .anisetteRejected
                 : .serverRejected

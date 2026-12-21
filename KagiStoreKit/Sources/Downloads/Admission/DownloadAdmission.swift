@@ -1,3 +1,9 @@
+//
+//  DownloadAdmission.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// The single identity rule for admitting a download that will be
@@ -56,10 +62,12 @@ public struct DownloadAdmission: Sendable {
     /// Runs the rule: `candidate` must be the registered instance and
     /// must pass availability. Returns the admitted identity or the
     /// typed refusal.
-    public func admit(_ candidate: PKCS12Identity?,
-                      isRevoked: Bool = false,
-                      isConsented: Bool = true,
-                      at now: Date = Date()) -> Result<PKCS12Identity, Refusal> {
+    public func admit(
+        _ candidate: PKCS12Identity?,
+        isRevoked: Bool = false,
+        isConsented: Bool = true,
+        at now: Date = Date()
+    ) -> Result<PKCS12Identity, Refusal> {
         guard let candidate else { return .failure(.identityMissing) }
         guard candidate === registered else {
             return .failure(.identityNotRegistered)

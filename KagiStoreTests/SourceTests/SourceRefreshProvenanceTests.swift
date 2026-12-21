@@ -1,3 +1,9 @@
+//
+//  SourceRefreshProvenanceTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import KagiStoreKit
 @testable import KagiStore
@@ -37,20 +43,23 @@ final class SourceRefreshProvenanceTests: XCTestCase {
             case .ok(let etag, let body):
                 var headers = ["Content-Type": "application/json"]
                 if let etag { headers["ETag"] = etag }
-                let response = HTTPURLResponse(url: url, statusCode: 200,
-                                               httpVersion: "HTTP/1.1",
-                                               headerFields: headers)!
+                let response = HTTPURLResponse(
+                    url: url, statusCode: 200,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: headers)!
                 return (Data(body.utf8), response)
             case .notModified:
-                let response = HTTPURLResponse(url: url, statusCode: 304,
-                                               httpVersion: "HTTP/1.1",
-                                               headerFields: [:])!
+                let response = HTTPURLResponse(
+                    url: url, statusCode: 304,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: [:])!
                 return (Data(), response)
             case .fail:
                 // A server error, not a transport one: the offline
                 // cache fallback must not swallow this failure.
-                throw StoreError.httpStatus(code: 500,
-                                            url: url.absoluteString)
+                throw StoreError.httpStatus(
+                    code: 500,
+                    url: url.absoluteString)
             }
         }
 
@@ -58,8 +67,10 @@ final class SourceRefreshProvenanceTests: XCTestCase {
             throw StoreError.networkUnavailable("not used")
         }
 
-        func bytes(for request: URLRequest, limit: Int64?,
-                   onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
+        func bytes(
+            for request: URLRequest, limit: Int64?,
+            onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void
+        ) async throws -> HTTPURLResponse {
             throw StoreError.networkUnavailable("not used")
         }
     }
@@ -69,13 +80,16 @@ final class SourceRefreshProvenanceTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("provenance-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "provenance-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         // Seed one enabled record through the JSON the store persists.
-        let record = SourceRecord(feedURL: feedURL,
-                                  displayName: "Feed", sortOrder: 0)
+        let record = SourceRecord(
+            feedURL: feedURL,
+            displayName: "Feed", sortOrder: 0)
         try JSONEncoder().encode([record])
             .write(to: directory.appendingPathComponent("sources.json"))
     }
@@ -97,17 +111,21 @@ final class SourceRefreshProvenanceTests: XCTestCase {
     }
 
     private func makeStore(_ http: ScriptedHTTP) -> SourceStore {
-        let client = SourceClient(http: http,
-                                  cacheDirectory: directory
-                                      .appendingPathComponent("cache"))
-        return SourceStore(client: client,
-                           fileURL: directory.appendingPathComponent("sources.json"))
+        let client = SourceClient(
+            http: http,
+            cacheDirectory:
+                directory
+                .appendingPathComponent("cache"))
+        return SourceStore(
+            client: client,
+            fileURL: directory.appendingPathComponent("sources.json"))
     }
 
     func testFirstSuccessSetsTheBaselineWithoutClaimingDelta() async throws {
-        let store = makeStore(ScriptedHTTP([
-            .ok(etag: "v1", body: feed([("com.a", "1.0"), ("com.b", "1.0")])),
-        ]))
+        let store = makeStore(
+            ScriptedHTTP([
+                .ok(etag: "v1", body: feed([("com.a", "1.0"), ("com.b", "1.0")]))
+            ]))
         store.load()
         await store.refreshAll()
 
@@ -116,34 +134,39 @@ final class SourceRefreshProvenanceTests: XCTestCase {
         XCTAssertNotNil(record.lastRefreshed, "the success is stamped")
         XCTAssertEqual(record.failureStreak, 0)
         XCTAssertNil(record.lastError)
-        XCTAssertNil(record.lastChange,
-                     "a first check has no baseline to diff against")
+        XCTAssertNil(
+            record.lastChange,
+            "a first check has no baseline to diff against")
     }
 
     func testSecondSuccessRecordsTheVersionDelta() async throws {
-        let store = makeStore(ScriptedHTTP([
-            .ok(etag: "v1", body: feed([("com.a", "1.0"), ("com.c", "1.0")])),
-            .ok(etag: "v2", body: feed([("com.a", "2.0"), ("com.b", "1.0")])),
-        ]))
+        let store = makeStore(
+            ScriptedHTTP([
+                .ok(etag: "v1", body: feed([("com.a", "1.0"), ("com.c", "1.0")])),
+                .ok(etag: "v2", body: feed([("com.a", "2.0"), ("com.b", "1.0")])),
+            ]))
         store.load()
         await store.refreshAll()
         await store.refreshAll()
 
         let record = try XCTUnwrap(store.records.first)
-        XCTAssertEqual(record.lastChange,
-                       SourceChangeSummary(addedApps: 1,
-                                           removedApps: 1,
-                                           updatedApps: 1),
-                       "com.b added, com.c removed, com.a updated")
+        XCTAssertEqual(
+            record.lastChange,
+            SourceChangeSummary(
+                addedApps: 1,
+                removedApps: 1,
+                updatedApps: 1),
+            "com.b added, com.c removed, com.a updated")
         XCTAssertEqual(record.failureStreak, 0)
     }
 
     func testFailedRefreshPreservesLastGoodProvenanceAndCountsTheStreak() async throws {
-        let store = makeStore(ScriptedHTTP([
-            .ok(etag: "v1", body: feed([("com.a", "1.0")])),
-            .fail,
-            .fail,
-        ]))
+        let store = makeStore(
+            ScriptedHTTP([
+                .ok(etag: "v1", body: feed([("com.a", "1.0")])),
+                .fail,
+                .fail,
+            ]))
         store.load()
         await store.refreshAll()
         let good = try XCTUnwrap(store.records.first)
@@ -153,25 +176,29 @@ final class SourceRefreshProvenanceTests: XCTestCase {
         let afterFirst = try XCTUnwrap(store.records.first)
         XCTAssertEqual(afterFirst.failureStreak, 1)
         XCTAssertNotNil(afterFirst.lastError)
-        XCTAssertEqual(afterFirst.lastRefreshed, goodRefreshed,
-                       "a failure never becomes the last success")
-        XCTAssertNil(afterFirst.lastChange,
-                     "the failure rewrites nothing about the baseline")
+        XCTAssertEqual(
+            afterFirst.lastRefreshed, goodRefreshed,
+            "a failure never becomes the last success")
+        XCTAssertNil(
+            afterFirst.lastChange,
+            "the failure rewrites nothing about the baseline")
 
         await store.refreshAll()
         let afterSecond = try XCTUnwrap(store.records.first)
-        XCTAssertEqual(afterSecond.failureStreak, 2,
-                       "consecutive failures accumulate")
+        XCTAssertEqual(
+            afterSecond.failureStreak, 2,
+            "consecutive failures accumulate")
         XCTAssertEqual(afterSecond.lastRefreshed, goodRefreshed)
     }
 
     func testRecoveryResetsTheStreakAndUnchangedContentMeansNoChange() async throws {
         let body = feed([("com.a", "1.0")])
-        let store = makeStore(ScriptedHTTP([
-            .ok(etag: "v1", body: body),
-            .fail,
-            .ok(etag: "v1", body: body),
-        ]))
+        let store = makeStore(
+            ScriptedHTTP([
+                .ok(etag: "v1", body: body),
+                .fail,
+                .ok(etag: "v1", body: body),
+            ]))
         store.load()
         await store.refreshAll()
         await store.refreshAll()
@@ -183,16 +210,18 @@ final class SourceRefreshProvenanceTests: XCTestCase {
         let recovered = try XCTUnwrap(store.records.first)
         XCTAssertEqual(recovered.failureStreak, 0, "success resets the streak")
         XCTAssertNil(recovered.lastError)
-        XCTAssertEqual(recovered.lastChange?.isNoChange, true,
-                       "the same catalog is honestly 'no changes'")
+        XCTAssertEqual(
+            recovered.lastChange?.isNoChange, true,
+            "the same catalog is honestly 'no changes'")
         XCTAssertNotNil(recovered.lastRefreshed)
     }
 
     func testNotModifiedReportsNoChangeAgainstTheCachedBaseline() async throws {
-        let store = makeStore(ScriptedHTTP([
-            .ok(etag: "v1", body: feed([("com.a", "1.0")])),
-            .notModified,
-        ]))
+        let store = makeStore(
+            ScriptedHTTP([
+                .ok(etag: "v1", body: feed([("com.a", "1.0")])),
+                .notModified,
+            ]))
         store.load()
         await store.refreshAll()
         let first = try XCTUnwrap(store.records.first)
@@ -200,8 +229,9 @@ final class SourceRefreshProvenanceTests: XCTestCase {
 
         await store.refreshAll()
         let second = try XCTUnwrap(store.records.first)
-        XCTAssertEqual(second.lastChange?.isNoChange, true,
-                       "304 means the cached baseline still matches")
+        XCTAssertEqual(
+            second.lastChange?.isNoChange, true,
+            "304 means the cached baseline still matches")
         XCTAssertEqual(second.failureStreak, 0)
         XCTAssertNotNil(second.lastRefreshed)
     }

@@ -1,3 +1,9 @@
+//
+//  BundleModifier.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Edits an extracted bundle's Info.plist in place: display name,
@@ -14,15 +20,18 @@ public struct BundleModifier: Sendable {
     /// Sets `key` to `value` in `<bundle>/Info.plist` and writes it
     /// back as XML. Returns the previous value when there was one.
     @discardableResult
-    public func set(_ key: String, to value: String,
-                    in bundleDirectory: URL) throws -> String? {
+    public func set(
+        _ key: String, to value: String,
+        in bundleDirectory: URL
+    ) throws -> String? {
         let plistURL = bundleDirectory.appendingPathComponent("Info.plist")
         guard FileManager.default.fileExists(atPath: plistURL.path) else {
             throw ModifyError.missingInfoPlist(plistURL.path)
         }
         guard let data = try? Data(contentsOf: plistURL),
-              var plist = try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil) as? [String: Any] else {
+            var plist = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any]
+        else {
             throw ModifyError.unreadableInfoPlist(plistURL.path)
         }
         let previous = plist[key] as? String
@@ -33,15 +42,21 @@ public struct BundleModifier: Sendable {
         return previous
     }
 
-    public func setDisplayName(_ name: String,
-                              in bundleDirectory: URL) throws {
-        try set("CFBundleDisplayName", to: name,
-                in: bundleDirectory)
+    public func setDisplayName(
+        _ name: String,
+        in bundleDirectory: URL
+    ) throws {
+        try set(
+            "CFBundleDisplayName", to: name,
+            in: bundleDirectory)
     }
 
-    public func setBundleIdentifier(_ identifier: String,
-                                   in bundleDirectory: URL) throws {
-        try set("CFBundleIdentifier", to: identifier,
-                in: bundleDirectory)
+    public func setBundleIdentifier(
+        _ identifier: String,
+        in bundleDirectory: URL
+    ) throws {
+        try set(
+            "CFBundleIdentifier", to: identifier,
+            in: bundleDirectory)
     }
 }

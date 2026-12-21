@@ -1,3 +1,9 @@
+//
+//  AnisetteServerURL.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Validation for user-entered anisette server URLs.
@@ -10,12 +16,13 @@ public enum AnisetteServerURL {
     public static func validatedServerURL(_ value: String) -> URL? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let scheme = components.scheme?.lowercased(),
-              let host = components.host, !host.isEmpty,
-              scheme == "https" || (scheme == "http" && isLANHost(host)),
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil else { return nil }
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let scheme = components.scheme?.lowercased(),
+            let host = components.host, !host.isEmpty,
+            scheme == "https" || (scheme == "http" && isLANHost(host)),
+            components.user == nil, components.password == nil,
+            components.query == nil, components.fragment == nil
+        else { return nil }
         return url
     }
 
@@ -28,12 +35,14 @@ public enum AnisetteServerURL {
         // RFC 1918 ranges.
         if normalized.hasPrefix("10.")
             || normalized.hasPrefix("192.168.")
-            || normalized.hasPrefix("169.254.") {
+            || normalized.hasPrefix("169.254.")
+        {
             return true
         }
         if let second = normalized.split(separator: ".").dropFirst().first,
-           let octet = Int(second), (16...31).contains(octet),
-           normalized.hasPrefix("172.") {
+            let octet = Int(second), (16...31).contains(octet),
+            normalized.hasPrefix("172.")
+        {
             return true
         }
         return false

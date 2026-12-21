@@ -1,3 +1,9 @@
+//
+//  InstallExplainerTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -11,29 +17,41 @@ import XCTest
 final class InstallExplainerTests: XCTestCase {
     func testKnownFailurePhrasesGetGuidance() {
         let pairs: [(message: String, expected: String)] = [
-            ("The profile's application-identifier does not match this package",
-             "Choose a profile that covers the app's bundle identifier"),
-            ("codesign failed: sealed resource is modified",
-             "Re-download the package"),
-            ("The device is out of storage. Free some space and retry.",
-             "Free some space and retry"),
-            ("The signing profile was revoked on the portal.",
-             "Import a renewed profile"),
-            ("timed out connecting to the download host",
-             "Check the connection and retry"),
+            (
+                "The profile's application-identifier does not match this package",
+                "Choose a profile that covers the app's bundle identifier"
+            ),
+            (
+                "codesign failed: sealed resource is modified",
+                "Re-download the package"
+            ),
+            (
+                "The device is out of storage. Free some space and retry.",
+                "Free some space and retry"
+            ),
+            (
+                "The signing profile was revoked on the portal.",
+                "Import a renewed profile"
+            ),
+            (
+                "timed out connecting to the download host",
+                "Check the connection and retry"
+            ),
             ("The install was cancelled.", "The install was cancelled."),
         ]
         for pair in pairs {
             let guidance = InstallFailureExplainer.guidance(for: pair.message)
             XCTAssertNotNil(guidance, "no guidance for: \(pair.message)")
-            XCTAssertTrue(guidance?.contains(pair.expected) == true,
-                          "guidance for \(pair.message) should mention \(pair.expected)")
+            XCTAssertTrue(
+                guidance?.contains(pair.expected) == true,
+                "guidance for \(pair.message) should mention \(pair.expected)")
         }
     }
 
     func testUnknownFailureTextReturnsNil() {
-        XCTAssertNil(InstallFailureExplainer.guidance(
-            for: "Something nobody has seen before"))
+        XCTAssertNil(
+            InstallFailureExplainer.guidance(
+                for: "Something nobody has seen before"))
         XCTAssertNil(InstallFailureExplainer.guidance(for: ""))
     }
 
@@ -52,13 +70,15 @@ final class InstallExplainerTests: XCTestCase {
         // bundle-identifier guidance, every time.
         let message = "application-identifier mismatch while checking the signature"
         let guidance = InstallFailureExplainer.guidance(for: message)
-        XCTAssertEqual(guidance,
-                       InstallFailureExplainer.guidance(
-                        for: "The application-identifier does not match"))
+        XCTAssertEqual(
+            guidance,
+            InstallFailureExplainer.guidance(
+                for: "The application-identifier does not match"))
     }
 
     func testCancelledInstallHasItsOwnGuidance() {
-        XCTAssertEqual(InstallFailureExplainer.guidance(for: "cancelled"),
-                       "The install was cancelled.")
+        XCTAssertEqual(
+            InstallFailureExplainer.guidance(for: "cancelled"),
+            "The install was cancelled.")
     }
 }

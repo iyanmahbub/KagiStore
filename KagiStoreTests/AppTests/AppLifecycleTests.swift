@@ -1,3 +1,9 @@
+//
+//  AppLifecycleTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStore
 
@@ -17,8 +23,9 @@ final class AppLifecycleTests: XCTestCase {
         let coordinator = AppLifecycleCoordinator { notified += 1 }
         let start = Date()
         coordinator.activate(at: start, debounce: 60)
-        coordinator.activate(at: start.addingTimeInterval(1),
-                             debounce: 60)
+        coordinator.activate(
+            at: start.addingTimeInterval(1),
+            debounce: 60)
         XCTAssertEqual(notified, 1, "second call inside the window is quiet")
         XCTAssertEqual(coordinator.activationCount, 2)
     }

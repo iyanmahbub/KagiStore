@@ -1,3 +1,9 @@
+//
+//  AppLifecycleCoordinator.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Records foreground activations and notifies subscribers once per
@@ -14,11 +20,14 @@ final class AppLifecycleCoordinator {
 
     /// Called when the app becomes active. Repeated activations
     /// within `debounce` seconds are counted but do not re-notify.
-    func activate(at date: Date = Date(),
-                  debounce: TimeInterval = 1) {
+    func activate(
+        at date: Date = Date(),
+        debounce: TimeInterval = 1
+    ) {
         activationCount += 1
         if let last = lastActivation,
-           date.timeIntervalSince(last) < debounce {
+            date.timeIntervalSince(last) < debounce
+        {
             return
         }
         lastActivation = date

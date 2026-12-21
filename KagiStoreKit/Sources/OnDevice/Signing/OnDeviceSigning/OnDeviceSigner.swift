@@ -1,3 +1,9 @@
+//
+//  OnDeviceSigner.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Resolves the signing backend for on-device runs through the same
@@ -11,15 +17,21 @@ public struct OnDeviceSigner: Sendable {
     }
 
     public func signer(for configuration: SigningConfiguration) throws
-        -> any CodeSigner {
-        try selector.select(required: .baseline,
-                            configuration: configuration)
+        -> any CodeSigner
+    {
+        try selector.select(
+            required: .baseline,
+            configuration: configuration)
     }
 
-    public func signer(for configuration: SigningConfiguration,
-                       requiring capabilities: SigningCapabilities) throws
-        -> any CodeSigner {
-        try selector.select(required: capabilities,
-                            configuration: configuration)
+    public func signer(
+        for configuration: SigningConfiguration,
+        requiring capabilities: SigningCapabilities
+    ) throws
+        -> any CodeSigner
+    {
+        try selector.select(
+            required: capabilities,
+            configuration: configuration)
     }
 }

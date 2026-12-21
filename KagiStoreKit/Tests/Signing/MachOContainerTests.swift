@@ -1,25 +1,35 @@
+//
+//  MachOContainerTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
 /// Fat/thin handling, the FairPlay guard, __LINKEDIT growth, and the
 /// guest-dylib preparation.
 final class MachOContainerTests: XCTestCase {
-    private static let imageEnd = 8_704   // header + commands, padded,
-                                          // then a 512-byte __LINKEDIT
+    private static let imageEnd = 8_704  // header + commands, padded,
+    // then a 512-byte __LINKEDIT
     private static let linkeditStart = 8_192
 
     /// Builds a thin 64-bit executable: optional __PAGEZERO, __TEXT with
     /// one section, an optional dylib load command, an optional
     /// encryption command, and __LINKEDIT ending at `imageEnd`.
-    private func makeImage(pagezero: Bool = false,
-                           encrypted: Bool = false,
-                           loadDylib: String? = nil) -> Data {
+    private func makeImage(
+        pagezero: Bool = false,
+        encrypted: Bool = false,
+        loadDylib: String? = nil
+    ) -> Data {
         var commands = Data()
         var count: UInt32 = 0
 
-        func segment(name: String, vmaddr: UInt64, vmsize: UInt64,
-                     fileoff: UInt64, filesize: UInt64,
-                     sections: [(String, UInt64)] = []) {
+        func segment(
+            name: String, vmaddr: UInt64, vmsize: UInt64,
+            fileoff: UInt64, filesize: UInt64,
+            sections: [(String, UInt64)] = []
+        ) {
             var command = Data()
             command.appendUInt32(0x19)
             command.appendUInt32(UInt32(72 + sections.count * 80))
@@ -30,26 +40,26 @@ final class MachOContainerTests: XCTestCase {
             command.appendUInt64(vmsize)
             command.appendUInt64(fileoff)
             command.appendUInt64(filesize)
-            command.appendUInt32(7)   // maxprot
-            command.appendUInt32(5)   // initprot
+            command.appendUInt32(7)  // maxprot
+            command.appendUInt32(5)  // initprot
             command.appendUInt32(UInt32(sections.count))
-            command.appendUInt32(0)   // flags
+            command.appendUInt32(0)  // flags
             for (sectionName, sectionSize) in sections {
                 var sect = Data(sectionName.utf8)
                 sect.append(Data(repeating: 0, count: 16 - sect.count))
                 var seg = Data("__TEXT".utf8)
                 seg.append(Data(repeating: 0, count: 16 - seg.count))
                 sect.append(seg)
-                sect.appendUInt64(0x1_0000_0000)      // addr
-                sect.appendUInt64(sectionSize)        // size (the room check)
-                sect.appendUInt32(0x4000)             // offset
-                sect.appendUInt32(2)                  // align
-                sect.appendUInt32(0)                  // reloff
-                sect.appendUInt32(0)                  // nreloc
-                sect.appendUInt32(0)                  // flags
-                sect.appendUInt32(0)                  // reserved1
-                sect.appendUInt32(0)                  // reserved2
-                sect.appendUInt32(0)                  // reserved3
+                sect.appendUInt64(0x1_0000_0000)  // addr
+                sect.appendUInt64(sectionSize)  // size (the room check)
+                sect.appendUInt32(0x4000)  // offset
+                sect.appendUInt32(2)  // align
+                sect.appendUInt32(0)  // reloff
+                sect.appendUInt32(0)  // nreloc
+                sect.appendUInt32(0)  // flags
+                sect.appendUInt32(0)  // reserved1
+                sect.appendUInt32(0)  // reserved2
+                sect.appendUInt32(0)  // reserved3
                 command.append(sect)
             }
             commands.append(command)
@@ -57,21 +67,23 @@ final class MachOContainerTests: XCTestCase {
         }
 
         if pagezero {
-            segment(name: "__PAGEZERO", vmaddr: 0, vmsize: 0x1_0000,
-                    fileoff: 0, filesize: 0)
+            segment(
+                name: "__PAGEZERO", vmaddr: 0, vmsize: 0x1_0000,
+                fileoff: 0, filesize: 0)
         }
-        segment(name: "__TEXT", vmaddr: 0x1_0000_0000, vmsize: 0x2_0000,
-                fileoff: 0, filesize: UInt64(Self.imageEnd),
-                sections: [("__text", 4_096)])
+        segment(
+            name: "__TEXT", vmaddr: 0x1_0000_0000, vmsize: 0x2_0000,
+            fileoff: 0, filesize: UInt64(Self.imageEnd),
+            sections: [("__text", 4_096)])
         if let loadDylib {
             let raw = Array(loadDylib.utf8) + [0]
             let padded = (raw.count + 7) & ~7
             var command = Data()
             command.appendUInt32(0x0C)
             command.appendUInt32(UInt32(24 + padded))
-            command.appendUInt32(0)   // timestamp
-            command.appendUInt32(1)   // current version
-            command.appendUInt32(1)   // compatibility version
+            command.appendUInt32(0)  // timestamp
+            command.appendUInt32(1)  // current version
+            command.appendUInt32(1)  // compatibility version
             command.appendUInt32(24)  // name offset
             command.append(Data(raw))
             command.append(Data(repeating: 0, count: padded - raw.count))
@@ -82,20 +94,21 @@ final class MachOContainerTests: XCTestCase {
             var command = Data()
             command.appendUInt32(0x21)
             command.appendUInt32(20)
-            command.appendUInt32(0)   // cryptoff
-            command.appendUInt32(0)   // cryptsize
-            command.appendUInt32(1)   // cryptid — FairPlay active
+            command.appendUInt32(0)  // cryptoff
+            command.appendUInt32(0)  // cryptsize
+            command.appendUInt32(1)  // cryptid — FairPlay active
             commands.append(command)
             count += 1
         }
-        segment(name: "__LINKEDIT", vmaddr: 0x1_0002_0000, vmsize: 0x2_0000,
-                fileoff: UInt64(Self.linkeditStart), filesize: 512)
+        segment(
+            name: "__LINKEDIT", vmaddr: 0x1_0002_0000, vmsize: 0x2_0000,
+            fileoff: UInt64(Self.linkeditStart), filesize: 512)
 
         var header = Data()
         header.appendUInt32(0xFEED_FACF)
         header.appendUInt32(0x0100_000C)
         header.appendUInt32(0)
-        header.appendUInt32(2)              // MH_EXECUTE
+        header.appendUInt32(2)  // MH_EXECUTE
         header.appendUInt32(count)
         header.appendUInt32(UInt32(commands.count))
         header.appendUInt32(0x0020_0085)
@@ -115,13 +128,15 @@ final class MachOContainerTests: XCTestCase {
             contentEnd: Self.imageEnd, blobSize: 100)
         XCTAssertEqual(range, 0..<Self.imageEnd)
         // __LINKEDIT grew to cover the signature.
-        XCTAssertEqual(image.linkeditRange?.upperBound,
-                       Self.imageEnd + 100)
+        XCTAssertEqual(
+            image.linkeditRange?.upperBound,
+            Self.imageEnd + 100)
 
         let reparsed = try MachOImage(data: image.data)
         XCTAssertEqual(try reparsed.signatureContentEnd(), Self.imageEnd)
-        XCTAssertEqual(reparsed.linkeditRange?.upperBound,
-                       Self.imageEnd + 100)
+        XCTAssertEqual(
+            reparsed.linkeditRange?.upperBound,
+            Self.imageEnd + 100)
     }
 
     func testEncryptionIsDetected() throws {
@@ -132,9 +147,10 @@ final class MachOContainerTests: XCTestCase {
     }
 
     func testMakeDylibConvertsExecutable() throws {
-        var image = try MachOImage(data: makeImage(
-            pagezero: true,
-            loadDylib: "@executable_path/Frameworks/Guest.dylib"))
+        var image = try MachOImage(
+            data: makeImage(
+                pagezero: true,
+                loadDylib: "@executable_path/Frameworks/Guest.dylib"))
         XCTAssertTrue(try image.makeDylib())
         let data = image.data
         // filetype → MH_DYLIB
@@ -143,26 +159,33 @@ final class MachOContainerTests: XCTestCase {
         var cursor = 32
         var sawPagezero = false
         var sawRewritten = false
-        let sizeofcmds = Int(data[20]) | (Int(data[21]) << 8)
+        let sizeofcmds =
+            Int(data[20]) | (Int(data[21]) << 8)
             | (Int(data[22]) << 16) | (Int(data[23]) << 24)
         while cursor + 8 <= 32 + sizeofcmds {
-            let cmd = UInt32(data[cursor]) | (UInt32(data[cursor + 1]) << 8)
+            let cmd =
+                UInt32(data[cursor]) | (UInt32(data[cursor + 1]) << 8)
                 | (UInt32(data[cursor + 2]) << 16) | (UInt32(data[cursor + 3]) << 24)
-            let size = Int(data[cursor + 4]) | (Int(data[cursor + 5]) << 8)
+            let size =
+                Int(data[cursor + 4]) | (Int(data[cursor + 5]) << 8)
                 | (Int(data[cursor + 6]) << 16) | (Int(data[cursor + 7]) << 24)
             if cmd == 0x19,
-               String(decoding: data[(cursor + 8)..<(cursor + 24)]
-                        .prefix(while: { $0 != 0 }), as: UTF8.self) == "__PAGEZERO" {
+                String(
+                    decoding: data[(cursor + 8)..<(cursor + 24)]
+                        .prefix(while: { $0 != 0 }), as: UTF8.self) == "__PAGEZERO"
+            {
                 sawPagezero = true
-                let vmaddr = UInt64(data[cursor + 24])
+                let vmaddr =
+                    UInt64(data[cursor + 24])
                     | (UInt64(data[cursor + 25]) << 8)
                     | (UInt64(data[cursor + 26]) << 16)
                     | (UInt64(data[cursor + 27]) << 24)
                 XCTAssertEqual(vmaddr, 0xFFFFC000)
             }
             if cmd == 0x0C {
-                let name = String(decoding: data[(cursor + 24)..<(cursor + size)]
-                                   .prefix(while: { $0 != 0 }), as: UTF8.self)
+                let name = String(
+                    decoding: data[(cursor + 24)..<(cursor + size)]
+                        .prefix(while: { $0 != 0 }), as: UTF8.self)
                 if name.hasPrefix("@loader_path/") { sawRewritten = true }
             }
             cursor += size

@@ -1,3 +1,9 @@
+//
+//  ImportCertificateSheet+Persistence.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -9,12 +15,14 @@ extension ImportCertificateSheet {
         isImporting = true
         defer { isImporting = false }
         do {
-            let files = try await readCredentialFiles(p12URL: p12URL,
-                                                      provisionURL: provisionURL)
+            let files = try await readCredentialFiles(
+                p12URL: p12URL,
+                provisionURL: provisionURL)
             // The kit import rejects a wrong password outright; the sheet
             // has already checked it live, so a throw here is a real error.
-            let identity = try PKCS12Identity.importFrom(files.p12Data,
-                                                         password: password)
+            let identity = try PKCS12Identity.importFrom(
+                files.p12Data,
+                password: password)
             if let provisionData = files.provisionData {
                 let authorized = try DeveloperCertificateAuthorizer.authorizes(
                     certificateDER: identity.certificateDER,
@@ -25,15 +33,17 @@ extension ImportCertificateSheet {
                 }
                 let profile = try ProvisioningProfile.parse(provisionData)
                 if let team = identity.teamIdentifier,
-                   !profile.teamIdentifiers.isEmpty,
-                   !profile.teamIdentifiers.contains(team) {
+                    !profile.teamIdentifiers.isEmpty,
+                    !profile.teamIdentifiers.contains(team)
+                {
                     errorMessage = "The certificate Team ID does not match the profile Team ID."
                     return
                 }
             }
-            signingStore.importP12(data: files.p12Data,
-                                   password: password,
-                                   profileData: files.provisionData)
+            signingStore.importP12(
+                data: files.p12Data,
+                password: password,
+                profileData: files.provisionData)
             if signingStore.lastError != nil {
                 errorMessage = signingStore.lastError
                 return
@@ -41,8 +51,9 @@ extension ImportCertificateSheet {
             if let provisionData = files.provisionData {
                 _ = await environment.populateDeviceUDID(fromProvisioningProfile: provisionData)
             }
-            StoreLog.shared.info("certificates",
-                                 "Imported certificate \(identity.label) through the import sheet")
+            StoreLog.shared.info(
+                "certificates",
+                "Imported certificate \(identity.label) through the import sheet")
             dismiss()
         } catch {
             let nsError = error as NSError

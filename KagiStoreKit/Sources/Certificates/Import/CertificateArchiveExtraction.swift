@@ -1,3 +1,9 @@
+//
+//  CertificateArchiveExtraction.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// One identity, one profile, and any password a sidecar file revealed.
@@ -34,8 +40,9 @@ public func extractCertificateFiles(
         defer { try? FileManager.default.removeItem(at: stagedArchive) }
         let stagedValues = try stagedArchive.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard stagedValues.isRegularFile == true,
-              let stagedSize = stagedValues.fileSize,
-              Int64(stagedSize) <= maximumArchiveSize else {
+            let stagedSize = stagedValues.fileSize,
+            Int64(stagedSize) <= maximumArchiveSize
+        else {
             throw SecurityScopedFileCopier.CopyError.exceedsMaximumSize
         }
         let reader = try FileBackedZipArchiveReader(contentsOf: stagedArchive)
@@ -73,9 +80,10 @@ public func extractCertificateFiles(
                 continue
             }
             guard name != ".DS_Store", !name.hasPrefix("._"),
-                  let values = try? fileURL.resourceValues(
-                      forKeys: [.isRegularFileKey, .isSymbolicLinkKey]
-                  ), values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+                let values = try? fileURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey]
+                ), values.isRegularFile == true, values.isSymbolicLink != true
+            else { continue }
             extractedFiles.append(fileURL)
             switch fileURL.pathExtension.lowercased() {
             case "p12", "pfx": p12Files.append(fileURL)

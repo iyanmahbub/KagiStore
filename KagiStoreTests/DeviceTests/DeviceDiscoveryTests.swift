@@ -1,3 +1,9 @@
+//
+//  DeviceDiscoveryTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -5,17 +11,21 @@ import XCTest
 final class DeviceDiscoveryTests: XCTestCase {
     func testPairingFormatsAreDistinct() {
         XCTAssertEqual(PairingRecord.Format.lockdown.rawValue, "lockdown")
-        XCTAssertEqual(PairingRecord.Format.remotePairing.rawValue,
-                       "remotePairing")
-        XCTAssertNotEqual(PairingRecord.Format.lockdown,
-                          PairingRecord.Format.remotePairing)
+        XCTAssertEqual(
+            PairingRecord.Format.remotePairing.rawValue,
+            "remotePairing")
+        XCTAssertNotEqual(
+            PairingRecord.Format.lockdown,
+            PairingRecord.Format.remotePairing)
     }
 
     func testPairingErrorsCarryContext() {
         let error = PairingRecord.PairingError.missingField("HostID")
-        XCTAssertEqual(error,
-                       PairingRecord.PairingError.missingField("HostID"))
-        XCTAssertNotEqual(error,
-                          PairingRecord.PairingError.unreadable("x"))
+        XCTAssertEqual(
+            error,
+            PairingRecord.PairingError.missingField("HostID"))
+        XCTAssertNotEqual(
+            error,
+            PairingRecord.PairingError.unreadable("x"))
     }
 }

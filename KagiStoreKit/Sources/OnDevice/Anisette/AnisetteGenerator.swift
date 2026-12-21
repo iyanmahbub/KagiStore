@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AnisetteGenerator.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import CommonCrypto
 import CryptoKit
@@ -43,7 +48,7 @@ public struct AnisetteGenerator: Sendable {
     public static let defaultRoutingInfo = "17106176"
     public static let fallbackClientInfo =
         "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> "
-            + "<com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+        + "<com.apple.AuthKit/1 (com.apple.akd/1.0)>"
     public static let fallbackUserAgent = "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"
 
     let transport: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
@@ -61,13 +66,14 @@ public struct AnisetteGenerator: Sendable {
         self.requestTimeout = boundedTimeout
         endpointManifestURL = manifestURL ?? Self.serverManifestURL
         usesDefaultTransport = transport == nil
-        self.transport = transport ?? { request in
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                throw AppleIDServiceError.unavailable("The Anisette server returned a non-HTTP response.")
+        self.transport =
+            transport ?? { request in
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse else {
+                    throw AppleIDServiceError.unavailable("The Anisette server returned a non-HTTP response.")
+                }
+                return (data, http)
             }
-            return (data, http)
-        }
         provisioningSocket = URLSessionAnisetteProvisioningSocket()
     }
 
@@ -87,8 +93,9 @@ public struct AnisetteGenerator: Sendable {
     /// Builds the 16-byte machine identifier, reusing a persisted record when possible.
     public func machineIdentifier(from record: AnisetteProvisioningRecord?) -> Data {
         if let record,
-           let decoded = Data(base64Encoded: record.identifierBase64),
-           decoded.count == 16 {
+            let decoded = Data(base64Encoded: record.identifierBase64),
+            decoded.count == 16
+        {
             return decoded
         }
         return Self.randomIdentifierBytes()
@@ -168,7 +175,7 @@ public struct AnisetteGenerator: Sendable {
             "X-MMe-Client-Info": clientInfo,
             "X-Mme-Device-Id": deviceID,
             "X-Apple-I-Locale": "en_US",
-            "X-Apple-I-TimeZone": "UTC"
+            "X-Apple-I-TimeZone": "UTC",
         ]
         guard let lookupURL = URL(string: "https://gsa.apple.com/grandslam/GsService2/lookup") else {
             throw GenerationError.invalidServerURL
@@ -179,10 +186,11 @@ public struct AnisetteGenerator: Sendable {
         }
         let bagPlist = try Self.propertyList(from: bag.data)
         guard let urls = bagPlist["urls"] as? [String: String],
-              let startURLString = urls["midStartProvisioning"],
-              let finishURLString = urls["midFinishProvisioning"],
-              let startURL = Self.secureHTTPSURL(startURLString),
-              let finishURL = Self.secureHTTPSURL(finishURLString) else {
+            let startURLString = urls["midStartProvisioning"],
+            let finishURLString = urls["midFinishProvisioning"],
+            let startURL = Self.secureHTTPSURL(startURLString),
+            let finishURL = Self.secureHTTPSURL(finishURLString)
+        else {
             throw AppleIDServiceError.unavailable("Apple provisioning endpoints were missing from GrandSlam lookup.")
         }
 
@@ -201,14 +209,16 @@ public struct AnisetteGenerator: Sendable {
         }
         let startPlist = try Self.propertyList(from: start.data)
         guard let startResponse = startPlist["Response"] as? [String: Any],
-              let spim = startResponse["spim"] as? String,
-              !spim.isEmpty else {
+            let spim = startResponse["spim"] as? String,
+            !spim.isEmpty
+        else {
             throw AppleIDServiceError.unavailable("Apple midStartProvisioning did not return a provisioning challenge.")
         }
 
         guard let baseURL = URL(string: baseURLString),
-              var components = Self.endpointURL("v3/provisioning_session", under: baseURL)
-                .flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) else {
+            var components = Self.endpointURL("v3/provisioning_session", under: baseURL)
+                .flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })
+        else {
             throw GenerationError.invalidServerURL
         }
         components.scheme = baseURL.scheme?.lowercased() == "http" ? "ws" : "wss"
@@ -236,10 +246,11 @@ public struct AnisetteGenerator: Sendable {
             }
             let finishPlist = try Self.propertyList(from: finish.data)
             guard let finishResponse = finishPlist["Response"] as? [String: Any],
-                  let ptm = finishResponse["ptm"] as? String,
-                  !ptm.isEmpty,
-                  let tk = finishResponse["tk"] as? String,
-                  !tk.isEmpty else {
+                let ptm = finishResponse["ptm"] as? String,
+                !ptm.isEmpty,
+                let tk = finishResponse["tk"] as? String,
+                !tk.isEmpty
+            else {
                 throw AppleIDServiceError.unavailable("Apple midFinishProvisioning rejected the provisioning session.")
             }
             return (ptm, tk)

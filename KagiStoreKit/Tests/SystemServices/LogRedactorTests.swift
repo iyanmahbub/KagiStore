@@ -1,3 +1,9 @@
+//
+//  LogRedactorTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -20,7 +26,8 @@ final class LogRedactorTests: XCTestCase {
     func testRedactsCaseInsensitivelyAndKeepsPlainLines() {
         let apiKey = redactor.redact("using API-Key: zz99 now")
         XCTAssertFalse(apiKey.contains("zz99"))
-        XCTAssertEqual(redactor.redact("refresh completed in 3s"),
-                       "refresh completed in 3s")
+        XCTAssertEqual(
+            redactor.redact("refresh completed in 3s"),
+            "refresh completed in 3s")
     }
 }

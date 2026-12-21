@@ -1,3 +1,9 @@
+//
+//  InstallQueue.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 private typealias InstallJournalState = JobState
@@ -31,8 +37,10 @@ public actor InstallQueue {
         public let idempotencyKey: String?
         public var state: JobState
 
-        init(id: UUID = UUID(), request: InstallRequest, title: String,
-             idempotencyKey: String? = nil, state: JobState = .waiting) {
+        init(
+            id: UUID = UUID(), request: InstallRequest, title: String,
+            idempotencyKey: String? = nil, state: JobState = .waiting
+        ) {
             self.id = id
             self.request = request
             self.title = title
@@ -64,10 +72,12 @@ public actor InstallQueue {
     private var runningTask: Task<Void, Never>?
     private var observers: [UUID: @Sendable (Job) -> Void] = [:]
 
-    public init(pipeline: InstallPipeline,
-                jobStore: JobQueueStore? = nil,
-                checkpointStore: JobCheckpointStore? = nil,
-                initializationError: String? = nil) {
+    public init(
+        pipeline: InstallPipeline,
+        jobStore: JobQueueStore? = nil,
+        checkpointStore: JobCheckpointStore? = nil,
+        initializationError: String? = nil
+    ) {
         self.pipeline = pipeline
         self.jobStore = jobStore
         self.checkpointStore = checkpointStore
@@ -90,7 +100,8 @@ public actor InstallQueue {
                 jobStore: jobStore, checkpointStore: checkpointStore)
             let interruptedCount = recoveredHistory.filter { $0.state == .interrupted }.count
             if interruptedCount > 0 {
-                recoveryNotice = "\(interruptedCount) install job(s) were interrupted by the previous session and were not automatically replayed. Review and submit them again."
+                recoveryNotice =
+                    "\(interruptedCount) install job(s) were interrupted by the previous session and were not automatically replayed. Review and submit them again."
             }
         } catch {
             startupReady = false
@@ -112,23 +123,28 @@ public actor InstallQueue {
     /// Adds a job and starts the queue if it is idle. A supplied
     /// idempotency key deduplicates active submissions from the same flow.
     @discardableResult
-    public func submit(_ request: InstallRequest, title: String,
-                       idempotencyKey: String? = nil) async -> UUID {
+    public func submit(
+        _ request: InstallRequest, title: String,
+        idempotencyKey: String? = nil
+    ) async -> UUID {
         await prepareForStartup()
         if let idempotencyKey, !idempotencyKey.isEmpty,
-           let existing = jobs.first(where: {
-               $0.idempotencyKey == idempotencyKey && $0.state.isActive
-           }) {
+            let existing = jobs.first(where: {
+                $0.idempotencyKey == idempotencyKey && $0.state.isActive
+            })
+        {
             return existing.id
         }
 
         let id = UUID()
         guard startupReady else {
-            let message = persistenceError
+            let message =
+                persistenceError
                 ?? "The install queue is unavailable because job recovery did not complete."
-            let rejected = Job(id: id, request: request, title: title,
-                               idempotencyKey: idempotencyKey,
-                               state: .failed(message))
+            let rejected = Job(
+                id: id, request: request, title: title,
+                idempotencyKey: idempotencyKey,
+                state: .failed(message))
             jobs.append(rejected)
             notify(rejected)
             return id
@@ -139,9 +155,10 @@ public actor InstallQueue {
                 _ = try await jobStore.enqueue(id: id.uuidString)
                 do {
                     let safeTitle = Self.safeJournalTitle(title)
-                    try await checkpointStore?.save(.init(
-                        jobID: id.uuidString, state: .queued, step: 0,
-                        title: safeTitle))
+                    try await checkpointStore?.save(
+                        .init(
+                            jobID: id.uuidString, state: .queued, step: 0,
+                            title: safeTitle))
                 } catch {
                     try? await jobStore.remove(id: id.uuidString)
                     throw error
@@ -150,16 +167,18 @@ public actor InstallQueue {
         } catch {
             let message = "Install was not queued because its job state could not be saved: \(error.localizedDescription)"
             persistenceError = message
-            let rejected = Job(id: id, request: request, title: title,
-                               idempotencyKey: idempotencyKey,
-                               state: .failed(message))
+            let rejected = Job(
+                id: id, request: request, title: title,
+                idempotencyKey: idempotencyKey,
+                state: .failed(message))
             jobs.append(rejected)
             notify(rejected)
             return id
         }
 
-        let job = Job(id: id, request: request, title: title,
-                      idempotencyKey: idempotencyKey)
+        let job = Job(
+            id: id, request: request, title: title,
+            idempotencyKey: idempotencyKey)
         jobs.append(job)
         checkpointSteps[id] = 0
         checkpointTitles[id] = Self.safeJournalTitle(title)
@@ -257,16 +276,19 @@ public actor InstallQueue {
             cancelledIDs.contains(job.id) || generation != operationGeneration
         }
 
-        jobs[index].state = .running(InstallProgress(stage: .validating,
-                                                     fraction: 0))
+        jobs[index].state = .running(
+            InstallProgress(
+                stage: .validating,
+                fraction: 0))
         notify(jobs[index])
         do {
             try await persistTransition(for: job.id, to: .preparing, step: 0)
             try await persistTransition(for: job.id, to: .running, step: 0)
         } catch {
             persistenceError = "Install could not start because its lifecycle state could not be persisted: \(error.localizedDescription)"
-            setState(.failed(persistenceError ?? "Install state could not be saved."),
-                     for: job.id)
+            setState(
+                .failed(persistenceError ?? "Install state could not be saved."),
+                for: job.id)
             return
         }
         guard !isRetired(), !Task.isCancelled else {
@@ -292,35 +314,43 @@ public actor InstallQueue {
                     try await persistTransition(for: id, to: .completed, step: 6)
                     setState(.succeeded(outcome), for: id)
                 } catch {
-                    persistenceError = "Install completed, but its completion record could not be saved. Do not retry until you verify the package: \(error.localizedDescription)"
-                    setState(.failed(persistenceError ?? "Completion could not be recorded."),
-                             for: id)
+                    persistenceError =
+                        "Install completed, but its completion record could not be saved. Do not retry until you verify the package: \(error.localizedDescription)"
+                    setState(
+                        .failed(persistenceError ?? "Completion could not be recorded."),
+                        for: id)
                 }
             }
         } catch is CancellationError {
             // The worker was told to stop — never shown as a failure.
-            await finishPersisted(id, as: .cancelled,
-                                  step: checkpointSteps[id] ?? 0)
+            await finishPersisted(
+                id, as: .cancelled,
+                step: checkpointSteps[id] ?? 0)
         } catch let failure as InstallFailure {
             if case .cancelled = failure {
-                await finishPersisted(id, as: .cancelled,
-                                      step: checkpointSteps[id] ?? 0)
+                await finishPersisted(
+                    id, as: .cancelled,
+                    step: checkpointSteps[id] ?? 0)
             } else if isRetired() {
-                await finishPersisted(id, as: .cancelled,
-                                      step: checkpointSteps[id] ?? 0)
+                await finishPersisted(
+                    id, as: .cancelled,
+                    step: checkpointSteps[id] ?? 0)
             } else {
-                await finishPersisted(id,
-                                      as: .failed(failure.errorDescription ?? "Install failed"),
-                                      step: checkpointSteps[id] ?? 0)
+                await finishPersisted(
+                    id,
+                    as: .failed(failure.errorDescription ?? "Install failed"),
+                    step: checkpointSteps[id] ?? 0)
             }
         } catch {
             if isRetired() {
-                await finishPersisted(id, as: .cancelled,
-                                      step: checkpointSteps[id] ?? 0)
+                await finishPersisted(
+                    id, as: .cancelled,
+                    step: checkpointSteps[id] ?? 0)
             } else {
-                await finishPersisted(id,
-                                      as: .failed(error.localizedDescription),
-                                      step: checkpointSteps[id] ?? 0)
+                await finishPersisted(
+                    id,
+                    as: .failed(error.localizedDescription),
+                    step: checkpointSteps[id] ?? 0)
             }
         }
     }
@@ -330,17 +360,21 @@ public actor InstallQueue {
         case cancelled
     }
 
-    private func finishPersisted(_ id: UUID, as terminal: PersistedTerminal,
-                                 step: Int) async {
+    private func finishPersisted(
+        _ id: UUID, as terminal: PersistedTerminal,
+        step: Int
+    ) async {
         do {
             switch terminal {
             case .failed(let message):
-                try await persistTransition(for: id, to: InstallJournalState.failed,
-                                            step: step)
+                try await persistTransition(
+                    for: id, to: InstallJournalState.failed,
+                    step: step)
                 setState(.failed(message), for: id)
             case .cancelled:
-                try await persistTransition(for: id, to: InstallJournalState.cancelled,
-                                            step: step)
+                try await persistTransition(
+                    for: id, to: InstallJournalState.cancelled,
+                    step: step)
                 setState(.cancelled, for: id)
             }
         } catch {
@@ -352,18 +386,23 @@ public actor InstallQueue {
         }
     }
 
-    private func persistTransition(for id: UUID, to state: InstallJournalState,
-                                   step: Int) async throws {
+    private func persistTransition(
+        for id: UUID, to state: InstallJournalState,
+        step: Int
+    ) async throws {
         try await jobStore?.transition(id.uuidString, to: state)
-        try await checkpointStore?.save(.init(jobID: id.uuidString,
-                                              state: state, step: step,
-                                              safeResumeStep: nil,
-                                              title: checkpointTitles[id]))
+        try await checkpointStore?.save(
+            .init(
+                jobID: id.uuidString,
+                state: state, step: step,
+                safeResumeStep: nil,
+                title: checkpointTitles[id]))
     }
 
     private func applyProgress(_ progress: InstallProgress, jobID: UUID) async {
         guard let index = jobs.firstIndex(where: { $0.id == jobID }),
-              case .running = jobs[index].state else { return }
+            case .running = jobs[index].state
+        else { return }
         jobs[index].state = .running(progress)
         notify(jobs[index])
         guard let checkpointStore else { return }
@@ -379,10 +418,12 @@ public actor InstallQueue {
         }
         guard step > (checkpointSteps[jobID] ?? -1) else { return }
         do {
-            try await checkpointStore.save(.init(jobID: jobID.uuidString,
-                                                 state: .running, step: step,
-                                                 safeResumeStep: nil,
-                                                 title: checkpointTitles[jobID]))
+            try await checkpointStore.save(
+                .init(
+                    jobID: jobID.uuidString,
+                    state: .running, step: step,
+                    safeResumeStep: nil,
+                    title: checkpointTitles[jobID]))
             checkpointSteps[jobID] = step
         } catch {
             persistenceError = "Install progress could not be checkpointed; the operation is stopping safely: \(error.localizedDescription)"

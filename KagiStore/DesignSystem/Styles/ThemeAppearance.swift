@@ -1,3 +1,9 @@
+//
+//  ThemeAppearance.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 

@@ -1,3 +1,9 @@
+//
+//  ChunkedFileImportSession.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Byte counters reported while a large file is staged into app-owned storage.

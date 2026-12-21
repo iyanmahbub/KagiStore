@@ -1,9 +1,16 @@
+//
+//  DeviceRegistrar.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A device as it exists in the registration ledger: identifier,
 /// display name, and where the registration currently stands.
 public struct DeviceRegistrationRecord: Codable, Hashable, Sendable,
-                                        Identifiable {
+    Identifiable
+{
     public enum Status: String, Codable, Sendable {
         case pending
         case registered
@@ -17,8 +24,10 @@ public struct DeviceRegistrationRecord: Codable, Hashable, Sendable,
 
     public var id: String { udid }
 
-    public init(udid: String, name: String, status: Status = .pending,
-                registeredAt: Date? = nil) {
+    public init(
+        udid: String, name: String, status: Status = .pending,
+        registeredAt: Date? = nil
+    ) {
         self.udid = udid
         self.name = name
         self.status = status
@@ -31,8 +40,10 @@ public struct DeviceRegistrationRecord: Codable, Hashable, Sendable,
 public struct DeviceRegistrar: Sendable {
     public init() {}
 
-    public func register(_ record: inout DeviceRegistrationRecord,
-                         at date: Date = Date()) {
+    public func register(
+        _ record: inout DeviceRegistrationRecord,
+        at date: Date = Date()
+    ) {
         record.status = .registered
         record.registeredAt = date
     }

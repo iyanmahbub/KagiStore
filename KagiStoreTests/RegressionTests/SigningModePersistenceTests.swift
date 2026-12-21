@@ -1,3 +1,9 @@
+//
+//  SigningModePersistenceTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -8,16 +14,18 @@ final class SigningModePersistenceTests: XCTestCase {
         var configuration = StoreConfiguration.default
         configuration.signingMode = .native
         let data = try JSONEncoder().encode(configuration)
-        let decoded = try JSONDecoder().decode(StoreConfiguration.self,
-                                               from: data)
+        let decoded = try JSONDecoder().decode(
+            StoreConfiguration.self,
+            from: data)
         XCTAssertEqual(decoded.signingMode, .native)
         XCTAssertEqual(decoded, configuration)
     }
 
     func testLegacyDataWithoutTheKeyDecodesToAutomatic() throws {
         let legacy = Data(#"{"appearance":"dark"}"#.utf8)
-        let decoded = try JSONDecoder().decode(StoreConfiguration.self,
-                                               from: legacy)
+        let decoded = try JSONDecoder().decode(
+            StoreConfiguration.self,
+            from: legacy)
         XCTAssertEqual(decoded.signingMode, .automatic)
         XCTAssertEqual(decoded.appearance, .dark)
     }

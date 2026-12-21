@@ -1,3 +1,9 @@
+//
+//  PKCS12FallbackReader.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CryptoKit
 import Foundation
 
@@ -37,7 +43,7 @@ enum PKCS12FallbackReader {
         var top = Cursor(at: 0, end: bytes.count, bytes: bytes)
         let pfxValue = try top.expect(0x30)
         var pfx = Cursor(at: pfxValue.lowerBound, end: pfxValue.upperBound, bytes: bytes)
-        _ = try pfx.expect(0x02) // version
+        _ = try pfx.expect(0x02)  // version
         let authCI = try pfx.expect(0x30)
         var ci = Cursor(at: authCI.lowerBound, end: authCI.upperBound, bytes: bytes)
         let ciOID = try ci.expect(0x06)
@@ -86,12 +92,14 @@ enum PKCS12FallbackReader {
             if password.isEmpty { candidates.append([]) }
             var verified = false
             for candidate in candidates {
-                let key = pkcs12KDF(hash: hash, id: 3, password: candidate,
-                                    salt: Array(bytes[salt]),
-                                    iterations: iterations,
-                                    outputCount: hash.outputCount)
+                let key = pkcs12KDF(
+                    hash: hash, id: 3, password: candidate,
+                    salt: Array(bytes[salt]),
+                    iterations: iterations,
+                    outputCount: hash.outputCount)
                 if hmac(hash: hash, key: key, message: authBytes)
-                    == Array(bytes[digest]) {
+                    == Array(bytes[digest])
+                {
                     verified = true
                     break
                 }
@@ -102,16 +110,18 @@ enum PKCS12FallbackReader {
         // AuthenticatedSafe ::= SEQUENCE OF ContentInfo
         var safeRoot = Cursor(at: 0, end: authBytes.count, bytes: authBytes)
         let safeValue = try safeRoot.expect(0x30)
-        var safe = Cursor(at: safeValue.lowerBound, end: safeValue.upperBound,
-                          bytes: authBytes)
+        var safe = Cursor(
+            at: safeValue.lowerBound, end: safeValue.upperBound,
+            bytes: authBytes)
         var store = BagStore()
         while !safe.atEnd {
             let item = try safe.expect(0x30)
             var one = Cursor(at: item.lowerBound, end: item.upperBound, bytes: authBytes)
             let oid = try one.expect(0x06)
             let wrapped = try one.expect(0xA0)
-            var wrappedCursor = Cursor(at: wrapped.lowerBound, end: wrapped.upperBound,
-                                       bytes: authBytes)
+            var wrappedCursor = Cursor(
+                at: wrapped.lowerBound, end: wrapped.upperBound,
+                bytes: authBytes)
             let body = try wrappedCursor.next()
 
             if matches(authBytes, oid, oidData) {
@@ -119,18 +129,19 @@ enum PKCS12FallbackReader {
                 try readBags(bagBytes, password: password, into: &store)
             } else if matches(authBytes, oid, oidEncryptedData) {
                 var ed = Cursor(at: body.value.lowerBound, end: body.value.upperBound, bytes: authBytes)
-                _ = try ed.expect(0x02) // version
+                _ = try ed.expect(0x02)  // version
                 let einfo = try ed.expect(0x30)
                 var eci = Cursor(at: einfo.lowerBound, end: einfo.upperBound, bytes: authBytes)
-                _ = try eci.expect(0x06) // content type (id-data for bags)
+                _ = try eci.expect(0x06)  // content type (id-data for bags)
                 let ealg = try eci.expect(0x30)
                 let edata = try eci.next()
                 let ciphertext = try octets(edata, bytes: authBytes)
-                let plaintext = try pbeDecrypt(algRange: ealg, ciphertext: Array(ciphertext),
-                                               password: password, bytes: authBytes)
+                let plaintext = try pbeDecrypt(
+                    algRange: ealg, ciphertext: Array(ciphertext),
+                    password: password, bytes: authBytes)
                 try readBags(plaintext, password: password, into: &store)
             } else {
-                continue // other content types carry nothing the signer needs
+                continue  // other content types carry nothing the signer needs
             }
         }
 
@@ -139,14 +150,16 @@ enum PKCS12FallbackReader {
 
         var pick = 0
         if let keyID = store.keyID,
-           let match = store.certificateIDs.firstIndex(of: keyID) {
+            let match = store.certificateIDs.firstIndex(of: keyID)
+        {
             pick = match
         }
         let leaf = store.certificates[pick]
         let others = store.certificates.enumerated()
             .filter { $0.offset != pick }.map(\.element)
-        return Parsed(leafCertificate: leaf, otherCertificates: others,
-                      privateKeyPKCS1: key)
+        return Parsed(
+            leafCertificate: leaf, otherCertificates: others,
+            privateKeyPKCS1: key)
     }
 
     // MARK: - Bags
@@ -158,8 +171,10 @@ enum PKCS12FallbackReader {
         var certificateIDs: [Data] = []
     }
 
-    private static func readBags(_ data: Data, password: String,
-                                 into store: inout BagStore) throws {
+    private static func readBags(
+        _ data: Data, password: String,
+        into store: inout BagStore
+    ) throws {
         let bytes = [UInt8](data)
         var root = Cursor(at: 0, end: bytes.count, bytes: bytes)
         let seq = try root.expect(0x30)
@@ -178,13 +193,15 @@ enum PKCS12FallbackReader {
                 if matches(bytes, oid, oidKeyBag) {
                     pkcs8 = try takePKCS8(inner, bytes: bytes)
                 } else {
-                    var e = Cursor(at: inner.value.lowerBound,
-                                   end: inner.value.upperBound, bytes: bytes)
+                    var e = Cursor(
+                        at: inner.value.lowerBound,
+                        end: inner.value.upperBound, bytes: bytes)
                     let alg = try e.expect(0x30)
                     let ct = try e.expect(0x04)
-                    let plain = try pbeDecrypt(algRange: alg,
-                                               ciphertext: Array(bytes[ct]),
-                                               password: password, bytes: bytes)
+                    let plain = try pbeDecrypt(
+                        algRange: alg,
+                        ciphertext: Array(bytes[ct]),
+                        password: password, bytes: bytes)
                     let plainBytes = Array(plain)
                     var plainReader = Cursor(at: 0, end: plainBytes.count, bytes: plainBytes)
                     let pkcs8Sequence = try plainReader.expect(0x30)
@@ -193,8 +210,9 @@ enum PKCS12FallbackReader {
                 store.key = pkcs8
                 store.keyID = id
             } else if matches(bytes, oid, oidCertBag), store.certificates.count < 16 {
-                var c = Cursor(at: inner.value.lowerBound,
-                               end: inner.value.upperBound, bytes: bytes)
+                var c = Cursor(
+                    at: inner.value.lowerBound,
+                    end: inner.value.upperBound, bytes: bytes)
                 let ctype = try c.expect(0x06)
                 guard matches(bytes, ctype, oidX509Certificate) else { continue }
                 let cval = try c.expect(0xA0)
@@ -212,15 +230,17 @@ enum PKCS12FallbackReader {
         var cursor = bag
         // Skip bagId and bagValue to reach the optional attributes SET.
         guard (try? cursor.expect(0x06)) != nil,
-              (try? cursor.expect(0xA0)) != nil,
-              !cursor.atEnd,
-              let attrs = try? cursor.expect(0x31) else { return nil }
+            (try? cursor.expect(0xA0)) != nil,
+            !cursor.atEnd,
+            let attrs = try? cursor.expect(0x31)
+        else { return nil }
         var set = Cursor(at: attrs.lowerBound, end: attrs.upperBound, bytes: bytes)
         while !set.atEnd {
             guard let attr = try? set.expect(0x30) else { return nil }
             var a = Cursor(at: attr.lowerBound, end: attr.upperBound, bytes: bytes)
             guard let aoid = try? a.expect(0x06), matches(bytes, aoid, oidLocalKeyID),
-                  let vals = try? a.expect(0x31) else { continue }
+                let vals = try? a.expect(0x31)
+            else { continue }
             var v = Cursor(at: vals.lowerBound, end: vals.upperBound, bytes: bytes)
             guard let first = try? v.next() else { continue }
             return Data(bytes[first.value])
@@ -231,7 +251,7 @@ enum PKCS12FallbackReader {
     /// PKCS#8 PrivateKeyInfo content → the inner PKCS#1 RSAPrivateKey.
     private static func takePKCS8(_ item: Item, bytes: [UInt8]) throws -> Data {
         var r = Cursor(at: item.value.lowerBound, end: item.value.upperBound, bytes: bytes)
-        _ = try r.expect(0x02) // version
+        _ = try r.expect(0x02)  // version
         let alg = try r.expect(0x30)
         let pk = try r.expect(0x04)
         var a = Cursor(at: alg.lowerBound, end: alg.upperBound, bytes: bytes)
@@ -244,8 +264,10 @@ enum PKCS12FallbackReader {
 
     // MARK: - PBES2
 
-    private static func pbeDecrypt(algRange: Range<Int>, ciphertext: [UInt8],
-                                   password: String, bytes: [UInt8]) throws -> Data {
+    private static func pbeDecrypt(
+        algRange: Range<Int>, ciphertext: [UInt8],
+        password: String, bytes: [UInt8]
+    ) throws -> Data {
         var r = Cursor(at: algRange.lowerBound, end: algRange.upperBound, bytes: bytes)
         let oid = try r.expect(0x06)
         guard matches(bytes, oid, oidPBES2) else {
@@ -273,8 +295,9 @@ enum PKCS12FallbackReader {
             if extra.tag == 0x02 {
                 declaredKeyLength = smallInt(bytes[extra.value]).map { Int($0) }
             } else if extra.tag == 0x30 {
-                var a = Cursor(at: extra.value.lowerBound,
-                               end: extra.value.upperBound, bytes: bytes)
+                var a = Cursor(
+                    at: extra.value.lowerBound,
+                    end: extra.value.upperBound, bytes: bytes)
                 let prf = try a.expect(0x06)
                 if matches(bytes, prf, oidHMACSHA256) {
                     hash = .sha256
@@ -308,13 +331,15 @@ enum PKCS12FallbackReader {
 
         // The PBKDF2 password for PBES2 is the UTF-8 password, not the
         // BMPString form the MAC uses.
-        let derived = pbkdf2(hash: hash, password: Array(password.utf8),
-                             salt: Array(bytes[salt]),
-                             iterations: smallInt(bytes[iter]) ?? 1,
-                             outputCount: cipherKeyLength)
+        let derived = pbkdf2(
+            hash: hash, password: Array(password.utf8),
+            salt: Array(bytes[salt]),
+            iterations: smallInt(bytes[iter]) ?? 1,
+            outputCount: cipherKeyLength)
         do {
-            return try aesCBCDecrypt(key: derived, iv: Array(bytes[iv]),
-                                     ciphertext: ciphertext)
+            return try aesCBCDecrypt(
+                key: derived, iv: Array(bytes[iv]),
+                ciphertext: ciphertext)
         } catch {
             // The platform reports unparseable padding as a wrong
             // password; keep that contract.
@@ -342,17 +367,21 @@ enum PKCS12FallbackReader {
     private static func hmac(hash: Hash, key: [UInt8], message: [UInt8]) -> [UInt8] {
         switch hash {
         case .sha1:
-            return [UInt8](HMAC<Insecure.SHA1>.authenticationCode(
-                for: message, using: SymmetricKey(data: key)))
+            return [UInt8](
+                HMAC<Insecure.SHA1>.authenticationCode(
+                    for: message, using: SymmetricKey(data: key)))
         case .sha256:
-            return [UInt8](HMAC<CryptoKit.SHA256>.authenticationCode(
-                for: message, using: SymmetricKey(data: key)))
+            return [UInt8](
+                HMAC<CryptoKit.SHA256>.authenticationCode(
+                    for: message, using: SymmetricKey(data: key)))
         }
     }
 
     /// PBKDF2 (RFC 2898) with the given PRF.
-    private static func pbkdf2(hash: Hash, password: [UInt8], salt: [UInt8],
-                               iterations: UInt32, outputCount: Int) -> [UInt8] {
+    private static func pbkdf2(
+        hash: Hash, password: [UInt8], salt: [UInt8],
+        iterations: UInt32, outputCount: Int
+    ) -> [UInt8] {
         var derived: [UInt8] = []
         var block: UInt32 = 1
         while derived.count < outputCount {
@@ -376,9 +405,11 @@ enum PKCS12FallbackReader {
     }
 
     /// The PKCS#12 key-derivation function (RFC 7292 appendix B.2).
-    private static func pkcs12KDF(hash: Hash, id: UInt8, password: [UInt8],
-                                  salt: [UInt8], iterations: UInt32,
-                                  outputCount: Int) -> [UInt8] {
+    private static func pkcs12KDF(
+        hash: Hash, id: UInt8, password: [UInt8],
+        salt: [UInt8], iterations: UInt32,
+        outputCount: Int
+    ) -> [UInt8] {
         let v = hash.blockCount
         let u = hash.outputCount
         let saltLength = salt.isEmpty ? 0 : ((salt.count + v - 1) / v) * v
@@ -414,7 +445,8 @@ enum PKCS12FallbackReader {
                 let start = max(windowEnd - v, 0)
                 var index = windowEnd - 1
                 while index >= start {
-                    carry &+= UInt32(interleave[index])
+                    carry &+=
+                        UInt32(interleave[index])
                         &+ UInt32(b[index - start])
                     interleave[index] = UInt8(truncatingIfNeeded: carry)
                     carry >>= 8
@@ -497,8 +529,10 @@ enum PKCS12FallbackReader {
         return (rounds, rk)
     }
 
-    private static func aesDecryptBlock(_ input: [UInt8], rounds: Int,
-                                        schedule: [UInt8]) -> [UInt8] {
+    private static func aesDecryptBlock(
+        _ input: [UInt8], rounds: Int,
+        schedule: [UInt8]
+    ) -> [UInt8] {
         var s = input
         for index in 0..<16 { s[index] ^= schedule[16 * rounds + index] }
         var round = rounds - 1
@@ -528,8 +562,10 @@ enum PKCS12FallbackReader {
     }
 
     /// AES-CBC decryption with PKCS#7 unpadding; a padding failure throws.
-    static func aesCBCDecrypt(key: [UInt8], iv: [UInt8],
-                              ciphertext: [UInt8]) throws -> Data {
+    static func aesCBCDecrypt(
+        key: [UInt8], iv: [UInt8],
+        ciphertext: [UInt8]
+    ) throws -> Data {
         guard !ciphertext.isEmpty, ciphertext.count % 16 == 0, iv.count == 16 else {
             throw ReaderError.malformed("bad CBC length")
         }
@@ -628,8 +664,9 @@ enum PKCS12FallbackReader {
         guard item.tag == 0x24 || item.tag == 0xA0 else {
             throw ReaderError.unsupported("unsupported .p12 layout")
         }
-        var cursor = Cursor(at: item.value.lowerBound, end: item.value.upperBound,
-                            bytes: bytes)
+        var cursor = Cursor(
+            at: item.value.lowerBound, end: item.value.upperBound,
+            bytes: bytes)
         var out = Data()
         while !cursor.atEnd {
             let part = try cursor.next()
@@ -656,7 +693,7 @@ enum PKCS12FallbackReader {
     }
 
     private static func smallInt<S: Sequence>(_ slice: S) -> UInt32?
-        where S.Element == UInt8 {
+    where S.Element == UInt8 {
         var value: UInt32 = 0
         var count = 0
         for byte in slice where count < 4 {
@@ -666,8 +703,10 @@ enum PKCS12FallbackReader {
         return count == 0 ? nil : value
     }
 
-    private static func matches(_ bytes: [UInt8], _ range: Range<Int>,
-                                _ oid: [UInt8]) -> Bool {
+    private static func matches(
+        _ bytes: [UInt8], _ range: Range<Int>,
+        _ oid: [UInt8]
+    ) -> Bool {
         guard range.count == oid.count else { return false }
         for (index, byte) in oid.enumerated()
         where bytes[range.lowerBound + index] != byte {

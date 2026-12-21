@@ -1,3 +1,9 @@
+//
+//  SigningRequest.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Everything a signing run needs.
@@ -39,19 +45,21 @@ public struct SigningRequest: Sendable {
     /// silent operation.
     public let progressHandler: (@Sendable (SigningProgress) -> Void)?
 
-    public init(inputURL: URL, outputURL: URL, identity: PKCS12Identity,
-                profile: ProvisioningProfile,
-                revocationStatus: RevocationStatus? = nil,
-                deviceUDID: String? = nil,
-                entitlementOverrides: [String: Any] = [:],
-                increaseMemoryLimit: Bool = false,
-                identifierOverride: String? = nil,
-                edits: PackageEditOptions? = nil,
-                injections: [URL] = [],
-                injectionOptions: InjectionOptions = InjectionOptions(),
-                appGroups: Set<String>? = nil,
-                extensionProfiles: [ProvisioningProfile] = [],
-                progressHandler: (@Sendable (SigningProgress) -> Void)? = nil) {
+    public init(
+        inputURL: URL, outputURL: URL, identity: PKCS12Identity,
+        profile: ProvisioningProfile,
+        revocationStatus: RevocationStatus? = nil,
+        deviceUDID: String? = nil,
+        entitlementOverrides: [String: Any] = [:],
+        increaseMemoryLimit: Bool = false,
+        identifierOverride: String? = nil,
+        edits: PackageEditOptions? = nil,
+        injections: [URL] = [],
+        injectionOptions: InjectionOptions = InjectionOptions(),
+        appGroups: Set<String>? = nil,
+        extensionProfiles: [ProvisioningProfile] = [],
+        progressHandler: (@Sendable (SigningProgress) -> Void)? = nil
+    ) {
         self.inputURL = inputURL
         self.outputURL = outputURL
         self.identity = identity
@@ -70,9 +78,13 @@ public struct SigningRequest: Sendable {
     }
 
     /// Emits one progress event when a handler is attached.
-    func report(_ stage: SigningProgressStage, _ fraction: Double,
-                detail: String? = nil) {
-        progressHandler?(SigningProgress(stage: stage, fraction: fraction,
-                                         detail: detail))
+    func report(
+        _ stage: SigningProgressStage, _ fraction: Double,
+        detail: String? = nil
+    ) {
+        progressHandler?(
+            SigningProgress(
+                stage: stage, fraction: fraction,
+                detail: detail))
     }
 }

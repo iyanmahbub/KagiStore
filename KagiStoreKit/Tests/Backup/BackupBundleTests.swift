@@ -1,3 +1,9 @@
+//
+//  BackupBundleTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -10,13 +16,15 @@ final class BackupBundleTests: XCTestCase {
             sourcesJSON: sources,
             settingsJSON: settings,
             certificates: [
-                BackupBundle.SavedCertificate(label: "Example",
-                                              p12: Data([0x30, 0x01, 0x02]),
-                                              password: "secret",
-                                              profile: Data([0x31, 0x02])),
-                BackupBundle.SavedCertificate(label: "Second",
-                                              p12: Data([0x30, 0x03]),
-                                              password: "also-secret"),
+                BackupBundle.SavedCertificate(
+                    label: "Example",
+                    p12: Data([0x30, 0x01, 0x02]),
+                    password: "secret",
+                    profile: Data([0x31, 0x02])),
+                BackupBundle.SavedCertificate(
+                    label: "Second",
+                    p12: Data([0x30, 0x03]),
+                    password: "also-secret"),
             ])
 
         let archive = try BackupBundle.encode(contents)
@@ -34,10 +42,12 @@ final class BackupBundleTests: XCTestCase {
 
     func testFormatOneCertificateIndexMigratesToCurrentContents() throws {
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "manifest.json",
-                           data: Data(#"{"created":"2026-01-01T00:00:00Z","format":1}"#.utf8))
-        try writer.addFile(path: "certificates/index.json",
-                           data: Data(#"{"items":[{"label":"Legacy","password":"p12-pass","hasProfile":true}]}"#.utf8))
+        try writer.addFile(
+            path: "manifest.json",
+            data: Data(#"{"created":"2026-01-01T00:00:00Z","format":1}"#.utf8))
+        try writer.addFile(
+            path: "certificates/index.json",
+            data: Data(#"{"items":[{"label":"Legacy","password":"p12-pass","hasProfile":true}]}"#.utf8))
         try writer.addFile(path: "certificates/00.p12", data: Data([0x30, 0x01]))
         try writer.addFile(path: "certificates/00.mobileprovision", data: Data([0x31, 0x02]))
 
@@ -51,27 +61,32 @@ final class BackupBundleTests: XCTestCase {
 
     func testCurrentFormatRejectsCertificatePathTraversal() throws {
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "manifest.json",
-                           data: Data(#"{"created":"2026-01-01T00:00:00Z","format":2}"#.utf8))
-        try writer.addFile(path: "certificates/index.json",
-                           data: Data(#"{"items":[{"label":"x","password":"p","packagePath":"../../outside.p12","profilePath":null}]}"#.utf8))
+        try writer.addFile(
+            path: "manifest.json",
+            data: Data(#"{"created":"2026-01-01T00:00:00Z","format":2}"#.utf8))
+        try writer.addFile(
+            path: "certificates/index.json",
+            data: Data(#"{"items":[{"label":"x","password":"p","packagePath":"../../outside.p12","profilePath":null}]}"#.utf8))
         try writer.addFile(path: "certificates/00.p12", data: Data([0x30]))
 
         XCTAssertThrowsError(try BackupBundle.decode(writer.serialized())) { error in
-            XCTAssertEqual(error as? BackupBundle.BackupError,
-                           .undecodable("unsafe certificate archive path"))
+            XCTAssertEqual(
+                error as? BackupBundle.BackupError,
+                .undecodable("unsafe certificate archive path"))
         }
     }
 
     func testUnsupportedBackupFormatIsRejectedBeforeRestoreDataIsRead() throws {
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "manifest.json",
-                           data: Data(#"{"created":"2026-01-01T00:00:00Z","format":99}"#.utf8))
+        try writer.addFile(
+            path: "manifest.json",
+            data: Data(#"{"created":"2026-01-01T00:00:00Z","format":99}"#.utf8))
         try writer.addFile(path: "settings.json", data: Data(#"{"appearance":"dark"}"#.utf8))
 
         XCTAssertThrowsError(try BackupBundle.decode(writer.serialized())) { error in
-            XCTAssertEqual(error as? BackupBundle.BackupError,
-                           .unsupportedFormat(99))
+            XCTAssertEqual(
+                error as? BackupBundle.BackupError,
+                .unsupportedFormat(99))
         }
     }
 
@@ -80,15 +95,17 @@ final class BackupBundleTests: XCTestCase {
         try writer.addFile(path: "settings.json", data: Data(#"{"appearance":"dark"}"#.utf8))
 
         XCTAssertThrowsError(try BackupBundle.decode(writer.serialized())) { error in
-            XCTAssertEqual(error as? BackupBundle.BackupError,
-                           .missingEntry("manifest.json"))
+            XCTAssertEqual(
+                error as? BackupBundle.BackupError,
+                .missingEntry("manifest.json"))
         }
     }
 
     func testEmptyBundleIsRejected() {
-        let contents = BackupBundle.Contents(sourcesJSON: Data(),
-                                             settingsJSON: Data(),
-                                             certificates: [])
+        let contents = BackupBundle.Contents(
+            sourcesJSON: Data(),
+            settingsJSON: Data(),
+            certificates: [])
         XCTAssertThrowsError(try BackupBundle.encode(contents)) { error in
             XCTAssertEqual(error as? BackupBundle.BackupError, .emptyBundle)
         }

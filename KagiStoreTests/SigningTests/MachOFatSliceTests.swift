@@ -1,3 +1,9 @@
+//
+//  MachOFatSliceTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -28,9 +34,13 @@ final class MachOFatSliceTests: XCTestCase {
     }
 
     /// Two arm64/armv7 slices with explicit offsets.
-    private func fatContainer(slices: [(cputype: UInt32, cpusubtype: UInt32,
-                                        offset: UInt32, data: Data)],
-                              align: UInt32 = 0) -> Data {
+    private func fatContainer(
+        slices: [(
+            cputype: UInt32, cpusubtype: UInt32,
+            offset: UInt32, data: Data
+        )],
+        align: UInt32 = 0
+    ) -> Data {
         var d = Data([0xCA, 0xFE, 0xBA, 0xBE])
         d.append(be32(UInt32(slices.count)))
         for slice in slices {
@@ -75,8 +85,9 @@ final class MachOFatSliceTests: XCTestCase {
         XCTAssertFalse(MachOFatImage.looksLikeFat(tooMany))
 
         XCTAssertFalse(MachOFatImage.looksLikeFat(Data([0xCA, 0xFE])))
-        XCTAssertFalse(MachOFatImage.looksLikeFat(
-            Data([0xCF, 0xFA, 0xED, 0xFE, 0, 0, 0, 0])))
+        XCTAssertFalse(
+            MachOFatImage.looksLikeFat(
+                Data([0xCF, 0xFA, 0xED, 0xFE, 0, 0, 0, 0])))
     }
 
     // MARK: - parse
@@ -97,19 +108,24 @@ final class MachOFatSliceTests: XCTestCase {
     }
 
     func testUnsupportedMagicsAreRefused() {
-        for magic in [Data([0xCA, 0xFE, 0xBA, 0xBF]),
-                      Data([0xBF, 0xBA, 0xFE, 0xCA]),
-                      Data([0xBE, 0xBA, 0xFE, 0xCA])] {
+        for magic in [
+            Data([0xCA, 0xFE, 0xBA, 0xBF]),
+            Data([0xBF, 0xBA, 0xFE, 0xCA]),
+            Data([0xBE, 0xBA, 0xFE, 0xCA]),
+        ] {
             var d = magic
             d.append(Data(repeating: 0, count: 32))
             XCTAssertThrowsError(try MachOFatImage.parse(d)) { error in
                 XCTAssertEqual(error as? MachOFatImage.FatError, .notFat)
             }
         }
-        XCTAssertThrowsError(try MachOFatImage.parse(Data([0xCF, 0xFA, 0xED, 0xFE])
-            + Data(repeating: 0, count: 32))) { error in
-                XCTAssertEqual(error as? MachOFatImage.FatError, .notFat)
-            }
+        XCTAssertThrowsError(
+            try MachOFatImage.parse(
+                Data([0xCF, 0xFA, 0xED, 0xFE])
+                    + Data(repeating: 0, count: 32))
+        ) { error in
+            XCTAssertEqual(error as? MachOFatImage.FatError, .notFat)
+        }
     }
 
     func testSliceTableBoundsAreEnforced() {
@@ -141,9 +157,9 @@ final class MachOFatSliceTests: XCTestCase {
         pastEnd.append(be32(1))
         pastEnd.append(be32(0x0100_000C))
         pastEnd.append(be32(0))
-        pastEnd.append(be32(9_999))      // offset
-        pastEnd.append(be32(16))         // size
-        pastEnd.append(be32(0))          // align
+        pastEnd.append(be32(9_999))  // offset
+        pastEnd.append(be32(16))  // size
+        pastEnd.append(be32(0))  // align
         pastEnd.append(Data(repeating: 0, count: 16))
         XCTAssertThrowsError(try MachOFatImage.parse(pastEnd)) { error in
             XCTAssertEqual(error as? MachOFatImage.FatError, .badLayout)
@@ -162,9 +178,9 @@ final class MachOFatSliceTests: XCTestCase {
         badAlign.append(be32(1))
         badAlign.append(be32(0x0100_000C))
         badAlign.append(be32(0))
-        badAlign.append(be32(8))         // offset 8: inside the table
-        badAlign.append(be32(4))         // size 4
-        badAlign.append(be32(31))        // align >= 31
+        badAlign.append(be32(8))  // offset 8: inside the table
+        badAlign.append(be32(4))  // size 4
+        badAlign.append(be32(31))  // align >= 31
         badAlign.append(Data(repeating: 0, count: 32))
         XCTAssertThrowsError(try MachOFatImage.parse(badAlign)) { error in
             XCTAssertEqual(error as? MachOFatImage.FatError, .badLayout)
@@ -177,10 +193,12 @@ final class MachOFatSliceTests: XCTestCase {
         let first = thinPayload(tag: 0x11, size: 80)
         let second = thinPayload(tag: 0x22, size: 64)
         let patches = [
-            MachOFatImage.SlicePatch(cputype: 0x0100_000C, cpusubtype: 0,
-                                     align: 14, data: first),
-            MachOFatImage.SlicePatch(cputype: 0x0000_000C, cpusubtype: 9,
-                                     align: 14, data: second),
+            MachOFatImage.SlicePatch(
+                cputype: 0x0100_000C, cpusubtype: 0,
+                align: 14, data: first),
+            MachOFatImage.SlicePatch(
+                cputype: 0x0000_000C, cpusubtype: 9,
+                align: 14, data: second),
         ]
         let rebuilt = try MachOFatImage.reassemble(patches)
         XCTAssertEqual([UInt8](rebuilt.prefix(4)), [0xCA, 0xFE, 0xBA, 0xBE])
@@ -197,8 +215,9 @@ final class MachOFatSliceTests: XCTestCase {
         XCTAssertThrowsError(try MachOFatImage.reassemble([])) { error in
             XCTAssertEqual(error as? MachOFatImage.FatError, .badLayout)
         }
-        let many = Array(repeating: MachOFatImage.SlicePatch(
-            cputype: 1, cpusubtype: 0, align: 0, data: Data([1])), count: 33)
+        let many = Array(
+            repeating: MachOFatImage.SlicePatch(
+                cputype: 1, cpusubtype: 0, align: 0, data: Data([1])), count: 33)
         XCTAssertThrowsError(try MachOFatImage.reassemble(many)) { error in
             XCTAssertEqual(error as? MachOFatImage.FatError, .tooManySlices)
         }

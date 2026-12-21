@@ -1,3 +1,9 @@
+//
+//  FilesView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UniformTypeIdentifiers
 import QuickLook
@@ -31,7 +37,9 @@ struct FilesView: View {
             } header: {
                 Text("Workspace")
             } footer: {
-                Text("This browser can only access KagiStore's app-owned workspace. Imported files are copied into the sandbox; external app containers are not accessible on iOS.")
+                Text(
+                    "This browser can only access KagiStore's app-owned workspace. Imported files are copied into the sandbox; external app containers are not accessible on iOS."
+                )
             }
 
             Section("Contents") {
@@ -42,9 +50,10 @@ struct FilesView: View {
                     }
                 }
                 if items.isEmpty {
-                    ContentUnavailableView("Folder is empty",
-                                           systemImage: "folder",
-                                           description: Text("Import a file or select a package in the Library."))
+                    ContentUnavailableView(
+                        "Folder is empty",
+                        systemImage: "folder",
+                        description: Text("Import a file or select a package in the Library."))
                 } else {
                     ForEach(items) { item in
                         WorkspaceRow(item: item) {
@@ -71,48 +80,61 @@ struct FilesView: View {
         .task {
             reload()
         }
-        .fileImporter(isPresented: $showingImporter,
-                      allowedContentTypes: [.data]) { result in
+        .fileImporter(
+            isPresented: $showingImporter,
+            allowedContentTypes: [.data]
+        ) { result in
             guard case .success(let url) = result else { return }
             importFile(url)
         }
         .quickLookPreview($previewURL)
-        .sheet(isPresented: Binding(
-            get: { archiveURL != nil },
-            set: { if !$0 { archiveURL = nil } }
-        )) {
+        .sheet(
+            isPresented: Binding(
+                get: { archiveURL != nil },
+                set: { if !$0 { archiveURL = nil } }
+            )
+        ) {
             if let archiveURL {
                 ArchiveContentsSheet(url: archiveURL)
             }
         }
-        .sheet(isPresented: Binding(
-            get: { editorURL != nil },
-            set: { if !$0 { editorURL = nil; reload() } }
-        )) {
+        .sheet(
+            isPresented: Binding(
+                get: { editorURL != nil },
+                set: { if !$0 { editorURL = nil; reload() } }
+            )
+        ) {
             if let editorURL {
                 WorkspaceTextEditor(url: editorURL, root: rootDirectory)
             }
         }
-        .sheet(isPresented: Binding(
-            get: { hexURL != nil },
-            set: { if !$0 { hexURL = nil; reload() } }
-        )) {
+        .sheet(
+            isPresented: Binding(
+                get: { hexURL != nil },
+                set: { if !$0 { hexURL = nil; reload() } }
+            )
+        ) {
             if let hexURL {
                 HexEditorView(url: hexURL, workspace: rootDirectory)
             }
         }
-        .sheet(isPresented: Binding(
-            get: { shareItems != nil },
-            set: { if !$0 { shareItems = nil } }
-        )) {
+        .sheet(
+            isPresented: Binding(
+                get: { shareItems != nil },
+                set: { if !$0 { shareItems = nil } }
+            )
+        ) {
             if let shareItems {
                 ShareSheet(items: shareItems)
             }
         }
-        .confirmationDialog("Delete this workspace item?", isPresented: Binding(
-            get: { selectedForDelete != nil },
-            set: { if !$0 { selectedForDelete = nil } }
-        )) {
+        .confirmationDialog(
+            "Delete this workspace item?",
+            isPresented: Binding(
+                get: { selectedForDelete != nil },
+                set: { if !$0 { selectedForDelete = nil } }
+            )
+        ) {
             Button("Delete", role: .destructive) {
                 deleteSelected()
             }
@@ -120,10 +142,13 @@ struct FilesView: View {
         } message: {
             Text("This permanently deletes the selected item from KagiStore's workspace.")
         }
-        .alert("Files", isPresented: Binding(
-            get: { statusMessage != nil },
-            set: { if !$0 { statusMessage = nil } }
-        )) {
+        .alert(
+            "Files",
+            isPresented: Binding(
+                get: { statusMessage != nil },
+                set: { if !$0 { statusMessage = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(statusMessage ?? "")
@@ -140,8 +165,9 @@ struct FilesView: View {
 
     private func reload() {
         do {
-            try fileManager.createDirectory(at: rootDirectory,
-                                            withIntermediateDirectories: true)
+            try fileManager.createDirectory(
+                at: rootDirectory,
+                withIntermediateDirectories: true)
             let resolved = currentDirectory.standardizedFileURL.resolvingSymlinksInPath()
             guard Self.isContained(resolved, by: rootDirectory) else {
                 currentDirectory = rootDirectory
@@ -152,12 +178,15 @@ struct FilesView: View {
                 includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
                 options: [.skipsHiddenFiles])
             items = urls.compactMap { url in
-                guard let values = try? url.resourceValues(
-                    forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]) else { return nil }
-                return WorkspaceItem(url: url,
-                                     isDirectory: values.isDirectory == true,
-                                     isSymbolicLink: values.isSymbolicLink == true,
-                                     size: Int64(values.fileSize ?? 0))
+                guard
+                    let values = try? url.resourceValues(
+                        forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey])
+                else { return nil }
+                return WorkspaceItem(
+                    url: url,
+                    isDirectory: values.isDirectory == true,
+                    isSymbolicLink: values.isSymbolicLink == true,
+                    size: Int64(values.fileSize ?? 0))
             }.sorted {
                 if $0.isDirectory != $1.isDirectory { return $0.isDirectory }
                 return $0.name.localizedStandardCompare($1.name) == .orderedAscending
@@ -186,11 +215,14 @@ struct FilesView: View {
     }
 
     private func open(_ item: WorkspaceItem) {
-        guard let values = try? item.url.resourceValues(
-            forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-              values.isSymbolicLink != true,
-              Self.isContained(item.url.standardizedFileURL.resolvingSymlinksInPath(),
-                               by: rootDirectory) else {
+        guard
+            let values = try? item.url.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+            values.isSymbolicLink != true,
+            Self.isContained(
+                item.url.standardizedFileURL.resolvingSymlinksInPath(),
+                by: rootDirectory)
+        else {
             statusMessage = "This item is a symbolic link or is outside the workspace; it was not opened."
             return
         }
@@ -276,9 +308,13 @@ private struct WorkspaceRow: View {
                         .frame(width: 24)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).lineLimit(1)
-                        Text(item.isSymbolicLink ? "Symbolic link · not followed" : item.isDirectory
-                             ? "Folder" : ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(
+                            item.isSymbolicLink
+                                ? "Symbolic link · not followed"
+                                : item.isDirectory
+                                    ? "Folder" : ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -343,9 +379,10 @@ private struct HexEditorView: View {
                     }
                     .listStyle(.plain)
                 } else {
-                    ContentUnavailableView("File unavailable",
-                                           systemImage: "exclamationmark.triangle",
-                                           description: Text(errorMessage ?? "The file could not be inspected."))
+                    ContentUnavailableView(
+                        "File unavailable",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text(errorMessage ?? "The file could not be inspected."))
                 }
             }
             .navigationTitle(url.lastPathComponent)
@@ -364,24 +401,31 @@ private struct HexEditorView: View {
                 }
             }
             .task { await loadPage(at: 0) }
-            .sheet(isPresented: Binding(
-                get: { editingOffset != nil },
-                set: { if !$0 { editingOffset = nil } }
-            )) {
+            .sheet(
+                isPresented: Binding(
+                    get: { editingOffset != nil },
+                    set: { if !$0 { editingOffset = nil } }
+                )
+            ) {
                 if let editingOffset, let page {
                     let localOffset = Int(editingOffset - page.offset)
                     if page.bytes.indices.contains(localOffset) {
-                        HexByteEditorSheet(offset: editingOffset,
-                                           value: page.bytes[localOffset]) { value in
+                        HexByteEditorSheet(
+                            offset: editingOffset,
+                            value: page.bytes[localOffset]
+                        ) { value in
                             await replaceByte(value, at: editingOffset, page: page)
                         }
                     }
                 }
             }
-            .alert("Hex editor", isPresented: Binding(
-                get: { errorMessage != nil && page != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
+            .alert(
+                "Hex editor",
+                isPresented: Binding(
+                    get: { errorMessage != nil && page != nil },
+                    set: { if !$0 { errorMessage = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) { errorMessage = nil }
             } message: {
                 Text(errorMessage ?? "")
@@ -424,9 +468,10 @@ private struct HexEditorView: View {
     }
 
     private func ascii(_ bytes: [UInt8]) -> String {
-        String(bytes.map { byte in
-            (byte >= 32 && byte <= 126) ? Character(UnicodeScalar(byte)) : "."
-        })
+        String(
+            bytes.map { byte in
+                (byte >= 32 && byte <= 126) ? Character(UnicodeScalar(byte)) : "."
+            })
     }
 
     private func jumpToOffset() {
@@ -459,8 +504,9 @@ private struct HexEditorView: View {
         defer { isLoading = false }
         do {
             let loaded = try await Task.detached(priority: .userInitiated) {
-                try HexFileDocument.readPage(at: url, workspace: workspace,
-                                             offset: offset)
+                try HexFileDocument.readPage(
+                    at: url, workspace: workspace,
+                    offset: offset)
             }.value
             page = loaded
             offsetText = String(loaded.offset)
@@ -470,15 +516,18 @@ private struct HexEditorView: View {
         }
     }
 
-    private func replaceByte(_ value: UInt8, at offset: Int64,
-                             page expectedPage: HexFileDocument.Page) async -> Bool {
+    private func replaceByte(
+        _ value: UInt8, at offset: Int64,
+        page expectedPage: HexFileDocument.Page
+    ) async -> Bool {
         isSaving = true
         defer { isSaving = false }
         do {
             try await Task.detached(priority: .userInitiated) {
-                try HexFileDocument.replaceByte(at: url, workspace: workspace,
-                                                fileOffset: offset, with: value,
-                                                expectedPage: expectedPage)
+                try HexFileDocument.replaceByte(
+                    at: url, workspace: workspace,
+                    fileOffset: offset, with: value,
+                    expectedPage: expectedPage)
             }.value
             await loadPage(at: expectedPage.offset)
             return true
@@ -573,8 +622,9 @@ private struct ArchiveContentsSheet: View {
         NavigationStack {
             List {
                 if let status {
-                    ContentUnavailableView("Archive unavailable", systemImage: "exclamationmark.triangle",
-                                           description: Text(status))
+                    ContentUnavailableView(
+                        "Archive unavailable", systemImage: "exclamationmark.triangle",
+                        description: Text(status))
                 } else {
                     Section("\(entries.count) entries · showing up to 5,000") {
                         ForEach(visibleEntries.indices, id: \.self) { index in
@@ -606,24 +656,35 @@ private struct ArchiveContentsSheet: View {
                 }
             }
             .task { load() }
-            .sheet(isPresented: Binding(
-                get: { selectedText != nil },
-                set: { if !$0 { selectedText = nil } }
-            )) {
+            .sheet(
+                isPresented: Binding(
+                    get: { selectedText != nil },
+                    set: { if !$0 { selectedText = nil } }
+                )
+            ) {
                 if let selectedText {
                     NavigationStack {
-                        ScrollView { Text(selectedText).textSelection(.enabled).font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading).padding() }
-                            .navigationTitle("Archive member")
-                            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { self.selectedText = nil } } }
+                        ScrollView {
+                            Text(selectedText).textSelection(.enabled).font(.system(.body, design: .monospaced)).frame(
+                                maxWidth: .infinity, alignment: .leading
+                            ).padding()
+                        }
+                        .navigationTitle("Archive member")
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { self.selectedText = nil } } }
                     }
                 }
             }
-            .alert("Archive member", isPresented: Binding(
-                get: { status != nil && selectedText == nil },
-                set: { if !$0 { status = nil } }
-            )) {
+            .alert(
+                "Archive member",
+                isPresented: Binding(
+                    get: { status != nil && selectedText == nil },
+                    set: { if !$0 { status = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) { status = nil }
-            } message: { Text(status ?? "") }
+            } message: {
+                Text(status ?? "")
+            }
         }
     }
 
@@ -679,12 +740,17 @@ private struct WorkspaceTextEditor: View {
                 }
             }
             .task { load() }
-            .alert("File", isPresented: Binding(
-                get: { status != nil && !text.isEmpty },
-                set: { if !$0 { status = nil } }
-            )) {
+            .alert(
+                "File",
+                isPresented: Binding(
+                    get: { status != nil && !text.isEmpty },
+                    set: { if !$0 { status = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) { status = nil }
-            } message: { Text(status ?? "") }
+            } message: {
+                Text(status ?? "")
+            }
         }
     }
 
@@ -726,8 +792,9 @@ private struct WorkspaceTextEditor: View {
         let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
         let rootPath = root.standardizedFileURL.path
         guard values.isRegularFile == true,
-              values.isSymbolicLink != true,
-              resolved.path.hasPrefix(rootPath + "/") else {
+            values.isSymbolicLink != true,
+            resolved.path.hasPrefix(rootPath + "/")
+        else {
             throw CocoaError(.fileWriteNoPermission)
         }
     }

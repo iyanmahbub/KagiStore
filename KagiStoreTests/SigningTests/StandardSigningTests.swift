@@ -1,3 +1,9 @@
+//
+//  StandardSigningTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import KagiStoreKit
 
@@ -21,8 +27,9 @@ final class StandardSigningTests: XCTestCase {
         let configuration = SigningConfiguration(
             selection: .standard, allowFallback: false)
         XCTAssertThrowsError(
-            try SignerSelector().select(required: [.tweakInjection],
-                                        configuration: configuration)
+            try SignerSelector().select(
+                required: [.tweakInjection],
+                configuration: configuration)
         ) { error in
             guard case StoreError.noCompatibleSigner = error else {
                 return XCTFail("expected noCompatibleSigner, got \(error)")

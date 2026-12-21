@@ -1,3 +1,9 @@
+//
+//  PreflightCheck.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Pre-signing validation of a package archive.
@@ -43,7 +49,8 @@ public enum PreflightCheck {
         // Hostile paths first: nothing else matters if extraction
         // would escape the workspace.
         for entry in archive.allEntries where !entry.isDirectory {
-            let relative = entry.name.hasPrefix("Payload/")
+            let relative =
+                entry.name.hasPrefix("Payload/")
                 ? String(entry.name.dropFirst("Payload/".count))
                 : entry.name
             if !ArchivePathGuard.isSafe(relative) {
@@ -70,7 +77,8 @@ public enum PreflightCheck {
         // The inspector required a readable Info.plist; the pipeline
         // additionally dereferences the executable by path.
         if let executable = info.executableName,
-           archive.entry(named: info.appDirectory + executable) == nil {
+            archive.entry(named: info.appDirectory + executable) == nil
+        {
             findings.append(.missingExecutable(info.appDirectory + executable))
         }
 
@@ -79,20 +87,25 @@ public enum PreflightCheck {
         let pluginsPrefix = info.appDirectory + "PlugIns/"
         for entry in archive.allEntries
         where entry.name.hasPrefix(pluginsPrefix)
-            && entry.name.hasSuffix(".appex/Info.plist") {
+            && entry.name.hasSuffix(".appex/Info.plist")
+        {
             guard let data = try? archive.extract(entry),
-                  let plist = try? PropertyListSerialization.propertyList(from: data,
-                                                                         options: [],
-                                                                         format: nil) as? [String: Any],
-                  let executable = plist["CFBundleExecutable"] as? String else {
+                let plist = try? PropertyListSerialization.propertyList(
+                    from: data,
+                    options: [],
+                    format: nil) as? [String: Any],
+                let executable = plist["CFBundleExecutable"] as? String
+            else {
                 continue
             }
             let extensionDirectory = String(entry.name.dropLast("Info.plist".count))
             if archive.entry(named: extensionDirectory + executable) == nil {
-                let identifier = (plist["CFBundleIdentifier"] as? String)
+                let identifier =
+                    (plist["CFBundleIdentifier"] as? String)
                     ?? extensionDirectory
-                findings.append(.missingExtensionExecutable(
-                    bundle: identifier, executable: executable))
+                findings.append(
+                    .missingExtensionExecutable(
+                        bundle: identifier, executable: executable))
             }
         }
         return findings
@@ -106,7 +119,8 @@ public enum PreflightCheck {
         }
         var findings: [Finding] = []
         for entry in archive.entries where !entry.isDirectory {
-            let path = entry.name.hasPrefix("Payload/")
+            let path =
+                entry.name.hasPrefix("Payload/")
                 ? String(entry.name.dropFirst("Payload/".count))
                 : entry.name
             if !ArchivePathGuard.isSafe(path) || entry.isSymbolicLink {
@@ -118,24 +132,29 @@ public enum PreflightCheck {
             return [.missingPayload]
         }
         let info: AppBundleInfo
-        do { info = try IPAInspector().inspect(contentsOf: url) }
-        catch IPAInspector.InspectError.missingAppBundle { return [.missingAppBundle("Payload/")] }
-        catch { return [.unreadableArchive] }
+        do { info = try IPAInspector().inspect(contentsOf: url) } catch IPAInspector.InspectError.missingAppBundle {
+            return [.missingAppBundle("Payload/")]
+        } catch { return [.unreadableArchive] }
         if let executable = info.executableName,
-           !archive.entries.contains(where: { $0.name == info.appDirectory + executable }) {
+            !archive.entries.contains(where: { $0.name == info.appDirectory + executable })
+        {
             findings.append(.missingExecutable(info.appDirectory + executable))
         }
         let pluginsPrefix = info.appDirectory + "PlugIns/"
-        for entry in archive.entries where entry.name.hasPrefix(pluginsPrefix)
-            && entry.name.hasSuffix(".appex/Info.plist") {
+        for entry in archive.entries
+        where entry.name.hasPrefix(pluginsPrefix)
+            && entry.name.hasSuffix(".appex/Info.plist")
+        {
             guard let data = try? archive.readEntry(named: entry.name, maximumBytes: 8 * 1_024 * 1_024),
-                  let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
-                  let executable = plist["CFBundleExecutable"] as? String else { continue }
+                let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+                let executable = plist["CFBundleExecutable"] as? String
+            else { continue }
             let directory = String(entry.name.dropLast("Info.plist".count))
             guard !archive.entries.contains(where: { $0.name == directory + executable }) else { continue }
-            findings.append(.missingExtensionExecutable(
-                bundle: (plist["CFBundleIdentifier"] as? String) ?? directory,
-                executable: executable))
+            findings.append(
+                .missingExtensionExecutable(
+                    bundle: (plist["CFBundleIdentifier"] as? String) ?? directory,
+                    executable: executable))
         }
         return findings
     }

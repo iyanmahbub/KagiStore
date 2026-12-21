@@ -1,3 +1,9 @@
+//
+//  MigrationPlanTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -18,29 +24,38 @@ final class MigrationPlanTests: XCTestCase {
     }
 
     func testDuplicateVersionFails() {
-        XCTAssertThrowsError(try MigrationPlan(migrations: [
-            Stub(version: 1), Stub(version: 1),
-        ])) { error in
-            XCTAssertEqual(error as? MigrationPlan.PlanError,
-                           .duplicateVersion(1))
+        XCTAssertThrowsError(
+            try MigrationPlan(migrations: [
+                Stub(version: 1), Stub(version: 1),
+            ])
+        ) { error in
+            XCTAssertEqual(
+                error as? MigrationPlan.PlanError,
+                .duplicateVersion(1))
         }
     }
 
     func testOutOfOrderPlanFails() {
-        XCTAssertThrowsError(try MigrationPlan(migrations: [
-            Stub(version: 2), Stub(version: 1),
-        ])) { error in
-            XCTAssertEqual(error as? MigrationPlan.PlanError,
-                           .outOfOrder(1))
+        XCTAssertThrowsError(
+            try MigrationPlan(migrations: [
+                Stub(version: 2), Stub(version: 1),
+            ])
+        ) { error in
+            XCTAssertEqual(
+                error as? MigrationPlan.PlanError,
+                .outOfOrder(1))
         }
     }
 
     func testNonPositiveVersionFails() {
-        XCTAssertThrowsError(try MigrationPlan(migrations: [
-            Stub(version: 0),
-        ])) { error in
-            XCTAssertEqual(error as? MigrationPlan.PlanError,
-                           .nonPositiveVersion(0))
+        XCTAssertThrowsError(
+            try MigrationPlan(migrations: [
+                Stub(version: 0)
+            ])
+        ) { error in
+            XCTAssertEqual(
+                error as? MigrationPlan.PlanError,
+                .nonPositiveVersion(0))
         }
     }
 }

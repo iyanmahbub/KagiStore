@@ -1,3 +1,9 @@
+//
+//  SigningModeUITests.swift
+//  KagiStoreUITests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 
 /// Profile Hub -> Settings -> Signing Mode reaches the backend picker
@@ -19,7 +25,8 @@ final class SigningModeUITests: XCTestCase {
         let row = app.staticTexts["Signing Mode"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        XCTAssertTrue(app.navigationBars["Signing Mode"]
-            .waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.navigationBars["Signing Mode"]
+                .waitForExistence(timeout: 10))
     }
 }

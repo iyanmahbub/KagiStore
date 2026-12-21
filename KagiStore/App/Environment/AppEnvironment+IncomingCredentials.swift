@@ -1,3 +1,9 @@
+//
+//  AppEnvironment+IncomingCredentials.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import KagiStoreKit
 
@@ -22,11 +28,13 @@ extension AppEnvironment {
             throw StoreError.preconditionFailed("The provisioning profile exceeds the 32 MiB limit.")
         }
         let directory = incomingCredentialsDirectory
-        let destination = directory
+        let destination =
+            directory
             .appendingPathComponent("Profile-\(UUID().uuidString).mobileprovision")
         try await Task.detached(priority: .utility) {
-            try FileManager.default.createDirectory(at: directory,
-                                                    withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true)
             try data.write(to: destination, options: [.atomic, .completeFileProtection])
         }.value
         _ = await populateDeviceUDID(fromProvisioningProfile: data)
@@ -45,22 +53,26 @@ extension AppEnvironment {
     func populateDeviceUDIDFromImportedProvisioningProfileIfMissing() async -> String? {
         if let existing = savedDeviceUDID() { return existing }
         let directory = incomingCredentialsDirectory
-        let urls = (try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
+        let urls =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
         let profiles = urls.filter { $0.pathExtension.lowercased() == "mobileprovision" }.sorted {
-            let lhs = (try? $0.resourceValues(forKeys: [.contentModificationDateKey])
-                .contentModificationDate) ?? .distantPast
-            let rhs = (try? $1.resourceValues(forKeys: [.contentModificationDateKey])
-                .contentModificationDate) ?? .distantPast
+            let lhs =
+                (try? $0.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate) ?? .distantPast
+            let rhs =
+                (try? $1.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate) ?? .distantPast
             return lhs > rhs
         }
         for url in profiles {
             guard let data = try? Data(contentsOf: url),
-                  let udid = Self.singleDeviceUDID(fromProvisioningProfile: data),
-                  let saved = persistDeviceUDID(udid) else { continue }
+                let udid = Self.singleDeviceUDID(fromProvisioningProfile: data),
+                let saved = persistDeviceUDID(udid)
+            else { continue }
             return saved
         }
         return nil
@@ -68,19 +80,22 @@ extension AppEnvironment {
 
     private func savedDeviceUDID() -> String? {
         if let value = UserDefaults.standard.string(forKey: "deviceUDID"),
-           Self.isPlausibleUDID(value) {
+            Self.isPlausibleUDID(value)
+        {
             return value
         }
         guard let saved = try? credentialVault.readString(forKey: CertificateVaultKeys.deviceUDID),
-              Self.isPlausibleUDID(saved) else { return nil }
+            Self.isPlausibleUDID(saved)
+        else { return nil }
         UserDefaults.standard.set(saved, forKey: "deviceUDID")
         return saved
     }
 
     private func persistDeviceUDID(_ udid: String) -> String? {
         do {
-            try credentialVault.store(string: udid,
-                                      forKey: CertificateVaultKeys.deviceUDID)
+            try credentialVault.store(
+                string: udid,
+                forKey: CertificateVaultKeys.deviceUDID)
             UserDefaults.standard.set(udid, forKey: "deviceUDID")
             return udid
         } catch {
@@ -91,9 +106,10 @@ extension AppEnvironment {
 
     private static func singleDeviceUDID(fromProvisioningProfile data: Data) -> String? {
         guard let profile = try? ProvisioningProfile.parse(data),
-              let devices = profile.provisionedDevices,
-              devices.count == 1,
-              isPlausibleUDID(devices[0]) else { return nil }
+            let devices = profile.provisionedDevices,
+            devices.count == 1,
+            isPlausibleUDID(devices[0])
+        else { return nil }
         return devices[0]
     }
 
@@ -113,11 +129,13 @@ extension AppEnvironment {
             throw StoreError.preconditionFailed("The certificate file exceeds the 32 MiB limit.")
         }
         let directory = incomingCredentialsDirectory
-        let destination = directory
+        let destination =
+            directory
             .appendingPathComponent("Certificate-\(UUID().uuidString).p12")
         try await Task.detached(priority: .utility) {
-            try FileManager.default.createDirectory(at: directory,
-                                                    withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true)
             try data.write(to: destination, options: [.atomic, .completeFileProtection])
         }.value
         if let password {

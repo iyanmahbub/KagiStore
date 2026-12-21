@@ -1,8 +1,16 @@
+//
+//  BoundedMemoryCache.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Cost-bounded in-memory cache with least-recently-used eviction.
-public final class BoundedMemoryCache<Key: Hashable & Sendable,
-                                      Value: Sendable>: @unchecked Sendable {
+public final class BoundedMemoryCache<
+    Key: Hashable & Sendable,
+    Value: Sendable
+>: @unchecked Sendable {
     private struct Entry {
         let value: Value
         let cost: Int

@@ -1,8 +1,14 @@
+//
+//  DownloadStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import KagiStoreKit
 #if canImport(ActivityKit) && os(iOS)
-@preconcurrency import ActivityKit
+    @preconcurrency import ActivityKit
 #endif
 
 /// Bridges the download queue and the install pipeline into one observable
@@ -67,41 +73,45 @@ final class DownloadStore: ObservableObject {
     /// Recent progress samples per download, for rate estimation.
     private var samples: [UUID: [(date: Date, received: Int64)]] = [:]
     #if canImport(ActivityKit) && os(iOS)
-    private var liveActivities: [UUID: Activity<DownloadActivityAttributes>] = [:]
+        private var liveActivities: [UUID: Activity<DownloadActivityAttributes>] = [:]
     #endif
 
-    init(manager: DownloadManager, log: StoreLog = .shared,
-         historyURL: URL? = nil,
-         novaDNSDynamicEnabled: @escaping @MainActor () -> Bool = { false },
-         novaDNSDynamicClient: NovaDNSDynamicClient = NovaDNSDynamicClient(),
-         installRetryPolicy: RetryPolicy = RetryPolicy()) {
+    init(
+        manager: DownloadManager, log: StoreLog = .shared,
+        historyURL: URL? = nil,
+        novaDNSDynamicEnabled: @escaping @MainActor () -> Bool = { false },
+        novaDNSDynamicClient: NovaDNSDynamicClient = NovaDNSDynamicClient(),
+        installRetryPolicy: RetryPolicy = RetryPolicy()
+    ) {
         self.manager = manager
         self.log = log
         self.novaDNSDynamicEnabled = novaDNSDynamicEnabled
         self.novaDNSDynamicClient = novaDNSDynamicClient
         self.installRetryPolicy = installRetryPolicy
-        self.historyURL = historyURL ?? AppEnvironment.workspaceDirectory
+        self.historyURL =
+            historyURL
+            ?? AppEnvironment.workspaceDirectory
             .appendingPathComponent("download-history.json")
         restoreHistory()
         #if canImport(ActivityKit) && os(iOS)
-        liveActivities = [:]
-        let previousActivities = Activity<DownloadActivityAttributes>.activities
-        Task {
-            for activity in previousActivities {
-                let old = activity.content.state
-                let interrupted = DownloadActivityAttributes.ContentState(
-                    title: old.title,
-                    detail: "Interrupted",
-                    progress: old.progress,
-                    receivedBytes: old.receivedBytes,
-                    totalBytes: old.totalBytes,
-                    speedBytesPerSecond: nil,
-                    isInstall: old.isInstall)
-                await activity.end(
-                    ActivityContent(state: interrupted, staleDate: nil),
-                    dismissalPolicy: .immediate)
+            liveActivities = [:]
+            let previousActivities = Activity<DownloadActivityAttributes>.activities
+            Task {
+                for activity in previousActivities {
+                    let old = activity.content.state
+                    let interrupted = DownloadActivityAttributes.ContentState(
+                        title: old.title,
+                        detail: "Interrupted",
+                        progress: old.progress,
+                        receivedBytes: old.receivedBytes,
+                        totalBytes: old.totalBytes,
+                        speedBytesPerSecond: nil,
+                        isInstall: old.isInstall)
+                    await activity.end(
+                        ActivityContent(state: interrupted, staleDate: nil),
+                        dismissalPolicy: .immediate)
+                }
             }
-        }
         #endif
     }
 
@@ -131,7 +141,8 @@ final class DownloadStore: ObservableObject {
         var insertedRecoveredRow = false
         for record in recovered {
             guard let id = UUID(uuidString: record.id),
-                  !items.contains(where: { $0.id == id }) else { continue }
+                !items.contains(where: { $0.id == id })
+            else { continue }
             let message: String
             switch record.state {
             case .completed:
@@ -145,27 +156,34 @@ final class DownloadStore: ObservableObject {
                 message = "This install was interrupted by the previous session and was not replayed. Review it and submit again."
                 interruptedHistoryIDs.insert(id)
             }
-            items.append(Item(id: id, title: record.title,
-                              state: .failed(message), installProgress: nil,
-                              isInstall: true, speed: nil, eta: nil,
-                              canRetry: false))
+            items.append(
+                Item(
+                    id: id, title: record.title,
+                    state: .failed(message), installProgress: nil,
+                    isInstall: true, speed: nil, eta: nil,
+                    canRetry: false))
             insertedRecoveredRow = true
         }
         if insertedRecoveredRow { persistHistory() }
     }
 
     /// Starts a plain download with progress observation.
-    func enqueueDownload(url: URL, title: String,
-                         expectedChecksum: String? = nil,
-                         expectedSize: Int64? = nil) async {
+    func enqueueDownload(
+        url: URL, title: String,
+        expectedChecksum: String? = nil,
+        expectedSize: Int64? = nil
+    ) async {
         let destination = reserveDownloadDestination(named: url.lastPathComponent)
-        let request = DownloadRequest(url: url, destination: destination,
-                                      expectedChecksum: expectedChecksum,
-                                      expectedSize: expectedSize)
+        let request = DownloadRequest(
+            url: url, destination: destination,
+            expectedChecksum: expectedChecksum,
+            expectedSize: expectedSize)
         let id = await manager.enqueue(request)
-        items.append(Item(id: id, title: title, state: .queued,
-                          installProgress: nil, isInstall: false,
-                          speed: nil, eta: nil))
+        items.append(
+            Item(
+                id: id, title: title, state: .queued,
+                installProgress: nil, isInstall: false,
+                speed: nil, eta: nil))
         await observe(id: id, title: title)
     }
 
@@ -173,11 +191,14 @@ final class DownloadStore: ObservableObject {
         let directory = AppEnvironment.workspaceDirectory
             .appendingPathComponent("Downloads", isDirectory: true)
         let proposedName = URL(fileURLWithPath: name).lastPathComponent
-        let safeName = proposedName.isEmpty || proposedName == "." || proposedName == ".."
+        let safeName =
+            proposedName.isEmpty || proposedName == "." || proposedName == ".."
             ? "download.bin" : proposedName
         let original = directory.appendingPathComponent(safeName)
-        guard FileManager.default.fileExists(atPath: original.path)
-                || reservedDownloadDestinations.contains(original) else {
+        guard
+            FileManager.default.fileExists(atPath: original.path)
+                || reservedDownloadDestinations.contains(original)
+        else {
             reservedDownloadDestinations.insert(original)
             return original
         }
@@ -185,12 +206,14 @@ final class DownloadStore: ObservableObject {
         let stem = original.deletingPathExtension().lastPathComponent
         var suffix = 2
         while true {
-            let candidateName = ext.isEmpty
+            let candidateName =
+                ext.isEmpty
                 ? "\(stem)-\(suffix)"
                 : "\(stem)-\(suffix).\(ext)"
             let candidate = directory.appendingPathComponent(candidateName)
             if !FileManager.default.fileExists(atPath: candidate.path),
-               !reservedDownloadDestinations.contains(candidate) {
+                !reservedDownloadDestinations.contains(candidate)
+            {
                 reservedDownloadDestinations.insert(candidate)
                 return candidate
             }
@@ -199,25 +222,32 @@ final class DownloadStore: ObservableObject {
     }
 
     /// Runs a full install through the environment's pipeline.
-    func startInstall(_ request: InstallRequest, title: String,
-                      retryAttempt: Int = 1,
-                      idempotencyKey: String? = nil) async {
+    func startInstall(
+        _ request: InstallRequest, title: String,
+        retryAttempt: Int = 1,
+        idempotencyKey: String? = nil
+    ) async {
         guard let queue = installQueue else {
-            items.append(Item(id: UUID(), title: title,
-                              state: .failed("Installation services are not ready."),
-                              installProgress: nil, isInstall: true,
-                              speed: nil, eta: nil))
+            items.append(
+                Item(
+                    id: UUID(), title: title,
+                    state: .failed("Installation services are not ready."),
+                    installProgress: nil, isInstall: true,
+                    speed: nil, eta: nil))
             return
         }
-        let jobID = await queue.submit(request, title: title,
-                                       idempotencyKey: idempotencyKey)
+        let jobID = await queue.submit(
+            request, title: title,
+            idempotencyKey: idempotencyKey)
         installQueueNotice = await queue.statusMessage()
         guard !items.contains(where: { $0.id == jobID }) else { return }
         installRequests[jobID] = request
         installAttempts[jobID] = max(1, retryAttempt)
-        items.append(Item(id: jobID, title: title, state: .queued,
-                          installProgress: InstallProgress(stage: .validating, fraction: 0),
-                          isInstall: true, speed: nil, eta: nil))
+        items.append(
+            Item(
+                id: jobID, title: title, state: .queued,
+                installProgress: InstallProgress(stage: .validating, fraction: 0),
+                isInstall: true, speed: nil, eta: nil))
         await observeInstall(queue: queue, id: jobID, title: title)
     }
 
@@ -270,7 +300,8 @@ final class DownloadStore: ObservableObject {
 
     func cancel(id: UUID) {
         if items.first(where: { $0.id == id })?.isInstall == true,
-           let installQueue {
+            let installQueue
+        {
             Task { await installQueue.cancel(id) }
         } else {
             Task { await manager.cancel(id) }
@@ -281,7 +312,8 @@ final class DownloadStore: ObservableObject {
     /// install request. Install work is never replayed without a user action.
     func retry(id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }),
-              items[index].canRetry else { return }
+            items[index].canRetry
+        else { return }
         if items[index].isInstall {
             guard let request = installRequests[id] else { return }
             let attempt = installAttempts[id] ?? 1
@@ -305,10 +337,12 @@ final class DownloadStore: ObservableObject {
                     }
                 }
                 guard let self,
-                      self.installRequests[id] != nil,
-                      self.installAttempts[id] == attempt else { return }
-                await self.startInstall(request, title: "Retry · \(title)",
-                                        retryAttempt: attempt + 1)
+                    self.installRequests[id] != nil,
+                    self.installAttempts[id] == attempt
+                else { return }
+                await self.startInstall(
+                    request, title: "Retry · \(title)",
+                    retryAttempt: attempt + 1)
             }
             return
         }
@@ -363,10 +397,11 @@ final class DownloadStore: ObservableObject {
     }
 
     private func applyDownloadState(_ state: DownloadState, id: UUID, title: String) {
-        let wasFinished = items.first(where: { $0.id == id }).map { item in
-            if case .finished = item.state { return true }
-            return false
-        } ?? false
+        let wasFinished =
+            items.first(where: { $0.id == id }).map { item in
+                if case .finished = item.state { return true }
+                return false
+            } ?? false
         var speed: Double?
         var eta: TimeInterval?
         if case .running(let received, let total) = state {
@@ -385,9 +420,11 @@ final class DownloadStore: ObservableObject {
             items[index].eta = eta
             items[index].canRetry = canRetry
         } else {
-            items.append(Item(id: id, title: title, state: state,
-                              installProgress: nil, isInstall: false,
-                              speed: speed, eta: eta, canRetry: canRetry))
+            items.append(
+                Item(
+                    id: id, title: title, state: state,
+                    installProgress: nil, isInstall: false,
+                    speed: speed, eta: eta, canRetry: canRetry))
         }
         if case .finished(let url) = state {
             log.info("downloads", "Finished \(title)")
@@ -406,15 +443,18 @@ final class DownloadStore: ObservableObject {
 
     /// Samples progress over the last few seconds and turns the slope
     /// into a rate; the ETA is whatever is left at that rate.
-    private func estimate(id: UUID, received: Int64,
-                          total: Int64?) -> (Double, TimeInterval?) {
+    private func estimate(
+        id: UUID, received: Int64,
+        total: Int64?
+    ) -> (Double, TimeInterval?) {
         let now = Date()
         var window = samples[id] ?? []
         window.append((now, received))
         window.removeAll { now.timeIntervalSince($0.date) > 5 }
         samples[id] = window
         guard let first = window.first, window.count >= 2,
-              now.timeIntervalSince(first.date) > 0.4 else {
+            now.timeIntervalSince(first.date) > 0.4
+        else {
             return (0, nil)
         }
         let delta = Double(received - first.received)
@@ -446,9 +486,10 @@ final class DownloadStore: ObservableObject {
             state = .running(received: 0, total: nil)
             canRetry = false
             if update.stage == .delivering,
-               let installRequest = installRequests[id],
-               installRequest.channel != .export,
-               novaDNSDynamicEnabled() {
+                let installRequest = installRequests[id],
+                installRequest.channel != .export,
+                novaDNSDynamicEnabled()
+            {
                 startNovaDNSRefresh(for: id)
             }
         case .succeeded(let result):
@@ -460,12 +501,14 @@ final class DownloadStore: ObservableObject {
         case .failed(let message):
             progress = nil
             state = .failed(message)
-            canRetry = installRequests[id] != nil
+            canRetry =
+                installRequests[id] != nil
                 && installRetryPolicy.shouldRetry(attempt: installAttempts[id] ?? 1)
         case .cancelled:
             progress = nil
             state = .cancelled
-            canRetry = installRequests[id] != nil
+            canRetry =
+                installRequests[id] != nil
                 && installRetryPolicy.shouldRetry(attempt: installAttempts[id] ?? 1)
         }
         if let index = items.firstIndex(where: { $0.id == id }) {
@@ -473,9 +516,11 @@ final class DownloadStore: ObservableObject {
             items[index].installProgress = progress
             items[index].canRetry = canRetry
         } else {
-            items.append(Item(id: id, title: title, state: state,
-                              installProgress: progress, isInstall: true,
-                              speed: nil, eta: nil, canRetry: canRetry))
+            items.append(
+                Item(
+                    id: id, title: title, state: state,
+                    installProgress: progress, isInstall: true,
+                    speed: nil, eta: nil, canRetry: canRetry))
         }
         if let item = items.first(where: { $0.id == id }) {
             updateLiveActivity(for: item)
@@ -503,7 +548,8 @@ final class DownloadStore: ObservableObject {
 
     private func restoreHistory() {
         guard let data = try? Data(contentsOf: historyURL),
-              let history = try? JSONDecoder().decode([HistoryRecord].self, from: data) else { return }
+            let history = try? JSONDecoder().decode([HistoryRecord].self, from: data)
+        else { return }
         items = history.compactMap { entry in
             let restoredState: DownloadState
             switch entry.state {
@@ -523,9 +569,10 @@ final class DownloadStore: ObservableObject {
                 restoredState = .failed(
                     "This install completed in a previous session. Verify its result before retrying.")
             }
-            return Item(id: entry.id, title: entry.title, state: restoredState,
-                        installProgress: nil, isInstall: entry.isInstall,
-                        speed: nil, eta: nil, canRetry: false)
+            return Item(
+                id: entry.id, title: entry.title, state: restoredState,
+                installProgress: nil, isInstall: entry.isInstall,
+                speed: nil, eta: nil, canRetry: false)
         }
     }
 
@@ -533,21 +580,26 @@ final class DownloadStore: ObservableObject {
         let records = items.compactMap { item -> HistoryRecord? in
             switch item.state {
             case .finished(let destination):
-                return HistoryRecord(id: item.id, title: item.title, state: .finished,
-                                     destination: destination, isInstall: item.isInstall)
+                return HistoryRecord(
+                    id: item.id, title: item.title, state: .finished,
+                    destination: destination, isInstall: item.isInstall)
             case .failed:
                 // Do not persist raw server errors; they may contain source URLs.
-                let state: HistoryState = completedHistoryIDs.contains(item.id)
+                let state: HistoryState =
+                    completedHistoryIDs.contains(item.id)
                     ? .completed
                     : (interruptedHistoryIDs.contains(item.id) ? .interrupted : .failed)
-                return HistoryRecord(id: item.id, title: item.title, state: state,
-                                     destination: nil, isInstall: item.isInstall)
+                return HistoryRecord(
+                    id: item.id, title: item.title, state: state,
+                    destination: nil, isInstall: item.isInstall)
             case .cancelled:
-                return HistoryRecord(id: item.id, title: item.title, state: .cancelled,
-                                     destination: nil, isInstall: item.isInstall)
+                return HistoryRecord(
+                    id: item.id, title: item.title, state: .cancelled,
+                    destination: nil, isInstall: item.isInstall)
             case .queued, .running, .paused, .verifying:
-                return HistoryRecord(id: item.id, title: item.title, state: .interrupted,
-                                     destination: nil, isInstall: item.isInstall)
+                return HistoryRecord(
+                    id: item.id, title: item.title, state: .interrupted,
+                    destination: nil, isInstall: item.isInstall)
             }
         }
         do {
@@ -566,84 +618,86 @@ final class DownloadStore: ObservableObject {
 
     private func updateLiveActivity(for item: Item) {
         #if canImport(ActivityKit) && os(iOS)
-        let activityState = activityContent(for: item)
-        let content = ActivityContent(state: activityState,
-                                     staleDate: Date().addingTimeInterval(60))
-        let isActive: Bool
-        switch item.state {
-        case .queued: isActive = liveActivities[item.id] != nil
-        case .running, .paused, .verifying: isActive = true
-        case .finished, .failed, .cancelled: isActive = false
-        }
-        let activitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
-        Task { [weak self] in
-            guard let self else { return }
-            if let activity = liveActivities[item.id] {
-                if isActive {
-                    if activitiesEnabled { await activity.update(content) }
-                } else {
-                    await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(300)))
-                    liveActivities[item.id] = nil
-                }
-            } else if isActive && activitiesEnabled {
-                do {
-                    let activity = try Activity.request(
-                        attributes: DownloadActivityAttributes(id: item.id),
-                        content: content,
-                        pushType: nil)
-                    liveActivities[item.id] = activity
-                } catch {
-                    log.notice("downloads", "Live Activity could not be started.")
+            let activityState = activityContent(for: item)
+            let content = ActivityContent(
+                state: activityState,
+                staleDate: Date().addingTimeInterval(60))
+            let isActive: Bool
+            switch item.state {
+            case .queued: isActive = liveActivities[item.id] != nil
+            case .running, .paused, .verifying: isActive = true
+            case .finished, .failed, .cancelled: isActive = false
+            }
+            let activitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
+            Task { [weak self] in
+                guard let self else { return }
+                if let activity = liveActivities[item.id] {
+                    if isActive {
+                        if activitiesEnabled { await activity.update(content) }
+                    } else {
+                        await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(300)))
+                        liveActivities[item.id] = nil
+                    }
+                } else if isActive && activitiesEnabled {
+                    do {
+                        let activity = try Activity.request(
+                            attributes: DownloadActivityAttributes(id: item.id),
+                            content: content,
+                            pushType: nil)
+                        liveActivities[item.id] = activity
+                    } catch {
+                        log.notice("downloads", "Live Activity could not be started.")
+                    }
                 }
             }
-        }
         #endif
     }
 
     #if canImport(ActivityKit) && os(iOS)
-    private func activityContent(for item: Item) -> DownloadActivityAttributes.ContentState {
-        let detail: String
-        let progress: Double?
-        var received: Int64?
-        var total: Int64?
-        switch item.state {
-        case .queued:
-            detail = "Queued"
-            progress = item.installProgress?.fraction
-        case .running(let bytes, let expected):
-            detail = item.installProgress?.detail
-                ?? item.installProgress?.stage.displayName
-                ?? (item.isInstall ? "Installing" : "Downloading")
-            progress = item.installProgress?.fraction ?? item.state.fraction
-            received = item.installProgress?.bytesReceived ?? bytes
-            total = item.installProgress?.bytesExpected ?? expected
-        case .paused(let bytes, let expected):
-            detail = "Paused"
-            progress = item.state.fraction
-            received = bytes
-            total = expected
-        case .verifying:
-            detail = "Verifying"
-            progress = 1
-        case .finished:
-            detail = "Complete"
-            progress = 1
-        case .failed:
-            detail = "Failed"
-            progress = nil
-        case .cancelled:
-            detail = "Cancelled"
-            progress = nil
+        private func activityContent(for item: Item) -> DownloadActivityAttributes.ContentState {
+            let detail: String
+            let progress: Double?
+            var received: Int64?
+            var total: Int64?
+            switch item.state {
+            case .queued:
+                detail = "Queued"
+                progress = item.installProgress?.fraction
+            case .running(let bytes, let expected):
+                detail =
+                    item.installProgress?.detail
+                    ?? item.installProgress?.stage.displayName
+                    ?? (item.isInstall ? "Installing" : "Downloading")
+                progress = item.installProgress?.fraction ?? item.state.fraction
+                received = item.installProgress?.bytesReceived ?? bytes
+                total = item.installProgress?.bytesExpected ?? expected
+            case .paused(let bytes, let expected):
+                detail = "Paused"
+                progress = item.state.fraction
+                received = bytes
+                total = expected
+            case .verifying:
+                detail = "Verifying"
+                progress = 1
+            case .finished:
+                detail = "Complete"
+                progress = 1
+            case .failed:
+                detail = "Failed"
+                progress = nil
+            case .cancelled:
+                detail = "Cancelled"
+                progress = nil
+            }
+            return DownloadActivityAttributes.ContentState(
+                title: item.title,
+                detail: detail,
+                progress: progress,
+                receivedBytes: received,
+                totalBytes: total,
+                speedBytesPerSecond: item.speed,
+                isInstall: item.isInstall)
         }
-        return DownloadActivityAttributes.ContentState(
-            title: item.title,
-            detail: detail,
-            progress: progress,
-            receivedBytes: received,
-            totalBytes: total,
-            speedBytesPerSecond: item.speed,
-            isInstall: item.isInstall)
-    }
 
     #endif
 }

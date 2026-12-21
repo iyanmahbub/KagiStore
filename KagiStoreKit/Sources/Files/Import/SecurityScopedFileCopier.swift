@@ -1,3 +1,9 @@
+//
+//  SecurityScopedFileCopier.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Copies user-selected or shared files into app-owned persistent staging before imports begin.
@@ -28,10 +34,13 @@ public enum SecurityScopedFileCopier {
         fileManager: FileManager = .default,
         baseDirectory: URL? = nil
     ) throws -> URL {
-        guard let support = baseDirectory ?? fileManager.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first else {
+        guard
+            let support = baseDirectory
+                ?? fileManager.urls(
+                    for: .applicationSupportDirectory,
+                    in: .userDomainMask
+                ).first
+        else {
             let error = CopyError.stagingFailed("Application Support is unavailable.")
             logFailure("support-directory", error: error)
             throw error
@@ -134,18 +143,21 @@ public enum SecurityScopedFileCopier {
         let values = try source.resourceValues(
             forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
         )
-        let isSupportedPackage = values.isDirectory == true
+        let isSupportedPackage =
+            values.isDirectory == true
             && ["app", "framework", "bundle", "appex"].contains(source.pathExtension.lowercased())
         guard values.isSymbolicLink != true, values.isRegularFile == true || isSupportedPackage else {
             throw CopyError.notRegularFile
         }
-        let sourceSize = isSupportedPackage
+        let sourceSize =
+            isSupportedPackage
             ? try directoryFileSize(source, fileManager: fileManager)
             : Int64(values.fileSize ?? 0)
         if let maximumSize, sourceSize > maximumSize { throw CopyError.exceedsMaximumSize }
         try fileManager.copyItem(at: source, to: temporary)
         if let maximumSize {
-            let copiedSize = isSupportedPackage
+            let copiedSize =
+                isSupportedPackage
                 ? try directoryFileSize(temporary, fileManager: fileManager)
                 : Int64(try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
             guard copiedSize <= maximumSize else { throw CopyError.exceedsMaximumSize }
@@ -154,18 +166,21 @@ public enum SecurityScopedFileCopier {
     }
 
     private static func directoryFileSize(_ directory: URL, fileManager: FileManager) throws -> Int64 {
-        guard let enumerator = fileManager.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
-            options: []
-        ) else { throw CopyError.missingOrUnreadable }
+        guard
+            let enumerator = fileManager.enumerator(
+                at: directory,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
+                options: []
+            )
+        else { throw CopyError.missingOrUnreadable }
         var total: Int64 = 0
         while let item = enumerator.nextObject() as? URL {
             let values = try item.resourceValues(
                 forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
             )
             guard values.isSymbolicLink != true,
-                  values.isRegularFile == true || values.isDirectory == true else {
+                values.isRegularFile == true || values.isDirectory == true
+            else {
                 throw CopyError.notRegularFile
             }
             if values.isRegularFile == true, let fileSize = values.fileSize {
@@ -181,9 +196,10 @@ public enum SecurityScopedFileCopier {
         let nsError = error as NSError
         let posix = nsError.domain == NSPOSIXErrorDomain ? "POSIX errno \(nsError.code): " : ""
         let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError
-        let underlyingDetail = underlying.map {
-            " Underlying error: \($0.domain) code \($0.code): \($0.localizedDescription)"
-        } ?? ""
+        let underlyingDetail =
+            underlying.map {
+                " Underlying error: \($0.domain) code \($0.code): \($0.localizedDescription)"
+            } ?? ""
         return "\(posix)\(nsError.localizedDescription)\(underlyingDetail)"
     }
 

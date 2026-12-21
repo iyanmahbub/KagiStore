@@ -1,3 +1,9 @@
+//
+//  BootstrapStateTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -8,8 +14,9 @@ final class BootstrapStateTests: XCTestCase {
         let path = BootstrapState.happyPath
         XCTAssertEqual(path, [.install, .initialize, .validate])
         for (state, next) in zip(path, path.dropFirst()) {
-            XCTAssertTrue(state.canTransition(to: next),
-                          "\(state.rawValue) should reach \(next.rawValue)")
+            XCTAssertTrue(
+                state.canTransition(to: next),
+                "\(state.rawValue) should reach \(next.rawValue)")
         }
     }
 
@@ -22,8 +29,9 @@ final class BootstrapStateTests: XCTestCase {
     }
 
     func testIllegalJumpsAreRefused() {
-        XCTAssertFalse(BootstrapState.install.canTransition(to: .validate),
-                       "initialization cannot be skipped")
+        XCTAssertFalse(
+            BootstrapState.install.canTransition(to: .validate),
+            "initialization cannot be skipped")
         XCTAssertFalse(BootstrapState.install.canTransition(to: .remove))
         XCTAssertFalse(BootstrapState.initialize.canTransition(to: .install))
         XCTAssertFalse(BootstrapState.remove.canTransition(to: .install))

@@ -1,6 +1,12 @@
+//
+//  TunnelDeviceLink.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 #if canImport(Network)
-import Network
+    import Network
 #endif
 
 /// The loopback-tunnel device link.
@@ -42,10 +48,12 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         return _state
     }
 
-    public init(exchange: SessionExchange? = nil,
-                loopbackAddress: String = LoopbackTunnel.targetAddress,
-                servicePort: UInt16 = LoopbackTunnel.servicePort,
-                log: StoreLog = .shared) {
+    public init(
+        exchange: SessionExchange? = nil,
+        loopbackAddress: String = LoopbackTunnel.targetAddress,
+        servicePort: UInt16 = LoopbackTunnel.servicePort,
+        log: StoreLog = .shared
+    ) {
         self.exchange = exchange
         self.loopbackAddress = loopbackAddress
         self.servicePort = servicePort
@@ -170,8 +178,9 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             try await exchange(Data("kagistore.profile.renew:\(bundleIdentifier)".utf8))
         }
         guard let text = String(data: reply, encoding: .utf8),
-              let interval = TimeInterval(text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              interval > 0 else {
+            let interval = TimeInterval(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+            interval > 0
+        else {
             throw StoreError.profileUnavailable("renewal rejected")
         }
         return Date(timeIntervalSince1970: interval)
@@ -186,8 +195,10 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     }
 
     /// Bounds a single exchange so a wedged device cannot hang the queue.
-    private func withTimeout<T: Sendable>(seconds: Double,
-                                          _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+    private func withTimeout<T: Sendable>(
+        seconds: Double,
+        _ work: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
         try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask { try await work() }
             group.addTask {

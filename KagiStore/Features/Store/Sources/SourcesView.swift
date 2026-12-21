@@ -1,3 +1,9 @@
+//
+//  SourcesView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -33,7 +39,8 @@ struct SourcesView: View {
                         Button("Add") {
                             Task {
                                 if let url = URL(string: newSourceURL.trimmingCharacters(in: .whitespaces)),
-                                   url.scheme == "https" || url.scheme == "http" {
+                                    url.scheme == "https" || url.scheme == "http"
+                                {
                                     await sourceStore.addSource(url: url)
                                     newSourceURL = ""
                                 } else {
@@ -187,7 +194,8 @@ struct SourcesView: View {
                             showScanner = false
                             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
                             if let url = URL(string: trimmed),
-                               url.scheme == "https" || url.scheme == "http" {
+                                url.scheme == "https" || url.scheme == "http"
+                            {
                                 Task { await sourceStore.addSource(url: url) }
                             } else {
                                 sourceStore.importError =
@@ -261,10 +269,12 @@ private struct SourceRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Toggle(isOn: Binding(
-                    get: { record.isEnabled },
-                    set: { sourceStore.setEnabled($0, id: record.feedURL) }
-                )) {
+                Toggle(
+                    isOn: Binding(
+                        get: { record.isEnabled },
+                        set: { sourceStore.setEnabled($0, id: record.feedURL) }
+                    )
+                ) {
                     Text(record.displayName)
                         .font(.subheadline.weight(.medium))
                 }
@@ -321,7 +331,8 @@ private struct SourceRow: View {
                 .foregroundStyle(.tertiary)
         }
         if let checked = record.lastChecked,
-           checked != record.lastRefreshed {
+            checked != record.lastRefreshed
+        {
             Text("Checked \(Theme.shortDate(checked))")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
@@ -331,10 +342,11 @@ private struct SourceRow: View {
     @ViewBuilder
     private var errorMark: some View {
         if let error = record.lastError {
-            StatusPill(text: record.failureStreak > 1
-                       ? "\(record.failureStreak)× failed"
-                       : "refresh failed",
-                       color: Theme.danger)
+            StatusPill(
+                text: record.failureStreak > 1
+                    ? "\(record.failureStreak)× failed"
+                    : "refresh failed",
+                color: Theme.danger)
             Text(error)
                 .font(.caption2)
                 .foregroundStyle(Theme.danger)

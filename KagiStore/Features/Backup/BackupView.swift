@@ -1,3 +1,9 @@
+//
+//  BackupView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UniformTypeIdentifiers
 import KagiStoreKit
@@ -53,20 +59,26 @@ struct BackupView: View {
             } header: {
                 Text("Backup & Restore")
             } footer: {
-                Text("The backup includes sources, settings, provisioning profiles, and signing identities. It is encrypted with AES-GCM and a passphrase-derived key. KagiStore never stores that passphrase. Keep it somewhere safe; a forgotten passphrase cannot be recovered.")
+                Text(
+                    "The backup includes sources, settings, provisioning profiles, and signing identities. It is encrypted with AES-GCM and a passphrase-derived key. KagiStore never stores that passphrase. Keep it somewhere safe; a forgotten passphrase cannot be recovered."
+                )
             }
 
             Section {
                 Label("Encrypted backups can be saved in Files or shared with another device.", systemImage: "checkmark.shield")
-                Label("Restore validates the archive and verifies every included provisioning profile before changing local state.", systemImage: "checkmark.shield")
+                Label(
+                    "Restore validates the archive and verifies every included provisioning profile before changing local state.",
+                    systemImage: "checkmark.shield")
             } header: {
                 Text("Security")
             }
         }
         .navigationTitle("Backup & Restore")
         .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $showingImporter,
-                      allowedContentTypes: [.data]) { result in
+        .fileImporter(
+            isPresented: $showingImporter,
+            allowedContentTypes: [.data]
+        ) { result in
             guard case .success(let url) = result else { return }
             Task { await readBackup(from: url) }
         }
@@ -82,10 +94,12 @@ struct BackupView: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: Binding(
-            get: { shareItems != nil },
-            set: { if !$0 { shareItems = nil } }
-        )) {
+        .sheet(
+            isPresented: Binding(
+                get: { shareItems != nil },
+                set: { if !$0 { shareItems = nil } }
+            )
+        ) {
             if let shareItems {
                 ShareSheet(items: shareItems)
             }
@@ -97,7 +111,9 @@ struct BackupView: View {
             }
             Button("Cancel", role: .cancel) { pendingContents = nil }
         } message: {
-            Text("Older KagiStore backups may contain signing private keys and their passwords in readable form. Continue only if you trust the selected file and its source.")
+            Text(
+                "Older KagiStore backups may contain signing private keys and their passwords in readable form. Continue only if you trust the selected file and its source."
+            )
         }
         .confirmationDialog("Restore this backup?", isPresented: $showingRestoreConfirmation) {
             Button("Restore", role: .destructive) {
@@ -107,10 +123,13 @@ struct BackupView: View {
         } message: {
             Text(restoreDescription)
         }
-        .alert("Backup", isPresented: Binding(
-            get: { statusMessage != nil },
-            set: { if !$0 { statusMessage = nil } }
-        )) {
+        .alert(
+            "Backup",
+            isPresented: Binding(
+                get: { statusMessage != nil },
+                set: { if !$0 { statusMessage = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(statusMessage ?? "")
@@ -125,7 +144,9 @@ struct BackupView: View {
         if !pendingContents.certificates.isEmpty {
             changes.append("add \(pendingContents.certificates.count) signing identity record(s)")
         }
-        return changes.isEmpty ? "The backup has no restorable data." : "This will \(changes.joined(separator: " and ")). Existing certificates are not deleted."
+        return changes.isEmpty
+            ? "The backup has no restorable data."
+            : "This will \(changes.joined(separator: " and ")). Existing certificates are not deleted."
     }
 
     private func createBackup(password: String) async {
@@ -166,14 +187,16 @@ struct BackupView: View {
         do {
             let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
             guard values.isRegularFile == true,
-                  let size = values.fileSize,
-                  size > 0,
-                  Int64(size) <= Self.maximumBackupSize else {
+                let size = values.fileSize,
+                size > 0,
+                Int64(size) <= Self.maximumBackupSize
+            else {
                 throw BackupBundle.BackupError.undecodable("file is empty, too large, or not a regular file")
             }
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
             if let envelope = try? JSONDecoder().decode(BackupEnvelope.self, from: data),
-               envelope.version == BackupEnvelope.passwordVersion {
+                envelope.version == BackupEnvelope.passwordVersion
+            {
                 pendingEnvelopeData = data
                 passwordMode = .restore
                 showingPasswordPrompt = true
@@ -224,21 +247,25 @@ struct BackupView: View {
             _ = try JSONDecoder().decode(StoreConfiguration.self, from: contents.settingsJSON)
         }
         for certificate in contents.certificates {
-            let identity = try PKCS12Identity.importFrom(certificate.p12,
-                                                         password: certificate.password)
+            let identity = try PKCS12Identity.importFrom(
+                certificate.p12,
+                password: certificate.password)
             if let profileData = certificate.profile {
                 let profile = try ProvisioningProfile.parse(profileData)
                 guard profile.signatureVerified else {
                     throw ProvisioningProfile.ProfileError.invalidSignature
                 }
-                guard try DeveloperCertificateAuthorizer.authorizes(
-                    certificateDER: identity.certificateDER, in: profileData) else {
+                guard
+                    try DeveloperCertificateAuthorizer.authorizes(
+                        certificateDER: identity.certificateDER, in: profileData)
+                else {
                     throw StoreError.profileUnavailable(
                         "a backed-up profile does not authorize its signing certificate")
                 }
                 guard let team = identity.teamIdentifier,
-                      profile.teamIdentifiers.contains(team),
-                      profile.applicationSeed == team else {
+                    profile.teamIdentifiers.contains(team),
+                    profile.applicationSeed == team
+                else {
                     throw StoreError.profileUnavailable(
                         "a backed-up profile and signing certificate have different teams")
                 }
@@ -268,24 +295,28 @@ struct BackupView: View {
             } catch {
                 var rollbackErrors: [String] = []
                 if sourcesApplied {
-                    do { try sourceStore.restoreRecords(from: previousSources) }
-                    catch { rollbackErrors.append("sources: \(error.localizedDescription)") }
+                    do { try sourceStore.restoreRecords(from: previousSources) } catch {
+                        rollbackErrors.append("sources: \(error.localizedDescription)")
+                    }
                 }
                 if settingsStore.configuration != previousConfiguration {
-                    do { try settingsStore.restoreConfiguration(previousConfiguration) }
-                    catch { rollbackErrors.append("settings: \(error.localizedDescription)") }
+                    do { try settingsStore.restoreConfiguration(previousConfiguration) } catch {
+                        rollbackErrors.append("settings: \(error.localizedDescription)")
+                    }
                 }
-                let rollbackDetail = rollbackErrors.isEmpty
+                let rollbackDetail =
+                    rollbackErrors.isEmpty
                     ? " Previous source and settings state was restored."
                     : " Rollback also failed for \(rollbackErrors.joined(separator: ", "))."
-                statusMessage = "Restore was rolled back because local data could not be saved: \(error.localizedDescription).\(rollbackDetail)"
+                statusMessage =
+                    "Restore was rolled back because local data could not be saved: \(error.localizedDescription).\(rollbackDetail)"
                 return
             }
 
             let restoredParts = [
                 contents.sourcesJSON.isEmpty ? nil : "sources",
                 contents.settingsJSON.isEmpty ? nil : "settings",
-                contents.certificates.isEmpty ? nil : "\(imported)/\(contents.certificates.count) identities"
+                contents.certificates.isEmpty ? nil : "\(imported)/\(contents.certificates.count) identities",
             ].compactMap { $0 }
             statusMessage = "Restored \(restoredParts.joined(separator: ", ")). Existing certificate records were retained."
         } catch {
@@ -333,9 +364,10 @@ private struct PasswordPrompt: View {
                             .foregroundStyle(.secondary)
                     }
                 } footer: {
-                    Text(mode == .export
-                         ? "KagiStore does not save the passphrase. You need it to restore this file."
-                         : "The passphrase is used only to decrypt this backup on this device.")
+                    Text(
+                        mode == .export
+                            ? "KagiStore does not save the passphrase. You need it to restore this file."
+                            : "The passphrase is used only to decrypt this backup on this device.")
                 }
             }
             .navigationTitle(mode == .export ? "Encrypt backup" : "Unlock backup")

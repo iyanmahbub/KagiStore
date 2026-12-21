@@ -1,3 +1,9 @@
+//
+//  SettingsStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import KagiStoreKit
@@ -28,8 +34,10 @@ final class SettingsStore: ObservableObject {
     /// helpers such as the signing material provider.
     private static var currentConfiguration: StoreConfiguration = .default
 
-    init(configuration: StoreConfiguration, configurationStore: ConfigurationStore,
-         initialPersistenceError: String? = nil) {
+    init(
+        configuration: StoreConfiguration, configurationStore: ConfigurationStore,
+        initialPersistenceError: String? = nil
+    ) {
         self.configuration = configuration
         self.configurationStore = configurationStore
         self.persistenceError = initialPersistenceError

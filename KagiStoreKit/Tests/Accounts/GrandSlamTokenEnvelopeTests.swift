@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  GrandSlamTokenEnvelopeTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import CryptoKit
 import Foundation
@@ -50,7 +55,7 @@ final class GrandSlamTokenEnvelopeTests: XCTestCase {
             appleHeader,
             Data([0x00, 0x00, 0x01]),
             Data([0x00, 0x00, 0x02]),
-            Data([0xFF, 0x10, 0x7F])
+            Data([0xFF, 0x10, 0x7F]),
         ]
 
         for header in headers {
@@ -133,7 +138,7 @@ final class GrandSlamTokenEnvelopeTests: XCTestCase {
         let payload: [String: Any] = [
             "Status": ["ec": -22406, "em": "Your account is locked"],
             "et": Data([1, 2, 3]),
-            "GsIdmsToken": secret
+            "GsIdmsToken": secret,
         ]
 
         let summary = GrandSlamResponseSummary(payload: payload, rootFields: ["Response"])
@@ -150,7 +155,7 @@ final class GrandSlamTokenEnvelopeTests: XCTestCase {
     func testSummaryReadsAWrappedReplyWhenTheRootIsNotKnown() {
         let payload: [String: Any] = [
             "Response": ["Status": ["ec": 0], "et": Data([9])],
-            "Header": ["Version": "1.0.1"]
+            "Header": ["Version": "1.0.1"],
         ]
 
         let summary = GrandSlamResponseSummary(payload: payload)

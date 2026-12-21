@@ -1,3 +1,9 @@
+//
+//  ClipboardIPAURLMatcher.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A direct IPA URL plus a stable key that ignores transient query and fragment data.
@@ -16,12 +22,13 @@ public enum ClipboardIPAURLMatcher {
     public static func match(_ rawValue: String) -> ClipboardIPAURLMatch? {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count < 2_048,
-              var components = URLComponents(string: trimmed),
-              components.scheme?.lowercased() == "https",
-              let host = components.host,
-              !host.isEmpty,
-              components.path.lowercased().hasSuffix(".ipa"),
-              let url = components.url else {
+            var components = URLComponents(string: trimmed),
+            components.scheme?.lowercased() == "https",
+            let host = components.host,
+            !host.isEmpty,
+            components.path.lowercased().hasSuffix(".ipa"),
+            let url = components.url
+        else {
             return nil
         }
 
@@ -50,7 +57,8 @@ public struct ClipboardIPAPromptTracker: Equatable, Sendable {
     /// Returns the original download URL once per canonical URL, preserving signed query parameters.
     public mutating func nextPromptURL(for rawValue: String) -> URL? {
         guard let match = ClipboardIPAURLMatcher.match(rawValue),
-              !promptedURLKeys.contains(match.deduplicationKey) else {
+            !promptedURLKeys.contains(match.deduplicationKey)
+        else {
             return nil
         }
         promptedURLKeys.append(match.deduplicationKey)

@@ -1,3 +1,9 @@
+//
+//  MigrationRunner.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Applies pending migrations from a `MigrationPlan` exactly once
@@ -11,7 +17,8 @@ public protocol MigrationStorage: Sendable {
 public struct MigrationRunner: Sendable {
     /// Storage for tests and processes that do not persist yet.
     public final class InMemoryStorage: MigrationStorage,
-                                        @unchecked Sendable {
+        @unchecked Sendable
+    {
         private let lock = NSLock()
         private var applied = Set<Int>()
 

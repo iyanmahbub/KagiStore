@@ -1,3 +1,9 @@
+//
+//  LibraryImportProgressRow.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -53,10 +59,12 @@ struct LibraryImportProgressRow: View {
             .buttonStyle(.borderless)
             if controller.isExtracting {
                 let progress = controller.extractionProgress
-                ProgressView(value: progress.total > 0
-                    ? Double(progress.completed) / Double(progress.total)
-                    : nil)
-                    .progressViewStyle(.linear)
+                ProgressView(
+                    value: progress.total > 0
+                        ? Double(progress.completed) / Double(progress.total)
+                        : nil
+                )
+                .progressViewStyle(.linear)
             } else {
                 ProgressView(value: controller.progress.fraction)
                     .progressViewStyle(.linear)

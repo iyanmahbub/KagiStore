@@ -1,3 +1,9 @@
+//
+//  DylibInjector.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Planning layer for dylib injection: validates payload paths and

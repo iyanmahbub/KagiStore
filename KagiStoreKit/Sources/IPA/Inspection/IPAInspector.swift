@@ -1,3 +1,9 @@
+//
+//  IPAInspector.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Metadata about the app bundle inside a package.
@@ -31,13 +37,15 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
     /// the tell-tale of an injected tweak.
     public let linkedLibraries: [String]?
 
-    public init(bundleIdentifier: String, displayName: String,
-                versionString: String, buildVersion: String,
-                executableName: String? = nil, minimumOSVersion: String? = nil,
-                urlSchemes: [String] = [], extensions: [Extension] = [],
-                hasEmbeddedProfile: Bool = false, appDirectory: String,
-                architectures: [String]? = nil, isEncrypted: Bool? = nil,
-                linkedLibraries: [String]? = nil) {
+    public init(
+        bundleIdentifier: String, displayName: String,
+        versionString: String, buildVersion: String,
+        executableName: String? = nil, minimumOSVersion: String? = nil,
+        urlSchemes: [String] = [], extensions: [Extension] = [],
+        hasEmbeddedProfile: Bool = false, appDirectory: String,
+        architectures: [String]? = nil, isEncrypted: Bool? = nil,
+        linkedLibraries: [String]? = nil
+    ) {
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
         self.versionString = versionString
@@ -91,12 +99,14 @@ public struct IPAInspector: Sendable {
         }
         let infoName = appDirectory + "Info.plist"
         guard let infoData = try? archive.readEntry(named: infoName, maximumBytes: 8 * 1_024 * 1_024),
-              let plist = try? PropertyListSerialization.propertyList(from: infoData, options: [], format: nil),
-              let info = plist as? [String: Any],
-              let bundleIdentifier = info["CFBundleIdentifier"] as? String else {
+            let plist = try? PropertyListSerialization.propertyList(from: infoData, options: [], format: nil),
+            let info = plist as? [String: Any],
+            let bundleIdentifier = info["CFBundleIdentifier"] as? String
+        else {
             throw InspectError.unreadableInfoPlist(infoName)
         }
-        let displayName = (info["CFBundleDisplayName"] as? String)
+        let displayName =
+            (info["CFBundleDisplayName"] as? String)
             ?? (info["CFBundleName"] as? String)
             ?? bundleIdentifier
         let versionString = (info["CFBundleShortVersionString"] as? String) ?? "0"
@@ -108,28 +118,34 @@ public struct IPAInspector: Sendable {
         let pluginPrefix = appDirectory + "PlugIns/"
         var seenExtensions = Set<String>()
         var extensions: [AppBundleInfo.Extension] = []
-        for entry in archive.entries where entry.name.hasPrefix(pluginPrefix)
-            && entry.name.hasSuffix(".appex/Info.plist") {
+        for entry in archive.entries
+        where entry.name.hasPrefix(pluginPrefix)
+            && entry.name.hasSuffix(".appex/Info.plist")
+        {
             guard let data = try? archive.readEntry(named: entry.name, maximumBytes: 8 * 1_024 * 1_024),
-                  let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
-                  let item = plist as? [String: Any],
-                  let identifier = item["CFBundleIdentifier"] as? String,
-                  seenExtensions.insert(identifier).inserted else { continue }
-            extensions.append(AppBundleInfo.Extension(
-                bundleIdentifier: identifier,
-                name: (item["CFBundleDisplayName"] as? String)
-                    ?? (item["CFBundleName"] as? String)
-                    ?? identifier,
-                versionString: item["CFBundleShortVersionString"] as? String))
+                let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+                let item = plist as? [String: Any],
+                let identifier = item["CFBundleIdentifier"] as? String,
+                seenExtensions.insert(identifier).inserted
+            else { continue }
+            extensions.append(
+                AppBundleInfo.Extension(
+                    bundleIdentifier: identifier,
+                    name: (item["CFBundleDisplayName"] as? String)
+                        ?? (item["CFBundleName"] as? String)
+                            ?? identifier,
+                    versionString: item["CFBundleShortVersionString"] as? String))
         }
         let hasProfile = archive.entries.contains { $0.name == appDirectory + "embedded.mobileprovision" }
         var architectures: [String]?
         var encrypted: Bool?
         var linkedLibraries: [String]?
         if let executable,
-           let binary = try? archive.readEntry(named: appDirectory + executable,
-                                               maximumBytes: 64 * 1_024 * 1_024),
-           let facts = Self.executableFacts(from: binary) {
+            let binary = try? archive.readEntry(
+                named: appDirectory + executable,
+                maximumBytes: 64 * 1_024 * 1_024),
+            let facts = Self.executableFacts(from: binary)
+        {
             architectures = facts.architectures
             encrypted = facts.encrypted
             linkedLibraries = facts.linkedLibraries
@@ -169,11 +185,13 @@ public struct IPAInspector: Sendable {
 
         let infoPlistName = appDirectory + "Info.plist"
         guard let infoEntry = archive.entry(named: infoPlistName),
-              let infoData = try? archive.extract(infoEntry),
-              let plist = try? PropertyListSerialization.propertyList(from: infoData,
-                                                                     options: [],
-                                                                     format: nil),
-              let info = plist as? [String: Any] else {
+            let infoData = try? archive.extract(infoEntry),
+            let plist = try? PropertyListSerialization.propertyList(
+                from: infoData,
+                options: [],
+                format: nil),
+            let info = plist as? [String: Any]
+        else {
             throw InspectError.unreadableInfoPlist(infoPlistName)
         }
 
@@ -181,7 +199,8 @@ public struct IPAInspector: Sendable {
             throw InspectError.unreadableInfoPlist("CFBundleIdentifier missing")
         }
 
-        let displayName = (info["CFBundleDisplayName"] as? String)
+        let displayName =
+            (info["CFBundleDisplayName"] as? String)
             ?? (info["CFBundleName"] as? String)
             ?? bundleIdentifier
         let versionString = (info["CFBundleShortVersionString"] as? String) ?? "0"
@@ -207,8 +226,9 @@ public struct IPAInspector: Sendable {
         var isEncrypted: Bool?
         var linkedLibraries: [String]?
         if let executable,
-           let binary = try? archive.extract(name: appDirectory + executable),
-           let facts = Self.executableFacts(from: binary) {
+            let binary = try? archive.extract(name: appDirectory + executable),
+            let facts = Self.executableFacts(from: binary)
+        {
             architectures = facts.architectures
             isEncrypted = facts.encrypted
             linkedLibraries = facts.linkedLibraries
@@ -270,9 +290,10 @@ public struct IPAInspector: Sendable {
 
         // Facts come from the first arm64 slice when one exists, since
         // that is the slice the device actually runs.
-        let preferred = slices.first { slice in
-            architectureIndex(bytes, at: slice.offset)?.hasPrefix("arm64") == true
-        } ?? slices.first
+        let preferred =
+            slices.first { slice in
+                architectureIndex(bytes, at: slice.offset)?.hasPrefix("arm64") == true
+            } ?? slices.first
         guard let slice = preferred else { return nil }
 
         var encrypted = false
@@ -288,9 +309,10 @@ public struct IPAInspector: Sendable {
         }
 
         guard !archs.isEmpty else { return nil }
-        return ExecutableFacts(architectures: archs,
-                               encrypted: encrypted,
-                               linkedLibraries: Array(Set(dylibs)).sorted())
+        return ExecutableFacts(
+            architectures: archs,
+            encrypted: encrypted,
+            linkedLibraries: Array(Set(dylibs)).sorted())
     }
 
     private struct ThinHeader {
@@ -300,8 +322,10 @@ public struct IPAInspector: Sendable {
         let dylibPaths: [String]
     }
 
-    private static func thinHeader(bytes: [UInt8], at offset: Int,
-                                   limit: Int) -> ThinHeader? {
+    private static func thinHeader(
+        bytes: [UInt8], at offset: Int,
+        limit: Int
+    ) -> ThinHeader? {
         guard offset + 32 <= bytes.count else { return nil }
         let magic = readU32(bytes, at: offset, littleEndian: true)
         guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
@@ -310,7 +334,8 @@ public struct IPAInspector: Sendable {
         let commandCount = Int(readU32(bytes, at: offset + 16, littleEndian: true))
         let commandBytes = Int(readU32(bytes, at: offset + 20, littleEndian: true))
         guard commandBytes >= 0, offset + 32 + commandBytes <= bytes.count,
-              commandCount < 4096 else { return nil }
+            commandCount < 4096
+        else { return nil }
 
         var encrypted = false
         var dylibs: [String] = []
@@ -323,7 +348,7 @@ public struct IPAInspector: Sendable {
             guard commandSize >= 8, cursor + commandSize <= commandsEnd else { break }
 
             switch command {
-            case 0x21, 0x2C: // LC_ENCRYPTION_INFO / _64
+            case 0x21, 0x2C:  // LC_ENCRYPTION_INFO / _64
                 if commandSize >= 20 {
                     let cryptID = readU32(bytes, at: cursor + 16, littleEndian: true)
                     encrypted = cryptID != 0
@@ -345,23 +370,29 @@ public struct IPAInspector: Sendable {
             }
             cursor += commandSize
         }
-        return ThinHeader(cpuType: cpuType, cpuSubtype: cpuSubtype,
-                          encrypted: encrypted, dylibPaths: dylibs)
+        return ThinHeader(
+            cpuType: cpuType, cpuSubtype: cpuSubtype,
+            encrypted: encrypted, dylibPaths: dylibs)
     }
 
-    private static func readU32(_ bytes: [UInt8], at offset: Int,
-                                littleEndian: Bool) -> UInt32 {
+    private static func readU32(
+        _ bytes: [UInt8], at offset: Int,
+        littleEndian: Bool
+    ) -> UInt32 {
         guard offset >= 0, offset + 4 <= bytes.count else { return 0 }
         let b0 = UInt32(bytes[offset])
         let b1 = UInt32(bytes[offset + 1])
         let b2 = UInt32(bytes[offset + 2])
         let b3 = UInt32(bytes[offset + 3])
-        return littleEndian ? b3 << 24 | b2 << 16 | b1 << 8 | b0
-                            : b0 << 24 | b1 << 16 | b2 << 8 | b3
+        return littleEndian
+            ? b3 << 24 | b2 << 16 | b1 << 8 | b0
+            : b0 << 24 | b1 << 16 | b2 << 8 | b3
     }
 
-    private static func architectureName(_ cpuType: UInt32,
-                                         subtype: UInt32) -> String {
+    private static func architectureName(
+        _ cpuType: UInt32,
+        subtype: UInt32
+    ) -> String {
         switch cpuType {
         case 0x0100_000C:
             // ARM64E is the pointer-authenticated variant.
@@ -374,8 +405,10 @@ public struct IPAInspector: Sendable {
         }
     }
 
-    private static func architectureIndex(_ bytes: [UInt8],
-                                          at offset: Int) -> String? {
+    private static func architectureIndex(
+        _ bytes: [UInt8],
+        at offset: Int
+    ) -> String? {
         guard offset + 12 <= bytes.count else { return nil }
         let magic = readU32(bytes, at: offset, littleEndian: true)
         guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
@@ -404,29 +437,36 @@ public struct IPAInspector: Sendable {
 
     // MARK: - Extensions
 
-    private func inspectExtensions(in archive: ZipArchiveReader,
-                                   appDirectory: String) -> [AppBundleInfo.Extension] {
+    private func inspectExtensions(
+        in archive: ZipArchiveReader,
+        appDirectory: String
+    ) -> [AppBundleInfo.Extension] {
         let pluginsPrefix = appDirectory + "PlugIns/"
         var seen = Set<String>()
         var results: [AppBundleInfo.Extension] = []
 
-        for entry in archive.allEntries where entry.name.hasPrefix(pluginsPrefix)
-            && entry.name.hasSuffix(".appex/Info.plist") {
+        for entry in archive.allEntries
+        where entry.name.hasPrefix(pluginsPrefix)
+            && entry.name.hasSuffix(".appex/Info.plist")
+        {
             guard let data = try? archive.extract(entry),
-                  let plist = try? PropertyListSerialization.propertyList(from: data,
-                                                                         options: [],
-                                                                         format: nil),
-                  let info = plist as? [String: Any],
-                  let identifier = info["CFBundleIdentifier"] as? String,
-                  !seen.contains(identifier) else { continue }
+                let plist = try? PropertyListSerialization.propertyList(
+                    from: data,
+                    options: [],
+                    format: nil),
+                let info = plist as? [String: Any],
+                let identifier = info["CFBundleIdentifier"] as? String,
+                !seen.contains(identifier)
+            else { continue }
             seen.insert(identifier)
-            results.append(AppBundleInfo.Extension(
-                bundleIdentifier: identifier,
-                name: (info["CFBundleDisplayName"] as? String)
-                    ?? (info["CFBundleName"] as? String)
-                    ?? identifier,
-                versionString: info["CFBundleShortVersionString"] as? String
-            ))
+            results.append(
+                AppBundleInfo.Extension(
+                    bundleIdentifier: identifier,
+                    name: (info["CFBundleDisplayName"] as? String)
+                        ?? (info["CFBundleName"] as? String)
+                            ?? identifier,
+                    versionString: info["CFBundleShortVersionString"] as? String
+                ))
         }
         return results.sorted { $0.bundleIdentifier < $1.bundleIdentifier }
     }

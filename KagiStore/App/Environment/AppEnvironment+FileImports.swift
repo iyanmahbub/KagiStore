@@ -1,3 +1,9 @@
+//
+//  AppEnvironment+FileImports.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import KagiStoreKit
 
@@ -16,7 +22,8 @@ extension AppEnvironment {
         } catch is CancellationError {
             return
         } catch {
-            importStatus = "Could not import this file. Download it in Files and retry. "
+            importStatus =
+                "Could not import this file. Download it in Files and retry. "
                 + error.localizedDescription
         }
     }
@@ -59,7 +66,8 @@ extension AppEnvironment {
                 importStatus = "Imported \(destination.lastPathComponent) to the Library inbox."
             } catch {
                 try? FileManager.default.removeItem(at: staged)
-                importStatus = "Could not move the imported file into the Library inbox: "
+                importStatus =
+                    "Could not move the imported file into the Library inbox: "
                     + error.localizedDescription
             }
         }
@@ -108,7 +116,8 @@ extension AppEnvironment {
                     .contains($0.pathExtension.lowercased())
             }
             if extensions.filter({ ["p12", "pfx"].contains($0) }).count == 1,
-               extensions.filter({ ["mobileprovision", "provisionprofile"].contains($0) }).count == 1 {
+                extensions.filter({ ["mobileprovision", "provisionprofile"].contains($0) }).count == 1
+            {
                 importCertificateBundle(identity: identities[0], profile: profiles[0])
                 return
             }
@@ -144,7 +153,8 @@ extension AppEnvironment {
     /// provisioning profile to the Certificates screen for review.
     private func importCertificateBundle(identity: URL, profile: URL) {
         guard let profileData = try? Data(contentsOf: profile),
-              let identityData = try? Data(contentsOf: identity) else {
+            let identityData = try? Data(contentsOf: identity)
+        else {
             importStatus = "The certificate bundle could not be read."
             return
         }
@@ -156,7 +166,8 @@ extension AppEnvironment {
             pendingRoute = .certificates
             importStatus = "Certificate bundle opened in Certificates for pairing and validation."
         } catch {
-            importStatus = "The certificate identity could not be saved: "
+            importStatus =
+                "The certificate identity could not be saved: "
                 + error.localizedDescription
         }
     }
@@ -172,11 +183,13 @@ extension AppEnvironment {
     /// True when the extracted tree holds `Payload/<Something>.app`.
     private func containsPayloadApp(_ directory: URL) -> Bool {
         let payload = directory.appendingPathComponent("Payload", isDirectory: true)
-        guard let items = try? FileManager.default.contentsOfDirectory(
-            at: payload,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else { return false }
+        guard
+            let items = try? FileManager.default.contentsOfDirectory(
+                at: payload,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )
+        else { return false }
         return items.contains { item in
             (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
                 && item.pathExtension.lowercased() == "app"
@@ -186,16 +199,20 @@ extension AppEnvironment {
     /// Every regular, non-symbolic file below `directory`, skipping bundles
     /// and other package directories as units.
     func regularFiles(in directory: URL) -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
-        ) else { return [] }
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: directory,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            )
+        else { return [] }
         var files: [URL] = []
         for case let url as URL in enumerator {
-            guard let values = try? url.resourceValues(
-                forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]
-            ) else { continue }
+            guard
+                let values = try? url.resourceValues(
+                    forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]
+                )
+            else { continue }
             if values.isSymbolicLink == true {
                 if values.isDirectory == true { enumerator.skipDescendants() }
                 continue

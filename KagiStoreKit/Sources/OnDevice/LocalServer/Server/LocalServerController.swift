@@ -1,3 +1,9 @@
+//
+//  LocalServerController.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Health view of the loopback install server. The controller holds
@@ -9,8 +15,10 @@ public struct LocalServerController: Sendable {
         public let lastStatus: String?
         public let recentEventCount: Int
 
-        public init(isRunning: Bool, lastStatus: String? = nil,
-                    recentEventCount: Int = 0) {
+        public init(
+            isRunning: Bool, lastStatus: String? = nil,
+            recentEventCount: Int = 0
+        ) {
             self.isRunning = isRunning
             self.lastStatus = lastStatus
             self.recentEventCount = recentEventCount
@@ -20,11 +28,14 @@ public struct LocalServerController: Sendable {
     public init() {}
 
     /// Derives a health snapshot from the server's observable facts.
-    public func health(isRunning: Bool,
-                       recentStatuses: [String]) -> Health {
-        Health(isRunning: isRunning,
-               lastStatus: recentStatuses.last,
-               recentEventCount: recentStatuses.count)
+    public func health(
+        isRunning: Bool,
+        recentStatuses: [String]
+    ) -> Health {
+        Health(
+            isRunning: isRunning,
+            lastStatus: recentStatuses.last,
+            recentEventCount: recentStatuses.count)
     }
 
     /// Whether installation over the local server is possible right

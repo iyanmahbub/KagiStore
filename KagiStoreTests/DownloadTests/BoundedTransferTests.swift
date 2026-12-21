@@ -1,3 +1,9 @@
+//
+//  BoundedTransferTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -19,14 +25,17 @@ final class BoundedTransferTests: XCTestCase {
 
         override func startLoading() {
             guard let script = Self.script, let url = request.url,
-                  let response = HTTPURLResponse(url: url, statusCode: 200,
-                                                 httpVersion: "HTTP/1.1",
-                                                 headerFields: script.headers) else {
+                let response = HTTPURLResponse(
+                    url: url, statusCode: 200,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: script.headers)
+            else {
                 client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
                 return
             }
-            client?.urlProtocol(self, didReceive: response,
-                                cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(
+                self, didReceive: response,
+                cacheStoragePolicy: .notAllowed)
             for chunk in script.chunks {
                 client?.urlProtocol(self, didLoad: chunk)
             }
@@ -53,7 +62,8 @@ final class BoundedTransferTests: XCTestCase {
         do {
             _ = try await stubbedClient().bytes(
                 for: URLRequest(url: URL(string: "https://x.test/a")!),
-                limit: 10) { _, _, _ in }
+                limit: 10
+            ) { _, _, _ in }
             XCTFail("expected downloadTooLarge")
         } catch let error as StoreError {
             guard case .downloadTooLarge(let limit) = error else {
@@ -66,12 +76,15 @@ final class BoundedTransferTests: XCTestCase {
     func testStreamOverBudgetIsRefusedMidFlight() async throws {
         StubURLProtocol.script = .init(
             headers: ["Content-Type": "application/octet-stream"],
-            chunks: [Data(repeating: 1, count: 6),
-                     Data(repeating: 2, count: 6)])
+            chunks: [
+                Data(repeating: 1, count: 6),
+                Data(repeating: 2, count: 6),
+            ])
         do {
             _ = try await stubbedClient().bytes(
                 for: URLRequest(url: URL(string: "https://x.test/b")!),
-                limit: 10) { _, _, _ in }
+                limit: 10
+            ) { _, _, _ in }
             XCTFail("expected downloadTooLarge")
         } catch let error as StoreError {
             guard case .downloadTooLarge = error else {
@@ -88,7 +101,8 @@ final class BoundedTransferTests: XCTestCase {
         var received = Data()
         let response = try await stubbedClient().bytes(
             for: URLRequest(url: URL(string: "https://x.test/c")!),
-            limit: 1_024) { chunk, _, _ in received.append(chunk) }
+            limit: 1_024
+        ) { chunk, _, _ in received.append(chunk) }
         XCTAssertEqual(response.statusCode, 200)
         XCTAssertEqual(received, payload)
     }
@@ -120,8 +134,10 @@ final class BoundedTransferTests: XCTestCase {
             lock.lock(); storedRequests.append(request); lock.unlock()
         }
 
-        init(script: Script, delayNanoseconds: UInt64 = 0,
-             onChunkDone: (@Sendable () -> Void)? = nil) {
+        init(
+            script: Script, delayNanoseconds: UInt64 = 0,
+            onChunkDone: (@Sendable () -> Void)? = nil
+        ) {
             self.script = script
             self.delayNanoseconds = delayNanoseconds
             self.onChunkDone = onChunkDone
@@ -135,8 +151,10 @@ final class BoundedTransferTests: XCTestCase {
             throw StoreError.networkUnavailable("not used")
         }
 
-        func bytes(for request: URLRequest, limit: Int64?,
-                   onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
+        func bytes(
+            for request: URLRequest, limit: Int64?,
+            onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void
+        ) async throws -> HTTPURLResponse {
             record(request)
             receivedLimit = limit
             let url = request.url ?? URL(string: "https://x.test/")!
@@ -163,9 +181,10 @@ final class BoundedTransferTests: XCTestCase {
                     onChunk(chunk, received, total)
                 }
                 onChunkDone?()
-                return HTTPURLResponse(url: url, statusCode: 200,
-                                       httpVersion: "HTTP/1.1",
-                                       headerFields: [:])!
+                return HTTPURLResponse(
+                    url: url, statusCode: 200,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: [:])!
             }
         }
     }
@@ -175,14 +194,17 @@ final class BoundedTransferTests: XCTestCase {
         let destination: URL
     }
 
-    private func enqueue(_ manager: DownloadManager,
-                         checksum: String? = nil,
-                         size: Int64? = nil,
-                         name: String = "pkg.ipa") async -> Transfer {
+    private func enqueue(
+        _ manager: DownloadManager,
+        checksum: String? = nil,
+        size: Int64? = nil,
+        name: String = "pkg.ipa"
+    ) async -> Transfer {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("dl-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory,
-                                                 withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent(name)
         let request = DownloadRequest(
             url: URL(string: "https://downloads.test/\(name)")!,
@@ -193,9 +215,11 @@ final class BoundedTransferTests: XCTestCase {
         return Transfer(id: id, destination: destination)
     }
 
-    private func wait(for manager: DownloadManager, id: UUID,
-                      timeout: TimeInterval = 5,
-                      until predicate: @escaping (DownloadState) -> Bool) async throws {
+    private func wait(
+        for manager: DownloadManager, id: UUID,
+        timeout: TimeInterval = 5,
+        until predicate: @escaping (DownloadState) -> Bool
+    ) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if let state = await manager.state(of: id), predicate(state) {
@@ -213,23 +237,30 @@ final class BoundedTransferTests: XCTestCase {
 
     func testDuplicateRequestIdentifiersDoNotReplaceQueuedWork() async throws {
         let payload = Data("first request".utf8)
-        let fake = FakeHTTPClient(script: .stream(
-            chunks: [payload], total: Int64(payload.count)))
+        let fake = FakeHTTPClient(
+            script: .stream(
+                chunks: [payload], total: Int64(payload.count)))
         let manager = DownloadManager(http: fake)
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dedupe-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "dedupe-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let id = UUID()
         let firstDestination = directory.appendingPathComponent("first.ipa")
         let secondDestination = directory.appendingPathComponent("second.ipa")
         let url = URL(string: "https://downloads.test/file.ipa")!
-        _ = await manager.enqueue(DownloadRequest(id: id, url: url,
-                                                  destination: firstDestination))
-        _ = await manager.enqueue(DownloadRequest(id: id, url: url,
-                                                  destination: secondDestination))
+        _ = await manager.enqueue(
+            DownloadRequest(
+                id: id, url: url,
+                destination: firstDestination))
+        _ = await manager.enqueue(
+            DownloadRequest(
+                id: id, url: url,
+                destination: secondDestination))
         try await wait(for: manager, id: id) {
             if case .finished = $0 { return true }
             return false
@@ -241,10 +272,12 @@ final class BoundedTransferTests: XCTestCase {
 
     func testStalePartialCleanupIsScopedToOldUUIDFiles() async throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("partial-cleanup-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "partial-cleanup-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let oldID = UUID()
         let stale = directory.appendingPathComponent(".\(oldID.uuidString).part")
@@ -254,8 +287,9 @@ final class BoundedTransferTests: XCTestCase {
             ofItemAtPath: stale.path)
         let unrelated = directory.appendingPathComponent(".keep.part")
         try Data("keep".utf8).write(to: unrelated)
-        let manager = DownloadManager(http: FakeHTTPClient(
-            script: .refuse(.networkUnavailable("unused"))))
+        let manager = DownloadManager(
+            http: FakeHTTPClient(
+                script: .refuse(.networkUnavailable("unused"))))
 
         let removed = try await manager.cleanStalePartials(
             in: directory, olderThan: 86_400)
@@ -266,14 +300,17 @@ final class BoundedTransferTests: XCTestCase {
 
     func testExistingDestinationIsNotOverwritten() async throws {
         let original = Data("keep existing file".utf8)
-        let fake = FakeHTTPClient(script: .stream(
-            chunks: [Data("replacement".utf8)], total: 11))
+        let fake = FakeHTTPClient(
+            script: .stream(
+                chunks: [Data("replacement".utf8)], total: 11))
         let manager = DownloadManager(http: fake)
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("no-overwrite-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "no-overwrite-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let destination = directory.appendingPathComponent("existing.ipa")
         try original.write(to: destination)
@@ -293,19 +330,22 @@ final class BoundedTransferTests: XCTestCase {
         let fake = FakeHTTPClient(script: .stream(chunks: [Data([1])], total: 1))
         let manager = DownloadManager(http: fake)
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("symlink-dest-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "symlink-dest-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let target = directory.appendingPathComponent("target.ipa")
         let link = directory.appendingPathComponent("link.ipa")
         let original = Data("target".utf8)
         try original.write(to: target)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        let id = await manager.enqueue(DownloadRequest(
-            url: URL(string: "https://downloads.test/link.ipa")!,
-            destination: link))
+        let id = await manager.enqueue(
+            DownloadRequest(
+                url: URL(string: "https://downloads.test/link.ipa")!,
+                destination: link))
         try await wait(for: manager, id: id) {
             if case .failed = $0 { return true }
             return false
@@ -325,14 +365,17 @@ final class BoundedTransferTests: XCTestCase {
             if case .failed = $0 { return true }
             return false
         }
-        XCTAssertEqual(fake.receivedLimit, 42,
-                       "the configured budget reaches the transport")
+        XCTAssertEqual(
+            fake.receivedLimit, 42,
+            "the configured budget reaches the transport")
     }
 
     func testFinishedTransferKeepsExactlyTheStreamedBytes() async throws {
         let payload = Data("verified download".utf8)
-        let manager = DownloadManager(http: FakeHTTPClient(script: .stream(
-            chunks: [payload], total: Int64(payload.count))))
+        let manager = DownloadManager(
+            http: FakeHTTPClient(
+                script: .stream(
+                    chunks: [payload], total: Int64(payload.count))))
         let transfer = await enqueue(manager, size: Int64(payload.count))
         try await wait(for: manager, id: transfer.id) {
             if case .finished = $0 { return true }
@@ -345,18 +388,21 @@ final class BoundedTransferTests: XCTestCase {
     func testRangeIgnoredByServerRestartsFromZeroWithoutConcatenating() async throws {
         let payload = Data("complete package bytes".utf8)
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("range-restart-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "range-restart-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let id = UUID()
         let destination = directory.appendingPathComponent("range.ipa")
         let partial = directory.appendingPathComponent(".\(id.uuidString).part")
         try Data("old partial".utf8).write(to: partial)
 
-        let fake = FakeHTTPClient(script: .stream(
-            chunks: [payload], total: Int64(payload.count)))
+        let fake = FakeHTTPClient(
+            script: .stream(
+                chunks: [payload], total: Int64(payload.count)))
         let manager = DownloadManager(http: fake)
         let request = DownloadRequest(
             id: id,
@@ -371,7 +417,8 @@ final class BoundedTransferTests: XCTestCase {
         }
 
         guard let finalState = await manager.state(of: id),
-              case .finished = finalState else {
+            case .finished = finalState
+        else {
             return XCTFail("transfer should finish after clean restart")
         }
         XCTAssertEqual(try Data(contentsOf: destination), payload)
@@ -383,12 +430,15 @@ final class BoundedTransferTests: XCTestCase {
     func testDownloadSinkCreatesMissingDestinationDirectory() async throws {
         let payload = Data("nested download".utf8)
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("nested-dl-\(UUID().uuidString)",
-                                    isDirectory: true)
+            .appendingPathComponent(
+                "nested-dl-\(UUID().uuidString)",
+                isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let destination = directory.appendingPathComponent("Downloads/app.ipa")
-        let manager = DownloadManager(http: FakeHTTPClient(script: .stream(
-            chunks: [payload], total: Int64(payload.count))))
+        let manager = DownloadManager(
+            http: FakeHTTPClient(
+                script: .stream(
+                    chunks: [payload], total: Int64(payload.count))))
         let request = DownloadRequest(
             url: URL(string: "https://downloads.test/app.ipa")!,
             destination: destination,
@@ -404,38 +454,46 @@ final class BoundedTransferTests: XCTestCase {
 
     func testSizeMismatchFailsWithoutProducingAFile() async throws {
         let payload = Data("short".utf8)
-        let manager = DownloadManager(http: FakeHTTPClient(script: .stream(
-            chunks: [payload], total: 99)))
+        let manager = DownloadManager(
+            http: FakeHTTPClient(
+                script: .stream(
+                    chunks: [payload], total: 99)))
         let transfer = await enqueue(manager, size: 99)
         try await wait(for: manager, id: transfer.id) {
             if case .failed = $0 { return true }
             return false
         }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path),
-                       "a size mismatch never produces an IPA")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: transfer.destination.path),
+            "a size mismatch never produces an IPA")
     }
 
     func testChecksumMismatchFailsWithoutProducingAFile() async throws {
         let payload = Data("tampered".utf8)
         let wrongChecksum = String(repeating: "0", count: 64)
-        let manager = DownloadManager(http: FakeHTTPClient(script: .stream(
-            chunks: [payload], total: Int64(payload.count))))
+        let manager = DownloadManager(
+            http: FakeHTTPClient(
+                script: .stream(
+                    chunks: [payload], total: Int64(payload.count))))
         let transfer = await enqueue(manager, checksum: wrongChecksum)
         try await wait(for: manager, id: transfer.id) {
             if case .failed = $0 { return true }
             return false
         }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path),
-                       "a checksum mismatch never produces an IPA")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: partialFile(of: transfer).path),
-                       "the partial is removed so nothing pollutes the cache")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: transfer.destination.path),
+            "a checksum mismatch never produces an IPA")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: partialFile(of: transfer).path),
+            "the partial is removed so nothing pollutes the cache")
     }
 
     func testRetriesAreBoundedByTheConfiguredPolicy() async throws {
         let manager = DownloadManager(
             http: FakeHTTPClient(script: .refuse(.networkUnavailable("offline"))),
-            retryPolicy: RetryPolicy(maxAttempts: 3, baseDelay: 0.001,
-                                     maxDelay: 0.002))
+            retryPolicy: RetryPolicy(
+                maxAttempts: 3, baseDelay: 0.001,
+                maxDelay: 0.002))
         let transfer = await enqueue(manager)
         try await wait(for: manager, id: transfer.id) {
             if case .failed = $0 { return true }
@@ -474,8 +532,9 @@ final class BoundedTransferTests: XCTestCase {
 
     func testCancelRemovesThePartialFile() async throws {
         let chunks = [Data(repeating: 9, count: 4), Data(repeating: 8, count: 4)]
-        let fake = FakeHTTPClient(script: .stream(chunks: chunks, total: 8),
-                                  delayNanoseconds: 400_000_000)
+        let fake = FakeHTTPClient(
+            script: .stream(chunks: chunks, total: 8),
+            delayNanoseconds: 400_000_000)
         let manager = DownloadManager(http: fake)
         let transfer = await enqueue(manager)
         try await wait(for: manager, id: transfer.id) {
@@ -487,11 +546,13 @@ final class BoundedTransferTests: XCTestCase {
         let partial = partialFile(of: transfer)
         let deadline = Date().addingTimeInterval(5)
         while !FileManager.default.fileExists(atPath: partial.path),
-              Date() < deadline {
+            Date() < deadline
+        {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: partial.path),
-                      "the first chunk must land before the cancel")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: partial.path),
+            "the first chunk must land before the cancel")
         await manager.cancel(transfer.id)
         try await wait(for: manager, id: transfer.id) {
             if case .cancelled = $0 { return true }
@@ -499,11 +560,13 @@ final class BoundedTransferTests: XCTestCase {
         }
         let cleanupDeadline = Date().addingTimeInterval(5)
         while FileManager.default.fileExists(atPath: partialFile(of: transfer).path),
-              Date() < cleanupDeadline {
+            Date() < cleanupDeadline
+        {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: partialFile(of: transfer).path),
-                       "cancel deletes the partial after the worker closes it")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: partialFile(of: transfer).path),
+            "cancel deletes the partial after the worker closes it")
         XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path))
     }
 }

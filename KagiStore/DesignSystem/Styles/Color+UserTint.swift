@@ -1,3 +1,9 @@
+//
+//  Color+UserTint.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import UIKit
@@ -33,8 +39,9 @@ extension Color {
 
     private static var resolvedUserTintHex: String {
         let defaults = ThemeDefaults.current
-        let theme = VisualTheme(
-            rawValue: defaults.string(forKey: ThemePreferences.visualThemeKey) ?? "")
+        let theme =
+            VisualTheme(
+                rawValue: defaults.string(forKey: ThemePreferences.visualThemeKey) ?? "")
             ?? .system
         return defaults.string(forKey: ThemePreferences.userTintKey)
             ?? (theme == .system || theme.isLegacyPresentation
@@ -46,7 +53,8 @@ extension Color {
     /// Falls back to the brand default rather than black so a corrupted
     /// preference cannot blank the UI.
     init(hex: String) {
-        let components = UserTintRGB(hex: hex)
+        let components =
+            UserTintRGB(hex: hex)
             ?? UserTintRGB(hex: Color.defaultUserTintHex)!
         self = components.color
     }

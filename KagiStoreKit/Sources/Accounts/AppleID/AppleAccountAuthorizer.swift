@@ -1,3 +1,9 @@
+//
+//  AppleAccountAuthorizer.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Errors raised while authenticating an Apple ID.
@@ -18,8 +24,10 @@ public enum AccountError: Error, Equatable {
 /// avoid that trust boundary. Users who prefer certificate-only signing never
 /// touch this path.
 public protocol AppleAccountAuthorizer: Sendable {
-    func authorize(email: String, password: String,
-                   verificationCode: String?) async throws -> AccountSession
+    func authorize(
+        email: String, password: String,
+        verificationCode: String?
+    ) async throws -> AccountSession
     func refresh(_ session: AccountSession) async throws -> AccountSession
     func signOut(_ session: AccountSession) async throws
 }
@@ -36,17 +44,21 @@ public struct RelayAccountAuthorizer: AppleAccountAuthorizer {
     private let http: HTTPClient
     private let allowsCredentialTransmission: Bool
 
-    public init(relayURL: URL?, anisette: AnisetteProvider,
-                allowsCredentialTransmission: Bool = false,
-                http: HTTPClient = URLSessionHTTPClient()) {
+    public init(
+        relayURL: URL?, anisette: AnisetteProvider,
+        allowsCredentialTransmission: Bool = false,
+        http: HTTPClient = URLSessionHTTPClient()
+    ) {
         self.relayURL = relayURL
         self.anisette = anisette
         self.allowsCredentialTransmission = allowsCredentialTransmission
         self.http = http
     }
 
-    public func authorize(email: String, password: String,
-                          verificationCode: String?) async throws -> AccountSession {
+    public func authorize(
+        email: String, password: String,
+        verificationCode: String?
+    ) async throws -> AccountSession {
         guard allowsCredentialTransmission else {
             throw AccountError.credentialRelayDisabled
         }
@@ -82,7 +94,8 @@ public struct RelayAccountAuthorizer: AppleAccountAuthorizer {
         }
 
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = object["token"] as? String else {
+            let token = object["token"] as? String
+        else {
             throw AccountError.relayFailed("malformed session response")
         }
 
@@ -98,12 +111,14 @@ public struct RelayAccountAuthorizer: AppleAccountAuthorizer {
             }
         }
 
-        let expiresAt = (object["expiresIn"] as? TimeInterval)
+        let expiresAt =
+            (object["expiresIn"] as? TimeInterval)
             .map { Date().addingTimeInterval($0) }
             ?? Date().addingTimeInterval(3600)
 
-        return AccountSession(appleIDEmail: email, teams: teams,
-                              sessionToken: token, expiresAt: expiresAt)
+        return AccountSession(
+            appleIDEmail: email, teams: teams,
+            sessionToken: token, expiresAt: expiresAt)
     }
 
     public func refresh(_ session: AccountSession) async throws -> AccountSession {
@@ -115,8 +130,9 @@ public struct RelayAccountAuthorizer: AppleAccountAuthorizer {
 
         var request = URLRequest(url: relayURL.appendingPathComponent("refresh"))
         request.httpMethod = "POST"
-        request.setValue("Bearer \(session.sessionToken)",
-                         forHTTPHeaderField: "Authorization")
+        request.setValue(
+            "Bearer \(session.sessionToken)",
+            forHTTPHeaderField: "Authorization")
         for (name, value) in try await anisette.headers() {
             request.setValue(value, forHTTPHeaderField: name)
         }
@@ -126,17 +142,20 @@ public struct RelayAccountAuthorizer: AppleAccountAuthorizer {
             throw AccountError.sessionExpired
         }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = object["token"] as? String else {
+            let token = object["token"] as? String
+        else {
             throw AccountError.relayFailed("malformed refresh response")
         }
-        let expiresAt = (object["expiresIn"] as? TimeInterval)
+        let expiresAt =
+            (object["expiresIn"] as? TimeInterval)
             .map { Date().addingTimeInterval($0) }
             ?? Date().addingTimeInterval(3600)
-        return AccountSession(appleIDEmail: session.appleIDEmail,
-                              teams: session.teams,
-                              preferredTeamIdentifier: session.preferredTeamIdentifier,
-                              sessionToken: token,
-                              issuedAt: Date(), expiresAt: expiresAt)
+        return AccountSession(
+            appleIDEmail: session.appleIDEmail,
+            teams: session.teams,
+            preferredTeamIdentifier: session.preferredTeamIdentifier,
+            sessionToken: token,
+            issuedAt: Date(), expiresAt: expiresAt)
     }
 
     public func signOut(_ session: AccountSession) async throws {
@@ -146,8 +165,9 @@ public struct RelayAccountAuthorizer: AppleAccountAuthorizer {
         guard let relayURL else { return }
         var request = URLRequest(url: relayURL.appendingPathComponent("signout"))
         request.httpMethod = "POST"
-        request.setValue("Bearer \(session.sessionToken)",
-                         forHTTPHeaderField: "Authorization")
+        request.setValue(
+            "Bearer \(session.sessionToken)",
+            forHTTPHeaderField: "Authorization")
         _ = try? await http.data(for: request)
     }
 }

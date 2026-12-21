@@ -1,3 +1,9 @@
+//
+//  GPXRoute.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A location point with an optional time offset.
@@ -72,13 +78,17 @@ public struct GPXRoute: Equatable, Sendable {
             let start = firstTime ?? Date()
             for raw in rawPoints {
                 let offset = raw.time?.timeIntervalSince(start) ?? 0
-                points.append(RoutePoint(latitude: raw.lat, longitude: raw.lon,
-                                         offset: max(0, offset)))
+                points.append(
+                    RoutePoint(
+                        latitude: raw.lat, longitude: raw.lon,
+                        offset: max(0, offset)))
             }
         } else {
             for (index, raw) in rawPoints.enumerated() {
-                points.append(RoutePoint(latitude: raw.lat, longitude: raw.lon,
-                                         offset: TimeInterval(index)))
+                points.append(
+                    RoutePoint(
+                        latitude: raw.lat, longitude: raw.lon,
+                        offset: TimeInterval(index)))
             }
         }
 
@@ -132,10 +142,11 @@ public struct GPXRoute: Equatable, Sendable {
             let time = start.addingTimeInterval(point.offset)
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime]
-            lines.append(String(
-                format: "    <trkpt lat=\"%.6f\" lon=\"%.6f\"><time>%@</time></trkpt>",
-                point.latitude, point.longitude,
-                formatter.string(from: time)))
+            lines.append(
+                String(
+                    format: "    <trkpt lat=\"%.6f\" lon=\"%.6f\"><time>%@</time></trkpt>",
+                    point.latitude, point.longitude,
+                    formatter.string(from: time)))
         }
         lines.append("  </trkseg></trk></gpx>")
         return Data(lines.joined(separator: "\n").utf8)
@@ -155,8 +166,10 @@ public struct LocationPlaybackState: Equatable, Sendable {
     public let elapsed: TimeInterval
     public let isPlaying: Bool
 
-    public init(route: GPXRoute, elapsed: TimeInterval = 0,
-                isPlaying: Bool = false) {
+    public init(
+        route: GPXRoute, elapsed: TimeInterval = 0,
+        isPlaying: Bool = false
+    ) {
         self.route = route
         self.elapsed = elapsed
         self.isPlaying = isPlaying
@@ -169,8 +182,9 @@ public struct LocationPlaybackState: Equatable, Sendable {
     /// Advances playback by `delta`, stopping at the end.
     public func advanced(by delta: TimeInterval) -> LocationPlaybackState {
         let next = min(elapsed + delta, route.duration)
-        return LocationPlaybackState(route: route, elapsed: next,
-                                     isPlaying: next < route.duration)
+        return LocationPlaybackState(
+            route: route, elapsed: next,
+            isPlaying: next < route.duration)
     }
 }
 
@@ -191,9 +205,11 @@ private final class GPXRouteCollector: NSObject, XMLParserDelegate {
     private var capturingTime = false
     private var timeBuffer = ""
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
-                namespaceURI: String?, qualifiedName qualifiedName: String?,
-                attributes attributeDict: [String: String]) {
+    func parser(
+        _ parser: XMLParser, didStartElement elementName: String,
+        namespaceURI: String?, qualifiedName qualifiedName: String?,
+        attributes attributeDict: [String: String]
+    ) {
         sawRoot = true
         switch elementName {
         case "name" where !nameSeen:
@@ -218,15 +234,18 @@ private final class GPXRouteCollector: NSObject, XMLParserDelegate {
         if capturingTime { timeBuffer += string }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
-                namespaceURI: String?, qualifiedName qualifiedName: String?) {
+    func parser(
+        _ parser: XMLParser, didEndElement elementName: String,
+        namespaceURI: String?, qualifiedName qualifiedName: String?
+    ) {
         switch elementName {
         case "name" where capturingName:
             capturingName = false
             if !nameBuffer.isEmpty {
                 routeName = nameBuffer
             }
-        case "trkpt", "wpt" where insidePoint:
+        case "trkpt",
+            "wpt" where insidePoint:
             insidePoint = false
             if let lat = pointLat, let lon = pointLon {
                 rawPoints.append((lat: lat, lon: lon, time: pointTime))

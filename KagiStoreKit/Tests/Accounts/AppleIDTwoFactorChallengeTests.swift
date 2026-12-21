@@ -1,3 +1,9 @@
+//
+//  AppleIDTwoFactorChallengeTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import XCTest
 @testable import KagiStoreKit
@@ -8,7 +14,7 @@ final class AppleIDTwoFactorChallengeTests: XCTestCase {
         "phoneNumberVerification": "https://gsa.apple.com/verify/phone",
         "phoneNumberSecurityCode": "https://gsa.apple.com/verify/sms-code",
         "trustedDeviceSecondaryAuth": "https://gsa.apple.com/verify/trusted",
-        "validateCode": "https://gsa.apple.com/verify/trusted-code"
+        "validateCode": "https://gsa.apple.com/verify/trusted-code",
     ]
     private let anisette = AnisetteHeaderBundle(
         clientInfo: "client-info", userAgent: "test-agent", headers: ["X-Apple-I-MD": "otp"])
@@ -22,9 +28,11 @@ final class AppleIDTwoFactorChallengeTests: XCTestCase {
             anisette: anisette,
             sessionHeaders: ["scnt": "csrf", "Authorization": "should-not-forward"])
         XCTAssertEqual(plan.triggerRequests.map(\.httpMethod), ["GET", "PUT"])
-        XCTAssertEqual(plan.triggerRequests.map { $0.url?.absoluteString }, [
-            bag["auth"], bag["phoneNumberVerification"]
-        ])
+        XCTAssertEqual(
+            plan.triggerRequests.map { $0.url?.absoluteString },
+            [
+                bag["auth"], bag["phoneNumberVerification"],
+            ])
         XCTAssertEqual(plan.triggerRequests[1].value(forHTTPHeaderField: "Content-Type"), "application/json")
         XCTAssertEqual(plan.triggerRequests[0].value(forHTTPHeaderField: "Authorization"), nil)
         XCTAssertEqual(plan.triggerRequests[0].value(forHTTPHeaderField: "scnt"), "csrf")
@@ -72,8 +80,9 @@ final class AppleIDTwoFactorChallengeTests: XCTestCase {
         XCTAssertEqual(
             request.value(forHTTPHeaderField: "X-Apple-HB-Token"),
             Data("account-id:654321".utf8).base64EncodedString())
-        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Apple-Identity-Token"),
-                       Data("account-id:idms-token".utf8).base64EncodedString())
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "X-Apple-Identity-Token"),
+            Data("account-id:idms-token".utf8).base64EncodedString())
     }
 
     func testNativeChallengeContextUsesAppleCredentialsAndOnlyFramingAllowlistedHeaders() throws {
@@ -91,8 +100,9 @@ final class AppleIDTwoFactorChallengeTests: XCTestCase {
             sessionHeaders: ["scnt": "csrf", "Authorization": "relay-bearer-must-not-forward"],
             credentials: credentials)
         let plan = try challenge.requestPlan()
-        XCTAssertEqual(plan.triggerRequests.first?.value(forHTTPHeaderField: "X-Apple-Identity-Token"),
-                       Data("apple-account-id:apple-idms-token".utf8).base64EncodedString())
+        XCTAssertEqual(
+            plan.triggerRequests.first?.value(forHTTPHeaderField: "X-Apple-Identity-Token"),
+            Data("apple-account-id:apple-idms-token".utf8).base64EncodedString())
         XCTAssertEqual(plan.triggerRequests.first?.value(forHTTPHeaderField: "scnt"), "csrf")
         XCTAssertNil(plan.triggerRequests.first?.value(forHTTPHeaderField: "Authorization"))
         let verify = try challenge.verificationRequest(code: "135790", verificationURL: plan.verificationURL)
@@ -103,21 +113,23 @@ final class AppleIDTwoFactorChallengeTests: XCTestCase {
     func testInvalidURLsIdentityAndCodeAreRejected() throws {
         var badBag = bag
         badBag["validateCode"] = "https://evil.example.test/callback"
-        XCTAssertThrowsError(try AppleIDTwoFactorChallenge.plan(
-            delivery: .trustedDevice,
-            urlBag: badBag,
-            adsid: "id",
-            idmsToken: "token",
-            anisette: anisette,
-            sessionHeaders: [:]))
+        XCTAssertThrowsError(
+            try AppleIDTwoFactorChallenge.plan(
+                delivery: .trustedDevice,
+                urlBag: badBag,
+                adsid: "id",
+                idmsToken: "token",
+                anisette: anisette,
+                sessionHeaders: [:]))
 
-        XCTAssertThrowsError(try AppleIDTwoFactorChallenge.plan(
-            delivery: .sms,
-            urlBag: bag,
-            adsid: "bad\r\nheader",
-            idmsToken: "token",
-            anisette: anisette,
-            sessionHeaders: [:]))
+        XCTAssertThrowsError(
+            try AppleIDTwoFactorChallenge.plan(
+                delivery: .sms,
+                urlBag: bag,
+                adsid: "bad\r\nheader",
+                idmsToken: "token",
+                anisette: anisette,
+                sessionHeaders: [:]))
 
         let plan = try AppleIDTwoFactorChallenge.plan(
             delivery: .sms,
@@ -126,13 +138,14 @@ final class AppleIDTwoFactorChallengeTests: XCTestCase {
             idmsToken: "token",
             anisette: anisette,
             sessionHeaders: [:])
-        XCTAssertThrowsError(try AppleIDTwoFactorChallenge.verificationRequest(
-            delivery: .sms,
-            code: "12345\n",
-            adsid: "id",
-            idmsToken: "token",
-            verificationURL: plan.verificationURL,
-            anisette: anisette,
-            sessionHeaders: [:]))
+        XCTAssertThrowsError(
+            try AppleIDTwoFactorChallenge.verificationRequest(
+                delivery: .sms,
+                code: "12345\n",
+                adsid: "id",
+                idmsToken: "token",
+                verificationURL: plan.verificationURL,
+                anisette: anisette,
+                sessionHeaders: [:]))
     }
 }

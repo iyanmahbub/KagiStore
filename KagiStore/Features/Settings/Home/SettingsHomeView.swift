@@ -1,3 +1,9 @@
+//
+//  SettingsHomeView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Settings home: quick actions, the feature toggles that are not
@@ -21,9 +27,11 @@ struct SettingsHomeView: View {
                 value: "\(environment.buildConfiguration.version) (\(environment.buildConfiguration.build))")
             ForEach(buildFlagNames, id: \.self) { name in
                 LabeledContent(name) {
-                    Text(environment.buildConfiguration.flag(name)
-                         ? "On" : "Off")
-                        .foregroundStyle(.secondary)
+                    Text(
+                        environment.buildConfiguration.flag(name)
+                            ? "On" : "Off"
+                    )
+                    .foregroundStyle(.secondary)
                 }
             }
         }

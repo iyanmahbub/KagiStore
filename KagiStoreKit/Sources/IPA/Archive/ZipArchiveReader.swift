@@ -1,3 +1,9 @@
+//
+//  ZipArchiveReader.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A read-only ZIP archive reader tuned for package inspection.
@@ -78,8 +84,10 @@ public struct ZipArchiveReader {
 
     /// All entries under a directory prefix, skipping the directory itself.
     public func entries(withPrefix prefix: String) -> [Entry] {
-        entries.filter { $0.name.hasPrefix(prefix) && $0.name.count > prefix.count
-            && !$0.isDirectory }
+        entries.filter {
+            $0.name.hasPrefix(prefix) && $0.name.count > prefix.count
+                && !$0.isDirectory
+        }
     }
 
     /// Extracts one entry, verifying its CRC-32 and enforcing a hard
@@ -90,8 +98,9 @@ public struct ZipArchiveReader {
     ) throws -> Data {
         guard !entry.isDirectory else { return Data() }
         guard maximumUncompressedBytes >= 0,
-              entry.uncompressedSize >= 0,
-              entry.compressedSize >= 0 else {
+            entry.uncompressedSize >= 0,
+            entry.compressedSize >= 0
+        else {
             throw ZipError.invalidExtractionLimits
         }
         guard entry.uncompressedSize <= maximumUncompressedBytes else {
@@ -132,8 +141,9 @@ public struct ZipArchiveReader {
         }
         let actual = CRC32.checksum(plain)
         guard actual == entry.crc32 else {
-            throw ZipError.crcMismatch(entry: entry.name, expected: entry.crc32,
-                                       actual: actual)
+            throw ZipError.crcMismatch(
+                entry: entry.name, expected: entry.crc32,
+                actual: actual)
         }
         return plain
     }
@@ -158,9 +168,10 @@ public struct ZipArchiveReader {
         cancellationCheck: () throws -> Void = {}
     ) throws {
         guard limits.maximumEntryCount >= 0,
-              limits.maximumEntryBytes >= 0,
-              limits.maximumTotalBytes >= 0,
-              limits.minimumFreeBytes >= 0 else {
+            limits.maximumEntryBytes >= 0,
+            limits.maximumTotalBytes >= 0,
+            limits.minimumFreeBytes >= 0
+        else {
             throw ZipError.invalidExtractionLimits
         }
 
@@ -216,12 +227,14 @@ public struct ZipArchiveReader {
         let manager = FileManager.default
         var capacityURL = directory
         while !manager.fileExists(atPath: capacityURL.path),
-              capacityURL.deletingLastPathComponent().path != capacityURL.path {
+            capacityURL.deletingLastPathComponent().path != capacityURL.path
+        {
             capacityURL.deleteLastPathComponent()
         }
-        let available = ((try? capacityURL.resourceValues(
-            forKeys: [.volumeAvailableCapacityForImportantUsageKey]
-        ).volumeAvailableCapacityForImportantUsage) ?? Int64.max)
+        let available =
+            ((try? capacityURL.resourceValues(
+                forKeys: [.volumeAvailableCapacityForImportantUsageKey]
+            ).volumeAvailableCapacityForImportantUsage) ?? Int64.max)
         // Some hosts report 0 for the important-usage key when the value
         // is unknown; treat that as unknown rather than instantly full.
         if available > 0, available < max(needed, limits.minimumFreeBytes) {
@@ -251,28 +264,34 @@ public struct ZipArchiveReader {
             if entry.isDirectory {
                 try manager.createDirectory(at: target, withIntermediateDirectories: true)
             } else if entry.isSymlink {
-                let body = try extract(entry,
-                                       maximumUncompressedBytes: limits.maximumEntryBytes)
+                let body = try extract(
+                    entry,
+                    maximumUncompressedBytes: limits.maximumEntryBytes)
                 let linkTarget = String(decoding: body, as: UTF8.self)
                 guard Self.symlinkTarget(linkTarget, escapes: relative) == false else {
                     throw ZipError.unsupportedFeature(
                         "unsafe symlink target in archive: \(entry.name)")
                 }
-                try manager.createDirectory(at: target.deletingLastPathComponent(),
-                                            withIntermediateDirectories: true)
+                try manager.createDirectory(
+                    at: target.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
                 try? manager.removeItem(at: target)
-                try manager.createSymbolicLink(atPath: target.path,
-                                               withDestinationPath: linkTarget)
+                try manager.createSymbolicLink(
+                    atPath: target.path,
+                    withDestinationPath: linkTarget)
             } else {
-                let body = try extract(entry,
-                                       maximumUncompressedBytes: limits.maximumEntryBytes)
-                try manager.createDirectory(at: target.deletingLastPathComponent(),
-                                            withIntermediateDirectories: true)
+                let body = try extract(
+                    entry,
+                    maximumUncompressedBytes: limits.maximumEntryBytes)
+                try manager.createDirectory(
+                    at: target.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
                 try body.write(to: target)
                 if entry.unixMode != 0 {
                     let permissions: Int = entry.isExecutable ? 0o755 : 0o644
-                    try? manager.setAttributes([.posixPermissions: permissions],
-                                               ofItemAtPath: target.path)
+                    try? manager.setAttributes(
+                        [.posixPermissions: permissions],
+                        ofItemAtPath: target.path)
                 }
             }
             completedEntries += 1
@@ -372,14 +391,17 @@ public struct ZipArchiveReader {
         // ZIP64: when any field saturates, read the real values from the
         // ZIP64 end-of-central-directory record referenced by its locator.
         if directoryOffset == 0xFFFF_FFFF || directorySize == 0xFFFF_FFFF
-            || entryCount == 0xFFFF {
+            || entryCount == 0xFFFF
+        {
             guard let locatorOffset = findZip64Locator(in: data, before: eocdOffset),
-                  u32(locatorOffset) == 0x0706_4b50 else {
+                u32(locatorOffset) == 0x0706_4b50
+            else {
                 throw ZipError.unsupportedFeature("ZIP64 record missing")
             }
             let recordOffset = Int(u64(locatorOffset + 8))
             guard recordOffset >= 0, recordOffset + 56 <= data.count,
-                  u32(recordOffset) == 0x0606_4b50 else {
+                u32(recordOffset) == 0x0606_4b50
+            else {
                 throw ZipError.truncated
             }
             entryCount = Int(u64(recordOffset + 32))
@@ -388,7 +410,8 @@ public struct ZipArchiveReader {
         }
 
         guard directoryOffset <= UInt64(Int.max),
-              directoryOffset + directorySize <= UInt64(data.count) else {
+            directoryOffset + directorySize <= UInt64(data.count)
+        else {
             throw ZipError.truncated
         }
 
@@ -413,7 +436,8 @@ public struct ZipArchiveReader {
             let nameStart = cursor + 46
             guard nameStart + nameLength <= data.count else { throw ZipError.truncated }
             let nameData = data.subdata(in: nameStart..<(nameStart + nameLength))
-            let name = String(data: nameData, encoding: .utf8)
+            let name =
+                String(data: nameData, encoding: .utf8)
                 ?? String(decoding: nameData, as: UTF8.self)
 
             // Encrypted members are out of scope for on-device packages.
@@ -426,12 +450,15 @@ public struct ZipArchiveReader {
             var finalUncompressed = Int64(bitPattern: uncompressedSize)
             var finalLocalOffset = Int64(bitPattern: localOffset)
             if compressedSize == 0xFFFF_FFFF || uncompressedSize == 0xFFFF_FFFF
-                || localOffset == 0xFFFF_FFFF {
+                || localOffset == 0xFFFF_FFFF
+            {
                 let extraStart = nameStart + nameLength
-                if let (id, payload) = findExtraField(in: data,
-                                                      start: extraStart,
-                                                      length: extraLength,
-                                                      id: 0x0001) {
+                if let (id, payload) = findExtraField(
+                    in: data,
+                    start: extraStart,
+                    length: extraLength,
+                    id: 0x0001)
+                {
                     _ = id
                     var index = payload.startIndex
                     func readLE(_ count: Int) -> UInt64 {
@@ -454,16 +481,17 @@ public struct ZipArchiveReader {
                 }
             }
 
-            entries.append(Entry(
-                name: name,
-                compressedSize: finalCompressed,
-                uncompressedSize: finalUncompressed,
-                crc32: crc,
-                method: method,
-                localHeaderOffset: finalLocalOffset,
-                isDirectory: name.hasSuffix("/"),
-                externalAttributes: externalAttributes
-            ))
+            entries.append(
+                Entry(
+                    name: name,
+                    compressedSize: finalCompressed,
+                    uncompressedSize: finalUncompressed,
+                    crc32: crc,
+                    method: method,
+                    localHeaderOffset: finalLocalOffset,
+                    isDirectory: name.hasSuffix("/"),
+                    externalAttributes: externalAttributes
+                ))
 
             cursor = nameStart + nameLength + extraLength + commentLength
         }
@@ -478,7 +506,8 @@ public struct ZipArchiveReader {
         var index = data.count - 22
         while index >= minimum {
             if data[index] == 0x50 && data[index + 1] == 0x4b
-                && data[index + 2] == 0x05 && data[index + 3] == 0x06 {
+                && data[index + 2] == 0x05 && data[index + 3] == 0x06
+            {
                 return index
             }
             index -= 1
@@ -492,15 +521,18 @@ public struct ZipArchiveReader {
         let candidate = eocdOffset - locatorSize
         guard candidate >= 0 else { return nil }
         if data[candidate] == 0x50 && data[candidate + 1] == 0x4b
-            && data[candidate + 2] == 0x06 && data[candidate + 3] == 0x07 {
+            && data[candidate + 2] == 0x06 && data[candidate + 3] == 0x07
+        {
             return candidate
         }
         return nil
     }
 
     /// Finds a field in a ZIP extra-field block by header id.
-    private static func findExtraField(in data: Data, start: Int, length: Int,
-                                       id: UInt16) -> (UInt16, DataSlice)? {
+    private static func findExtraField(
+        in data: Data, start: Int, length: Int,
+        id: UInt16
+    ) -> (UInt16, DataSlice)? {
         var cursor = start
         let end = start + length
         guard end <= data.count else { return nil }

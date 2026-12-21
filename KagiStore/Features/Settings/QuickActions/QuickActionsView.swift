@@ -1,3 +1,9 @@
+//
+//  QuickActionsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// One-tap routes out of Settings into the tasks people come here

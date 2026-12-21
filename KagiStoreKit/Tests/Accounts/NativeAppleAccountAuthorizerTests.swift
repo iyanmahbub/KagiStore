@@ -1,3 +1,9 @@
+//
+//  NativeAppleAccountAuthorizerTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -32,9 +38,10 @@ final class NativeAppleAccountAuthorizerTests: XCTestCase {
     func testAppleIdentityAndPortalTokensRejectHeaderInjection() throws {
         XCTAssertThrowsError(try AppleIDAccountIdentifier(adsid: "adsid\r\nAuthorization: forged"))
         let identifier = try AppleIDAccountIdentifier(adsid: "apple-adsid")
-        XCTAssertThrowsError(try AppleDeveloperPortalCredentials(
-            accountIdentifier: identifier,
-            developerToken: "token\nforged",
-            expiresAt: Date().addingTimeInterval(60)))
+        XCTAssertThrowsError(
+            try AppleDeveloperPortalCredentials(
+                accountIdentifier: identifier,
+                developerToken: "token\nforged",
+                expiresAt: Date().addingTimeInterval(60)))
     }
 }

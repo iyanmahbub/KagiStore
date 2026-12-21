@@ -1,3 +1,9 @@
+//
+//  ToolsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -42,49 +48,69 @@ struct ToolsView: View {
     }
 
     private var grid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
-                            GridItem(.flexible(), spacing: 12)],
-                  spacing: 12) {
-            ToolTile(icon: "cable.connector",
-                     title: "Pairing",
-                     subtitle: "Link a device over the tunnel") {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12),
+            ],
+            spacing: 12
+        ) {
+            ToolTile(
+                icon: "cable.connector",
+                title: "Pairing",
+                subtitle: "Link a device over the tunnel"
+            ) {
                 // NavigationLink can't live inside a Button label; the
                 // tiles push through a programmatic path instead.
                 path.append(.pairing)
             }
-            ToolTile(icon: "bolt.fill",
-                     title: "JIT",
-                     subtitle: "Enable JIT for a paired app") {
+            ToolTile(
+                icon: "bolt.fill",
+                title: "JIT",
+                subtitle: "Enable JIT for a paired app"
+            ) {
                 path.append(.jit)
             }
-            ToolTile(icon: "location.fill",
-                     title: "Location",
-                     subtitle: "Play a GPX route for testing") {
+            ToolTile(
+                icon: "location.fill",
+                title: "Location",
+                subtitle: "Play a GPX route for testing"
+            ) {
                 path.append(.location)
             }
-            ToolTile(icon: "lock.shield",
-                     title: "Certificates",
-                     subtitle: "Manage identities and profiles") {
+            ToolTile(
+                icon: "lock.shield",
+                title: "Certificates",
+                subtitle: "Manage identities and profiles"
+            ) {
                 showCertificates = true
             }
-            ToolTile(icon: "arrow.down.doc",
-                     title: "Activity",
-                     subtitle: "Downloads, installs, and diagnostics") {
+            ToolTile(
+                icon: "arrow.down.doc",
+                title: "Activity",
+                subtitle: "Downloads, installs, and diagnostics"
+            ) {
                 path.append(.activity)
             }
-            ToolTile(icon: "folder",
-                     title: "Files",
-                     subtitle: "Browse and manage local workspace") {
+            ToolTile(
+                icon: "folder",
+                title: "Files",
+                subtitle: "Browse and manage local workspace"
+            ) {
                 path.append(.files)
             }
-            ToolTile(icon: "externaldrive.badge.person.crop",
-                     title: "Backup & Restore",
-                     subtitle: "Protect and restore KagiStore data") {
+            ToolTile(
+                icon: "externaldrive.badge.person.crop",
+                title: "Backup & Restore",
+                subtitle: "Protect and restore KagiStore data"
+            ) {
                 path.append(.backup)
             }
-            ToolTile(icon: "waveform.path.ecg",
-                     title: "Device Diagnostics",
-                     subtitle: "Review privacy-safe device and app state") {
+            ToolTile(
+                icon: "waveform.path.ecg",
+                title: "Device Diagnostics",
+                subtitle: "Review privacy-safe device and app state"
+            ) {
                 path.append(.diagnostics)
             }
         }
@@ -104,13 +130,16 @@ struct ToolsView: View {
                 Spacer()
             }
             HStack {
-                StatusPill(text: "Signing",
-                           color: signingStore.identities.isEmpty ? Theme.warning : Theme.success)
-                Text(signingStore.identities.isEmpty
-                     ? "Import a certificate to install"
-                     : "\(signingStore.identities.count) certificate(s) ready")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                StatusPill(
+                    text: "Signing",
+                    color: signingStore.identities.isEmpty ? Theme.warning : Theme.success)
+                Text(
+                    signingStore.identities.isEmpty
+                        ? "Import a certificate to install"
+                        : "\(signingStore.identities.count) certificate(s) ready"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 Spacer()
             }
         }

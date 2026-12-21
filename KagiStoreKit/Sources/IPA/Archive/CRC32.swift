@@ -1,3 +1,9 @@
+//
+//  CRC32.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// CRC-32 (IEEE 802.3) as ZIP entries require it.
@@ -6,7 +12,8 @@ public enum CRC32 {
         (0..<256).map { index -> UInt32 in
             var value = UInt32(index)
             for _ in 0..<8 {
-                value = (value & 1) == 1
+                value =
+                    (value & 1) == 1
                     ? 0xEDB8_8320 ^ (value >> 1)
                     : value >> 1
             }

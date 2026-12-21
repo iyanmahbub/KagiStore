@@ -1,3 +1,9 @@
+//
+//  KagiStoreApp.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -6,14 +12,14 @@ struct KagiStoreApp: App {
     var body: some Scene {
         WindowGroup {
             #if KAGISTORE_BOOT_ONLY
-            // Explicit compile-time diagnostic build only. This bypasses
-            // AppEnvironment, RootTabView, navigation, search, and startup
-            // tasks without changing normal app behavior or security paths.
-            Text("Boot OK")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("launch-diagnostic.boot-ok")
+                // Explicit compile-time diagnostic build only. This bypasses
+                // AppEnvironment, RootTabView, navigation, search, and startup
+                // tasks without changing normal app behavior or security paths.
+                Text("Boot OK")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("launch-diagnostic.boot-ok")
             #else
-            KagiStoreRuntimeRoot()
+                KagiStoreRuntimeRoot()
             #endif
         }
     }

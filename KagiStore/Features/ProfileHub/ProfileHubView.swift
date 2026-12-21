@@ -1,3 +1,9 @@
+//
+//  ProfileHubView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -37,8 +43,10 @@ struct ProfileSheetRequest: Identifiable {
 /// shell (deep links) and the hub's own rows so a screen is never
 /// constructed two different ways.
 @ViewBuilder
-func profileDestination(_ target: ProfileTarget,
-                        tool: ToolDestination? = nil) -> some View {
+func profileDestination(
+    _ target: ProfileTarget,
+    tool: ToolDestination? = nil
+) -> some View {
     switch target {
     case .hub:
         ProfileHubView()
@@ -96,9 +104,11 @@ struct ProfileHubView: View {
         }
     }
 
-    private func row(_ target: ProfileTarget,
-                     title: LocalizedStringKey,
-                     icon: String) -> some View {
+    private func row(
+        _ target: ProfileTarget,
+        title: LocalizedStringKey,
+        icon: String
+    ) -> some View {
         Button {
             activeTarget = target
         } label: {

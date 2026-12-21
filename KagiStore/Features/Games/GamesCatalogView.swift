@@ -1,3 +1,9 @@
+//
+//  GamesCatalogView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -53,8 +59,9 @@ struct GamesCatalogView: View {
                 EmptyStateView(
                     icon: "gamecontroller",
                     title: sourceStore.isRefreshing ? "Loading sources…" : "No games yet",
-                    message: "Games from your sources appear here automatically. Add a source feed, then refresh.")
-                    .padding(.top, 60)
+                    message: "Games from your sources appear here automatically. Add a source feed, then refresh."
+                )
+                .padding(.top, 60)
             }
         } else {
             ScrollView {

@@ -1,3 +1,9 @@
+//
+//  CodeResourcesSealTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import CryptoKit
 @testable import KagiStoreKit
@@ -89,14 +95,17 @@ final class CodeResourcesSealTests: XCTestCase {
         let files = try XCTUnwrap(plist["files"] as? [String: Any])
         let files2 = try XCTUnwrap(plist["files2"] as? [String: Any])
 
-        for key in ["Demo", "_CodeSignature/CodeResources", ".DS_Store",
-                    "fr.lproj/locversion.plist"] {
+        for key in [
+            "Demo", "_CodeSignature/CodeResources", ".DS_Store",
+            "fr.lproj/locversion.plist",
+        ] {
             XCTAssertNil(files[key], "\(key) must not be sealed")
             XCTAssertNil(files2[key], "\(key) must not be sealed")
         }
         XCTAssertNotNil(files["Info.plist"], "Info.plist is sealed in files")
-        XCTAssertNil(files2["Info.plist"],
-                     "Info.plist is covered by its slot, not files2")
+        XCTAssertNil(
+            files2["Info.plist"],
+            "Info.plist is covered by its slot, not files2")
         XCTAssertNil(files2["PkgInfo"], "PkgInfo follows the Info.plist rule")
     }
 
@@ -116,8 +125,9 @@ final class CodeResourcesSealTests: XCTestCase {
         let files = try XCTUnwrap(plist["files"] as? [String: Any])
         let files2 = try XCTUnwrap(plist["files2"] as? [String: Any])
 
-        XCTAssertNotNil(files["Base.lproj/Localizable.strings"] as? Data,
-                        "Base.lproj entries are mandatory")
+        XCTAssertNotNil(
+            files["Base.lproj/Localizable.strings"] as? Data,
+            "Base.lproj entries are mandatory")
 
         let optional = try XCTUnwrap(
             files["fr.lproj/Localizable.strings"] as? [String: Any])

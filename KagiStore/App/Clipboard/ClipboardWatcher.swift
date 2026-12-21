@@ -1,3 +1,9 @@
+//
+//  ClipboardWatcher.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import Observation
 import UIKit
@@ -131,7 +137,8 @@ final class ClipboardWatcher {
         lastInspectedChangeCount = changeCount
         guard await detectProbableWebURL() else { return }
         guard let clipboardURL = readClipboardURL(),
-              let url = promptTracker.nextPromptURL(for: clipboardURL.absoluteString) else {
+            let url = promptTracker.nextPromptURL(for: clipboardURL.absoluteString)
+        else {
             return
         }
         defaults.set(promptTracker.promptedURLKeys, forKey: Self.promptedIPAURLKeysKey)
@@ -145,7 +152,8 @@ final class ClipboardWatcher {
     /// Returns the URL that was offered; it does not re-read the pasteboard or initiate a download.
     func readSuggestedURL(for requested: Suggestion) -> Payload? {
         guard suggestion?.id == requested.id,
-              case .ipaArchive(let url) = requested.payload else {
+            case .ipaArchive(let url) = requested.payload
+        else {
             return nil
         }
         return .ipaArchive(url)

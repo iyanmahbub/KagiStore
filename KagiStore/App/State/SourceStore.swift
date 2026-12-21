@@ -1,3 +1,9 @@
+//
+//  SourceStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import KagiStoreKit
@@ -86,7 +92,8 @@ final class SourceStore: ObservableObject {
             try AtomicFileWriter().write(data, to: fileURL)
             persistenceError = nil
         } catch {
-            persistenceError = "Source changes are available for this session but could not be saved. Check available storage and try again."
+            persistenceError =
+                "Source changes are available for this session but could not be saved. Check available storage and try again."
             log.error("sources", "Source records could not be persisted.")
         }
     }
@@ -102,15 +109,17 @@ final class SourceStore: ObservableObject {
     func addSource(url: URL) async {
         // A repository link becomes its releases endpoint, so the regular
         // refresh path reads the release list KagiStore understands.
-        let feedURL = url.host?.lowercased() == "github.com"
+        let feedURL =
+            url.host?.lowercased() == "github.com"
             ? (try? GitHubRepository(url.absoluteString))?.releasesAPIURL ?? url
             : url
         guard !records.contains(where: { $0.feedURL == feedURL }) else {
             importError = "That source is already in your list."
             return
         }
-        let record = SourceRecord(feedURL: feedURL,
-                                  sortOrder: (records.map(\.sortOrder).max() ?? -1) + 1)
+        let record = SourceRecord(
+            feedURL: feedURL,
+            sortOrder: (records.map(\.sortOrder).max() ?? -1) + 1)
         records.append(record)
         save()
         await refresh(record)
@@ -170,9 +179,10 @@ final class SourceStore: ObservableObject {
             let result = try SourceListCodec.importList(text, format: format)
             var added = 0
             for url in result.urls where !records.contains(where: { $0.feedURL == url }) {
-                records.append(SourceRecord(
-                    feedURL: url,
-                    sortOrder: records.count))
+                records.append(
+                    SourceRecord(
+                        feedURL: url,
+                        sortOrder: records.count))
                 added += 1
             }
             save()
@@ -221,13 +231,15 @@ final class SourceStore: ObservableObject {
         // delta is measured against.
         let previous = client.cachedFeed(for: record.feedURL)
             .flatMap { entry in
-                try? SourceManifestParser().parse(entry.body,
-                                                 feedURL: record.feedURL)
+                try? SourceManifestParser().parse(
+                    entry.body,
+                    feedURL: record.feedURL)
             }
         do {
             let source = try await client.fetch(record)
             if let index = records.firstIndex(where: { $0.feedURL == record.feedURL }) {
-                records[index].displayName = source.name.isEmpty
+                records[index].displayName =
+                    source.name.isEmpty
                     ? record.displayName : source.name
                 records[index].lastRefreshed = Date()
                 records[index].lastChecked = records[index].lastRefreshed

@@ -1,3 +1,9 @@
+//
+//  CollectionsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Collections shelf of the Store tab. Rows arrive with the catalog feed

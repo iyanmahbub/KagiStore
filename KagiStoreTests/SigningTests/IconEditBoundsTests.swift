@@ -1,3 +1,9 @@
+//
+//  IconEditBoundsTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -12,8 +18,9 @@ import XCTest
 /// the risk plan's M3 divergence notes.
 final class IconEditBoundsTests: XCTestCase {
     /// A valid 1×1 PNG, the smallest payload the editor should accept.
-    private static let validPNG = Data(base64Encoded:
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+    private static let validPNG = Data(
+        base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
 
     private var appDirectory: URL!
 
@@ -52,8 +59,9 @@ final class IconEditBoundsTests: XCTestCase {
 
     private func plistVersion() throws -> String? {
         let data = try Data(contentsOf: appDirectory.appendingPathComponent("Info.plist"))
-        let plist = try PropertyListSerialization.propertyList(
-            from: data, options: [], format: nil) as? [String: Any]
+        let plist =
+            try PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any]
         return plist?["CFBundleShortVersionString"] as? String
     }
 
@@ -68,7 +76,7 @@ final class IconEditBoundsTests: XCTestCase {
     func testTruncatedPNGHeaderIsRefused() {
         let editor = PackageEditor()
         var fake = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
-        fake.append(Data(repeating: 0xAB, count: 32))   // signature, no image
+        fake.append(Data(repeating: 0xAB, count: 32))  // signature, no image
         XCTAssertThrowsError(
             try editor.apply(PackageEditOptions(iconPNG: fake), to: appDirectory)
         ) { error in
@@ -80,12 +88,14 @@ final class IconEditBoundsTests: XCTestCase {
         let beforeIcon = try iconBytes()
         let beforeVersion = try plistVersion()
 
-        XCTAssertThrowsError(try PackageEditor().apply(
-            PackageEditOptions(iconPNG: Data([0x00, 0x01, 0x02])),
-            to: appDirectory))
+        XCTAssertThrowsError(
+            try PackageEditor().apply(
+                PackageEditOptions(iconPNG: Data([0x00, 0x01, 0x02])),
+                to: appDirectory))
 
-        XCTAssertEqual(try iconBytes(), beforeIcon,
-                       "a refused icon must not corrupt the bundle's icons")
+        XCTAssertEqual(
+            try iconBytes(), beforeIcon,
+            "a refused icon must not corrupt the bundle's icons")
         XCTAssertEqual(try plistVersion(), beforeVersion)
     }
 
@@ -93,8 +103,9 @@ final class IconEditBoundsTests: XCTestCase {
         XCTAssertNotEqual(Self.validPNG, try iconBytes())
         try PackageEditor().apply(
             PackageEditOptions(iconPNG: Self.validPNG), to: appDirectory)
-        XCTAssertEqual(try iconBytes(), Self.validPNG,
-                       "a decodable PNG is written over the declared icon")
+        XCTAssertEqual(
+            try iconBytes(), Self.validPNG,
+            "a decodable PNG is written over the declared icon")
     }
 
     func testValidEditStillUpdatesMetadata() throws {
@@ -102,8 +113,9 @@ final class IconEditBoundsTests: XCTestCase {
             PackageEditOptions(displayName: "Renamed", iconPNG: Self.validPNG),
             to: appDirectory)
         let data = try Data(contentsOf: appDirectory.appendingPathComponent("Info.plist"))
-        let plist = try PropertyListSerialization.propertyList(
-            from: data, options: [], format: nil) as? [String: Any]
+        let plist =
+            try PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any]
         XCTAssertEqual(plist?["CFBundleDisplayName"] as? String, "Renamed")
         XCTAssertEqual(try iconBytes(), Self.validPNG)
     }

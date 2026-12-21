@@ -1,3 +1,9 @@
+//
+//  GrandSlamSRPCrypto.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CSRP
 import Foundation
 
@@ -23,9 +29,10 @@ final class GrandSlamSRPCryptoSession {
                 &publicLength)
         }
         guard status == 0,
-              let nativeContext,
-              let publicPointer,
-              publicLength == modulus.count else {
+            let nativeContext,
+            let publicPointer,
+            publicLength == modulus.count
+        else {
             if let nativeContext { kagi_srp_context_free(nativeContext) }
             if let publicPointer { kagi_srp_data_free(publicPointer, publicLength) }
             throw status == -1

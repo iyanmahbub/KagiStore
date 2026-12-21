@@ -1,3 +1,9 @@
+//
+//  AtomicFileWriterTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -7,8 +13,9 @@ final class AtomicFileWriterTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("atomic-\(UUID().uuidString)",
-                                    isDirectory: true)
+            .appendingPathComponent(
+                "atomic-\(UUID().uuidString)",
+                isDirectory: true)
     }
 
     override func tearDownWithError() throws {
@@ -20,8 +27,9 @@ final class AtomicFileWriterTests: XCTestCase {
     func testCreatesFileAndParents() throws {
         let target = directory.appendingPathComponent("nested/file.bin")
         try AtomicFileWriter().write(Data("one".utf8), to: target)
-        XCTAssertEqual(try Data(contentsOf: target),
-                       Data("one".utf8))
+        XCTAssertEqual(
+            try Data(contentsOf: target),
+            Data("one".utf8))
     }
 
     func testOverwritesInPlace() throws {
@@ -29,8 +37,9 @@ final class AtomicFileWriterTests: XCTestCase {
         let writer = AtomicFileWriter()
         try writer.write(Data("one".utf8), to: target)
         try writer.write(Data("two!".utf8), to: target)
-        XCTAssertEqual(try Data(contentsOf: target),
-                       Data("two!".utf8))
+        XCTAssertEqual(
+            try Data(contentsOf: target),
+            Data("two!".utf8))
     }
 
     func testNoStagingFilesRemain() throws {

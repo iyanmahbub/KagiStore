@@ -1,3 +1,9 @@
+//
+//  PairingStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import KagiStoreKit
 
@@ -22,8 +28,10 @@ private enum PairingStoreLoader {
         return try? JSONDecoder().decode(StoredPairingVault.self, from: data)
     }
 
-    static func restore(vault: CredentialVault, legacyFileURL: URL,
-                        vaultKey: String) -> PairingStoreLoadResult {
+    static func restore(
+        vault: CredentialVault, legacyFileURL: URL,
+        vaultKey: String
+    ) -> PairingStoreLoadResult {
         do {
             let data = try vault.read(forKey: vaultKey)
             guard let stored = decode(data) else {
@@ -102,7 +110,9 @@ final class PairingStore: ObservableObject {
 
     init(fileURL: URL? = nil, vault: CredentialVault) {
         self.vault = vault
-        self.legacyFileURL = fileURL ?? AppEnvironment.workspaceDirectory
+        self.legacyFileURL =
+            fileURL
+            ?? AppEnvironment.workspaceDirectory
             .appendingPathComponent("pairing.json")
     }
 
@@ -115,9 +125,10 @@ final class PairingStore: ObservableObject {
         let legacyFileURL = self.legacyFileURL
         let vaultKey = self.vaultKey
         let result = await Task.detached(priority: .utility) {
-            PairingStoreLoader.restore(vault: vault,
-                                       legacyFileURL: legacyFileURL,
-                                       vaultKey: vaultKey)
+            PairingStoreLoader.restore(
+                vault: vault,
+                legacyFileURL: legacyFileURL,
+                vaultKey: vaultKey)
         }.value
         records = result.records
         errorMessage = result.errorMessage
@@ -131,8 +142,9 @@ final class PairingStore: ObservableObject {
     /// Persists opaque pairing payloads in the device-only Keychain.
     @discardableResult
     private func persist() -> Bool {
-        let stored = StoredPairingVault(records: records,
-                                        preferredUDID: records.first?.deviceUDID)
+        let stored = StoredPairingVault(
+            records: records,
+            preferredUDID: records.first?.deviceUDID)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601

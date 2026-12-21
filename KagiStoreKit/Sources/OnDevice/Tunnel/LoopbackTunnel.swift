@@ -1,6 +1,12 @@
+//
+//  LoopbackTunnel.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 #if canImport(CryptoKit)
-import CryptoKit
+    import CryptoKit
 #endif
 
 /// The loopback VPN configuration KagiStore asks a VPN client to run.
@@ -27,11 +33,13 @@ public struct LoopbackTunnel: Sendable {
     /// Endpoint the client connects to; loopback by design.
     public let endpoint: String
 
-    public init(targetAddress: String = LoopbackTunnel.targetAddress,
-                interfaceAddress: String = LoopbackTunnel.interfaceAddress,
-                servicePort: UInt16 = LoopbackTunnel.servicePort,
-                responderPublicKey: String,
-                endpoint: String = "127.0.0.1:51820") {
+    public init(
+        targetAddress: String = LoopbackTunnel.targetAddress,
+        interfaceAddress: String = LoopbackTunnel.interfaceAddress,
+        servicePort: UInt16 = LoopbackTunnel.servicePort,
+        responderPublicKey: String,
+        endpoint: String = "127.0.0.1:51820"
+    ) {
         self.targetAddress = targetAddress
         self.interfaceAddress = interfaceAddress
         self.servicePort = servicePort
@@ -64,12 +72,14 @@ public struct LoopbackTunnel: Sendable {
     /// standard base64 as WireGuard expects).
     public static func generateKeyPair() -> (privateKey: String, publicKey: String)? {
         #if canImport(CryptoKit)
-        let privateKey = Curve25519.KeyAgreement.PrivateKey()
-        let publicKey = privateKey.publicKey
-        return (privateKey.rawRepresentation.base64EncodedString(),
-                publicKey.rawRepresentation.base64EncodedString())
+            let privateKey = Curve25519.KeyAgreement.PrivateKey()
+            let publicKey = privateKey.publicKey
+            return (
+                privateKey.rawRepresentation.base64EncodedString(),
+                publicKey.rawRepresentation.base64EncodedString()
+            )
         #else
-        return nil
+            return nil
         #endif
     }
 
@@ -80,39 +90,40 @@ public struct LoopbackTunnel: Sendable {
     /// pipeline runs before opening a tunnel connection.
     public static func isActive(targetAddress: String = LoopbackTunnel.targetAddress) -> Bool {
         #if canImport(Darwin)
-        var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return false }
-        defer { freeifaddrs(ifaddr) }
+            var ifaddr: UnsafeMutablePointer<ifaddrs>?
+            guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return false }
+            defer { freeifaddrs(ifaddr) }
 
-        var current: UnsafeMutablePointer<ifaddrs>? = first
-        while let interface = current {
-            defer { current = interface.pointee.ifa_next }
-            guard let addrPointer = interface.pointee.ifa_addr else { continue }
-            let flags = Int32(interface.pointee.ifa_flags)
-            guard (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING) else {
-                continue
-            }
-            let family = addrPointer.pointee.sa_family
-            guard family == UInt8(AF_INET) else { continue }
+            var current: UnsafeMutablePointer<ifaddrs>? = first
+            while let interface = current {
+                defer { current = interface.pointee.ifa_next }
+                guard let addrPointer = interface.pointee.ifa_addr else { continue }
+                let flags = Int32(interface.pointee.ifa_flags)
+                guard (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING) else {
+                    continue
+                }
+                let family = addrPointer.pointee.sa_family
+                guard family == UInt8(AF_INET) else { continue }
 
-            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            let result = getnameinfo(addrPointer,
-                                     socklen_t(addrPointer.pointee.sa_len),
-                                     &hostname, socklen_t(hostname.count),
-                                     nil, 0, NI_NUMERICHOST)
-            guard result == 0 else { continue }
-            let address = String(cString: hostname)
-            if address == targetAddress {
-                let name = String(cString: interface.pointee.ifa_name)
-                if name.hasPrefix("utun") || name.hasPrefix("tun") {
-                    return true
+                var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                let result = getnameinfo(
+                    addrPointer,
+                    socklen_t(addrPointer.pointee.sa_len),
+                    &hostname, socklen_t(hostname.count),
+                    nil, 0, NI_NUMERICHOST)
+                guard result == 0 else { continue }
+                let address = String(cString: hostname)
+                if address == targetAddress {
+                    let name = String(cString: interface.pointee.ifa_name)
+                    if name.hasPrefix("utun") || name.hasPrefix("tun") {
+                        return true
+                    }
                 }
             }
-        }
-        return false
+            return false
         #else
-        _ = targetAddress
-        return false
+            _ = targetAddress
+            return false
         #endif
     }
 
@@ -133,10 +144,10 @@ public struct LoopbackTunnel: Sendable {
 
     public static func status(targetAddress: String = LoopbackTunnel.targetAddress) -> Status {
         #if canImport(Darwin)
-        return isActive(targetAddress: targetAddress) ? .active : .inactive
+            return isActive(targetAddress: targetAddress) ? .active : .inactive
         #else
-        _ = targetAddress
-        return .unsupported
+            _ = targetAddress
+            return .unsupported
         #endif
     }
 }

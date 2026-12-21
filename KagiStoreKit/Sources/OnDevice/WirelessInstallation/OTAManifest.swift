@@ -1,3 +1,9 @@
+//
+//  OTAManifest.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Builds the manifest that hands a signed package to the system installer.
@@ -22,8 +28,10 @@ public enum OTAManifest {
         /// Optional SHA-256 of the package for display beside the prompt.
         public let packageChecksum: String?
 
-        public init(bundleIdentifier: String, title: String, versionString: String,
-                    packageURL: URL, packageChecksum: String? = nil) {
+        public init(
+            bundleIdentifier: String, title: String, versionString: String,
+            packageURL: URL, packageChecksum: String? = nil
+        ) {
             self.bundleIdentifier = bundleIdentifier
             self.title = title
             self.versionString = versionString
@@ -40,7 +48,7 @@ public enum OTAManifest {
                             [
                                 "kind": "software-package",
                                 "url": packageURL.absoluteString,
-                            ],
+                            ]
                         ],
                         "metadata": [
                             "bundle-identifier": bundleIdentifier,
@@ -48,24 +56,29 @@ public enum OTAManifest {
                             "kind": "software",
                             "title": title,
                         ],
-                    ],
-                ],
+                    ]
+                ]
             ]
             // The system accepts binary or XML; XML keeps the manifest
             // debuggable when it lands in server logs.
-            return (try? PropertyListSerialization.data(fromPropertyList: document,
-                                                       format: .xml,
-                                                       options: 0)) ?? Data()
+            return
+                (try? PropertyListSerialization.data(
+                    fromPropertyList: document,
+                    format: .xml,
+                    options: 0)) ?? Data()
         }
     }
 
     /// Builds the manifest document.
-    public static func make(bundleIdentifier: String, title: String,
-                            versionString: String, packageURL: URL,
-                            packageChecksum: String? = nil) -> Manifest {
-        Manifest(bundleIdentifier: bundleIdentifier, title: title,
-                 versionString: versionString, packageURL: packageURL,
-                 packageChecksum: packageChecksum)
+    public static func make(
+        bundleIdentifier: String, title: String,
+        versionString: String, packageURL: URL,
+        packageChecksum: String? = nil
+    ) -> Manifest {
+        Manifest(
+            bundleIdentifier: bundleIdentifier, title: title,
+            versionString: versionString, packageURL: packageURL,
+            packageChecksum: packageChecksum)
     }
 
     /// The `itms-services` link that triggers installation.
@@ -80,11 +93,13 @@ public enum OTAManifest {
         // Percent-encode the manifest URL for the query value: URLComponents
         // would leave `:` and `/` bare, but the installer expects the whole
         // URL escaped inside `url=`.
-        guard let encoded = manifestURL.absoluteString.addingPercentEncoding(
-            withAllowedCharacters: CharacterSet(
-                charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+        guard
+            let encoded = manifestURL.absoluteString.addingPercentEncoding(
+                withAllowedCharacters: CharacterSet(
+                    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+                )
             )
-        ) else {
+        else {
             throw OTAError.invalidBaseURL
         }
         guard let link = URL(string: "itms-services:?action=download-manifest&url=\(encoded)") else {

@@ -1,3 +1,9 @@
+//
+//  ArchiveExtractionControl.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Thread-safe pause and cancellation control for archive extraction.

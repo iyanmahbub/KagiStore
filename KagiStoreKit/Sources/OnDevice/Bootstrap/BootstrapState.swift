@@ -1,3 +1,9 @@
+//
+//  BootstrapState.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Lifecycle of the on-device bootstrap — the computer-free path's
@@ -31,11 +37,11 @@ public enum BootstrapState: String, Codable, Sendable, Hashable, CaseIterable {
     public func canTransition(to next: BootstrapState) -> Bool {
         switch (self, next) {
         case (.install, .initialize),
-             (.initialize, .validate),
-             (.validate, .update), (.validate, .remove),
-             (.update, .validate), (.update, .recover),
-             (.recover, .validate), (.recover, .remove),
-             (.validate, .recover):
+            (.initialize, .validate),
+            (.validate, .update), (.validate, .remove),
+            (.update, .validate), (.update, .recover),
+            (.recover, .validate), (.recover, .remove),
+            (.validate, .recover):
             return true
         default:
             return false

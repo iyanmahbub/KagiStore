@@ -1,3 +1,9 @@
+//
+//  ArchivePathTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -43,10 +49,12 @@ final class ArchivePathTests: XCTestCase {
 
     func testUnsafeEntryPathIsReportedBeforeAnythingElse() throws {
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "Payload/Demo.app/Info.plist",
-                           data: Data("<plist/>".utf8))
-        try writer.addFile(path: "Payload/../../escape.txt",
-                           data: Data("nope".utf8))
+        try writer.addFile(
+            path: "Payload/Demo.app/Info.plist",
+            data: Data("<plist/>".utf8))
+        try writer.addFile(
+            path: "Payload/../../escape.txt",
+            data: Data("nope".utf8))
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("evil-\(UUID().uuidString).ipa")
         try writer.write(to: url)
@@ -61,8 +69,9 @@ final class ArchivePathTests: XCTestCase {
 
     func testExtractionRefusesTraversalEntries() throws {
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "Payload/../../escape.txt",
-                           data: Data("nope".utf8))
+        try writer.addFile(
+            path: "Payload/../../escape.txt",
+            data: Data("nope".utf8))
         let data = try writer.serialized()
         let archive = try ZipArchiveReader(data: data)
 
@@ -71,8 +80,9 @@ final class ArchivePathTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: destination) }
         XCTAssertThrowsError(
             try archive.extract(prefix: "Payload/", to: destination))
-        XCTAssertFalse(FileManager.default.fileExists(
-            atPath: destination.appendingPathComponent("escape.txt").path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: destination.appendingPathComponent("escape.txt").path))
     }
 
     // MARK: - Fixture
@@ -81,25 +91,27 @@ final class ArchivePathTests: XCTestCase {
     /// preflight can be made to fail on purpose.
     private func makePackage(includeExecutable: Bool) throws -> URL {
         let infoPlist = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-            <key>CFBundleIdentifier</key><string>com.example.demo</string>
-            <key>CFBundleExecutable</key><string>Demo</string>
-            <key>CFBundleName</key><string>Demo</string>
-            <key>CFBundleShortVersionString</key><string>1.0</string>
-            <key>CFBundleVersion</key><string>1</string>
-        </dict>
-        </plist>
-        """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+                <key>CFBundleIdentifier</key><string>com.example.demo</string>
+                <key>CFBundleExecutable</key><string>Demo</string>
+                <key>CFBundleName</key><string>Demo</string>
+                <key>CFBundleShortVersionString</key><string>1.0</string>
+                <key>CFBundleVersion</key><string>1</string>
+            </dict>
+            </plist>
+            """
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "Payload/Demo.app/Info.plist",
-                           data: Data(infoPlist.utf8))
+        try writer.addFile(
+            path: "Payload/Demo.app/Info.plist",
+            data: Data(infoPlist.utf8))
         if includeExecutable {
             // Mach-O magic; the inspector treats facts as best-effort.
-            try writer.addFile(path: "Payload/Demo.app/Demo",
-                               data: Data([0xCF, 0xFA, 0xED, 0xFE, 0x07, 0x00, 0x00, 0x01]))
+            try writer.addFile(
+                path: "Payload/Demo.app/Demo",
+                data: Data([0xCF, 0xFA, 0xED, 0xFE, 0x07, 0x00, 0x00, 0x01]))
         }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("preflight-\(UUID().uuidString).ipa")

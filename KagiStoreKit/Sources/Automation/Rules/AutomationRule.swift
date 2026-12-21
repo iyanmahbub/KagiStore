@@ -1,3 +1,9 @@
+//
+//  AutomationRule.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A named automation: when it fires and what it asks the app to do.
@@ -23,8 +29,10 @@ public struct AutomationRule: Codable, Hashable, Sendable, Identifiable {
     public var action: Action
     public var isEnabled: Bool
 
-    public init(id: UUID = UUID(), name: String, trigger: Trigger,
-                action: Action, isEnabled: Bool = true) {
+    public init(
+        id: UUID = UUID(), name: String, trigger: Trigger,
+        action: Action, isEnabled: Bool = true
+    ) {
         self.id = id
         self.name = name
         self.trigger = trigger

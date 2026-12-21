@@ -1,3 +1,9 @@
+//
+//  AnisetteValidator.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Shape checks for anisette payloads before they are used: present,
@@ -16,8 +22,10 @@ public enum AnisetteValidator {
 
     public static let requiredFields = ["nonce", "machine", "serial"]
 
-    public static func validate(data: Data,
-                                fields: [String: String] = [:]) throws {
+    public static func validate(
+        data: Data,
+        fields: [String: String] = [:]
+    ) throws {
         guard !data.isEmpty else { throw ValidationError.empty }
         guard data.count <= maximumSize else {
             throw ValidationError.tooLarge(data.count)

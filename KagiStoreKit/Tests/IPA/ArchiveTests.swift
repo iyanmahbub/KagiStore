@@ -1,3 +1,9 @@
+//
+//  ArchiveTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -41,8 +47,9 @@ final class ArchiveTests: XCTestCase {
         let archive = try ZipArchiveReader(data: writer.serialized())
         for entry in archive.allEntries { _ = try archive.extract(entry) }
         let entry = try XCTUnwrap(archive.entry(named: "big.txt"))
-        XCTAssertLessThan(entry.compressedSize, entry.uncompressedSize,
-                          "compressible data should shrink")
+        XCTAssertLessThan(
+            entry.compressedSize, entry.uncompressedSize,
+            "compressible data should shrink")
         let decoded = try archive.extract(entry)
         XCTAssertEqual(decoded, payload)
         XCTAssertEqual(CRC32.checksum(decoded), entry.crc32)
@@ -63,8 +70,9 @@ final class ArchiveTests: XCTestCase {
 
         let extracted = root.appendingPathComponent("App.app/Info.plist")
         XCTAssertEqual(try Data(contentsOf: extracted), Data("app".utf8))
-        XCTAssertFalse(FileManager.default.fileExists(
-            atPath: root.appendingPathComponent("other.txt").path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: root.appendingPathComponent("other.txt").path))
     }
 
     func testWriterDirectoryEntriesAndFormat() throws {
@@ -82,12 +90,15 @@ final class ArchiveTests: XCTestCase {
     func testInspectGeneratedBundle() throws {
         var writer = ZipArchiveWriter()
         try writer.addFile(path: "Payload/", data: Data())
-        try writer.addFile(path: "Payload/Demo.app/Info.plist",
-                         data: Data(infoPlist().utf8))
-        try writer.addFile(path: "Payload/Demo.app/Demo",
-                         data: Data([0xCF, 0xFA, 0xED, 0xFE])) // truncated but valid magic
-        try writer.addFile(path: "Payload/Demo.app/embedded.mobileprovision",
-                         data: Data("<plist></plist>".utf8))
+        try writer.addFile(
+            path: "Payload/Demo.app/Info.plist",
+            data: Data(infoPlist().utf8))
+        try writer.addFile(
+            path: "Payload/Demo.app/Demo",
+            data: Data([0xCF, 0xFA, 0xED, 0xFE]))  // truncated but valid magic
+        try writer.addFile(
+            path: "Payload/Demo.app/embedded.mobileprovision",
+            data: Data("<plist></plist>".utf8))
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("demo-\(UUID().uuidString).ipa")
@@ -106,8 +117,9 @@ final class ArchiveTests: XCTestCase {
 
     func testInspectRejectsMissingBundleIdentifier() throws {
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "Payload/Broken.app/Info.plist",
-                         data: Data("<plist><dict></dict></plist>".utf8))
+        try writer.addFile(
+            path: "Payload/Broken.app/Info.plist",
+            data: Data("<plist><dict></dict></plist>".utf8))
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("broken-\(UUID().uuidString).ipa")
         try writer.serialized().write(to: url)

@@ -1,3 +1,9 @@
+//
+//  AppIcons.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// SF Symbol names used across the app, in one place.

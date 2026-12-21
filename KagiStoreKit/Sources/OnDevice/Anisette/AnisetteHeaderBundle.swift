@@ -1,3 +1,9 @@
+//
+//  AnisetteHeaderBundle.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Generated Anisette headers and client metadata for GrandSlam/portal requests.

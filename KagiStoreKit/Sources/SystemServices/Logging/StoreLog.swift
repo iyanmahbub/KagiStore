@@ -1,3 +1,9 @@
+//
+//  StoreLog.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Severity levels for the shared logger.
@@ -52,16 +58,20 @@ public final class StoreLog: @unchecked Sendable {
     private let minimumLevel: LogLevel
     private let sink: (@Sendable (Entry) -> Void)?
 
-    public init(minimumLevel: LogLevel = .debug, capacity: Int = 2_000,
-                sink: (@Sendable (Entry) -> Void)? = nil) {
+    public init(
+        minimumLevel: LogLevel = .debug, capacity: Int = 2_000,
+        sink: (@Sendable (Entry) -> Void)? = nil
+    ) {
         self.minimumLevel = minimumLevel
         self.capacity = capacity
         self.sink = sink
     }
 
     /// Records a message at the given level.
-    public func log(_ level: LogLevel, category: String, _ message: String,
-                    file: String = #fileID, line: Int = #line) {
+    public func log(
+        _ level: LogLevel, category: String, _ message: String,
+        file: String = #fileID, line: Int = #line
+    ) {
         guard level >= minimumLevel else { return }
         let entry = Entry(
             date: Date(),

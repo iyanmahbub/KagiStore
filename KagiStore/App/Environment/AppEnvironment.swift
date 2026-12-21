@@ -1,3 +1,9 @@
+//
+//  AppEnvironment.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import KagiStoreKit
@@ -96,9 +102,10 @@ final class AppEnvironment: ObservableObject {
 
         let enforceLimit = configuration.enforcesDownloadLimit
         Task { [downloadManager] in
-            await downloadManager.setByteLimit(enforceLimit
-                ? DownloadManager.defaultByteLimit
-                : nil)
+            await downloadManager.setByteLimit(
+                enforceLimit
+                    ? DownloadManager.defaultByteLimit
+                    : nil)
         }
         self.sourceStore = SourceStore(client: sourceClient, log: log)
         self.libraryStore = LibraryStore(inspector: inspector, log: log)
@@ -129,9 +136,10 @@ final class AppEnvironment: ObservableObject {
             let stateStore = try JobQueueStore(
                 persistence: FileJobQueuePersistence(directory: jobDirectory))
             let checkpointStore = JobCheckpointStore(directory: jobDirectory)
-            installQueue = InstallQueue(pipeline: pipeline,
-                                        jobStore: stateStore,
-                                        checkpointStore: checkpointStore)
+            installQueue = InstallQueue(
+                pipeline: pipeline,
+                jobStore: stateStore,
+                checkpointStore: checkpointStore)
         } catch {
             installQueue = InstallQueue(
                 pipeline: pipeline,
@@ -210,7 +218,8 @@ final class AppEnvironment: ObservableObject {
                     do {
                         try await self?.importArchiveRoute(url)
                     } catch {
-                        self?.importStatus = "Could not import this file: "
+                        self?.importStatus =
+                            "Could not import this file: "
                             + error.localizedDescription
                     }
                 }
@@ -265,7 +274,8 @@ final class AppEnvironment: ObservableObject {
             }
         }
         if let link {
-            let isPackage = link.lastPathComponent.lowercased().hasSuffix(".ipa")
+            let isPackage =
+                link.lastPathComponent.lowercased().hasSuffix(".ipa")
                 || link.lastPathComponent.lowercased().hasSuffix(".tipa")
             pendingRoute = .store
             if isPackage {
@@ -336,8 +346,11 @@ final class AppEnvironment: ObservableObject {
 
     /// Where downloads, imports, and signed packages live.
     static var workspaceDirectory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory,
-                                            in: .userDomainMask).first
+        let base =
+            FileManager.default.urls(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask
+            ).first
             ?? FileManager.default.temporaryDirectory
         return base.appendingPathComponent("KagiStore", isDirectory: true)
     }

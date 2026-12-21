@@ -1,3 +1,9 @@
+//
+//  AccountSession.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A signed-in Apple ID account session.
@@ -15,8 +21,10 @@ public struct AccountSession: Codable, Hashable, Sendable {
         public let appIDLimit: Int?
         public let appIDUsed: Int?
 
-        public init(identifier: String, name: String,
-                    appIDLimit: Int? = nil, appIDUsed: Int? = nil) {
+        public init(
+            identifier: String, name: String,
+            appIDLimit: Int? = nil, appIDUsed: Int? = nil
+        ) {
             self.identifier = identifier
             self.name = name
             self.appIDLimit = appIDLimit
@@ -38,10 +46,12 @@ public struct AccountSession: Codable, Hashable, Sendable {
     /// Sessions are short-lived; the issuer says when.
     public let expiresAt: Date
 
-    public init(appleIDEmail: String, teams: [Team],
-                preferredTeamIdentifier: String? = nil,
-                sessionToken: String, issuedAt: Date = Date(),
-                expiresAt: Date) {
+    public init(
+        appleIDEmail: String, teams: [Team],
+        preferredTeamIdentifier: String? = nil,
+        sessionToken: String, issuedAt: Date = Date(),
+        expiresAt: Date
+    ) {
         self.appleIDEmail = appleIDEmail
         self.teams = teams
         self.preferredTeamIdentifier = preferredTeamIdentifier ?? teams.first?.identifier

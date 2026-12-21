@@ -1,3 +1,9 @@
+//
+//  AppleIDGrandSlamSRPExchange.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CommonCrypto
 import CryptoKit
 import Foundation
@@ -36,13 +42,14 @@ struct AppleIDGrandSlamSRPExchange {
 
     init(requestTimeout: TimeInterval = 25, transport: Transport? = nil) {
         self.requestTimeout = max(1, requestTimeout)
-        self.transport = transport ?? { request in
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                throw AppleIDServiceError.unavailable("Apple GrandSlam returned a non-HTTP response.")
+        self.transport =
+            transport ?? { request in
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse else {
+                    throw AppleIDServiceError.unavailable("Apple GrandSlam returned a non-HTTP response.")
+                }
+                return (data, http)
             }
-            return (data, http)
-        }
     }
 
     func perform(_ request: GrandSlamSRPRequest) async throws -> GrandSlamSRPExchange {
@@ -50,7 +57,8 @@ struct AppleIDGrandSlamSRPExchange {
             throw AppleIDServiceError.invalidInput("Apple GrandSlam endpoint must be an Apple HTTPS URL.")
         }
         guard !request.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !request.password.isEmpty else {
+            !request.password.isEmpty
+        else {
             throw AppleIDServiceError.invalidInput("Apple ID email and password are required.")
         }
 
@@ -72,12 +80,13 @@ struct AppleIDGrandSlamSRPExchange {
         let initResponse = initResult.payload
 
         guard let salt = AppleGrandSlamResponse.binaryValue(initResponse["s"]),
-              (1...1024).contains(salt.count),
-              let serverPublic = AppleGrandSlamResponse.binaryValue(initResponse["B"]),
-              (1...modulus.count).contains(serverPublic.count),
-              let iterations = (initResponse["i"] as? NSNumber)?.intValue,
-              (1...1_000_000).contains(iterations),
-              let cookie = initResponse["c"] as? String, !cookie.isEmpty else {
+            (1...1024).contains(salt.count),
+            let serverPublic = AppleGrandSlamResponse.binaryValue(initResponse["B"]),
+            (1...modulus.count).contains(serverPublic.count),
+            let iterations = (initResponse["i"] as? NSNumber)?.intValue,
+            (1...1_000_000).contains(iterations),
+            let cookie = initResponse["c"] as? String, !cookie.isEmpty
+        else {
             throw AppleIDServiceError.unavailable("Apple GrandSlam SRP challenge was incomplete or invalid.")
         }
         let protocolName = (initResponse["sp"] as? String) ?? "s2k"
@@ -107,8 +116,9 @@ struct AppleIDGrandSlamSRPExchange {
         let hashG = [UInt8](CryptoKit.SHA256.hash(data: generator))
         let xorNG = Data(zip(hashN, hashG).map { $0.0 ^ $0.1 })
         let hashUser = Data(CryptoKit.SHA256.hash(data: Data(request.email.utf8)))
-        let clientProof = Data(CryptoKit.SHA256.hash(
-            data: xorNG + hashUser + salt + clientPublic + serverPublic + sessionKey))
+        let clientProof = Data(
+            CryptoKit.SHA256.hash(
+                data: xorNG + hashUser + salt + clientPublic + serverPublic + sessionKey))
         let completePayload = GrandSlamSRPFrame.completion(
             email: request.email,
             proof: clientProof,
@@ -130,11 +140,12 @@ struct AppleIDGrandSlamSRPExchange {
                 initSessionHeaders,
                 with: complete.sessionHeaders))
         if !isTwoFactor && !isContinuation,
-           !AppleGrandSlamResponse.serverProofMatches(
+            !AppleGrandSlamResponse.serverProofMatches(
                 AppleGrandSlamResponse.binaryValue(complete.payload["M2"]),
                 clientPublicKey: clientPublic,
                 clientProof: clientProof,
-                sessionKey: sessionKey) {
+                sessionKey: sessionKey)
+        {
             throw AppleIDServiceError.unavailable("Apple GrandSlam server proof was missing or invalid.")
         }
 
@@ -187,8 +198,9 @@ struct AppleIDGrandSlamSRPExchange {
             with: responseSessionHeaders)
         let parsed = (try? AnisetteGenerator.propertyList(from: data)) ?? [:]
         let payloadResponse = (parsed["Response"] as? [String: Any]) ?? parsed
-        try Self.validateResponse(payloadResponse, operation: operation, statusCode: response.statusCode,
-                                  sessionHeaders: availableSessionHeaders)
+        try Self.validateResponse(
+            payloadResponse, operation: operation, statusCode: response.statusCode,
+            sessionHeaders: availableSessionHeaders)
         guard (200..<300).contains(response.statusCode) else {
             let details = AppleGrandSlamResponse.statusDetails(in: payloadResponse)
             throw AppleIDAuthenticationError(
@@ -212,10 +224,12 @@ struct AppleIDGrandSlamSRPExchange {
     ) throws {
         let details = AppleGrandSlamResponse.statusDetails(in: payload)
         let isChallenge = operation == "complete" && AppleGrandSlamResponse.isTwoFactorChallenge(payload)
-        let isContinuation = operation == "complete"
+        let isContinuation =
+            operation == "complete"
             && AppleGrandSlamResponse.isPostVerificationContinuation(payload, sessionHeaders: sessionHeaders)
         let isHTTPFailure = !(200..<300).contains(statusCode)
-        let rejectedCode = AppleGrandSlamResponse.isNonzeroStatusCode(details.code)
+        let rejectedCode =
+            AppleGrandSlamResponse.isNonzeroStatusCode(details.code)
             || details.message?.localizedCaseInsensitiveContains("bad_request") == true
         guard !isHTTPFailure && (!rejectedCode || isChallenge || isContinuation) else {
             throw AppleIDAuthenticationError(
@@ -232,7 +246,7 @@ struct AppleIDGrandSlamSRPExchange {
             "pbe": false,
             "prkgen": true,
             "svct": "iCloud",
-            "loc": "en_US"
+            "loc": "en_US",
         ]
         for (name, value) in anisette.headers { parameters[name] = value }
         return parameters
@@ -244,8 +258,9 @@ struct AppleIDGrandSlamSRPExchange {
             password.withUnsafeBytes { pass in
                 salt.withUnsafeBytes { saltBytes in
                     guard let output = output.bindMemory(to: UInt8.self).baseAddress,
-                          let pass = pass.bindMemory(to: Int8.self).baseAddress,
-                          let salt = saltBytes.bindMemory(to: UInt8.self).baseAddress else { return -1 }
+                        let pass = pass.bindMemory(to: Int8.self).baseAddress,
+                        let salt = saltBytes.bindMemory(to: UInt8.self).baseAddress
+                    else { return -1 }
                     return CCKeyDerivationPBKDF(
                         CCPBKDFAlgorithm(kCCPBKDF2), pass, password.count,
                         salt, saltBytes.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
@@ -262,17 +277,18 @@ struct AppleIDGrandSlamSRPExchange {
     private static let xcodeClientInfoVersion = "27.0 (27A5218g)"
 
     /// RFC 5054 2048-bit group used by GrandSlam's s2k exchange.
-    private static let modulus = Data(hex: [
-        "AC6BDB41324A9A9BF166DE5E1389582FAF72B6651987EE07FC3192943DB5",
-        "6050A37329CBB4A099ED8193E0757767A13DD52312AB4B03310DCD7F48A9",
-        "DA04FD50E8083969EDB767B0CF6095179A163AB3661A05FBD5FAAAE82918",
-        "A9962F0B93B855F97993EC975EEAA80D740ADBF4FF747359D041D5C33EA7",
-        "1D281E446B14773BCA97B43A23FB801676BD207A436C6481F1D2B9078717",
-        "461A5B9D32E688F87748544523B524B0D57D5EA77A2775D2ECFA032CFBDB",
-        "F52FB3786160279004E57AE6AF874E7303CE53299CCC041C7BC308D82A56",
-        "98F3A8D0C38271AE35F8E9DBFBB694B5C803D89F7AE435DE236D525F5475",
-        "9B65E372FCD68EF20FA7111F9E4AFF73"
-    ].joined())
+    private static let modulus = Data(
+        hex: [
+            "AC6BDB41324A9A9BF166DE5E1389582FAF72B6651987EE07FC3192943DB5",
+            "6050A37329CBB4A099ED8193E0757767A13DD52312AB4B03310DCD7F48A9",
+            "DA04FD50E8083969EDB767B0CF6095179A163AB3661A05FBD5FAAAE82918",
+            "A9962F0B93B855F97993EC975EEAA80D740ADBF4FF747359D041D5C33EA7",
+            "1D281E446B14773BCA97B43A23FB801676BD207A436C6481F1D2B9078717",
+            "461A5B9D32E688F87748544523B524B0D57D5EA77A2775D2ECFA032CFBDB",
+            "F52FB3786160279004E57AE6AF874E7303CE53299CCC041C7BC308D82A56",
+            "98F3A8D0C38271AE35F8E9DBFBB694B5C803D89F7AE435DE236D525F5475",
+            "9B65E372FCD68EF20FA7111F9E4AFF73",
+        ].joined())
 }
 
 private struct GrandSlamHTTPResult {

@@ -1,3 +1,9 @@
+//
+//  ImportCertificateSheet.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UIKit
 import KagiStoreKit
@@ -83,17 +89,20 @@ struct ImportCertificateSheet: View {
             .onChange(of: password) { _, _ in Task { await validateImportFiles() } }
             .onChange(of: deviceUDID) { _, _ in Task { await validateImportFiles() } }
             .onDisappear { cleanupTemporaryFiles() }
-            .fileImporter(isPresented: pickerBinding,
-                          allowedContentTypes: allowedTypes(for: pickingTarget),
-                          allowsMultipleSelection: pickingTarget != nil) { result in
+            .fileImporter(
+                isPresented: pickerBinding,
+                allowedContentTypes: allowedTypes(for: pickingTarget),
+                allowsMultipleSelection: pickingTarget != nil
+            ) { result in
                 handlePickerResult(result)
             }
         }
     }
 
     private var pickerBinding: Binding<Bool> {
-        Binding(get: { isPickerPresented },
-                set: { if !$0 { isPickerPresented = false; pickingTarget = nil } })
+        Binding(
+            get: { isPickerPresented },
+            set: { if !$0 { isPickerPresented = false; pickingTarget = nil } })
     }
 
     private var importHeader: some View {
@@ -102,8 +111,9 @@ struct ImportCertificateSheet: View {
                 .font(.system(size: 23, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 52, height: 52)
-                .background(Theme.accent.opacity(0.14),
-                            in: RoundedRectangle(cornerRadius: 17))
+                .background(
+                    Theme.accent.opacity(0.14),
+                    in: RoundedRectangle(cornerRadius: 17))
             VStack(alignment: .leading, spacing: 3) {
                 Text("Add Certificate").font(.title2.bold())
                 Text("Import a signing identity into your vault")
@@ -129,7 +139,9 @@ struct ImportCertificateSheet: View {
                 file: provisionURL,
                 symbol: "doc.badge.gearshape.fill"
             ) { presentCertificatePicker(for: .provision) }
-            Button { presentCertificatePicker(for: nil) } label: {
+            Button {
+                presentCertificatePicker(for: nil)
+            } label: {
                 Label("Choose .zip bundle · auto-extract", systemImage: "archivebox.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.accent)
@@ -167,19 +179,23 @@ struct ImportCertificateSheet: View {
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Theme.accent)
-                Button { revealsPassword.toggle() } label: {
+                Button {
+                    revealsPassword.toggle()
+                } label: {
                     Image(systemName: revealsPassword ? "eye.slash" : "eye")
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityLabel(revealsPassword ? "Hide password" : "Show password")
             }
             .padding(12)
-            .background(.primary.opacity(0.055),
-                        in: RoundedRectangle(cornerRadius: 13))
+            .background(
+                .primary.opacity(0.055),
+                in: RoundedRectangle(cornerRadius: 13))
             TextField("Optional nickname", text: $nickname)
                 .padding(12)
-                .background(.primary.opacity(0.055),
-                            in: RoundedRectangle(cornerRadius: 13))
+                .background(
+                    .primary.opacity(0.055),
+                    in: RoundedRectangle(cornerRadius: 13))
         }
         .padding(16)
         .cardStyle()
@@ -207,10 +223,13 @@ struct ImportCertificateSheet: View {
                     .foregroundStyle(Theme.danger)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.danger.opacity(0.1),
-                                in: RoundedRectangle(cornerRadius: 14))
+                    .background(
+                        Theme.danger.opacity(0.1),
+                        in: RoundedRectangle(cornerRadius: 14))
             }
-            Button { Task { await performImport() } } label: {
+            Button {
+                Task { await performImport() }
+            } label: {
                 HStack {
                     if isImporting {
                         ProgressView()
@@ -226,15 +245,20 @@ struct ImportCertificateSheet: View {
                 .background(Theme.accent, in: Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(p12URL == nil || passwordValid != true
-                      || profileMatched == false || isImporting)
-            .opacity(p12URL == nil || passwordValid != true
-                     || profileMatched == false ? 0.45 : 1)
+            .disabled(
+                p12URL == nil || passwordValid != true
+                    || profileMatched == false || isImporting
+            )
+            .opacity(
+                p12URL == nil || passwordValid != true
+                    || profileMatched == false ? 0.45 : 1)
         }
     }
 
-    private func filePickerRow(title: String, file: URL?, symbol: String,
-                               action: @escaping () -> Void) -> some View {
+    private func filePickerRow(
+        title: String, file: URL?, symbol: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
@@ -264,8 +288,10 @@ struct ImportCertificateSheet: View {
                     ? "checkmark.circle.fill"
                     : state == false ? "xmark.circle.fill" : "circle.dashed"
             )
-            .foregroundStyle(state == true ? Color.green
-                             : state == false ? Color.orange : Color.secondary)
+            .foregroundStyle(
+                state == true
+                    ? Color.green
+                    : state == false ? Color.orange : Color.secondary)
             Text(title).font(.caption.weight(.medium))
             Spacer()
             Text(state == nil ? "Waiting for files" : state == true ? "Verified" : "Review")
@@ -292,14 +318,17 @@ struct ImportCertificateSheet: View {
                     return (false, nil, nil)
                 }
                 guard let selectedProvisionURL else { return (true, nil, nil) }
-                let profileData = try readCredentialFile(from: selectedProvisionURL,
-                                                         maximumSize: maximum)
+                let profileData = try readCredentialFile(
+                    from: selectedProvisionURL,
+                    maximumSize: maximum)
                 guard let profile = try? ProvisioningProfile.parse(profileData) else {
                     return (true, false, false)
                 }
-                let authorized = (try? DeveloperCertificateAuthorizer.authorizes(
-                    certificateDER: identity.certificateDER, in: profileData)) ?? false
-                let teamMatched = profile.teamIdentifiers.isEmpty
+                let authorized =
+                    (try? DeveloperCertificateAuthorizer.authorizes(
+                        certificateDER: identity.certificateDER, in: profileData)) ?? false
+                let teamMatched =
+                    profile.teamIdentifiers.isEmpty
                     || identity.teamIdentifier == nil
                     || profile.teamIdentifiers.contains(identity.teamIdentifier ?? "")
                 let matched = authorized && teamMatched

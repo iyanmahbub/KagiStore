@@ -1,3 +1,9 @@
+//
+//  SigningProgress.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// The stages a signing run moves through, in order. The names mirror

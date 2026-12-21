@@ -1,15 +1,23 @@
+//
+//  SigningEligibility.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Preflight policy shared by signing engines. Profiles are authorization
 /// artifacts: their CMS trust, bundle scope, and team must agree with the
 /// imported signing identity before any bundle is modified.
 enum SigningEligibility {
-    static func validate(identity: PKCS12Identity,
-                         profile: ProvisioningProfile,
-                         revocationStatus: RevocationStatus?,
-                         appInfo: AppBundleInfo,
-                         extensionProfiles: [ProvisioningProfile],
-                         deviceUDID: String?) throws {
+    static func validate(
+        identity: PKCS12Identity,
+        profile: ProvisioningProfile,
+        revocationStatus: RevocationStatus?,
+        appInfo: AppBundleInfo,
+        extensionProfiles: [ProvisioningProfile],
+        deviceUDID: String?
+    ) throws {
         guard profile.isValid() else { throw StoreError.profileExpired }
         guard revocationStatus?.isFreshVerifiedGood(for: identity.certificateDER) == true else {
             throw StoreError.preconditionFailed(
@@ -30,15 +38,18 @@ enum SigningEligibility {
                 throw StoreError.profileUnavailable(
                     "an extension requires exactly one valid, exact-match profile: \(appExtension.bundleIdentifier)")
             }
-            try validateTeam(identity: identity, profile: extensionProfile,
-                             deviceUDID: deviceUDID)
+            try validateTeam(
+                identity: identity, profile: extensionProfile,
+                deviceUDID: deviceUDID)
         }
     }
 
-    static func profile(for bundleIdentifier: String,
-                        isMainBundle: Bool,
-                        mainProfile: ProvisioningProfile,
-                        extensionProfiles: [ProvisioningProfile]) throws -> ProvisioningProfile {
+    static func profile(
+        for bundleIdentifier: String,
+        isMainBundle: Bool,
+        mainProfile: ProvisioningProfile,
+        extensionProfiles: [ProvisioningProfile]
+    ) throws -> ProvisioningProfile {
         if isMainBundle { return mainProfile }
         let matches = extensionProfiles.filter {
             $0.isValid()
@@ -51,9 +62,11 @@ enum SigningEligibility {
         return profile
     }
 
-    private static func validateTeam(identity: PKCS12Identity,
-                                     profile: ProvisioningProfile,
-                                     deviceUDID: String?) throws {
+    private static func validateTeam(
+        identity: PKCS12Identity,
+        profile: ProvisioningProfile,
+        deviceUDID: String?
+    ) throws {
         guard identity.isValid() else {
             throw StoreError.profileUnavailable(
                 "the signing certificate is outside its validity period or lacks validity dates")
@@ -77,10 +90,11 @@ enum SigningEligibility {
 
     /// Pure team-binding policy so provisioning regressions can be tested
     /// without manufacturing a platform private-key handle.
-    static func teamMatches(identityTeam: String,
-                            profile: ProvisioningProfile) -> Bool {
-        let profileTeams = Set(profile.teamIdentifiers +
-            [profile.teamIdentifierFromEntitlements].compactMap { $0 })
+    static func teamMatches(
+        identityTeam: String,
+        profile: ProvisioningProfile
+    ) -> Bool {
+        let profileTeams = Set(profile.teamIdentifiers + [profile.teamIdentifierFromEntitlements].compactMap { $0 })
         let entitlementTeam = profile.entitlements["com.apple.developer.team-identifier"] as? String
         return profileTeams.count == 1
             && profileTeams.contains(identityTeam)

@@ -1,3 +1,9 @@
+//
+//  VerificationSigningTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import KagiStoreKit
 
@@ -6,8 +12,9 @@ import KagiStoreKit
 final class VerificationSigningTests: XCTestCase {
     func testBaselineIsSatisfiedByEveryBackend() {
         for selection in SigningBackendSelection.allCases {
-            XCTAssertTrue(selection.makeSigner().supports(.baseline),
-                          "\(selection.rawValue) must satisfy the baseline")
+            XCTAssertTrue(
+                selection.makeSigner().supports(.baseline),
+                "\(selection.rawValue) must satisfy the baseline")
         }
     }
 

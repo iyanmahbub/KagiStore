@@ -1,3 +1,9 @@
+//
+//  TemporaryArtifactCleanerTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import XCTest
 @testable import KagiStoreKit
@@ -8,8 +14,9 @@ final class TemporaryArtifactCleanerTests: XCTestCase {
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("cleanup-test-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: root,
+            withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
@@ -39,15 +46,18 @@ final class TemporaryArtifactCleanerTests: XCTestCase {
     }
 
     func testActivePathAndSymlinksAreNeverRemoved() throws {
-        let active = root.appendingPathComponent("KagiStore-standard-active",
-                                                  isDirectory: true)
-        try FileManager.default.createDirectory(at: active,
-                                                withIntermediateDirectories: true)
+        let active = root.appendingPathComponent(
+            "KagiStore-standard-active",
+            isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: active,
+            withIntermediateDirectories: true)
         let activeFile = active.appendingPathComponent("working")
         try Data("active".utf8).write(to: activeFile)
         let link = root.appendingPathComponent("KagiStore-native-link")
-        try FileManager.default.createSymbolicLink(at: link,
-                                                   withDestinationURL: active)
+        try FileManager.default.createSymbolicLink(
+            at: link,
+            withDestinationURL: active)
         for url in [active, link] {
             try FileManager.default.setAttributes(
                 [.modificationDate: Date(timeIntervalSince1970: 1)],
@@ -67,9 +77,11 @@ final class TemporaryArtifactCleanerTests: XCTestCase {
     func testRejectsWorkspaceOutsideTemporaryRootAndNegativeAge() {
         let workspace = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Documents", isDirectory: true)
-        XCTAssertThrowsError(try TemporaryArtifactCleaner.removeStaleArtifacts(
-            in: workspace, olderThan: 60))
-        XCTAssertThrowsError(try TemporaryArtifactCleaner.removeStaleArtifacts(
-            in: root, olderThan: -1))
+        XCTAssertThrowsError(
+            try TemporaryArtifactCleaner.removeStaleArtifacts(
+                in: workspace, olderThan: 60))
+        XCTAssertThrowsError(
+            try TemporaryArtifactCleaner.removeStaleArtifacts(
+                in: root, olderThan: -1))
     }
 }

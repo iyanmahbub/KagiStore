@@ -1,3 +1,9 @@
+//
+//  DeflateDecoder.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A raw DEFLATE (RFC 1951) decompressor.
@@ -24,9 +30,11 @@ public enum DeflateDecoder {
     /// - Parameter expectedSize: the uncompressed size from the ZIP central
     ///   directory, used to pre-size the output buffer.
     /// - Parameter maximumOutputBytes: hard output cap for untrusted streams.
-    public static func inflate(_ compressed: Data,
-                               expectedSize: Int? = nil,
-                               maximumOutputBytes: Int? = nil) throws -> Data {
+    public static func inflate(
+        _ compressed: Data,
+        expectedSize: Int? = nil,
+        maximumOutputBytes: Int? = nil
+    ) throws -> Data {
         if let expectedSize, expectedSize < 0 { throw DecodeError.outputLimitExceeded }
         if let maximumOutputBytes, maximumOutputBytes < 0 {
             throw DecodeError.outputLimitExceeded
@@ -43,18 +51,21 @@ public enum DeflateDecoder {
             let blockType = try reader.readBits(2)
             switch blockType {
             case 0:
-                try inflateStored(from: &reader, into: &output,
-                                  maximumOutputBytes: cap)
+                try inflateStored(
+                    from: &reader, into: &output,
+                    maximumOutputBytes: cap)
             case 1:
-                try inflateCompressed(from: &reader, into: &output,
-                                      literals: Self.fixedLiteralTree(),
-                                      distances: Self.fixedDistanceTree(),
-                                      maximumOutputBytes: cap)
+                try inflateCompressed(
+                    from: &reader, into: &output,
+                    literals: Self.fixedLiteralTree(),
+                    distances: Self.fixedDistanceTree(),
+                    maximumOutputBytes: cap)
             case 2:
                 let (literals, distances) = try readDynamicTrees(from: &reader)
-                try inflateCompressed(from: &reader, into: &output,
-                                      literals: literals, distances: distances,
-                                      maximumOutputBytes: cap)
+                try inflateCompressed(
+                    from: &reader, into: &output,
+                    literals: literals, distances: distances,
+                    maximumOutputBytes: cap)
             default:
                 throw DecodeError.invalidBlockType
             }
@@ -65,9 +76,11 @@ public enum DeflateDecoder {
 
     // MARK: - Block kinds
 
-    private static func inflateStored(from reader: inout BitReader,
-                                      into output: inout [UInt8],
-                                      maximumOutputBytes: Int) throws {
+    private static func inflateStored(
+        from reader: inout BitReader,
+        into output: inout [UInt8],
+        maximumOutputBytes: Int
+    ) throws {
         reader.alignToByte()
         let length = try reader.readUInt16()
         let notLength = try reader.readUInt16()
@@ -82,11 +95,13 @@ public enum DeflateDecoder {
         }
     }
 
-    private static func inflateCompressed(from reader: inout BitReader,
-                                          into output: inout [UInt8],
-                                          literals: HuffmanTree,
-                                          distances: HuffmanTree,
-                                          maximumOutputBytes: Int) throws {
+    private static func inflateCompressed(
+        from reader: inout BitReader,
+        into output: inout [UInt8],
+        literals: HuffmanTree,
+        distances: HuffmanTree,
+        maximumOutputBytes: Int
+    ) throws {
         while true {
             let symbol = try literals.decode(from: &reader)
             if symbol < 256 {
@@ -97,7 +112,7 @@ public enum DeflateDecoder {
                 continue
             }
             if symbol == 256 {
-                return // end of block
+                return  // end of block
             }
 
             let length = try decodeLength(symbol: symbol, from: &reader)
@@ -138,7 +153,8 @@ public enum DeflateDecoder {
     private static let codeLengthOrder = [16, 17, 18, 0, 8, 7, 6, 5, 4, 3, 2, 1]
 
     private static func readDynamicTrees(from reader: inout BitReader) throws
-        -> (literals: HuffmanTree, distances: HuffmanTree) {
+        -> (literals: HuffmanTree, distances: HuffmanTree)
+    {
         let literalCount = try reader.readBits(5) + 257
         let distanceCount = try reader.readBits(5) + 1
         let codeLengthCount = try reader.readBits(4) + 4
@@ -178,8 +194,10 @@ public enum DeflateDecoder {
 
         let literalLengths = Array(lengths[0..<literalCount])
         let distanceLengths = Array(lengths[literalCount...])
-        return (try HuffmanTree(lengths: literalLengths),
-                try HuffmanTree(lengths: distanceLengths))
+        return (
+            try HuffmanTree(lengths: literalLengths),
+            try HuffmanTree(lengths: distanceLengths)
+        )
     }
 
     // MARK: - Fixed trees (RFC 1951 §3.2.6)

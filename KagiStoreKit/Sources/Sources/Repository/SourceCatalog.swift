@@ -1,3 +1,9 @@
+//
+//  SourceCatalog.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// The merged view over every enabled source.
@@ -57,8 +63,9 @@ public struct SourceCatalog: Sendable {
         for identifier in order {
             guard let value = merged[identifier] else { continue }
             let newest = value.app.versions.max { $0.parsedVersion < $1.parsedVersion }
-            let entry = Entry(app: value.app, sources: value.sources,
-                              newestVersion: newest)
+            let entry = Entry(
+                app: value.app, sources: value.sources,
+                newestVersion: newest)
             builtIndex[identifier] = built.count
             built.append(entry)
         }

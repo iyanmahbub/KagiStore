@@ -1,3 +1,9 @@
+//
+//  JobCancellationToken.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Thread-safe cancellation flag a running job polls.

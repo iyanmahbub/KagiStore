@@ -1,3 +1,9 @@
+//
+//  AppleIDSignInStepper.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Compact progress rail for account setup, verification, and team confirmation.
@@ -14,8 +20,9 @@ struct AppleIDSignInStepper: View {
                     Text(step < currentStep ? "✓" : "\(step)")
                         .font(.caption.weight(.bold))
                         .frame(width: 26, height: 26)
-                        .background(Theme.accent.opacity(step <= currentStep ? 0.17 : 0.07),
-                                    in: Circle())
+                        .background(
+                            Theme.accent.opacity(step <= currentStep ? 0.17 : 0.07),
+                            in: Circle())
                     Text(title)
                         .font(.caption2.weight(step == currentStep ? .semibold : .regular))
                         .lineLimit(1)

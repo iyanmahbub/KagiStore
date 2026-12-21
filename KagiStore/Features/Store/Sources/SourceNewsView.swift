@@ -1,3 +1,9 @@
+//
+//  SourceNewsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -16,9 +22,10 @@ struct SourceNewsView: View {
     var body: some View {
         List {
             if sourcesWithNews.isEmpty {
-                ContentUnavailableView("No source news",
-                                       systemImage: "newspaper",
-                                       description: Text("Enabled sources have not published news items yet. Refresh sources to check for updates."))
+                ContentUnavailableView(
+                    "No source news",
+                    systemImage: "newspaper",
+                    description: Text("Enabled sources have not published news items yet. Refresh sources to check for updates."))
             } else {
                 ForEach(sourcesWithNews, id: \.id) { source in
                     Section {

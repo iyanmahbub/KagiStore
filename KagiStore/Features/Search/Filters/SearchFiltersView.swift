@@ -1,3 +1,9 @@
+//
+//  SearchFiltersView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Result narrowing: sort order and "installed only".

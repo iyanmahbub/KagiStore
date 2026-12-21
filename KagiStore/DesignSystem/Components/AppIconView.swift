@@ -1,3 +1,9 @@
+//
+//  AppIconView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UIKit
 import ImageIO
@@ -50,9 +56,11 @@ struct AppIconView: View {
                 kCGImageSourceThumbnailMaxPixelSize: maxPixels,
             ]
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let bitmap = CGImageSourceCreateThumbnailAtIndex(source,
-                                                                   0,
-                                                                   options as CFDictionary) else {
+                let bitmap = CGImageSourceCreateThumbnailAtIndex(
+                    source,
+                    0,
+                    options as CFDictionary)
+            else {
                 return nil
             }
             return UIImage(cgImage: bitmap)

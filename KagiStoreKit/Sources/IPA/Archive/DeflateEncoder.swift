@@ -1,3 +1,9 @@
+//
+//  DeflateEncoder.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A minimal raw DEFLATE compressor used when KagiStore repackages archives.
@@ -33,8 +39,8 @@ public enum DeflateEncoder {
         let bytes = [UInt8](input)
         var writer = BitWriter()
         writer.reserveCapacity(input.count)
-        writer.writeBits(1, count: 1) // BFINAL
-        writer.writeBits(1, count: 2) // BTYPE = fixed Huffman
+        writer.writeBits(1, count: 1)  // BFINAL
+        writer.writeBits(1, count: 2)  // BTYPE = fixed Huffman
 
         // Hash-chain matcher over a 32 KB window: `previous` is a ring
         // indexed by position & 0x7FFF (zlib's layout), so memory stays
@@ -98,14 +104,16 @@ public enum DeflateEncoder {
             index += 1
         }
         for byte in pending { writeFixedSymbol(Int(byte), to: &writer) }
-        writeFixedSymbol(256, to: &writer) // end of block
+        writeFixedSymbol(256, to: &writer)  // end of block
         return writer.finalize()
     }
 
     /// Emits one length/distance pair with the fixed-Huffman length
     /// alphabet and the fixed 5-bit distance codes (RFC 1951 §3.2.6).
-    private static func writeMatch(length: Int, distance: Int,
-                                   to writer: inout BitWriter) {
+    private static func writeMatch(
+        length: Int, distance: Int,
+        to writer: inout BitWriter
+    ) {
         var lengthCode = lengthBase.count - 1
         for candidate in 0..<lengthBase.count
         where lengthBase[candidate] > length {
@@ -113,8 +121,9 @@ public enum DeflateEncoder {
             break
         }
         writeFixedSymbol(257 + lengthCode, to: &writer)
-        writer.writeBits(length - lengthBase[lengthCode],
-                         count: lengthExtra[lengthCode])
+        writer.writeBits(
+            length - lengthBase[lengthCode],
+            count: lengthExtra[lengthCode])
 
         var distanceCode = distanceBase.count - 1
         for candidate in 0..<distanceBase.count
@@ -123,8 +132,9 @@ public enum DeflateEncoder {
             break
         }
         writer.writeCode(distanceCode, count: 5)
-        writer.writeBits(distance - distanceBase[distanceCode],
-                         count: distanceExtra[distanceCode])
+        writer.writeBits(
+            distance - distanceBase[distanceCode],
+            count: distanceExtra[distanceCode])
     }
 
     /// Writes one symbol of the fixed literal/length alphabet. Huffman codes

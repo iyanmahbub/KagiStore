@@ -1,3 +1,9 @@
+//
+//  DownloadManager.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Lifecycle of one download in the queue.
@@ -43,9 +49,11 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
     /// File name used for the completed download.
     public let suggestedName: String
 
-    public init(id: UUID = UUID(), url: URL, destination: URL,
-                expectedChecksum: String? = nil, expectedSize: Int64? = nil,
-                suggestedName: String? = nil) {
+    public init(
+        id: UUID = UUID(), url: URL, destination: URL,
+        expectedChecksum: String? = nil, expectedSize: Int64? = nil,
+        suggestedName: String? = nil
+    ) {
         self.id = id
         self.url = url
         self.destination = destination
@@ -118,38 +126,44 @@ public actor DownloadManager {
         guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true else {
             throw StoreError.preconditionFailed("The partial cleanup directory is unsafe.")
         }
-        let activeIDs = Set(jobs.values.compactMap { job -> UUID? in
-            switch job.state {
-            case .queued, .running, .paused, .verifying: return job.request.id
-            case .finished, .failed, .cancelled: return nil
-            }
-        })
+        let activeIDs = Set(
+            jobs.values.compactMap { job -> UUID? in
+                switch job.state {
+                case .queued, .running, .paused, .verifying: return job.request.id
+                case .finished, .failed, .cancelled: return nil
+                }
+            })
         let cutoff = now.addingTimeInterval(-age)
         let files = try FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: [
+            at: root,
+            includingPropertiesForKeys: [
                 .isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey,
             ])
         var removed = 0
         for file in files {
             let name = file.lastPathComponent
             guard name.hasPrefix("."), name.hasSuffix(".part"),
-                  let id = UUID(uuidString: String(name.dropFirst().dropLast(5))),
-                  !activeIDs.contains(id) else { continue }
+                let id = UUID(uuidString: String(name.dropFirst().dropLast(5))),
+                !activeIDs.contains(id)
+            else { continue }
             let values = try file.resourceValues(forKeys: [
                 .isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey,
             ])
             guard values.isRegularFile == true, values.isSymbolicLink != true,
-                  let modified = values.contentModificationDate,
-                  modified < cutoff else { continue }
+                let modified = values.contentModificationDate,
+                modified < cutoff
+            else { continue }
             try FileManager.default.removeItem(at: file)
             removed += 1
         }
         return removed
     }
 
-    public init(http: HTTPClient = URLSessionHTTPClient(), log: StoreLog = .shared,
-                retryPolicy: RetryPolicy = RetryPolicy(),
-                allowedRoot: URL? = nil) {
+    public init(
+        http: HTTPClient = URLSessionHTTPClient(), log: StoreLog = .shared,
+        retryPolicy: RetryPolicy = RetryPolicy(),
+        allowedRoot: URL? = nil
+    ) {
         self.http = http
         self.log = log
         self.retryPolicy = retryPolicy
@@ -160,8 +174,9 @@ public actor DownloadManager {
     @discardableResult
     public func enqueue(_ request: DownloadRequest) async -> UUID {
         guard !jobs.keys.contains(request.id) else { return request.id }
-        jobs[request.id] = Job(request: request, state: .queued, task: nil,
-                               attempts: 1)
+        jobs[request.id] = Job(
+            request: request, state: .queued, task: nil,
+            attempts: 1)
         if !order.contains(request.id) {
             order.append(request.id)
         }
@@ -171,8 +186,10 @@ public actor DownloadManager {
 
     /// Observes state changes for one request. The closure runs off the main
     /// actor; hop to `MainActor` inside if the update touches UI.
-    public func observe(_ id: UUID,
-                        _ handler: @escaping @Sendable (DownloadRequest, DownloadState) -> Void) {
+    public func observe(
+        _ id: UUID,
+        _ handler: @escaping @Sendable (DownloadRequest, DownloadState) -> Void
+    ) {
         observers[id] = handler
         if let job = jobs[id] {
             handler(job.request, job.state)
@@ -229,7 +246,8 @@ public actor DownloadManager {
             return false
         }
         guard retryPolicy.shouldRetry(attempt: job.attempts),
-              let delay = retryPolicy.delay(beforeAttempt: job.attempts) else {
+            let delay = retryPolicy.delay(beforeAttempt: job.attempts)
+        else {
             return false
         }
         if delay > 0 {
@@ -328,44 +346,52 @@ public actor DownloadManager {
         }
         let existing = Self.fileSize(at: partialURL)
 
-        setState(.running(received: existing, total: request.expectedSize ?? existing),
-                 for: request.id)
+        setState(
+            .running(received: existing, total: request.expectedSize ?? existing),
+            for: request.id)
 
         do {
             guard request.url.scheme?.lowercased() == "https",
-                  request.url.host != nil, request.url.user == nil,
-                  request.url.password == nil else {
+                request.url.host != nil, request.url.user == nil,
+                request.url.password == nil
+            else {
                 throw StoreError.preconditionFailed(
                     "Downloads must use an HTTPS URL without embedded credentials.")
             }
-            var transfer = try await fetch(request, partialURL: partialURL,
-                                           resumeFrom: existing)
+            var transfer = try await fetch(
+                request, partialURL: partialURL,
+                resumeFrom: existing)
             if existing > 0,
-               !Self.isValidRangeResponse(transfer.response, startingAt: existing) {
+                !Self.isValidRangeResponse(transfer.response, startingAt: existing)
+            {
                 // The server ignored Range or returned an untrustworthy
                 // Content-Range. Restart cleanly rather than joining unrelated bytes.
                 try removePartialFile(at: partialURL)
-                transfer = try await fetch(request, partialURL: partialURL,
-                                           resumeFrom: 0)
+                transfer = try await fetch(
+                    request, partialURL: partialURL,
+                    resumeFrom: 0)
             }
 
             try Task.checkCancellation()
             let response = transfer.response
             guard response.url?.scheme?.lowercased() == "https",
-                  response.url?.host != nil,
-                  response.url?.user == nil,
-                  response.url?.password == nil else {
+                response.url?.host != nil,
+                response.url?.user == nil,
+                response.url?.password == nil
+            else {
                 throw StoreError.preconditionFailed(
                     "The download redirected away from a credential-free HTTPS URL.")
             }
             guard (200..<300).contains(response.statusCode) || response.statusCode == 206 else {
-                throw StoreError.httpStatus(code: response.statusCode,
-                                            url: request.url.absoluteString)
+                throw StoreError.httpStatus(
+                    code: response.statusCode,
+                    url: request.url.absoluteString)
             }
 
             setState(.verifying, for: request.id)
-            let finalURL = try finalize(partial: partialURL, request: request,
-                                        received: transfer.received)
+            let finalURL = try finalize(
+                partial: partialURL, request: request,
+                received: transfer.received)
             setState(.finished(finalURL), for: request.id)
             log.info("downloads", "Finished \(request.suggestedName)")
         } catch {
@@ -377,8 +403,9 @@ public actor DownloadManager {
             default:
                 _ = removePartial(for: request)
                 setState(.failed(error.localizedDescription), for: request.id)
-                log.error("downloads",
-                          "Failed \(request.suggestedName): \(error.localizedDescription)")
+                log.error(
+                    "downloads",
+                    "Failed \(request.suggestedName): \(error.localizedDescription)")
             }
         }
 
@@ -395,9 +422,12 @@ public actor DownloadManager {
         pump()
     }
 
-    private func fetch(_ request: DownloadRequest, partialURL: URL,
-                       resumeFrom: Int64) async throws
-        -> (response: HTTPURLResponse, received: Int64) {
+    private func fetch(
+        _ request: DownloadRequest, partialURL: URL,
+        resumeFrom: Int64
+    ) async throws
+        -> (response: HTTPURLResponse, received: Int64)
+    {
         var urlRequest = URLRequest(url: request.url)
         if resumeFrom > 0 {
             urlRequest.setValue("bytes=\(resumeFrom)-", forHTTPHeaderField: "Range")
@@ -420,31 +450,38 @@ public actor DownloadManager {
         try FileManager.default.removeItem(at: url)
     }
 
-    private static func isValidRangeResponse(_ response: HTTPURLResponse,
-                                             startingAt offset: Int64) -> Bool {
+    private static func isValidRangeResponse(
+        _ response: HTTPURLResponse,
+        startingAt offset: Int64
+    ) -> Bool {
         guard response.statusCode == 206,
-              let header = response.value(forHTTPHeaderField: "Content-Range"),
-              header.lowercased().hasPrefix("bytes ") else { return false }
+            let header = response.value(forHTTPHeaderField: "Content-Range"),
+            header.lowercased().hasPrefix("bytes ")
+        else { return false }
         let fields = header.dropFirst("bytes ".count)
             .split(separator: "/", omittingEmptySubsequences: false)
         guard fields.count == 2 else { return false }
         let bounds = fields[0].split(separator: "-", omittingEmptySubsequences: false)
         guard bounds.count == 2,
-              let start = Int64(bounds[0]),
-              let end = Int64(bounds[1]),
-              start == offset, end >= start else { return false }
+            let start = Int64(bounds[0]),
+            let end = Int64(bounds[1]),
+            start == offset, end >= start
+        else { return false }
         if fields[1] != "*", let total = Int64(fields[1]) {
             return total > end
         }
         return fields[1] == "*"
     }
 
-    private func finalize(partial: URL, request: DownloadRequest,
-                          received: Int64) throws -> URL {
+    private func finalize(
+        partial: URL, request: DownloadRequest,
+        received: Int64
+    ) throws -> URL {
         if let expected = request.expectedSize, expected > 0, received != expected {
             removePartial(for: request)
-            throw StoreError.checksumMismatch(expected: "\(expected) bytes",
-                                              actual: "\(received) bytes")
+            throw StoreError.checksumMismatch(
+                expected: "\(expected) bytes",
+                actual: "\(received) bytes")
         }
 
         if let expectedChecksum = request.expectedChecksum {
@@ -465,8 +502,9 @@ public actor DownloadManager {
 
         let destination = request.destination
         let manager = FileManager.default
-        try manager.createDirectory(at: destination.deletingLastPathComponent(),
-                                    withIntermediateDirectories: true)
+        try manager.createDirectory(
+            at: destination.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
         guard !manager.fileExists(atPath: destination.path) else {
             throw StoreError.preconditionFailed(
                 "A file appeared at the download destination; it was not overwritten.")
@@ -487,8 +525,9 @@ public actor DownloadManager {
         }
         // Progress must be monotonic even if notifications arrive reordered.
         if case .running(let oldReceived, _) = job.state,
-           case .running(let newReceived, _) = state,
-           newReceived < oldReceived {
+            case .running(let newReceived, _) = state,
+            newReceived < oldReceived
+        {
             return
         }
         job.state = state
@@ -500,17 +539,20 @@ public actor DownloadManager {
         observers[job.request.id]?(job.request, job.state)
     }
 
-    private func validateOutputPaths(for request: DownloadRequest,
-                                     partialURL: URL) throws {
+    private func validateOutputPaths(
+        for request: DownloadRequest,
+        partialURL: URL
+    ) throws {
         let destination = request.destination.standardizedFileURL
         guard destination.isFileURL,
-              !request.destination.path.split(separator: "/").contains(".."),
-              !destination.lastPathComponent.isEmpty,
-              destination.lastPathComponent != ".",
-              destination.lastPathComponent != "..",
-              !destination.lastPathComponent.unicodeScalars.contains(where: {
-                  CharacterSet.controlCharacters.contains($0)
-              }) else {
+            !request.destination.path.split(separator: "/").contains(".."),
+            !destination.lastPathComponent.isEmpty,
+            destination.lastPathComponent != ".",
+            destination.lastPathComponent != "..",
+            !destination.lastPathComponent.unicodeScalars.contains(where: {
+                CharacterSet.controlCharacters.contains($0)
+            })
+        else {
             throw StoreError.preconditionFailed("The download destination path is invalid.")
         }
 
@@ -597,23 +639,26 @@ public actor DownloadManager {
             guard directory.path == root.path || directory.path.hasPrefix(prefix) else {
                 return false
             }
-            let relative = directory.path == root.path
+            let relative =
+                directory.path == root.path
                 ? "" : String(directory.path.dropFirst(prefix.count))
             var cursor = root
             for component in relative.split(separator: "/") {
                 cursor.appendPathComponent(String(component), isDirectory: true)
                 guard FileManager.default.fileExists(atPath: cursor.path),
-                      let values = try? cursor.resourceValues(
+                    let values = try? cursor.resourceValues(
                         forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                      values.isDirectory == true, values.isSymbolicLink != true else {
+                    values.isDirectory == true, values.isSymbolicLink != true
+                else {
                     return false
                 }
             }
             return true
         }
         guard FileManager.default.fileExists(atPath: parent.path),
-              let values = try? parent.resourceValues(
-                forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
+            let values = try? parent.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        else { return false }
         return values.isDirectory == true && values.isSymbolicLink != true
     }
 
@@ -654,8 +699,9 @@ private final class DownloadSink: @unchecked Sendable {
     init(path: String, resumeFrom: Int64) throws {
         let manager = FileManager.default
         let fileURL = URL(fileURLWithPath: path)
-        try manager.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                    withIntermediateDirectories: true)
+        try manager.createDirectory(
+            at: fileURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
         if resumeFrom == 0 {
             if manager.fileExists(atPath: path) {
                 try manager.removeItem(at: fileURL)

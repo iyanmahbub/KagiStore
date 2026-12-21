@@ -1,3 +1,9 @@
+//
+//  PairingFileValidator.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Structural validation of a parsed pairing record plist. Checks

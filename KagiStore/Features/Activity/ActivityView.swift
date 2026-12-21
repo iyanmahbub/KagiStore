@@ -1,3 +1,9 @@
+//
+//  ActivityView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -15,9 +21,10 @@ struct ActivityView: View {
 
     private var visibleEntries: [StoreLog.Entry] {
         entries.reversed().filter { entry in
-            entry.level >= selectedLevel && (searchText.isEmpty
-                || entry.category.localizedCaseInsensitiveContains(searchText)
-                || entry.message.localizedCaseInsensitiveContains(searchText))
+            entry.level >= selectedLevel
+                && (searchText.isEmpty
+                    || entry.category.localizedCaseInsensitiveContains(searchText)
+                    || entry.message.localizedCaseInsensitiveContains(searchText))
         }
     }
 
@@ -25,9 +32,10 @@ struct ActivityView: View {
         List {
             Section {
                 if downloadStore.items.isEmpty {
-                    ContentUnavailableView("No recent jobs",
-                                           systemImage: "arrow.down.circle",
-                                           description: Text("Downloads and installs will appear here while they run and after they finish."))
+                    ContentUnavailableView(
+                        "No recent jobs",
+                        systemImage: "arrow.down.circle",
+                        description: Text("Downloads and installs will appear here while they run and after they finish."))
                 } else {
                     ForEach(downloadStore.items.reversed()) { item in
                         ActivityJobRow(item: item) { action in
@@ -59,9 +67,10 @@ struct ActivityView: View {
                     Text("Errors only").tag(LogLevel.error)
                 }
                 if visibleEntries.isEmpty {
-                    ContentUnavailableView(searchText.isEmpty ? "No log entries" : "No matching entries",
-                                           systemImage: "text.alignleft",
-                                           description: Text("KagiStore keeps a bounded, redacted diagnostic log on this device."))
+                    ContentUnavailableView(
+                        searchText.isEmpty ? "No log entries" : "No matching entries",
+                        systemImage: "text.alignleft",
+                        description: Text("KagiStore keeps a bounded, redacted diagnostic log on this device."))
                 } else {
                     ForEach(Array(visibleEntries.enumerated()), id: \.offset) { item in
                         LogEntryRow(entry: item.element)
@@ -89,10 +98,12 @@ struct ActivityView: View {
         }
         .onAppear(perform: refreshLog)
         .onChange(of: downloadStore.items) { _, _ in refreshLog() }
-        .sheet(isPresented: Binding(
-            get: { shareItems != nil },
-            set: { if !$0 { shareItems = nil } }
-        )) {
+        .sheet(
+            isPresented: Binding(
+                get: { shareItems != nil },
+                set: { if !$0 { shareItems = nil } }
+            )
+        ) {
             if let shareItems {
                 ShareSheet(items: shareItems)
             }

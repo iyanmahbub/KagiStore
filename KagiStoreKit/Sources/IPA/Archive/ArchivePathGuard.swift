@@ -1,3 +1,9 @@
+//
+//  ArchivePathGuard.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Rejects archive entry paths that would escape their destination.

@@ -1,3 +1,9 @@
+//
+//  KagiStoreWidgets.swift
+//  KagiStoreWidgets
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import WidgetKit
 import SwiftUI
 import KagiStoreKit
@@ -36,8 +42,10 @@ struct KagiStoreWidgetsBundle: WidgetBundle {
 
 struct LibraryHealthWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LibraryHealth",
-                            provider: LibraryHealthProvider()) { entry in
+        StaticConfiguration(
+            kind: "LibraryHealth",
+            provider: LibraryHealthProvider()
+        ) { entry in
             LibraryHealthView(entry: entry)
                 .containerBackground(for: .widget) {
                     WidgetTheme.accent.opacity(0.1)
@@ -61,13 +69,17 @@ struct LibraryHealthProvider: TimelineProvider {
         LibraryHealthEntry(date: Date(), updates: 3, expiring: 1, activeDownloads: 2)
     }
 
-    func getSnapshot(in context: Context,
-                     completion: @escaping (LibraryHealthEntry) -> Void) {
+    func getSnapshot(
+        in context: Context,
+        completion: @escaping (LibraryHealthEntry) -> Void
+    ) {
         completion(currentEntry())
     }
 
-    func getTimeline(in context: Context,
-                     completion: @escaping (Timeline<LibraryHealthEntry>) -> Void) {
+    func getTimeline(
+        in context: Context,
+        completion: @escaping (Timeline<LibraryHealthEntry>) -> Void
+    ) {
         let entry = currentEntry()
         // Refresh every 30 minutes; the store rewrites the timeline when
         // its data changes anyway.
@@ -80,10 +92,11 @@ struct LibraryHealthProvider: TimelineProvider {
         // reads the same JSON the app writes.
         let library = WidgetDataStore().loadLibrarySummary()
         let queue = WidgetDataStore().loadQueueDepth()
-        return LibraryHealthEntry(date: Date(),
-                                  updates: library.updates,
-                                  expiring: library.expiringSoon,
-                                  activeDownloads: queue)
+        return LibraryHealthEntry(
+            date: Date(),
+            updates: library.updates,
+            expiring: library.expiringSoon,
+            activeDownloads: queue)
     }
 }
 
@@ -154,8 +167,8 @@ struct WidgetDataStore {
 
     func loadLibrarySummary() -> LibrarySummary {
         guard let url = libraryFileURL(),
-              let data = try? Data(contentsOf: url),
-              let entries = try? JSONDecoder().decode([LibraryEntry].self, from: data)
+            let data = try? Data(contentsOf: url),
+            let entries = try? JSONDecoder().decode([LibraryEntry].self, from: data)
         else {
             return LibrarySummary(updates: 0, expiringSoon: 0)
         }
@@ -166,8 +179,8 @@ struct WidgetDataStore {
 
     func loadQueueDepth() -> Int {
         guard let url = queueFileURL(),
-              let data = try? Data(contentsOf: url),
-              let count = try? JSONDecoder().decode(Int.self, from: data)
+            let data = try? Data(contentsOf: url),
+            let count = try? JSONDecoder().decode(Int.self, from: data)
         else { return 0 }
         return count
     }
@@ -188,7 +201,9 @@ struct WidgetDataStore {
     }
 
     private func appSupport() -> URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory,
-                                 in: .userDomainMask).first
+        FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first
     }
 }

@@ -1,3 +1,9 @@
+//
+//  PackageInjector.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Where an injected dylib is placed inside the app bundle and how the
@@ -24,10 +30,12 @@ public struct InjectionOptions: Sendable, Codable, Equatable {
     /// Paths (inside the bundle) whose load commands should be stripped.
     public var removeLoadCommands: [String]
 
-    public init(loadPath: LoadPath = .executablePath,
-                folder: Folder = .frameworks,
-                injectIntoExtensions: Bool = false,
-                removeLoadCommands: [String] = []) {
+    public init(
+        loadPath: LoadPath = .executablePath,
+        folder: Folder = .frameworks,
+        injectIntoExtensions: Bool = false,
+        removeLoadCommands: [String] = []
+    ) {
         self.loadPath = loadPath
         self.folder = folder
         self.injectIntoExtensions = injectIntoExtensions
@@ -63,7 +71,8 @@ public struct PackageInjector: Sendable {
     public func inject(payloads: [URL], into appDirectory: URL) throws -> [String] {
         let fileManager = FileManager.default
         guard let bundle = Bundle(url: appDirectory),
-              let mainExecutable = bundle.executableURL else {
+            let mainExecutable = bundle.executableURL
+        else {
             throw InjectionError.notAnAppBundle
         }
 
@@ -83,8 +92,9 @@ public struct PackageInjector: Sendable {
                 staged.append(payload)
             case "deb":
                 let workspace = fileManager.temporaryDirectory
-                    .appendingPathComponent("KagiStore-inject-\(UUID().uuidString)",
-                                            isDirectory: true)
+                    .appendingPathComponent(
+                        "KagiStore-inject-\(UUID().uuidString)",
+                        isDirectory: true)
                 try fileManager.createDirectory(at: workspace, withIntermediateDirectories: true)
                 scratch = workspace
                 let entries = try DebArchive.entries(from: payload)
@@ -93,12 +103,16 @@ public struct PackageInjector: Sendable {
                     // deb arrive as loose inner files and are skipped.
                     guard entry.path.hasSuffix(".dylib") else { continue }
                     let target = workspace.appendingPathComponent(entry.path)
-                    try fileManager.createDirectory(at: target.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
+                    try fileManager.createDirectory(
+                        at: target.deletingLastPathComponent(),
+                        withIntermediateDirectories: true)
                     if entry.isSymlink {
                         let destination = String(decoding: entry.data, as: UTF8.self)
-                        guard !ZipArchiveReader.symlinkTarget(destination,
-                                                              escapes: entry.path) else {
+                        guard
+                            !ZipArchiveReader.symlinkTarget(
+                                destination,
+                                escapes: entry.path)
+                        else {
                             throw InjectionError.unsafeSymlinkTarget(entry.path)
                         }
                         try? fileManager.removeItem(at: target)
@@ -121,8 +135,9 @@ public struct PackageInjector: Sendable {
             let fileManager = FileManager.default
             switch url.pathExtension.lowercased() {
             case "dylib":
-                let destination = destinationURL(for: url.lastPathComponent,
-                                                 in: appDirectory)
+                let destination = destinationURL(
+                    for: url.lastPathComponent,
+                    in: appDirectory)
                 try? fileManager.removeItem(at: destination)
                 try fileManager.createDirectory(
                     at: destination.deletingLastPathComponent(),
@@ -130,17 +145,20 @@ public struct PackageInjector: Sendable {
                 try fileManager.copyItem(at: url, to: destination)
                 copiedDylibs.append(destination)
             case "framework":
-                let destination = appDirectory
+                let destination =
+                    appDirectory
                     .appendingPathComponent("Frameworks")
                     .appendingPathComponent(url.lastPathComponent)
                 if fileManager.fileExists(atPath: destination.path) {
                     try? fileManager.removeItem(at: destination)
                 }
-                try fileManager.createDirectory(at: destination.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
+                try fileManager.createDirectory(
+                    at: destination.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
                 try fileManager.copyItem(at: url, to: destination)
                 if let frameworkBundle = Bundle(url: destination),
-                   let frameworkExecutable = frameworkBundle.executableURL {
+                    let frameworkExecutable = frameworkBundle.executableURL
+                {
                     copiedDylibs.append(frameworkExecutable)
                 }
             case "bundle":
@@ -166,8 +184,9 @@ public struct PackageInjector: Sendable {
         // Link each dylib into the main executable.
         for dylib in copiedDylibs {
             let name = dylib.lastPathComponent
-            let reference = loadReference(for: dylib, appDirectory: appDirectory,
-                                          mainExecutable: mainExecutable)
+            let reference = loadReference(
+                for: dylib, appDirectory: appDirectory,
+                mainExecutable: mainExecutable)
             do {
                 var image = try MachOImage(data: Data(contentsOf: mainExecutable))
                 try image.addLoadDylib(reference)
@@ -192,9 +211,10 @@ public struct PackageInjector: Sendable {
                     continue
                 }
                 for dylib in copiedDylibs {
-                    let reference = extensionReference(for: dylib,
-                                                       appDirectory: appDirectory,
-                                                       extensionExecutable: extensionExecutable)
+                    let reference = extensionReference(
+                        for: dylib,
+                        appDirectory: appDirectory,
+                        extensionExecutable: extensionExecutable)
                     do {
                         var image = try MachOImage(data: Data(contentsOf: extensionExecutable))
                         try image.addLoadDylib(reference)
@@ -225,8 +245,10 @@ public struct PackageInjector: Sendable {
     /// The load path written for the main executable: frameworks live in
     /// `Frameworks/`, which pairs with `@executable_path/Frameworks/…`,
     /// while root placement pairs with `@executable_path/…`.
-    private func loadReference(for dylib: URL, appDirectory: URL,
-                               mainExecutable: URL) -> String {
+    private func loadReference(
+        for dylib: URL, appDirectory: URL,
+        mainExecutable: URL
+    ) -> String {
         let name = dylib.lastPathComponent
         let parent = dylib.deletingLastPathComponent()
         if parent.pathExtension == "framework" {
@@ -247,8 +269,10 @@ public struct PackageInjector: Sendable {
     }
 
     /// The load path an extension executable needs to reach the same file.
-    private func extensionReference(for dylib: URL, appDirectory: URL,
-                                    extensionExecutable: URL) -> String {
+    private func extensionReference(
+        for dylib: URL, appDirectory: URL,
+        extensionExecutable: URL
+    ) -> String {
         let name = dylib.lastPathComponent
         let parent = dylib.deletingLastPathComponent()
         let container = parent.pathExtension == "framework" ? parent.lastPathComponent : nil
@@ -277,11 +301,14 @@ public struct PackageInjector: Sendable {
 
     // MARK: - Mach-O edits
 
-    private func rewriteImages(in appDirectory: URL,
-                               _ body: (inout MachOImage) -> Void) throws {
+    private func rewriteImages(
+        in appDirectory: URL,
+        _ body: (inout MachOImage) -> Void
+    ) throws {
         let fileManager = FileManager.default
-        let walker = fileManager.enumerator(at: appDirectory,
-                                            includingPropertiesForKeys: nil)
+        let walker = fileManager.enumerator(
+            at: appDirectory,
+            includingPropertiesForKeys: nil)
         while let item = walker?.nextObject() as? URL {
             guard item.pathExtension.isEmpty == false else { continue }
             let data = try? Data(contentsOf: item)
@@ -300,14 +327,16 @@ public struct PackageInjector: Sendable {
             "/Library/MobileSubstrate/DynamicLibraries/Library.dylib",
         ]
         guard let data = try? Data(contentsOf: dylib),
-              var image = try? MachOImage(data: data) else { return }
+            var image = try? MachOImage(data: data)
+        else { return }
         var changed = false
         for path in substratePaths {
             if image.dylibLoadPaths.contains(path) {
                 let name = dylib.lastPathComponent
                 let replacement: String
                 if dylib.deletingLastPathComponent().lastPathComponent == "Frameworks",
-                   dylib.path.contains(".framework/") {
+                    dylib.path.contains(".framework/")
+                {
                     replacement = "@rpath/\(dylib.lastPathComponent)/\(executableName(in: dylib))"
                 } else {
                     replacement = "@rpath/\(name)"

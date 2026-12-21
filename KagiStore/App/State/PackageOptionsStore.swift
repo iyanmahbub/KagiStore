@@ -1,3 +1,9 @@
+//
+//  PackageOptionsStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import KagiStoreKit
@@ -26,7 +32,8 @@ final class PackageOptionsStore: ObservableObject {
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
-           let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+            let saved = try? JSONDecoder().decode(Saved.self, from: data)
+        {
             options = saved.options ?? PackageEditOptions()
             injectionOptions = saved.injectionOptions ?? InjectionOptions()
             selectedAppGroups = saved.appGroups ?? []
@@ -44,9 +51,10 @@ final class PackageOptionsStore: ObservableObject {
     }
 
     private func save() {
-        let saved = Saved(options: options,
-                          injectionOptions: injectionOptions,
-                          appGroups: selectedAppGroups)
+        let saved = Saved(
+            options: options,
+            injectionOptions: injectionOptions,
+            appGroups: selectedAppGroups)
         if let data = try? JSONEncoder().encode(saved) {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
         }

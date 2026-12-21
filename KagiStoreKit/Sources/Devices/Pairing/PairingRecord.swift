@@ -1,3 +1,9 @@
+//
+//  PairingRecord.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A pairing record that lets this app talk to a device's developer
@@ -32,9 +38,11 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
     /// Where the record came from, for the UI's provenance line.
     public let originDescription: String?
 
-    public init(deviceUDID: String, deviceName: String, tag: String = "default",
-                format: Format = .lockdown, createdAt: Date = Date(),
-                payload: Data, originDescription: String? = nil) {
+    public init(
+        deviceUDID: String, deviceName: String, tag: String = "default",
+        format: Format = .lockdown, createdAt: Date = Date(),
+        payload: Data, originDescription: String? = nil
+    ) {
         self.deviceUDID = deviceUDID
         self.deviceName = deviceName
         self.tag = tag
@@ -56,10 +64,13 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
     /// and `HostID`) and remote-pairing identity plists (with `Identifier`
     /// and device keys), extracting the UDID and name the list UI shows.
     public static func importPlist(_ data: Data, origin: String? = nil) throws -> PairingRecord {
-        guard let plist = try? PropertyListSerialization.propertyList(from: data,
-                                                                     options: [],
-                                                                     format: nil),
-              let root = plist as? [String: Any] else {
+        guard
+            let plist = try? PropertyListSerialization.propertyList(
+                from: data,
+                options: [],
+                format: nil),
+            let root = plist as? [String: Any]
+        else {
             throw PairingError.unreadable("not a property list")
         }
 
@@ -79,7 +90,8 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
 
         // Remote-pairing identities carry `Identifier` plus key material.
         if let identifier = root["Identifier"] as? String,
-           root["DevicePublicKey"] != nil || root["altIRK"] != nil {
+            root["DevicePublicKey"] != nil || root["altIRK"] != nil
+        {
             let name = root["DeviceName"] as? String ?? "iPhone"
             return PairingRecord(
                 deviceUDID: identifier,
@@ -96,13 +108,15 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
 
     /// Serializes the record back to a plist for export.
     public func exportPlist() throws -> Data {
-        try PropertyListSerialization.data(fromPropertyList: payloadAsDictionary(),
-                                           format: .binary, options: 0)
+        try PropertyListSerialization.data(
+            fromPropertyList: payloadAsDictionary(),
+            format: .binary, options: 0)
     }
 
     private func payloadAsDictionary() -> [String: Any] {
-        (try? PropertyListSerialization.propertyList(from: payload,
-                                                     options: [], format: nil))
+        (try? PropertyListSerialization.propertyList(
+            from: payload,
+            options: [], format: nil))
             as? [String: Any] ?? ["RawPayload": payload]
     }
 
@@ -147,7 +161,8 @@ public struct PairingVault: Codable, Sendable {
     /// The record installs use by default.
     public var preferred: PairingRecord? {
         if let preferredUDID,
-           let match = records.first(where: { $0.deviceUDID == preferredUDID }) {
+            let match = records.first(where: { $0.deviceUDID == preferredUDID })
+        {
             return match
         }
         return records.first

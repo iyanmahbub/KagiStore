@@ -1,6 +1,12 @@
+//
+//  NovaDNSDynamicClientTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 import XCTest
 @testable import KagiStoreKit
@@ -34,8 +40,10 @@ final class NovaDNSDynamicClientTests: XCTestCase {
             throw URLError(.unsupportedURL)
         }
 
-        func bytes(for request: URLRequest, limit: Int64?,
-                   onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void) async throws -> HTTPURLResponse {
+        func bytes(
+            for request: URLRequest, limit: Int64?,
+            onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void
+        ) async throws -> HTTPURLResponse {
             throw URLError(.unsupportedURL)
         }
     }

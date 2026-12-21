@@ -1,3 +1,9 @@
+//
+//  ZstdDecoder.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A zstd decoder for archive entries.
@@ -13,8 +19,10 @@ enum ZstdDecoder {
         case outputLimitExceeded
     }
 
-    static func decode(_ data: Data,
-                       maximumOutputBytes: Int? = nil) throws -> Data {
+    static func decode(
+        _ data: Data,
+        maximumOutputBytes: Int? = nil
+    ) throws -> Data {
         if let maximumOutputBytes, maximumOutputBytes < 0 {
             throw ZstdError.outputLimitExceeded
         }
@@ -49,11 +57,13 @@ enum ZstdDecoder {
                 guard position < bytes.count else {
                     throw ZstdError.malformed("truncated zstd frame")
                 }
-                position += 1 // window descriptor
+                position += 1  // window descriptor
             }
             let didSizes = [0, 1, 2, 4]
             position += didSizes[Int(dictionaryID)]
-            let fcsSize = fcsFlag == 0 ? (single == 1 ? 1 : 0)
+            let fcsSize =
+                fcsFlag == 0
+                ? (single == 1 ? 1 : 0)
                 : fcsFlag == 1 ? 2 : fcsFlag == 2 ? 4 : 8
             position += fcsSize
             guard position <= bytes.count else {
@@ -77,27 +87,32 @@ enum ZstdDecoder {
                     guard position + blockSize <= bytes.count else {
                         throw ZstdError.malformed("truncated zstd block")
                     }
-                    try ensureCapacity(adding: blockSize, to: out,
-                                       maximum: maximumOutputBytes)
+                    try ensureCapacity(
+                        adding: blockSize, to: out,
+                        maximum: maximumOutputBytes)
                     out.append(contentsOf: bytes[position..<(position + blockSize)])
                     position += blockSize
                 case 1:
                     guard position < bytes.count else {
                         throw ZstdError.malformed("truncated zstd block")
                     }
-                    try ensureCapacity(adding: blockSize, to: out,
-                                       maximum: maximumOutputBytes)
-                    out.append(contentsOf: repeatElement(bytes[position],
-                                                         count: blockSize))
+                    try ensureCapacity(
+                        adding: blockSize, to: out,
+                        maximum: maximumOutputBytes)
+                    out.append(
+                        contentsOf: repeatElement(
+                            bytes[position],
+                            count: blockSize))
                     position += 1
                 case 2:
                     guard position + blockSize <= bytes.count else {
                         throw ZstdError.malformed("truncated zstd block")
                     }
-                    try decodeBlock(&context,
-                                    bytes: Array(bytes[position..<(position + blockSize)]),
-                                    out: &out, frameStart: frameStart,
-                                    maximumOutputBytes: maximumOutputBytes)
+                    try decodeBlock(
+                        &context,
+                        bytes: Array(bytes[position..<(position + blockSize)]),
+                        out: &out, frameStart: frameStart,
+                        maximumOutputBytes: maximumOutputBytes)
                     position += blockSize
                 default:
                     throw ZstdError.malformed("bad zstd block type")
@@ -116,12 +131,15 @@ enum ZstdDecoder {
 
     // MARK: - Frame decoding
 
-    private static func ensureCapacity(adding count: Int, to output: Data,
-                                       maximum: Int?) throws {
+    private static func ensureCapacity(
+        adding count: Int, to output: Data,
+        maximum: Int?
+    ) throws {
         guard count >= 0 else { throw ZstdError.outputLimitExceeded }
         guard let maximum else { return }
         guard output.count <= maximum,
-              count <= maximum - output.count else {
+            count <= maximum - output.count
+        else {
             throw ZstdError.outputLimitExceeded
         }
     }
@@ -138,10 +156,12 @@ enum ZstdDecoder {
         var repeatOffsets = [1, 4, 8]
     }
 
-    private static func decodeBlock(_ context: inout SequenceContext,
-                                    bytes p: [UInt8], out: inout Data,
-                                    frameStart: Int,
-                                    maximumOutputBytes: Int?) throws {
+    private static func decodeBlock(
+        _ context: inout SequenceContext,
+        bytes p: [UInt8], out: inout Data,
+        frameStart: Int,
+        maximumOutputBytes: Int?
+    ) throws {
         guard !p.isEmpty else {
             throw ZstdError.malformed("empty zstd block")
         }
@@ -176,7 +196,8 @@ enum ZstdDecoder {
             } else if sizeFlag == 2 {
                 guard p.count >= 4 else { throw ZstdError.malformed("bad block header") }
                 streams = 4
-                let value = UInt32(p[0]) | (UInt32(p[1]) << 8)
+                let value =
+                    UInt32(p[0]) | (UInt32(p[1]) << 8)
                     | (UInt32(p[2]) << 16) | (UInt32(p[3]) << 24)
                 rawSize = Int((value >> 4) & 0x3FFF)
                 compressedSize = Int((value >> 18) & 0x3FFF)
@@ -184,7 +205,8 @@ enum ZstdDecoder {
             } else {
                 guard p.count >= 5 else { throw ZstdError.malformed("bad block header") }
                 streams = 4
-                let value = UInt64(p[0]) | (UInt64(p[1]) << 8)
+                let value =
+                    UInt64(p[0]) | (UInt64(p[1]) << 8)
                     | (UInt64(p[2]) << 16) | (UInt64(p[3]) << 24)
                     | (UInt64(p[4]) << 32)
                 rawSize = Int((value >> 4) & 0x3_FFFF)
@@ -193,8 +215,9 @@ enum ZstdDecoder {
             }
         }
 
-        try ensureCapacity(adding: rawSize, to: out,
-                           maximum: maximumOutputBytes)
+        try ensureCapacity(
+            adding: rawSize, to: out,
+            maximum: maximumOutputBytes)
         var literals: [UInt8]
         var position = headerLength
         if literalType == 0 {
@@ -216,8 +239,9 @@ enum ZstdDecoder {
             var cursor = position
             var remaining = compressedSize
             if literalType == 2 {
-                let used = try readHuffmanTable(&context.huffman,
-                                                bytes: Array(p[cursor..<(cursor + remaining)]))
+                let used = try readHuffmanTable(
+                    &context.huffman,
+                    bytes: Array(p[cursor..<(cursor + remaining)]))
                 context.huffmanReady = true
                 cursor += used
                 remaining -= used
@@ -227,8 +251,9 @@ enum ZstdDecoder {
             let section = Array(p[cursor..<(cursor + remaining)])
             literals = [UInt8](repeating: 0, count: rawSize)
             if streams == 1 {
-                try huffmanStream(context.huffman, bytes: section,
-                                  out: &literals, count: rawSize)
+                try huffmanStream(
+                    context.huffman, bytes: section,
+                    out: &literals, count: rawSize)
             } else {
                 guard section.count >= 6 else {
                     throw ZstdError.malformed("bad literal streams")
@@ -242,19 +267,23 @@ enum ZstdDecoder {
                 let s4 = section.count - 6 - s1 - s2 - s3
                 let segment = (rawSize + 3) / 4
                 let base = 6
-                try huffmanStream(context.huffman,
-                                  bytes: Array(section[base..<(base + s1)]),
-                                  out: &literals, count: segment, at: 0)
-                try huffmanStream(context.huffman,
-                                  bytes: Array(section[(base + s1)..<(base + s1 + s2)]),
-                                  out: &literals, count: segment, at: segment)
-                try huffmanStream(context.huffman,
-                                  bytes: Array(section[(base + s1 + s2)..<(base + s1 + s2 + s3)]),
-                                  out: &literals, count: segment, at: segment * 2)
-                try huffmanStream(context.huffman,
-                                  bytes: Array(section[(base + s1 + s2 + s3)...]),
-                                  out: &literals, count: rawSize - 3 * segment,
-                                  at: segment * 3)
+                try huffmanStream(
+                    context.huffman,
+                    bytes: Array(section[base..<(base + s1)]),
+                    out: &literals, count: segment, at: 0)
+                try huffmanStream(
+                    context.huffman,
+                    bytes: Array(section[(base + s1)..<(base + s1 + s2)]),
+                    out: &literals, count: segment, at: segment)
+                try huffmanStream(
+                    context.huffman,
+                    bytes: Array(section[(base + s1 + s2)..<(base + s1 + s2 + s3)]),
+                    out: &literals, count: segment, at: segment * 2)
+                try huffmanStream(
+                    context.huffman,
+                    bytes: Array(section[(base + s1 + s2 + s3)...]),
+                    out: &literals, count: rawSize - 3 * segment,
+                    at: segment * 3)
             }
             position += compressedSize
         }
@@ -301,20 +330,23 @@ enum ZstdDecoder {
         position += 1
 
         var used = 0
-        try readSequenceTable(&context.lengthTable, ready: &context.lengthReady,
-                              mode: Int(modes >> 6), bytes: Array(p[position...]),
-                              defaults: lengthDefault, defaultCount: 36,
-                              defaultLog: 6, maxSymbol: 35, maxLog: 9, used: &used)
+        try readSequenceTable(
+            &context.lengthTable, ready: &context.lengthReady,
+            mode: Int(modes >> 6), bytes: Array(p[position...]),
+            defaults: lengthDefault, defaultCount: 36,
+            defaultLog: 6, maxSymbol: 35, maxLog: 9, used: &used)
         position += used
-        try readSequenceTable(&context.offsetTable, ready: &context.offsetReady,
-                              mode: Int((modes >> 4) & 3), bytes: Array(p[position...]),
-                              defaults: offsetDefault, defaultCount: 29,
-                              defaultLog: 5, maxSymbol: 31, maxLog: 8, used: &used)
+        try readSequenceTable(
+            &context.offsetTable, ready: &context.offsetReady,
+            mode: Int((modes >> 4) & 3), bytes: Array(p[position...]),
+            defaults: offsetDefault, defaultCount: 29,
+            defaultLog: 5, maxSymbol: 31, maxLog: 8, used: &used)
         position += used
-        try readSequenceTable(&context.matchTable, ready: &context.matchReady,
-                              mode: Int((modes >> 2) & 3), bytes: Array(p[position...]),
-                              defaults: matchDefault, defaultCount: 53,
-                              defaultLog: 6, maxSymbol: 52, maxLog: 9, used: &used)
+        try readSequenceTable(
+            &context.matchTable, ready: &context.matchReady,
+            mode: Int((modes >> 2) & 3), bytes: Array(p[position...]),
+            defaults: matchDefault, defaultCount: 53,
+            defaultLog: 6, maxSymbol: 52, maxLog: 9, used: &used)
         position += used
 
         guard position < p.count else {
@@ -330,8 +362,9 @@ enum ZstdDecoder {
         var literalPosition = 0
         for index in 0..<sequenceCount {
             guard lengthState < context.lengthTable.symbols.count,
-                  offsetState < context.offsetTable.symbols.count,
-                  matchState < context.matchTable.symbols.count else {
+                offsetState < context.offsetTable.symbols.count,
+                matchState < context.matchTable.symbols.count
+            else {
                 throw ZstdError.malformed("bad sequence state")
             }
             let lengthCode = Int(context.lengthTable.symbols[lengthState])
@@ -340,11 +373,14 @@ enum ZstdDecoder {
             guard lengthCode <= 35, matchCode <= 52, offsetCode <= 31 else {
                 throw ZstdError.malformed("bad sequence symbol")
             }
-            let offsetValue = (UInt64(1) << offsetCode)
+            let offsetValue =
+                (UInt64(1) << offsetCode)
                 + reader.read(offsetCode)
-            let matchLength = UInt64(matchBases[matchCode])
+            let matchLength =
+                UInt64(matchBases[matchCode])
                 + reader.read(Int(matchBits[matchCode]))
-            let literalLength = UInt64(lengthBases[lengthCode])
+            let literalLength =
+                UInt64(lengthBases[lengthCode])
                 + reader.read(Int(lengthBits[lengthCode]))
 
             var offset: UInt64
@@ -376,8 +412,9 @@ enum ZstdDecoder {
             guard literalPosition + literalCount <= literals.count else {
                 throw ZstdError.malformed("literal overrun")
             }
-            try ensureCapacity(adding: literalCount, to: out,
-                               maximum: maximumOutputBytes)
+            try ensureCapacity(
+                adding: literalCount, to: out,
+                maximum: maximumOutputBytes)
             out.append(contentsOf: literals[literalPosition..<(literalPosition + literalCount)])
             literalPosition += literalCount
 
@@ -388,27 +425,32 @@ enum ZstdDecoder {
             guard matchCount >= 0 else {
                 throw ZstdError.malformed("bad match length")
             }
-            try ensureCapacity(adding: matchCount, to: out,
-                               maximum: maximumOutputBytes)
+            try ensureCapacity(
+                adding: matchCount, to: out,
+                maximum: maximumOutputBytes)
             let source = out.count - Int(offset)
             for step in 0..<matchCount {
                 out.append(out[source + step])
             }
 
             if index + 1 < sequenceCount {
-                lengthState = Int(context.lengthTable.bases[lengthState])
+                lengthState =
+                    Int(context.lengthTable.bases[lengthState])
                     + Int(reader.read(Int(context.lengthTable.bits[lengthState])))
-                matchState = Int(context.matchTable.bases[matchState])
+                matchState =
+                    Int(context.matchTable.bases[matchState])
                     + Int(reader.read(Int(context.matchTable.bits[matchState])))
-                offsetState = Int(context.offsetTable.bases[offsetState])
+                offsetState =
+                    Int(context.offsetTable.bases[offsetState])
                     + Int(reader.read(Int(context.offsetTable.bits[offsetState])))
             }
         }
         guard literalPosition <= literals.count else {
             throw ZstdError.malformed("literal overrun")
         }
-        try ensureCapacity(adding: literals.count - literalPosition, to: out,
-                           maximum: maximumOutputBytes)
+        try ensureCapacity(
+            adding: literals.count - literalPosition, to: out,
+            maximum: maximumOutputBytes)
         out.append(contentsOf: literals[literalPosition...])
     }
 
@@ -420,8 +462,10 @@ enum ZstdDecoder {
         var log = 0
     }
 
-    private static func readHuffmanTable(_ table: inout HuffmanTable,
-                                         bytes p: [UInt8]) throws -> Int {
+    private static func readHuffmanTable(
+        _ table: inout HuffmanTable,
+        bytes p: [UInt8]
+    ) throws -> Int {
         guard !p.isEmpty else { throw ZstdError.malformed("bad Huffman table") }
         let header = p[0]
         var weights = [UInt8]()
@@ -443,9 +487,10 @@ enum ZstdDecoder {
             }
             var tableStorage = FSETable()
             var used = 0
-            try fseReadDescription(Array(p[1..<(1 + fseBytes)]),
-                                   maxSymbol: 255, maxLog: 6,
-                                   table: &tableStorage, used: &used)
+            try fseReadDescription(
+                Array(p[1..<(1 + fseBytes)]),
+                maxSymbol: 255, maxLog: 6,
+                table: &tableStorage, used: &used)
             guard used <= fseBytes else {
                 throw ZstdError.malformed("bad Huffman table")
             }
@@ -456,7 +501,8 @@ enum ZstdDecoder {
             var s2 = Int(reader.read(tableStorage.log))
             while weights.count < 255 {
                 guard s1 < tableStorage.symbols.count,
-                      s2 < tableStorage.symbols.count else {
+                    s2 < tableStorage.symbols.count
+                else {
                     throw ZstdError.malformed("bad Huffman weights")
                 }
                 weights.append(tableStorage.symbols[s1])
@@ -480,8 +526,10 @@ enum ZstdDecoder {
             : 1 + Int(header)
     }
 
-    private static func buildHuffman(_ table: inout HuffmanTable,
-                                     weights w: [UInt8]) throws {
+    private static func buildHuffman(
+        _ table: inout HuffmanTable,
+        weights w: [UInt8]
+    ) throws {
         var sum: UInt32 = 0
         for weight in w where weight > 0 {
             sum &+= 1 << (weight - 1)
@@ -525,9 +573,11 @@ enum ZstdDecoder {
         }
     }
 
-    private static func huffmanStream(_ table: HuffmanTable, bytes p: [UInt8],
-                                      out: inout [UInt8], count: Int,
-                                      at offset: Int = 0) throws {
+    private static func huffmanStream(
+        _ table: HuffmanTable, bytes p: [UInt8],
+        out: inout [UInt8], count: Int,
+        at offset: Int = 0
+    ) throws {
         guard var reader = BackwardReader(bytes: p) else {
             throw ZstdError.malformed("bad Huffman stream")
         }
@@ -553,8 +603,10 @@ enum ZstdDecoder {
         var size = 0
     }
 
-    private static func fseBuild(_ table: inout FSETable, normal: [Int16],
-                                 symbolCount: Int, log: Int) throws {
+    private static func fseBuild(
+        _ table: inout FSETable, normal: [Int16],
+        symbolCount: Int, log: Int
+    ) throws {
         let size = 1 << log
         table.log = log
         table.size = size
@@ -602,9 +654,11 @@ enum ZstdDecoder {
         }
     }
 
-    private static func fseReadDescription(_ p: [UInt8], maxSymbol: Int,
-                                           maxLog: Int, table: inout FSETable,
-                                           used: inout Int) throws {
+    private static func fseReadDescription(
+        _ p: [UInt8], maxSymbol: Int,
+        maxLog: Int, table: inout FSETable,
+        used: inout Int
+    ) throws {
         guard !p.isEmpty else { throw ZstdError.malformed("bad FSE description") }
         let log = Int(p[0] & 0x0F) + 5
         guard log <= maxLog else { throw ZstdError.malformed("bad FSE log") }
@@ -665,24 +719,28 @@ enum ZstdDecoder {
         guard remaining == 1 else { throw ZstdError.malformed("bad FSE description") }
         used = (bitPosition + 7) >> 3
         guard used <= p.count else { throw ZstdError.malformed("bad FSE description") }
-        try fseBuild(&table, normal: Array(normal.prefix(symbol)),
-                     symbolCount: symbol, log: log)
+        try fseBuild(
+            &table, normal: Array(normal.prefix(symbol)),
+            symbolCount: symbol, log: log)
     }
 
     // MARK: - Sequence tables
 
-    private static func readSequenceTable(_ table: inout FSETable,
-                                          ready: inout Bool, mode: Int,
-                                          bytes p: [UInt8],
-                                          defaults: [Int16], defaultCount: Int,
-                                          defaultLog: Int, maxSymbol: Int,
-                                          maxLog: Int, used: inout Int) throws {
+    private static func readSequenceTable(
+        _ table: inout FSETable,
+        ready: inout Bool, mode: Int,
+        bytes p: [UInt8],
+        defaults: [Int16], defaultCount: Int,
+        defaultLog: Int, maxSymbol: Int,
+        maxLog: Int, used: inout Int
+    ) throws {
         used = 0
         switch mode {
         case 0:
             ready = true
-            try fseBuild(&table, normal: defaults, symbolCount: defaultCount,
-                         log: defaultLog)
+            try fseBuild(
+                &table, normal: defaults, symbolCount: defaultCount,
+                log: defaultLog)
         case 1:
             guard !p.isEmpty else { throw ZstdError.malformed("bad sequence table") }
             table.log = 0
@@ -694,8 +752,9 @@ enum ZstdDecoder {
             ready = true
         case 2:
             ready = true
-            try fseReadDescription(p, maxSymbol: maxSymbol, maxLog: maxLog,
-                                   table: &table, used: &used)
+            try fseReadDescription(
+                p, maxSymbol: maxSymbol, maxLog: maxLog,
+                table: &table, used: &used)
         default:
             guard ready else { throw ZstdError.malformed("missing sequence table") }
         }

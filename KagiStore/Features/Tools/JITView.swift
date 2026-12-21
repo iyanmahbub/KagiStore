@@ -1,3 +1,9 @@
+//
+//  JITView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -79,9 +85,11 @@ struct JITView: View {
             .pickerStyle(.menu)
 
             HStack {
-                PrimaryButton(title: isRunning ? "Running…" : "Run",
-                              systemImage: "play.fill",
-                              isEnabled: !selectedScript.isEmpty && !isRunning) {
+                PrimaryButton(
+                    title: isRunning ? "Running…" : "Run",
+                    systemImage: "play.fill",
+                    isEnabled: !selectedScript.isEmpty && !isRunning
+                ) {
                     runScript()
                 }
                 Button("Clear") {
@@ -140,26 +148,29 @@ struct JITView: View {
     /// Small built-in scripts that exercise the restricted host API.
     private static func builtinScripts() -> [JITScript] {
         [
-            JITScript(bundleIdentifier: "kagi.diag.environment",
-                      name: "Environment report",
-                      source: """
-                      kagi.log("bundle: " + app.bundleIdentifier);
-                      kagi.launch([], {});
-                      """),
-            JITScript(bundleIdentifier: "kagi.diag.arguments",
-                      name: "Forward FPS arguments",
-                      source: """
-                      kagi.log("requesting 60 fps");
-                      kagi.launch(["--fps", "60"], { GL_ES: "3" });
-                      """),
-            JITScript(bundleIdentifier: "kagi.diag.stress",
-                      name: "Warm-up loop",
-                      source: """
-                      for (var i = 0; i < 5; i++) {
-                        kagi.log("warm " + i);
-                      }
-                      kagi.launch([], {});
-                      """),
+            JITScript(
+                bundleIdentifier: "kagi.diag.environment",
+                name: "Environment report",
+                source: """
+                    kagi.log("bundle: " + app.bundleIdentifier);
+                    kagi.launch([], {});
+                    """),
+            JITScript(
+                bundleIdentifier: "kagi.diag.arguments",
+                name: "Forward FPS arguments",
+                source: """
+                    kagi.log("requesting 60 fps");
+                    kagi.launch(["--fps", "60"], { GL_ES: "3" });
+                    """),
+            JITScript(
+                bundleIdentifier: "kagi.diag.stress",
+                name: "Warm-up loop",
+                source: """
+                    for (var i = 0; i < 5; i++) {
+                      kagi.log("warm " + i);
+                    }
+                    kagi.launch([], {});
+                    """),
         ]
     }
 }

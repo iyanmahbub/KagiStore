@@ -1,3 +1,9 @@
+//
+//  CredentialVault.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Errors raised while reading or writing the credential vault.
@@ -52,28 +58,29 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
     public func store(_ secret: Data, forKey key: String) throws {
         try queue.sync {
             #if canImport(Security)
-            let query: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: service,
-                kSecAttrAccount as String: key,
-            ]
-            var update = [String: Any]()
-            update[kSecValueData as String] = secret
-            let updateStatus = SecItemUpdate(query as CFDictionary,
-                                             update as CFDictionary)
-            if updateStatus == errSecItemNotFound {
-                var add = query
-                add[kSecValueData as String] = secret
-                add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-                let addStatus = SecItemAdd(add as CFDictionary, nil)
-                guard addStatus == errSecSuccess else {
+                let query: [String: Any] = [
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: service,
+                    kSecAttrAccount as String: key,
+                ]
+                var update = [String: Any]()
+                update[kSecValueData as String] = secret
+                let updateStatus = SecItemUpdate(
+                    query as CFDictionary,
+                    update as CFDictionary)
+                if updateStatus == errSecItemNotFound {
+                    var add = query
+                    add[kSecValueData as String] = secret
+                    add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                    let addStatus = SecItemAdd(add as CFDictionary, nil)
+                    guard addStatus == errSecSuccess else {
+                        throw VaultError.accessDenied
+                    }
+                } else if updateStatus != errSecSuccess {
                     throw VaultError.accessDenied
                 }
-            } else if updateStatus != errSecSuccess {
-                throw VaultError.accessDenied
-            }
             #else
-            throw VaultError.platformUnavailable
+                throw VaultError.platformUnavailable
             #endif
         }
     }
@@ -81,24 +88,24 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
     public func read(forKey key: String) throws -> Data {
         try queue.sync {
             #if canImport(Security)
-            let query: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: service,
-                kSecAttrAccount as String: key,
-                kSecReturnData as String: true,
-                kSecMatchLimit as String: kSecMatchLimitOne,
-            ]
-            var result: CFTypeRef?
-            let status = SecItemCopyMatching(query as CFDictionary, &result)
-            if status == errSecItemNotFound {
-                throw VaultError.notFound
-            }
-            guard status == errSecSuccess, let data = result as? Data else {
-                throw VaultError.accessDenied
-            }
-            return data
+                let query: [String: Any] = [
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: service,
+                    kSecAttrAccount as String: key,
+                    kSecReturnData as String: true,
+                    kSecMatchLimit as String: kSecMatchLimitOne,
+                ]
+                var result: CFTypeRef?
+                let status = SecItemCopyMatching(query as CFDictionary, &result)
+                if status == errSecItemNotFound {
+                    throw VaultError.notFound
+                }
+                guard status == errSecSuccess, let data = result as? Data else {
+                    throw VaultError.accessDenied
+                }
+                return data
             #else
-            throw VaultError.platformUnavailable
+                throw VaultError.platformUnavailable
             #endif
         }
     }
@@ -106,17 +113,17 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
     public func delete(forKey key: String) throws {
         try queue.sync {
             #if canImport(Security)
-            let query: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: service,
-                kSecAttrAccount as String: key,
-            ]
-            let status = SecItemDelete(query as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else {
-                throw VaultError.accessDenied
-            }
+                let query: [String: Any] = [
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: service,
+                    kSecAttrAccount as String: key,
+                ]
+                let status = SecItemDelete(query as CFDictionary)
+                guard status == errSecSuccess || status == errSecItemNotFound else {
+                    throw VaultError.accessDenied
+                }
             #else
-            throw VaultError.platformUnavailable
+                throw VaultError.platformUnavailable
             #endif
         }
     }

@@ -1,3 +1,9 @@
+//
+//  AppleIDSessionVault.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CryptoKit
 import Foundation
 
@@ -17,7 +23,8 @@ public struct AppleIDSessionVault: Sendable {
         let data = try JSONEncoder().encode(session)
         try vault.store(data, forKey: key)
         do {
-            var identifiers = (try? vault.readString(forKey: Self.indexKey))
+            var identifiers =
+                (try? vault.readString(forKey: Self.indexKey))
                 .map { $0.split(separator: "\n").map(String.init) } ?? []
             if !identifiers.contains(identifier.adsid) { identifiers.append(identifier.adsid) }
             try vault.store(string: identifiers.joined(separator: "\n"), forKey: Self.indexKey)
@@ -29,7 +36,8 @@ public struct AppleIDSessionVault: Sendable {
 
     public func loadAll() -> [AppleIDNativeSession] {
         guard let encoded = try? vault.readString(forKey: Self.indexKey),
-              encoded.utf8.count <= 16_384 else { return [] }
+            encoded.utf8.count <= 16_384
+        else { return [] }
         let identifiers = encoded.split(separator: "\n")
         guard identifiers.count <= 64 else { return [] }
         return identifiers.compactMap { rawIdentifier in
@@ -46,7 +54,8 @@ public struct AppleIDSessionVault: Sendable {
 
     public func remove(for identifier: AppleIDAccountIdentifier) throws {
         try vault.delete(forKey: Self.key(for: identifier))
-        let identifiers = (try? vault.readString(forKey: Self.indexKey))
+        let identifiers =
+            (try? vault.readString(forKey: Self.indexKey))
             .map { $0.split(separator: "\n").map(String.init) } ?? []
         let remaining = identifiers.filter { $0 != identifier.adsid }
         if remaining.isEmpty {

@@ -1,3 +1,9 @@
+//
+//  AdaptiveGridLayout.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Grid that reflows from two to four columns with the available
@@ -8,8 +14,11 @@ struct AdaptiveGridLayout<Content: View>: View {
 
     var body: some View {
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: minimumItemWidth),
-                               spacing: 12)],
+            columns: [
+                GridItem(
+                    .adaptive(minimum: minimumItemWidth),
+                    spacing: 12)
+            ],
             spacing: 12
         ) {
             content

@@ -1,3 +1,9 @@
+//
+//  SourcePersistenceTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import KagiStoreKit
 @testable import KagiStore
@@ -6,10 +12,12 @@ import KagiStoreKit
 final class SourcePersistenceTests: XCTestCase {
     func testCorruptSourceFileIsPreservedAndDoesNotPreventLaunchState() throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("source-restore-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "source-restore-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("sources.json")
         let corrupt = Data("{ invalid source data".utf8)
@@ -20,16 +28,19 @@ final class SourcePersistenceTests: XCTestCase {
 
         XCTAssertTrue(store.records.isEmpty)
         XCTAssertNotNil(store.persistenceError)
-        XCTAssertEqual(try Data(contentsOf: file), corrupt,
-                       "corrupt source data must not be silently overwritten")
+        XCTAssertEqual(
+            try Data(contentsOf: file), corrupt,
+            "corrupt source data must not be silently overwritten")
     }
 
     func testMissingSourceFileInitializesDefaults() throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("source-fresh-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "source-fresh-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("sources.json")
 
@@ -39,7 +50,9 @@ final class SourcePersistenceTests: XCTestCase {
         XCTAssertTrue(store.records.isEmpty)
         XCTAssertNil(store.persistenceError)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
-        XCTAssertEqual(try JSONDecoder().decode([SourceRecord].self,
-                                                from: Data(contentsOf: file)), [])
+        XCTAssertEqual(
+            try JSONDecoder().decode(
+                [SourceRecord].self,
+                from: Data(contentsOf: file)), [])
     }
 }

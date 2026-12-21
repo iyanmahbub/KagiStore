@@ -1,3 +1,9 @@
+//
+//  AppsScopeQuery.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Search scope over app name and identifier.

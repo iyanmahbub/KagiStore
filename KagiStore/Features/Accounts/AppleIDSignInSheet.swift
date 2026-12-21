@@ -1,3 +1,9 @@
+//
+//  AppleIDSignInSheet.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -49,10 +55,11 @@ struct AppleIDSignInSheet: View {
                 }
             }
             .sheet(isPresented: $showingAnisetteSheet) {
-                AnisetteServerSheet(serverURLString: Binding(
-                    get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
-                    set: { settingsStore.anisetteServerURL = URL(string: $0) }
-                ))
+                AnisetteServerSheet(
+                    serverURLString: Binding(
+                        get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
+                        set: { settingsStore.anisetteServerURL = URL(string: $0) }
+                    ))
             }
             .onAppear {
                 if email.isEmpty { email = rememberedEmail }
@@ -99,10 +106,12 @@ struct AppleIDSignInSheet: View {
                     .foregroundStyle(Theme.danger)
             }
 
-            PrimaryButton(title: isSigningIn ? "Signing in…" : "Sign in",
-                          systemImage: "person.badge.key",
-                          isEnabled: nativeAuthorizationReadiness.isReady
-                            && !isSigningIn && !email.isEmpty && !password.isEmpty) {
+            PrimaryButton(
+                title: isSigningIn ? "Signing in…" : "Sign in",
+                systemImage: "person.badge.key",
+                isEnabled: nativeAuthorizationReadiness.isReady
+                    && !isSigningIn && !email.isEmpty && !password.isEmpty
+            ) {
                 Task { await signIn() }
             }
 
@@ -148,11 +157,13 @@ struct AppleIDSignInSheet: View {
             .padding(14)
             .cardStyle()
 
-            Text(signingStore.nativeVerificationDelivery == .sms
-                 ? "Apple sent a verification code by SMS."
-                 : "Apple sent a code to your trusted devices.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                signingStore.nativeVerificationDelivery == .sms
+                    ? "Apple sent a verification code by SMS."
+                    : "Apple sent a code to your trusted devices."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
 
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
@@ -160,10 +171,12 @@ struct AppleIDSignInSheet: View {
                     .foregroundStyle(Theme.danger)
             }
 
-            PrimaryButton(title: isSigningIn ? "Verifying…" : "Verify",
-                          systemImage: "number.circle",
-                          isEnabled: nativeAuthorizationReadiness.isReady
-                            && !isSigningIn && !code.isEmpty) {
+            PrimaryButton(
+                title: isSigningIn ? "Verifying…" : "Verify",
+                systemImage: "number.circle",
+                isEnabled: nativeAuthorizationReadiness.isReady
+                    && !isSigningIn && !code.isEmpty
+            ) {
                 Task { await signIn() }
             }
 
@@ -185,9 +198,11 @@ struct AppleIDSignInSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(nativeSession.email, systemImage: "person.crop.circle.badge.checkmark")
                         .font(.subheadline.weight(.medium))
-                    Text("Apple authentication is stored in the device Keychain. Full session refresh, Developer Portal team loading, and certificate issuance remain unavailable until their authenticated service contracts are verified.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Apple authentication is stored in the device Keychain. Full session refresh, Developer Portal team loading, and certificate issuance remain unavailable until their authenticated service contracts are verified."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     Button("Check session refresh availability") {
                         Task { await signingStore.refreshNativeAppleSession() }
                     }
@@ -220,15 +235,19 @@ struct AppleIDSignInSheet: View {
                 .cardStyle()
             }
 
-            PrimaryButton(title: "Done", systemImage: "checkmark",
-                          isEnabled: signingStore.account != nil
-                            || signingStore.nativeAppleSession != nil) {
+            PrimaryButton(
+                title: "Done", systemImage: "checkmark",
+                isEnabled: signingStore.account != nil
+                    || signingStore.nativeAppleSession != nil
+            ) {
                 dismiss()
             }
 
-            Button(signingStore.nativeAppleSession == nil
-                   ? "Sign out"
-                   : "Remove native session from this device") {
+            Button(
+                signingStore.nativeAppleSession == nil
+                    ? "Sign out"
+                    : "Remove native session from this device"
+            ) {
                 if signingStore.nativeAppleSession != nil {
                     Task { await signingStore.removeNativeAppleSessionLocally() }
                 } else {
@@ -245,10 +264,12 @@ struct AppleIDSignInSheet: View {
 
     private var teamBinding: Binding<String> {
         Binding(
-            get: { signingStore.account?.preferredTeamIdentifier
-                ?? selectedTeamIdentifier
-                ?? signingStore.account?.teams.first?.identifier
-                ?? "" },
+            get: {
+                signingStore.account?.preferredTeamIdentifier
+                    ?? selectedTeamIdentifier
+                    ?? signingStore.account?.teams.first?.identifier
+                    ?? ""
+            },
             set: { value in
                 selectedTeamIdentifier = value
                 signingStore.setPreferredTeam(value)
@@ -264,9 +285,10 @@ struct AppleIDSignInSheet: View {
         errorMessage = nil
         defer { isSigningIn = false }
         let enteredEmail = email
-        await signingStore.signIn(email: email,
-                                  password: password,
-                                  code: code.isEmpty ? nil : code)
+        await signingStore.signIn(
+            email: email,
+            password: password,
+            code: code.isEmpty ? nil : code)
         if signingStore.nativeAppleSession != nil || signingStore.account != nil {
             if rememberEmail {
                 rememberedEmail = enteredEmail

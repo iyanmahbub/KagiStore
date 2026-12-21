@@ -1,3 +1,9 @@
+//
+//  BoundedMemoryCacheTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -26,7 +32,7 @@ final class BoundedMemoryCacheTests: XCTestCase {
         let cache = BoundedMemoryCache<String, Int>(maxCost: 4)
         cache.insert(1, for: "a", cost: 2)
         cache.insert(2, for: "b", cost: 2)
-        _ = cache.value(for: "a")           // a becomes most recent
+        _ = cache.value(for: "a")  // a becomes most recent
         cache.insert(3, for: "c", cost: 2)  // evicts b
         XCTAssertEqual(cache.value(for: "a"), 1)
         XCTAssertNil(cache.value(for: "b"))

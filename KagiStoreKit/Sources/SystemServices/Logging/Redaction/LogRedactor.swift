@@ -1,3 +1,9 @@
+//
+//  LogRedactor.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Scrubs secret-shaped values from log lines before they are

@@ -1,3 +1,9 @@
+//
+//  LibraryStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import KagiStoreKit
@@ -65,10 +71,11 @@ final class LibraryStore: ObservableObject {
     /// Inspects a retained package through the store-owned inspector.
     func inspectPackage(at url: URL) -> AppBundleInfo? {
         guard url.isFileURL,
-              let values = try? url.resourceValues(forKeys: [
+            let values = try? url.resourceValues(forKeys: [
                 .isRegularFileKey, .isSymbolicLinkKey,
-              ]),
-              values.isRegularFile == true, values.isSymbolicLink != true else {
+            ]),
+            values.isRegularFile == true, values.isSymbolicLink != true
+        else {
             return nil
         }
         return try? inspector.inspect(contentsOf: url)
@@ -148,8 +155,9 @@ final class LibraryStore: ObservableObject {
         let destination = AppEnvironment.workspaceDirectory
             .appendingPathComponent("Imports", isDirectory: true)
             .appendingPathComponent(url.lastPathComponent)
-        try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
-                                                 withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: destination)
         do {
             try FileManager.default.copyItem(at: url, to: destination)
@@ -166,11 +174,14 @@ final class LibraryStore: ObservableObject {
     /// The identity gate is explicit: without a usable identity the
     /// badge would promise a completion the signing preflight later
     /// refuses.
-    func checkForUpdate(bundleIdentifier: String, catalog: SourceCatalog,
-                        hasUsableIdentity: Bool) {
+    func checkForUpdate(
+        bundleIdentifier: String, catalog: SourceCatalog,
+        hasUsableIdentity: Bool
+    ) {
         guard hasUsableIdentity else {
             if let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
-               entries[index].updateAvailableVersion != nil {
+                entries[index].updateAvailableVersion != nil
+            {
                 entries[index].updateAvailableVersion = nil
                 save()
             }
@@ -180,7 +191,8 @@ final class LibraryStore: ObservableObject {
             return
         }
         guard let newest = catalog.entry(bundleIdentifier: bundleIdentifier)?.newestVersion,
-              newest.parsedVersion > entries[index].parsedVersion else {
+            newest.parsedVersion > entries[index].parsedVersion
+        else {
             if entries[index].updateAvailableVersion != nil {
                 entries[index].updateAvailableVersion = nil
                 save()
@@ -199,9 +211,11 @@ final class LibraryStore: ObservableObject {
                 entries[index].updateAvailableVersion = nil
                 continue
             }
-            guard let newest = catalog.entry(
-                bundleIdentifier: entries[index].bundleIdentifier)?.newestVersion,
-                  newest.parsedVersion > entries[index].parsedVersion else {
+            guard
+                let newest = catalog.entry(
+                    bundleIdentifier: entries[index].bundleIdentifier)?.newestVersion,
+                newest.parsedVersion > entries[index].parsedVersion
+            else {
                 entries[index].updateAvailableVersion = nil
                 continue
             }
@@ -235,8 +249,10 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Status
 
-    func updateStatus(_ status: LibraryEntry.Status,
-                      bundleIdentifier: String, error: String? = nil) {
+    func updateStatus(
+        _ status: LibraryEntry.Status,
+        bundleIdentifier: String, error: String? = nil
+    ) {
         guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else {
             return
         }
@@ -254,9 +270,10 @@ final class LibraryStore: ObservableObject {
         for app in installedApps where app.isSideloaded {
             let identifier = app.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
             guard seen.insert(identifier).inserted,
-                  !identifier.isEmpty, identifier.contains("."),
-                  !app.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !app.versionString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                !identifier.isEmpty, identifier.contains("."),
+                !app.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                !app.versionString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
                 continue
             }
             if let index = entries.firstIndex(where: { $0.bundleIdentifier == identifier }) {
@@ -265,13 +282,14 @@ final class LibraryStore: ObservableObject {
                 entries[index].status = .installed
                 entries[index].lastError = nil
             } else {
-                entries.append(LibraryEntry(
-                    bundleIdentifier: identifier,
-                    name: app.name,
-                    versionString: app.versionString,
-                    origin: .link,
-                    packageURL: nil,
-                    status: .installed))
+                entries.append(
+                    LibraryEntry(
+                        bundleIdentifier: identifier,
+                        name: app.name,
+                        versionString: app.versionString,
+                        origin: .link,
+                        packageURL: nil,
+                        status: .installed))
             }
             changed += 1
         }
@@ -279,8 +297,10 @@ final class LibraryStore: ObservableObject {
         return changed
     }
 
-    func recordInstall(bundleIdentifier: String, signedWith: String?,
-                       profileExpiry: Date?) {
+    func recordInstall(
+        bundleIdentifier: String, signedWith: String?,
+        profileExpiry: Date?
+    ) {
         guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else {
             return
         }

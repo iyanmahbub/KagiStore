@@ -1,3 +1,9 @@
+//
+//  SourceListCodec.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Imports and exports bulk lists of source URLs.
@@ -49,13 +55,15 @@ public enum SourceListCodec {
         } else {
             switch format {
             case .text:
-                candidates = trimmed
+                candidates =
+                    trimmed
                     .components(separatedBy: .newlines)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                     .filter { !$0.isEmpty && !$0.hasPrefix("#") }
             case .json:
                 guard let data = text.data(using: .utf8),
-                      let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
+                    let array = try? JSONSerialization.jsonObject(with: data) as? [Any]
+                else {
                     throw ListError.undecodableJSON("Expected a JSON array of URL strings")
                 }
                 candidates = array.map { element in
@@ -76,9 +84,10 @@ public enum SourceListCodec {
 
         for candidate in candidates {
             guard let url = URL(string: candidate),
-                  let scheme = url.scheme?.lowercased(),
-                  scheme == "https" || scheme == "http",
-                  url.host != nil else {
+                let scheme = url.scheme?.lowercased(),
+                scheme == "https" || scheme == "http",
+                url.host != nil
+            else {
                 rejected.append(candidate)
                 continue
             }
@@ -93,8 +102,9 @@ public enum SourceListCodec {
         guard !urls.isEmpty else {
             throw ListError.noValidEntries(rejected)
         }
-        return ImportResult(urls: urls, rejected: rejected,
-                            duplicatesRemoved: duplicates)
+        return ImportResult(
+            urls: urls, rejected: rejected,
+            duplicatesRemoved: duplicates)
     }
 
     /// Serializes URLs for export.
@@ -104,8 +114,9 @@ public enum SourceListCodec {
             return urls.map(\.absoluteString).joined(separator: "\n") + "\n"
         case .json:
             let payload = urls.map(\.absoluteString)
-            let data = try JSONSerialization.data(withJSONObject: payload,
-                                                  options: [.prettyPrinted, .sortedKeys])
+            let data = try JSONSerialization.data(
+                withJSONObject: payload,
+                options: [.prettyPrinted, .sortedKeys])
             guard let string = String(data: data, encoding: .utf8) else {
                 throw ListError.undecodableJSON("Could not encode UTF-8")
             }

@@ -1,3 +1,9 @@
+//
+//  LibraryView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 import UniformTypeIdentifiers
@@ -68,8 +74,9 @@ struct LibraryView: View {
                 .toolbar { libraryToolbar }
                 .refreshable {
                     sourceStore.rebuildCatalog()
-                    libraryStore.checkForUpdates(catalog: sourceStore.catalog,
-                                            hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+                    libraryStore.checkForUpdates(
+                        catalog: sourceStore.catalog,
+                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
                 }
             }
         )
@@ -91,8 +98,9 @@ struct LibraryView: View {
                 .toolbar { libraryToolbar }
                 .refreshable {
                     sourceStore.rebuildCatalog()
-                    libraryStore.checkForUpdates(catalog: sourceStore.catalog,
-                                            hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+                    libraryStore.checkForUpdates(
+                        catalog: sourceStore.catalog,
+                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
                 }
             } detail: {
                 splitDetail
@@ -118,32 +126,43 @@ struct LibraryView: View {
     /// both containers.
     private func libraryChrome<Content: View>(_ base: Content) -> some View {
         base
-            .alert("Import", isPresented: Binding(
-                get: { environment.importStatus != nil },
-                set: { if !$0 { environment.importStatus = nil } }
-            )) {
+            .alert(
+                "Import",
+                isPresented: Binding(
+                    get: { environment.importStatus != nil },
+                    set: { if !$0 { environment.importStatus = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(environment.importStatus ?? "")
             }
-            .fileImporter(isPresented: $showImporter,
-                          allowedContentTypes: [.archive, .data],
-                          allowsMultipleSelection: false) { result in
+            .fileImporter(
+                isPresented: $showImporter,
+                allowedContentTypes: [.archive, .data],
+                allowsMultipleSelection: false
+            ) { result in
                 guard case .success(let urls) = result, let url = urls.first else { return }
                 Task { await environment.importSelection(from: url) }
             }
-            .alert("Refresh", isPresented: Binding(
-                get: { refreshReport != nil },
-                set: { if !$0 { refreshReport = nil } }
-            )) {
+            .alert(
+                "Refresh",
+                isPresented: Binding(
+                    get: { refreshReport != nil },
+                    set: { if !$0 { refreshReport = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(refreshReport ?? "")
             }
-            .alert("Batch signing", isPresented: Binding(
-                get: { batchNotice != nil },
-                set: { if !$0 { batchNotice = nil } }
-            )) {
+            .alert(
+                "Batch signing",
+                isPresented: Binding(
+                    get: { batchNotice != nil },
+                    set: { if !$0 { batchNotice = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) { batchNotice = nil }
             } message: {
                 Text(batchNotice ?? "")
@@ -166,15 +185,17 @@ struct LibraryView: View {
                     isSelectingBatch.toggle()
                     if !isSelectingBatch { selectedBatchIDs.removeAll() }
                 } label: {
-                    Label(isSelectingBatch ? "Cancel app selection" : "Select apps",
-                          systemImage: isSelectingBatch ? "xmark.circle" : "checkmark.circle")
+                    Label(
+                        isSelectingBatch ? "Cancel app selection" : "Select apps",
+                        systemImage: isSelectingBatch ? "xmark.circle" : "checkmark.circle")
                 }
                 if isSelectingBatch {
                     Button {
                         Task { await signSelectedApps() }
                     } label: {
-                        Label("Sign & export \(selectedBatchIDs.count)",
-                              systemImage: "signature")
+                        Label(
+                            "Sign & export \(selectedBatchIDs.count)",
+                            systemImage: "signature")
                     }
                     .disabled(selectedBatchIDs.isEmpty)
                 }
@@ -189,8 +210,10 @@ struct LibraryView: View {
                     Label("Refresh all apps", systemImage: "arrow.triangle.2.circlepath")
                 }
                 Picker(selection: $settingsStore.configuration.librarySort) {
-                    ForEach(StoreConfiguration.LibrarySort.allCases,
-                            id: \.self) { sort in
+                    ForEach(
+                        StoreConfiguration.LibrarySort.allCases,
+                        id: \.self
+                    ) { sort in
                         Text(sort.displayName).tag(sort)
                     }
                 } label: {
@@ -207,11 +230,14 @@ struct LibraryView: View {
     @ViewBuilder
     private func rowsList(pushes: Bool) -> some View {
         if libraryStore.entries.isEmpty && environment.activeImports.isEmpty
-            && libraryStore.persistenceError == nil {
+            && libraryStore.persistenceError == nil
+        {
             EmptyStateView(
                 icon: "square.stack",
                 title: "Nothing here yet",
-                message: "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed.")
+                message:
+                    "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed."
+            )
         } else {
             ScrollView {
                 LazyVStack(spacing: 10) {
@@ -247,10 +273,13 @@ struct LibraryView: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: selectedBatchIDs.contains(entry.bundleIdentifier)
-                          ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(selectedBatchIDs.contains(entry.bundleIdentifier)
-                                         ? Theme.accent : Color.secondary)
+                    Image(
+                        systemName: selectedBatchIDs.contains(entry.bundleIdentifier)
+                            ? "checkmark.circle.fill" : "circle"
+                    )
+                    .foregroundStyle(
+                        selectedBatchIDs.contains(entry.bundleIdentifier)
+                            ? Theme.accent : Color.secondary)
                     LibraryRow(entry: entry)
                 }
             }
@@ -278,8 +307,9 @@ struct LibraryView: View {
                 .font(.subheadline.weight(.medium))
             Spacer()
             Button("Check") {
-                libraryStore.checkForUpdates(catalog: sourceStore.catalog,
-                                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+                libraryStore.checkForUpdates(
+                    catalog: sourceStore.catalog,
+                    hasUsableIdentity: environment.signingStore.hasUsableIdentity)
             }
             .font(.subheadline)
         }
@@ -302,11 +332,12 @@ struct LibraryView: View {
 
         for entry in selected {
             guard let packageURL = entry.packageURL,
-                  packageURL.isFileURL,
-                  ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()),
-                  let values = try? packageURL.resourceValues(
+                packageURL.isFileURL,
+                ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()),
+                let values = try? packageURL.resourceValues(
                     forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-                  values.isRegularFile == true, values.isSymbolicLink != true else {
+                values.isRegularFile == true, values.isSymbolicLink != true
+            else {
                 rejected.append(entry.name)
                 continue
             }
@@ -332,7 +363,8 @@ struct LibraryView: View {
         isSelectingBatch = false
         var message = "Queued \(queued) app\(queued == 1 ? "" : "s") in the existing serial signing pipeline."
         if !rejected.isEmpty {
-            message += " Skipped \(rejected.count) without a safe local IPA/TIPA: "
+            message +=
+                " Skipped \(rejected.count) without a safe local IPA/TIPA: "
                 + rejected.joined(separator: ", ") + "."
         }
         batchNotice = message
@@ -340,11 +372,12 @@ struct LibraryView: View {
 
     private func refreshAll() async {
         sourceStore.rebuildCatalog()
-        libraryStore.checkForUpdates(catalog: sourceStore.catalog,
-                                        hasUsableIdentity: environment.signingStore.hasUsableIdentity)
-        let report = "Checked \(libraryStore.entries.count) apps. " +
-            "\(libraryStore.updatesAvailable.count) updates, " +
-            "\(libraryStore.needsRefresh.count) need a profile refresh."
+        libraryStore.checkForUpdates(
+            catalog: sourceStore.catalog,
+            hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+        let report =
+            "Checked \(libraryStore.entries.count) apps. " + "\(libraryStore.updatesAvailable.count) updates, "
+            + "\(libraryStore.needsRefresh.count) need a profile refresh."
         refreshReport = report
     }
 }
@@ -388,8 +421,9 @@ struct LibraryRow: View {
         .contextMenu {
             if entry.hasUpdate, let update = entry.updateAvailableVersion {
                 Button {
-                    libraryStore.skipUpdate(bundleIdentifier: entry.bundleIdentifier,
-                                            version: update)
+                    libraryStore.skipUpdate(
+                        bundleIdentifier: entry.bundleIdentifier,
+                        version: update)
                 } label: {
                     Label("Skip version \(update)", systemImage: "arrow.uturn.forward")
                 }
@@ -451,9 +485,10 @@ private struct LibraryDetailView: View {
             return
         }
         let profile = signingStore.matchingProfiles(covering: entry.bundleIdentifier).first
-        readiness = RefreshReadiness.evaluate(hasPackage: entry.packageURL != nil,
-                                              hasIdentity: !signingStore.identities.isEmpty,
-                                              profile: profile)
+        readiness = RefreshReadiness.evaluate(
+            hasPackage: entry.packageURL != nil,
+            hasIdentity: !signingStore.identities.isEmpty,
+            profile: profile)
     }
 
     /// What the kept package's executable says: architectures,
@@ -469,8 +504,9 @@ private struct LibraryDetailView: View {
                                 .font(.caption2.weight(.medium))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Theme.accent.opacity(0.15),
-                                            in: Capsule())
+                                .background(
+                                    Theme.accent.opacity(0.15),
+                                    in: Capsule())
                         }
                     }
                 }
@@ -502,7 +538,8 @@ private struct LibraryDetailView: View {
                 }
             }
             if info.architectures == nil && info.isEncrypted == nil
-                && info.linkedLibraries == nil {
+                && info.linkedLibraries == nil
+            {
                 Text("Executable facts are unavailable for this package.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -523,10 +560,13 @@ private struct LibraryDetailView: View {
             } else {
                 ForEach(targets, id: \.identifier) { target in
                     HStack {
-                        Image(systemName: target.covered
-                              ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(target.covered
-                                             ? Theme.success : Theme.danger)
+                        Image(
+                            systemName: target.covered
+                                ? "checkmark.circle.fill" : "xmark.circle.fill"
+                        )
+                        .foregroundStyle(
+                            target.covered
+                                ? Theme.success : Theme.danger)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(target.label)
                                 .font(.subheadline)
@@ -567,9 +607,10 @@ private struct LibraryDetailView: View {
             let profile = signingStore.profiles.first {
                 $0.covers(bundleIdentifier: identifier)
             }
-            return AuditTarget(label: label, identifier: identifier,
-                              covered: profile != nil,
-                              coveringProfile: profile)
+            return AuditTarget(
+                label: label, identifier: identifier,
+                covered: profile != nil,
+                coveringProfile: profile)
         }
     }
 
@@ -582,10 +623,12 @@ private struct LibraryDetailView: View {
                         .font(.footnote)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: readiness.isReady
-                        ? "checkmark.circle.fill"
-                        : "arrow.triangle.2.circlepath")
-                        .foregroundStyle(readiness.isReady ? Theme.success : Theme.warning)
+                    Image(
+                        systemName: readiness.isReady
+                            ? "checkmark.circle.fill"
+                            : "arrow.triangle.2.circlepath"
+                    )
+                    .foregroundStyle(readiness.isReady ? Theme.success : Theme.warning)
                 }
             } else {
                 Text("Checking refresh readiness…")
@@ -619,8 +662,9 @@ private struct LibraryDetailView: View {
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             } else {
-                                LabeledContent("Renewable profiles",
-                                               value: "\(profiles.count)")
+                                LabeledContent(
+                                    "Renewable profiles",
+                                    value: "\(profiles.count)")
                             }
                         }
                     }
@@ -647,11 +691,14 @@ private struct LibraryDetailView: View {
                 .onAppear(perform: loadInspection)
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active,
-                          settingsStore.configuration.expiryRecheckOnActive else { return }
+                        settingsStore.configuration.expiryRecheckOnActive
+                    else { return }
                     recomputeReadiness()
                 }
-                .confirmationDialog("Remove \(entry.name)?",
-                                    isPresented: $confirmDelete, titleVisibility: .visible) {
+                .confirmationDialog(
+                    "Remove \(entry.name)?",
+                    isPresented: $confirmDelete, titleVisibility: .visible
+                ) {
                     Button("Remove", role: .destructive) {
                         libraryStore.remove(bundleIdentifier: bundleIdentifier)
                     }
@@ -659,9 +706,10 @@ private struct LibraryDetailView: View {
                     Text("The package stays in Files; only KagiStore's record is removed.")
                 }
             } else {
-                EmptyStateView(icon: "questionmark.circle",
-                               title: "Not found",
-                               message: "This entry is no longer in the library.")
+                EmptyStateView(
+                    icon: "questionmark.circle",
+                    title: "Not found",
+                    message: "This entry is no longer in the library.")
             }
         }
     }

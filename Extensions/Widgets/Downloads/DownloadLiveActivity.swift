@@ -1,3 +1,9 @@
+//
+//  DownloadLiveActivity.swift
+//  KagiStoreWidgets
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 @preconcurrency import ActivityKit
 import SwiftUI
 import WidgetKit
@@ -9,9 +15,11 @@ struct DownloadLiveActivityWidget: Widget {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label(context.state.isInstall ? "Installing" : "Downloading",
-                          systemImage: context.state.isInstall ? "shippingbox" : "arrow.down.circle")
-                        .font(.caption.weight(.semibold))
+                    Label(
+                        context.state.isInstall ? "Installing" : "Downloading",
+                        systemImage: context.state.isInstall ? "shippingbox" : "arrow.down.circle"
+                    )
+                    .font(.caption.weight(.semibold))
                     Spacer()
                     Text(context.state.detail)
                         .font(.caption)

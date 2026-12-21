@@ -1,3 +1,9 @@
+//
+//  ImportCertificateSheet+FileSelection.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UniformTypeIdentifiers
 import KagiStoreKit
@@ -26,13 +32,16 @@ extension ImportCertificateSheet {
         defer { isPickerPresented = false; pickingTarget = nil }
         guard let target = pickingTarget else { return }
         guard case .success(let urls) = result, !urls.isEmpty else { return }
-        if target == nil || (urls.count == 1
-            && urls[0].pathExtension.lowercased() == "zip") {
+        if target == nil
+            || (urls.count == 1
+                && urls[0].pathExtension.lowercased() == "zip")
+        {
             stageAndImportCertificateBundle(from: urls[0])
             return
         }
         if urls.count == 1, let selected = urls.first,
-           detectedTarget(for: selected) == nil {
+            detectedTarget(for: selected) == nil
+        {
             copyPickedFile(selected, for: target)
             return
         }
@@ -73,12 +82,14 @@ extension ImportCertificateSheet {
             ["mobileprovision", "provisionprofile"].contains($0.pathExtension.lowercased())
         }
         guard identities.count == 1 else {
-            throw identities.isEmpty ? CredentialPairingError.missingIdentity
-                 : CredentialPairingError.ambiguousSelection
+            throw identities.isEmpty
+                ? CredentialPairingError.missingIdentity
+                : CredentialPairingError.ambiguousSelection
         }
         guard profiles.count == 1 else {
-            throw profiles.isEmpty ? CredentialPairingError.missingProfile
-                 : CredentialPairingError.ambiguousSelection
+            throw profiles.isEmpty
+                ? CredentialPairingError.missingProfile
+                : CredentialPairingError.ambiguousSelection
         }
         return CredentialFilePair(identity: identities[0], profile: profiles[0])
     }
@@ -213,12 +224,14 @@ extension ImportCertificateSheet {
                     maximumArchiveSize: AppEnvironment.maximumIncomingCredentialFileSize
                 )
                 if let initialArchiveURL,
-                   initialArchiveURL.standardizedFileURL == archiveURL.standardizedFileURL {
+                    initialArchiveURL.standardizedFileURL == archiveURL.standardizedFileURL
+                {
                     try? FileManager.default.removeItem(at: initialArchiveURL)
                 }
                 guard files.p12.count == 1, files.profiles.count == 1,
-                      let extractedP12 = files.p12.first,
-                      let extractedProfile = files.profiles.first else {
+                    let extractedP12 = files.p12.first,
+                    let extractedProfile = files.profiles.first
+                else {
                     try? FileManager.default.removeItem(at: extractionRoot)
                     throw StoreError.preconditionFailed(
                         "The ZIP bundle must contain exactly one .p12 and one .mobileprovision file.")

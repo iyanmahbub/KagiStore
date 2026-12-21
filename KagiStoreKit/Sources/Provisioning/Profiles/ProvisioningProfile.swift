@@ -1,3 +1,9 @@
+//
+//  ProvisioningProfile.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Extracts the payload plist from a CMS `SignedData` envelope.
@@ -51,7 +57,8 @@ public enum CMSExtractor {
         var encapReader = signedReader.nested(encapInfo)
         let encapElements = try encapReader.all()
         guard let contentType = encapElements.first, contentType.isOID,
-              DERReader.oidString(contentType, in: data) == dataOID else {
+            DERReader.oidString(contentType, in: data) == dataOID
+        else {
             throw CMSError.malformed("unsupported encapsulated content type")
         }
         guard encapElements.count >= 2, encapElements[1].isContextSpecific else {
@@ -106,15 +113,16 @@ public struct ProvisioningProfile: Sendable {
 
     /// Entitlements as a dictionary.
     public var entitlements: [String: Any] {
-        (try? PropertyListSerialization.propertyList(from: entitlementsData,
-                                                    options: [], format: nil)) as? [String: Any] ?? [:]
+        (try? PropertyListSerialization.propertyList(
+            from: entitlementsData,
+            options: [], format: nil)) as? [String: Any] ?? [:]
     }
 
     /// The profile's application-identifier entitlement, for example
     /// `TEAMID.com.example.app` or `TEAMID.*`.
     public var applicationIdentifier: String? {
         entitlements["application-identifier"] as? String
-        ?? entitlements["com.apple.application-identifier"] as? String
+            ?? entitlements["com.apple.application-identifier"] as? String
     }
 
     /// The seed (bundle prefix) part of the application identifier.
@@ -157,7 +165,8 @@ public struct ProvisioningProfile: Sendable {
     public func isEligible(forDeviceUDID udid: String?) -> Bool {
         if provisionsAllDevices { return true }
         guard let devices = provisionedDevices, !devices.isEmpty,
-              let udid, !udid.isEmpty else { return false }
+            let udid, !udid.isEmpty
+        else { return false }
         return devices.contains {
             $0.caseInsensitiveCompare(udid) == .orderedSame
         }
@@ -191,10 +200,13 @@ public struct ProvisioningProfile: Sendable {
             signatureVerified = false
         }
 
-        guard let plist = try? PropertyListSerialization.propertyList(from: plistData,
-                                                                      options: [],
-                                                                      format: nil),
-              let root = plist as? [String: Any] else {
+        guard
+            let plist = try? PropertyListSerialization.propertyList(
+                from: plistData,
+                options: [],
+                format: nil),
+            let root = plist as? [String: Any]
+        else {
             throw ProfileError.notAProfile("not a property list")
         }
 

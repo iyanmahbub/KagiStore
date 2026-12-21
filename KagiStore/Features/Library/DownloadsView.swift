@@ -1,3 +1,9 @@
+//
+//  DownloadsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UIKit
 import KagiStoreKit
@@ -29,7 +35,8 @@ struct DownloadsView: View {
                     EmptyStateView(
                         icon: "arrow.down.circle",
                         title: "No downloads",
-                        message: "Packages you fetch from Store and installs you start appear here with progress, pause, and cancel controls.")
+                        message:
+                            "Packages you fetch from Store and installs you start appear here with progress, pause, and cancel controls.")
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 10) {
@@ -220,8 +227,9 @@ private struct DownloadRow: View {
     private func format(eta: TimeInterval) -> String {
         let seconds = max(0, Int(eta.rounded()))
         if seconds >= 3600 {
-            return String(format: "%d:%02d:%02d", seconds / 3600,
-                          (seconds % 3600) / 60, seconds % 60)
+            return String(
+                format: "%d:%02d:%02d", seconds / 3600,
+                (seconds % 3600) / 60, seconds % 60)
         }
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }

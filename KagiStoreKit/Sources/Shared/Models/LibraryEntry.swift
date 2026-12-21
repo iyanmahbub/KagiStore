@@ -1,3 +1,9 @@
+//
+//  LibraryEntry.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A record of an app that lives in the local library.
@@ -57,11 +63,13 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         case link
     }
 
-    public init(bundleIdentifier: String, name: String, versionString: String,
-                origin: Origin, packageURL: URL? = nil,
-                status: Status = .imported, importedAt: Date = Date(),
-                profileExpiry: Date? = nil, signedWith: String? = nil,
-                lastError: String? = nil) {
+    public init(
+        bundleIdentifier: String, name: String, versionString: String,
+        origin: Origin, packageURL: URL? = nil,
+        status: Status = .imported, importedAt: Date = Date(),
+        profileExpiry: Date? = nil, signedWith: String? = nil,
+        lastError: String? = nil
+    ) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
         self.versionString = versionString
@@ -79,8 +87,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case bundleIdentifier, name, versionString, origin, packageURL, status,
-             importedAt, profileExpiry, signedWith, lastError,
-             updateAvailableVersion, skippedVersion, updatesIgnored
+            importedAt, profileExpiry, signedWith, lastError,
+            updateAvailableVersion, skippedVersion, updatesIgnored
     }
 
     /// Reads entries saved before the update controls existed.
@@ -100,8 +108,9 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
             String.self, forKey: .updateAvailableVersion)
         skippedVersion = try container.decodeIfPresent(
             String.self, forKey: .skippedVersion)
-        updatesIgnored = try container.decodeIfPresent(
-            Bool.self, forKey: .updatesIgnored) ?? false
+        updatesIgnored =
+            try container.decodeIfPresent(
+                Bool.self, forKey: .updatesIgnored) ?? false
     }
 
     /// Parsed installed version for update comparisons.
@@ -122,8 +131,10 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
     /// honoring the user's skip and mute decisions.
     public var hasUpdate: Bool {
         guard let updateAvailableVersion, !updatesIgnored else { return false }
-        if let skippedVersion, VersionNumber(updateAvailableVersion)
-            == VersionNumber(skippedVersion) {
+        if let skippedVersion,
+            VersionNumber(updateAvailableVersion)
+                == VersionNumber(skippedVersion)
+        {
             return false
         }
         return VersionNumber(updateAvailableVersion) > parsedVersion

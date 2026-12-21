@@ -1,3 +1,9 @@
+//
+//  EscapeRule.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// One signature of sandbox-escape technique: a title, the exploits it
@@ -33,15 +39,17 @@ public struct EscapeRule: Hashable, Sendable {
                 _join("sandbox", "extension", "consume"),
                 _join("sandbox", "consume", "extension"),
                 _join("sandbox", "consume", "fs", "extension"),
-                _join("sandbox", "consume", "mach", "extension")
+                _join("sandbox", "consume", "mach", "extension"),
             ]
         ),
         EscapeRule(
             id: "sandboxcall",
             title: "Calls the Sandbox Directly",
             exploits: "Token redemption",
-            needles: [_join("", "", "mac", "syscall"),
-                      _join("", "", "sandbox", "ms")]
+            needles: [
+                _join("", "", "mac", "syscall"),
+                _join("", "", "sandbox", "ms"),
+            ]
         ),
         EscapeRule(
             id: "container",
@@ -50,7 +58,7 @@ public struct EscapeRule: Hashable, Sendable {
             needles: [
                 _join("container", "query", "operation", "set", "part", "domain"),
                 _join("container", "copy", "sandbox", "token"),
-                _join("libsystem", "containermanager")
+                _join("libsystem", "containermanager"),
             ]
         ),
         EscapeRule(
@@ -62,15 +70,17 @@ public struct EscapeRule: Hashable, Sendable {
                 ["VCVoiceShortcut", "ManagerXPCInterface"].joined(),
                 ["resolveBookmarkData", "completion", ""].joined(separator: ":"),
                 ["FPSandboxing", "URLWrapper"].joined(),
-                ["Photos", "FileProvider"].joined()
+                ["Photos", "FileProvider"].joined(),
             ]
         ),
         EscapeRule(
             id: "inode",
             title: "Looks Up Files by Inode",
             exploits: "pathleak, bad_query",
-            needles: [["fs", "getpath"].joined(),
-                      _join("openbyid", "np")]
+            needles: [
+                ["fs", "getpath"].joined(),
+                _join("openbyid", "np"),
+            ]
         ),
         EscapeRule(
             id: "paths",
@@ -79,9 +89,9 @@ public struct EscapeRule: Hashable, Sendable {
             needles: [
                 _path("", "var", "mobile", "Containers", "Data", "Application"),
                 _path("", "var", "mobile", "Containers", "Shared", "AppGroup"),
-                _path("", "var", "mobile", "Library", "SMS")
+                _path("", "var", "mobile", "Library", "SMS"),
             ]
-        )
+        ),
     ]
 }
 

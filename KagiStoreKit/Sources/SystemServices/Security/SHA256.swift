@@ -1,3 +1,9 @@
+//
+//  SHA256.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A self-contained SHA-256 implementation (FIPS 180-4) used for archive
@@ -104,7 +110,8 @@ public struct SHA256 {
     private mutating func compress(_ block: [UInt8]) {
         var w = [UInt32](repeating: 0, count: 64)
         for index in 0..<16 {
-            w[index] = UInt32(block[index * 4]) << 24
+            w[index] =
+                UInt32(block[index * 4]) << 24
                 | UInt32(block[index * 4 + 1]) << 16
                 | UInt32(block[index * 4 + 2]) << 8
                 | UInt32(block[index * 4 + 3])

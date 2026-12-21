@@ -1,9 +1,15 @@
+//
+//  OCSPRevocation.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 #if canImport(Security)
-import Security
+    import Security
 #endif
 #if canImport(CryptoKit)
-import CryptoKit
+    import CryptoKit
 #endif
 
 /// Certificate revocation status from an OCSP responder (RFC 6960).
@@ -33,21 +39,26 @@ public struct RevocationStatus: Sendable, Equatable {
 
     /// Creates an unverified status for display or diagnostics. Only the
     /// in-module OCSP verifier can construct authenticated evidence.
-    public init(state: State, revokedAt: Date? = nil, reason: Int? = nil,
-                checkedAt: Date = Date(), producedAt: Date? = nil,
-                responderURL: String? = nil, detail: String? = nil) {
-        self.init(state: state, revokedAt: revokedAt, reason: reason,
-                  checkedAt: checkedAt, producedAt: producedAt,
-                  certificateFingerprint: nil,
-                  signatureVerified: false, responderURL: responderURL,
-                  detail: detail)
+    public init(
+        state: State, revokedAt: Date? = nil, reason: Int? = nil,
+        checkedAt: Date = Date(), producedAt: Date? = nil,
+        responderURL: String? = nil, detail: String? = nil
+    ) {
+        self.init(
+            state: state, revokedAt: revokedAt, reason: reason,
+            checkedAt: checkedAt, producedAt: producedAt,
+            certificateFingerprint: nil,
+            signatureVerified: false, responderURL: responderURL,
+            detail: detail)
     }
 
-    init(state: State, revokedAt: Date? = nil, reason: Int? = nil,
-         checkedAt: Date = Date(), producedAt: Date? = nil,
-         certificateFingerprint: Data? = nil,
-         signatureVerified: Bool, responderURL: String? = nil,
-         detail: String? = nil) {
+    init(
+        state: State, revokedAt: Date? = nil, reason: Int? = nil,
+        checkedAt: Date = Date(), producedAt: Date? = nil,
+        certificateFingerprint: Data? = nil,
+        signatureVerified: Bool, responderURL: String? = nil,
+        detail: String? = nil
+    ) {
         self.state = state
         self.revokedAt = revokedAt
         self.reason = reason
@@ -64,20 +75,23 @@ public struct RevocationStatus: Sendable, Equatable {
     }
 
     /// Whether this status is recent, cryptographically verified, and good.
-    public func isFreshVerifiedGood(for certificateDER: Data,
-                                    now: Date = Date()) -> Bool {
+    public func isFreshVerifiedGood(
+        for certificateDER: Data,
+        now: Date = Date()
+    ) -> Bool {
         #if canImport(CryptoKit)
-        let expectedFingerprint = Data(CryptoKit.SHA256.hash(data: certificateDER))
-        guard state == .valid, signatureVerified,
-              certificateFingerprint == expectedFingerprint,
-              let producedAt,
-              producedAt <= now.addingTimeInterval(5 * 60),
-              now.timeIntervalSince(producedAt) <= 4 * 24 * 60 * 60,
-              now.timeIntervalSince(checkedAt) >= -5 * 60,
-              now.timeIntervalSince(checkedAt) <= 15 * 60 else { return false }
-        return true
+            let expectedFingerprint = Data(CryptoKit.SHA256.hash(data: certificateDER))
+            guard state == .valid, signatureVerified,
+                certificateFingerprint == expectedFingerprint,
+                let producedAt,
+                producedAt <= now.addingTimeInterval(5 * 60),
+                now.timeIntervalSince(producedAt) <= 4 * 24 * 60 * 60,
+                now.timeIntervalSince(checkedAt) >= -5 * 60,
+                now.timeIntervalSince(checkedAt) <= 15 * 60
+            else { return false }
+            return true
         #else
-        return false
+            return false
         #endif
     }
 
@@ -133,9 +147,9 @@ public struct X509Certificate: Sendable {
     /// certificate is the issuer.
     public var subjectNameHash: Data {
         #if canImport(CryptoKit)
-        Data(Insecure.SHA1.hash(data: subjectNameDER))
+            Data(Insecure.SHA1.hash(data: subjectNameDER))
         #else
-        Data()
+            Data()
         #endif
     }
 
@@ -143,18 +157,18 @@ public struct X509Certificate: Sendable {
     /// certificate is the issuer.
     public var keyHash: Data {
         #if canImport(CryptoKit)
-        Data(Insecure.SHA1.hash(data: publicKeyBits))
+            Data(Insecure.SHA1.hash(data: publicKeyBits))
         #else
-        Data()
+            Data()
         #endif
     }
 
     /// SHA-1 of the issuer name, half of this certificate's own CertID.
     public var issuerNameHash: Data {
         #if canImport(CryptoKit)
-        Data(Insecure.SHA1.hash(data: issuerNameDER))
+            Data(Insecure.SHA1.hash(data: issuerNameDER))
         #else
-        Data()
+            Data()
         #endif
     }
 
@@ -174,7 +188,7 @@ public struct X509Certificate: Sendable {
         var tbsReader = certReader.nested(tbs)
         var fields = try tbsReader.all()
         if let first = fields.first, first.isContextSpecific {
-            fields.removeFirst() // version
+            fields.removeFirst()  // version
         }
         guard fields.count >= 6 else { throw DERError.truncated }
 
@@ -225,7 +239,8 @@ public struct X509Certificate: Sendable {
                 guard parts.count >= 2, parts[0].isOID else { continue }
                 if DERReader.oidString(parts[0], in: der) == "2.5.4.3", commonName == nil {
                     let value = parts[1].content(in: der)
-                    commonName = String(data: value, encoding: .utf8)
+                    commonName =
+                        String(data: value, encoding: .utf8)
                         ?? String(data: value, encoding: .isoLatin1)
                 }
             }
@@ -244,31 +259,34 @@ public struct X509Certificate: Sendable {
                     var extReader = tbsReader.nested(ext)
                     let parts = (try? extReader.all()) ?? []
                     guard let oidElement = parts.first, oidElement.isOID,
-                          let valueElement = parts.last, valueElement.isOctetString else { continue }
+                        let valueElement = parts.last, valueElement.isOctetString
+                    else { continue }
                     let oid = DERReader.oidString(oidElement, in: der)
                     let innerData = valueElement.content(in: der)
                     var innerReader = DERReader(data: innerData)
                     let inner = (try? innerReader.all()) ?? []
 
                     switch oid {
-                    case "1.3.6.1.5.5.7.1.1": // authorityInfoAccess
+                    case "1.3.6.1.5.5.7.1.1":  // authorityInfoAccess
                         for access in inner where access.isSequence {
                             var accessReader = DERReader(data: innerData).nested(access)
                             let accessParts = (try? accessReader.all()) ?? []
                             guard accessParts.count == 2, accessParts[0].isOID,
-                                  accessParts[1].tag == 0x86 else { continue }
+                                accessParts[1].tag == 0x86
+                            else { continue }
                             let method = DERReader.oidString(accessParts[0], in: innerData)
-                            let text = String(data: accessParts[1].content(in: innerData),
-                                              encoding: .ascii)
+                            let text = String(
+                                data: accessParts[1].content(in: innerData),
+                                encoding: .ascii)
                             guard let text, let url = URL(string: text) else { continue }
                             if method == "1.3.6.1.5.5.7.48.1" { ocsp.append(url) }
                             if method == "1.3.6.1.5.5.7.48.2" { caIssuers.append(url) }
                         }
-                    case "2.5.29.35": // authorityKeyIdentifier
+                    case "2.5.29.35":  // authorityKeyIdentifier
                         for node in inner where node.tag == 0x80 {
                             authorityKeyID = node.content(in: innerData)
                         }
-                    case "2.5.29.14": // subjectKeyIdentifier
+                    case "2.5.29.14":  // subjectKeyIdentifier
                         if let first = inner.first, first.isOctetString {
                             subjectKeyID = first.content(in: innerData)
                         }
@@ -335,16 +353,18 @@ public enum OCSPCore {
     public static func certID(issuerNameHash: Data, issuerKeyHash: Data, serial: Data) -> Data {
         var serialBytes = [UInt8](serial)
         if let first = serialBytes.first, first & 0x80 != 0 {
-            serialBytes.insert(0, at: 0) // keep the integer positive
+            serialBytes.insert(0, at: 0)  // keep the integer positive
         }
         var hashAlgorithm = DERBuilder()
         hashAlgorithm.appendOID(sha1OID)
         hashAlgorithm.appendTLV(tag: 0x05, content: Data())
-        return DERBuilder.wrapped(tag: 0x30, content:
-            DERBuilder.wrapped(tag: 0x30, content: hashAlgorithm.data)
-            + DERBuilder.wrapped(tag: 0x04, content: issuerNameHash)
-            + DERBuilder.wrapped(tag: 0x04, content: issuerKeyHash)
-            + DERBuilder.wrapped(tag: 0x02, content: Data(serialBytes)))
+        return DERBuilder.wrapped(
+            tag: 0x30,
+            content:
+                DERBuilder.wrapped(tag: 0x30, content: hashAlgorithm.data)
+                + DERBuilder.wrapped(tag: 0x04, content: issuerNameHash)
+                + DERBuilder.wrapped(tag: 0x04, content: issuerKeyHash)
+                + DERBuilder.wrapped(tag: 0x02, content: Data(serialBytes)))
     }
 
     /// OCSPRequest ::= SEQUENCE { tbsRequest SEQUENCE { requestList SEQUENCE OF Request } }
@@ -367,10 +387,11 @@ public enum OCSPCore {
             throw DERError.notFound("responseStatus")
         }
         let status = Int(statusNode.content(in: data).first ?? 0xFF)
-        let empty = ParsedResponse(responseStatus: status, certStatus: nil,
-                                   producedAt: nil, thisUpdate: nil, nextUpdate: nil,
-                                   tbsResponseData: nil, signatureAlgorithmOID: nil,
-                                   signature: nil, certificates: [])
+        let empty = ParsedResponse(
+            responseStatus: status, certStatus: nil,
+            producedAt: nil, thisUpdate: nil, nextUpdate: nil,
+            tbsResponseData: nil, signatureAlgorithmOID: nil,
+            signature: nil, certificates: [])
         guard status == 0 else { return empty }
 
         // responseBytes [0] EXPLICIT SEQUENCE { responseType OID, response OCTET STRING }
@@ -379,12 +400,14 @@ public enum OCSPCore {
         }
         var wrapperReader = topReader.nested(wrapper)
         guard let responseBytes = (try wrapperReader.all()).first,
-              responseBytes.isSequence else { throw DERError.notFound("responseBytes") }
+            responseBytes.isSequence
+        else { throw DERError.notFound("responseBytes") }
         var bytesReader = topReader.nested(responseBytes)
         let bytesParts = try bytesReader.all()
         guard bytesParts.count == 2,
-              DERReader.oidString(bytesParts[0], in: data) == basicResponseOID,
-              bytesParts[1].isOctetString else { throw DERError.unexpectedTag(expected: 0x04, found: bytesParts.last?.tag ?? 0) }
+            DERReader.oidString(bytesParts[0], in: data) == basicResponseOID,
+            bytesParts[1].isOctetString
+        else { throw DERError.unexpectedTag(expected: 0x04, found: bytesParts.last?.tag ?? 0) }
 
         let basicData = bytesParts[1].content(in: data)
         var basicReader = DERReader(data: basicData)
@@ -452,7 +475,7 @@ public enum OCSPCore {
             var idReader = DERReader(data: tbsData).nested(parts[0])
             let idParts = (try? idReader.all()) ?? []
             guard idParts.count == 4,
-                  X509Certificate.normalizedInteger(idParts[3].content(in: tbsData)) == wantedSerial
+                X509Certificate.normalizedInteger(idParts[3].content(in: tbsData)) == wantedSerial
             else { continue }
 
             let statusNode = parts[1]
@@ -483,17 +506,20 @@ public enum OCSPCore {
             break
         }
 
-        return ParsedResponse(responseStatus: 0, certStatus: certStatus,
-                              producedAt: producedAt, thisUpdate: thisUpdate,
-                              nextUpdate: nextUpdate,
-                              tbsResponseData: tbsData,
-                              signatureAlgorithmOID: signatureAlgorithmOID,
-                              signature: signature, certificates: certificates)
+        return ParsedResponse(
+            responseStatus: 0, certStatus: certStatus,
+            producedAt: producedAt, thisUpdate: thisUpdate,
+            nextUpdate: nextUpdate,
+            tbsResponseData: tbsData,
+            signatureAlgorithmOID: signatureAlgorithmOID,
+            signature: signature, certificates: certificates)
     }
 
     static func date(_ element: DERElement, in buffer: Data) -> Date? {
-        CertificateFields.parseASN1Time(String(data: element.content(in: buffer),
-                                               encoding: .ascii) ?? "")
+        CertificateFields.parseASN1Time(
+            String(
+                data: element.content(in: buffer),
+                encoding: .ascii) ?? "")
     }
 }
 
@@ -503,238 +529,263 @@ public enum OCSPCore {
 /// The check runs in both directions: a certificate that previously failed
 /// can come back valid, and a valid one can be revoked at any time.
 #if canImport(Security) && canImport(CryptoKit)
-private actor OCSPIssuerCertificateCache {
-    private let storage = NSCache<NSData, NSData>()
+    private actor OCSPIssuerCertificateCache {
+        private let storage = NSCache<NSData, NSData>()
 
-    func value(for key: Data) -> Data? {
-        storage.object(forKey: key as NSData) as Data?
-    }
+        func value(for key: Data) -> Data? {
+            storage.object(forKey: key as NSData) as Data?
+        }
 
-    func insert(_ value: Data, for key: Data) {
-        storage.setObject(value as NSData, forKey: key as NSData)
+        func insert(_ value: Data, for key: Data) {
+            storage.setObject(value as NSData, forKey: key as NSData)
+        }
     }
-}
 #endif
 
 public enum CertificateRevocationChecker {
     #if canImport(Security) && canImport(CryptoKit)
-    private static let issuerCache = OCSPIssuerCertificateCache()
+        private static let issuerCache = OCSPIssuerCertificateCache()
 
-    /// Runs a full revocation check against the certificate's responder.
-    public static func check(certificateDER: Data,
-                             transport: (URLRequest) async throws -> (Data, URLResponse) = {
-                                 try await URLSession.shared.data(for: $0)
-                             }) async -> RevocationStatus {
-        let leaf: X509Certificate
-        do {
-            leaf = try X509Certificate(der: certificateDER)
-        } catch {
-            return .couldntCheck("The certificate could not be read.")
-        }
-
-        let issuer = await issuer(for: leaf)
-        guard let issuerKeyHash = issuer?.keyHash ?? leaf.authorityKeyID else {
-            return .couldntCheck("The issuing certificate was not found.")
-        }
-
-        let certID = OCSPCore.certID(issuerNameHash: leaf.issuerNameHash,
-                                     issuerKeyHash: issuerKeyHash,
-                                     serial: leaf.serial)
-        let requestBody = OCSPCore.request(certID: certID)
-        let certificateFingerprint = Data(CryptoKit.SHA256.hash(data: certificateDER))
-
-        var lastError = "No OCSP responder is listed in the certificate."
-        for url in responderURLs(for: leaf) {
+        /// Runs a full revocation check against the certificate's responder.
+        public static func check(
+            certificateDER: Data,
+            transport: (URLRequest) async throws -> (Data, URLResponse) = {
+                try await URLSession.shared.data(for: $0)
+            }
+        ) async -> RevocationStatus {
+            let leaf: X509Certificate
             do {
-                var request = URLRequest(url: url,
-                                         cachePolicy: .reloadIgnoringLocalCacheData,
-                                         timeoutInterval: 15)
-                request.httpMethod = "POST"
-                request.setValue("application/ocsp-request", forHTTPHeaderField: "Content-Type")
-                request.setValue("application/ocsp-response", forHTTPHeaderField: "Accept")
-                request.httpBody = requestBody
-
-                let (data, response) = try await transport(request)
-                guard let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode) else {
-                    lastError = "The OCSP responder returned an error."
-                    continue
-                }
-
-                let parsed = try OCSPCore.parse(response: data, serial: leaf.serial)
-                guard parsed.responseStatus == 0 else {
-                    lastError = RevocationStatus.responseStatusName(parsed.responseStatus)
-                    continue
-                }
-                let now = Date()
-                let clockSkew: TimeInterval = 5 * 60
-                let maximumResponseAge: TimeInterval = 4 * 24 * 60 * 60
-                guard let thisUpdate = parsed.thisUpdate,
-                      let producedAt = parsed.producedAt,
-                      thisUpdate <= now.addingTimeInterval(clockSkew),
-                      now.timeIntervalSince(thisUpdate) <= maximumResponseAge,
-                      producedAt >= thisUpdate.addingTimeInterval(-clockSkew),
-                      producedAt <= now.addingTimeInterval(clockSkew),
-                      parsed.nextUpdate.map({
-                          $0 >= thisUpdate && $0 >= now.addingTimeInterval(-clockSkew)
-                      }) ?? true else {
-                    lastError = "The OCSP response is stale, not yet valid, or has no production timestamp."
-                    continue
-                }
-
-                let verification = verifySignature(parsed, issuer: issuer)
-                guard verification == .verified else {
-                    lastError = verification == .invalid
-                        ? "The OCSP response signature is not valid."
-                        : "The OCSP response signature or trusted responder chain could not be verified."
-                    continue
-                }
-
-                var status = RevocationStatus(state: .unknown,
-                                              producedAt: parsed.producedAt,
-                                              certificateFingerprint: certificateFingerprint,
-                                              signatureVerified: true,
-                                              responderURL: url.absoluteString)
-                switch parsed.certStatus {
-                case .some(.good):
-                    status = RevocationStatus(state: .valid, producedAt: parsed.producedAt,
-                                              certificateFingerprint: certificateFingerprint,
-                                              signatureVerified: true,
-                                              responderURL: url.absoluteString)
-                case .some(.revoked(let date, let reason)):
-                    status = RevocationStatus(state: .revoked, revokedAt: date, reason: reason,
-                                              producedAt: parsed.producedAt,
-                                              certificateFingerprint: certificateFingerprint,
-                                              signatureVerified: true,
-                                              responderURL: url.absoluteString)
-                case .some(.unknown):
-                    status = RevocationStatus(state: .unknown, producedAt: parsed.producedAt,
-                                              certificateFingerprint: certificateFingerprint,
-                                              signatureVerified: true,
-                                              responderURL: url.absoluteString,
-                                              detail: "The responder doesn't know this certificate.")
-                case .none:
-                    status = RevocationStatus(state: .unknown, producedAt: parsed.producedAt,
-                                              certificateFingerprint: certificateFingerprint,
-                                              signatureVerified: true,
-                                              responderURL: url.absoluteString,
-                                              detail: "The certificate wasn't in the responder's answer.")
-                }
-                return status
+                leaf = try X509Certificate(der: certificateDER)
             } catch {
-                lastError = error.localizedDescription
+                return .couldntCheck("The certificate could not be read.")
             }
-        }
-        return .couldntCheck(lastError)
-    }
 
-    // MARK: Responder discovery
-
-    /// The responder URLs to try: the certificate's own AIA entries first,
-    /// then Apple's well-known responder paths.
-    static func responderURLs(for leaf: X509Certificate) -> [URL] {
-        var urls = leaf.ocspURLs
-        if urls.isEmpty {
-            let summary = leaf.commonName ?? ""
-            let path: String
-            if summary.contains("G6") { path = "ocsp03-wwdrg6" }
-            else if summary.contains("G3") { path = "ocsp03-wwdrg3" }
-            else if summary.contains("G2") { path = "ocsp03-wwdrg2" }
-            else if summary.contains("G4") { path = "ocsp03-wwdrg4" }
-            else if summary.contains("G5") { path = "ocsp03-wwdrg5" }
-            else { path = "ocsp03-wwdr01" }
-            if let url = URL(string: "http://ocsp.apple.com/\(path)") {
-                urls.append(url)
+            let issuer = await issuer(for: leaf)
+            guard let issuerKeyHash = issuer?.keyHash ?? leaf.authorityKeyID else {
+                return .couldntCheck("The issuing certificate was not found.")
             }
-        }
-        return urls
-    }
 
-    // MARK: Issuer resolution
+            let certID = OCSPCore.certID(
+                issuerNameHash: leaf.issuerNameHash,
+                issuerKeyHash: issuerKeyHash,
+                serial: leaf.serial)
+            let requestBody = OCSPCore.request(certID: certID)
+            let certificateFingerprint = Data(CryptoKit.SHA256.hash(data: certificateDER))
 
-    /// Finds the issuing certificate: fetched from the certificate's
-    /// caIssuers URL when one is listed, cached across checks.
-    static func issuer(for leaf: X509Certificate) async -> X509Certificate? {
-        for url in leaf.caIssuerURLs {
-            let key = Data(url.absoluteString.utf8)
-            if let cached = await issuerCache.value(for: key) {
-                if let cert = try? X509Certificate(der: cached as Data),
-                   cert.subjectNameDER == leaf.issuerNameDER {
-                    return cert
+            var lastError = "No OCSP responder is listed in the certificate."
+            for url in responderURLs(for: leaf) {
+                do {
+                    var request = URLRequest(
+                        url: url,
+                        cachePolicy: .reloadIgnoringLocalCacheData,
+                        timeoutInterval: 15)
+                    request.httpMethod = "POST"
+                    request.setValue("application/ocsp-request", forHTTPHeaderField: "Content-Type")
+                    request.setValue("application/ocsp-response", forHTTPHeaderField: "Accept")
+                    request.httpBody = requestBody
+
+                    let (data, response) = try await transport(request)
+                    guard let http = response as? HTTPURLResponse,
+                        (200..<300).contains(http.statusCode)
+                    else {
+                        lastError = "The OCSP responder returned an error."
+                        continue
+                    }
+
+                    let parsed = try OCSPCore.parse(response: data, serial: leaf.serial)
+                    guard parsed.responseStatus == 0 else {
+                        lastError = RevocationStatus.responseStatusName(parsed.responseStatus)
+                        continue
+                    }
+                    let now = Date()
+                    let clockSkew: TimeInterval = 5 * 60
+                    let maximumResponseAge: TimeInterval = 4 * 24 * 60 * 60
+                    guard let thisUpdate = parsed.thisUpdate,
+                        let producedAt = parsed.producedAt,
+                        thisUpdate <= now.addingTimeInterval(clockSkew),
+                        now.timeIntervalSince(thisUpdate) <= maximumResponseAge,
+                        producedAt >= thisUpdate.addingTimeInterval(-clockSkew),
+                        producedAt <= now.addingTimeInterval(clockSkew),
+                        parsed.nextUpdate.map({
+                            $0 >= thisUpdate && $0 >= now.addingTimeInterval(-clockSkew)
+                        }) ?? true
+                    else {
+                        lastError = "The OCSP response is stale, not yet valid, or has no production timestamp."
+                        continue
+                    }
+
+                    let verification = verifySignature(parsed, issuer: issuer)
+                    guard verification == .verified else {
+                        lastError =
+                            verification == .invalid
+                            ? "The OCSP response signature is not valid."
+                            : "The OCSP response signature or trusted responder chain could not be verified."
+                        continue
+                    }
+
+                    var status = RevocationStatus(
+                        state: .unknown,
+                        producedAt: parsed.producedAt,
+                        certificateFingerprint: certificateFingerprint,
+                        signatureVerified: true,
+                        responderURL: url.absoluteString)
+                    switch parsed.certStatus {
+                    case .some(.good):
+                        status = RevocationStatus(
+                            state: .valid, producedAt: parsed.producedAt,
+                            certificateFingerprint: certificateFingerprint,
+                            signatureVerified: true,
+                            responderURL: url.absoluteString)
+                    case .some(.revoked(let date, let reason)):
+                        status = RevocationStatus(
+                            state: .revoked, revokedAt: date, reason: reason,
+                            producedAt: parsed.producedAt,
+                            certificateFingerprint: certificateFingerprint,
+                            signatureVerified: true,
+                            responderURL: url.absoluteString)
+                    case .some(.unknown):
+                        status = RevocationStatus(
+                            state: .unknown, producedAt: parsed.producedAt,
+                            certificateFingerprint: certificateFingerprint,
+                            signatureVerified: true,
+                            responderURL: url.absoluteString,
+                            detail: "The responder doesn't know this certificate.")
+                    case .none:
+                        status = RevocationStatus(
+                            state: .unknown, producedAt: parsed.producedAt,
+                            certificateFingerprint: certificateFingerprint,
+                            signatureVerified: true,
+                            responderURL: url.absoluteString,
+                            detail: "The certificate wasn't in the responder's answer.")
+                    }
+                    return status
+                } catch {
+                    lastError = error.localizedDescription
                 }
             }
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let cert = try? X509Certificate(der: data),
-                  cert.subjectNameDER == leaf.issuerNameDER else { continue }
-            await issuerCache.insert(data, for: key)
-            return cert
-        }
-        return nil
-    }
-
-    // MARK: Response signature
-
-    private enum Verification {
-        case verified
-        case unverifiable
-        case invalid
-    }
-
-    private static func verifySignature(_ response: OCSPCore.ParsedResponse,
-                                        issuer: X509Certificate?) -> Verification {
-        guard
-            let tbs = response.tbsResponseData,
-            let signature = response.signature,
-            let algorithmOID = response.signatureAlgorithmOID,
-            let algorithm = secAlgorithm(algorithmOID)
-        else {
-            return .unverifiable
+            return .couldntCheck(lastError)
         }
 
-        var chain: [SecCertificate] = response.certificates.compactMap {
-            SecCertificateCreateWithData(nil, $0 as CFData)
-        }
-        if let issuer, let issuerCert = SecCertificateCreateWithData(nil, issuer.der as CFData) {
-            chain.append(issuerCert)
-        }
-        guard let signer = chain.first, let key = SecCertificateCopyKey(signer) else {
-            return .unverifiable
+        // MARK: Responder discovery
+
+        /// The responder URLs to try: the certificate's own AIA entries first,
+        /// then Apple's well-known responder paths.
+        static func responderURLs(for leaf: X509Certificate) -> [URL] {
+            var urls = leaf.ocspURLs
+            if urls.isEmpty {
+                let summary = leaf.commonName ?? ""
+                let path: String
+                if summary.contains("G6") {
+                    path = "ocsp03-wwdrg6"
+                } else if summary.contains("G3") {
+                    path = "ocsp03-wwdrg3"
+                } else if summary.contains("G2") {
+                    path = "ocsp03-wwdrg2"
+                } else if summary.contains("G4") {
+                    path = "ocsp03-wwdrg4"
+                } else if summary.contains("G5") {
+                    path = "ocsp03-wwdrg5"
+                } else {
+                    path = "ocsp03-wwdr01"
+                }
+                if let url = URL(string: "http://ocsp.apple.com/\(path)") {
+                    urls.append(url)
+                }
+            }
+            return urls
         }
 
-        var error: Unmanaged<CFError>?
-        guard SecKeyVerifySignature(key, algorithm, tbs as CFData, signature as CFData, &error) else {
-            return .invalid
+        // MARK: Issuer resolution
+
+        /// Finds the issuing certificate: fetched from the certificate's
+        /// caIssuers URL when one is listed, cached across checks.
+        static func issuer(for leaf: X509Certificate) async -> X509Certificate? {
+            for url in leaf.caIssuerURLs {
+                let key = Data(url.absoluteString.utf8)
+                if let cached = await issuerCache.value(for: key) {
+                    if let cert = try? X509Certificate(der: cached as Data),
+                        cert.subjectNameDER == leaf.issuerNameDER
+                    {
+                        return cert
+                    }
+                }
+                guard let (data, _) = try? await URLSession.shared.data(from: url),
+                    let cert = try? X509Certificate(der: data),
+                    cert.subjectNameDER == leaf.issuerNameDER
+                else { continue }
+                await issuerCache.insert(data, for: key)
+                return cert
+            }
+            return nil
         }
 
-        // The signer must chain to a trusted root.
-        var trust: SecTrust?
-        let policy = SecPolicyCreateBasicX509()
-        guard SecTrustCreateWithCertificates(chain as CFArray, policy, &trust) == errSecSuccess,
-              let trust else { return .unverifiable }
-        var trustError: CFError?
-        guard SecTrustEvaluateWithError(trust, &trustError) else { return .unverifiable }
+        // MARK: Response signature
 
-        // The chain must end at Apple's root, not just any trusted CA.
-        guard let chainCerts = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let root = chainCerts.last else { return .unverifiable }
-        let rootDER = SecCertificateCopyData(root) as Data
-        guard AppleWWDRTrustPolicy.containsPinnedAppleRoot(in: [rootDER]) else {
-            return .unverifiable
+        private enum Verification {
+            case verified
+            case unverifiable
+            case invalid
         }
-        return .verified
-    }
 
-    private static func secAlgorithm(_ oid: String) -> SecKeyAlgorithm? {
-        switch oid {
-        case "1.2.840.113549.1.1.5": return .rsaSignatureMessagePKCS1v15SHA1
-        case "1.2.840.113549.1.1.11": return .rsaSignatureMessagePKCS1v15SHA256
-        case "1.2.840.113549.1.1.12": return .rsaSignatureMessagePKCS1v15SHA384
-        case "1.2.840.113549.1.1.13": return .rsaSignatureMessagePKCS1v15SHA512
-        case "1.2.840.10045.4.3.2": return .ecdsaSignatureMessageX962SHA256
-        case "1.2.840.10045.4.3.3": return .ecdsaSignatureMessageX962SHA384
-        case "1.2.840.10045.4.3.4": return .ecdsaSignatureMessageX962SHA512
-        default: return nil
+        private static func verifySignature(
+            _ response: OCSPCore.ParsedResponse,
+            issuer: X509Certificate?
+        ) -> Verification {
+            guard
+                let tbs = response.tbsResponseData,
+                let signature = response.signature,
+                let algorithmOID = response.signatureAlgorithmOID,
+                let algorithm = secAlgorithm(algorithmOID)
+            else {
+                return .unverifiable
+            }
+
+            var chain: [SecCertificate] = response.certificates.compactMap {
+                SecCertificateCreateWithData(nil, $0 as CFData)
+            }
+            if let issuer, let issuerCert = SecCertificateCreateWithData(nil, issuer.der as CFData) {
+                chain.append(issuerCert)
+            }
+            guard let signer = chain.first, let key = SecCertificateCopyKey(signer) else {
+                return .unverifiable
+            }
+
+            var error: Unmanaged<CFError>?
+            guard SecKeyVerifySignature(key, algorithm, tbs as CFData, signature as CFData, &error) else {
+                return .invalid
+            }
+
+            // The signer must chain to a trusted root.
+            var trust: SecTrust?
+            let policy = SecPolicyCreateBasicX509()
+            guard SecTrustCreateWithCertificates(chain as CFArray, policy, &trust) == errSecSuccess,
+                let trust
+            else { return .unverifiable }
+            var trustError: CFError?
+            guard SecTrustEvaluateWithError(trust, &trustError) else { return .unverifiable }
+
+            // The chain must end at Apple's root, not just any trusted CA.
+            guard let chainCerts = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+                let root = chainCerts.last
+            else { return .unverifiable }
+            let rootDER = SecCertificateCopyData(root) as Data
+            guard AppleWWDRTrustPolicy.containsPinnedAppleRoot(in: [rootDER]) else {
+                return .unverifiable
+            }
+            return .verified
         }
-    }
+
+        private static func secAlgorithm(_ oid: String) -> SecKeyAlgorithm? {
+            switch oid {
+            case "1.2.840.113549.1.1.5": return .rsaSignatureMessagePKCS1v15SHA1
+            case "1.2.840.113549.1.1.11": return .rsaSignatureMessagePKCS1v15SHA256
+            case "1.2.840.113549.1.1.12": return .rsaSignatureMessagePKCS1v15SHA384
+            case "1.2.840.113549.1.1.13": return .rsaSignatureMessagePKCS1v15SHA512
+            case "1.2.840.10045.4.3.2": return .ecdsaSignatureMessageX962SHA256
+            case "1.2.840.10045.4.3.3": return .ecdsaSignatureMessageX962SHA384
+            case "1.2.840.10045.4.3.4": return .ecdsaSignatureMessageX962SHA512
+            default: return nil
+            }
+        }
     #endif
 }

@@ -1,3 +1,9 @@
+//
+//  JobTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import KagiStoreKit
 
@@ -46,8 +52,9 @@ final class JobTests: XCTestCase {
             for to in JobState.allCases {
                 let expected = Self.allowed
                     .contains("\(from.rawValue)>\(to.rawValue)")
-                XCTAssertEqual(from.canTransition(to: to), expected,
-                               "\(from.rawValue) → \(to.rawValue)")
+                XCTAssertEqual(
+                    from.canTransition(to: to), expected,
+                    "\(from.rawValue) → \(to.rawValue)")
             }
         }
     }
@@ -56,8 +63,9 @@ final class JobTests: XCTestCase {
         for terminal in [JobState.completed, .cancelled] {
             XCTAssertTrue(terminal.isTerminal)
             for to in JobState.allCases {
-                XCTAssertFalse(terminal.canTransition(to: to),
-                               "\(terminal.rawValue) must not leave \(to.rawValue)")
+                XCTAssertFalse(
+                    terminal.canTransition(to: to),
+                    "\(terminal.rawValue) must not leave \(to.rawValue)")
             }
         }
     }
@@ -66,8 +74,9 @@ final class JobTests: XCTestCase {
         // One way in …
         XCTAssertTrue(JobState.preparing.canTransition(to: .running))
         for from in JobState.allCases where from != .preparing {
-            XCTAssertFalse(from.canTransition(to: .running),
-                           "\(from.rawValue) must not lease running")
+            XCTAssertFalse(
+                from.canTransition(to: .running),
+                "\(from.rawValue) must not lease running")
         }
         // … and no re-entry once held or released.
         XCTAssertFalse(JobState.running.canTransition(to: .running))
@@ -79,8 +88,9 @@ final class JobTests: XCTestCase {
     }
 
     func testResumePathsAreTheDocumentedParks() {
-        XCTAssertTrue(JobState.interrupted.canTransition(to: .queued),
-                      "an interrupted run resumes into the queue")
+        XCTAssertTrue(
+            JobState.interrupted.canTransition(to: .queued),
+            "an interrupted run resumes into the queue")
         XCTAssertTrue(JobState.retryPending.canTransition(to: .queued))
         XCTAssertFalse(JobState.completed.canTransition(to: .queued))
         XCTAssertFalse(JobState.cancelled.canTransition(to: .queued))

@@ -1,3 +1,9 @@
+//
+//  GrandSlamNativeAppleAccountAuthorizer.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CommonCrypto
 import CryptoKit
 import Foundation
@@ -6,7 +12,8 @@ import Foundation
 /// operation and, for a pending 2FA exchange, in this actor's transient memory;
 /// persisted sessions contain only Apple-native session material in Keychain.
 public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizing,
-    NativeAppleAccountSessionManaging {
+    NativeAppleAccountSessionManaging
+{
     public nonisolated let capabilities: NativeAppleAccountCapabilities = .requiredForSignIn
 
     private struct PendingSignIn {
@@ -35,13 +42,16 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
     ) async throws -> NativeAppleAccountAuthorization {
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard cleanEmail.contains("@"), !password.isEmpty,
-              let configuredService = AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString) else {
+            let configuredService = AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString)
+        else {
             throw AppleIDServiceError.invalidInput("Apple ID, password, or GrandSlam service URL is invalid.")
         }
-        let (gsServiceURL, urlBag) = try await loadURLBag(serviceURL: configuredService,
-                                                          anisette: anisette)
-        let request = GrandSlamSRPRequest(email: cleanEmail, password: password,
-                                          serviceURL: gsServiceURL, anisette: anisette)
+        let (gsServiceURL, urlBag) = try await loadURLBag(
+            serviceURL: configuredService,
+            anisette: anisette)
+        let request = GrandSlamSRPRequest(
+            email: cleanEmail, password: password,
+            serviceURL: gsServiceURL, anisette: anisette)
         let result = try await exchange.perform(request)
         let credentials = try Self.credentials(from: result)
 
@@ -87,8 +97,9 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         for challenge: NativeAppleTwoFactorChallenge
     ) async throws -> NativeAppleAccountAuthorization {
         guard var context = pending[challenge.id],
-              context.challenge.email == challenge.email,
-              context.state.beginSubmission() else {
+            context.challenge.email == challenge.email,
+            context.state.beginSubmission()
+        else {
             throw AppleIDServiceError.invalidInput("This Apple verification challenge is no longer active.")
         }
         pending[challenge.id] = context
@@ -131,13 +142,15 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             return .authorized(session)
         } catch {
             if let serviceError = error as? AppleIDServiceError,
-               case .verificationCompleted = serviceError {
+                case .verificationCompleted = serviceError
+            {
                 pending[challenge.id] = nil
                 throw error
             }
             if verificationAccepted {
                 throw AppleIDServiceError.verificationCompleted(
-                    "Apple accepted the verification code, but session authorization could not complete. Start a new sign-in. \(error.localizedDescription)")
+                    "Apple accepted the verification code, but session authorization could not complete. Start a new sign-in. \(error.localizedDescription)"
+                )
             }
             if var retryable = pending[challenge.id] {
                 _ = retryable.state.markRejected()
@@ -182,8 +195,9 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             guard (200..<300).contains(response.http.statusCode) else {
                 throw Self.serviceFailure(response.data, response.http, message: "Apple could not start two-factor verification.")
             }
-            try Self.validateSuccessfulPayload(response.data, response.http,
-                                               message: "Apple could not start two-factor verification.")
+            try Self.validateSuccessfulPayload(
+                response.data, response.http,
+                message: "Apple could not start two-factor verification.")
             headers = AppleGrandSlamResponse.merging(
                 headers, with: AppleGrandSlamResponse.sessionHeaders(from: response.http))
         }
@@ -203,12 +217,14 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         guard (200..<300).contains(response.http.statusCode) else {
             throw Self.serviceFailure(response.data, response.http, message: "Apple rejected the verification code.")
         }
-        try Self.validateSuccessfulPayload(response.data, response.http,
-                                           message: "Apple rejected the verification code.")
+        try Self.validateSuccessfulPayload(
+            response.data, response.http,
+            message: "Apple rejected the verification code.")
         let updated = AppleGrandSlamResponse.merging(
             headers, with: AppleGrandSlamResponse.sessionHeaders(from: response.http))
         guard updated["scnt"]?.isEmpty == false,
-              updated["Cookie"]?.isEmpty == false else {
+            updated["Cookie"]?.isEmpty == false
+        else {
             throw AppleIDServiceError.verificationCompleted(
                 "Apple accepted the verification code but did not return a complete authenticated session. Start a new sign-in.")
         }
@@ -238,7 +254,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let decodedResponse = try AnisetteGenerator.propertyList(from: exchange.responseData)
         let response = decodedResponse["Response"] as? [String: Any] ?? decodedResponse
         guard let encrypted = AppleGrandSlamResponse.binaryValue(response["spd"]),
-              encrypted.count >= 16, encrypted.count.isMultiple(of: 16) else {
+            encrypted.count >= 16, encrypted.count.isMultiple(of: 16)
+        else {
             throw AppleIDServiceError.unavailable("Apple did not return a valid encrypted sign-in session. Sign in again.")
         }
         let key = Self.hmac(Data("extra data key:".utf8), key: exchange.srpSessionKey)
@@ -252,9 +269,10 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             .compactMap { AppleGrandSlamResponse.textValue(payload[$0]) }
             .first { !$0.isEmpty }
         guard let adsid,
-              let idmsToken,
-              let sessionKey = AppleGrandSlamResponse.binaryValue(payload["sk"]), sessionKey.count == 32,
-              let sessionCookie = AppleGrandSlamResponse.binaryValue(payload["c"]), !sessionCookie.isEmpty else {
+            let idmsToken,
+            let sessionKey = AppleGrandSlamResponse.binaryValue(payload["sk"]), sessionKey.count == 32,
+            let sessionCookie = AppleGrandSlamResponse.binaryValue(payload["c"]), !sessionCookie.isEmpty
+        else {
             throw AppleIDServiceError.unavailable("Apple's decrypted sign-in session was incomplete. Sign in again.")
         }
         return try AppleIDGrandSlamCredentials(
@@ -270,15 +288,16 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
     ) async throws -> (credentials: AppleDeveloperPortalCredentials, sessionHeaders: [String: String]) {
         let accountID = credentials.accountIdentifier.adsid
         let app = "com.apple.gs.xcode.auth"
-        let checksum = Self.hmac(Data(("apptokens" + accountID + app).utf8),
-                                 key: credentials.sessionKey)
+        let checksum = Self.hmac(
+            Data(("apptokens" + accountID + app).utf8),
+            key: credentials.sessionKey)
         let payload: [String: Any] = [
             "Header": ["Version": "1.0.1"],
             "Request": [
                 "app": [app], "c": credentials.sessionCookie,
                 "checksum": checksum, "cpd": Self.clientParameters(anisette),
-                "o": "apptokens", "t": credentials.idmsToken, "u": accountID
-            ]
+                "o": "apptokens", "t": credentials.idmsToken, "u": accountID,
+            ],
         ]
         let body = try PropertyListSerialization.data(fromPropertyList: payload, format: .xml, options: 0)
         var request = URLRequest(url: serviceURL, timeoutInterval: 25)
@@ -332,7 +351,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
 
     private func loadURLBag(serviceURL: URL, anisette: AnisetteHeaderBundle) async throws -> (URL, [String: String]) {
         guard let secure = AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString),
-              secure.host?.lowercased() == "gsa.apple.com" else {
+            secure.host?.lowercased() == "gsa.apple.com"
+        else {
             throw AppleIDServiceError.invalidInput("GrandSlam must use Apple's gsa.apple.com HTTPS service.")
         }
         let lookup = secure.appendingPathComponent("lookup")
@@ -355,16 +375,19 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         }
         let bag = entries.compactMapValues { $0 as? String }
         guard let rawService = bag["gsService"],
-              let resolved = AnisetteGenerator.secureHTTPSURL(rawService),
-              resolved.host?.lowercased() == "gsa.apple.com" else {
+            let resolved = AnisetteGenerator.secureHTTPSURL(rawService),
+            resolved.host?.lowercased() == "gsa.apple.com"
+        else {
             throw AppleIDServiceError.unavailable("Apple GrandSlam URL bag lacks a trusted service URL.")
         }
         return (resolved, bag)
     }
 
     private static func clientParameters(_ anisette: AnisetteHeaderBundle) -> [String: Any] {
-        var result: [String: Any] = ["bootstrap": true, "icscrec": true, "pbe": false,
-                                     "prkgen": true, "svct": "iCloud", "loc": "en_US"]
+        var result: [String: Any] = [
+            "bootstrap": true, "icscrec": true, "pbe": false,
+            "prkgen": true, "svct": "iCloud", "loc": "en_US",
+        ]
         for (name, value) in anisette.headers { result[name] = value }
         return result
     }
@@ -376,16 +399,18 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
     private static func expiration(from token: String) -> Date? {
         let components = token.split(separator: ".")
         guard components.count == 3,
-              let data = Data(base64Encoded: String(components[1]), options: .ignoreUnknownCharacters),
-              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let epoch = claims["exp"] as? TimeInterval else { return nil }
+            let data = Data(base64Encoded: String(components[1]), options: .ignoreUnknownCharacters),
+            let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let epoch = claims["exp"] as? TimeInterval
+        else { return nil }
         return Date(timeIntervalSince1970: epoch)
     }
 
     private static func aesCBCDecrypt(_ ciphertext: Data, key: Data, iv: Data) throws -> Data {
         guard key.count == kCCKeySizeAES256, iv.count == kCCBlockSizeAES128,
-              ciphertext.count >= kCCBlockSizeAES128,
-              ciphertext.count.isMultiple(of: kCCBlockSizeAES128) else {
+            ciphertext.count >= kCCBlockSizeAES128,
+            ciphertext.count.isMultiple(of: kCCBlockSizeAES128)
+        else {
             throw AppleIDServiceError.unavailable("Apple session payload has invalid decryption parameters.")
         }
         var output = Data(count: ciphertext.count + kCCBlockSizeAES128)
@@ -395,10 +420,11 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             ciphertext.withUnsafeBytes { inputBytes in
                 key.withUnsafeBytes { keyBytes in
                     iv.withUnsafeBytes { ivBytes in
-                        CCCrypt(CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
-                                CCOptions(kCCOptionPKCS7Padding), keyBytes.baseAddress, key.count,
-                                ivBytes.baseAddress, inputBytes.baseAddress, ciphertext.count,
-                                outputBytes.baseAddress, capacity, &outputLength)
+                        CCCrypt(
+                            CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
+                            CCOptions(kCCOptionPKCS7Padding), keyBytes.baseAddress, key.count,
+                            ivBytes.baseAddress, inputBytes.baseAddress, ciphertext.count,
+                            outputBytes.baseAddress, capacity, &outputLength)
                     }
                 }
             }

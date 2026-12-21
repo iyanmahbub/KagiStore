@@ -1,3 +1,9 @@
+//
+//  AppearanceTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 import SwiftUI
 @testable import KagiStore
@@ -112,8 +118,9 @@ final class AppearanceTests: XCTestCase {
 
         // A corrupt stored value clamps instead of propagating.
         defaults.set(9.0, forKey: ThemePreferences.fontScaleKey)
-        XCTAssertEqual(AppearanceStore.snapshot(defaults).fontScale,
-                       ThemePreferences.fontScaleMaximum)
+        XCTAssertEqual(
+            AppearanceStore.snapshot(defaults).fontScale,
+            ThemePreferences.fontScaleMaximum)
     }
 
     @MainActor
@@ -145,16 +152,18 @@ final class AppearanceTests: XCTestCase {
 
     @MainActor
     func testPresetThemeSuppliesItsOwnAccentUntilCustomized() {
-        defaults.set(VisualTheme.graphite.rawValue,
-                     forKey: ThemePreferences.visualThemeKey)
+        defaults.set(
+            VisualTheme.graphite.rawValue,
+            forKey: ThemePreferences.visualThemeKey)
         XCTAssertEqual(Color.userTint.toHex(), VisualTheme.graphite.defaultAccentHex)
         XCTAssertEqual(Color.userTint.toHex(), "#6CA8FF")
 
         // Legacy presentations (Luna, Flare) keep the brand default
         // until the user picks a color — Flare's own accent is applied
         // by `Theme.tint`, not by the stored tint.
-        defaults.set(VisualTheme.flare.rawValue,
-                     forKey: ThemePreferences.visualThemeKey)
+        defaults.set(
+            VisualTheme.flare.rawValue,
+            forKey: ThemePreferences.visualThemeKey)
         XCTAssertEqual(Color.userTint.toHex(), Color.defaultUserTintHex)
     }
 
@@ -167,8 +176,9 @@ final class AppearanceTests: XCTestCase {
         XCTAssertEqual(Color(hex: "#fff").toHex(), "#FFFFFF")
         XCTAssertEqual(Color(hex: "4A5CF2").toHex(), "#4A5CF2")
         // Garbage falls back to the brand default instead of black.
-        XCTAssertEqual(Color(hex: "not-a-color").toHex(),
-                       Color.defaultUserTintHex)
+        XCTAssertEqual(
+            Color(hex: "not-a-color").toHex(),
+            Color.defaultUserTintHex)
     }
 
     // MARK: - Font derivation

@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AnisetteGenerator+Headers.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import Foundation
 
@@ -61,7 +66,8 @@ extension AnisetteGenerator {
             }
             let values = Self.jsonObject(from: response.data) ?? [:]
             let code = (values["ec"] as? String) ?? (values["ec"] as? NSNumber)?.stringValue
-            let reason = (values["error"] as? String)
+            let reason =
+                (values["error"] as? String)
                 ?? (values["Error"] as? String)
                 ?? (values["message"] as? String)
                 ?? "Anisette v3 endpoint rejected the client-info request."
@@ -72,10 +78,11 @@ extension AnisetteGenerator {
             )
         }
         guard let info = Self.jsonObject(from: response.data),
-              let clientInfo = info["client_info"] as? String,
-              !clientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let userAgent = info["user_agent"] as? String,
-              !userAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let clientInfo = info["client_info"] as? String,
+            !clientInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            let userAgent = info["user_agent"] as? String,
+            !userAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
             throw AnisetteGenerator.GenerationError.machineHeadersMissing
         }
         return ClientInfo(clientInfo: clientInfo, userAgent: userAgent)
@@ -109,11 +116,12 @@ extension AnisetteGenerator {
 
     func provisionedState(_ context: AnisetteV3Context) async throws -> Data {
         if let existingRecord = context.existingRecord,
-           let recordedIdentifier = Data(base64Encoded: existingRecord.identifierBase64),
-           recordedIdentifier == context.identifier,
-           let encodedADIPB = existingRecord.adiPBBase64,
-           let decodedADIPB = Data(base64Encoded: encodedADIPB),
-           !decodedADIPB.isEmpty {
+            let recordedIdentifier = Data(base64Encoded: existingRecord.identifierBase64),
+            recordedIdentifier == context.identifier,
+            let encodedADIPB = existingRecord.adiPBBase64,
+            let decodedADIPB = Data(base64Encoded: encodedADIPB),
+            !decodedADIPB.isEmpty
+        {
             return decodedADIPB
         }
         return try await provisionMachine(
@@ -132,7 +140,7 @@ extension AnisetteGenerator {
         }
         let body: [String: String] = [
             "identifier": identifier.base64EncodedString(),
-            "adi_pb": adiPB.base64EncodedString()
+            "adi_pb": adiPB.base64EncodedString(),
         ]
         let response = try await request(
             url: url,
@@ -142,11 +150,12 @@ extension AnisetteGenerator {
         )
         try validateAnisetteResponse(response.data, response: response.response)
         guard let values = Self.jsonObject(from: response.data),
-              (values["result"] as? String).map({ $0 == "Headers" }) ?? true,
-              let oneTimePassword = values["X-Apple-I-MD"] as? String,
-              !oneTimePassword.isEmpty,
-              let machineID = values["X-Apple-I-MD-M"] as? String,
-              !machineID.isEmpty else {
+            (values["result"] as? String).map({ $0 == "Headers" }) ?? true,
+            let oneTimePassword = values["X-Apple-I-MD"] as? String,
+            !oneTimePassword.isEmpty,
+            let machineID = values["X-Apple-I-MD-M"] as? String,
+            !machineID.isEmpty
+        else {
             throw GenerationError.machineHeadersMissing
         }
         return values
@@ -167,7 +176,7 @@ extension AnisetteGenerator {
             "X-Apple-I-Client-Time": clientTime,
             "X-Apple-I-TimeZone": "UTC",
             "X-Apple-Locale": "en_US",
-            "X-Apple-I-SRL-NO": "0"
+            "X-Apple-I-SRL-NO": "0",
         ]
     }
 
@@ -181,10 +190,11 @@ extension AnisetteGenerator {
         let response = try await request(url: baseURL, method: "GET")
         try validateAnisetteResponse(response.data, response: response.response)
         guard let values = Self.jsonObject(from: response.data),
-              let oneTimePassword = values["X-Apple-I-MD"] as? String,
-              !oneTimePassword.isEmpty,
-              let machineID = values["X-Apple-I-MD-M"] as? String,
-              !machineID.isEmpty else {
+            let oneTimePassword = values["X-Apple-I-MD"] as? String,
+            !oneTimePassword.isEmpty,
+            let machineID = values["X-Apple-I-MD-M"] as? String,
+            !machineID.isEmpty
+        else {
             throw GenerationError.machineHeadersMissing
         }
         let headers = Self.legacyHeaderValues(
@@ -221,7 +231,7 @@ extension AnisetteGenerator {
             "X-Apple-I-Client-Time": clientTime,
             "X-Apple-I-TimeZone": "UTC",
             "X-Apple-Locale": "en_US",
-            "X-Apple-I-SRL-NO": "0"
+            "X-Apple-I-SRL-NO": "0",
         ]
     }
 
@@ -229,7 +239,8 @@ extension AnisetteGenerator {
         guard (200..<300).contains(response.statusCode) else {
             let values = Self.jsonObject(from: data) ?? [:]
             let code = (values["ec"] as? String) ?? (values["ec"] as? NSNumber)?.stringValue
-            let reason = (values["error"] as? String)
+            let reason =
+                (values["error"] as? String)
                 ?? (values["Error"] as? String)
                 ?? (values["message"] as? String)
                 ?? "Anisette server rejected the machine-header request."

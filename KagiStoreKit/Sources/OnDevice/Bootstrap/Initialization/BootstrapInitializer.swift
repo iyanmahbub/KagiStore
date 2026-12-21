@@ -1,3 +1,9 @@
+//
+//  BootstrapInitializer.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Plans the remaining bootstrap steps from the current lifecycle

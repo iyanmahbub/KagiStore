@@ -1,3 +1,9 @@
+//
+//  SearchView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -32,16 +38,18 @@ struct SearchView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            SearchBarView(text: $searchText,
-                          placeholder: "Search apps, sources, certificates")
+            SearchBarView(
+                text: $searchText,
+                placeholder: "Search apps, sources, certificates")
             Picker("Scope", selection: $scope) {
                 ForEach(Scope.allCases) { scope in
                     Text(scope.label).tag(scope)
                 }
             }
             .pickerStyle(.segmented)
-            SearchFiltersView(sortOrder: $sortOrder,
-                              installedOnly: $installedOnly)
+            SearchFiltersView(
+                sortOrder: $sortOrder,
+                installedOnly: $installedOnly)
 
             if searchText.trimmed.isEmpty {
                 recentsSection
@@ -94,9 +102,13 @@ struct SearchView: View {
         let prefix = searchText.trimmed
         guard !prefix.isEmpty else { return [] }
         return recents.terms.filter {
-            $0 != prefix && $0.range(of: prefix,
-                                     options: [.caseInsensitive,
-                                               .anchored]) != nil
+            $0 != prefix
+                && $0.range(
+                    of: prefix,
+                    options: [
+                        .caseInsensitive,
+                        .anchored,
+                    ]) != nil
         }
         .prefix(5)
         .map { $0 }
@@ -114,10 +126,12 @@ struct SearchView: View {
         case .apps:
             let query = AppsScopeQuery(term)
             for entry in sourceStore.catalog.entries
-            where query.matches(appName: entry.app.name,
-                                bundleIdentifier: entry.app.bundleIdentifier)
+            where query.matches(
+                appName: entry.app.name,
+                bundleIdentifier: entry.app.bundleIdentifier)
                 && (!installedOnly
-                    || installed.contains(entry.app.bundleIdentifier)) {
+                    || installed.contains(entry.app.bundleIdentifier))
+            {
                 names.append(entry.app.name)
             }
         case .library:
@@ -143,30 +157,38 @@ struct SearchView: View {
         case .all:
             let query = AllScopeQuery(term)
             for entry in sourceStore.catalog.entries
-            where query.matches(appName: entry.app.name,
-                                sourceName: "",
-                                certificateName: "")
+            where query.matches(
+                appName: entry.app.name,
+                sourceName: "",
+                certificateName: "")
                 && (!installedOnly
-                    || installed.contains(entry.app.bundleIdentifier)) {
+                    || installed.contains(entry.app.bundleIdentifier))
+            {
                 names.append(entry.app.name)
             }
             for entry in libraryStore.entries
-            where query.matches(appName: entry.name,
-                                sourceName: "",
-                                certificateName: "") {
+            where query.matches(
+                appName: entry.name,
+                sourceName: "",
+                certificateName: "")
+            {
                 names.append(entry.name)
             }
             for record in sourceStore.records
-            where query.matches(appName: "",
-                                sourceName: record.displayName,
-                                certificateName: "") {
+            where query.matches(
+                appName: "",
+                sourceName: record.displayName,
+                certificateName: "")
+            {
                 names.append(record.displayName)
             }
             for identity in signingStore.identities {
                 let name = identity.commonName ?? identity.label
-                if query.matches(appName: "",
-                                 sourceName: "",
-                                 certificateName: name) {
+                if query.matches(
+                    appName: "",
+                    sourceName: "",
+                    certificateName: name)
+                {
                     names.append(name)
                 }
             }

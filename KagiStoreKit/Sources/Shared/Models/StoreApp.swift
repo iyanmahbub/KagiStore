@@ -1,3 +1,9 @@
+//
+//  StoreApp.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A broad category used for grouping and filtering in Discover.
@@ -80,12 +86,14 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
 
     public var id: String { bundleIdentifier }
 
-    public init(bundleIdentifier: String, name: String,
-                subtitle: String? = nil, appDescription: String? = nil,
-                developerName: String? = nil, iconURL: URL? = nil,
-                category: AppCategory = .other,
-                versions: [AppVersion], websiteURL: URL? = nil,
-                featured: Bool? = nil) {
+    public init(
+        bundleIdentifier: String, name: String,
+        subtitle: String? = nil, appDescription: String? = nil,
+        developerName: String? = nil, iconURL: URL? = nil,
+        category: AppCategory = .other,
+        versions: [AppVersion], websiteURL: URL? = nil,
+        featured: Bool? = nil
+    ) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
         self.subtitle = subtitle
@@ -142,13 +150,16 @@ extension StoreApp {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         // `bundleIdentifier` is canonical; `identifier`, `bundleID`, and `id`
         // appear in other feed dialects and are accepted as aliases.
-        guard let identifier = try container.decodeIfPresent(String.self, forKey: .bundleIdentifier)
-            ?? container.decodeIfPresent(String.self, forKey: .identifier)
-            ?? container.decodeIfPresent(String.self, forKey: .bundleID)
-            ?? container.decodeIfPresent(String.self, forKey: .id) else {
+        guard
+            let identifier = try container.decodeIfPresent(String.self, forKey: .bundleIdentifier)
+                ?? container.decodeIfPresent(String.self, forKey: .identifier)
+                ?? container.decodeIfPresent(String.self, forKey: .bundleID)
+                ?? container.decodeIfPresent(String.self, forKey: .id)
+        else {
             throw DecodingError.dataCorrupted(
-                .init(codingPath: container.codingPath,
-                      debugDescription: "Feed entry is missing bundleIdentifier"))
+                .init(
+                    codingPath: container.codingPath,
+                    debugDescription: "Feed entry is missing bundleIdentifier"))
         }
         self.bundleIdentifier = identifier
         self.name = try container.decode(String.self, forKey: .name)
@@ -170,16 +181,19 @@ extension StoreApp {
         // The flat dialect carries the current build directly on the app:
         // `version` + `downloadURL` (+ size / sha256 / dates).
         if let flatVersion = try container.decodeIfPresent(String.self, forKey: .version),
-           !flatVersion.isEmpty,
-           let rawURL = try container.decodeIfPresent(String.self, forKey: .downloadURL),
-           let url = URL(string: rawURL) {
+            !flatVersion.isEmpty,
+            let rawURL = try container.decodeIfPresent(String.self, forKey: .downloadURL),
+            let url = URL(string: rawURL)
+        {
             let flat = AppVersion(
                 versionString: flatVersion,
                 date: try container.decodeIfPresent(Date.self, forKey: .versionDate),
-                links: [AppDownloadLink(
-                    url: url,
-                    size: try container.decodeIfPresent(Int64.self, forKey: .size),
-                    checksum: try container.decodeIfPresent(String.self, forKey: .sha256))],
+                links: [
+                    AppDownloadLink(
+                        url: url,
+                        size: try container.decodeIfPresent(Int64.self, forKey: .size),
+                        checksum: try container.decodeIfPresent(String.self, forKey: .sha256))
+                ],
                 minOSVersion: try container.decodeIfPresent(String.self, forKey: .minOSVersion))
             if let existing = decoded.firstIndex(where: { $0.versionString == flat.versionString }) {
                 decoded[existing] = flat

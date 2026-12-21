@@ -1,3 +1,9 @@
+//
+//  AppearanceView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UIKit
 import KagiStoreKit
@@ -156,7 +162,9 @@ struct AppearanceView: View {
             } header: {
                 Text("Font & Motion")
             } footer: {
-                Text("System typography is recommended. Font sizing follows Dynamic Type; technical identifiers keep monospaced styling. Button feedback respects Reduce Motion.")
+                Text(
+                    "System typography is recommended. Font sizing follows Dynamic Type; technical identifiers keep monospaced styling. Button feedback respects Reduce Motion."
+                )
             }
 
             Section {
@@ -164,7 +172,9 @@ struct AppearanceView: View {
                     confirmResetAppearance = true
                 }
             } footer: {
-                Text("Restores the System theme, system font, default text scale, button feedback, and your accent. Sources, libraries, and certificates are unchanged.")
+                Text(
+                    "Restores the System theme, system font, default text scale, button feedback, and your accent. Sources, libraries, and certificates are unchanged."
+                )
             }
         }
         .navigationTitle("Appearance")

@@ -1,3 +1,9 @@
+//
+//  CodeSigner.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// The signing signer contract.

@@ -1,3 +1,9 @@
+//
+//  DevicesFlowUITests.swift
+//  KagiStoreUITests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 
 /// Devices joins the Settings home once its panel lands; until then
@@ -17,7 +23,8 @@ final class DevicesFlowUITests: XCTestCase {
         let settings = app.buttons["profile.row.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
-        XCTAssertTrue(app.staticTexts["Home"].waitForExistence(timeout: 10),
-                      "Settings Home section should be present")
+        XCTAssertTrue(
+            app.staticTexts["Home"].waitForExistence(timeout: 10),
+            "Settings Home section should be present")
     }
 }

@@ -1,3 +1,9 @@
+//
+//  SigningTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -7,8 +13,8 @@ final class SigningTests: XCTestCase {
     func testDERBuilderReaderRoundTrip() throws {
         var builder = DERBuilder()
         let octetContent = Data([0xDE, 0xAD, 0xBE, 0xEF])
-        builder.appendTLV(tag: 0x04, content: octetContent)     // OCTET STRING
-        builder.appendOID("1.2.840.113549.1.7.1")              // data content type
+        builder.appendTLV(tag: 0x04, content: octetContent)  // OCTET STRING
+        builder.appendOID("1.2.840.113549.1.7.1")  // data content type
         builder.appendInteger(UInt64(42))
         let wrapped = DERBuilder.wrapped(tag: 0x30, content: builder.data)
 
@@ -57,8 +63,9 @@ final class SigningTests: XCTestCase {
         XCTAssertEqual(profile.entitlements["get-task-allow"] as? Bool, true)
         XCTAssertEqual(profile.provisionedDevices, ["device1"])
         XCTAssertFalse(profile.provisionsAllDevices)
-        XCTAssertFalse(profile.signatureVerified,
-                       "a plain plist is inspectable but cannot authorize signing")
+        XCTAssertFalse(
+            profile.signatureVerified,
+            "a plain plist is inspectable but cannot authorize signing")
         XCTAssertFalse(profile.isValid())
         XCTAssertEqual(profile.covers(bundleIdentifier: "com.example.app"), true)
         XCTAssertEqual(profile.covers(bundleIdentifier: "com.other.app"), false)
@@ -67,15 +74,17 @@ final class SigningTests: XCTestCase {
     }
 
     func testWildcardProfileCoversEveryBundle() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            applicationIdentifier: "TEAM123.*"))
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                applicationIdentifier: "TEAM123.*"))
         XCTAssertTrue(profile.covers(bundleIdentifier: "anything.at.all"))
         XCTAssertEqual(profile.applicationSeed, "TEAM123")
     }
 
     func testExpiredProfileIsInvalid() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            expiration: Date().addingTimeInterval(-3600)))
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                expiration: Date().addingTimeInterval(-3600)))
         XCTAssertFalse(profile.isValid())
         XCTAssertEqual(profile.daysRemaining(), -1)
     }
@@ -83,31 +92,38 @@ final class SigningTests: XCTestCase {
     // MARK: - Entitlements policy
 
     func testResolveNormalizesApplicationIdentifier() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            applicationIdentifier: "TEAM123.com.example.app"))
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                applicationIdentifier: "TEAM123.com.example.app"))
         let resolved = try EntitlementsPolicy.resolve(
             profile: profile, bundleIdentifier: "com.example.app")
 
-        XCTAssertEqual(resolved["application-identifier"] as? String,
-                       "TEAM123.com.example.app")
+        XCTAssertEqual(
+            resolved["application-identifier"] as? String,
+            "TEAM123.com.example.app")
         XCTAssertEqual(resolved["get-task-allow"] as? Bool, true)
         XCTAssertEqual(resolved["team-identifier"] as? String, "TEAM123")
     }
 
     func testResolveWildcardExpandsToExactBundle() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            applicationIdentifier: "TEAM123.*"))
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                applicationIdentifier: "TEAM123.*"))
         let resolved = try EntitlementsPolicy.resolve(
             profile: profile, bundleIdentifier: "org.anything.app")
-        XCTAssertEqual(resolved["application-identifier"] as? String,
-                       "TEAM123.org.anything.app")
+        XCTAssertEqual(
+            resolved["application-identifier"] as? String,
+            "TEAM123.org.anything.app")
     }
 
     func testResolveRejectsNonCoveringBundle() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            applicationIdentifier: "TEAM123.com.example.app"))
-        XCTAssertThrowsError(try EntitlementsPolicy.resolve(
-            profile: profile, bundleIdentifier: "org.other.app")) { error in
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                applicationIdentifier: "TEAM123.com.example.app"))
+        XCTAssertThrowsError(
+            try EntitlementsPolicy.resolve(
+                profile: profile, bundleIdentifier: "org.other.app")
+        ) { error in
             guard case EntitlementsPolicy.PolicyError.profileDoesNotCover = error else {
                 return XCTFail("expected profileDoesNotCover, got \(error)")
             }
@@ -115,10 +131,13 @@ final class SigningTests: XCTestCase {
     }
 
     func testResolveRejectsExpiredProfile() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            expiration: Date().addingTimeInterval(-60)))
-        XCTAssertThrowsError(try EntitlementsPolicy.resolve(
-            profile: profile, bundleIdentifier: "com.example.app")) { error in
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                expiration: Date().addingTimeInterval(-60)))
+        XCTAssertThrowsError(
+            try EntitlementsPolicy.resolve(
+                profile: profile, bundleIdentifier: "com.example.app")
+        ) { error in
             guard case EntitlementsPolicy.PolicyError.profileExpired = error else {
                 return XCTFail("expected profileExpired, got \(error)")
             }
@@ -164,15 +183,15 @@ final class SigningTests: XCTestCase {
         // Load commands that reach the first section leave no room for a
         // fresh LC_CODE_SIGNATURE command.
         var data = Data([0xCF, 0xFA, 0xED, 0xFE])
-        data.appendUInt32(0x0100000C)   // cputype arm64
-        data.appendUInt32(0)             // cpusubtype
-        data.appendUInt32(2)             // filetype
-        data.appendUInt32(1)             // ncmds
-        data.appendUInt32(16)            // sizeofcmds
-        data.appendUInt32(0)             // flags
-        data.appendUInt32(0)             // reserved
-        data.appendUInt32(0x19)          // LC_SEGMENT_64
-        data.appendUInt32(16)            // cmdsize without sections
+        data.appendUInt32(0x0100000C)  // cputype arm64
+        data.appendUInt32(0)  // cpusubtype
+        data.appendUInt32(2)  // filetype
+        data.appendUInt32(1)  // ncmds
+        data.appendUInt32(16)  // sizeofcmds
+        data.appendUInt32(0)  // flags
+        data.appendUInt32(0)  // reserved
+        data.appendUInt32(0x19)  // LC_SEGMENT_64
+        data.appendUInt32(16)  // cmdsize without sections
         data.append(Data(repeating: 0, count: 8))
         while data.count < 64 { data.append(0) }
 
@@ -187,8 +206,10 @@ final class SigningTests: XCTestCase {
     // MARK: - Code directory
 
     func testCodeDirectoryLayout() {
-        let hashes = [Data(repeating: 1, count: 32),
-                      Data(repeating: 2, count: 32)]
+        let hashes = [
+            Data(repeating: 1, count: 32),
+            Data(repeating: 2, count: 32),
+        ]
         let special: [Int: Data] = [
             1: Data(repeating: 3, count: 32),
             2: Data(repeating: 4, count: 32),
@@ -232,31 +253,37 @@ final class SigningTests: XCTestCase {
 
     func testEntitlementsDERDocumentLayout() throws {
         let der = try EntitlementsPolicy.encodeDER(["get-task-allow": true])
-        var expected = Data([0x70, 0x1C,              // SET, 28 bytes
-                             0x02, 0x01, 0x01,        // INTEGER 1
-                             0xB0, 0x17,              // dictionary, 23 bytes
-                             0x30, 0x15,              // pair, 21 bytes
-                             0x0C, 0x10])             // UTF8String, 16 bytes
+        var expected = Data([
+            0x70, 0x1C,  // SET, 28 bytes
+            0x02, 0x01, 0x01,  // INTEGER 1
+            0xB0, 0x17,  // dictionary, 23 bytes
+            0x30, 0x15,  // pair, 21 bytes
+            0x0C, 0x10,
+        ])  // UTF8String, 16 bytes
         expected.append(contentsOf: "get-task-allow".utf8)
         expected.append(contentsOf: [0x01, 0x01, 0xFF])  // BOOLEAN true
         XCTAssertEqual(der, expected)
     }
 
     func testKeychainWildcardGroupsExpandToTheApplicationIdentifier() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            extraEntitlements: """
-            <key>keychain-access-groups</key>
-            <array>
-                <string>TEAM123.*</string>
-                <string>TEAM123.com.example.shared</string>
-            </array>
-            """))
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                extraEntitlements: """
+                    <key>keychain-access-groups</key>
+                    <array>
+                        <string>TEAM123.*</string>
+                        <string>TEAM123.com.example.shared</string>
+                    </array>
+                    """))
         let resolved = try EntitlementsPolicy.resolve(
             profile: profile, bundleIdentifier: "com.example.app")
-        XCTAssertEqual(resolved["keychain-access-groups"] as? [String],
-                       ["TEAM123.com.example.app",
-                        "TEAM123.com.example.shared"],
-                       "wildcard groups become the exact application identifier")
+        XCTAssertEqual(
+            resolved["keychain-access-groups"] as? [String],
+            [
+                "TEAM123.com.example.app",
+                "TEAM123.com.example.shared",
+            ],
+            "wildcard groups become the exact application identifier")
     }
 
     // MARK: - Resource seal
@@ -268,11 +295,11 @@ final class SigningTests: XCTestCase {
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
 
         let plist = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <plist version="1.0"><dict>
-        <key>CFBundleExecutable</key><string>Demo</string>
-        </dict></plist>
-        """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>Demo</string>
+            </dict></plist>
+            """
         try Data(plist.utf8).write(to: bundle.appendingPathComponent("Info.plist"))
         try Data("exe".utf8).write(to: bundle.appendingPathComponent("Demo"))
         try FileManager.default.createDirectory(
@@ -281,33 +308,39 @@ final class SigningTests: XCTestCase {
         try FileManager.default.createDirectory(
             at: bundle.appendingPathComponent("Base.lproj"),
             withIntermediateDirectories: true)
-        try Data("base".utf8).write(to: bundle.appendingPathComponent(
-            "Base.lproj/Localizable.strings"))
+        try Data("base".utf8).write(
+            to: bundle.appendingPathComponent(
+                "Base.lproj/Localizable.strings"))
         try FileManager.default.createDirectory(
             at: bundle.appendingPathComponent("fr.lproj"),
             withIntermediateDirectories: true)
-        try Data("french".utf8).write(to: bundle.appendingPathComponent(
-            "fr.lproj/Localizable.strings"))
+        try Data("french".utf8).write(
+            to: bundle.appendingPathComponent(
+                "fr.lproj/Localizable.strings"))
         try Data("junk".utf8).write(to: bundle.appendingPathComponent(".DS_Store"))
         try FileManager.default.createDirectory(
             at: bundle.appendingPathComponent("_CodeSignature"),
             withIntermediateDirectories: true)
-        try Data("stale".utf8).write(to: bundle.appendingPathComponent(
-            "_CodeSignature/CodeResources"))
+        try Data("stale".utf8).write(
+            to: bundle.appendingPathComponent(
+                "_CodeSignature/CodeResources"))
         try FileManager.default.createSymbolicLink(
             at: bundle.appendingPathComponent("alias"),
             withDestinationURL: URL(fileURLWithPath: "Demo"))
 
-        let seal = try CodeResourcesBuilder.build(bundleDirectory: bundle,
-                                                  mainExecutableName: "Demo")
-        let parsed = try XCTUnwrap(PropertyListSerialization.propertyList(
-            from: seal, format: nil) as? [String: Any])
+        let seal = try CodeResourcesBuilder.build(
+            bundleDirectory: bundle,
+            mainExecutableName: "Demo")
+        let parsed = try XCTUnwrap(
+            PropertyListSerialization.propertyList(
+                from: seal, format: nil) as? [String: Any])
         let files = try XCTUnwrap(parsed["files"] as? [String: Any])
         let files2 = try XCTUnwrap(parsed["files2"] as? [String: Any])
 
         XCTAssertTrue(files["Frameworks/Kit.dylib"] is Data)
-        XCTAssertFalse(files["Base.lproj/Localizable.strings"] is [String: Any],
-                       "Base.lproj files hash without the optional marker")
+        XCTAssertFalse(
+            files["Base.lproj/Localizable.strings"] is [String: Any],
+            "Base.lproj files hash without the optional marker")
         let localized = try XCTUnwrap(files["fr.lproj/Localizable.strings"] as? [String: Any])
         XCTAssertEqual(localized["optional"] as? Bool, true)
         XCTAssertNotNil(localized["hash"] as? Data)
@@ -330,42 +363,49 @@ final class SigningTests: XCTestCase {
     func testEmbeddedEntitlementsReader() throws {
         var image = try MachOImage(data: Self.makeMachO())
         let plist = try PropertyListSerialization.data(
-            fromPropertyList: ["application-identifier": "TEAM123.com.example.app",
-                               "get-task-allow": true],
+            fromPropertyList: [
+                "application-identifier": "TEAM123.com.example.app",
+                "get-task-allow": true,
+            ],
             format: .xml, options: 0)
-        let codeDirectory = CodeSignatureBuilder.codeDirectory(.init(
-            identifier: "com.example.app", teamIdentifier: "TEAM123",
-            flags: 0, codeLimit: 48,
-            pageHashes: [Data(repeating: 1, count: 32)],
-            specialHashes: [:]))
+        let codeDirectory = CodeSignatureBuilder.codeDirectory(
+            .init(
+                identifier: "com.example.app", teamIdentifier: "TEAM123",
+                flags: 0, codeLimit: 48,
+                pageHashes: [Data(repeating: 1, count: 32)],
+                specialHashes: [:]))
         let requirements = CodeSignatureBuilder.requirementsBlob(
             identifier: "com.example.app")
         let entitlements = CodeSignatureBuilder.entitlementsBlob(plist)
-        let blob = CodeSignatureBuilder.embed(codeDirectory: codeDirectory,
-                                              requirements: requirements,
-                                              entitlements: entitlements,
-                                              cms: nil)
+        let blob = CodeSignatureBuilder.embed(
+            codeDirectory: codeDirectory,
+            requirements: requirements,
+            entitlements: entitlements,
+            cms: nil)
         image.attachSignature(blob, at: 48)
 
         let read = try XCTUnwrap(try EmbeddedEntitlements.read(from: image.data))
-        XCTAssertEqual(read["application-identifier"] as? String,
-                       "TEAM123.com.example.app")
+        XCTAssertEqual(
+            read["application-identifier"] as? String,
+            "TEAM123.com.example.app")
         XCTAssertEqual(read["get-task-allow"] as? Bool, true)
 
-        XCTAssertNil(try EmbeddedEntitlements.read(from: Self.makeMachO()),
-                     "an unsigned image carries no entitlements")
+        XCTAssertNil(
+            try EmbeddedEntitlements.read(from: Self.makeMachO()),
+            "an unsigned image carries no entitlements")
     }
 
     // MARK: - Wildcards and run warnings
 
     func testResolveExpandsWildcardEntitlementValues() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            extraEntitlements: """
-            <key>com.apple.developer.ubiquity-kvstore-identifier</key>
-            <string>TEAM123.*</string>
-            <key>com.apple.developer.associated-domains</key>
-            <array><string>webcredentials:*.example.com</string></array>
-            """))
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                extraEntitlements: """
+                    <key>com.apple.developer.ubiquity-kvstore-identifier</key>
+                    <string>TEAM123.*</string>
+                    <key>com.apple.developer.associated-domains</key>
+                    <array><string>webcredentials:*.example.com</string></array>
+                    """))
         let resolved = try EntitlementsPolicy.resolve(
             profile: profile, bundleIdentifier: "com.example.app")
         XCTAssertEqual(
@@ -378,15 +418,18 @@ final class SigningTests: XCTestCase {
     }
 
     func testWarningsFlagWildcardProfileAndUngrantedRequests() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            applicationIdentifier: "TEAM123.*",
-            extraEntitlements: """
-            <key>com.example.granted</key><true/>
-            """))
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                applicationIdentifier: "TEAM123.*",
+                extraEntitlements: """
+                    <key>com.example.granted</key><true/>
+                    """))
         let warnings = SigningWarnings.collect(
             identityExpiration: nil, profile: profile,
-            requested: ["com.example.granted": true,
-                        "com.example.ungranted": true])
+            requested: [
+                "com.example.granted": true,
+                "com.example.ungranted": true,
+            ])
         XCTAssertEqual(warnings.count, 2)
         XCTAssertTrue(warnings[0].contains("wildcard"))
         XCTAssertTrue(warnings[1].contains("com.example.ungranted"))
@@ -394,8 +437,9 @@ final class SigningTests: XCTestCase {
     }
 
     func testWarningsFlagExpiringInputs() throws {
-        let profile = try ProvisioningProfile.parse(Self.makeProfileData(
-            expiration: Date().addingTimeInterval(5 * 86_400)))
+        let profile = try ProvisioningProfile.parse(
+            Self.makeProfileData(
+                expiration: Date().addingTimeInterval(5 * 86_400)))
         let warnings = SigningWarnings.collect(
             identityExpiration: Date().addingTimeInterval(3 * 86_400),
             profile: profile, requested: [:])
@@ -406,9 +450,11 @@ final class SigningTests: XCTestCase {
 
     func testWarningsStayQuietOnHealthyInputs() throws {
         let profile = try ProvisioningProfile.parse(Self.makeProfileData())
-        XCTAssertTrue(SigningWarnings.collect(
-            identityExpiration: nil, profile: profile,
-            requested: [:]).isEmpty)
+        XCTAssertTrue(
+            SigningWarnings.collect(
+                identityExpiration: nil, profile: profile,
+                requested: [:]
+            ).isEmpty)
     }
 
     func testEntitlementOverridesAreSnapshottedAndValidated() throws {
@@ -429,26 +475,31 @@ final class SigningTests: XCTestCase {
         let plist = try PropertyListSerialization.data(
             fromPropertyList: ["application-identifier": "TEAM123.com.example.app"],
             format: .xml, options: 0)
-        let codeDirectory = CodeSignatureBuilder.codeDirectory(.init(
-            identifier: "com.example.app", teamIdentifier: "TEAM123",
-            flags: 0, codeLimit: 48,
-            pageHashes: [Data(repeating: 1, count: 32)],
-            specialHashes: [:]))
+        let codeDirectory = CodeSignatureBuilder.codeDirectory(
+            .init(
+                identifier: "com.example.app", teamIdentifier: "TEAM123",
+                flags: 0, codeLimit: 48,
+                pageHashes: [Data(repeating: 1, count: 32)],
+                specialHashes: [:]))
         let requirements = CodeSignatureBuilder.requirementsBlob(
             identifier: "com.example.app")
         let entitlements = CodeSignatureBuilder.entitlementsBlob(plist)
-        let blob = CodeSignatureBuilder.embed(codeDirectory: codeDirectory,
-                                              requirements: requirements,
-                                              entitlements: entitlements,
-                                              cms: nil)
+        let blob = CodeSignatureBuilder.embed(
+            codeDirectory: codeDirectory,
+            requirements: requirements,
+            entitlements: entitlements,
+            cms: nil)
         image.attachSignature(blob, at: 48)
         let fat = try MachOFatImage.reassemble([
-            MachOFatImage.SlicePatch(cputype: 0x0100000c, cpusubtype: 0,
-                                     align: 14, data: image.data)])
+            MachOFatImage.SlicePatch(
+                cputype: 0x0100000c, cpusubtype: 0,
+                align: 14, data: image.data)
+        ])
 
         let read = try XCTUnwrap(try EmbeddedEntitlements.read(from: fat))
-        XCTAssertEqual(read["application-identifier"] as? String,
-                       "TEAM123.com.example.app")
+        XCTAssertEqual(
+            read["application-identifier"] as? String,
+            "TEAM123.com.example.app")
     }
 
     // MARK: - Helpers
@@ -456,17 +507,17 @@ final class SigningTests: XCTestCase {
     /// Minimal thin arm64 image with an empty code-signature slot at 48.
     private static func makeMachO() -> Data {
         var data = Data([0xCF, 0xFA, 0xED, 0xFE])
-        data.appendUInt32(0x0100000C)   // cputype arm64
-        data.appendUInt32(0)             // cpusubtype
-        data.appendUInt32(2)             // filetype MH_EXECUTE
-        data.appendUInt32(1)             // ncmds
-        data.appendUInt32(16)            // sizeofcmds
-        data.appendUInt32(0)             // flags
-        data.appendUInt32(0)             // reserved
-        data.appendUInt32(0x1D)          // LC_CODE_SIGNATURE
-        data.appendUInt32(16)            // cmdsize
-        data.appendUInt32(48)            // dataoff
-        data.appendUInt32(0)             // datasize (empty)
+        data.appendUInt32(0x0100000C)  // cputype arm64
+        data.appendUInt32(0)  // cpusubtype
+        data.appendUInt32(2)  // filetype MH_EXECUTE
+        data.appendUInt32(1)  // ncmds
+        data.appendUInt32(16)  // sizeofcmds
+        data.appendUInt32(0)  // flags
+        data.appendUInt32(0)  // reserved
+        data.appendUInt32(0x1D)  // LC_CODE_SIGNATURE
+        data.appendUInt32(16)  // cmdsize
+        data.appendUInt32(48)  // dataoff
+        data.appendUInt32(0)  // datasize (empty)
         while data.count < 48 { data.append(0) }
         return data
     }
@@ -478,31 +529,31 @@ final class SigningTests: XCTestCase {
     ) -> Data {
         let iso = ISO8601DateFormatter()
         let plist = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-            <key>Name</key><string>Test Profile</string>
-            <key>UUID</key><string>00000000-0000-0000-0000-000000000001</string>
-            <key>TeamName</key><string>Example Team</string>
-            <key>TeamIdentifier</key><array><string>TEAM123</string></array>
-            <key>ExpirationDate</key><date>\(iso.string(from: expiration))</date>
-            <key>Entitlements</key>
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
             <dict>
-                <key>application-identifier</key><string>\(applicationIdentifier)</string>
-                <key>team-identifier</key><string>TEAM123</string>
-                <key>get-task-allow</key><true/>
-                \(extraEntitlements)
+                <key>Name</key><string>Test Profile</string>
+                <key>UUID</key><string>00000000-0000-0000-0000-000000000001</string>
+                <key>TeamName</key><string>Example Team</string>
+                <key>TeamIdentifier</key><array><string>TEAM123</string></array>
+                <key>ExpirationDate</key><date>\(iso.string(from: expiration))</date>
+                <key>Entitlements</key>
+                <dict>
+                    <key>application-identifier</key><string>\(applicationIdentifier)</string>
+                    <key>team-identifier</key><string>TEAM123</string>
+                    <key>get-task-allow</key><true/>
+                    \(extraEntitlements)
+                </dict>
+                <key>ProvisionedDevices</key><array><string>device-udid-1</string></array>
             </dict>
-            <key>ProvisionedDevices</key><array><string>device-udid-1</string></array>
-        </dict>
-        </plist>
-        """
+            </plist>
+            """
         let plistBytes = Data(plist.utf8)
         // Leading junk, then a CMS-style SEQUENCE header wrapping the plist,
         // then trailing bytes — the shape a real .mobileprovision has.
         var payload = Data([0xDE, 0xAD])
-        payload.appendUInt32(0) // placeholder never read; keep bytes aligned
+        payload.appendUInt32(0)  // placeholder never read; keep bytes aligned
         payload.removeLast(4)
         payload.append(0x30)
         payload.append(0x82)

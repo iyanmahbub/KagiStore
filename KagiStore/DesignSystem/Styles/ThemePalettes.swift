@@ -1,3 +1,9 @@
+//
+//  ThemePalettes.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Palettes for surfaces that need their own colours: a fixed dark

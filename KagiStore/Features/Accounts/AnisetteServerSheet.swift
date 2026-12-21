@@ -1,3 +1,9 @@
+//
+//  AnisetteServerSheet.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import UIKit
@@ -34,8 +40,9 @@ struct AnisetteServerSheet: View {
                     Button("Save endpoint to pool", systemImage: "plus.circle") {
                         saveCurrentEndpoint()
                     }
-                    .disabled(validServerURL == nil
-                              || savedServerURLs.contains(validServerURL?.absoluteString ?? ""))
+                    .disabled(
+                        validServerURL == nil
+                            || savedServerURLs.contains(validServerURL?.absoluteString ?? ""))
                     Button {
                         showingScanner = true
                     } label: {
@@ -81,8 +88,9 @@ struct AnisetteServerSheet: View {
                     Section {
                         LabeledContent("Latency", value: "\(latencyMilliseconds) ms")
                         LabeledContent("Headers returned", value: "\(headerCount)")
-                        LabeledContent("Machine identity",
-                                       value: deviceIdentifier == nil ? "Not provisioned" : "Present")
+                        LabeledContent(
+                            "Machine identity",
+                            value: deviceIdentifier == nil ? "Not provisioned" : "Present")
                         if let deviceIdentifier {
                             Text(String(deviceIdentifier.prefix(24)))
                                 .font(.caption2.monospaced())
@@ -98,10 +106,12 @@ struct AnisetteServerSheet: View {
                     }
                 }
                 Section {
-                    Text("Only select a server you trust. Its provisioning response supplies machine headers "
-                        + "used for account authentication.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Only select a server you trust. Its provisioning response supplies machine headers "
+                            + "used for account authentication."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Anisette Server")
@@ -119,7 +129,8 @@ struct AnisetteServerSheet: View {
                     onDenied: {
                         showingScanner = false
                         errorMessage = "Camera access is needed to scan a server QR code."
-                    })
+                    }
+                )
                 .ignoresSafeArea()
             }
         }
@@ -136,7 +147,8 @@ struct AnisetteServerSheet: View {
 
     private func saveCurrentEndpoint() {
         guard let endpoint = validServerURL?.absoluteString,
-              !savedServerURLs.contains(endpoint) else { return }
+            !savedServerURLs.contains(endpoint)
+        else { return }
         guard savedServerURLs.count < 8 else {
             errorMessage = "The saved endpoint pool is full. Remove an endpoint before adding another."
             return
@@ -165,8 +177,9 @@ struct AnisetteServerSheet: View {
             let headers = try await provider.headers()
             latencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
             headerCount = headers.count
-            let record = AnisetteRecordVault.load(serverURL: serverURL,
-                                                  vault: environment.credentialVault)
+            let record = AnisetteRecordVault.load(
+                serverURL: serverURL,
+                vault: environment.credentialVault)
             deviceIdentifier = record?.identifierBase64
         } catch {
             errorMessage = error.localizedDescription

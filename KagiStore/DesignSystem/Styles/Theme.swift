@@ -1,3 +1,9 @@
+//
+//  Theme.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import UIKit
@@ -158,8 +164,10 @@ enum Theme {
 
     static var appStoreGradient: LinearGradient {
         LinearGradient(
-            colors: [Color(red: 0.05, green: 0.38, blue: 0.96),
-                     Color(red: 0.32, green: 0.60, blue: 1.0)],
+            colors: [
+                Color(red: 0.05, green: 0.38, blue: 0.96),
+                Color(red: 0.32, green: 0.60, blue: 1.0),
+            ],
             startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
@@ -197,8 +205,9 @@ enum Theme {
     /// Formats byte counts the way the rest of the system does.
     static func byteCount(_ bytes: Int64?) -> String {
         guard let bytes, bytes > 0 else { return "—" }
-        return ByteCountFormatter.string(fromByteCount: bytes,
-                                         countStyle: .file)
+        return ByteCountFormatter.string(
+            fromByteCount: bytes,
+            countStyle: .file)
     }
 
     /// Formats a date for list rows: time today, date otherwise.
@@ -234,7 +243,8 @@ extension View {
     /// Standard card styling for rows and panels.
     func cardStyle() -> some View {
         padding(12)
-            .background(Theme.cardBackground,
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(
+                Theme.cardBackground,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

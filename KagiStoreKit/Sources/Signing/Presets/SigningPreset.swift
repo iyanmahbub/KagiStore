@@ -1,3 +1,9 @@
+//
+//  SigningPreset.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A named, storable signing configuration: which backend, whether
@@ -9,10 +15,12 @@ public struct SigningPreset: Codable, Hashable, Sendable, Identifiable {
     public var allowFallback: Bool
     public var verifyAfterSigning: Bool
 
-    public init(id: UUID = UUID(), name: String,
-                selection: SigningBackendSelection = .automatic,
-                allowFallback: Bool = true,
-                verifyAfterSigning: Bool = true) {
+    public init(
+        id: UUID = UUID(), name: String,
+        selection: SigningBackendSelection = .automatic,
+        allowFallback: Bool = true,
+        verifyAfterSigning: Bool = true
+    ) {
         self.id = id
         self.name = name
         self.selection = selection
@@ -22,8 +30,9 @@ public struct SigningPreset: Codable, Hashable, Sendable, Identifiable {
 
     /// The configuration this preset stands for.
     public var configuration: SigningConfiguration {
-        SigningConfiguration(selection: selection,
-                             allowFallback: allowFallback,
-                             verifyAfterSigning: verifyAfterSigning)
+        SigningConfiguration(
+            selection: selection,
+            allowFallback: allowFallback,
+            verifyAfterSigning: verifyAfterSigning)
     }
 }

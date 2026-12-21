@@ -1,3 +1,9 @@
+//
+//  AppMotion.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UIKit
 

@@ -1,3 +1,9 @@
+//
+//  StoragePersistenceTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -7,10 +13,12 @@ import XCTest
 final class StoragePersistenceTests: XCTestCase {
     private func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("persistence-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: url,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "persistence-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: url,
+            withIntermediateDirectories: true)
         addTeardownBlock {
             try? FileManager.default.removeItem(at: url)
         }
@@ -56,8 +64,9 @@ final class StoragePersistenceTests: XCTestCase {
         try Data("not-json".utf8).write(
             to: directory.appendingPathComponent(".queue.json"))
 
-        XCTAssertThrowsError(try JobQueueStore(
-            persistence: FileJobQueuePersistence(directory: directory)))
+        XCTAssertThrowsError(
+            try JobQueueStore(
+                persistence: FileJobQueuePersistence(directory: directory)))
     }
 
     func testPlainQueueNeverWritesTheLedger() async throws {
@@ -67,8 +76,9 @@ final class StoragePersistenceTests: XCTestCase {
 
         let persistence = FileJobQueuePersistence(directory: directory)
         let states = try persistence.loadStates()
-        XCTAssertTrue(states.isEmpty,
-                      "an in-memory queue must not create a ledger file")
+        XCTAssertTrue(
+            states.isEmpty,
+            "an in-memory queue must not create a ledger file")
     }
 
     func testLedgerFileNameCannotCollideWithACheckpoint() {
@@ -77,7 +87,8 @@ final class StoragePersistenceTests: XCTestCase {
         // Checkpoint ids refuse dot-prefixed names, so ".queue.json"
         // can never be claimed by a job checkpoint in the same folder.
         XCTAssertEqual(ledger.fileURL.lastPathComponent, ".queue.json")
-        XCTAssertEqual(ledger.fileURL.deletingLastPathComponent().path,
-                       "/jobs")
+        XCTAssertEqual(
+            ledger.fileURL.deletingLastPathComponent().path,
+            "/jobs")
     }
 }

@@ -1,3 +1,9 @@
+//
+//  CodeSignatureBuilder.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Assembles the blobs that make up a Mach-O code signature.
@@ -70,9 +76,9 @@ public enum CodeSignatureBuilder {
         blob.appendUInt32(magicRequirements)
         // placeholder length, filled below
         blob.appendUInt32(0)
-        blob.appendUInt32(1)            // one requirement
-        blob.appendUInt32(1)            // type: designated
-        blob.appendUInt32(20)           // offset of first requirement
+        blob.appendUInt32(1)  // one requirement
+        blob.appendUInt32(1)  // type: designated
+        blob.appendUInt32(20)  // offset of first requirement
         blob.append(requirement)
         let length = UInt32(blob.count)
         blob.replaceSubrange(4..<8, with: withUInt32(length))
@@ -120,12 +126,14 @@ public enum CodeSignatureBuilder {
         /// binary, matching the platform signer's layout.
         public let taskUnrestricted: Bool
 
-        public init(identifier: String, teamIdentifier: String?, flags: UInt32,
-                    codeLimit: Int, pageHashes: [Data],
-                    specialHashes: [Int: Data],
-                    execSegmentRange: Range<Int>? = nil,
-                    isMainBinary: Bool = false,
-                    taskUnrestricted: Bool = false) {
+        public init(
+            identifier: String, teamIdentifier: String?, flags: UInt32,
+            codeLimit: Int, pageHashes: [Data],
+            specialHashes: [Int: Data],
+            execSegmentRange: Range<Int>? = nil,
+            isMainBinary: Bool = false,
+            taskUnrestricted: Bool = false
+        ) {
             self.identifier = identifier
             self.teamIdentifier = teamIdentifier
             self.flags = flags
@@ -156,7 +164,7 @@ public enum CodeSignatureBuilder {
         blob.reserveCapacity(teamOffset + (teamData?.count ?? 0) + 1)
 
         blob.appendUInt32(magicCodeDirectory)
-        blob.appendUInt32(0)                // length, patched below
+        blob.appendUInt32(0)  // length, patched below
         blob.appendUInt32(codeDirectoryVersion)
         blob.appendUInt32(spec.flags)
         blob.appendUInt32(UInt32(hashOffset))
@@ -166,15 +174,15 @@ public enum CodeSignatureBuilder {
         blob.appendUInt32(UInt32(spec.codeLimit))
         blob.append(UInt8(hashSize))
         blob.append(hashTypeSHA256)
-        blob.append(0)                      // platform
+        blob.append(0)  // platform
         blob.append(pageSizeLog2)
-        blob.appendUInt32(0)                // spare2
-        blob.appendUInt32(0)                // scatterOffset
+        blob.appendUInt32(0)  // spare2
+        blob.appendUInt32(0)  // scatterOffset
         // teamOffset of 0 means "no team identifier" to every reader.
         blob.appendUInt32(teamData == nil ? 0 : UInt32(teamOffset))
-        blob.appendUInt32(0)                // spare3
-        blob.appendUInt32(0)                // codeLimit64 low
-        blob.appendUInt32(0)                // codeLimit64 high
+        blob.appendUInt32(0)  // spare3
+        blob.appendUInt32(0)  // codeLimit64 low
+        blob.appendUInt32(0)  // codeLimit64 high
         let execBase = UInt64(spec.execSegmentRange?.lowerBound ?? 0)
         let execLimit = UInt64(spec.execSegmentRange?.upperBound ?? 0)
         blob.appendUInt64(execBase)
@@ -215,8 +223,10 @@ public enum CodeSignatureBuilder {
 
     /// Exact byte size a code directory for the given inputs will occupy —
     /// needed before page hashes exist.
-    public static func codeDirectorySize(identifier: String, teamIdentifier: String?,
-                                         specialSlots: Int, codeSlots: Int) -> Int {
+    public static func codeDirectorySize(
+        identifier: String, teamIdentifier: String?,
+        specialSlots: Int, codeSlots: Int
+    ) -> Int {
         let specialCount = max(specialSlots, 2)
         let headerSize = 88
         let identLength = identifier.utf8.count + 1
@@ -249,13 +259,18 @@ public enum CodeSignatureBuilder {
 
     /// The exact size of an embedded signature superblob with the given
     /// members, including 4-byte padding between members.
-    public static func embeddedSize(codeDirectory: Int, requirements: Int,
-                                    entitlements: Int?,
-                                    derEntitlements: Int? = nil,
-                                    cms: Int?) -> Int {
-        var size = 12 + 8 * memberCount(entitlements: entitlements,
-                                        derEntitlements: derEntitlements,
-                                        cms: cms)
+    public static func embeddedSize(
+        codeDirectory: Int, requirements: Int,
+        entitlements: Int?,
+        derEntitlements: Int? = nil,
+        cms: Int?
+    ) -> Int {
+        var size =
+            12 + 8
+            * memberCount(
+                entitlements: entitlements,
+                derEntitlements: derEntitlements,
+                cms: cms)
         size += padded(codeDirectory)
         size += padded(requirements)
         if let entitlements { size += padded(entitlements) }
@@ -265,10 +280,12 @@ public enum CodeSignatureBuilder {
     }
 
     /// Wraps the members into the embedded signature superblob.
-    public static func embed(codeDirectory: Data, requirements: Data,
-                             entitlements: Data?,
-                             derEntitlements: Data? = nil,
-                             cms: Data?) -> Data {
+    public static func embed(
+        codeDirectory: Data, requirements: Data,
+        entitlements: Data?,
+        derEntitlements: Data? = nil,
+        cms: Data?
+    ) -> Data {
         var members: [(slot: Int, blob: Data)] = [
             (slotCodeDirectory, codeDirectory),
             (slotRequirements, requirements),
@@ -285,7 +302,7 @@ public enum CodeSignatureBuilder {
 
         var blob = Data()
         blob.appendUInt32(magicEmbeddedSignature)
-        blob.appendUInt32(0) // length, filled below
+        blob.appendUInt32(0)  // length, filled below
         blob.appendUInt32(UInt32(members.count))
 
         var offsets: [Int] = []
@@ -312,11 +329,13 @@ public enum CodeSignatureBuilder {
 
     // MARK: - Helpers
 
-    private static func memberCount(entitlements: Int?, derEntitlements: Int?,
-                                    cms: Int?) -> Int {
+    private static func memberCount(
+        entitlements: Int?, derEntitlements: Int?,
+        cms: Int?
+    ) -> Int {
         2 + (entitlements == nil ? 0 : 1)
-          + (derEntitlements == nil ? 0 : 1)
-          + (cms == nil ? 0 : 1)
+            + (derEntitlements == nil ? 0 : 1)
+            + (cms == nil ? 0 : 1)
     }
 
     private static func padded(_ count: Int) -> Int {

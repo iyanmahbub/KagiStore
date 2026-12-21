@@ -1,3 +1,9 @@
+//
+//  TemporaryArtifactCleaner.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A bounded cleanup result for app-owned temporary workspaces.
@@ -37,8 +43,10 @@ public enum TemporaryArtifactCleaner {
         let root = temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath()
         let systemTemporaryRoot = fileManager.temporaryDirectory
             .standardizedFileURL.resolvingSymlinksInPath()
-        guard root.path == systemTemporaryRoot.path
-            || root.path.hasPrefix(systemTemporaryRoot.path + "/") else {
+        guard
+            root.path == systemTemporaryRoot.path
+                || root.path.hasPrefix(systemTemporaryRoot.path + "/")
+        else {
             throw CleanupError.invalidDirectory
         }
         guard fileManager.fileExists(atPath: root.path) else {
@@ -51,8 +59,10 @@ public enum TemporaryArtifactCleaner {
         let cutoff = now.addingTimeInterval(-age)
         let children = try fileManager.contentsOfDirectory(
             at: root,
-            includingPropertiesForKeys: [.isSymbolicLinkKey, .contentModificationDateKey,
-                                         .fileSizeKey, .isDirectoryKey],
+            includingPropertiesForKeys: [
+                .isSymbolicLinkKey, .contentModificationDateKey,
+                .fileSizeKey, .isDirectoryKey,
+            ],
             options: [.skipsHiddenFiles])
         var removedCount = 0
         var removedBytes: Int64 = 0
@@ -66,8 +76,9 @@ public enum TemporaryArtifactCleaner {
                 .isDirectoryKey,
             ])
             guard values.isSymbolicLink != true,
-                  let modified = values.contentModificationDate,
-                  modified < cutoff else { continue }
+                let modified = values.contentModificationDate,
+                modified < cutoff
+            else { continue }
 
             let path = child.standardizedFileURL.resolvingSymlinksInPath().path
             let protectsCandidate = protectedPaths.contains { protected in
@@ -81,7 +92,8 @@ public enum TemporaryArtifactCleaner {
             removedBytes += max(0, byteCount)
         }
 
-        return TemporaryArtifactCleanupReport(removedCount: removedCount,
-                                              removedBytes: removedBytes)
+        return TemporaryArtifactCleanupReport(
+            removedCount: removedCount,
+            removedBytes: removedBytes)
     }
 }

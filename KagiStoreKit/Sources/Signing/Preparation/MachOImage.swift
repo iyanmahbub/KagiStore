@@ -1,3 +1,9 @@
+//
+//  MachOImage.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A parsed Mach-O 64-bit image.
@@ -107,9 +113,11 @@ public struct MachOImage {
                     }
                 }
                 if name == "__LINKEDIT" {
-                    let start = Int(Self.u32(bytes, at: cursor + 44)) << 32
+                    let start =
+                        Int(Self.u32(bytes, at: cursor + 44)) << 32
                         | Int(Self.u32(bytes, at: cursor + 40))
-                    let size = Int(Self.u32(bytes, at: cursor + 52)) << 32
+                    let size =
+                        Int(Self.u32(bytes, at: cursor + 52)) << 32
                         | Int(Self.u32(bytes, at: cursor + 48))
                     if size > 0 {
                         linkeditRange = start..<(start + size)
@@ -119,7 +127,8 @@ public struct MachOImage {
             }
             if (command == Self.lcEncryptionInfo
                 || command == Self.lcEncryptionInfo64), commandSize >= 20,
-               Self.u32(bytes, at: cursor + 16) != 0 {
+                Self.u32(bytes, at: cursor + 16) != 0
+            {
                 isEncrypted = true
             }
             cursor += Int(commandSize)
@@ -130,10 +139,10 @@ public struct MachOImage {
     public static func looksLikeMachO(_ data: Data) -> Bool {
         guard data.count >= 4 else { return false }
         let prefix = [UInt8](data.prefix(4))
-        return prefix == [0xCF, 0xFA, 0xED, 0xFE]   // 64-bit LE
-            || prefix == [0xCE, 0xFA, 0xED, 0xFE]   // 32-bit LE
-            || prefix == [0xCA, 0xFE, 0xBA, 0xBE]   // FAT
-            || prefix == [0xBE, 0xBA, 0xFE, 0xCA]   // FAT swapped
+        return prefix == [0xCF, 0xFA, 0xED, 0xFE]  // 64-bit LE
+            || prefix == [0xCE, 0xFA, 0xED, 0xFE]  // 32-bit LE
+            || prefix == [0xCA, 0xFE, 0xBA, 0xBE]  // FAT
+            || prefix == [0xBE, 0xBA, 0xFE, 0xCA]  // FAT swapped
     }
 
     /// Where the signed content ends and the signature blob begins.
@@ -148,7 +157,8 @@ public struct MachOImage {
             return offset
         }
         guard let firstSection = firstSectionOffset(),
-              firstSection - loadCommandsEnd >= 16 else {
+            firstSection - loadCommandsEnd >= 16
+        else {
             throw MachOError.noRoomForSignature
         }
         // A first-time signature is laid out after __LINKEDIT,
@@ -181,8 +191,9 @@ public struct MachOImage {
 
         // No slot yet: claim 16 bytes of padding after the command table.
         guard let firstSection = firstSectionOffset(),
-              firstSection - loadCommandsEnd >= 16,
-              loadCommandsEnd + 16 <= bytes.count else {
+            firstSection - loadCommandsEnd >= 16,
+            loadCommandsEnd + 16 <= bytes.count
+        else {
             throw MachOError.noRoomForSignature
         }
         let commandOffset = loadCommandsEnd
@@ -211,7 +222,8 @@ public struct MachOImage {
     /// keeping the virtual size on the platform's rounding rule.
     private mutating func extendLinkedit(toCover upper: Int) {
         guard let range = linkeditRange, let command = linkeditCommandOffset,
-              upper > range.upperBound else { return }
+            upper > range.upperBound
+        else { return }
         let newSize = upper - range.lowerBound
         writeUInt64(UInt64(newSize), at: command + 48)
         let virtual = ((newSize + 4095) & ~4095) + 4096
@@ -239,7 +251,7 @@ public struct MachOImage {
     @discardableResult
     public mutating func makeDylib() throws -> Bool {
         let filetype = Self.u32(bytes, at: 12)
-        if filetype == 6 { return false }          // already MH_DYLIB
+        if filetype == 6 { return false }  // already MH_DYLIB
         guard filetype == 2 else { throw MachOError.notExecutable }
 
         var cursor = headerSize
@@ -253,16 +265,18 @@ public struct MachOImage {
             }
             if command == Self.lcSegment64, commandSize >= 72 {
                 let nameBytes = bytes[(cursor + 8)..<(cursor + 24)]
-                let name = String(decoding: nameBytes.prefix(while: { $0 != 0 }),
-                                  as: UTF8.self)
+                let name = String(
+                    decoding: nameBytes.prefix(while: { $0 != 0 }),
+                    as: UTF8.self)
                 if name == "__PAGEZERO" {
-                    writeUInt64(0xFFFFC000, at: cursor + 24) // vmaddr
-                    writeUInt64(0x4000, at: cursor + 32)     // vmsize
+                    writeUInt64(0xFFFFC000, at: cursor + 24)  // vmaddr
+                    writeUInt64(0x4000, at: cursor + 32)  // vmsize
                 }
             } else if (command == 0x0C
-                       || command == (0x18 | 0x8000_0000)
-                       || command == (0x1F | 0x8000_0000)
-                       || command == 0x20), commandSize >= 24 {
+                || command == (0x18 | 0x8000_0000)
+                || command == (0x1F | 0x8000_0000)
+                || command == 0x20), commandSize >= 24
+            {
                 // dylib_command: name offset follows timestamp and the
                 // two version fields.
                 replaceExecutablePath(at: cursor, size: commandSize, offsetField: 20)
@@ -271,14 +285,16 @@ public struct MachOImage {
             }
             cursor += commandSize
         }
-        writeUInt32(6, at: 12) // MH_DYLIB
+        writeUInt32(6, at: 12)  // MH_DYLIB
         return true
     }
 
     /// Rewrites a leading `@executable_path` to `@loader_path` inside
     /// the load command's string table.
-    private mutating func replaceExecutablePath(at command: Int, size: Int,
-                                               offsetField: Int) {
+    private mutating func replaceExecutablePath(
+        at command: Int, size: Int,
+        offsetField: Int
+    ) {
         let stringOffset = Int(Self.u32(bytes, at: command + offsetField))
         guard stringOffset >= 0, stringOffset < size else { return }
         let start = command + stringOffset
@@ -338,7 +354,8 @@ public struct MachOImage {
             guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
             if command == Self.lcLoadDylib || command == Self.lcIdDylib
                 || command == Self.lcLoadWeakDylib || command == Self.lcReexportDylib,
-               let path = dylibPath(at: cursor) {
+                let path = dylibPath(at: cursor)
+            {
                 paths.append(path)
             }
             cursor += commandSize
@@ -365,10 +382,10 @@ public struct MachOImage {
         let offset = loadCommandsEnd
         writeUInt32(Self.lcLoadDylib, at: offset)
         writeUInt32(UInt32(commandSize), at: offset + 4)
-        writeUInt32(24, at: offset + 8)     // lc_str offset within the command
-        writeUInt32(0, at: offset + 12)     // timestamp
-        writeUInt32(0, at: offset + 16)     // current version
-        writeUInt32(0, at: offset + 20)     // compatibility version
+        writeUInt32(24, at: offset + 8)  // lc_str offset within the command
+        writeUInt32(0, at: offset + 12)  // timestamp
+        writeUInt32(0, at: offset + 16)  // current version
+        writeUInt32(0, at: offset + 20)  // compatibility version
         for (index, byte) in raw.enumerated() {
             bytes[offset + 24 + index] = byte
         }
@@ -395,7 +412,8 @@ public struct MachOImage {
             let command = Self.u32(bytes, at: cursor)
             let commandSize = Int(Self.u32(bytes, at: cursor + 4))
             guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
-            let isDylib = command == Self.lcLoadDylib || command == Self.lcLoadWeakDylib
+            let isDylib =
+                command == Self.lcLoadDylib || command == Self.lcLoadWeakDylib
                 || command == Self.lcReexportDylib
             let path = isDylib ? dylibPath(at: cursor) : nil
             if let path, paths.contains(path) {
@@ -435,7 +453,8 @@ public struct MachOImage {
             let command = Self.u32(bytes, at: cursor)
             let commandSize = Int(Self.u32(bytes, at: cursor + 4))
             guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
-            let isDylib = command == Self.lcLoadDylib || command == Self.lcIdDylib
+            let isDylib =
+                command == Self.lcLoadDylib || command == Self.lcIdDylib
                 || command == Self.lcLoadWeakDylib || command == Self.lcReexportDylib
             if isDylib, let path = dylibPath(at: cursor), path == oldPath {
                 rewritePath(at: cursor, commandSize: commandSize, to: newPath)
@@ -473,7 +492,8 @@ public struct MachOImage {
         if delta > 0 {
             // Shift the commands after this one right inside the table.
             guard let firstSection = firstSectionOffset(),
-                  loadCommandsEnd + delta <= firstSection else { return }
+                loadCommandsEnd + delta <= firstSection
+            else { return }
             let tailStart = cursor + commandSize
             let tailEnd = loadCommandsEnd
             if tailEnd > tailStart {
@@ -500,7 +520,6 @@ public struct MachOImage {
             }
         }
     }
-
 
     /// Re-derives the `LC_CODE_SIGNATURE` bookkeeping after the command
     /// table has been rearranged.

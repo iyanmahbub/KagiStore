@@ -1,3 +1,9 @@
+//
+//  SignatureVerifier.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Deep signature verification for the Native signer.
@@ -41,24 +47,28 @@ enum SignatureVerifier {
                 throw VerificationError.unreadableImage(path: entry.name)
             }
             guard let offset = image.signatureDataOffset,
-                  let size = image.signatureDataSize, size > 0 else {
+                let size = image.signatureDataSize, size > 0
+            else {
                 // Unsigned images cannot appear in a finished package.
                 throw VerificationError.missingSignature(path: entry.name)
             }
             guard offset + size <= data.count else {
                 throw VerificationError.malformedSuperblob(path: entry.name)
             }
-            try verifySignature(in: data, offset: offset, size: size,
-                               path: entry.name, archive: archive)
+            try verifySignature(
+                in: data, offset: offset, size: size,
+                path: entry.name, archive: archive)
         }
     }
 
     /// Parses one embedded signature superblob and checks it against
     /// the image it came from — and, for the bundle-relative special
     /// slots, against the sibling files the archive carries.
-    private static func verifySignature(in image: Data, offset: Int, size: Int,
-                                        path: String,
-                                        archive: ZipArchiveReader) throws {
+    private static func verifySignature(
+        in image: Data, offset: Int, size: Int,
+        path: String,
+        archive: ZipArchiveReader
+    ) throws {
         // Fresh copies keep indices zero-based, so member offsets read
         // straight from the file layout.
         let blob = Data(image[offset..<(offset + size)])
@@ -119,7 +129,8 @@ enum SignatureVerifier {
         // hashType.
         let cd = Data(blob[cdRange])
         guard cd.count >= 88,
-              readUInt32(cd, at: 0) == CodeSignatureBuilder.magicCodeDirectory else {
+            readUInt32(cd, at: 0) == CodeSignatureBuilder.magicCodeDirectory
+        else {
             throw VerificationError.missingCodeDirectory(path: path)
         }
         // The recorded length must cover the header and stay inside the
@@ -138,10 +149,11 @@ enum SignatureVerifier {
         let hashType = cd[cd.startIndex + 37]
 
         guard hashSize == CodeSignatureBuilder.hashSize,
-              hashType == CodeSignatureBuilder.hashTypeSHA256,
-              identOffset < cdLength,
-              hashOffset > 0, hashOffset + nCodeSlots * hashSize <= cdLength,
-              codeLimit <= image.count else {
+            hashType == CodeSignatureBuilder.hashTypeSHA256,
+            identOffset < cdLength,
+            hashOffset > 0, hashOffset + nCodeSlots * hashSize <= cdLength,
+            codeLimit <= image.count
+        else {
             throw VerificationError.missingCodeDirectory(path: path)
         }
 
@@ -159,8 +171,9 @@ enum SignatureVerifier {
         // with what the directory recorded.
         let contentEnd = min(codeLimit, image.count)
         let content = Array(image[..<contentEnd])
-        let recomputed = CodeSignatureBuilder.pageHashes(content: content,
-                                                         codeLimit: contentEnd)
+        let recomputed = CodeSignatureBuilder.pageHashes(
+            content: content,
+            codeLimit: contentEnd)
         guard recomputed.count == nCodeSlots else {
             throw VerificationError.missingCodeDirectory(path: path)
         }
@@ -184,8 +197,10 @@ enum SignatureVerifier {
             guard bytes.contains(where: { $0 != 0 }) else { return nil }
             return Data(bytes)
         }
-        func expectSpecial(_ slot: Int, _ recorded: Data?,
-                           _ recomputed: Data) throws {
+        func expectSpecial(
+            _ slot: Int, _ recorded: Data?,
+            _ recomputed: Data
+        ) throws {
             guard let recorded else { return }
             guard SHA256.hash(recomputed) == recorded else {
                 throw VerificationError.specialSlotMismatch(path: path, slot: slot)
@@ -193,39 +208,47 @@ enum SignatureVerifier {
         }
         func sibling(_ name: String) throws -> Data {
             let components = path.split(separator: "/").map(String.init)
-            let prefix = components.dropLast().isEmpty
+            let prefix =
+                components.dropLast().isEmpty
                 ? "" : components.dropLast().joined(separator: "/") + "/"
-            guard let entry = archive.allEntries.first(where: {
-                $0.name == prefix + name && !$0.isDirectory
-            }) else {
+            guard
+                let entry = archive.allEntries.first(where: {
+                    $0.name == prefix + name && !$0.isDirectory
+                })
+            else {
                 throw VerificationError.missingBundleFile(path: prefix + name)
             }
             return try archive.extract(entry)
         }
 
         let identifier = String(decoding: cd[identStart..<identEnd], as: UTF8.self)
-        try expectSpecial(CodeSignatureBuilder.specialSlotRequirements,
-                          recordedSpecial(CodeSignatureBuilder.specialSlotRequirements),
-                          CodeSignatureBuilder.requirementsBlob(identifier: identifier))
+        try expectSpecial(
+            CodeSignatureBuilder.specialSlotRequirements,
+            recordedSpecial(CodeSignatureBuilder.specialSlotRequirements),
+            CodeSignatureBuilder.requirementsBlob(identifier: identifier))
         if let range = entitlementsRange {
-            try expectSpecial(CodeSignatureBuilder.specialSlotEntitlements,
-                              recordedSpecial(CodeSignatureBuilder.specialSlotEntitlements),
-                              Data(blob[range]))
+            try expectSpecial(
+                CodeSignatureBuilder.specialSlotEntitlements,
+                recordedSpecial(CodeSignatureBuilder.specialSlotEntitlements),
+                Data(blob[range]))
         }
         if let range = derEntitlementsRange {
-            try expectSpecial(CodeSignatureBuilder.specialSlotDEREntitlements,
-                              recordedSpecial(CodeSignatureBuilder.specialSlotDEREntitlements),
-                              Data(blob[range]))
+            try expectSpecial(
+                CodeSignatureBuilder.specialSlotDEREntitlements,
+                recordedSpecial(CodeSignatureBuilder.specialSlotDEREntitlements),
+                Data(blob[range]))
         }
         if recordedSpecial(CodeSignatureBuilder.specialSlotInfoPlist) != nil {
-            try expectSpecial(CodeSignatureBuilder.specialSlotInfoPlist,
-                              recordedSpecial(CodeSignatureBuilder.specialSlotInfoPlist),
-                              try sibling("Info.plist"))
+            try expectSpecial(
+                CodeSignatureBuilder.specialSlotInfoPlist,
+                recordedSpecial(CodeSignatureBuilder.specialSlotInfoPlist),
+                try sibling("Info.plist"))
         }
         if recordedSpecial(CodeSignatureBuilder.specialSlotResources) != nil {
-            try expectSpecial(CodeSignatureBuilder.specialSlotResources,
-                              recordedSpecial(CodeSignatureBuilder.specialSlotResources),
-                              try sibling("_CodeSignature/CodeResources"))
+            try expectSpecial(
+                CodeSignatureBuilder.specialSlotResources,
+                recordedSpecial(CodeSignatureBuilder.specialSlotResources),
+                try sibling("_CodeSignature/CodeResources"))
         }
     }
 

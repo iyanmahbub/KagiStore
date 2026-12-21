@@ -1,3 +1,9 @@
+//
+//  AutomaticSigningCoordinator.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import KagiStoreKit
 
@@ -11,11 +17,13 @@ final class AutomaticSigningCoordinator {
     private let workspaceDirectory: URL
     private let deviceUDID: @MainActor () -> String?
 
-    init(downloadStore: DownloadStore,
-         packageOptionsStore: PackageOptionsStore,
-         workspaceDirectory: URL,
-         isEnabled: @escaping @MainActor () -> Bool,
-         deviceUDID: @escaping @MainActor () -> String?) {
+    init(
+        downloadStore: DownloadStore,
+        packageOptionsStore: PackageOptionsStore,
+        workspaceDirectory: URL,
+        isEnabled: @escaping @MainActor () -> Bool,
+        deviceUDID: @escaping @MainActor () -> String?
+    ) {
         self.downloadStore = downloadStore
         self.packageOptionsStore = packageOptionsStore
         self.workspaceDirectory = workspaceDirectory.standardizedFileURL
@@ -26,11 +34,12 @@ final class AutomaticSigningCoordinator {
 
     func enqueueIfEnabled(_ url: URL, title: String) {
         guard isEnabled(), url.isFileURL,
-              ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
-              let values = try? url.resourceValues(forKeys: [
+            ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
+            let values = try? url.resourceValues(forKeys: [
                 .isRegularFileKey, .isSymbolicLinkKey,
-              ]),
-              values.isRegularFile == true, values.isSymbolicLink != true else { return }
+            ]),
+            values.isRegularFile == true, values.isSymbolicLink != true
+        else { return }
         let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
         guard resolved.path.hasPrefix(workspaceDirectory.path + "/") else { return }
 
@@ -46,9 +55,10 @@ final class AutomaticSigningCoordinator {
             appGroups: options.installAppGroups)
         let idempotencyKey = "auto-sign:\(resolved.path)"
         Task {
-            await downloadStore.startInstall(request,
-                                             title: "Auto-sign · \(title)",
-                                             idempotencyKey: idempotencyKey)
+            await downloadStore.startInstall(
+                request,
+                title: "Auto-sign · \(title)",
+                idempotencyKey: idempotencyKey)
         }
     }
 }

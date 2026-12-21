@@ -1,3 +1,9 @@
+//
+//  FileBackedArchiveTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import XCTest
 @testable import KagiStoreKit
@@ -40,18 +46,21 @@ final class FileBackedArchiveTests: XCTestCase {
         let destination = root.appendingPathComponent("stage", isDirectory: true)
         let progress = ArchiveProgressRecorder()
 
-        try archive.extract(prefix: "Payload/", to: destination,
-                            limits: ArchiveExtractionLimits(
-                                maximumEntryCount: 10,
-                                maximumEntryBytes: 3 * 1_024 * 1_024,
-                                maximumTotalBytes: 3 * 1_024 * 1_024,
-                                minimumFreeBytes: 0),
-                            onEntryProgress: { completed, total in
-                                progress.append(completed, total)
-                            })
+        try archive.extract(
+            prefix: "Payload/", to: destination,
+            limits: ArchiveExtractionLimits(
+                maximumEntryCount: 10,
+                maximumEntryBytes: 3 * 1_024 * 1_024,
+                maximumTotalBytes: 3 * 1_024 * 1_024,
+                minimumFreeBytes: 0),
+            onEntryProgress: { completed, total in
+                progress.append(completed, total)
+            })
 
-        let extracted = try Data(contentsOf: destination
-            .appendingPathComponent("Demo.app/Assets/data.bin"))
+        let extracted = try Data(
+            contentsOf:
+                destination
+                .appendingPathComponent("Demo.app/Assets/data.bin"))
         XCTAssertEqual(extracted, payload)
         XCTAssertEqual(progress.values.first?.0, 0)
         XCTAssertEqual(progress.values.last?.0, 2)
@@ -63,12 +72,14 @@ final class FileBackedArchiveTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let archive = try FileBackedZipArchiveReader(contentsOf: archiveURL)
         let destination = root.appendingPathComponent("limited", isDirectory: true)
-        XCTAssertThrowsError(try archive.extract(
-            prefix: "Payload/", to: destination,
-            limits: ArchiveExtractionLimits(maximumEntryCount: 10,
-                                            maximumEntryBytes: 1024,
-                                            maximumTotalBytes: 4096,
-                                            minimumFreeBytes: 0)))
+        XCTAssertThrowsError(
+            try archive.extract(
+                prefix: "Payload/", to: destination,
+                limits: ArchiveExtractionLimits(
+                    maximumEntryCount: 10,
+                    maximumEntryBytes: 1024,
+                    maximumTotalBytes: 4096,
+                    minimumFreeBytes: 0)))
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 
@@ -79,8 +90,10 @@ final class FileBackedArchiveTests: XCTestCase {
         let destination = root.appendingPathComponent("cancelled", isDirectory: true)
         let control = ArchiveExtractionControl()
         control.cancel()
-        XCTAssertThrowsError(try archive.extract(prefix: "Payload/", to: destination,
-                                                  control: control))
+        XCTAssertThrowsError(
+            try archive.extract(
+                prefix: "Payload/", to: destination,
+                control: control))
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 }

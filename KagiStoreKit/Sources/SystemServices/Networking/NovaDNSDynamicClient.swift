@@ -1,6 +1,12 @@
+//
+//  NovaDNSDynamicClient.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 /// Requests NovaDNS Dynamic's PPQ endpoint for an active install.

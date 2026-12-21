@@ -1,6 +1,12 @@
+//
+//  AppleWWDRTrustPolicy.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 #if canImport(CryptoKit)
-import CryptoKit
+    import CryptoKit
 #endif
 
 /// Cryptographic pins for Apple Worldwide Developer Relations intermediates.
@@ -13,8 +19,8 @@ enum AppleWWDRTrustPolicy {
     /// SHA-256 pins are published by Apple Support in its Root Store table:
     /// https://support.apple.com/en-us/121728
     private static let pinnedRootSHA256: Set<String> = [
-        "b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024", // Apple Root CA
-        "63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179", // Apple Root CA - G3
+        "b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024",  // Apple Root CA
+        "63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179",  // Apple Root CA - G3
     ]
 
     private static let pinnedSHA256: Set<String> = [
@@ -42,16 +48,18 @@ enum AppleWWDRTrustPolicy {
         containsAny(certificateDERs: certificates, fingerprints: pinnedRootSHA256)
     }
 
-    private static func containsAny(certificateDERs: [Data],
-                                    fingerprints: Set<String>) -> Bool {
+    private static func containsAny(
+        certificateDERs: [Data],
+        fingerprints: Set<String>
+    ) -> Bool {
         #if canImport(CryptoKit)
-        return certificateDERs.contains { der in
-            let digest = CryptoKit.SHA256.hash(data: der)
-            let value = digest.map { String(format: "%02x", $0) }.joined()
-            return fingerprints.contains(value)
-        }
+            return certificateDERs.contains { der in
+                let digest = CryptoKit.SHA256.hash(data: der)
+                let value = digest.map { String(format: "%02x", $0) }.joined()
+                return fingerprints.contains(value)
+            }
         #else
-        return false
+            return false
         #endif
     }
 }

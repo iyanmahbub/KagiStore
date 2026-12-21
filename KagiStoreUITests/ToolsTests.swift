@@ -1,3 +1,9 @@
+//
+//  ToolsTests.swift
+//  KagiStoreUITests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 
 /// Tools retired its root tab (M2) and resolves through the
@@ -11,8 +17,9 @@ final class ToolsTests: XCTestCase {
         XCTAssertTrue(today.waitForExistence(timeout: 15))
         today.tap()
         let profile = app.buttons["profile.open"]
-        XCTAssertTrue(profile.waitForExistence(timeout: 10),
-                      "Profile button should be on the Today bar")
+        XCTAssertTrue(
+            profile.waitForExistence(timeout: 10),
+            "Profile button should be on the Today bar")
         profile.tap()
         let row = app.buttons["profile.row.tools"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))

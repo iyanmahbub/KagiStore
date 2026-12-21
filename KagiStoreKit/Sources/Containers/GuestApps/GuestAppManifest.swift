@@ -1,3 +1,9 @@
+//
+//  GuestAppManifest.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// What an installed guest app is: the bundle it presents, the host
@@ -10,8 +16,10 @@ public struct GuestAppManifest: Codable, Hashable, Sendable, Identifiable {
 
     public var id: String { bundleIdentifier }
 
-    public init(bundleIdentifier: String, displayName: String,
-                hostContainer: String, version: String = "1.0") {
+    public init(
+        bundleIdentifier: String, displayName: String,
+        hostContainer: String, version: String = "1.0"
+    ) {
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
         self.hostContainer = hostContainer

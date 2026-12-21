@@ -1,3 +1,9 @@
+//
+//  DeepLinkRouterTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStore
 
@@ -21,15 +27,20 @@ final class DeepLinkRouterTests: XCTestCase {
         }
         XCTAssertEqual(target.host, "example.com")
 
-        XCTAssertNil(DeepLinkRouter.action(
-            from: url("kagistore://install?url=ftp%3A%2F%2Fexample.com%2Fa.ipa")))
+        XCTAssertNil(
+            DeepLinkRouter.action(
+                from: url("kagistore://install?url=ftp%3A%2F%2Fexample.com%2Fa.ipa")))
     }
 
     func testInstallRejectsHTTPAndCredentialURLs() {
-        XCTAssertNil(DeepLinkRouter.action(from: url(
-            "kagistore://install?url=http%3A%2F%2Fexample.com%2Fa.ipa")))
-        XCTAssertNil(DeepLinkRouter.action(from: url(
-            "kagistore://install?url=https%3A%2F%2Fuser%3Apass%40example.com%2Fa.ipa")))
+        XCTAssertNil(
+            DeepLinkRouter.action(
+                from: url(
+                    "kagistore://install?url=http%3A%2F%2Fexample.com%2Fa.ipa")))
+        XCTAssertNil(
+            DeepLinkRouter.action(
+                from: url(
+                    "kagistore://install?url=https%3A%2F%2Fuser%3Apass%40example.com%2Fa.ipa")))
     }
 
     func testAddSourceRequiresHTTPS() {
@@ -40,8 +51,9 @@ final class DeepLinkRouterTests: XCTestCase {
         }
         XCTAssertEqual(target.scheme, "https")
 
-        XCTAssertNil(DeepLinkRouter.action(
-            from: url("kagistore://source?url=http%3A%2F%2Ffeeds.example.com%2Fsrc.json")))
+        XCTAssertNil(
+            DeepLinkRouter.action(
+                from: url("kagistore://source?url=http%3A%2F%2Ffeeds.example.com%2Fsrc.json")))
     }
 
     func testOpenAppCarriesIdentifier() {

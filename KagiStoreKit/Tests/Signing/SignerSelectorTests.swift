@@ -1,3 +1,9 @@
+//
+//  SignerSelectorTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -36,7 +42,8 @@ final class SignerSelectorTests: XCTestCase {
         let impossible = SigningCapabilities(rawValue: 1 << 20)
         XCTAssertThrowsError(
             try SignerSelector().select(
-                required: impossible, configuration: .default)) { error in
+                required: impossible, configuration: .default)
+        ) { error in
             guard case StoreError.noCompatibleSigner = error else {
                 return XCTFail("expected noCompatibleSigner, got \(error)")
             }
@@ -44,8 +51,9 @@ final class SignerSelectorTests: XCTestCase {
     }
 
     func testExplicitSelectionWithoutFallbackFailsClosed() {
-        let configuration = SigningConfiguration(selection: .standard,
-                                                 allowFallback: false)
+        let configuration = SigningConfiguration(
+            selection: .standard,
+            allowFallback: false)
         var required = baseline
         required.insert(.tweakInjection)  // Standard declares no injection
         XCTAssertThrowsError(
@@ -54,8 +62,9 @@ final class SignerSelectorTests: XCTestCase {
     }
 
     func testExplicitSelectionFallsBackWhenAllowed() throws {
-        let configuration = SigningConfiguration(selection: .standard,
-                                                 allowFallback: true)
+        let configuration = SigningConfiguration(
+            selection: .standard,
+            allowFallback: true)
         var required = baseline
         required.insert(.tweakInjection)
         let signer = try SignerSelector().select(
@@ -64,16 +73,19 @@ final class SignerSelectorTests: XCTestCase {
     }
 
     func testStandardDeclaresNoInjectionCapability() {
-        XCTAssertFalse(SigningCompatibility.supports(
-            .standard, required: [.tweakInjection]))
-        XCTAssertTrue(SigningCompatibility.supports(
-            .core, required: [.tweakInjection]))
+        XCTAssertFalse(
+            SigningCompatibility.supports(
+                .standard, required: [.tweakInjection]))
+        XCTAssertTrue(
+            SigningCompatibility.supports(
+                .core, required: [.tweakInjection]))
     }
 
     func testCapabilityTableCoversEveryConcreteSigner() {
         for id in [SigningBackendSelection.core, .standard, .native] {
-            XCTAssertFalse(SigningCompatibility.capabilities(of: id).isEmpty,
-                           "\(id.displayName) must declare capabilities")
+            XCTAssertFalse(
+                SigningCompatibility.capabilities(of: id).isEmpty,
+                "\(id.displayName) must declare capabilities")
         }
         XCTAssertTrue(SigningCompatibility.capabilities(of: .automatic).isEmpty)
     }
@@ -81,8 +93,9 @@ final class SignerSelectorTests: XCTestCase {
     func testCandidatesFollowSelectionAndFallbackRules() throws {
         // The automatic walk tries every compatible backend in order.
         XCTAssertEqual(
-            try SignerSelector.candidates(required: baseline,
-                                          configuration: .default),
+            try SignerSelector.candidates(
+                required: baseline,
+                configuration: .default),
             [.core, .standard, .native])
 
         // An explicit choice without fallback tries exactly that backend.

@@ -1,3 +1,9 @@
+//
+//  SigningStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import KagiStoreKit
@@ -96,9 +102,10 @@ final class SigningStore: ObservableObject {
                             .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
                         ])
                         guard values.isRegularFile == true,
-                              values.isSymbolicLink != true,
-                              let size = values.fileSize,
-                              size <= 4 * 1_048_576 else {
+                            values.isSymbolicLink != true,
+                            let size = values.fileSize,
+                            size <= 4 * 1_048_576
+                        else {
                             warnings.append("A saved provisioning profile was unsafe or exceeded size limits.")
                             continue
                         }
@@ -126,13 +133,15 @@ final class SigningStore: ObservableObject {
                 guard entries.count <= 64 else { throw VaultError.unexpectedData }
                 for entry in entries {
                     guard let p12 = Data(base64Encoded: entry.p12Base64),
-                          p12.count <= 8 * 1_048_576 else {
+                        p12.count <= 8 * 1_048_576
+                    else {
                         warnings.append("A saved signing identity exceeded safe size limits and was skipped.")
                         continue
                     }
                     do {
-                        restoredIdentities.append(try PKCS12Identity.importFrom(
-                            p12, password: entry.password))
+                        restoredIdentities.append(
+                            try PKCS12Identity.importFrom(
+                                p12, password: entry.password))
                     } catch {
                         warnings.append("A saved signing identity could not be restored.")
                     }
@@ -154,8 +163,10 @@ final class SigningStore: ObservableObject {
                         [StoredSigningAccount].self, from: data)
                 } catch {
                     do {
-                        records = [try JSONDecoder().decode(
-                            StoredSigningAccount.self, from: data)]
+                        records = [
+                            try JSONDecoder().decode(
+                                StoredSigningAccount.self, from: data)
+                        ]
                     } catch {
                         warnings.append("Saved account sessions could not be decoded.")
                         records = []
@@ -163,8 +174,9 @@ final class SigningStore: ObservableObject {
                 }
                 restoredAccounts = records.map(\.session).filter { $0.isValid() }
                 if !restoredAccounts.isEmpty,
-                   let active = try? vault.readString(forKey: "apple-account-active"),
-                   restoredAccounts.contains(where: { $0.appleIDEmail == active }) {
+                    let active = try? vault.readString(forKey: "apple-account-active"),
+                    restoredAccounts.contains(where: { $0.appleIDEmail == active })
+                {
                     activeAccountID = active
                 } else {
                     activeAccountID = restoredAccounts.last?.appleIDEmail
@@ -191,7 +203,8 @@ final class SigningStore: ObservableObject {
         nativeAppleSessions = snapshot.nativeAppleSessions
         activeAccountID = snapshot.activeAccountID
         if !snapshot.warnings.isEmpty {
-            lastError = "Some saved signing data could not be loaded. The app remains available; review or re-import the affected credentials."
+            lastError =
+                "Some saved signing data could not be loaded. The app remains available; review or re-import the affected credentials."
             log.notice("signing", "Saved signing data restore reported recoverable errors.")
         }
     }
@@ -220,18 +233,20 @@ final class SigningStore: ObservableObject {
             var stored: [StoredSigningIdentity]
             do {
                 let encoded = try vault.readString(forKey: identityIndexKey)
-                stored = try JSONDecoder().decode([StoredSigningIdentity].self,
-                                                   from: Data(encoded.utf8))
+                stored = try JSONDecoder().decode(
+                    [StoredSigningIdentity].self,
+                    from: Data(encoded.utf8))
             } catch VaultError.notFound {
                 stored = []
             }
             let p12Base64 = data.base64EncodedString()
             stored.removeAll { $0.p12Base64 == p12Base64 }
-            stored.append(StoredSigningIdentity(
-                label: identity.label,
-                p12Base64: p12Base64,
-                password: password,
-                profileBase64: (profileData ?? Data()).base64EncodedString()))
+            stored.append(
+                StoredSigningIdentity(
+                    label: identity.label,
+                    p12Base64: p12Base64,
+                    password: password,
+                    profileBase64: (profileData ?? Data()).base64EncodedString()))
             let encodedIndex = try JSONEncoder().encode(stored)
             guard let encodedString = String(data: encodedIndex, encoding: .utf8) else {
                 throw VaultError.unexpectedData
@@ -246,11 +261,14 @@ final class SigningStore: ObservableObject {
                 // the profile must belong to the certificate's team.
                 if let profile = try? ProvisioningProfile.parse(profileData) {
                     if importNotice == nil, let team = identity.teamIdentifier,
-                       !profile.teamIdentifiers.isEmpty,
-                       !profile.teamIdentifiers.contains(team) {
-                        importNotice = "The profile is for team \(profile.teamIdentifiers.joined(separator: ", ")), but the certificate belongs to team \(team). Signing with this pair will be refused."
+                        !profile.teamIdentifiers.isEmpty,
+                        !profile.teamIdentifiers.contains(team)
+                    {
+                        importNotice =
+                            "The profile is for team \(profile.teamIdentifiers.joined(separator: ", ")), but the certificate belongs to team \(team). Signing with this pair will be refused."
                     } else if importNotice == nil, !profile.isValid() {
-                        importNotice = "The bundled profile expired on \(profile.expirationDate.formatted(date: .abbreviated, time: .omitted)); renew it before signing."
+                        importNotice =
+                            "The bundled profile expired on \(profile.expirationDate.formatted(date: .abbreviated, time: .omitted)); renew it before signing."
                     }
                 }
             }
@@ -285,12 +303,13 @@ final class SigningStore: ObservableObject {
             if let profileData = certificate.profile {
                 let parsed = try ProvisioningProfile.parse(profileData)
                 guard parsed.signatureVerified,
-                      try DeveloperCertificateAuthorizer.authorizes(
+                    try DeveloperCertificateAuthorizer.authorizes(
                         certificateDER: identity.certificateDER,
                         in: profileData),
-                      let team = identity.teamIdentifier,
-                      parsed.teamIdentifiers.contains(team),
-                      parsed.applicationSeed == team else {
+                    let team = identity.teamIdentifier,
+                    parsed.teamIdentifiers.contains(team),
+                    parsed.applicationSeed == team
+                else {
                     throw StoreError.profileUnavailable(
                         "A restored profile does not authorize its certificate and team.")
                 }
@@ -332,12 +351,14 @@ final class SigningStore: ObservableObject {
             throw VaultError.unexpectedData
         }
 
-        try FileManager.default.createDirectory(at: profilesDirectory,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: profilesDirectory,
+            withIntermediateDirectories: true)
         let directoryValues = try profilesDirectory.resourceValues(
             forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         guard directoryValues.isDirectory == true,
-              directoryValues.isSymbolicLink != true else {
+            directoryValues.isSymbolicLink != true
+        else {
             throw StoreError.preconditionFailed(
                 "The provisioning profile directory is not safe to write.")
         }
@@ -346,15 +367,18 @@ final class SigningStore: ObservableObject {
         do {
             for item in prepared {
                 guard let profile = item.profile,
-                      let data = item.profileData else { continue }
-                let destination = profilesDirectory
+                    let data = item.profileData
+                else { continue }
+                let destination =
+                    profilesDirectory
                     .appendingPathComponent("\(profile.uuid).mobileprovision")
                 if FileManager.default.fileExists(atPath: destination.path) {
                     let values = try destination.resourceValues(
                         forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                     guard values.isRegularFile == true,
-                          values.isSymbolicLink != true,
-                          try Data(contentsOf: destination) == data else {
+                        values.isSymbolicLink != true,
+                        try Data(contentsOf: destination) == data
+                    else {
                         throw StoreError.preconditionFailed(
                             "A different or unsafe profile already exists for UUID \(profile.uuid).")
                     }
@@ -371,16 +395,16 @@ final class SigningStore: ObservableObject {
             var installed: [URL] = []
             do {
                 for file in staged {
-                    try FileManager.default.moveItem(at: file.temporary,
-                                                     to: file.destination)
+                    try FileManager.default.moveItem(
+                        at: file.temporary,
+                        to: file.destination)
                     installed.append(file.destination)
                 }
             } catch {
                 let commitError = error.localizedDescription
                 var rollbackErrors: [String] = []
                 for url in installed {
-                    do { try FileManager.default.removeItem(at: url) }
-                    catch { rollbackErrors.append("profile cleanup failed") }
+                    do { try FileManager.default.removeItem(at: url) } catch { rollbackErrors.append("profile cleanup failed") }
                 }
                 do {
                     if let oldString {
@@ -393,7 +417,8 @@ final class SigningStore: ObservableObject {
                 }
                 if rollbackErrors.isEmpty { throw error }
                 throw StoreError.preconditionFailed(
-                    "Profile restore failed (\(commitError)); \(rollbackErrors.joined(separator: ", ")). Check restored identities and profiles before retrying.")
+                    "Profile restore failed (\(commitError)); \(rollbackErrors.joined(separator: ", ")). Check restored identities and profiles before retrying."
+                )
             }
         } catch {
             for file in staged { try? FileManager.default.removeItem(at: file.temporary) }
@@ -407,11 +432,13 @@ final class SigningStore: ObservableObject {
                 identities.append(item.identity)
             }
             if let profile = item.profile,
-               !profiles.contains(where: { $0.uuid == profile.uuid }) {
+                !profiles.contains(where: { $0.uuid == profile.uuid })
+            {
                 profiles.append(profile)
             }
         }
-        for profile in alreadyPresent where !profiles.contains(where: {
+        for profile in alreadyPresent
+        where !profiles.contains(where: {
             $0.uuid == profile.uuid
         }) {
             profiles.append(profile)
@@ -425,8 +452,10 @@ final class SigningStore: ObservableObject {
     /// bytes, their passwords, and any profile that came with them.
     func exportableCertificates() -> [BackupBundle.SavedCertificate] {
         guard let blob = try? vault.readString(forKey: identityIndexKey),
-              let entries = try? JSONDecoder().decode([StoredSigningIdentity].self,
-                                                      from: Data(blob.utf8)) else {
+            let entries = try? JSONDecoder().decode(
+                [StoredSigningIdentity].self,
+                from: Data(blob.utf8))
+        else {
             return []
         }
         return entries.compactMap { entry in
@@ -473,11 +502,14 @@ final class SigningStore: ObservableObject {
             profiles.removeAll { $0.uuid == profile.uuid }
             profiles.append(profile)
             profiles.sort { $0.expirationDate < $1.expirationDate }
-            try FileManager.default.createDirectory(at: profilesDirectory,
-                                                    withIntermediateDirectories: true)
-            try data.write(to: profilesDirectory
-                .appendingPathComponent("\(profile.uuid).mobileprovision"),
-                           options: .atomic)
+            try FileManager.default.createDirectory(
+                at: profilesDirectory,
+                withIntermediateDirectories: true)
+            try data.write(
+                to:
+                    profilesDirectory
+                    .appendingPathComponent("\(profile.uuid).mobileprovision"),
+                options: .atomic)
             lastError = nil
             log.info("signing", "Imported profile \(profile.name)")
         } catch {
@@ -496,7 +528,8 @@ final class SigningStore: ObservableObject {
     func signIn(email: String, password: String, code: String?) async {
         verificationCodeRequired = false
         guard nativeAppleReadiness.isReady else {
-            lastError = nativeAppleReadiness.userMessage
+            lastError =
+                nativeAppleReadiness.userMessage
                 ?? "Native Apple Account authorization is unavailable."
             return
         }
@@ -538,7 +571,8 @@ final class SigningStore: ObservableObject {
         } catch {
             lastError = error.localizedDescription
             if let serviceError = error as? AppleIDServiceError,
-               case .verificationCompleted = serviceError {
+                case .verificationCompleted = serviceError
+            {
                 pendingNativeChallenge = nil
                 nativeVerificationDelivery = nil
                 verificationCodeRequired = false
@@ -581,13 +615,15 @@ final class SigningStore: ObservableObject {
             vault: vault)
         var headers = try await provider.headers()
         guard let clientInfo = headers.removeValue(forKey: "X-MMe-Client-Info"),
-              let userAgent = headers.removeValue(forKey: "User-Agent"),
-              !clientInfo.isEmpty, !userAgent.isEmpty else {
+            let userAgent = headers.removeValue(forKey: "User-Agent"),
+            !clientInfo.isEmpty, !userAgent.isEmpty
+        else {
             throw AppleIDServiceError.unavailable("The configured Anisette endpoint did not return a complete identity.")
         }
-        return AnisetteHeaderBundle(clientInfo: clientInfo,
-                                    userAgent: userAgent,
-                                    headers: headers)
+        return AnisetteHeaderBundle(
+            clientInfo: clientInfo,
+            userAgent: userAgent,
+            headers: headers)
     }
 
     /// Signs the active account out, keeping any others signed in.
@@ -609,7 +645,8 @@ final class SigningStore: ObservableObject {
     /// and issuance use that membership.
     func setPreferredTeam(_ identifier: String) {
         guard let index = accounts.firstIndex(where: { $0.appleIDEmail == activeAccountID }),
-              accounts[index].teams.contains(where: { $0.identifier == identifier }) else {
+            accounts[index].teams.contains(where: { $0.identifier == identifier })
+        else {
             return
         }
         accounts[index].preferredTeamIdentifier = identifier
@@ -619,10 +656,14 @@ final class SigningStore: ObservableObject {
     /// Writes every session and the active pointer to the vault;
     /// failures are logged, never surfaced as operation errors.
     private func persistAccounts() {
-        let records = accounts.map { StoredSigningAccount(email: $0.appleIDEmail,
-                                                   session: $0) }
+        let records = accounts.map {
+            StoredSigningAccount(
+                email: $0.appleIDEmail,
+                session: $0)
+        }
         guard let data = try? JSONEncoder().encode(records),
-              let text = String(data: data, encoding: .utf8) else { return }
+            let text = String(data: data, encoding: .utf8)
+        else { return }
         do {
             try vault.store(string: text, forKey: Self.accountKey)
             if let active = activeAccountID {
@@ -641,8 +682,10 @@ final class SigningStore: ObservableObject {
     // MARK: - Pipeline material
 
     /// Supplies identity + profile for a pipeline run.
-    func signingMaterial(identityReference: String?,
-                         bundleHint: String?) async throws -> InstallPipeline.SigningMaterial {
+    func signingMaterial(
+        identityReference: String?,
+        bundleHint: String?
+    ) async throws -> InstallPipeline.SigningMaterial {
         let identity = try pickIdentity(identityReference)
         let status: RevocationStatus
         if let cached = revocation[identity.label], cached.isFreshVerifiedGood(for: identity.certificateDER) {
@@ -664,8 +707,10 @@ final class SigningStore: ObservableObject {
         }
         let profile: ProvisioningProfile
         if let bundleHint, !bundleHint.isEmpty {
-            guard let match = ProfileProvisioner.bestMatch(
-                in: eligibleProfiles, for: bundleHint) else {
+            guard
+                let match = ProfileProvisioner.bestMatch(
+                    in: eligibleProfiles, for: bundleHint)
+            else {
                 throw InstallFailure.profileRejected(
                     "No verified profile for this certificate covers the app. Import a matching profile.")
             }
@@ -708,24 +753,26 @@ final class SigningStore: ObservableObject {
             case .expired(let date):
                 throw InstallFailure.identityUnavailable(
                     "The signing certificate \(match.label) expired on "
-                    + date.formatted(date: .abbreviated, time: .omitted) + ".")
+                        + date.formatted(date: .abbreviated, time: .omitted) + ".")
             case .notConsented:
                 throw InstallFailure.identityUnavailable(
                     "The signing identity \(match.label) has not been approved for use.")
             }
         }
-        guard let usable = identities.first(where: { candidate in
-            SigningIdentityAvailability.isUsable(
-                SigningIdentityAvailability.snapshot(
-                    for: candidate, isRevoked: isRevoked(candidate)))
-        }) else {
+        guard
+            let usable = identities.first(where: { candidate in
+                SigningIdentityAvailability.isUsable(
+                    SigningIdentityAvailability.snapshot(
+                        for: candidate, isRevoked: isRevoked(candidate)))
+            })
+        else {
             if identities.isEmpty {
                 throw InstallFailure.identityUnavailable(
                     "Import a certificate in Certificates first.")
             }
             throw InstallFailure.identityUnavailable(
                 "No usable signing identity remains — every stored "
-                + "certificate is expired or revoked.")
+                    + "certificate is expired or revoked.")
         }
         return usable
     }
@@ -737,8 +784,10 @@ final class SigningStore: ObservableObject {
 
     /// Records a fresh revocation answer — the checker's write path,
     /// and the seam tests use to pin the availability rule.
-    func recordRevocation(_ status: RevocationStatus,
-                          for identity: PKCS12Identity) {
+    func recordRevocation(
+        _ status: RevocationStatus,
+        for identity: PKCS12Identity
+    ) {
         revocation[identity.label] = status
     }
 
@@ -765,8 +814,9 @@ final class SigningStore: ObservableObject {
                 certificateDER: identity.certificateDER)
             revocation[identity.label] = status
             if status.state == .revoked {
-                log.notice("signing",
-                           "Certificate \(identity.label) is revoked")
+                log.notice(
+                    "signing",
+                    "Certificate \(identity.label) is revoked")
             }
         }
     }

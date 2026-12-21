@@ -1,3 +1,9 @@
+//
+//  UpdatesView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -55,8 +61,9 @@ struct UpdatesView: View {
                     Button {
                         Task { await queueAllUpdates() }
                     } label: {
-                        Label(isUpdatingAll ? "Queueing updates…" : "Queue all updates",
-                              systemImage: "arrow.down.circle.fill")
+                        Label(
+                            isUpdatingAll ? "Queueing updates…" : "Queue all updates",
+                            systemImage: "arrow.down.circle.fill")
                     }
                     .disabled(isUpdatingAll || isChecking)
                 }
@@ -101,10 +108,13 @@ struct UpdatesView: View {
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await checkForUpdates() }
-        .alert("Update", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
+        .alert(
+            "Update",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
@@ -120,7 +130,8 @@ struct UpdatesView: View {
 
     private var emptyDescription: String {
         guard environment.signingStore.hasUsableIdentity else {
-            return "Import a usable signing identity, then check again. Update eligibility is calculated only for apps this device can sign."
+            return
+                "Import a usable signing identity, then check again. Update eligibility is calculated only for apps this device can sign."
         }
         return "Check your enabled sources to compare installed versions with their latest releases."
     }
@@ -159,8 +170,9 @@ struct UpdatesView: View {
             HStack {
                 Button("Skip this version") {
                     guard let version = entry.updateAvailableVersion else { return }
-                    libraryStore.skipUpdate(bundleIdentifier: entry.bundleIdentifier,
-                                            version: version)
+                    libraryStore.skipUpdate(
+                        bundleIdentifier: entry.bundleIdentifier,
+                        version: version)
                 }
                 .font(.caption)
                 Spacer()
@@ -175,8 +187,9 @@ struct UpdatesView: View {
 
     private func downloadableVersion(for entry: LibraryEntry) -> (AppVersion, AppDownloadLink)? {
         guard let target = entry.updateAvailableVersion,
-              let catalogEntry = sourceStore.catalog.entry(
-                bundleIdentifier: entry.bundleIdentifier) else { return nil }
+            let catalogEntry = sourceStore.catalog.entry(
+                bundleIdentifier: entry.bundleIdentifier)
+        else { return nil }
         let targetVersion = VersionNumber(target)
         return catalogEntry.app.versions
             .filter { $0.parsedVersion == targetVersion }

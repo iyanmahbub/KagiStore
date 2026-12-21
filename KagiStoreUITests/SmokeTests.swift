@@ -1,3 +1,9 @@
+//
+//  SmokeTests.swift
+//  KagiStoreUITests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 
 /// Launch smoke: the app must come up with its tab bar before any
@@ -28,7 +34,8 @@ final class SmokeTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 20),
-                      "root navigation should survive a cold relaunch")
+        XCTAssertTrue(
+            app.tabBars.firstMatch.waitForExistence(timeout: 20),
+            "root navigation should survive a cold relaunch")
     }
 }

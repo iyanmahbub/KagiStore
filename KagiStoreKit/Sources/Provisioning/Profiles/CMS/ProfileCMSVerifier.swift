@@ -1,9 +1,15 @@
+//
+//  ProfileCMSVerifier.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 #if canImport(CryptoKit)
-import CryptoKit
+    import CryptoKit
 #endif
 #if canImport(Security)
-import Security
+    import Security
 #endif
 
 /// Authenticity verification for provisioning-profile CMS envelopes.
@@ -40,7 +46,8 @@ public enum ProfileCMSVerifier {
         }
         var ci = root.nested(contentInfo)
         guard let contentType = try ci.next(), contentType.isOID,
-              DERReader.oidString(contentType, in: data) == "1.2.840.113549.1.7.2" else {
+            DERReader.oidString(contentType, in: data) == "1.2.840.113549.1.7.2"
+        else {
             throw VerificationError.notContentInfo
         }
         guard let explicit = try ci.next() else {
@@ -68,7 +75,8 @@ public enum ProfileCMSVerifier {
         // encapContentInfo: data OID, [0] EXPLICIT OCTET STRING payload.
         var eci = root.nested(encap)
         guard let dataOID = try eci.next(), dataOID.isOID,
-              DERReader.oidString(dataOID, in: data) == "1.2.840.113549.1.7.1" else {
+            DERReader.oidString(dataOID, in: data) == "1.2.840.113549.1.7.1"
+        else {
             throw VerificationError.notSignedData
         }
         guard let contentExplicit = try eci.next() else {
@@ -115,9 +123,12 @@ public enum ProfileCMSVerifier {
         }
         let digestOID = DERReader.oidString(digestOIDElement, in: data)
         if let authenticatedAttributes {
-            guard try messageDigestMatches(authenticatedAttributes,
-                                           payload: econtent,
-                                           digestOID: digestOID) else {
+            guard
+                try messageDigestMatches(
+                    authenticatedAttributes,
+                    payload: econtent,
+                    digestOID: digestOID)
+            else {
                 throw VerificationError.contentDigestMismatch
             }
         }
@@ -125,115 +136,134 @@ public enum ProfileCMSVerifier {
         // Issuer + serial identify the signer certificate.
         var ias = root.nested(issuerAndSerial)
         guard let issuer = try ias.next(), issuer.isSequence,
-              let serial = try ias.next(), serial.isInteger else {
+            let serial = try ias.next(), serial.isInteger
+        else {
             throw VerificationError.noSignerInfo
         }
         let issuerTLV = tlv(issuer, in: data)
         let serialBytes = normalizeInteger(serial.content(in: data))
 
-        guard let certificate = findCertificate(in: certificates, issuer: issuerTLV,
-                                                serial: serialBytes, data: data) else {
+        guard
+            let certificate = findCertificate(
+                in: certificates, issuer: issuerTLV,
+                serial: serialBytes, data: data)
+        else {
             throw VerificationError.certificateMissing
         }
 
         #if canImport(Security)
-        guard let certificateRef = SecCertificateCreateWithData(nil, certificate as CFData),
-              let key = SecCertificateCopyKey(certificateRef) else {
-            throw VerificationError.unsupportedKey
-        }
-        guard let algorithm = signatureAlgorithm(for: digestOID) else {
-            throw VerificationError.unsupportedDigest(digestOID)
-        }
+            guard let certificateRef = SecCertificateCreateWithData(nil, certificate as CFData),
+                let key = SecCertificateCopyKey(certificateRef)
+            else {
+                throw VerificationError.unsupportedKey
+            }
+            guard let algorithm = signatureAlgorithm(for: digestOID) else {
+                throw VerificationError.unsupportedDigest(digestOID)
+            }
 
-        // Signature input: authenticated attributes wrapped as a SET
-        // when present, otherwise the encapsulated content itself.
-        let signedInput: Data
-        if let attributes = authenticatedAttributes {
-            signedInput = DERBuilder.wrapped(tag: 0x31, content: attributes)
-        } else {
-            signedInput = econtent
-        }
+            // Signature input: authenticated attributes wrapped as a SET
+            // when present, otherwise the encapsulated content itself.
+            let signedInput: Data
+            if let attributes = authenticatedAttributes {
+                signedInput = DERBuilder.wrapped(tag: 0x31, content: attributes)
+            } else {
+                signedInput = econtent
+            }
 
-        var error: Unmanaged<CFError>?
-        let ok = SecKeyVerifySignature(key, algorithm,
-                                       signedInput as CFData,
-                                       signature as CFData, &error)
-        guard ok else {
-            throw VerificationError.signatureInvalid
-        }
+            var error: Unmanaged<CFError>?
+            let ok = SecKeyVerifySignature(
+                key, algorithm,
+                signedInput as CFData,
+                signature as CFData, &error)
+            guard ok else {
+                throw VerificationError.signatureInvalid
+            }
 
-        // A valid signature from an embedded, self-asserted certificate is
-        // not sufficient. Evaluate the signer together with every embedded
-        // certificate through the system trust store, then require an Apple
-        // trust anchor before accepting a profile for signing.
-        let certificatesForTrust = certificateDERs(from: certificates, data: data)
-        guard certificatesForTrust.contains(certificate),
-              let trustSigner = SecCertificateCreateWithData(nil, certificate as CFData) else {
-            throw VerificationError.certificateMissing
-        }
-        let trustCertificates = [trustSigner] + certificatesForTrust
-            .filter { $0 != certificate }
-            .compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
-        var trust: SecTrust?
-        guard SecTrustCreateWithCertificates(trustCertificates as CFArray,
-                                             SecPolicyCreateBasicX509(), &trust) == errSecSuccess,
-              let trust else {
-            throw VerificationError.untrustedSigner
-        }
-        var trustError: CFError?
-        guard SecTrustEvaluateWithError(trust, &trustError),
-              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let root = chain.last else {
-            throw VerificationError.untrustedSigner
-        }
-        let chainDERs = chain.map { SecCertificateCopyData($0) as Data }
-        guard AppleWWDRTrustPolicy.containsPinnedAppleRoot(in: [SecCertificateCopyData(root) as Data]),
-              AppleWWDRTrustPolicy.containsPinnedIntermediate(in: chainDERs) else {
-            throw VerificationError.untrustedSigner
-        }
+            // A valid signature from an embedded, self-asserted certificate is
+            // not sufficient. Evaluate the signer together with every embedded
+            // certificate through the system trust store, then require an Apple
+            // trust anchor before accepting a profile for signing.
+            let certificatesForTrust = certificateDERs(from: certificates, data: data)
+            guard certificatesForTrust.contains(certificate),
+                let trustSigner = SecCertificateCreateWithData(nil, certificate as CFData)
+            else {
+                throw VerificationError.certificateMissing
+            }
+            let trustCertificates =
+                [trustSigner]
+                + certificatesForTrust
+                .filter { $0 != certificate }
+                .compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
+            var trust: SecTrust?
+            guard
+                SecTrustCreateWithCertificates(
+                    trustCertificates as CFArray,
+                    SecPolicyCreateBasicX509(), &trust) == errSecSuccess,
+                let trust
+            else {
+                throw VerificationError.untrustedSigner
+            }
+            var trustError: CFError?
+            guard SecTrustEvaluateWithError(trust, &trustError),
+                let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+                let root = chain.last
+            else {
+                throw VerificationError.untrustedSigner
+            }
+            let chainDERs = chain.map { SecCertificateCopyData($0) as Data }
+            guard AppleWWDRTrustPolicy.containsPinnedAppleRoot(in: [SecCertificateCopyData(root) as Data]),
+                AppleWWDRTrustPolicy.containsPinnedIntermediate(in: chainDERs)
+            else {
+                throw VerificationError.untrustedSigner
+            }
         #else
-        throw VerificationError.unsupportedKey
+            throw VerificationError.unsupportedKey
         #endif
     }
 
     // MARK: - Helpers
 
     /// Verifies the signed messageDigest attribute against encapsulated bytes.
-    private static func messageDigestMatches(_ attributes: Data, payload: Data,
-                                            digestOID: String) throws -> Bool {
+    private static func messageDigestMatches(
+        _ attributes: Data, payload: Data,
+        digestOID: String
+    ) throws -> Bool {
         var root = DERReader(data: attributes)
         let fields = try root.all()
         var expectedDigest: Data?
         for attribute in fields where attribute.isSequence {
             var reader = root.nested(attribute)
             guard let oid = try reader.next(), oid.isOID,
-                  DERReader.oidString(oid, in: attributes) == "1.2.840.113549.1.9.4" else { continue }
+                DERReader.oidString(oid, in: attributes) == "1.2.840.113549.1.9.4"
+            else { continue }
             let remaining = try reader.all()
             guard remaining.count == 1, let values = remaining.first,
-                  values.isSet else {
+                values.isSet
+            else {
                 throw VerificationError.noSignerInfo
             }
             var valueReader = root.nested(values)
             let digestValues = try valueReader.all()
             guard digestValues.count == 1, digestValues[0].isOctetString,
-                  expectedDigest == nil else {
+                expectedDigest == nil
+            else {
                 throw VerificationError.noSignerInfo
             }
             expectedDigest = digestValues[0].content(in: attributes)
         }
         guard let expectedDigest else { throw VerificationError.noSignerInfo }
         #if canImport(CryptoKit)
-        let actual: Data
-        switch digestOID {
-        case "1.3.14.3.2.26": actual = Data(Insecure.SHA1.hash(data: payload))
-        case "2.16.840.1.101.3.4.2.1": actual = Data(CryptoKit.SHA256.hash(data: payload))
-        case "2.16.840.1.101.3.4.2.2": actual = Data(SHA384.hash(data: payload))
-        case "2.16.840.1.101.3.4.2.3": actual = Data(SHA512.hash(data: payload))
-        default: throw VerificationError.unsupportedDigest(digestOID)
-        }
-        return expectedDigest == actual
+            let actual: Data
+            switch digestOID {
+            case "1.3.14.3.2.26": actual = Data(Insecure.SHA1.hash(data: payload))
+            case "2.16.840.1.101.3.4.2.1": actual = Data(CryptoKit.SHA256.hash(data: payload))
+            case "2.16.840.1.101.3.4.2.2": actual = Data(SHA384.hash(data: payload))
+            case "2.16.840.1.101.3.4.2.3": actual = Data(SHA512.hash(data: payload))
+            default: throw VerificationError.unsupportedDigest(digestOID)
+            }
+            return expectedDigest == actual
         #else
-        throw VerificationError.unsupportedDigest(digestOID)
+            throw VerificationError.unsupportedDigest(digestOID)
         #endif
     }
 
@@ -265,9 +295,11 @@ public enum ProfileCMSVerifier {
     }
 
     /// Finds the certificate in the bag whose issuer and serial match.
-    private static func findCertificate(in certificates: DERElement,
-                                        issuer: Data, serial: Data,
-                                        data: Data) -> Data? {
+    private static func findCertificate(
+        in certificates: DERElement,
+        issuer: Data, serial: Data,
+        data: Data
+    ) -> Data? {
         let bag = Data(certificates.content(in: data))
         var reader = DERReader(data: bag)
         while let certificate = try? reader.next(), certificate.isSequence {
@@ -278,7 +310,8 @@ public enum ProfileCMSVerifier {
             let certData = Data(bag[start..<certificate.contentRange.upperBound])
             var certReader = DERReader(data: certData)
             guard let certSequence = try? certReader.all().first,
-                  certSequence.isSequence else { continue }
+                certSequence.isSequence
+            else { continue }
             var body = DERReader(data: certData).nested(certSequence)
             guard let tbs = try? body.next(), tbs.isSequence else { continue }
             var tbsReader = DERReader(data: certData).nested(tbs)
@@ -289,7 +322,8 @@ public enum ProfileCMSVerifier {
                 children.removeFirst()
             }
             guard children.count >= 3,
-                  children[0].isInteger, children[2].isSequence else { continue }
+                children[0].isInteger, children[2].isSequence
+            else { continue }
             let certSerial = normalizeInteger(children[0].content(in: certData))
             let certIssuer = tlv(children[2], in: certData)
             if certSerial == serial && certIssuer == issuer {
@@ -300,19 +334,19 @@ public enum ProfileCMSVerifier {
     }
 
     #if canImport(Security)
-    private static func signatureAlgorithm(for oid: String) -> SecKeyAlgorithm? {
-        switch oid {
-        case "1.2.840.113549.2.5":    // sha1
-            return .rsaSignatureMessagePKCS1v15SHA1
-        case "2.16.840.1.101.3.4.2.1":  // sha256
-            return .rsaSignatureMessagePKCS1v15SHA256
-        case "2.16.840.1.101.3.4.2.2":  // sha384
-            return .rsaSignatureMessagePKCS1v15SHA384
-        case "2.16.840.1.101.3.4.2.3":  // sha512
-            return .rsaSignatureMessagePKCS1v15SHA512
-        default:
-            return nil
+        private static func signatureAlgorithm(for oid: String) -> SecKeyAlgorithm? {
+            switch oid {
+            case "1.2.840.113549.2.5":  // sha1
+                return .rsaSignatureMessagePKCS1v15SHA1
+            case "2.16.840.1.101.3.4.2.1":  // sha256
+                return .rsaSignatureMessagePKCS1v15SHA256
+            case "2.16.840.1.101.3.4.2.2":  // sha384
+                return .rsaSignatureMessagePKCS1v15SHA384
+            case "2.16.840.1.101.3.4.2.3":  // sha512
+                return .rsaSignatureMessagePKCS1v15SHA512
+            default:
+                return nil
+            }
         }
-    }
     #endif
 }

@@ -1,3 +1,9 @@
+//
+//  RefreshEngine.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Renews provisioning profiles for library entries before they expire.
@@ -38,9 +44,11 @@ public actor RefreshEngine {
     private let warningDays: Int
     private let log: StoreLog
 
-    public init(warningDays: Int = 3,
-                renewer: @escaping ProfileRenewer,
-                log: StoreLog = .shared) {
+    public init(
+        warningDays: Int = 3,
+        renewer: @escaping ProfileRenewer,
+        log: StoreLog = .shared
+    ) {
         self.warningDays = warningDays
         self.renewer = renewer
         self.log = log
@@ -49,21 +57,27 @@ public actor RefreshEngine {
     /// Whether an entry should be refreshed right now.
     public nonisolated func shouldRefresh(expiry: Date?, now: Date = Date()) -> Bool {
         guard let expiry else { return false }
-        return ExpiryCalculator.shouldRefresh(expiry: expiry, now: now,
-                                              soonThresholdDays: warningDays)
+        return ExpiryCalculator.shouldRefresh(
+            expiry: expiry, now: now,
+            soonThresholdDays: warningDays)
     }
 
     /// Refreshes a single profile, choosing the cheap path when possible.
-    public func refresh(profile: ProvisioningProfile,
-                        now: Date = Date()) async -> RefreshOutcome {
+    public func refresh(
+        profile: ProvisioningProfile,
+        now: Date = Date()
+    ) async -> RefreshOutcome {
         guard profile.isValid(now: now) else {
             // An expired profile cannot be renewed in place — installd will
             // reject it no matter what we do locally.
             return .reSignRequired(reason: "profile expired \(profile.expirationDate)")
         }
-        guard ExpiryCalculator.shouldRefresh(expiry: profile.expirationDate,
-                                             now: now,
-                                             soonThresholdDays: warningDays) else {
+        guard
+            ExpiryCalculator.shouldRefresh(
+                expiry: profile.expirationDate,
+                now: now,
+                soonThresholdDays: warningDays)
+        else {
             return .upToDate
         }
 
@@ -72,8 +86,10 @@ public actor RefreshEngine {
             guard renewed.isValid(now: now) else {
                 return .reSignRequired(reason: "renewed profile is not valid")
             }
-            guard renewed.uuid == profile.uuid
-                || renewed.applicationIdentifier == profile.applicationIdentifier else {
+            guard
+                renewed.uuid == profile.uuid
+                    || renewed.applicationIdentifier == profile.applicationIdentifier
+            else {
                 return .reSignRequired(reason: "renewed profile changed coverage")
             }
             log.info("refresh", "Renewed profile \(renewed.uuid)")
@@ -89,9 +105,11 @@ public actor RefreshEngine {
     ///   - entries: library entries with their current profile expiry.
     ///   - profiles: the profiles keyed by bundle identifier, when the
     ///     caller has them resolved.
-    public func refreshAll(entries: [(bundleIdentifier: String, expiry: Date?)],
-                           profiles: [String: ProvisioningProfile],
-                           now: Date = Date()) async -> RefreshReport {
+    public func refreshAll(
+        entries: [(bundleIdentifier: String, expiry: Date?)],
+        profiles: [String: ProvisioningProfile],
+        now: Date = Date()
+    ) async -> RefreshReport {
         var renewed: [String] = []
         var reSign: [String: String] = [:]
         var failed: [String: String] = [:]
@@ -114,16 +132,18 @@ public actor RefreshEngine {
             }
         }
 
-        return RefreshReport(renewed: renewed, reSignRequired: reSign,
-                            failed: failed, checkedAt: now)
+        return RefreshReport(
+            renewed: renewed, reSignRequired: reSign,
+            failed: failed, checkedAt: now)
     }
 
     /// The next moment a scheduled refresh becomes worthwhile.
     public nonisolated func nextWake(after expiries: [Date], now: Date = Date()) -> Date? {
         expiries
             .compactMap {
-                ExpiryCalculator.nextRefreshDelay(expiry: $0, now: now,
-                                                  soonThresholdDays: warningDays)
+                ExpiryCalculator.nextRefreshDelay(
+                    expiry: $0, now: now,
+                    soonThresholdDays: warningDays)
             }
             .map { now.addingTimeInterval($0) }
             .min()

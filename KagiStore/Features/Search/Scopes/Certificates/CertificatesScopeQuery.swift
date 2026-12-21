@@ -1,3 +1,9 @@
+//
+//  CertificatesScopeQuery.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Search scope over certificate common name.

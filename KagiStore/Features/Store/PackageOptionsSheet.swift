@@ -1,3 +1,9 @@
+//
+//  PackageOptionsSheet.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 import UniformTypeIdentifiers
@@ -35,9 +41,11 @@ struct PackageOptionsSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .fileImporter(isPresented: $showInjectionImporter,
-                          allowedContentTypes: [.data, UTType("public.unix-library") ?? .data],
-                          allowsMultipleSelection: true) { result in
+            .fileImporter(
+                isPresented: $showInjectionImporter,
+                allowedContentTypes: [.data, UTType("public.unix-library") ?? .data],
+                allowsMultipleSelection: true
+            ) { result in
                 guard case .success(let urls) = result else { return }
                 for url in urls {
                     packageOptionsStore.addInjection(url)
@@ -50,19 +58,27 @@ struct PackageOptionsSheet: View {
 
     private var metadataSection: some View {
         Section("Identity") {
-            TextField("Display name",
-                      text: binding(\.displayName))
-                .autocorrectionDisabled()
-            TextField("Version",
-                      text: binding(\.version))
-                .keyboardType(.numbersAndPunctuation)
-            TextField("Bundle ID suffix",
-                      text: binding(\.bundleIdentifierSuffix))
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-            TextField("Minimum iOS",
-                      text: binding(\.minimumOS))
-                .keyboardType(.numbersAndPunctuation)
+            TextField(
+                "Display name",
+                text: binding(\.displayName)
+            )
+            .autocorrectionDisabled()
+            TextField(
+                "Version",
+                text: binding(\.version)
+            )
+            .keyboardType(.numbersAndPunctuation)
+            TextField(
+                "Bundle ID suffix",
+                text: binding(\.bundleIdentifierSuffix)
+            )
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            TextField(
+                "Minimum iOS",
+                text: binding(\.minimumOS)
+            )
+            .keyboardType(.numbersAndPunctuation)
         }
     }
 
@@ -79,15 +95,19 @@ struct PackageOptionsSheet: View {
     private var trimmingSection: some View {
         Section("Trimming") {
             Toggle("Enable file sharing", isOn: $packageOptionsStore.options.fileSharing)
-            Toggle("Open documents in place",
-                   isOn: $packageOptionsStore.options.documentsInPlace)
+            Toggle(
+                "Open documents in place",
+                isOn: $packageOptionsStore.options.documentsInPlace)
             Toggle("Allow ProMotion", isOn: $packageOptionsStore.options.proMotion)
-            Toggle("Force fullscreen on iPad",
-                   isOn: $packageOptionsStore.options.iPadFullscreen)
-            Toggle("Remove URL schemes",
-                   isOn: $packageOptionsStore.options.removeURLSchemes)
-            Toggle("Strip embedded profile before signing",
-                   isOn: $packageOptionsStore.options.removeProvisioning)
+            Toggle(
+                "Force fullscreen on iPad",
+                isOn: $packageOptionsStore.options.iPadFullscreen)
+            Toggle(
+                "Remove URL schemes",
+                isOn: $packageOptionsStore.options.removeURLSchemes)
+            Toggle(
+                "Strip embedded profile before signing",
+                isOn: $packageOptionsStore.options.removeProvisioning)
         }
     }
 
@@ -120,18 +140,23 @@ struct PackageOptionsSheet: View {
                 }
             }
 
-            Picker("Load path",
-                   selection: $packageOptionsStore.injectionOptions.loadPath) {
+            Picker(
+                "Load path",
+                selection: $packageOptionsStore.injectionOptions.loadPath
+            ) {
                 Text("@executable_path").tag(InjectionOptions.LoadPath.executablePath)
                 Text("@rpath").tag(InjectionOptions.LoadPath.rpath)
             }
-            Picker("Placement",
-                   selection: $packageOptionsStore.injectionOptions.folder) {
+            Picker(
+                "Placement",
+                selection: $packageOptionsStore.injectionOptions.folder
+            ) {
                 Text("Frameworks").tag(InjectionOptions.Folder.frameworks)
                 Text("App root").tag(InjectionOptions.Folder.root)
             }
-            Toggle("Also link into app extensions",
-                   isOn: $packageOptionsStore.injectionOptions.injectIntoExtensions)
+            Toggle(
+                "Also link into app extensions",
+                isOn: $packageOptionsStore.injectionOptions.injectIntoExtensions)
 
             Button {
                 showInjectionImporter = true
@@ -155,16 +180,19 @@ struct PackageOptionsSheet: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(groups, id: \.self) { group in
-                    Toggle(group, isOn: Binding(
-                        get: { packageOptionsStore.selectedAppGroups.contains(group) },
-                        set: { enabled in
-                            if enabled {
-                                packageOptionsStore.selectedAppGroups.insert(group)
-                            } else {
-                                packageOptionsStore.selectedAppGroups.remove(group)
-                            }
-                        }))
-                        .font(.caption)
+                    Toggle(
+                        group,
+                        isOn: Binding(
+                            get: { packageOptionsStore.selectedAppGroups.contains(group) },
+                            set: { enabled in
+                                if enabled {
+                                    packageOptionsStore.selectedAppGroups.insert(group)
+                                } else {
+                                    packageOptionsStore.selectedAppGroups.remove(group)
+                                }
+                            })
+                    )
+                    .font(.caption)
                 }
             }
         } header: {

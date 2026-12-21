@@ -1,3 +1,9 @@
+//
+//  InstallationFlowUITests.swift
+//  KagiStoreUITests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 
 /// Settings quick action reaches the import surface the install flow
@@ -19,7 +25,8 @@ final class InstallationFlowUITests: XCTestCase {
         let row = app.staticTexts["Import a package"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        XCTAssertTrue(app.navigationBars["Import"]
-            .waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.navigationBars["Import"]
+                .waitForExistence(timeout: 10))
     }
 }

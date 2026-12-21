@@ -1,3 +1,9 @@
+//
+//  ExtensionProfileMatchingTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -13,8 +19,9 @@ final class ExtensionProfileMatchingTests: XCTestCase {
     func testValidateNamesTheUncoveredIdentifier() {
         let matcher = ProfileMatcher(profiles: [])
         XCTAssertThrowsError(
-            try matcher.validate(mainIdentifier: "com.example.app",
-                                 extensionIdentifiers: ["com.example.widget"])
+            try matcher.validate(
+                mainIdentifier: "com.example.app",
+                extensionIdentifiers: ["com.example.widget"])
         ) { error in
             guard case ProfileMatcher.MatchError.uncovered(let identifier) = error else {
                 return XCTFail("expected uncovered, got \(error)")

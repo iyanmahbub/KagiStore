@@ -1,7 +1,13 @@
+//
+//  CMSSigner.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CryptoKit
 import Foundation
 #if canImport(Security)
-import Security
+    import Security
 #endif
 
 /// Produces the CMS `SignedData` block embedded beside a code directory.
@@ -23,62 +29,67 @@ public enum CMSSigner {
     /// `ContentInfo` bytes for the signature slot.
     public static func sign(content: Data, identity: PKCS12Identity) throws -> Data {
         #if canImport(Security)
-        let digest = SHA256.hash(content)
+            let digest = SHA256.hash(content)
 
-        // Signed attributes: contentType and messageDigest. The signature
-        // covers the attributes re-encoded as a SET OF (RFC 5652 §5.4).
-        let attributes = try signedAttributes(digest: digest, content: content)
-        let setBytes = DERBuilder.wrapped(tag: 0x31, content: attributes)
+            // Signed attributes: contentType and messageDigest. The signature
+            // covers the attributes re-encoded as a SET OF (RFC 5652 §5.4).
+            let attributes = try signedAttributes(digest: digest, content: content)
+            let setBytes = DERBuilder.wrapped(tag: 0x31, content: attributes)
 
-        guard let privateKey = identity.privateKey else {
-            throw CMSSignerError.keyUnavailable
-        }
-
-        let attributesData = setBytes as CFData
-        var signatureError: Unmanaged<CFError>?
-        let signature: Data
-        let algorithmOID: String
-        let includeNullParameters: Bool
-
-        let keyType = (SecKeyCopyAttributes(privateKey) as? [String: Any])?[kSecAttrKeyType as String] as? String
-        if keyType == kSecAttrKeyTypeRSA as String {
-            guard let raw = SecKeyCreateSignature(
-                privateKey, .rsaSignatureMessagePKCS1v15SHA256,
-                attributesData, &signatureError) else {
-                throw CMSSignerError.signingFailed(describe(signatureError))
+            guard let privateKey = identity.privateKey else {
+                throw CMSSignerError.keyUnavailable
             }
-            signature = raw as Data
-            algorithmOID = "1.2.840.113549.1.1.1" // rsaEncryption
-            includeNullParameters = true
-        } else if keyType == kSecAttrKeyTypeECSECPrimeRandom as String {
-            guard let raw = SecKeyCreateSignature(
-                privateKey, .ecdsaSignatureMessageX962SHA256,
-                attributesData, &signatureError) else {
-                throw CMSSignerError.signingFailed(describe(signatureError))
+
+            let attributesData = setBytes as CFData
+            var signatureError: Unmanaged<CFError>?
+            let signature: Data
+            let algorithmOID: String
+            let includeNullParameters: Bool
+
+            let keyType = (SecKeyCopyAttributes(privateKey) as? [String: Any])?[kSecAttrKeyType as String] as? String
+            if keyType == kSecAttrKeyTypeRSA as String {
+                guard
+                    let raw = SecKeyCreateSignature(
+                        privateKey, .rsaSignatureMessagePKCS1v15SHA256,
+                        attributesData, &signatureError)
+                else {
+                    throw CMSSignerError.signingFailed(describe(signatureError))
+                }
+                signature = raw as Data
+                algorithmOID = "1.2.840.113549.1.1.1"  // rsaEncryption
+                includeNullParameters = true
+            } else if keyType == kSecAttrKeyTypeECSECPrimeRandom as String {
+                guard
+                    let raw = SecKeyCreateSignature(
+                        privateKey, .ecdsaSignatureMessageX962SHA256,
+                        attributesData, &signatureError)
+                else {
+                    throw CMSSignerError.signingFailed(describe(signatureError))
+                }
+                signature = raw as Data
+                algorithmOID = "1.2.840.10045.4.3.2"  // ecdsa-with-SHA256
+                includeNullParameters = false
+            } else {
+                throw CMSSignerError.unsupportedKeyType
             }
-            signature = raw as Data
-            algorithmOID = "1.2.840.10045.4.3.2"   // ecdsa-with-SHA256
-            includeNullParameters = false
-        } else {
-            throw CMSSignerError.unsupportedKeyType
-        }
 
-        let signerInfo = buildSignerInfo(
-            issuerDER: identity.issuerDER,
-            serialNumber: identity.serialNumber,
-            signatureAlgorithmOID: algorithmOID,
-            includeNullParameters: includeNullParameters,
-            signedAttributes: attributes,
-            signature: signature
-        )
+            let signerInfo = buildSignerInfo(
+                issuerDER: identity.issuerDER,
+                serialNumber: identity.serialNumber,
+                signatureAlgorithmOID: algorithmOID,
+                includeNullParameters: includeNullParameters,
+                signedAttributes: attributes,
+                signature: signature
+            )
 
-        return buildContentInfo(digestAlgorithmContent: sha256AlgorithmIdentifier(),
-                                certificates: identity.certificateChain,
-                                signerInfo: signerInfo)
+            return buildContentInfo(
+                digestAlgorithmContent: sha256AlgorithmIdentifier(),
+                certificates: identity.certificateChain,
+                signerInfo: signerInfo)
         #else
-        _ = content
-        _ = identity
-        throw CMSSignerError.platformUnavailable
+            _ = content
+            _ = identity
+            throw CMSSignerError.platformUnavailable
         #endif
     }
 
@@ -95,7 +106,7 @@ public enum CMSSigner {
         contentType.appendOID("1.2.840.113549.1.9.3")
         var contentTypeValue = DERBuilder()
         contentTypeValue.appendOID("1.2.840.113549.1.7.1")
-        contentType.appendTLV(tag: 0x31, content: contentTypeValue.data) // SET
+        contentType.appendTLV(tag: 0x31, content: contentTypeValue.data)  // SET
         builder.appendTLV(tag: 0x30, content: contentType.data)
 
         // messageDigest = SHA-256(content)
@@ -143,16 +154,16 @@ public enum CMSSigner {
     /// The `cdhashes` XML payload: a plist with the CodeDirectory hash.
     private static func cdhashPlist(cdHash: String) -> Data {
         let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-        <key>cdhash</key>
-        <string>\(cdHash)</string>
-        </dict>
-        </plist>
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+            <key>cdhash</key>
+            <string>\(cdHash)</string>
+            </dict>
+            </plist>
 
-        """
+            """
         return Data(xml.utf8)
     }
 
@@ -176,11 +187,13 @@ public enum CMSSigner {
         return builder.data
     }
 
-    private static func buildSignerInfo(issuerDER: Data, serialNumber: Data,
-                                        signatureAlgorithmOID: String,
-                                        includeNullParameters: Bool,
-                                        signedAttributes: Data,
-                                        signature: Data) -> Data {
+    private static func buildSignerInfo(
+        issuerDER: Data, serialNumber: Data,
+        signatureAlgorithmOID: String,
+        includeNullParameters: Bool,
+        signedAttributes: Data,
+        signature: Data
+    ) -> Data {
         var issuerAndSerial = Data()
         issuerAndSerial.append(issuerDER)
         var serialBuilder = DERBuilder()
@@ -197,7 +210,7 @@ public enum CMSSigner {
         }
 
         var body = DERBuilder()
-        body.appendInteger(UInt64(1))                     // version
+        body.appendInteger(UInt64(1))  // version
         body.appendTLV(tag: 0x30, content: issuerAndSerial)
         body.appendTLV(tag: 0x30, content: digestAlgorithm.data)
         // [0] IMPLICIT SET OF attributes: same content, context tag.
@@ -210,9 +223,11 @@ public enum CMSSigner {
         return wrapped.data
     }
 
-    private static func buildContentInfo(digestAlgorithmContent: Data,
-                                         certificates: [Data],
-                                         signerInfo: Data) -> Data {
+    private static func buildContentInfo(
+        digestAlgorithmContent: Data,
+        certificates: [Data],
+        signerInfo: Data
+    ) -> Data {
         var digestAlgorithm = DERBuilder()
         digestAlgorithm.appendTLV(tag: 0x30, content: digestAlgorithmContent)
 
@@ -220,10 +235,10 @@ public enum CMSSigner {
         digestAlgorithms.appendTLV(tag: 0x31, content: digestAlgorithm.data)
 
         var encapContent = DERBuilder()
-        encapContent.appendOID("1.2.840.113549.1.7.1")   // id-data, detached
+        encapContent.appendOID("1.2.840.113549.1.7.1")  // id-data, detached
 
         var signedData = DERBuilder()
-        signedData.appendInteger(UInt64(1))               // version
+        signedData.appendInteger(UInt64(1))  // version
         signedData.appendTLV(tag: 0x31, content: digestAlgorithms.data)
         signedData.appendTLV(tag: 0x30, content: encapContent.data)
 
@@ -253,10 +268,10 @@ public enum CMSSigner {
     }
 
     #if canImport(Security)
-    private static func describe(_ error: Unmanaged<CFError>?) -> String {
-        guard let error else { return "unknown" }
-        let nsError = error.takeRetainedValue() as Error as NSError
-        return nsError.localizedDescription
-    }
+        private static func describe(_ error: Unmanaged<CFError>?) -> String {
+            guard let error else { return "unknown" }
+            let nsError = error.takeRetainedValue() as Error as NSError
+            return nsError.localizedDescription
+        }
     #endif
 }

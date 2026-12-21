@@ -1,3 +1,9 @@
+//
+//  StructuralVerifier.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Structural post-sign verification shared by the Standard and
@@ -8,8 +14,10 @@ import Foundation
 /// all carry a signature blob. It does not re-parse signature contents
 /// — that is the Native signer's deep verification.
 enum StructuralVerifier {
-    static func verify(outputURL: URL, expectedIdentifier: String,
-                       expectedImageCount: Int) throws {
+    static func verify(
+        outputURL: URL, expectedIdentifier: String,
+        expectedImageCount: Int
+    ) throws {
         let inspector = IPAInspector()
         guard let info = try? inspector.inspect(contentsOf: outputURL) else {
             throw StoreError.signingFailed("Post-sign verification: output is unreadable")

@@ -1,3 +1,9 @@
+//
+//  NativeAppleAccountAuthorizer.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Apple account identity returned by the GrandSlam session payload. This is
@@ -36,9 +42,10 @@ public struct AppleIDGrandSlamCredentials: Codable, Equatable, Sendable, CustomS
         sessionCookie: Data
     ) throws {
         guard !idmsToken.isEmpty,
-              idmsToken.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
-              sessionKey.count == 32,
-              !sessionCookie.isEmpty else {
+            idmsToken.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+            sessionKey.count == 32,
+            !sessionCookie.isEmpty
+        else {
             throw AppleIDServiceError.invalidInput("Apple GrandSlam session material was incomplete.")
         }
         self.accountIdentifier = accountIdentifier
@@ -67,7 +74,8 @@ public struct AppleDeveloperPortalCredentials: Codable, Equatable, Sendable, Cus
         expiresAt: Date? = nil
     ) throws {
         guard !developerToken.isEmpty,
-              developerToken.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil else {
+            developerToken.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil
+        else {
             throw AppleIDServiceError.invalidInput("Apple developer token was invalid.")
         }
         self.accountIdentifier = accountIdentifier
@@ -90,12 +98,15 @@ public struct AppleIDNativeSession: Codable, Equatable, Sendable, CustomStringCo
     public let sessionHeaders: [String: String]
     public let updatedAt: Date
 
-    public init(email: String, grandSlamCredentials: AppleIDGrandSlamCredentials,
-                portalCredentials: AppleDeveloperPortalCredentials, serviceURL: URL,
-                sessionHeaders: [String: String], updatedAt: Date = .now) throws {
+    public init(
+        email: String, grandSlamCredentials: AppleIDGrandSlamCredentials,
+        portalCredentials: AppleDeveloperPortalCredentials, serviceURL: URL,
+        sessionHeaders: [String: String], updatedAt: Date = .now
+    ) throws {
         guard email.contains("@"),
-              portalCredentials.accountIdentifier == grandSlamCredentials.accountIdentifier,
-              AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString) != nil else {
+            portalCredentials.accountIdentifier == grandSlamCredentials.accountIdentifier,
+            AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString) != nil
+        else {
             throw AppleIDServiceError.invalidInput("Apple session identity or service endpoint was invalid.")
         }
         self.email = email
@@ -135,8 +146,10 @@ public protocol NativeAppleAccountAuthorizing: Sendable {
 public protocol NativeAppleAccountSessionManaging: Sendable {
     /// Refresh is explicitly unavailable until full Apple session refresh is
     /// backed by a verified authenticated contract.
-    func refreshSession(_ session: AppleIDNativeSession,
-                        anisette: AnisetteHeaderBundle) async throws -> AppleIDNativeSession
+    func refreshSession(
+        _ session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle
+    ) async throws -> AppleIDNativeSession
     /// Removes native credentials from this device's Keychain only.
     func removeSessionLocally(_ session: AppleIDNativeSession) async throws
     /// No remote endpoint is contacted unless Apple publishes a supported contract.
@@ -164,7 +177,7 @@ public struct NativeAppleAccountCapabilities: OptionSet, Equatable, Sendable {
         .twoFactorExecution,
         .developerPortalToken,
         .secureAppleCredentialStorage,
-        .accountStoreIntegration
+        .accountStoreIntegration,
     ]
 
     public var supportsCompleteSignIn: Bool {
@@ -225,8 +238,10 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
     public var description: String { "NativeAppleTwoFactorChallenge([redacted])" }
     public var debugDescription: String { description }
 
-    public func verificationRequest(code: String, verificationURL: URL,
-                                    sessionHeaders: [String: String]? = nil) throws -> URLRequest {
+    public func verificationRequest(
+        code: String, verificationURL: URL,
+        sessionHeaders: [String: String]? = nil
+    ) throws -> URLRequest {
         try AppleIDTwoFactorChallenge.verificationRequest(
             delivery: delivery,
             code: code,

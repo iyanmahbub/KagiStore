@@ -1,3 +1,9 @@
+//
+//  FileBackedZipArchiveReader.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CCompression
 import Foundation
 
@@ -43,17 +49,19 @@ public struct FileBackedZipArchiveReader: Sendable {
     public init(contentsOf url: URL) throws {
         guard url.isFileURL else { throw ReaderError.invalidArchive("A local ZIP file is required.") }
         let input: FileHandle
-        do { input = try FileHandle(forReadingFrom: url) }
-        catch { throw ReaderError.storage("Could not open ZIP archive: \(error.localizedDescription)") }
+        do { input = try FileHandle(forReadingFrom: url) } catch {
+            throw ReaderError.storage("Could not open ZIP archive: \(error.localizedDescription)")
+        }
         defer { try? input.close() }
         let fileSize = try input.seekToEnd()
         guard fileSize >= 22 else { throw ReaderError.invalidArchive("Archive is too small to be a ZIP file.") }
         let bounds = try Self.findDirectory(in: input, fileSize: fileSize)
         guard bounds.size <= Self.maximumCentralDirectoryBytes,
-              bounds.count <= Self.maximumEntryCount,
-              bounds.count <= bounds.size / 46,
-              bounds.offset <= fileSize,
-              bounds.size <= fileSize - bounds.offset else {
+            bounds.count <= Self.maximumEntryCount,
+            bounds.count <= bounds.size / 46,
+            bounds.offset <= fileSize,
+            bounds.size <= fileSize - bounds.offset
+        else {
             throw ReaderError.invalidArchive("ZIP central directory exceeds safe metadata bounds.")
         }
         var parsed: [Entry] = []
@@ -82,10 +90,11 @@ public struct FileBackedZipArchiveReader: Sendable {
         cancellationCheck: @Sendable () throws -> Void = {}
     ) throws {
         guard destination.isFileURL,
-              limits.maximumEntryCount >= 0,
-              limits.maximumEntryBytes >= 0,
-              limits.maximumTotalBytes >= 0,
-              limits.minimumFreeBytes >= 0 else {
+            limits.maximumEntryCount >= 0,
+            limits.maximumEntryBytes >= 0,
+            limits.maximumTotalBytes >= 0,
+            limits.minimumFreeBytes >= 0
+        else {
             throw ReaderError.invalidArchive("Invalid archive destination or extraction limits.")
         }
         let candidates = entries.filter { entry in
@@ -101,7 +110,8 @@ public struct FileBackedZipArchiveReader: Sendable {
         var totalBytes: Int64 = 0
         for entry in candidates where !entry.isDirectory {
             guard entry.uncompressedSize >= 0,
-                  entry.uncompressedSize <= limits.maximumEntryBytes else {
+                entry.uncompressedSize <= limits.maximumEntryBytes
+            else {
                 throw ReaderError.invalidArchive("Archive entry exceeds the per-file size limit: \(entry.name)")
             }
             let (sum, overflow) = totalBytes.addingReportingOverflow(entry.uncompressedSize)
@@ -136,30 +146,31 @@ public struct FileBackedZipArchiveReader: Sendable {
             throw ReaderError.invalidArchive("Extraction requires a new staging directory.")
         }
         let volume = Self.nearestExistingParent(of: destination, manager: manager)
-        let available = (try? volume.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            .volumeAvailableCapacityForImportantUsage) ?? 0
+        let available =
+            (try? volume.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+                .volumeAvailableCapacityForImportantUsage) ?? 0
         if available > 0, available < max(needed, limits.minimumFreeBytes) {
             throw ReaderError.storage("Insufficient free space for archive extraction.")
         }
 
         try control?.waitUntilResumed()
-        do { try cancellationCheck() }
-        catch is CancellationError { throw ReaderError.cancelled }
-        do { try manager.createDirectory(at: destination, withIntermediateDirectories: true) }
-        catch { throw ReaderError.storage("Could not create extraction staging directory: \(error.localizedDescription)") }
+        do { try cancellationCheck() } catch is CancellationError { throw ReaderError.cancelled }
+        do { try manager.createDirectory(at: destination, withIntermediateDirectories: true) } catch {
+            throw ReaderError.storage("Could not create extraction staging directory: \(error.localizedDescription)")
+        }
         var completed = false
         defer { if !completed { try? manager.removeItem(at: destination) } }
         onEntryProgress?(0, candidates.count)
 
         let input: FileHandle
-        do { input = try FileHandle(forReadingFrom: archiveURL) }
-        catch { throw ReaderError.storage("Could not reopen ZIP archive: \(error.localizedDescription)") }
+        do { input = try FileHandle(forReadingFrom: archiveURL) } catch {
+            throw ReaderError.storage("Could not reopen ZIP archive: \(error.localizedDescription)")
+        }
         defer { try? input.close() }
 
         for (index, entry) in candidates.enumerated() {
             try control?.waitUntilResumed()
-            do { try cancellationCheck() }
-            catch is CancellationError { throw ReaderError.cancelled }
+            do { try cancellationCheck() } catch is CancellationError { throw ReaderError.cancelled }
             let relative = String(entry.name.dropFirst(prefix.count))
             let outputURL = relative.split(separator: "/").reduce(destination.standardizedFileURL) {
                 $0.appendingPathComponent(String($1))
@@ -175,12 +186,14 @@ public struct FileBackedZipArchiveReader: Sendable {
                     throw ReaderError.storage("Could not create extracted member \(entry.name).")
                 }
                 let output: FileHandle
-                do { output = try FileHandle(forWritingTo: outputURL) }
-                catch { throw ReaderError.storage("Could not open extracted member: \(error.localizedDescription)") }
+                do { output = try FileHandle(forWritingTo: outputURL) } catch {
+                    throw ReaderError.storage("Could not open extracted member: \(error.localizedDescription)")
+                }
                 let decoded: Int64
                 do {
-                    decoded = try Self.stream(entry, input: input, output: output,
-                                              directoryOffset: centralDirectoryOffset)
+                    decoded = try Self.stream(
+                        entry, input: input, output: output,
+                        directoryOffset: centralDirectoryOffset)
                     try output.close()
                 } catch {
                     try? output.close()
@@ -205,11 +218,12 @@ public struct FileBackedZipArchiveReader: Sendable {
     /// temporary file; the declared/actual size is checked before returning Data.
     public func readEntry(named name: String, maximumBytes: Int64) throws -> Data {
         guard let entry = entries.first(where: { $0.name == name }),
-              !entry.isDirectory, !entry.isSymbolicLink,
-              entry.compressionMethod == 0 || entry.compressionMethod == 8,
-              maximumBytes >= 0,
-              entry.uncompressedSize <= maximumBytes,
-              entry.uncompressedSize <= Int64(Int.max) else {
+            !entry.isDirectory, !entry.isSymbolicLink,
+            entry.compressionMethod == 0 || entry.compressionMethod == 8,
+            maximumBytes >= 0,
+            entry.uncompressedSize <= maximumBytes,
+            entry.uncompressedSize <= Int64(Int.max)
+        else {
             throw ReaderError.invalidArchive("Selected ZIP member is missing or exceeds its read budget.")
         }
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("KagiZip-\(UUID().uuidString)")
@@ -220,8 +234,9 @@ public struct FileBackedZipArchiveReader: Sendable {
         let input = try FileHandle(forReadingFrom: archiveURL)
         let output = try FileHandle(forWritingTo: temp)
         defer { try? input.close(); try? output.close() }
-        let count = try Self.stream(entry, input: input, output: output,
-                                    directoryOffset: centralDirectoryOffset)
+        let count = try Self.stream(
+            entry, input: input, output: output,
+            directoryOffset: centralDirectoryOffset)
         try output.synchronize()
         guard count == entry.uncompressedSize, try Self.checksum(of: temp) == entry.checksum else {
             throw ReaderError.invalidArchive("Selected ZIP member failed size or CRC validation.")
@@ -229,10 +244,13 @@ public struct FileBackedZipArchiveReader: Sendable {
         return try Data(contentsOf: temp, options: [.mappedIfSafe])
     }
 
-    private static func stream(_ entry: Entry, input: FileHandle, output: FileHandle,
-                               directoryOffset: UInt64) throws -> Int64 {
-        let payloadOffset = try payloadOffset(for: entry, in: input,
-                                              directoryOffset: directoryOffset)
+    private static func stream(
+        _ entry: Entry, input: FileHandle, output: FileHandle,
+        directoryOffset: UInt64
+    ) throws -> Int64 {
+        let payloadOffset = try payloadOffset(
+            for: entry, in: input,
+            directoryOffset: directoryOffset)
         if entry.compressionMethod == 0 {
             guard entry.compressedSize == entry.uncompressedSize else {
                 throw ReaderError.invalidArchive("Stored ZIP entry has inconsistent sizes.")
@@ -260,8 +278,10 @@ public struct FileBackedZipArchiveReader: Sendable {
         return Int64(decoded)
     }
 
-    private static func payloadOffset(for entry: Entry, in input: FileHandle,
-                                       directoryOffset: UInt64) throws -> UInt64 {
+    private static func payloadOffset(
+        for entry: Entry, in input: FileHandle,
+        directoryOffset: UInt64
+    ) throws -> UInt64 {
         let offset = entry.localHeaderOffset
         try input.seek(toOffset: offset)
         let header = try readExactly(input, count: 30)
@@ -277,8 +297,10 @@ public struct FileBackedZipArchiveReader: Sendable {
         let nameLength = Int(u16(bytes, 26))
         let extraLength = Int(u16(bytes, 28))
         let name = try readRange(input, offset: offset + 30, count: nameLength)
-        guard String(data: name, encoding: .utf8) == entry.name
-                || String(data: name, encoding: .isoLatin1) == entry.name else {
+        guard
+            String(data: name, encoding: .utf8) == entry.name
+                || String(data: name, encoding: .isoLatin1) == entry.name
+        else {
             throw ReaderError.invalidArchive("ZIP local filename does not match its directory entry.")
         }
         let headerLength = UInt64(30 + nameLength + extraLength)
@@ -302,14 +324,16 @@ public struct FileBackedZipArchiveReader: Sendable {
         }
         guard let eocd else { throw ReaderError.invalidArchive("Missing ZIP end-of-central-directory record.") }
         guard u16(tail, eocd + 4) == 0, u16(tail, eocd + 6) == 0,
-              u16(tail, eocd + 8) == u16(tail, eocd + 10) else {
+            u16(tail, eocd + 8) == u16(tail, eocd + 10)
+        else {
             throw ReaderError.invalidArchive("Multi-disk ZIP archives are not supported.")
         }
         let legacyCount = UInt64(u16(tail, eocd + 10))
         let legacySize = UInt64(u32(tail, eocd + 12))
         let legacyOffset = UInt64(u32(tail, eocd + 16))
         let eocdAbsolute = fileSize - UInt64(tailLength) + UInt64(eocd)
-        let needs64 = legacyCount == UInt64(UInt16.max)
+        let needs64 =
+            legacyCount == UInt64(UInt16.max)
             || legacySize == UInt64(UInt32.max) || legacyOffset == UInt64(UInt32.max)
         let hasZip64Locator: Bool
         if !needs64 && eocdAbsolute >= 20 {
@@ -321,15 +345,17 @@ public struct FileBackedZipArchiveReader: Sendable {
             guard eocdAbsolute >= 20 else { throw ReaderError.invalidArchive("Missing ZIP64 locator.") }
             let locator = [UInt8](try readRange(input, offset: eocdAbsolute - 20, count: 20))
             guard u32(locator, 0) == 0x07064B50, u32(locator, 4) == 0,
-                  u32(locator, 16) == 1 else { throw ReaderError.invalidArchive("Invalid ZIP64 locator.") }
+                u32(locator, 16) == 1
+            else { throw ReaderError.invalidArchive("Invalid ZIP64 locator.") }
             let recordOffset = u64(locator, 8)
             guard recordOffset <= fileSize, fileSize - recordOffset >= 56 else {
                 throw ReaderError.invalidArchive("Invalid ZIP64 end record bounds.")
             }
             let record = [UInt8](try readRange(input, offset: recordOffset, count: 56))
             guard u32(record, 0) == 0x06064B50,
-                  u32(record, 16) == 0, u32(record, 20) == 0,
-                  u64(record, 24) == u64(record, 32) else {
+                u32(record, 16) == 0, u32(record, 20) == 0,
+                u64(record, 24) == u64(record, 32)
+            else {
                 throw ReaderError.invalidArchive("Invalid ZIP64 end record.")
             }
             return DirectoryBounds(offset: u64(record, 48), size: u64(record, 40), count: u64(record, 32))
@@ -337,8 +363,10 @@ public struct FileBackedZipArchiveReader: Sendable {
         return DirectoryBounds(offset: legacyOffset, size: legacySize, count: legacyCount)
     }
 
-    private static func readEntry(_ input: FileHandle, cursor: inout UInt64,
-                                  bounds: DirectoryBounds, fileSize: UInt64) throws -> Entry {
+    private static func readEntry(
+        _ input: FileHandle, cursor: inout UInt64,
+        bounds: DirectoryBounds, fileSize: UInt64
+    ) throws -> Entry {
         guard cursor <= bounds.size, bounds.size - cursor >= 46 else {
             throw ReaderError.invalidArchive("Truncated ZIP central-directory entry.")
         }
@@ -363,7 +391,8 @@ public struct FileBackedZipArchiveReader: Sendable {
         }
         let variable = [UInt8](try readRange(input, offset: absolute + 46, count: variableLength))
         let nameBytes = variable.prefix(nameLength)
-        let name = String(bytes: nameBytes, encoding: .utf8)
+        let name =
+            String(bytes: nameBytes, encoding: .utf8)
             ?? String(bytes: nameBytes, encoding: .isoLatin1)
         guard let name, !name.isEmpty else { throw ReaderError.invalidArchive("ZIP filename is invalid.") }
         var compressed = rawCompressed
@@ -402,16 +431,18 @@ public struct FileBackedZipArchiveReader: Sendable {
             guard found else { throw ReaderError.invalidArchive("Missing ZIP64 entry values.") }
         }
         guard disk == 0 || needDisk,
-              compressed <= UInt64(Int64.max), uncompressed <= UInt64(Int64.max),
-              localOffset < fileSize, compressed <= fileSize else {
+            compressed <= UInt64(Int64.max), uncompressed <= UInt64(Int64.max),
+            localOffset < fileSize, compressed <= fileSize
+        else {
             throw ReaderError.invalidArchive("ZIP entry size or offset is outside supported bounds.")
         }
         let mode = UInt16((attributes >> 16) & 0xFFFF)
-        let entry = Entry(name: name, compressedSize: Int64(compressed),
-                          uncompressedSize: Int64(uncompressed), checksum: crc,
-                          compressionMethod: method, localHeaderOffset: localOffset,
-                          externalAttributes: attributes, isDirectory: name.hasSuffix("/"),
-                          isSymbolicLink: mode & 0o170_000 == 0o120_000)
+        let entry = Entry(
+            name: name, compressedSize: Int64(compressed),
+            uncompressedSize: Int64(uncompressed), checksum: crc,
+            compressionMethod: method, localHeaderOffset: localOffset,
+            externalAttributes: attributes, isDirectory: name.hasSuffix("/"),
+            isSymbolicLink: mode & 0o170_000 == 0o120_000)
         cursor += UInt64(46 + variableLength)
         return entry
     }

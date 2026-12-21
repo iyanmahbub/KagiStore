@@ -1,3 +1,9 @@
+//
+//  SignIPAIntent.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import AppIntents
 import KagiStoreKit
 
@@ -21,8 +27,9 @@ struct SignIPAIntent: AppIntent {
             throw $file.needsValueError("The selected file is empty.")
         }
         let filename = file.filename ?? "Shared.ipa"
-        _ = try ShareStaging.stage(data: data,
-                                   filename: filename)
+        _ = try ShareStaging.stage(
+            data: data,
+            filename: filename)
         return .result(dialog: "Ready to sign \(filename).")
     }
 }

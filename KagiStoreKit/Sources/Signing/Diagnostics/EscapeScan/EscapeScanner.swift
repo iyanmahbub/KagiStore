@@ -1,3 +1,9 @@
+//
+//  EscapeScanner.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import CryptoKit
 
@@ -55,10 +61,12 @@ public enum EscapeScanner {
             try Task.checkCancellation()
             progress(Progress(done: index, total: binaries.count))
 
-            switch _scanBinary(url, path: path, kind: kind,
-                               rawSyscalls: rawSyscalls,
-                               trusted: trusted,
-                               trustedSizes: trustedSizes) {
+            switch _scanBinary(
+                url, path: path, kind: kind,
+                rawSyscalls: rawSyscalls,
+                trusted: trusted,
+                trustedSizes: trustedSizes)
+            {
             case .allowed: allowed += 1
             case .report(let report): reports.append(report)
             case .clean: break
@@ -66,8 +74,9 @@ public enum EscapeScanner {
         }
         progress(Progress(done: binaries.count, total: binaries.count))
 
-        return EscapeReport(scanned: binaries.count, allowed: allowed,
-                            binaries: reports)
+        return EscapeReport(
+            scanned: binaries.count, allowed: allowed,
+            binaries: reports)
     }
 
     /// Content fingerprints of one binary — the pin that survives
@@ -83,8 +92,11 @@ public enum EscapeScanner {
 
     private static func _binaries(under root: URL) -> [URL] {
         var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: root.path,
-                                             isDirectory: &isDirectory) else {
+        guard
+            FileManager.default.fileExists(
+                atPath: root.path,
+                isDirectory: &isDirectory)
+        else {
             return []
         }
         guard isDirectory.boolValue else {
@@ -92,8 +104,10 @@ public enum EscapeScanner {
         }
 
         let keys: [URLResourceKey] = [.isRegularFileKey]
-        guard let walker = FileManager.default.enumerator(
-            at: root, includingPropertiesForKeys: keys) else { return [] }
+        guard
+            let walker = FileManager.default.enumerator(
+                at: root, includingPropertiesForKeys: keys)
+        else { return [] }
 
         return walker.compactMap { item in
             guard
@@ -140,7 +154,8 @@ public enum EscapeScanner {
     private static func _label(for url: URL, in target: Target) -> String {
         let root = target.url.standardizedFileURL.path
         let path = url.standardizedFileURL.path
-        let relative = path.hasPrefix(root + "/")
+        let relative =
+            path.hasPrefix(root + "/")
             ? String(path.dropFirst(root.count + 1))
             : url.lastPathComponent
         guard !target.label.isEmpty else { return relative }
@@ -181,27 +196,31 @@ public enum EscapeScanner {
                 scannedSlices += 1
 
                 if let ranges = _contentRanges(image, bytes: bytes),
-                   trustedSizes.contains(_size(ranges)),
-                   trusted.contains(_fingerprint(ranges, bytes: bytes)) {
+                    trustedSizes.contains(_size(ranges)),
+                    trusted.contains(_fingerprint(ranges, bytes: bytes))
+                {
                     trustedSlices += 1
                     continue
                 }
                 encrypted = encrypted || image.encrypted
 
                 // Whole slice, so nothing hides outside declared sections.
-                let matches = _needles.matches(in: bytes, range: slice,
-                                               place: image.place(of:))
+                let matches = _needles.matches(
+                    in: bytes, range: slice,
+                    place: image.place(of:))
                 for match in matches.sorted(by: {
                     $0.place == "__LINKEDIT" && $1.place != "__LINKEDIT"
                 }) {
-                    let line = match.place == "__LINKEDIT"
+                    let line =
+                        match.place == "__LINKEDIT"
                         ? "Imports \(match.needle)"
                         : "Mentions \(match.needle) in \(match.place)"
                     details[match.rule, default: []].append(line)
                 }
                 // Slices share code; one summary is enough.
                 if rawSyscalls, details[.rawSyscalls] == nil,
-                   let summary = _syscalls(in: image, bytes: bytes) {
+                    let summary = _syscalls(in: image, bytes: bytes)
+                {
                     details[.rawSyscalls] = [summary]
                 }
             }
@@ -212,20 +231,23 @@ public enum EscapeScanner {
 
             let findings = (EscapeRule.all + [.rawSyscalls]).compactMap { rule in
                 details[rule].map { lines in
-                    EscapeFinding(rule: rule, details: lines.reduce(into: []) {
-                        if !$0.contains($1) { $0.append($1) }
-                    })
+                    EscapeFinding(
+                        rule: rule,
+                        details: lines.reduce(into: []) {
+                            if !$0.contains($1) { $0.append($1) }
+                        })
                 }
             }
             guard !findings.isEmpty || encrypted else { return .clean }
 
-            return .report(EscapeBinaryReport(
-                path: path,
-                kind: kind,
-                findings: findings,
-                encrypted: encrypted,
-                fingerprints: findings.isEmpty ? [] : _fingerprints(bytes)
-            ))
+            return .report(
+                EscapeBinaryReport(
+                    path: path,
+                    kind: kind,
+                    findings: findings,
+                    encrypted: encrypted,
+                    fingerprints: findings.isEmpty ? [] : _fingerprints(bytes)
+                ))
         }
     }
 
@@ -236,18 +258,23 @@ public enum EscapeScanner {
     /// Counts `svc #0x80` instructions across every executable
     /// segment — all executable bytes, because code can sit outside
     /// code sections.
-    private static func _syscalls(in image: EscapeImage,
-                                  bytes: UnsafeRawBufferPointer) -> String? {
+    private static func _syscalls(
+        in image: EscapeImage,
+        bytes: UnsafeRawBufferPointer
+    ) -> String? {
         var count = 0
         var locations: [String] = []
 
         for segment in image.segments where segment.executable {
             let start = max(segment.range.lowerBound, image.commandsEnd)
             let first = start + (4 - (start - image.slice.lowerBound) % 4) % 4
-            for offset in stride(from: first,
-                                 to: segment.range.upperBound - 3, by: 4) {
-                let word = bytes.loadUnaligned(fromByteOffset: offset,
-                                               as: UInt32.self)
+            for offset in stride(
+                from: first,
+                to: segment.range.upperBound - 3, by: 4)
+            {
+                let word = bytes.loadUnaligned(
+                    fromByteOffset: offset,
+                    as: UInt32.self)
                 guard word & _svcMask == _svc else { continue }
                 // The kernel ignores the immediate: outside code only
                 // `svc #0x80` counts, so data does not match.
@@ -255,7 +282,8 @@ public enum EscapeScanner {
 
                 count += 1
                 guard locations.count < _maxLocations,
-                      let address = image.address(of: offset) else { continue }
+                    let address = image.address(of: offset)
+                else { continue }
                 let hex = "0x" + String(address, radix: 16)
                 locations.append(
                     image.symbol(at: address, in: bytes)
@@ -270,7 +298,8 @@ public enum EscapeScanner {
     // MARK: Fingerprints
 
     private static func _fingerprints(
-        _ bytes: UnsafeRawBufferPointer) -> [EscapeFingerprint] {
+        _ bytes: UnsafeRawBufferPointer
+    ) -> [EscapeFingerprint] {
         var fingerprints: [EscapeFingerprint] = []
         for slice in EscapeImage.slices(in: bytes) {
             guard
@@ -286,9 +315,11 @@ public enum EscapeScanner {
     /// nil if the header padding isn't empty.
     private static func _contentRanges(
         _ image: EscapeImage,
-        bytes: UnsafeRawBufferPointer) -> [Range<Int>]? {
+        bytes: UnsafeRawBufferPointer
+    ) -> [Range<Int>]? {
         guard let firstSection = image.sections.map(\.range.lowerBound).min(),
-              firstSection >= image.commandsEnd else { return nil }
+            firstSection >= image.commandsEnd
+        else { return nil }
         guard bytes[image.commandsEnd..<firstSection].allSatisfy({ $0 == 0 })
         else { return nil }
 
@@ -305,7 +336,8 @@ public enum EscapeScanner {
 
     private static func _fingerprint(
         _ ranges: [Range<Int>],
-        bytes: UnsafeRawBufferPointer) -> EscapeFingerprint {
+        bytes: UnsafeRawBufferPointer
+    ) -> EscapeFingerprint {
         var hasher = SHA256()
         for range in ranges {
             hasher.process(bytes[range])
@@ -349,11 +381,13 @@ private struct NeedleSet: Sendable {
         _bitmap = bitmap
     }
 
-    func matches(in bytes: UnsafeRawBufferPointer,
-                 range: Range<Int>,
-                 place: (Int) -> String) -> [Match] {
+    func matches(
+        in bytes: UnsafeRawBufferPointer,
+        range: Range<Int>,
+        place: (Int) -> String
+    ) -> [Match] {
         guard range.count > 1,
-              let base = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self)
+            let base = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self)
         else { return [] }
 
         var found: [Match] = []
@@ -364,18 +398,21 @@ private struct NeedleSet: Sendable {
         while position < end {
             let key = UInt16(base[position]) | UInt16(base[position + 1]) << 8
             if _bitmap[Int(key >> 6)] & (1 << (key & 63)) != 0,
-               let candidates = _buckets[key] {
+                let candidates = _buckets[key]
+            {
                 for index in candidates {
                     let entry = _entries[index]
                     guard entry.bytes.count <= range.upperBound - position,
-                          matches(entry.bytes, in: base, at: position)
+                        matches(entry.bytes, in: base, at: position)
                     else { continue }
 
                     let location = place(position)
                     if seen.insert("\(index)|\(location)").inserted {
-                        found.append(Match(rule: entry.rule,
-                                           needle: entry.needle,
-                                           place: location))
+                        found.append(
+                            Match(
+                                rule: entry.rule,
+                                needle: entry.needle,
+                                place: location))
                     }
                 }
             }
@@ -385,9 +422,11 @@ private struct NeedleSet: Sendable {
         return found
     }
 
-    private func matches(_ needle: [UInt8],
-                         in base: UnsafePointer<UInt8>,
-                         at position: Int) -> Bool {
+    private func matches(
+        _ needle: [UInt8],
+        in base: UnsafePointer<UInt8>,
+        at position: Int
+    ) -> Bool {
         for (offset, byte) in needle.enumerated()
         where base[position + offset] != byte {
             return false

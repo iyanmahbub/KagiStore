@@ -1,3 +1,9 @@
+//
+//  GitHubSettingsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// GitHub token entry. The credential itself is written to the

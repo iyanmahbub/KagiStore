@@ -1,3 +1,9 @@
+//
+//  ShareStaging.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Hand-off area for files the share extension receives.
@@ -24,13 +30,16 @@ public enum ShareStaging {
     /// The app group this build signs with, read from the embedded
     /// provisioning profile so the extension and host always agree.
     public static func groupIdentifier() -> String {
-        guard let path = Bundle.main.path(forResource: "embedded",
-                                          ofType: "mobileprovision"),
-              let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-              let profile = try? ProvisioningProfile.parse(data),
-              let groups = profile.entitlements["com.apple.security.application-groups"]
+        guard
+            let path = Bundle.main.path(
+                forResource: "embedded",
+                ofType: "mobileprovision"),
+            let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+            let profile = try? ProvisioningProfile.parse(data),
+            let groups = profile.entitlements["com.apple.security.application-groups"]
                 as? [String],
-              let first = groups.first, !first.isEmpty else {
+            let first = groups.first, !first.isEmpty
+        else {
             return fallbackGroupIdentifier
         }
         return first
@@ -46,8 +55,9 @@ public enum ShareStaging {
     /// Copies a file into the inbox and returns its ticket.
     public static func stage(fileAt source: URL, filename: String? = nil) throws -> String {
         guard let inbox = inboxURL() else { throw StagingError.groupUnavailable }
-        try FileManager.default.createDirectory(at: inbox,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: inbox,
+            withIntermediateDirectories: true)
         let ticket = UUID().uuidString.replacingOccurrences(of: "-", with: "")
             .lowercased()
         let name = sanitizedName(filename ?? source.lastPathComponent)
@@ -60,8 +70,9 @@ public enum ShareStaging {
     /// Writes bytes into the inbox and returns its ticket.
     public static func stage(data: Data, filename: String) throws -> String {
         guard let inbox = inboxURL() else { throw StagingError.groupUnavailable }
-        try FileManager.default.createDirectory(at: inbox,
-                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: inbox,
+            withIntermediateDirectories: true)
         let ticket = UUID().uuidString.replacingOccurrences(of: "-", with: "")
             .lowercased()
         let destination = inbox.appendingPathComponent("\(ticket)-\(sanitizedName(filename))")
@@ -73,10 +84,11 @@ public enum ShareStaging {
     public static func claim(ticket: String) throws -> ClaimedFile {
         guard let inbox = inboxURL() else { throw StagingError.groupUnavailable }
         let lowered = ticket.lowercased()
-        let candidate = (try? FileManager.default.contentsOfDirectory(
-            at: inbox, includingPropertiesForKeys: nil))?.first {
-            $0.lastPathComponent.lowercased().hasPrefix(lowered + "-")
-        }
+        let candidate =
+            (try? FileManager.default.contentsOfDirectory(
+                at: inbox, includingPropertiesForKeys: nil))?.first {
+                $0.lastPathComponent.lowercased().hasPrefix(lowered + "-")
+            }
         guard let file = candidate else {
             throw StagingError.unknownTicket(ticket)
         }
@@ -91,8 +103,9 @@ public enum ShareStaging {
     /// Drops everything still waiting in the inbox.
     public static func clearInbox() {
         guard let inbox = inboxURL() else { return }
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: inbox, includingPropertiesForKeys: nil)) ?? []
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: inbox, includingPropertiesForKeys: nil)) ?? []
         for file in files {
             try? FileManager.default.removeItem(at: file)
         }

@@ -1,3 +1,9 @@
+//
+//  EntitlementsPolicy.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Decides which entitlements a signed binary ends up with.
@@ -25,11 +31,13 @@ public enum EntitlementsPolicy {
     ///     is kept only when the profile also grants it.
     ///   - increaseMemoryLimit: adds the increased-memory-limit capability
     ///     when the profile carries it.
-    public static func resolve(profile: ProvisioningProfile,
-                               bundleIdentifier: String,
-                               requested: [String: Any] = [:],
-                               increaseMemoryLimit: Bool = false,
-                               appGroups: Set<String>? = nil) throws -> [String: Any] {
+    public static func resolve(
+        profile: ProvisioningProfile,
+        bundleIdentifier: String,
+        requested: [String: Any] = [:],
+        increaseMemoryLimit: Bool = false,
+        appGroups: Set<String>? = nil
+    ) throws -> [String: Any] {
         guard profile.isValid() else {
             throw PolicyError.profileExpired(profile.expirationDate)
         }
@@ -41,7 +49,8 @@ public enum EntitlementsPolicy {
 
         let granted = profile.entitlements
         guard let seed = profile.applicationSeed ?? granted["team-identifier"] as? String,
-              !seed.isEmpty else {
+            !seed.isEmpty
+        else {
             throw PolicyError.missingTeamIdentifier
         }
 
@@ -59,7 +68,8 @@ public enum EntitlementsPolicy {
             // domains keep their own host wildcards, and keychain
             // groups are normalized by the dedicated pass below.
             if key == "com.apple.developer.associated-domains"
-                || key == "keychain-access-groups" {
+                || key == "keychain-access-groups"
+            {
                 result[key] = value
             } else {
                 result[key] = expandingWildcards(value, bundleIdentifier: bundleIdentifier)
@@ -74,15 +84,18 @@ public enum EntitlementsPolicy {
 
         // Requested extras are intersected with the grant: asking for a
         // capability the profile does not carry must not fail the install.
-        for (key, value) in requested where key != "application-identifier"
-            && key != "com.apple.application-identifier" {
+        for (key, value) in requested
+        where key != "application-identifier"
+            && key != "com.apple.application-identifier"
+        {
             if granted[key] != nil {
                 result[key] = value
             }
         }
 
         if increaseMemoryLimit,
-           granted["com.apple.developer.kernel.increased-memory-limit"] != nil {
+            granted["com.apple.developer.kernel.increased-memory-limit"] != nil
+        {
             result["com.apple.developer.kernel.increased-memory-limit"] = true
         }
 
@@ -90,7 +103,8 @@ public enum EntitlementsPolicy {
         // user picked; anything outside the grant is dropped like any other
         // ungranted capability.
         if let selection = appGroups,
-           let grantedGroups = result["com.apple.security.application-groups"] as? [String] {
+            let grantedGroups = result["com.apple.security.application-groups"] as? [String]
+        {
             let allowed = grantedGroups.filter { selection.contains($0) }
             if allowed.isEmpty {
                 result.removeValue(forKey: "com.apple.security.application-groups")
@@ -116,8 +130,10 @@ public enum EntitlementsPolicy {
 
     /// Substitutes the bundle identifier for `*` inside a granted
     /// value, recursing through arrays and dictionaries.
-    private static func expandingWildcards(_ value: Any,
-                                           bundleIdentifier: String) -> Any {
+    private static func expandingWildcards(
+        _ value: Any,
+        bundleIdentifier: String
+    ) -> Any {
         switch value {
         case let string as String:
             return string.contains("*")
@@ -137,8 +153,9 @@ public enum EntitlementsPolicy {
     /// Serializes resolved entitlements to the binary plist embedded in the
     /// signature.
     public static func encode(_ entitlements: [String: Any]) throws -> Data {
-        try PropertyListSerialization.data(fromPropertyList: entitlements,
-                                           format: .binary, options: 0)
+        try PropertyListSerialization.data(
+            fromPropertyList: entitlements,
+            format: .binary, options: 0)
     }
 
     /// Encodes resolved entitlements as the DER document the signature's
@@ -153,7 +170,8 @@ public enum EntitlementsPolicy {
 
     private static func derValue(_ value: Any) throws -> Data {
         if let number = value as? NSNumber,
-           CFGetTypeID(number) == CFBooleanGetTypeID() {
+            CFGetTypeID(number) == CFBooleanGetTypeID()
+        {
             return Data([0x01, 0x01, number.boolValue ? 0xFF : 0x00])
         }
         if let string = value as? String {

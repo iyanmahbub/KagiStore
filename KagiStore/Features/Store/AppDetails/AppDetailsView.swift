@@ -1,3 +1,9 @@
+//
+//  AppDetailsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -34,7 +40,8 @@ struct AppDetailsView: View {
                     }
                     versionsSection
                     if let releaseNotes = chosenVersion.localizedDescription,
-                       !releaseNotes.isEmpty {
+                        !releaseNotes.isEmpty
+                    {
                         whatsNewSection(releaseNotes)
                     }
                     if !appNews.isEmpty {
@@ -54,8 +61,9 @@ struct AppDetailsView: View {
                     } label: {
                         Label("Package options", systemImage: "slider.horizontal.3")
                             .labelStyle(.iconOnly)
-                            .foregroundStyle(packageOptionsStore.isCustomized
-                                             ? Theme.accent : Color.secondary)
+                            .foregroundStyle(
+                                packageOptionsStore.isCustomized
+                                    ? Theme.accent : Color.secondary)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -116,9 +124,11 @@ struct AppDetailsView: View {
             }
             if let website = app.websiteURL {
                 Link(destination: website) {
-                    Label(website.host ?? website.absoluteString,
-                          systemImage: "safari")
-                        .font(.subheadline)
+                    Label(
+                        website.host ?? website.absoluteString,
+                        systemImage: "safari"
+                    )
+                    .font(.subheadline)
                 }
             }
         }
@@ -272,5 +282,3 @@ struct AppDetailsView: View {
         }
     }
 }
-
-

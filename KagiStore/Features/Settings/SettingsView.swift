@@ -1,3 +1,9 @@
+//
+//  SettingsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import UIKit
 import KagiStoreKit
@@ -50,26 +56,33 @@ struct SettingsView: View {
                     Task { await checkForUpdate() }
                 }
             }
-            .sheet(isPresented: Binding(
-                get: { loopbackConfig != nil },
-                set: { if !$0 { loopbackConfig = nil } }
-            )) {
+            .sheet(
+                isPresented: Binding(
+                    get: { loopbackConfig != nil },
+                    set: { if !$0 { loopbackConfig = nil } }
+                )
+            ) {
                 if let loopbackConfig {
                     LoopbackView(generatedConfiguration: loopbackConfig)
                 }
             }
-            .sheet(isPresented: Binding(
-                get: { shareItems != nil },
-                set: { if !$0 { shareItems = nil } }
-            )) {
+            .sheet(
+                isPresented: Binding(
+                    get: { shareItems != nil },
+                    set: { if !$0 { shareItems = nil } }
+                )
+            ) {
                 if let shareItems {
                     ShareSheet(items: shareItems)
                 }
             }
-            .alert("Backup", isPresented: Binding(
-                get: { statusMessage != nil },
-                set: { if !$0 { statusMessage = nil } }
-            )) {
+            .alert(
+                "Backup",
+                isPresented: Binding(
+                    get: { statusMessage != nil },
+                    set: { if !$0 { statusMessage = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(statusMessage ?? "")
@@ -128,43 +141,58 @@ struct SettingsView: View {
 
     private var downloadsSection: some View {
         Section {
-            Toggle("Allow cellular downloads",
-                   isOn: $settingsStore.allowsCellularDownloads)
-            Toggle("Verify SHA-256 checksums",
-                   isOn: $settingsStore.verifiesDownloads)
-            Toggle("Keep signed packages",
-                   isOn: $settingsStore.retainsSignedPackages)
+            Toggle(
+                "Allow cellular downloads",
+                isOn: $settingsStore.allowsCellularDownloads)
+            Toggle(
+                "Verify SHA-256 checksums",
+                isOn: $settingsStore.verifiesDownloads)
+            Toggle(
+                "Keep signed packages",
+                isOn: $settingsStore.retainsSignedPackages)
             Toggle(isOn: $settingsStore.useNovaDNSDynamic) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("NovaDNS Dynamic PPQ")
-                    Text("Requests PPQ activation every 10 seconds during tunnel or OTA installs. If NovaDNS is unavailable, installation continues normally.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Requests PPQ activation every 10 seconds during tunnel or OTA installs. If NovaDNS is unavailable, installation continues normally."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
             Toggle(isOn: $settingsStore.automaticallySignPackages) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Auto-sign imported and downloaded apps")
-                    Text("Queues the existing signing pipeline and exports the signed IPA. It never installs automatically; check Activity for failures.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Queues the existing signing pipeline and exports the signed IPA. It never installs automatically; check Activity for failures."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
-            Toggle(isOn: Binding(get: { settingsStore.configuration.enforcesDownloadLimit },
-                                 set: { settingsStore.configuration.enforcesDownloadLimit = $0 })) {
+            Toggle(
+                isOn: Binding(
+                    get: { settingsStore.configuration.enforcesDownloadLimit },
+                    set: { settingsStore.configuration.enforcesDownloadLimit = $0 })
+            ) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Size guard")
-                    Text("Refuse downloads larger than \(ByteCountFormatter.string(fromByteCount: DownloadManager.defaultByteLimit, countStyle: .file)).")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Refuse downloads larger than \(ByteCountFormatter.string(fromByteCount: DownloadManager.defaultByteLimit, countStyle: .file))."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
             .onChange(of: settingsStore.configuration.enforcesDownloadLimit) { _, enabled in
                 let limit: Int64? = enabled ? DownloadManager.defaultByteLimit : nil
                 Task { await environment.downloadManager.setByteLimit(limit) }
             }
-            Toggle(isOn: Binding(get: { environment.clipboardWatcher.isEnabled },
-                                 set: { environment.clipboardWatcher.setEnabled($0) })) {
+            Toggle(
+                isOn: Binding(
+                    get: { environment.clipboardWatcher.isEnabled },
+                    set: { environment.clipboardWatcher.setEnabled($0) })
+            ) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Clipboard IPA imports")
                     Text("Offer a one-time import when a direct IPA link is copied.")
@@ -200,16 +228,20 @@ struct SettingsView: View {
                 }
             }
             .sheet(isPresented: $showAnisetteSheet) {
-                AnisetteServerSheet(serverURLString: Binding(
-                    get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
-                    set: { settingsStore.anisetteServerURL = URL(string: $0) }
-                ))
+                AnisetteServerSheet(
+                    serverURLString: Binding(
+                        get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
+                        set: { settingsStore.anisetteServerURL = URL(string: $0) }
+                    ))
             }
 
-            TextField("Account relay", text: Binding(
-                get: { settingsStore.accountRelayURL?.absoluteString ?? "" },
-                set: { settingsStore.accountRelayURL = URL(string: $0) }
-            ))
+            TextField(
+                "Account relay",
+                text: Binding(
+                    get: { settingsStore.accountRelayURL?.absoluteString ?? "" },
+                    set: { settingsStore.accountRelayURL = URL(string: $0) }
+                )
+            )
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -217,13 +249,15 @@ struct SettingsView: View {
                 "Relay-based Apple ID password and verification-code transmission is disabled by default. "
                     + "A native GrandSlam/SRP sign-in is not yet available."
             )
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .font(.caption)
+            .foregroundStyle(.secondary)
 
-            LabeledContent("Certificates",
-                           value: "\(signingStore.identities.count)")
-            LabeledContent("Profiles",
-                           value: "\(signingStore.profiles.count)")
+            LabeledContent(
+                "Certificates",
+                value: "\(signingStore.identities.count)")
+            LabeledContent(
+                "Profiles",
+                value: "\(signingStore.profiles.count)")
         } header: {
             Text("Signing")
         } footer: {
@@ -246,24 +280,28 @@ struct SettingsView: View {
                 let tunnel = LoopbackTunnel(responderPublicKey: keys.publicKey)
                 loopbackConfig = tunnel.wireGuardConfiguration()
             }
-            Toggle("Local install server", isOn: Binding(
-                get: { localServerRunning },
-                set: { running in
-                    if running {
-                        startLocalServer()
-                    } else {
-                        environment.installServer.stop()
-                        localServerRunning = false
+            Toggle(
+                "Local install server",
+                isOn: Binding(
+                    get: { localServerRunning },
+                    set: { running in
+                        if running {
+                            startLocalServer()
+                        } else {
+                            environment.installServer.stop()
+                            localServerRunning = false
+                        }
                     }
-                }
-            ))
+                ))
             Button("Export trust profile…") {
                 exportTrustProfile()
             }
         } header: {
             Text("Install")
         } footer: {
-            Text("The loopback configuration is generated on demand — KagiStore never runs a VPN in the background. The local server lets the OTA channel install from this device; export and install the trust profile once so the system accepts its certificate.")
+            Text(
+                "The loopback configuration is generated on demand — KagiStore never runs a VPN in the background. The local server lets the OTA channel install from this device; export and install the trust profile once so the system accepts its certificate."
+            )
         }
     }
 
@@ -308,36 +346,45 @@ struct SettingsView: View {
         Section {
             ForEach(Self.storageSlices(), id: \.label) { slice in
                 LabeledContent(slice.label) {
-                    Text(ByteCountFormatter.string(fromByteCount: slice.size,
-                                                   countStyle: .file))
-                        .font(.subheadline)
+                    Text(
+                        ByteCountFormatter.string(
+                            fromByteCount: slice.size,
+                            countStyle: .file)
+                    )
+                    .font(.subheadline)
                 }
             }
             Button("Clear exports") {
-                Self.clear(directory: AppEnvironment.workspaceDirectory
-                    .appendingPathComponent("Exports", isDirectory: true))
+                Self.clear(
+                    directory: AppEnvironment.workspaceDirectory
+                        .appendingPathComponent("Exports", isDirectory: true))
                 statusMessage = "Exports cleared."
             }
             Button("Clear source cache") {
-                Self.clear(directory: AppEnvironment.workspaceDirectory
-                    .appendingPathComponent("Sources", isDirectory: true))
+                Self.clear(
+                    directory: AppEnvironment.workspaceDirectory
+                        .appendingPathComponent("Sources", isDirectory: true))
                 statusMessage = "Source cache cleared; feeds refresh on next fetch."
             }
             Button("Clear finished downloads") {
-                Self.clear(directory: AppEnvironment.workspaceDirectory
-                    .appendingPathComponent("Downloads", isDirectory: true))
+                Self.clear(
+                    directory: AppEnvironment.workspaceDirectory
+                        .appendingPathComponent("Downloads", isDirectory: true))
                 statusMessage = "Finished downloads cleared."
             }
             Button("Remove unused packages") {
                 let removed = removeUnusedPackages()
-                statusMessage = removed == 0
+                statusMessage =
+                    removed == 0
                     ? "No unused packages found."
                     : "Removed \(removed) unused package(s)."
             }
         } header: {
             Text("Storage")
         } footer: {
-            Text("Exports, cached feeds, and finished downloads can always be fetched again. Unused packages are files no library entry points at.")
+            Text(
+                "Exports, cached feeds, and finished downloads can always be fetched again. Unused packages are files no library entry points at."
+            )
         }
     }
 
@@ -348,8 +395,10 @@ struct SettingsView: View {
     }
 
     private static func directorySize(_ url: URL) -> Int64 {
-        guard let enumerator = FileManager.default.enumerator(
-            at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: url, includingPropertiesForKeys: [.fileSizeKey])
+        else { return 0 }
         var total: Int64 = 0
         for case let fileURL as URL in enumerator {
             let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
@@ -360,20 +409,28 @@ struct SettingsView: View {
 
     private static func storageSlices() -> [StorageSlice] {
         let workspace = AppEnvironment.workspaceDirectory
-        let named = [("Exports", "Exports"),
-                     ("Downloads", "Downloads"),
-                     ("Sources", "Source cache")]
+        let named = [
+            ("Exports", "Exports"),
+            ("Downloads", "Downloads"),
+            ("Sources", "Source cache"),
+        ]
         var slices: [StorageSlice] = named.map { folder, label in
-            StorageSlice(label: label,
-                         size: directorySize(workspace
-                            .appendingPathComponent(folder, isDirectory: true)))
+            StorageSlice(
+                label: label,
+                size: directorySize(
+                    workspace
+                        .appendingPathComponent(folder, isDirectory: true)))
         }
         // Loose files at the workspace root are kept packages.
-        let root = (try? FileManager.default.contentsOfDirectory(
-            at: workspace, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        let root =
+            (try? FileManager.default.contentsOfDirectory(
+                at: workspace, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         var packages: Int64 = 0
-        for url in root where (try? url.resourceValues(
-            forKeys: [.isDirectoryKey]))?.isDirectory != true {
+        for url in root
+        where
+            (try? url.resourceValues(
+                forKeys: [.isDirectoryKey]))?.isDirectory != true
+        {
             let values = try? url.resourceValues(forKeys: [.fileSizeKey])
             packages += Int64(values?.fileSize ?? 0)
         }
@@ -382,8 +439,9 @@ struct SettingsView: View {
     }
 
     private static func clear(directory: URL) {
-        let contents = (try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil)) ?? []
+        let contents =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil)) ?? []
         for item in contents {
             try? FileManager.default.removeItem(at: item)
         }
@@ -392,15 +450,18 @@ struct SettingsView: View {
     /// Deletes workspace files no library entry still points at.
     private func removeUnusedPackages() -> Int {
         let workspace = AppEnvironment.workspaceDirectory
-        let referenced = Set(libraryStore.entries.compactMap(\.packageURL)
-            .map { $0.standardizedFileURL.path })
-        let root = (try? FileManager.default.contentsOfDirectory(
-            at: workspace, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        let referenced = Set(
+            libraryStore.entries.compactMap(\.packageURL)
+                .map { $0.standardizedFileURL.path })
+        let root =
+            (try? FileManager.default.contentsOfDirectory(
+                at: workspace, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         var removed = 0
         for url in root {
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
             guard values?.isDirectory != true,
-                  !referenced.contains(url.standardizedFileURL.path) else { continue }
+                !referenced.contains(url.standardizedFileURL.path)
+            else { continue }
             // Leave the operational folders alone; their contents are
             // managed by the buttons above.
             if ["Exports", "Downloads", "Sources"].contains(url.lastPathComponent) {
@@ -414,10 +475,11 @@ struct SettingsView: View {
     }
 
     private var githubSection: some View {
-        GitHubSettingsView(tokenDraft: $githubTokenDraft,
-                           isSaved: githubTokenSaved,
-                           onSave: saveGitHubToken,
-                           onRemove: removeGitHubToken)
+        GitHubSettingsView(
+            tokenDraft: $githubTokenDraft,
+            isSaved: githubTokenSaved,
+            onSave: saveGitHubToken,
+            onRemove: removeGitHubToken)
     }
 
     /// Persists the token in the credential vault and attaches it to the
@@ -426,8 +488,9 @@ struct SettingsView: View {
         let token = githubTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { return }
         do {
-            try environment.credentialVault.store(string: token,
-                                                  forKey: AppEnvironment.githubTokenKey)
+            try environment.credentialVault.store(
+                string: token,
+                forKey: AppEnvironment.githubTokenKey)
             environment.sourceClient.githubToken = token
             githubTokenSaved = true
             githubTokenDraft = ""
@@ -444,13 +507,14 @@ struct SettingsView: View {
     }
 
     private var infoSection: some View {
-        AboutView(updateNotice: updateNotice,
-                  updateURL: updateURL,
-                  onOpenUpdate: {
-                      if let updateURL { UIApplication.shared.open(updateURL) }
-                  },
-                  onExportDiagnostics: { shareItems = [diagnosticsText()] },
-                  onReset: { showResetConfirm = true })
+        AboutView(
+            updateNotice: updateNotice,
+            updateURL: updateURL,
+            onOpenUpdate: {
+                if let updateURL { UIApplication.shared.open(updateURL) }
+            },
+            onExportDiagnostics: { shareItems = [diagnosticsText()] },
+            onReset: { showResetConfirm = true })
     }
 
     // MARK: - Diagnostics and updates
@@ -478,19 +542,22 @@ struct SettingsView: View {
     }
 
     private func checkForUpdate() async {
-        guard let feedString = Bundle.main.object(
-            forInfoDictionaryKey: "KagiRepositoryFeedURL") as? String,
-              let feedURL = URL(string: feedString),
-              let (data, _) = try? await URLSession.shared.data(from: feedURL),
-              let feed = try? JSONDecoder().decode(RepositoryFeed.self, from: data),
-              let latest = feed.apps.first?.version,
-              let current = Bundle.main.object(
+        guard
+            let feedString = Bundle.main.object(
+                forInfoDictionaryKey: "KagiRepositoryFeedURL") as? String,
+            let feedURL = URL(string: feedString),
+            let (data, _) = try? await URLSession.shared.data(from: feedURL),
+            let feed = try? JSONDecoder().decode(RepositoryFeed.self, from: data),
+            let latest = feed.apps.first?.version,
+            let current = Bundle.main.object(
                 forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-              VersionNumber(latest) > VersionNumber(current) else { return }
+            VersionNumber(latest) > VersionNumber(current)
+        else { return }
         updateNotice = "Version \(latest) is available"
-        updateURL = feed.apps.first.flatMap { app in
-            app.website.flatMap(URL.init(string:)) ?? app.downloadURL.flatMap(URL.init(string:))
-        } ?? URL(string: "https://github.com/iyanmahbub/KagiStore/releases")
+        updateURL =
+            feed.apps.first.flatMap { app in
+                app.website.flatMap(URL.init(string:)) ?? app.downloadURL.flatMap(URL.init(string:))
+            } ?? URL(string: "https://github.com/iyanmahbub/KagiStore/releases")
     }
 
     /// The repository feed this build checks for its own updates.

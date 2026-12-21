@@ -1,3 +1,9 @@
+//
+//  SupportTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -6,12 +12,18 @@ final class SupportTests: XCTestCase {
 
     func testSHA256KnownVectors() {
         let vectors: [(String, String)] = [
-            ("",
-             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-            ("abc",
-             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
-            ("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
-             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"),
+            (
+                "",
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            ),
+            (
+                "abc",
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            ),
+            (
+                "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+            ),
         ]
         for (input, expected) in vectors {
             let digest = SHA256.hash(Data(input.utf8)).hexEncodedString
@@ -25,8 +37,9 @@ final class SupportTests: XCTestCase {
         for chunk in data.chunked(into: 137) {
             hasher.process(chunk)
         }
-        XCTAssertEqual(hasher.finalize().hexEncodedString,
-                       SHA256.hash(data).hexEncodedString)
+        XCTAssertEqual(
+            hasher.finalize().hexEncodedString,
+            SHA256.hash(data).hexEncodedString)
     }
 
     // MARK: - Versions
@@ -58,17 +71,22 @@ final class SupportTests: XCTestCase {
 
     func testExpiryHealthWindows() {
         let now = Date()
-        XCTAssertEqual(ExpiryCalculator.health(for: now.addingTimeInterval(30 * 86_400)),
-                       .valid)
-        XCTAssertEqual(ExpiryCalculator.health(for: now.addingTimeInterval(5 * 86_400)),
-                       .expiringSoon)
-        XCTAssertEqual(ExpiryCalculator.health(for: now.addingTimeInterval(60 * 60)),
-                       .expiringSoon)
-        XCTAssertEqual(ExpiryCalculator.health(for: now.addingTimeInterval(-60)),
-                       .expired)
-        XCTAssertEqual(ExpiryCalculator.health(for: now),
-                       .expiringSoon,
-                       "expiring exactly now counts as expiring soon")
+        XCTAssertEqual(
+            ExpiryCalculator.health(for: now.addingTimeInterval(30 * 86_400)),
+            .valid)
+        XCTAssertEqual(
+            ExpiryCalculator.health(for: now.addingTimeInterval(5 * 86_400)),
+            .expiringSoon)
+        XCTAssertEqual(
+            ExpiryCalculator.health(for: now.addingTimeInterval(60 * 60)),
+            .expiringSoon)
+        XCTAssertEqual(
+            ExpiryCalculator.health(for: now.addingTimeInterval(-60)),
+            .expired)
+        XCTAssertEqual(
+            ExpiryCalculator.health(for: now),
+            .expiringSoon,
+            "expiring exactly now counts as expiring soon")
     }
 
     func testDaysRemaining() {

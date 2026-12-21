@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AnisetteSnapshotCache.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import Foundation
 
@@ -95,4 +100,3 @@ public actor AnisetteSnapshotCache {
         entries.removeAll()
     }
 }
-

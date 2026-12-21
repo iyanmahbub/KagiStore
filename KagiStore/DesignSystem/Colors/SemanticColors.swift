@@ -1,3 +1,9 @@
+//
+//  SemanticColors.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Intent-named colors so views never hard-code raw values.

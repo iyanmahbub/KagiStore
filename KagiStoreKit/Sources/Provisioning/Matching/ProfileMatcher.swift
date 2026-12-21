@@ -1,3 +1,9 @@
+//
+//  ProfileMatcher.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Per-bundle provisioning-profile matching.
@@ -32,8 +38,10 @@ public struct ProfileMatcher: Sendable {
     /// Validates the main identifier and every extension identifier
     /// against the set. Returns the profile chosen for each
     /// identifier; throws when any identifier is left uncovered.
-    public func validate(mainIdentifier: String,
-                         extensionIdentifiers: [String]) throws -> [String: ProvisioningProfile] {
+    public func validate(
+        mainIdentifier: String,
+        extensionIdentifiers: [String]
+    ) throws -> [String: ProvisioningProfile] {
         var resolved: [String: ProvisioningProfile] = [:]
         for identifier in [mainIdentifier] + extensionIdentifiers {
             let matching = profiles.filter {

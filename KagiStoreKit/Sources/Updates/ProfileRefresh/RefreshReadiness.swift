@@ -1,3 +1,9 @@
+//
+//  RefreshReadiness.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Whether an installed app can be refreshed right now.
@@ -32,9 +38,11 @@ public struct RefreshReadiness: Equatable, Sendable {
     }
 
     /// Builds the verdict from the raw ingredients of one library entry.
-    public static func evaluate(hasPackage: Bool,
-                                hasIdentity: Bool,
-                                profile: ProvisioningProfile?) -> RefreshReadiness {
+    public static func evaluate(
+        hasPackage: Bool,
+        hasIdentity: Bool,
+        profile: ProvisioningProfile?
+    ) -> RefreshReadiness {
         guard hasPackage else {
             return RefreshReadiness(status: .needsPackage)
         }
@@ -45,11 +53,13 @@ public struct RefreshReadiness: Equatable, Sendable {
             return RefreshReadiness(status: .needsProfile(expired: false))
         }
         guard profile.isValid() else {
-            return RefreshReadiness(status: .needsProfile(expired: true),
-                                    profileName: profile.name)
+            return RefreshReadiness(
+                status: .needsProfile(expired: true),
+                profileName: profile.name)
         }
-        return RefreshReadiness(status: .ready(daysRemaining: profile.daysRemaining()),
-                                profileName: profile.name)
+        return RefreshReadiness(
+            status: .ready(daysRemaining: profile.daysRemaining()),
+            profileName: profile.name)
     }
 
     public var isReady: Bool {

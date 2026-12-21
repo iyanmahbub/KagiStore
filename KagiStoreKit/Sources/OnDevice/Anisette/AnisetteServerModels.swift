@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AnisetteServerModels.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import Foundation
 
@@ -16,9 +21,10 @@ public enum AnisetteServerCatalog {
     /// Rewrites legacy built-in endpoint hosts while preserving any endpoint path or port.
     public static func migratedEndpoint(_ value: String) -> String {
         guard let url = validatedServerURL(value),
-              let host = url.host?.lowercased(),
-              let replacement = legacyHostMigrations[host],
-              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            let host = url.host?.lowercased(),
+            let replacement = legacyHostMigrations[host],
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else {
             return value
         }
         components.host = replacement
@@ -64,13 +70,14 @@ public enum AnisetteServerCatalog {
     public static func validatedServerURL(_ value: String) -> URL? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let scheme = components.scheme?.lowercased(),
-              let host = components.host, !host.isEmpty,
-              !host.lowercased().hasSuffix(".invalid"),
-              scheme == "https" || (scheme == "http" && isLANHost(host)),
-              components.user == nil, components.password == nil,
-              components.query == nil, components.fragment == nil else { return nil }
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let scheme = components.scheme?.lowercased(),
+            let host = components.host, !host.isEmpty,
+            !host.lowercased().hasSuffix(".invalid"),
+            scheme == "https" || (scheme == "http" && isLANHost(host)),
+            components.user == nil, components.password == nil,
+            components.query == nil, components.fragment == nil
+        else { return nil }
         return url
     }
 
@@ -81,7 +88,8 @@ public enum AnisetteServerCatalog {
             return true
         }
         if normalized.contains(":"),
-           ["fe8", "fe9", "fea", "feb", "fc", "fd"].contains(where: { normalized.hasPrefix($0) }) {
+            ["fe8", "fe9", "fea", "feb", "fc", "fd"].contains(where: { normalized.hasPrefix($0) })
+        {
             return true
         }
         let octets = normalized.split(separator: ".").compactMap { UInt8($0) }
@@ -93,7 +101,8 @@ public enum AnisetteServerCatalog {
             || (octets[0] == 169 && octets[1] == 254)
     }
 
-    public static let defaultURL: URL = URLComponents(string: defaultURLString)?.url
+    public static let defaultURL: URL =
+        URLComponents(string: defaultURLString)?.url
         ?? URL(fileURLWithPath: "/")
 }
 
@@ -127,7 +136,8 @@ public actor AnisetteServerCircuitBreaker {
         guard Self.isCircuitBreakingFailure(error) else { return }
         let duration: TimeInterval
         if let authenticationError = error as? AppleIDAuthenticationError,
-           authenticationError.httpStatusCode == 503 {
+            authenticationError.httpStatusCode == 503
+        {
             duration = 10 * 60
         } else {
             duration = cooldown
@@ -222,8 +232,9 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
                 try await AnisetteGenerator.sendJSON(["ptm": result.ptm, "tk": result.tk], to: socketTask)
             case "ProvisioningSuccess":
                 guard let encoded = message["adi_pb"] as? String,
-                      let data = Data(base64Encoded: encoded),
-                      !data.isEmpty else {
+                    let data = Data(base64Encoded: encoded),
+                    !data.isEmpty
+                else {
                     throw AnisetteGenerator.GenerationError.provisioningStateMissing
                 }
                 return data

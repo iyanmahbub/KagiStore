@@ -1,3 +1,9 @@
+//
+//  SigningModeView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -18,12 +24,15 @@ struct SigningModeView: View {
             } header: {
                 Text("Signing backend")
             } footer: {
-                Text("Automatic selects a compatible backend for each install. A named backend is used when it supports the package's required signing features; unsupported requests fail instead of silently falling back.")
+                Text(
+                    "Automatic selects a compatible backend for each install. A named backend is used when it supports the package's required signing features; unsupported requests fail instead of silently falling back."
+                )
             }
 
             Section {
-                Label(settingsStore.configuration.signingMode.displayName,
-                      systemImage: settingsStore.configuration.signingMode == .automatic
+                Label(
+                    settingsStore.configuration.signingMode.displayName,
+                    systemImage: settingsStore.configuration.signingMode == .automatic
                         ? "wand.and.stars" : "signature")
                 Text("This setting is shared with Settings and applies to future signing operations.")
                     .font(.footnote)

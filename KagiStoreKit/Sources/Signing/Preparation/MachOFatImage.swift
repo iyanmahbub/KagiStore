@@ -1,3 +1,9 @@
+//
+//  MachOFatImage.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A universal (fat) Mach-O container: slice parsing, reassembly with
@@ -44,7 +50,8 @@ public enum MachOFatImage {
         guard data.count >= 8 else { return false }
         let bytes = [UInt8](data.prefix(8))
         guard bytes[0] == 0xCA, bytes[1] == 0xFE,
-              bytes[2] == 0xBA, bytes[3] == 0xBE else { return false }
+            bytes[2] == 0xBA, bytes[3] == 0xBE
+        else { return false }
         let count = Int(readBE32(bytes, 4))
         return count >= 1 && count <= 32 && 8 + count * 20 <= data.count
     }
@@ -55,8 +62,9 @@ public enum MachOFatImage {
     public static func parse(_ data: Data) throws -> [Slice] {
         let bytes = [UInt8](data)
         guard bytes.count >= 8,
-              bytes[0] == 0xCA, bytes[1] == 0xFE,
-              bytes[2] == 0xBA, bytes[3] == 0xBE else {
+            bytes[0] == 0xCA, bytes[1] == 0xFE,
+            bytes[2] == 0xBA, bytes[3] == 0xBE
+        else {
             throw FatError.notFat
         }
         let count = Int(readBE32(bytes, 4))
@@ -72,12 +80,15 @@ public enum MachOFatImage {
             let size = Int(readBE32(bytes, base + 12))
             let align = readBE32(bytes, base + 16)
             guard align < 31, offset >= 0, size > 0,
-                  offset <= bytes.count, size <= bytes.count - offset else {
+                offset <= bytes.count, size <= bytes.count - offset
+            else {
                 throw FatError.badLayout
             }
-            slices.append(Slice(cputype: cputype, cpusubtype: cpusubtype,
-                                align: align, offset: offset,
-                                data: Data(bytes[offset..<(offset + size)])))
+            slices.append(
+                Slice(
+                    cputype: cputype, cpusubtype: cpusubtype,
+                    align: align, offset: offset,
+                    data: Data(bytes[offset..<(offset + size)])))
         }
         return slices
     }
@@ -148,7 +159,8 @@ public enum MachOFatImage {
                 size = Int(readBE64(bytes, base + 16))
             }
             guard offset >= 0, size >= 0, offset <= bytes.count,
-                  size <= bytes.count - offset else {
+                size <= bytes.count - offset
+            else {
                 throw FatError.badLayout
             }
             // 32-bit slices cannot run anyway — leave them untouched.
@@ -172,7 +184,7 @@ public enum MachOFatImage {
             throw FatError.notSignable("not a 64-bit Mach-O")
         }
         let filetype = readLE32(slice, 12)
-        if filetype == 6 { return false }           // already MH_DYLIB
+        if filetype == 6 { return false }  // already MH_DYLIB
         guard filetype == 2 else {
             throw FatError.notSignable("not an executable")
         }
@@ -190,30 +202,37 @@ public enum MachOFatImage {
             guard size >= 8, cursor + size <= end else { throw FatError.badLayout }
 
             if cmd == 0x19, size >= 72,
-               String(decoding: slice[(cursor + 8)..<(cursor + 24)]
-                        .prefix(while: { $0 != 0 }), as: UTF8.self) == "__PAGEZERO" {
-                writeLE64(0xFFFFC000, to: &slice, at: cursor + 24) // vmaddr
-                writeLE64(0x4000, to: &slice, at: cursor + 32)     // vmsize
+                String(
+                    decoding: slice[(cursor + 8)..<(cursor + 24)]
+                        .prefix(while: { $0 != 0 }), as: UTF8.self) == "__PAGEZERO"
+            {
+                writeLE64(0xFFFFC000, to: &slice, at: cursor + 24)  // vmaddr
+                writeLE64(0x4000, to: &slice, at: cursor + 32)  // vmsize
             } else if (cmd == 0x0C || cmd == (0x18 | 0x8000_0000)
-                       || cmd == (0x1F | 0x8000_0000) || cmd == 0x20),
-                      size >= 24 {
-                replaceExecutablePath(&slice, command: cursor, size: size,
-                                      offsetField: 20)
+                || cmd == (0x1F | 0x8000_0000) || cmd == 0x20),
+                size >= 24
+            {
+                replaceExecutablePath(
+                    &slice, command: cursor, size: size,
+                    offsetField: 20)
             } else if cmd == (0x1C | 0x8000_0000), size >= 16 {
-                replaceExecutablePath(&slice, command: cursor, size: size,
-                                      offsetField: 8)
+                replaceExecutablePath(
+                    &slice, command: cursor, size: size,
+                    offsetField: 8)
             }
             cursor += size
         }
-        writeLE32(6, to: &slice, at: 12) // MH_DYLIB
+        writeLE32(6, to: &slice, at: 12)  // MH_DYLIB
         return true
     }
 
     /// Rewrites a leading `@executable_path` to `@loader_path` inside
     /// the load command's string table.
-    private static func replaceExecutablePath(_ slice: inout [UInt8],
-                                              command: Int, size: Int,
-                                              offsetField: Int) {
+    private static func replaceExecutablePath(
+        _ slice: inout [UInt8],
+        command: Int, size: Int,
+        offsetField: Int
+    ) {
         let stringOffset = Int(readLE32(slice, command + offsetField))
         guard stringOffset >= 0, stringOffset < size else { return }
         let start = command + stringOffset
@@ -257,16 +276,20 @@ public enum MachOFatImage {
             | (UInt32(bytes[at + 2]) << 16) | (UInt32(bytes[at + 3]) << 24)
     }
 
-    private static func writeLE32(_ value: UInt32, to bytes: inout [UInt8],
-                                  at offset: Int) {
+    private static func writeLE32(
+        _ value: UInt32, to bytes: inout [UInt8],
+        at offset: Int
+    ) {
         bytes[offset] = UInt8(truncatingIfNeeded: value)
         bytes[offset + 1] = UInt8(truncatingIfNeeded: value >> 8)
         bytes[offset + 2] = UInt8(truncatingIfNeeded: value >> 16)
         bytes[offset + 3] = UInt8(truncatingIfNeeded: value >> 24)
     }
 
-    private static func writeLE64(_ value: UInt64, to bytes: inout [UInt8],
-                                  at offset: Int) {
+    private static func writeLE64(
+        _ value: UInt64, to bytes: inout [UInt8],
+        at offset: Int
+    ) {
         for index in 0..<8 {
             bytes[offset + index] = UInt8(truncatingIfNeeded: value >> (8 * index))
         }

@@ -1,3 +1,9 @@
+//
+//  SourceManifestParsingTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -5,8 +11,9 @@ import XCTest
 /// on matching them.
 final class SourceManifestParsingTests: XCTestCase {
     func testRepositoryErrorIdentity() {
-        XCTAssertEqual(GitHubRepository.RepositoryError.invalidRepository,
-                       .invalidRepository)
+        XCTAssertEqual(
+            GitHubRepository.RepositoryError.invalidRepository,
+            .invalidRepository)
     }
 
     func testRepositoryErrorIsLocalized() {

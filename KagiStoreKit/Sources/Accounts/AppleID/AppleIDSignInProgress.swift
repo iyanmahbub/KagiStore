@@ -1,4 +1,9 @@
-// Copyright (c) KagiStore. All rights reserved.
+//
+//  AppleIDSignInProgress.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 
 import Foundation
 
@@ -92,8 +97,9 @@ public struct AppleIDSignInProgress: Equatable, Sendable {
     @discardableResult
     public mutating func start(_ stage: AppleIDSignInStage) -> Bool {
         guard status(for: stage) == .pending,
-              AppleIDSignInStage.allCases.prefix(stage.rawValue)
-                .allSatisfy({ status(for: $0) == .completed }) else { return false }
+            AppleIDSignInStage.allCases.prefix(stage.rawValue)
+                .allSatisfy({ status(for: $0) == .completed })
+        else { return false }
         statuses[stage.rawValue] = .active
         return true
     }
@@ -103,8 +109,9 @@ public struct AppleIDSignInProgress: Equatable, Sendable {
         let currentStatus = status(for: stage)
         let maySkipOptionalTwoFactor = stage == .twoFactorSecurityCheck && currentStatus == .pending
         guard currentStatus == .active || maySkipOptionalTwoFactor,
-              AppleIDSignInStage.allCases.prefix(stage.rawValue)
-                .allSatisfy({ status(for: $0) == .completed }) else { return false }
+            AppleIDSignInStage.allCases.prefix(stage.rawValue)
+                .allSatisfy({ status(for: $0) == .completed })
+        else { return false }
         statuses[stage.rawValue] = .completed
         return true
     }

@@ -1,3 +1,9 @@
+//
+//  SurfaceMaterials.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 
 /// Material pairings for cards and sheets.

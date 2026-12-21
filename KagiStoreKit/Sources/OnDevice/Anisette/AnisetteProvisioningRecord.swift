@@ -1,3 +1,9 @@
+//
+//  AnisetteProvisioningRecord.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Machine-identity provisioning state a server hands out for an anisette

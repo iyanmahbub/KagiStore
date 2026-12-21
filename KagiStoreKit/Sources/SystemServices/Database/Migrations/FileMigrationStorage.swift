@@ -1,3 +1,9 @@
+//
+//  FileMigrationStorage.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 public extension MigrationRunner {
@@ -8,7 +14,8 @@ public extension MigrationRunner {
     /// Writes go through `AtomicFileWriter`: readers never observe a
     /// half-written ledger.
     final class FileMigrationStorage: MigrationStorage,
-                                     @unchecked Sendable {
+        @unchecked Sendable
+    {
         private let lock = NSLock()
         private let fileURL: URL
         private var applied: Set<Int>
@@ -16,8 +23,10 @@ public extension MigrationRunner {
         public init(fileURL: URL) {
             self.fileURL = fileURL
             if let data = try? Data(contentsOf: fileURL),
-               let versions = try? JSONDecoder().decode(Set<Int>.self,
-                                                        from: data) {
+                let versions = try? JSONDecoder().decode(
+                    Set<Int>.self,
+                    from: data)
+            {
                 applied = versions
             } else {
                 applied = []

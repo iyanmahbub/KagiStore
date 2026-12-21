@@ -1,3 +1,9 @@
+//
+//  SigningCompatibility.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Capability tables used to decide which signer may run.
@@ -21,8 +27,10 @@ public enum SigningCompatibility {
     }
 
     /// True when the named signer declares every required capability.
-    public static func supports(_ id: SigningBackendSelection,
-                               required: SigningCapabilities) -> Bool {
+    public static func supports(
+        _ id: SigningBackendSelection,
+        required: SigningCapabilities
+    ) -> Bool {
         guard id != .automatic else { return false }
         return required.isSubset(of: capabilities(of: id))
     }

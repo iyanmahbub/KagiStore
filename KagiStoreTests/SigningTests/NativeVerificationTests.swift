@@ -1,3 +1,9 @@
+//
+//  NativeVerificationTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -49,7 +55,7 @@ final class NativeVerificationTests: XCTestCase {
         d.append(le32(slot == nil ? 72 : 88))
         d.append(le32(0))
         d.append(le32(0))
-        d.append(le32(0x19))                 // LC_SEGMENT_64
+        d.append(le32(0x19))  // LC_SEGMENT_64
         d.append(le32(72))
         d.append(Data("__TEXT".utf8) + Data(repeating: 0, count: 10))
         d.append(le32(0)); d.append(le32(0))
@@ -61,7 +67,7 @@ final class NativeVerificationTests: XCTestCase {
         d.append(le32(0))
         d.append(le32(0))
         if let slot {
-            d.append(le32(0x1D))             // LC_CODE_SIGNATURE
+            d.append(le32(0x1D))  // LC_CODE_SIGNATURE
             d.append(le32(16))
             d.append(le32(slot.dataoff))
             d.append(le32(slot.datasize))
@@ -77,14 +83,17 @@ final class NativeVerificationTests: XCTestCase {
         packageURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("Verify-\(UUID().uuidString).ipa")
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "Payload/Demo.app/Info.plist",
-                           data: try infoPlistData(identifier: identifier))
+        try writer.addFile(
+            path: "Payload/Demo.app/Info.plist",
+            data: try infoPlistData(identifier: identifier))
         if includeProfile {
-            try writer.addFile(path: "Payload/Demo.app/embedded.mobileprovision",
-                               data: Data("profile-bytes".utf8))
+            try writer.addFile(
+                path: "Payload/Demo.app/embedded.mobileprovision",
+                data: Data("profile-bytes".utf8))
         }
-        try writer.addFile(path: "Payload/Demo.app/Demo",
-                           data: image ?? thinImage(slot: (dataoff: 104, datasize: 32)))
+        try writer.addFile(
+            path: "Payload/Demo.app/Demo",
+            data: image ?? thinImage(slot: (dataoff: 104, datasize: 32)))
         try writer.write(to: packageURL)
     }
 
@@ -99,54 +108,71 @@ final class NativeVerificationTests: XCTestCase {
 
     func testStructuralHappyPathAcceptsAWellFormedPackage() throws {
         try writePackage()
-        XCTAssertNoThrow(try StructuralVerifier.verify(
-            outputURL: packageURL,
-            expectedIdentifier: "com.example.demo",
-            expectedImageCount: 1))
+        XCTAssertNoThrow(
+            try StructuralVerifier.verify(
+                outputURL: packageURL,
+                expectedIdentifier: "com.example.demo",
+                expectedImageCount: 1))
     }
 
     func testStructuralRefusesIdentifierMismatch() throws {
         try writePackage()
-        XCTAssertThrowsError(try StructuralVerifier.verify(
-            outputURL: packageURL,
-            expectedIdentifier: "com.other.app",
-            expectedImageCount: 1)) { error in
-                XCTAssertEqual(error as? StoreError, .signingFailed(
+        XCTAssertThrowsError(
+            try StructuralVerifier.verify(
+                outputURL: packageURL,
+                expectedIdentifier: "com.other.app",
+                expectedImageCount: 1)
+        ) { error in
+            XCTAssertEqual(
+                error as? StoreError,
+                .signingFailed(
                     "Post-sign verification mismatch: com.example.demo != com.other.app"))
-            }
+        }
     }
 
     func testStructuralRefusesMissingProfile() throws {
         try writePackage(includeProfile: false)
-        XCTAssertThrowsError(try StructuralVerifier.verify(
-            outputURL: packageURL,
-            expectedIdentifier: "com.example.demo",
-            expectedImageCount: 1)) { error in
-                XCTAssertEqual(error as? StoreError, .signingFailed(
+        XCTAssertThrowsError(
+            try StructuralVerifier.verify(
+                outputURL: packageURL,
+                expectedIdentifier: "com.example.demo",
+                expectedImageCount: 1)
+        ) { error in
+            XCTAssertEqual(
+                error as? StoreError,
+                .signingFailed(
                     "Post-sign verification: embedded profile missing"))
-            }
+        }
     }
 
     func testStructuralRefusesUnsignedImage() throws {
         try writePackage(image: thinImage(slot: nil))
-        XCTAssertThrowsError(try StructuralVerifier.verify(
-            outputURL: packageURL,
-            expectedIdentifier: "com.example.demo",
-            expectedImageCount: 1)) { error in
-                XCTAssertEqual(error as? StoreError, .signingFailed(
+        XCTAssertThrowsError(
+            try StructuralVerifier.verify(
+                outputURL: packageURL,
+                expectedIdentifier: "com.example.demo",
+                expectedImageCount: 1)
+        ) { error in
+            XCTAssertEqual(
+                error as? StoreError,
+                .signingFailed(
                     "Post-sign verification: unsigned image Payload/Demo.app/Demo"))
-            }
+        }
     }
 
     func testStructuralRefusesImageCountShortfall() throws {
         try writePackage()
-        XCTAssertThrowsError(try StructuralVerifier.verify(
-            outputURL: packageURL,
-            expectedIdentifier: "com.example.demo",
-            expectedImageCount: 2)) { error in
-                XCTAssertEqual(error as? StoreError, .signingFailed(
+        XCTAssertThrowsError(
+            try StructuralVerifier.verify(
+                outputURL: packageURL,
+                expectedIdentifier: "com.example.demo",
+                expectedImageCount: 2)
+        ) { error in
+            XCTAssertEqual(
+                error as? StoreError,
+                .signingFailed(
                     "Post-sign verification: 1 signed images, expected 2"))
-            }
+        }
     }
 
     // MARK: - SignatureVerifier
@@ -155,8 +181,9 @@ final class NativeVerificationTests: XCTestCase {
         try writePackage(image: thinImage(slot: nil))
         XCTAssertThrowsError(try SignatureVerifier.verify(outputURL: packageURL)) {
             error in
-            XCTAssertEqual(error as? SignatureVerifier.VerificationError,
-                           .missingSignature(path: "Payload/Demo.app/Demo"))
+            XCTAssertEqual(
+                error as? SignatureVerifier.VerificationError,
+                .missingSignature(path: "Payload/Demo.app/Demo"))
         }
     }
 
@@ -166,8 +193,9 @@ final class NativeVerificationTests: XCTestCase {
         try writePackage(image: thinImage(slot: (dataoff: 9_999, datasize: 64)))
         XCTAssertThrowsError(try SignatureVerifier.verify(outputURL: packageURL)) {
             error in
-            XCTAssertEqual(error as? SignatureVerifier.VerificationError,
-                           .malformedSuperblob(path: "Payload/Demo.app/Demo"))
+            XCTAssertEqual(
+                error as? SignatureVerifier.VerificationError,
+                .malformedSuperblob(path: "Payload/Demo.app/Demo"))
         }
     }
 
@@ -179,8 +207,9 @@ final class NativeVerificationTests: XCTestCase {
         try writePackage(image: torn)
         XCTAssertThrowsError(try SignatureVerifier.verify(outputURL: packageURL)) {
             error in
-            XCTAssertEqual(error as? SignatureVerifier.VerificationError,
-                           .unreadableImage(path: "Payload/Demo.app/Demo"))
+            XCTAssertEqual(
+                error as? SignatureVerifier.VerificationError,
+                .unreadableImage(path: "Payload/Demo.app/Demo"))
         }
     }
 
@@ -188,13 +217,17 @@ final class NativeVerificationTests: XCTestCase {
         var torn = Data([0xCF, 0xFA, 0xED, 0xFE])
         torn.append(Data(repeating: 0x07, count: 40))
         try writePackage(image: torn)
-        XCTAssertThrowsError(try StructuralVerifier.verify(
-            outputURL: packageURL,
-            expectedIdentifier: "com.example.demo",
-            expectedImageCount: 0)) { error in
-                XCTAssertEqual(error as? StoreError, .signingFailed(
+        XCTAssertThrowsError(
+            try StructuralVerifier.verify(
+                outputURL: packageURL,
+                expectedIdentifier: "com.example.demo",
+                expectedImageCount: 0)
+        ) { error in
+            XCTAssertEqual(
+                error as? StoreError,
+                .signingFailed(
                     "Post-sign verification: unreadable image Payload/Demo.app/Demo"))
-            }
+        }
     }
 
     func testFatContainersRemainTheFileLevelSignersDomain() throws {
@@ -203,13 +236,15 @@ final class NativeVerificationTests: XCTestCase {
         // alone rather than misreading it as a thin binary.
         let payload = thinImage(slot: nil)
         var fat = Data([0xCA, 0xFE, 0xBA, 0xBE])
-        fat.append(contentsOf: [0, 0, 0, 1])            // one slice
+        fat.append(contentsOf: [0, 0, 0, 1])  // one slice
         fat.append(contentsOf: [0x01, 0x00, 0x00, 0x0C])  // arm64
-        fat.append(contentsOf: [0, 0, 0, 0])            // cpusubtype
-        fat.append(contentsOf: [0, 0, 0, 48])           // offset
-        fat.append(contentsOf: [0, 0, UInt8(payload.count >> 8),
-                                UInt8(payload.count & 0xFF)])  // size
-        fat.append(contentsOf: [0, 0, 0, 0])            // align
+        fat.append(contentsOf: [0, 0, 0, 0])  // cpusubtype
+        fat.append(contentsOf: [0, 0, 0, 48])  // offset
+        fat.append(contentsOf: [
+            0, 0, UInt8(payload.count >> 8),
+            UInt8(payload.count & 0xFF),
+        ])  // size
+        fat.append(contentsOf: [0, 0, 0, 0])  // align
         fat.append(Data(repeating: 0, count: 48 - fat.count))
         fat.append(payload)
         try writePackage(image: fat)

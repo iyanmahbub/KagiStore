@@ -1,3 +1,9 @@
+//
+//  JobCancellationTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -22,14 +28,15 @@ final class JobCancellationTests: XCTestCase {
         token.cancel()
         XCTAssertTrue(token.isCancelled)
         XCTAssertThrowsError(try token.throwIfCancelled()) { error in
-            XCTAssertTrue(error is CancellationError,
-                          "the barrier reports cooperative cancellation")
+            XCTAssertTrue(
+                error is CancellationError,
+                "the barrier reports cooperative cancellation")
         }
     }
 
     func testBarrierPassesBeforeCancelAndFailsAfter() throws {
         let token = JobCancellationToken()
-        try token.throwIfCancelled()   // stages run while the token is live
+        try token.throwIfCancelled()  // stages run while the token is live
         token.cancel()
         XCTAssertThrowsError(try token.throwIfCancelled())
     }
@@ -47,7 +54,8 @@ final class JobCancellationTests: XCTestCase {
         let second = JobCancellationToken()
         first.cancel()
         XCTAssertTrue(first.isCancelled)
-        XCTAssertFalse(second.isCancelled,
-                       "cancelling one job must not cancel its neighbours")
+        XCTAssertFalse(
+            second.isCancelled,
+            "cancelling one job must not cancel its neighbours")
     }
 }

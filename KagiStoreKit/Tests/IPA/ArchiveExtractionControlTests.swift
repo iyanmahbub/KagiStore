@@ -1,3 +1,9 @@
+//
+//  ArchiveExtractionControlTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import XCTest
 @testable import KagiStoreKit
@@ -49,8 +55,9 @@ final class ArchiveExtractionControlTests: XCTestCase {
         while !control.isWaitingForResume && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.001)
         }
-        XCTAssertTrue(control.isWaitingForResume,
-                      "Extraction did not reach its paused entry boundary", file: file, line: line)
+        XCTAssertTrue(
+            control.isWaitingForResume,
+            "Extraction did not reach its paused entry boundary", file: file, line: line)
     }
 
     func testPausePreservesCompletedEntryAndResumeFinishes() throws {
@@ -75,15 +82,18 @@ final class ArchiveExtractionControlTests: XCTestCase {
         }
 
         waitUntilPaused(control)
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: destination.appendingPathComponent("One.app/one").path))
-        XCTAssertFalse(FileManager.default.fileExists(
-            atPath: destination.appendingPathComponent("Two.app/two").path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: destination.appendingPathComponent("One.app/one").path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: destination.appendingPathComponent("Two.app/two").path))
         control.resume()
         XCTAssertTrue(signal.wait(), "Extraction did not resume")
         XCTAssertNil(signal.result.failure)
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: destination.appendingPathComponent("Two.app/two").path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: destination.appendingPathComponent("Two.app/two").path))
     }
 
     func testCancelAtPausedBoundaryRemovesPartialStagingTree() throws {

@@ -1,3 +1,9 @@
+//
+//  JobStateTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -6,11 +12,16 @@ import XCTest
 final class JobStateTests: XCTestCase {
     func testHappyPathAdvancesInOrder() {
         let path = JobState.progressPath
-        XCTAssertEqual(path, [.queued, .preparing, .running,
-                              .verifying, .completed])
+        XCTAssertEqual(
+            path,
+            [
+                .queued, .preparing, .running,
+                .verifying, .completed,
+            ])
         for (state, next) in zip(path, path.dropFirst()) {
-            XCTAssertTrue(state.canTransition(to: next),
-                          "\(state.rawValue) should reach \(next.rawValue)")
+            XCTAssertTrue(
+                state.canTransition(to: next),
+                "\(state.rawValue) should reach \(next.rawValue)")
         }
     }
 
@@ -18,8 +29,9 @@ final class JobStateTests: XCTestCase {
         for terminal in [JobState.completed, .cancelled] {
             XCTAssertTrue(terminal.isTerminal)
             for other in JobState.allCases where other != terminal {
-                XCTAssertFalse(terminal.canTransition(to: other),
-                               "\(terminal.rawValue) must not leave for \(other.rawValue)")
+                XCTAssertFalse(
+                    terminal.canTransition(to: other),
+                    "\(terminal.rawValue) must not leave for \(other.rawValue)")
             }
         }
         for state in JobState.allCases
@@ -33,8 +45,9 @@ final class JobStateTests: XCTestCase {
         XCTAssertTrue(JobState.failed.canTransition(to: .retryPending))
         XCTAssertTrue(JobState.retryPending.canTransition(to: .queued))
         XCTAssertTrue(JobState.interrupted.canTransition(to: .queued))
-        XCTAssertFalse(JobState.failed.canTransition(to: .running),
-                       "a failed job requeues first; it never resumes mid-run")
+        XCTAssertFalse(
+            JobState.failed.canTransition(to: .running),
+            "a failed job requeues first; it never resumes mid-run")
     }
 
     func testNoBackwardJumpsOnTheHappyPath() {

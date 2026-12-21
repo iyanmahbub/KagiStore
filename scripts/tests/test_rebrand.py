@@ -46,6 +46,11 @@ class BrandingManifestTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rebrand.render(path)
 
+    def test_header_uses_target_and_copyright_holder(self) -> None:
+        header = rebrand.render_header(Path("Extensions/Share/Example.swift"), "KagiStore")
+        self.assertIn("//  Example.swift\n//  KagiStoreShare", header)
+        self.assertIn("Copyright © 2026 KagiStore. All rights reserved.", header)
+
 
 if __name__ == "__main__":
     unittest.main()

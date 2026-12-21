@@ -1,3 +1,9 @@
+//
+//  AppearanceStore.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import SwiftUI
 import KagiStoreKit
@@ -22,16 +28,19 @@ final class AppearanceStore: ObservableObject {
     @Published private(set) var userTintHex: String?
 
     init(defaults: UserDefaults = ThemeDefaults.current) {
-        let themeRaw = defaults.string(forKey: ThemePreferences.visualThemeKey)
+        let themeRaw =
+            defaults.string(forKey: ThemePreferences.visualThemeKey)
             ?? VisualTheme.system.rawValue
-        let fontRaw = defaults.string(forKey: ThemePreferences.fontFamilyKey)
+        let fontRaw =
+            defaults.string(forKey: ThemePreferences.fontFamilyKey)
             ?? ThemeFontFamily.system.rawValue
         let storedScale = defaults.double(forKey: ThemePreferences.fontScaleKey)
         let storedAnimations = defaults.object(forKey: ThemePreferences.animationsKey) as? Bool
 
         self.visualTheme = VisualTheme(rawValue: themeRaw) ?? .system
         self.fontFamily = ThemeFontFamily(rawValue: fontRaw) ?? .system
-        self.fontScale = storedScale == 0
+        self.fontScale =
+            storedScale == 0
             ? 1.0
             : ThemePreferences.clampedFontScale(storedScale)
         self.animationsEnabled = storedAnimations ?? true
@@ -109,9 +118,11 @@ final class AppearanceStore: ObservableObject {
     nonisolated static func snapshot(
         _ defaults: UserDefaults = ThemeDefaults.current
     ) -> AppearanceSnapshot {
-        let themeRaw = defaults.string(forKey: ThemePreferences.visualThemeKey)
+        let themeRaw =
+            defaults.string(forKey: ThemePreferences.visualThemeKey)
             ?? VisualTheme.system.rawValue
-        let fontRaw = defaults.string(forKey: ThemePreferences.fontFamilyKey)
+        let fontRaw =
+            defaults.string(forKey: ThemePreferences.fontFamilyKey)
             ?? ThemeFontFamily.system.rawValue
         let storedScale = defaults.double(forKey: ThemePreferences.fontScaleKey)
         return AppearanceSnapshot(

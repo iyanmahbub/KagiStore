@@ -1,3 +1,9 @@
+//
+//  PackageEditor.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import CoreGraphics
 import ImageIO
@@ -60,18 +66,20 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
         case dark
     }
 
-    public init(displayName: String? = nil, version: String? = nil,
-                buildVersion: String? = nil, bundleIdentifier: String? = nil,
-                minimumOS: String? = nil, appearance: Appearance = .system,
-                fileSharing: Bool = false, documentsInPlace: Bool = false,
-                proMotion: Bool = false, iPadFullscreen: Bool = false,
-                gameMode: Bool = false, documentBrowser: Bool = false,
-                removeURLSchemes: Bool = false, removeProvisioning: Bool = false,
-                removePlugins: Bool = false, removeWatch: Bool = false,
-                removeFiles: [String] = [], displayNameOverrides: [String: String] = [:],
-                iconPNG: Data? = nil, bundleIdentifierSuffix: String? = nil,
-                infoPlistOverrides: Data? = nil,
-                infoPlistRemovals: [String] = []) {
+    public init(
+        displayName: String? = nil, version: String? = nil,
+        buildVersion: String? = nil, bundleIdentifier: String? = nil,
+        minimumOS: String? = nil, appearance: Appearance = .system,
+        fileSharing: Bool = false, documentsInPlace: Bool = false,
+        proMotion: Bool = false, iPadFullscreen: Bool = false,
+        gameMode: Bool = false, documentBrowser: Bool = false,
+        removeURLSchemes: Bool = false, removeProvisioning: Bool = false,
+        removePlugins: Bool = false, removeWatch: Bool = false,
+        removeFiles: [String] = [], displayNameOverrides: [String: String] = [:],
+        iconPNG: Data? = nil, bundleIdentifierSuffix: String? = nil,
+        infoPlistOverrides: Data? = nil,
+        infoPlistRemovals: [String] = []
+    ) {
         self.displayName = displayName
         self.version = version
         self.buildVersion = buildVersion
@@ -129,8 +137,10 @@ public struct PackageEditor: Sendable {
     /// Applies `options` to the app bundle at `appDirectory`.
     /// Returns the bundle identifier the app now declares.
     @discardableResult
-    public func apply(_ options: PackageEditOptions,
-                      to appDirectory: URL) throws -> String {
+    public func apply(
+        _ options: PackageEditOptions,
+        to appDirectory: URL
+    ) throws -> String {
         // Validate the icon before anything is read or written: a
         // refused payload must leave the bundle exactly as it was.
         if let icon = options.iconPNG, !Self.isDecodablePNG(icon) {
@@ -142,7 +152,10 @@ public struct PackageEditor: Sendable {
             throw EditError.missingInfoPlist
         }
         let data = try Data(contentsOf: infoURL)
-        guard var plist = try PropertyListSerialization.propertyList(from: data, options: [.mutableContainersAndLeaves], format: nil) as? [String: Any] else {
+        guard
+            var plist = try PropertyListSerialization.propertyList(from: data, options: [.mutableContainersAndLeaves], format: nil)
+                as? [String: Any]
+        else {
             throw EditError.malformedInfoPlist
         }
 
@@ -208,8 +221,9 @@ public struct PackageEditor: Sendable {
         // User overrides go last so they win over anything the managed
         // edits decided, then user removals take effect on top.
         if let overrideData = options.infoPlistOverrides,
-           let overrides = try? PropertyListSerialization.propertyList(
-               from: overrideData, options: [], format: nil) as? [String: Any] {
+            let overrides = try? PropertyListSerialization.propertyList(
+                from: overrideData, options: [], format: nil) as? [String: Any]
+        {
             for (key, value) in overrides {
                 plist[key] = value
             }
@@ -226,17 +240,19 @@ public struct PackageEditor: Sendable {
             }
         }
 
-        let updated = try PropertyListSerialization.data(fromPropertyList: plist,
-                                                        format: .xml, options: 0)
+        let updated = try PropertyListSerialization.data(
+            fromPropertyList: plist,
+            format: .xml, options: 0)
         try updated.write(to: infoURL, options: .atomic)
 
         // Nested bundles that borrowed the original identifier keep their
         // prefix relationship after a rename, and their WatchKit targets
         // follow their own bundle.
         if finalIdentifier != currentIdentifier {
-            Self.rewriteNestedIdentifiers(in: appDirectory,
-                                          from: currentIdentifier,
-                                          to: finalIdentifier)
+            Self.rewriteNestedIdentifiers(
+                in: appDirectory,
+                from: currentIdentifier,
+                to: finalIdentifier)
         }
 
         // FairPlay decryption state never belongs in a resigned package.
@@ -295,22 +311,30 @@ public struct PackageEditor: Sendable {
     /// borrowed `oldIdentifier` as a prefix, and repoints that bundle's
     /// WatchKit targets, so a renamed main bundle keeps its extensions
     /// aligned.
-    private static func rewriteNestedIdentifiers(in directory: URL,
-                                                 from oldIdentifier: String,
-                                                 to newIdentifier: String) {
+    private static func rewriteNestedIdentifiers(
+        in directory: URL,
+        from oldIdentifier: String,
+        to newIdentifier: String
+    ) {
         let fileManager = FileManager.default
-        guard let enumerator = fileManager.enumerator(at: directory,
-                                                      includingPropertiesForKeys: [.isDirectoryKey]) else { return }
+        guard
+            let enumerator = fileManager.enumerator(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey])
+        else { return }
         for case let url as URL in enumerator {
             guard CodeResourcesBuilder.isCodeBundleDirectory(url.lastPathComponent) else { continue }
             let plistURL = url.appendingPathComponent("Info.plist")
             guard let data = try? Data(contentsOf: plistURL),
-                  var plist = (try? PropertyListSerialization.propertyList(from: data,
-                                                                          options: [],
-                                                                          format: nil)) as? [String: Any],
-                  let current = plist["CFBundleIdentifier"] as? String,
-                  current != newIdentifier,
-                  current.hasPrefix(oldIdentifier) else { continue }
+                var plist =
+                    (try? PropertyListSerialization.propertyList(
+                        from: data,
+                        options: [],
+                        format: nil)) as? [String: Any],
+                let current = plist["CFBundleIdentifier"] as? String,
+                current != newIdentifier,
+                current.hasPrefix(oldIdentifier)
+            else { continue }
             let renamed = newIdentifier + String(current.dropFirst(oldIdentifier.count))
             plist["CFBundleIdentifier"] = renamed
             for key in ["WKAppBundleIdentifier", "WKCompanionAppBundleIdentifier"] {
@@ -318,9 +342,12 @@ public struct PackageEditor: Sendable {
                     plist[key] = renamed
                 }
             }
-            guard let rewritten = try? PropertyListSerialization.data(fromPropertyList: plist,
-                                                                     format: .xml,
-                                                                     options: 0) else { continue }
+            guard
+                let rewritten = try? PropertyListSerialization.data(
+                    fromPropertyList: plist,
+                    format: .xml,
+                    options: 0)
+            else { continue }
             try? rewritten.write(to: plistURL, options: .atomic)
         }
     }
@@ -335,12 +362,14 @@ public struct PackageEditor: Sendable {
     private static func isDecodablePNG(_ data: Data) -> Bool {
         let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
         guard data.count > signature.count,
-              [UInt8](data.prefix(signature.count)) == signature else {
+            [UInt8](data.prefix(signature.count)) == signature
+        else {
             return false
         }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              CGImageSourceGetCount(source) > 0,
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            CGImageSourceGetCount(source) > 0,
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else {
             return false
         }
         return image.width > 0 && image.height > 0
@@ -379,8 +408,9 @@ public struct PackageEditor: Sendable {
                 base == name || base.hasPrefix("\(name)@") || base.hasPrefix("\(name).")
             }
             guard matches else { continue }
-            try? png.write(to: appDirectory.appendingPathComponent(file),
-                           options: .atomic)
+            try? png.write(
+                to: appDirectory.appendingPathComponent(file),
+                options: .atomic)
         }
     }
 
@@ -388,8 +418,10 @@ public struct PackageEditor: Sendable {
 
     /// Applies display-name substitutions to every `InfoPlist.strings`
     /// file in the bundle's language folders.
-    private func rewriteLocalizedNameStrings(in appDirectory: URL,
-                                             overrides: [String: String]) {
+    private func rewriteLocalizedNameStrings(
+        in appDirectory: URL,
+        overrides: [String: String]
+    ) {
         let fileManager = FileManager.default
         guard let contents = try? fileManager.contentsOfDirectory(atPath: appDirectory.path) else {
             return
@@ -399,8 +431,10 @@ public struct PackageEditor: Sendable {
             let folder = appDirectory.appendingPathComponent(item)
             let stringsURL = folder.appendingPathComponent("InfoPlist.strings")
             guard let raw = try? Data(contentsOf: stringsURL) else { continue }
-            guard let text = String(data: raw, encoding: .utf8)
-                ?? String(data: raw, encoding: .utf16) else { continue }
+            guard
+                let text = String(data: raw, encoding: .utf8)
+                    ?? String(data: raw, encoding: .utf16)
+            else { continue }
 
             var updated = text
             for (key, value) in overrides {
@@ -414,7 +448,8 @@ public struct PackageEditor: Sendable {
                 }
             }
             guard updated != text else { continue }
-            let encoding: String.Encoding = raw.starts(with: [0xFF, 0xFE]) || raw.starts(with: [0xFE, 0xFF])
+            let encoding: String.Encoding =
+                raw.starts(with: [0xFF, 0xFE]) || raw.starts(with: [0xFE, 0xFF])
                 ? .utf16 : .utf8
             try? updated.data(using: encoding)?.write(to: stringsURL, options: .atomic)
         }

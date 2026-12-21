@@ -1,3 +1,9 @@
+//
+//  SigningWarnings.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Non-fatal observations a signing run attaches to its result so the
@@ -9,21 +15,25 @@ public enum SigningWarnings {
 
     /// Collects the warnings `request` warrants, in a stable order.
     public static func collect(for request: SigningRequest) throws -> [String] {
-        try collect(identityExpiration: request.identity.notAfter,
-                    profile: request.profile,
-                    requested: request.entitlementOverrides.propertyListValues())
+        try collect(
+            identityExpiration: request.identity.notAfter,
+            profile: request.profile,
+            requested: request.entitlementOverrides.propertyListValues())
     }
 
     /// The same collection over plain inputs, so the rules can be
     /// exercised without building a full request.
-    static func collect(identityExpiration: Date?,
-                        profile: ProvisioningProfile,
-                        requested: [String: Any]) -> [String] {
+    static func collect(
+        identityExpiration: Date?,
+        profile: ProvisioningProfile,
+        requested: [String: Any]
+    ) -> [String] {
         var warnings: [String] = []
         let now = Date()
 
         if let notAfter = identityExpiration,
-           notAfter.timeIntervalSince(now) < expiryWindow {
+            notAfter.timeIntervalSince(now) < expiryWindow
+        {
             warnings.append(
                 "The signing certificate expires \(Self.relative(notAfter, now: now)).")
         }
@@ -32,7 +42,8 @@ public enum SigningWarnings {
                 "The provisioning profile expires \(Self.relative(profile.expirationDate, now: now)).")
         }
         if let pattern = profile.applicationIdentifier,
-           pattern.contains("*") {
+            pattern.contains("*")
+        {
             warnings.append(
                 "The provisioning profile uses a wildcard App ID (\(pattern)).")
         }
@@ -50,8 +61,8 @@ public enum SigningWarnings {
             let count = ungranted.count
             warnings.append(
                 "The profile does not grant \(count) requested entitlement"
-                + "\(count == 1 ? "" : "s"): "
-                + ungranted.joined(separator: ", ") + ".")
+                    + "\(count == 1 ? "" : "s"): "
+                    + ungranted.joined(separator: ", ") + ".")
         }
         return warnings
     }

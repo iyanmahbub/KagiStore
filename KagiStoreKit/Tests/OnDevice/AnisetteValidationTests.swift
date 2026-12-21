@@ -1,3 +1,9 @@
+//
+//  AnisetteValidationTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -12,18 +18,25 @@ final class AnisetteValidationTests: XCTestCase {
     private let validFields = ["nonce": "n", "machine": "m", "serial": "s"]
 
     func testEmptyPayloadIsRejected() {
-        XCTAssertThrowsError(try AnisetteValidator.validate(data: Data(),
-                                                            fields: validFields)) { error in
+        XCTAssertThrowsError(
+            try AnisetteValidator.validate(
+                data: Data(),
+                fields: validFields)
+        ) { error in
             XCTAssertEqual(error as? AnisetteValidator.ValidationError, .empty)
         }
     }
 
     func testPayloadAboveTheSizeCapIsRejected() {
         let oversized = Data(count: AnisetteValidator.maximumSize + 1)
-        XCTAssertThrowsError(try AnisetteValidator.validate(data: oversized,
-                                                            fields: validFields)) { error in
-            XCTAssertEqual(error as? AnisetteValidator.ValidationError,
-                           .tooLarge(AnisetteValidator.maximumSize + 1))
+        XCTAssertThrowsError(
+            try AnisetteValidator.validate(
+                data: oversized,
+                fields: validFields)
+        ) { error in
+            XCTAssertEqual(
+                error as? AnisetteValidator.ValidationError,
+                .tooLarge(AnisetteValidator.maximumSize + 1))
         }
     }
 
@@ -38,22 +51,27 @@ final class AnisetteValidationTests: XCTestCase {
             var fields = validFields
             fields[key] = ""
             XCTAssertThrowsError(
-                try AnisetteValidator.validate(data: payload, fields: fields)) { error in
-                XCTAssertEqual(error as? AnisetteValidator.ValidationError,
-                               .missingField(key))
+                try AnisetteValidator.validate(data: payload, fields: fields)
+            ) { error in
+                XCTAssertEqual(
+                    error as? AnisetteValidator.ValidationError,
+                    .missingField(key))
             }
             fields.removeValue(forKey: key)
             XCTAssertThrowsError(
-                try AnisetteValidator.validate(data: payload, fields: fields)) { error in
-                XCTAssertEqual(error as? AnisetteValidator.ValidationError,
-                               .missingField(key))
+                try AnisetteValidator.validate(data: payload, fields: fields)
+            ) { error in
+                XCTAssertEqual(
+                    error as? AnisetteValidator.ValidationError,
+                    .missingField(key))
             }
         }
     }
 
     func testCompletePayloadPasses() throws {
-        try AnisetteValidator.validate(data: Data("anisette".utf8),
-                                       fields: validFields)
+        try AnisetteValidator.validate(
+            data: Data("anisette".utf8),
+            fields: validFields)
     }
 
     // MARK: - Server URL
@@ -64,17 +82,21 @@ final class AnisetteValidationTests: XCTestCase {
     }
 
     func testPlainHTTPIsAcceptedForLocalNetworkHostsOnly() {
-        for host in ["localhost", "box.local", "10.0.0.5", "192.168.1.10",
-                     "172.16.0.1", "172.31.255.255", "169.254.1.1"] {
-            XCTAssertNotNil(AnisetteServerURL.validatedServerURL("http://\(host)"),
-                            "http://\(host) is a LAN host")
+        for host in [
+            "localhost", "box.local", "10.0.0.5", "192.168.1.10",
+            "172.16.0.1", "172.31.255.255", "169.254.1.1",
+        ] {
+            XCTAssertNotNil(
+                AnisetteServerURL.validatedServerURL("http://\(host)"),
+                "http://\(host) is a LAN host")
         }
     }
 
     func testPlainHTTPIsRejectedForPublicHosts() {
         XCTAssertNil(AnisetteServerURL.validatedServerURL("http://anisette.example.com"))
-        XCTAssertNil(AnisetteServerURL.validatedServerURL("http://172.32.0.1"),
-                     "second octet outside 16...31 is not the RFC 1918 block")
+        XCTAssertNil(
+            AnisetteServerURL.validatedServerURL("http://172.32.0.1"),
+            "second octet outside 16...31 is not the RFC 1918 block")
         XCTAssertNil(AnisetteServerURL.validatedServerURL("http://172.15.0.1"))
         XCTAssertNil(AnisetteServerURL.validatedServerURL("http://8.8.8.8"))
     }

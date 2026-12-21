@@ -1,3 +1,9 @@
+//
+//  JobQueueStore.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Where a queue's states live between launches.

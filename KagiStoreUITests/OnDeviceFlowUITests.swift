@@ -1,3 +1,9 @@
+//
+//  OnDeviceFlowUITests.swift
+//  KagiStoreUITests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 
 /// Settings quick action reaches the on-device screen (Settings lives
@@ -19,7 +25,8 @@ final class OnDeviceFlowUITests: XCTestCase {
         let row = app.staticTexts["On-device install"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        XCTAssertTrue(app.navigationBars["On-Device"]
-            .waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.navigationBars["On-Device"]
+                .waitForExistence(timeout: 10))
     }
 }

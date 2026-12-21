@@ -1,3 +1,9 @@
+//
+//  QRScannerView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import AVFoundation
 
@@ -73,8 +79,9 @@ final class ScannerUIView: UIView, AVCaptureMetadataOutputObjectsDelegate {
             return
         }
         guard let device = AVCaptureDevice.default(for: .video),
-              let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input) else {
+            let input = try? AVCaptureDeviceInput(device: device),
+            session.canAddInput(input)
+        else {
             onDenied?()
             return
         }
@@ -94,12 +101,15 @@ final class ScannerUIView: UIView, AVCaptureMetadataOutputObjectsDelegate {
         session.startRunning()
     }
 
-    func metadataOutput(_ output: AVCaptureMetadataOutput,
-                        didOutput metadataObjects: [AVMetadataObject],
-                        from connection: AVCaptureConnection) {
+    func metadataOutput(
+        _ output: AVCaptureMetadataOutput,
+        didOutput metadataObjects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+    ) {
         guard !didReport,
-              let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
-              let value = object.stringValue else { return }
+            let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
+            let value = object.stringValue
+        else { return }
         didReport = true
         session.stopRunning()
         onScanned?(value)

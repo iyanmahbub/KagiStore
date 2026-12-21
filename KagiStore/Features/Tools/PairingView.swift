@@ -1,3 +1,9 @@
+//
+//  PairingView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -58,27 +64,34 @@ struct PairingView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $showImporter,
-                      allowedContentTypes: [.data],
-                      allowsMultipleSelection: false) { result in
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [.data],
+            allowsMultipleSelection: false
+        ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             store.importFrom(url)
         }
         .sheet(item: $selectedRecord) { record in
             PairingDetailSheet(record: record, store: store)
         }
-        .sheet(isPresented: Binding(
-            get: { exportPayload != nil },
-            set: { if !$0 { exportPayload = nil } }
-        )) {
+        .sheet(
+            isPresented: Binding(
+                get: { exportPayload != nil },
+                set: { if !$0 { exportPayload = nil } }
+            )
+        ) {
             if let exportPayload {
                 PairingExportSheet(payload: exportPayload, fileName: exportName)
             }
         }
-        .alert("Pairing record", isPresented: Binding(
-            get: { store.errorMessage != nil },
-            set: { if !$0 { store.errorMessage = nil } }
-        )) {
+        .alert(
+            "Pairing record",
+            isPresented: Binding(
+                get: { store.errorMessage != nil },
+                set: { if !$0 { store.errorMessage = nil } }
+            )
+        ) {
             Button("OK") { store.errorMessage = nil }
         } message: {
             Text(store.errorMessage ?? "The pairing operation could not be completed.")
@@ -103,8 +116,9 @@ private struct PairingRow: View {
                 Text(record.deviceName)
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                StatusPill(text: record.format == .lockdown ? "lockdown" : "remote",
-                           color: Theme.accentSoft)
+                StatusPill(
+                    text: record.format == .lockdown ? "lockdown" : "remote",
+                    color: Theme.accentSoft)
             }
             Text("\(record.deviceUDID.prefix(18))… · \(record.tag)")
                 .font(.caption)
@@ -144,9 +158,11 @@ private struct PairingDetailSheet: View {
                     }
                     .disabled(busy || linkState.isReady || !link.hasTransport)
                     if !link.hasTransport {
-                        Text("Device session transport is not configured in this build. Pairing import/export remains available, but it cannot connect or register the device.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            "Device session transport is not configured in this build. Pairing import/export remains available, but it cannot connect or register the device."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     }
                     LabeledContent("State") {
                         statePill
@@ -265,8 +281,10 @@ private struct PairingExportSheet: View {
             .navigationTitle("Pairing file")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton(title: copied ? "Copied" : "Copy payload",
-                              systemImage: copied ? "checkmark" : "doc.on.doc") {
+                PrimaryButton(
+                    title: copied ? "Copied" : "Copy payload",
+                    systemImage: copied ? "checkmark" : "doc.on.doc"
+                ) {
                     UIPasteboard.general.string = payload
                     copied = true
                 }

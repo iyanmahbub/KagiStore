@@ -1,3 +1,9 @@
+//
+//  VersionNumber.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A version number that compares the way app feeds mean it.
@@ -14,10 +20,12 @@ public struct VersionNumber: Equatable, Hashable, Codable, CustomStringConvertib
     public init(_ rawValue: String) {
         self.rawValue = rawValue.trimmingCharacters(in: .whitespaces)
         let base = self.rawValue.split(separator: "-", maxSplits: 1)
-        self.components = base.first?
+        self.components =
+            base.first?
             .split(separator: ".", omittingEmptySubsequences: false)
             .map(String.init) ?? []
-        self.preRelease = base.count > 1
+        self.preRelease =
+            base.count > 1
             ? (base[1].split(separator: ".").map(String.init))
             : []
     }

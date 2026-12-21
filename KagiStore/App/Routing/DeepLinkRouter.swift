@@ -1,3 +1,9 @@
+//
+//  DeepLinkRouter.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import KagiStoreKit
 
@@ -89,16 +95,18 @@ enum DeepLinkRouter {
         switch host {
         case "install":
             guard let raw = query("url"), let target = URL(string: raw),
-                  target.scheme?.lowercased() == "https",
-                  target.host != nil, target.user == nil, target.password == nil else {
+                target.scheme?.lowercased() == "https",
+                target.host != nil, target.user == nil, target.password == nil
+            else {
                 return nil
             }
             return .installRemote(target)
 
         case "source", "addsource":
             guard let raw = query("url"), let target = URL(string: raw),
-                  target.scheme?.lowercased() == "https",
-                  target.host != nil, target.user == nil, target.password == nil else {
+                target.scheme?.lowercased() == "https",
+                target.host != nil, target.user == nil, target.password == nil
+            else {
                 return nil
             }
             return .addSource(target)
@@ -125,8 +133,9 @@ enum DeepLinkRouter {
         case "settings", "diagnostics": return .route(.settings)
 
         case "import":
-            let tickets = (query("tickets")?.split(separator: ",")
-                .map(String.init)) ?? query("ticket").map { [$0] } ?? []
+            let tickets =
+                (query("tickets")?.split(separator: ",")
+                    .map(String.init)) ?? query("ticket").map { [$0] } ?? []
             let link = query("link").flatMap(URL.init(string:)).flatMap { target in
                 let scheme = target.scheme?.lowercased()
                 return (scheme == "https" || scheme == "http") ? target : nil
@@ -179,7 +188,7 @@ extension AppRoute {
         case .appDetail, .sources, .apps: return .apps
         case .library, .downloads: return .library
         case .today, .profile, .certificates, .tools, .pairing,
-             .jit, .location, .settings, .loopback:
+            .jit, .location, .settings, .loopback:
             return .today
         case .games: return .games
         case .search: return .search

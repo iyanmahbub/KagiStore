@@ -1,3 +1,9 @@
+//
+//  AppSource.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A news or release-story entry published alongside a source's apps.
@@ -11,9 +17,11 @@ public struct SourceNewsItem: Codable, Identifiable, Hashable, Sendable {
     /// A page to open for the full story.
     public let url: URL?
 
-    public init(id: String, title: String, caption: String? = nil,
-                date: Date? = nil, appIdentifier: String? = nil,
-                url: URL? = nil) {
+    public init(
+        id: String, title: String, caption: String? = nil,
+        date: Date? = nil, appIdentifier: String? = nil,
+        url: URL? = nil
+    ) {
         self.id = id
         self.title = title
         self.caption = caption
@@ -32,7 +40,8 @@ public struct SourceNewsItem: Codable, Identifiable, Hashable, Sendable {
         let title = try container.decode(String.self, forKey: .title)
         let date = try container.decodeIfPresent(Date.self, forKey: .date)
         // Feeds rarely give news a stable id; derive one from the content.
-        self.id = try container.decodeIfPresent(String.self, forKey: .id)
+        self.id =
+            try container.decodeIfPresent(String.self, forKey: .id)
             ?? "\(title)-\(date?.timeIntervalSince1970 ?? 0)"
         self.title = title
         self.caption = try container.decodeIfPresent(String.self, forKey: .caption)
@@ -58,9 +67,11 @@ public struct AppSource: Codable, Identifiable, Hashable, Sendable {
     public let apps: [StoreApp]
     public let news: [SourceNewsItem]
 
-    public init(id: URL, name: String, identifier: String? = nil,
-                sourceDescription: String? = nil, iconURL: URL? = nil,
-                apps: [StoreApp] = [], news: [SourceNewsItem] = []) {
+    public init(
+        id: URL, name: String, identifier: String? = nil,
+        sourceDescription: String? = nil, iconURL: URL? = nil,
+        apps: [StoreApp] = [], news: [SourceNewsItem] = []
+    ) {
         self.id = id
         self.name = name
         self.identifier = identifier
@@ -89,8 +100,9 @@ public struct AppSource: Codable, Identifiable, Hashable, Sendable {
         let rawID = try container.decodeIfPresent(String.self, forKey: .id)
         guard let id = rawID.flatMap(URL.init(string:)) else {
             throw DecodingError.dataCorrupted(
-                .init(codingPath: container.codingPath,
-                      debugDescription: "Source feed is missing its own URL (id)"))
+                .init(
+                    codingPath: container.codingPath,
+                    debugDescription: "Source feed is missing its own URL (id)"))
         }
         self.id = id
         self.name = try container.decodeIfPresent(String.self, forKey: .name) ?? id.host ?? "Source"
@@ -132,11 +144,13 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
     /// Pinned to the top of the source list; favorites sort first.
     public var isFavorite: Bool
 
-    public init(feedURL: URL, displayName: String? = nil, isEnabled: Bool = true,
-                sortOrder: Int = 0, lastRefreshed: Date? = nil,
-                lastChecked: Date? = nil, lastError: String? = nil,
-                failureStreak: Int = 0, lastChange: SourceChangeSummary? = nil,
-                isFavorite: Bool = false) {
+    public init(
+        feedURL: URL, displayName: String? = nil, isEnabled: Bool = true,
+        sortOrder: Int = 0, lastRefreshed: Date? = nil,
+        lastChecked: Date? = nil, lastError: String? = nil,
+        failureStreak: Int = 0, lastChange: SourceChangeSummary? = nil,
+        isFavorite: Bool = false
+    ) {
         self.feedURL = feedURL
         self.displayName = displayName ?? feedURL.host ?? feedURL.absoluteString
         self.isEnabled = isEnabled
@@ -151,14 +165,15 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case feedURL, displayName, isEnabled, sortOrder, lastRefreshed,
-             lastChecked, lastError, failureStreak, lastChange, isFavorite
+            lastChecked, lastError, failureStreak, lastChange, isFavorite
     }
 
     /// Reads records saved before the provenance fields existed.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         feedURL = try container.decode(URL.self, forKey: .feedURL)
-        displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
+        displayName =
+            try container.decodeIfPresent(String.self, forKey: .displayName)
             ?? feedURL.host ?? feedURL.absoluteString
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
@@ -166,8 +181,9 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
         lastChecked = try container.decodeIfPresent(Date.self, forKey: .lastChecked)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
         failureStreak = try container.decodeIfPresent(Int.self, forKey: .failureStreak) ?? 0
-        lastChange = try container.decodeIfPresent(SourceChangeSummary.self,
-                                                   forKey: .lastChange)
+        lastChange = try container.decodeIfPresent(
+            SourceChangeSummary.self,
+            forKey: .lastChange)
         isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
     }
 }

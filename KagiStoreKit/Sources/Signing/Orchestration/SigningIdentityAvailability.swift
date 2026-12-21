@@ -1,3 +1,9 @@
+//
+//  SigningIdentityAvailability.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// One read path answering "is this identity usable right now?"
@@ -34,8 +40,10 @@ public enum SigningIdentityAvailability {
         /// Whether the user or account session approves using it.
         public let isConsented: Bool
 
-        public init(notAfter: Date?, isRevoked: Bool = false,
-                    isConsented: Bool = true) {
+        public init(
+            notAfter: Date?, isRevoked: Bool = false,
+            isConsented: Bool = true
+        ) {
             self.notAfter = notAfter
             self.isRevoked = isRevoked
             self.isConsented = isConsented
@@ -45,8 +53,10 @@ public enum SigningIdentityAvailability {
     /// Evaluates the shared rule. Revocation is authoritative first,
     /// then consent, then expiry — a revoked identity never reports a
     /// valid window no matter what the calendar says.
-    public static func verdict(_ snapshot: Snapshot,
-                               at now: Date = Date()) -> Verdict {
+    public static func verdict(
+        _ snapshot: Snapshot,
+        at now: Date = Date()
+    ) -> Verdict {
         if snapshot.isRevoked { return .revoked }
         if !snapshot.isConsented { return .notConsented }
         if let notAfter = snapshot.notAfter, notAfter <= now {
@@ -56,15 +66,19 @@ public enum SigningIdentityAvailability {
     }
 
     /// True when the snapshot passes every leg of the rule.
-    public static func isUsable(_ snapshot: Snapshot,
-                                at now: Date = Date()) -> Bool {
+    public static func isUsable(
+        _ snapshot: Snapshot,
+        at now: Date = Date()
+    ) -> Bool {
         verdict(snapshot, at: now) == .usable
     }
 
     /// True when at least one snapshot in the set is usable — the
     /// single question update advertising and queue admission ask.
-    public static func hasUsableIdentity(in snapshots: [Snapshot],
-                                         at now: Date = Date()) -> Bool {
+    public static func hasUsableIdentity(
+        in snapshots: [Snapshot],
+        at now: Date = Date()
+    ) -> Bool {
         snapshots.contains { isUsable($0, at: now) }
     }
 
@@ -72,18 +86,23 @@ public enum SigningIdentityAvailability {
     /// An unusable identity has no valid window, so it is represented
     /// as already expired and blocked by the existing expiry guard
     /// instead of being treated as valid forever.
-    public static func installationExpiry(_ snapshot: Snapshot,
-                                          at now: Date = Date()) -> Date? {
+    public static func installationExpiry(
+        _ snapshot: Snapshot,
+        at now: Date = Date()
+    ) -> Date? {
         guard isUsable(snapshot, at: now) else { return .distantPast }
         return snapshot.notAfter
     }
 
     /// Convenience: the snapshot for a stored signing identity.
-    public static func snapshot(for identity: PKCS12Identity,
-                                isRevoked: Bool,
-                                isConsented: Bool = true) -> Snapshot {
-        Snapshot(notAfter: identity.notAfter,
-                 isRevoked: isRevoked,
-                 isConsented: isConsented)
+    public static func snapshot(
+        for identity: PKCS12Identity,
+        isRevoked: Bool,
+        isConsented: Bool = true
+    ) -> Snapshot {
+        Snapshot(
+            notAfter: identity.notAfter,
+            isRevoked: isRevoked,
+            isConsented: isConsented)
     }
 }

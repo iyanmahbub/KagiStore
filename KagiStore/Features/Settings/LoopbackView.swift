@@ -1,3 +1,9 @@
+//
+//  LoopbackView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -20,8 +26,10 @@ struct LoopbackView: View {
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    PrimaryButton(title: copied ? "Copied" : "Copy configuration",
-                                  systemImage: copied ? "checkmark" : "doc.on.doc") {
+                    PrimaryButton(
+                        title: copied ? "Copied" : "Copy configuration",
+                        systemImage: copied ? "checkmark" : "doc.on.doc"
+                    ) {
                         UIPasteboard.general.string = generatedConfiguration
                         copied = true
                     }

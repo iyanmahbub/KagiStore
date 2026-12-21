@@ -1,5 +1,6 @@
 {
   "display_name": "KagiStore",
+  "copyright_holder": "KagiStore",
   "url_scheme": "kagistore",
   "bundle_identifier": "app.kagistore.ios",
   "application_group": "group.app.kagistore.ios",

@@ -1,3 +1,9 @@
+//
+//  AppleGrandSlamProtocol.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CryptoKit
 import Foundation
 
@@ -24,7 +30,8 @@ enum AppleGrandSlamResponse {
     static func binaryValue(_ value: Any?) -> Data? {
         if let data = value as? Data { return data }
         guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else { return nil }
+            !text.isEmpty
+        else { return nil }
         return Data(base64Encoded: text, options: .ignoreUnknownCharacters)
     }
 
@@ -42,7 +49,8 @@ enum AppleGrandSlamResponse {
         if let url = response.url {
             let cookieHeaders = response.allHeaderFields.flatMap { pair -> [String] in
                 guard let name = pair.key as? String,
-                      name.caseInsensitiveCompare("Set-Cookie") == .orderedSame else {
+                    name.caseInsensitiveCompare("Set-Cookie") == .orderedSame
+                else {
                     return []
                 }
                 if let values = pair.value as? [String] { return values }
@@ -59,14 +67,16 @@ enum AppleGrandSlamResponse {
                 // through HTTPURLResponse in a form HTTPCookie cannot parse.
                 // Preserve its cookie pair without forwarding attributes.
                 guard let pair = header.split(separator: ";", maxSplits: 1).first,
-                      let separator = pair.firstIndex(of: "=") else { return [] }
+                    let separator = pair.firstIndex(of: "=")
+                else { return [] }
                 let name = String(pair[..<separator]).trimmingCharacters(in: .whitespaces)
                 let value = String(pair[pair.index(after: separator)...])
                     .trimmingCharacters(in: .whitespaces)
                 let controls = CharacterSet.controlCharacters
                 guard !name.isEmpty, !value.isEmpty,
-                      name.rangeOfCharacter(from: controls) == nil,
-                      value.rangeOfCharacter(from: controls) == nil else { return [] }
+                    name.rangeOfCharacter(from: controls) == nil,
+                    value.rangeOfCharacter(from: controls) == nil
+                else { return [] }
                 return ["\(name)=\(value)"]
             }
             if !cookies.isEmpty {
@@ -95,7 +105,8 @@ enum AppleGrandSlamResponse {
             if name.caseInsensitiveCompare("Cookie") == .orderedSame {
                 var cookies: [String: String] = [:]
                 for pair in [result["Cookie"], value].compactMap({ $0 })
-                    .flatMap({ $0.split(separator: ";") }) {
+                    .flatMap({ $0.split(separator: ";") })
+                {
                     let token = pair.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard let equal = token.firstIndex(of: "=") else { continue }
                     let key = String(token[..<equal]).trimmingCharacters(in: .whitespaces)
@@ -115,20 +126,25 @@ enum AppleGrandSlamResponse {
 
     static func statusDetails(in payload: [String: Any]) -> GrandSlamStatusDetails {
         let response = payload["Response"] as? [String: Any] ?? payload
-        let status = (response["Status"] as? [String: Any])
+        let status =
+            (response["Status"] as? [String: Any])
             ?? (response["status"] as? [String: Any])
             ?? (payload["Status"] as? [String: Any])
             ?? (payload["status"] as? [String: Any])
-        let rawCode = status?["ec"] ?? status?["errorCode"]
+        let rawCode =
+            status?["ec"] ?? status?["errorCode"]
             ?? response["ec"] ?? response["errorCode"]
             ?? payload["ec"] ?? payload["errorCode"]
-        let code = (rawCode as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let code =
+            (rawCode as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             ?? (rawCode as? NSNumber)?.stringValue
-        let message = [status?["em"], status?["error"], response["em"],
-                       response["Error"], response["error"], response["message"],
-                       payload["em"], payload["Error"], payload["error"], payload["message"]]
-            .compactMap { $0 as? String }
-            .first
+        let message = [
+            status?["em"], status?["error"], response["em"],
+            response["Error"], response["error"], response["message"],
+            payload["em"], payload["Error"], payload["error"], payload["message"],
+        ]
+        .compactMap { $0 as? String }
+        .first
         return GrandSlamStatusDetails(code: code, message: message)
     }
 
@@ -141,7 +157,8 @@ enum AppleGrandSlamResponse {
 
     static func isTwoFactorChallenge(_ payload: [String: Any]) -> Bool {
         let response = payload["Response"] as? [String: Any] ?? payload
-        let status = response["Status"] as? [String: Any]
+        let status =
+            response["Status"] as? [String: Any]
             ?? payload["Status"] as? [String: Any]
         let authStatus = (status?["au"] as? String) ?? (response["au"] as? String)
         let code = statusDetails(in: payload).code
@@ -157,8 +174,9 @@ enum AppleGrandSlamResponse {
         sessionHeaders: [String: String]
     ) -> Bool {
         guard statusDetails(in: payload).code == "-22416" else { return false }
-        let normalized = Dictionary(sessionHeaders.map { ($0.key.lowercased(), $0.value) },
-                                    uniquingKeysWith: { _, latest in latest })
+        let normalized = Dictionary(
+            sessionHeaders.map { ($0.key.lowercased(), $0.value) },
+            uniquingKeysWith: { _, latest in latest })
         return ["x-apple-id-session-id", "scnt", "cookie"].allSatisfy {
             normalized[$0]?.isEmpty == false
         }
@@ -175,7 +193,8 @@ enum AppleGrandSlamResponse {
             let core = raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?()\"'"))
             let numericIdentifier = core.count >= 9 && core.allSatisfy(\.isNumber)
             guard !core.isEmpty,
-                  core.contains("@") || core.count >= 24 || numericIdentifier else { return raw }
+                core.contains("@") || core.count >= 24 || numericIdentifier
+            else { return raw }
             return raw.replacingOccurrences(of: core, with: "[redacted]")
         }.joined(separator: " ")
         let readable = text.replacingOccurrences(of: "[redacted]", with: "")
@@ -189,13 +208,16 @@ enum AppleGrandSlamResponse {
         Data(CryptoKit.SHA256.hash(data: clientPublicKey + clientProof + sessionKey))
     }
 
-    static func serverProofMatches(_ proof: Data?, clientPublicKey: Data,
-                                   clientProof: Data, sessionKey: Data) -> Bool {
+    static func serverProofMatches(
+        _ proof: Data?, clientPublicKey: Data,
+        clientProof: Data, sessionKey: Data
+    ) -> Bool {
         guard let proof, proof.count == 32, sessionKey.count == 32 else { return false }
-        return proof == expectedServerProof(
-            clientPublicKey: clientPublicKey,
-            clientProof: clientProof,
-            sessionKey: sessionKey)
+        return proof
+            == expectedServerProof(
+                clientPublicKey: clientPublicKey,
+                clientProof: clientProof,
+                sessionKey: sessionKey)
     }
 
     static func rejectionReason(code: String?, message: String?) -> String {
@@ -235,17 +257,29 @@ enum AppleGrandSlamResponse {
 /// Proof and public-key bytes are produced by the SRP exchange; this helper
 /// only frames those values into Apple's plist request shape.
 enum GrandSlamSRPFrame {
-    static func initial(email: String, publicKey: Data,
-                        clientParameters: [String: Any]) -> [String: Any] {
-        ["Header": ["Version": "1.0.1"],
-         "Request": ["A2k": publicKey, "cpd": clientParameters,
-                     "o": "init", "ps": ["s2k", "s2k_fo"], "u": email]]
+    static func initial(
+        email: String, publicKey: Data,
+        clientParameters: [String: Any]
+    ) -> [String: Any] {
+        [
+            "Header": ["Version": "1.0.1"],
+            "Request": [
+                "A2k": publicKey, "cpd": clientParameters,
+                "o": "init", "ps": ["s2k", "s2k_fo"], "u": email,
+            ],
+        ]
     }
 
-    static func completion(email: String, proof: Data, cookie: String,
-                           clientParameters: [String: Any]) -> [String: Any] {
-        ["Header": ["Version": "1.0.1"],
-         "Request": ["M1": proof, "c": cookie, "cpd": clientParameters,
-                     "o": "complete", "u": email]]
+    static func completion(
+        email: String, proof: Data, cookie: String,
+        clientParameters: [String: Any]
+    ) -> [String: Any] {
+        [
+            "Header": ["Version": "1.0.1"],
+            "Request": [
+                "M1": proof, "c": cookie, "cpd": clientParameters,
+                "o": "complete", "u": email,
+            ],
+        ]
     }
 }

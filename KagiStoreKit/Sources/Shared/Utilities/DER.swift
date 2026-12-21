@@ -1,3 +1,9 @@
+//
+//  DER.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// A decoded DER element: tag, header size, and content bounds.
@@ -59,8 +65,9 @@ public struct DERReader {
 
     /// A reader over just the content of an element.
     public func nested(_ element: DERElement) -> DERReader {
-        DERReader(buffer: buffer, cursor: element.contentRange.lowerBound,
-                  limit: element.contentRange.upperBound)
+        DERReader(
+            buffer: buffer, cursor: element.contentRange.lowerBound,
+            limit: element.contentRange.upperBound)
     }
 
     /// Reads the next element, or `nil` at the end of the region.
@@ -91,10 +98,11 @@ public struct DERReader {
         guard contentEnd <= limit else { throw DERError.truncated }
 
         cursor = contentEnd
-        return DERElement(tag: tag,
-                          contentRange: contentStart..<contentEnd,
-                          end: contentEnd,
-                          headerSize: contentStart - elementStart)
+        return DERElement(
+            tag: tag,
+            contentRange: contentStart..<contentEnd,
+            end: contentEnd,
+            headerSize: contentStart - elementStart)
     }
 
     /// All elements in the region.
@@ -328,13 +336,15 @@ public enum CertificateFields {
                 let oid = DERReader.oidString(parts[0], in: certificateDER)
                 let valueElement = parts[1]
                 let valueData = valueElement.content(in: certificateDER)
-                let value = String(data: valueData, encoding: .utf8)
+                let value =
+                    String(data: valueData, encoding: .utf8)
                     ?? String(data: valueData, encoding: .isoLatin1)
                 if oid == commonNameOID, commonName == nil {
                     commonName = value
                 }
                 if oid == organizationalUnitOID, teamIdentifier == nil, let value,
-                   value.range(of: "^[A-Z0-9]{10}$", options: .regularExpression) != nil {
+                    value.range(of: "^[A-Z0-9]{10}$", options: .regularExpression) != nil
+                {
                     teamIdentifier = value
                 }
             }
@@ -352,9 +362,10 @@ public enum CertificateFields {
                 String(data: validityParts[1].content(in: certificateDER), encoding: .ascii) ?? "")
         }
 
-        return Info(serialNumber: serial, issuerDER: issuerDER,
-                    commonName: commonName, teamIdentifier: teamIdentifier,
-                    notBefore: notBefore, notAfter: notAfter)
+        return Info(
+            serialNumber: serial, issuerDER: issuerDER,
+            commonName: commonName, teamIdentifier: teamIdentifier,
+            notBefore: notBefore, notAfter: notAfter)
     }
 
     static func parseASN1Time(_ text: String) -> Date? {

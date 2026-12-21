@@ -1,3 +1,9 @@
+//
+//  EscapeScanTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import XCTest
 @testable import KagiStoreKit
 
@@ -7,8 +13,9 @@ final class EscapeScanTests: XCTestCase {
     private let needle = Array("/var/mobile/Library/SMS".utf8)
 
     func testNeedleInsideTextSectionIsFlagged() throws {
-        let file = try writeImage(payload: Array(repeating: 0x41, count: 64)
-            + needle + Array(repeating: 0x41, count: 16))
+        let file = try writeImage(
+            payload: Array(repeating: 0x41, count: 64)
+                + needle + Array(repeating: 0x41, count: 16))
         defer { try? FileManager.default.removeItem(at: file) }
 
         let report = try EscapeScanner.scan(
@@ -18,14 +25,17 @@ final class EscapeScanTests: XCTestCase {
         XCTAssertFalse(report.isClean)
         let flagged = try XCTUnwrap(report.flagged.first)
         XCTAssertTrue(flagged.path.hasSuffix("escape-fixture-default"))
-        XCTAssertTrue(flagged.findings.contains {
-            $0.rule.id == "paths" && $0.details.contains {
-                $0.contains("/var/mobile/Library/SMS")
-            }
-        })
+        XCTAssertTrue(
+            flagged.findings.contains {
+                $0.rule.id == "paths"
+                    && $0.details.contains {
+                        $0.contains("/var/mobile/Library/SMS")
+                    }
+            })
         XCTAssertFalse(flagged.encrypted)
-        XCTAssertFalse(flagged.fingerprints.isEmpty,
-                       "flagged binaries are pinned by content")
+        XCTAssertFalse(
+            flagged.fingerprints.isEmpty,
+            "flagged binaries are pinned by content")
     }
 
     func testCleanImageReportsNoFindings() throws {
@@ -41,10 +51,12 @@ final class EscapeScanTests: XCTestCase {
 
     func testScopeLibrariesExcludesAppPayloads() throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("escape-scope-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: directory,
-                                                withIntermediateDirectories: true)
+            .appendingPathComponent(
+                "escape-scope-\(UUID().uuidString)",
+                isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let dylib = directory.appendingPathComponent("libdemo.dylib")
         try makeImage(payload: needle).write(to: dylib)
@@ -52,8 +64,9 @@ final class EscapeScanTests: XCTestCase {
         let appsOnly = try EscapeScanner.scan(
             [.init(url: directory, label: "")], scope: .apps,
             rawSyscalls: false)
-        XCTAssertEqual(appsOnly.scanned, 0,
-                       "a bare dylib is not an app payload")
+        XCTAssertEqual(
+            appsOnly.scanned, 0,
+            "a bare dylib is not an app payload")
 
         let everything = try EscapeScanner.scan(
             [.init(url: directory, label: "")], scope: .all,
@@ -79,10 +92,12 @@ final class EscapeScanTests: XCTestCase {
     }
 
     func testFingerprintsChangeWithContentAndSurviveCopy() throws {
-        let first = try writeImage(payload: Array(repeating: 0x41, count: 64),
-                                   tag: "first")
-        let second = try writeImage(payload: Array(repeating: 0x43, count: 64),
-                                    tag: "second")
+        let first = try writeImage(
+            payload: Array(repeating: 0x41, count: 64),
+            tag: "first")
+        let second = try writeImage(
+            payload: Array(repeating: 0x43, count: 64),
+            tag: "second")
         defer {
             try? FileManager.default.removeItem(at: first)
             try? FileManager.default.removeItem(at: second)
@@ -112,8 +127,10 @@ final class EscapeScanTests: XCTestCase {
 
     /// Writes a thin arm64 image whose single `__TEXT` section carries
     /// `payload` at file offset 184 (right after the load commands).
-    private func writeImage(payload: [UInt8],
-                            tag: String = "default") throws -> URL {
+    private func writeImage(
+        payload: [UInt8],
+        tag: String = "default"
+    ) throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("escape-fixture-\(tag)")
         try? FileManager.default.removeItem(at: url)
@@ -146,40 +163,40 @@ final class EscapeScanTests: XCTestCase {
         let sectionSize = payload.count
 
         // mach_header_64
-        le32(0xfeedfacf)          // magic
-        le32(0x0100000c)          // cputype arm64
-        le32(0)                   // cpusubtype
-        le32(2)                   // MH_EXECUTE
-        le32(1)                   // ncmds
-        le32(152)                 // sizeofcmds: 72 + 80
-        le32(0)                   // flags
-        le32(0)                   // reserved
+        le32(0xfeedfacf)  // magic
+        le32(0x0100000c)  // cputype arm64
+        le32(0)  // cpusubtype
+        le32(2)  // MH_EXECUTE
+        le32(1)  // ncmds
+        le32(152)  // sizeofcmds: 72 + 80
+        le32(0)  // flags
+        le32(0)  // reserved
 
         // LC_SEGMENT_64 __TEXT with one __text section
-        le32(0x19)                // cmd
-        le32(152)                 // cmdsize
-        fixed("__TEXT", 16)       // segname
-        le64(0)                   // vmaddr
-        le64(UInt64(fileSize))    // vmsize
-        le64(0)                   // fileoff
-        le64(UInt64(fileSize))    // filesize
-        le32(7)                   // maxprot
-        le32(5)                   // initprot: r-x (executable)
-        le32(1)                   // nsects
-        le32(0)                   // flags
+        le32(0x19)  // cmd
+        le32(152)  // cmdsize
+        fixed("__TEXT", 16)  // segname
+        le64(0)  // vmaddr
+        le64(UInt64(fileSize))  // vmsize
+        le64(0)  // fileoff
+        le64(UInt64(fileSize))  // filesize
+        le32(7)  // maxprot
+        le32(5)  // initprot: r-x (executable)
+        le32(1)  // nsects
+        le32(0)  // flags
 
-        fixed("__text", 16)       // sectname
-        fixed("__TEXT", 16)       // segname
-        le64(UInt64(payloadOffset)) // addr
-        le64(UInt64(sectionSize))   // size
-        le32(UInt32(payloadOffset)) // offset
-        le32(0)                   // align
-        le32(0)                   // reloff
-        le32(0)                   // nreloc
-        le32(0x80000400)          // flags: pure instructions
-        le32(0)                   // reserved1
-        le32(0)                   // reserved2
-        le32(0)                   // reserved3
+        fixed("__text", 16)  // sectname
+        fixed("__TEXT", 16)  // segname
+        le64(UInt64(payloadOffset))  // addr
+        le64(UInt64(sectionSize))  // size
+        le32(UInt32(payloadOffset))  // offset
+        le32(0)  // align
+        le32(0)  // reloff
+        le32(0)  // nreloc
+        le32(0x80000400)  // flags: pure instructions
+        le32(0)  // reserved1
+        le32(0)  // reserved2
+        le32(0)  // reserved3
 
         XCTAssertEqual(data.count, payloadOffset)
         data.append(contentsOf: payload)

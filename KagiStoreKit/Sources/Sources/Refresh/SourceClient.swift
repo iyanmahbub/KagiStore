@@ -1,3 +1,9 @@
+//
+//  SourceClient.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Fetches source feeds with conditional requests and a disk cache.
@@ -26,20 +32,26 @@ public final class SourceClient: @unchecked Sendable {
     private let queue = DispatchQueue(label: "kagistore.sourceclient")
     private let log: StoreLog
 
-    public init(http: HTTPClient = URLSessionHTTPClient(),
-                parser: SourceManifestParser = SourceManifestParser(),
-                cacheDirectory: URL? = nil,
-                log: StoreLog = .shared) {
+    public init(
+        http: HTTPClient = URLSessionHTTPClient(),
+        parser: SourceManifestParser = SourceManifestParser(),
+        cacheDirectory: URL? = nil,
+        log: StoreLog = .shared
+    ) {
         self.http = http
         self.parser = parser
         if let cacheDirectory {
             self.cacheDirectory = cacheDirectory
         } else {
-            let base = FileManager.default.urls(for: .cachesDirectory,
-                                               in: .userDomainMask).first
+            let base =
+                FileManager.default.urls(
+                    for: .cachesDirectory,
+                    in: .userDomainMask
+                ).first
                 ?? FileManager.default.temporaryDirectory
-            self.cacheDirectory = base.appendingPathComponent("KagiStore/Sources",
-                                                             isDirectory: true)
+            self.cacheDirectory = base.appendingPathComponent(
+                "KagiStore/Sources",
+                isDirectory: true)
         }
         self.log = log
     }
@@ -68,11 +80,13 @@ public final class SourceClient: @unchecked Sendable {
             switch response.statusCode {
             case 200:
                 let source = try parseBody(data, feedURL: record.feedURL)
-                storeCache(CacheEntry(body: data,
-                                      etag: response.value(forHTTPHeaderField: "ETag"),
-                                      lastModified: response.value(forHTTPHeaderField: "Last-Modified"),
-                                      fetchedAt: Date()),
-                           for: record.feedURL)
+                storeCache(
+                    CacheEntry(
+                        body: data,
+                        etag: response.value(forHTTPHeaderField: "ETag"),
+                        lastModified: response.value(forHTTPHeaderField: "Last-Modified"),
+                        fetchedAt: Date()),
+                    for: record.feedURL)
                 log.debug("sources", "Fetched \(record.feedURL.host ?? "?") with \(source.apps.count) apps")
                 return source
             case 304:
@@ -81,8 +95,9 @@ public final class SourceClient: @unchecked Sendable {
                 }
                 throw StoreError.httpStatus(code: 304, url: record.feedURL.absoluteString)
             default:
-                throw StoreError.httpStatus(code: response.statusCode,
-                                            url: record.feedURL.absoluteString)
+                throw StoreError.httpStatus(
+                    code: response.statusCode,
+                    url: record.feedURL.absoluteString)
             }
         } catch {
             // Offline is the one failure worth papering over with a cached
@@ -97,7 +112,8 @@ public final class SourceClient: @unchecked Sendable {
                 offline = false
             }
             guard allowCacheFallback, offline,
-                  let entry = cachedFeed(for: record.feedURL) else {
+                let entry = cachedFeed(for: record.feedURL)
+            else {
                 throw map(error, url: record.feedURL)
             }
             log.notice("sources", "Offline; using cached copy of \(record.feedURL.host ?? "?")")
@@ -111,8 +127,10 @@ public final class SourceClient: @unchecked Sendable {
     /// private release feeds never leaks to third-party source URLs.
     private func applyGitHubAuthorization(_ request: inout URLRequest) {
         guard let githubToken,
-              let host = request.url?.host?.lowercased() else { return }
-        let isGitHub = host == "github.com"
+            let host = request.url?.host?.lowercased()
+        else { return }
+        let isGitHub =
+            host == "github.com"
             || host.hasSuffix(".github.com")
             || host == "api.github.com"
             || host.hasSuffix(".githubusercontent.com")
@@ -137,12 +155,14 @@ public final class SourceClient: @unchecked Sendable {
     static func releaseSource(from data: Data, feedURL: URL) -> AppSource? {
         guard let repo = GitHubRepository.parse(sourceURL: feedURL) else { return nil }
         guard let versions = try? ReleaseFeedResolver.versions(fromReleases: data),
-              !versions.isEmpty else { return nil }
-        let app = StoreApp(bundleIdentifier: repo.placeholderBundleIdentifier,
-                           name: repo.name,
-                           developerName: repo.owner,
-                           category: .development,
-                           versions: versions)
+            !versions.isEmpty
+        else { return nil }
+        let app = StoreApp(
+            bundleIdentifier: repo.placeholderBundleIdentifier,
+            name: repo.name,
+            developerName: repo.owner,
+            category: .development,
+            versions: versions)
         return AppSource(id: feedURL, name: repo.slug, apps: [app])
     }
 
@@ -150,7 +170,8 @@ public final class SourceClient: @unchecked Sendable {
     public func cachedFeed(for url: URL) -> CacheEntry? {
         queue.sync {
             guard let data = try? Data(contentsOf: cacheFile(for: url)),
-                  let cached = try? JSONDecoder().decode(CachedFeed.self, from: data) else {
+                let cached = try? JSONDecoder().decode(CachedFeed.self, from: data)
+            else {
                 return nil
             }
             return cached.entry
@@ -169,8 +190,9 @@ public final class SourceClient: @unchecked Sendable {
     private func storeCache(_ entry: CacheEntry, for url: URL) {
         queue.sync {
             let file = cacheFile(for: url)
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
-                                                     withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             if let data = try? encoder.encode(CachedFeed(entry: entry)) {
                 try? data.write(to: file, options: .atomic)

@@ -1,3 +1,9 @@
+//
+//  LocationView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import SwiftUI
 import KagiStoreKit
 
@@ -29,9 +35,11 @@ struct LocationView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $showImporter,
-                      allowedContentTypes: [.xml, .data],
-                      allowsMultipleSelection: false) { result in
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [.xml, .data],
+            allowsMultipleSelection: false
+        ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             loadRoute(from: url)
         }
@@ -86,15 +94,18 @@ struct LocationView: View {
             }
 
             if let state = player.state {
-                let progress = state.route.duration > 0
+                let progress =
+                    state.route.duration > 0
                     ? state.elapsed / state.route.duration
                     : 0
                 ProgressView(value: min(max(progress, 0), 1))
                     .tint(Theme.accent)
 
                 HStack {
-                    PrimaryButton(title: state.isPlaying ? "Stop" : "Start",
-                                  systemImage: state.isPlaying ? "stop.fill" : "play.fill") {
+                    PrimaryButton(
+                        title: state.isPlaying ? "Stop" : "Start",
+                        systemImage: state.isPlaying ? "stop.fill" : "play.fill"
+                    ) {
                         if state.isPlaying {
                             player.stop()
                         } else {
@@ -159,12 +170,15 @@ final class LocationPlayer: ObservableObject {
 
     func play() {
         guard var current = state, !current.isPlaying else { return }
-        current = LocationPlaybackState(route: current.route,
-                                        elapsed: current.elapsed,
-                                        isPlaying: true)
+        current = LocationPlaybackState(
+            route: current.route,
+            elapsed: current.elapsed,
+            isPlaying: true)
         state = current
-        let newTimer = Timer.scheduledTimer(withTimeInterval: 0.5,
-                                            repeats: true) { [weak self] timer in
+        let newTimer = Timer.scheduledTimer(
+            withTimeInterval: 0.5,
+            repeats: true
+        ) { [weak self] timer in
             Task { @MainActor [weak self] in
                 guard let self else { timer.invalidate(); return }
                 guard var step = self.state, step.isPlaying else {
@@ -185,9 +199,10 @@ final class LocationPlayer: ObservableObject {
         timer?.invalidate()
         timer = nil
         if let current = state {
-            state = LocationPlaybackState(route: current.route,
-                                          elapsed: current.elapsed,
-                                          isPlaying: false)
+            state = LocationPlaybackState(
+                route: current.route,
+                elapsed: current.elapsed,
+                isPlaying: false)
         }
     }
 }
