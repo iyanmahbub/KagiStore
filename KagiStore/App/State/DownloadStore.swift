@@ -52,9 +52,11 @@ final class DownloadStore: ObservableObject {
     private let historyURL: URL
     private let novaDNSDynamicEnabled: @MainActor () -> Bool
     private let novaDNSDynamicClient: NovaDNSDynamicClient
+    private let installRetryPolicy: RetryPolicy
     private var novaDNSDynamicTasks: [UUID: Task<Void, Never>] = [:]
     private var installQueue: InstallQueue?
     private var installRequests: [UUID: InstallRequest] = [:]
+    private var installAttempts: [UUID: Int] = [:]
     private var observed: Set<UUID> = []
     /// Recent progress samples per download, for rate estimation.
     private var samples: [UUID: [(date: Date, received: Int64)]] = [:]
@@ -65,11 +67,13 @@ final class DownloadStore: ObservableObject {
     init(manager: DownloadManager, log: StoreLog = .shared,
          historyURL: URL? = nil,
          novaDNSDynamicEnabled: @escaping @MainActor () -> Bool = { false },
-         novaDNSDynamicClient: NovaDNSDynamicClient = NovaDNSDynamicClient()) {
+         novaDNSDynamicClient: NovaDNSDynamicClient = NovaDNSDynamicClient(),
+         installRetryPolicy: RetryPolicy = RetryPolicy()) {
         self.manager = manager
         self.log = log
         self.novaDNSDynamicEnabled = novaDNSDynamicEnabled
         self.novaDNSDynamicClient = novaDNSDynamicClient
+        self.installRetryPolicy = installRetryPolicy
         self.historyURL = historyURL ?? AppEnvironment.workspaceDirectory
             .appendingPathComponent("download-history.json")
         restoreHistory()
@@ -129,7 +133,8 @@ final class DownloadStore: ObservableObject {
     }
 
     /// Runs a full install through the environment's pipeline.
-    func startInstall(_ request: InstallRequest, title: String) async {
+    func startInstall(_ request: InstallRequest, title: String,
+                      retryAttempt: Int = 1) async {
         guard let queue = installQueue else {
             items.append(Item(id: UUID(), title: title,
                               state: .failed("Installation services are not ready."),
@@ -139,6 +144,7 @@ final class DownloadStore: ObservableObject {
         }
         let jobID = await queue.submit(request, title: title)
         installRequests[jobID] = request
+        installAttempts[jobID] = max(1, retryAttempt)
         items.append(Item(id: jobID, title: title, state: .queued,
                           installProgress: InstallProgress(stage: .validating, fraction: 0),
                           isInstall: true, speed: nil, eta: nil))
@@ -208,13 +214,42 @@ final class DownloadStore: ObservableObject {
               items[index].canRetry else { return }
         if items[index].isInstall {
             guard let request = installRequests[id] else { return }
+            let attempt = installAttempts[id] ?? 1
+            guard installRetryPolicy.shouldRetry(attempt: attempt) else {
+                items[index].canRetry = false
+                return
+            }
+            guard let delay = installRetryPolicy.delay(beforeAttempt: attempt) else {
+                items[index].canRetry = false
+                return
+            }
             let title = items[index].title
             items[index].canRetry = false
-            Task { await startInstall(request, title: "Retry · \(title)") }
+            Task { [weak self] in
+                if delay > 0 {
+                    do {
+                        try await Task.sleep(
+                            nanoseconds: UInt64(delay * 1_000_000_000))
+                    } catch {
+                        return
+                    }
+                }
+                guard let self,
+                      self.installRequests[id] != nil,
+                      self.installAttempts[id] == attempt else { return }
+                await self.startInstall(request, title: "Retry · \(title)",
+                                        retryAttempt: attempt + 1)
+            }
             return
         }
         Task { [weak self] in
-            guard let self, await manager.retry(id) else { return }
+            guard let self else { return }
+            guard await manager.retry(id) else {
+                if let index = items.firstIndex(where: { $0.id == id }) {
+                    items[index].canRetry = false
+                }
+                return
+            }
             observed.remove(id)
             if let title = items.first(where: { $0.id == id })?.title {
                 await observe(id: id, title: title)
@@ -230,7 +265,10 @@ final class DownloadStore: ObservableObject {
             }
         }
         items.removeAll { removedIDs.contains($0.id) }
-        removedIDs.forEach { installRequests[$0] = nil }
+        removedIDs.forEach {
+            installRequests[$0] = nil
+            installAttempts[$0] = nil
+        }
         persistHistory()
         Task {
             await manager.clearFinished()
@@ -339,14 +377,17 @@ final class DownloadStore: ObservableObject {
             state = .finished(result.outputURL)
             canRetry = false
             installRequests[id] = nil
+            installAttempts[id] = nil
         case .failed(let message):
             progress = nil
             state = .failed(message)
             canRetry = installRequests[id] != nil
+                && installRetryPolicy.shouldRetry(attempt: installAttempts[id] ?? 1)
         case .cancelled:
             progress = nil
             state = .cancelled
             canRetry = installRequests[id] != nil
+                && installRetryPolicy.shouldRetry(attempt: installAttempts[id] ?? 1)
         }
         if let index = items.firstIndex(where: { $0.id == id }) {
             items[index].state = state

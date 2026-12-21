@@ -16,11 +16,14 @@ public protocol JobQueuePersisting: Sendable {
 
 /// JSON file persistence for `JobQueueStore`.
 ///
-/// The file name starts with a dot: checkpoint files are named
-/// `<jobID>.json` and `JobCheckpointStore` refuses dot-prefixed job
-/// ids, so the ledger can never collide with a checkpoint in the
-/// same directory.
+/// The file name starts with a dot: checkpoint enumeration ignores
+/// hidden JSON files, so the queue ledger cannot be mistaken for a
+/// per-job checkpoint in the shared jobs directory.
 public struct FileJobQueuePersistence: JobQueuePersisting {
+    public enum PersistenceError: Error, Equatable {
+        case unsafeLedgerFile
+    }
+
     /// Where the ledger is written; a dot-prefixed file name in the
     /// shared jobs directory.
     public let fileURL: URL
@@ -33,11 +36,23 @@ public struct FileJobQueuePersistence: JobQueuePersisting {
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return [:]
         }
+        let values = try fileURL.resourceValues(
+            forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else {
+            throw PersistenceError.unsafeLedgerFile
+        }
         let data = try Data(contentsOf: fileURL)
         return try JSONDecoder().decode([String: JobState].self, from: data)
     }
 
     public func saveStates(_ states: [String: JobState]) throws {
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            let values = try fileURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                throw PersistenceError.unsafeLedgerFile
+            }
+        }
         let data = try JSONEncoder().encode(states)
         try AtomicFileWriter().write(data, to: fileURL)
     }
@@ -57,6 +72,7 @@ public struct FileJobQueuePersistence: JobQueuePersisting {
 public actor JobQueueStore {
     public enum QueueError: Error, Equatable {
         case duplicateJob(String)
+        case invalidJobID(String)
         case unknownJob(String)
         case illegalTransition(from: JobState, to: JobState)
     }
@@ -69,19 +85,24 @@ public actor JobQueueStore {
         persistence = nil
     }
 
-    /// Queue that mirrors its states through `persistence`. A failed
-    /// restore starts empty rather than blocking the caller; failed
-    /// saves are swallowed after the mutation already succeeded.
+    /// Queue that mirrors its states through `persistence`. An unreadable
+    /// durable ledger prevents construction; failed saves roll back the
+    /// in-memory mutation and are returned to the caller.
     public init(persistence: JobQueuePersisting?) throws {
         self.persistence = persistence
         if let persistence {
-            states = try persistence.loadStates()
+            let restored = try persistence.loadStates()
+            for id in restored.keys where !Self.isValidJobID(id) {
+                throw QueueError.invalidJobID(id)
+            }
+            states = restored
         }
     }
 
     /// Adds a job in `queued` state; a restored job in another state
     /// counts as the duplicate it is.
     public func enqueue(id: String) throws -> JobState {
+        guard Self.isValidJobID(id) else { throw QueueError.invalidJobID(id) }
         guard states[id] == nil else {
             throw QueueError.duplicateJob(id)
         }
@@ -120,7 +141,7 @@ public actor JobQueueStore {
 
     /// Jobs that still have somewhere to go.
     public var activeCount: Int {
-        states.values.filter { !$0.isTerminal }.count
+        states.values.filter(\.isActive).count
     }
 
     public func removeAll() throws {
@@ -132,6 +153,16 @@ public actor JobQueueStore {
             states = previous
             throw error
         }
+    }
+
+    private static func isValidJobID(_ id: String) -> Bool {
+        !id.isEmpty && id.utf8.count <= 128
+            && id != "." && id != ".."
+            && !id.hasPrefix(".")
+            && !id.contains("/") && !id.contains("\\")
+            && !id.unicodeScalars.contains(where: {
+                CharacterSet.controlCharacters.contains($0)
+            })
     }
 
     private func persist() throws {

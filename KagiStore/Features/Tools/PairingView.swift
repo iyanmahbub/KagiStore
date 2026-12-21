@@ -3,7 +3,7 @@ import KagiStoreKit
 
 /// Pairing records: list, import, export, and connection status.
 struct PairingView: View {
-    @StateObject private var store = PairingStore()
+    @EnvironmentObject private var store: PairingStore
 
     @State private var showImporter = false
     @State private var selectedRecord: PairingRecord?
@@ -48,6 +48,7 @@ struct PairingView: View {
         }
         .navigationTitle("Pairing")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { store.reload() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

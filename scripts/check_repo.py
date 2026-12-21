@@ -21,6 +21,9 @@ Verifies the rules that keep the tree unified and self-contained:
    approved subsystem list, app folders from the approved layout, signing
    signers never reference installation machinery, and installation never
    touches signing primitives directly.
+9. Core sources cannot import UI frameworks or app modules; the app cannot
+   bypass KagiStoreKit to import low-level C targets.
+10. Production app services have one construction boundary in AppEnvironment.
 
 Exit code 0 means the repository passes; any violation prints a report and
 exits 1. Run it directly or through ``make hygiene``.
@@ -97,7 +100,7 @@ INFRASTRUCTURE_PATTERN = re.compile(r"\bInfrastructure\b")
 #: Modules a Swift source may import: Apple frameworks, this package,
 #: and the test runner. Anything else is a third-party dependency.
 IMPORT_ALLOWLIST = {
-    "AVFoundation", "AVKit", "AppIntents", "BackgroundTasks", "CFNetwork",
+    "AVFoundation", "AVKit", "AppIntents", "AppKit", "BackgroundTasks", "CFNetwork",
     "Darwin",
     "Combine", "CommonCrypto", "Compression", "CCompression", "CPKCS12Fallback", "CSRP", "Contacts", "CoreBluetooth", "CoreData", "CoreFoundation",
     "CoreGraphics", "CoreImage", "CoreLocation", "CoreMotion", "CoreNFC",
@@ -109,11 +112,19 @@ IMPORT_ALLOWLIST = {
     "NaturalLanguage", "Network", "Observation", "OSLog", "PackageDescription",
     "PencilKit", "PhotosUI", "QuickLook", "QuartzCore", "ReplayKit", "SceneKit", "Security",
     "SafariServices", "Social", "SpriteKit", "StoreKit", "SwiftUI",
-    "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications",
+    "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "WatchKit",
     "Vision", "WebKit", "WidgetKit", "XCTest",
 }
 IMPORT_PATTERN = re.compile(
     r"^\s*(?:@testable\s+)?import\s+([A-Za-z_][A-Za-z0-9_]*)")
+CORE_UI_IMPORTS = {"SwiftUI", "UIKit", "AppKit", "WatchKit"}
+APP_FORBIDDEN_MODULES = {"CCompression", "CPKCS12Fallback", "CSRP"}
+COMPOSITION_TYPES = {
+    "DownloadManager", "InstallQueue", "InstallServer", "IPAInspector",
+    "SourceClient", "FileConfigurationStore", "KeychainVault",
+}
+COMPOSITION_CONSTRUCTION = re.compile(
+    r"\b(?:%s)\s*\(" % "|".join(sorted(COMPOSITION_TYPES)))
 
 #: A logging/print call on the same line as a secret-shaped word.
 SECRET_LOG_CALL = re.compile(
@@ -589,16 +600,45 @@ def check_imports() -> list[Violation]:
                     path, line_no, f"third-party import: {line.strip()}"))
                 continue
             relative = path.relative_to(REPO_ROOT).parts
-            if relative[:2] == ("KagiStoreKit", "Sources") and module == "SwiftUI":
+            is_core_source = relative[:2] == ("KagiStoreKit", "Sources")
+            is_app_source = relative and relative[0] in {
+                "KagiStore", "Extensions"}
+            if is_core_source and module in CORE_UI_IMPORTS:
                 violations.append(Violation(
-                    path, line_no, "KagiStoreKit source must not import SwiftUI"))
-            if relative[:2] == ("KagiStoreKit", "Sources") and module in {
-                    "KagiStoreKit", "KagiStore"}:
+                    path, line_no,
+                    f"KagiStoreKit source must not import UI framework {module}"))
+            if is_core_source and module in {"KagiStoreKit", "KagiStore"}:
                 violations.append(Violation(
                     path, line_no, f"KagiStoreKit source must not import {module}"))
             if relative and relative[0] == "KagiStore" and module == "KagiStore":
                 violations.append(Violation(
                     path, line_no, "KagiStore source must not import itself"))
+            if is_app_source and module in APP_FORBIDDEN_MODULES:
+                violations.append(Violation(
+                    path, line_no,
+                    f"app source must depend on KagiStoreKit, not low-level C module {module}"))
+    return violations
+
+
+def check_composition_root() -> list[Violation]:
+    """Keep production service construction in the app composition root."""
+    violations: list[Violation] = []
+    app_roots = {REPO_ROOT / "KagiStore", REPO_ROOT / "Extensions"}
+    composition_root = REPO_ROOT / "KagiStore" / "App" / "Environment" / "AppEnvironment.swift"
+    for path in _swift_files():
+        if not any(path.is_relative_to(root) for root in app_roots):
+            continue
+        if path == composition_root:
+            continue
+        content = _read(path)
+        if content is None:
+            continue
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            match = COMPOSITION_CONSTRUCTION.search(line)
+            if match:
+                violations.append(Violation(
+                    path, line_no,
+                    f"service {match.group(0).split('(')[0].strip()} must be constructed in AppEnvironment"))
     return violations
 
 
@@ -671,7 +711,8 @@ def main() -> int:
     problems = check_layout()
     violations = (check_tokens() + check_root_website_refs()
                   + check_legacy_metadata() + check_naming()
-                  + check_imports() + check_secret_logging()
+                  + check_imports() + check_composition_root()
+                  + check_secret_logging()
                   + check_boundaries() + check_stale_names()
                   + check_collisions())
 

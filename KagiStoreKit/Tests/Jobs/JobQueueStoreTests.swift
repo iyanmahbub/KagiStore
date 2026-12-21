@@ -30,10 +30,39 @@ final class JobQueueStoreTests: XCTestCase {
         }
     }
 
+    func testRestoreRejectsUnsafePersistedIdentifiers() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("job-queue-\(UUID().uuidString)",
+                                    isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true)
+        let ledger = directory.appendingPathComponent(".queue.json")
+        try JSONEncoder().encode(["../escape": JobState.queued]).write(to: ledger)
+
+        XCTAssertThrowsError(try JobQueueStore(
+            persistence: FileJobQueuePersistence(directory: directory))) { error in
+            XCTAssertEqual(error as? JobQueueStore.QueueError,
+                           .invalidJobID("../escape"))
+        }
+    }
+
     func testRestoreFailureIsNotReportedAsAnEmptyQueue() {
         XCTAssertThrowsError(try JobQueueStore(
             persistence: FailingPersistence(failLoad: true)))
     }
+    func testEnqueueRejectsUnsafeIdentifiers() async throws {
+        let store = JobQueueStore()
+        for id in ["", "../escape", ".hidden", "a/b", "a\\b"] {
+            do {
+                _ = try await store.enqueue(id: id)
+                XCTFail("unsafe identifier should be rejected: \(id)")
+            } catch let error as JobQueueStore.QueueError {
+                XCTAssertEqual(error, .invalidJobID(id))
+            }
+        }
+    }
+
     func testEnqueueStartsQueuedAndRejectsDuplicates() async throws {
         let store = JobQueueStore()
         let first = try await store.enqueue(id: "a")
@@ -56,6 +85,22 @@ final class JobQueueStoreTests: XCTestCase {
         let state = await store.state(of: "j")
         XCTAssertEqual(state, .completed)
         let active = await store.activeCount
+        XCTAssertEqual(active, 0)
+    }
+
+    func testFailedAndInterruptedJobsDoNotCountAsActiveWork() async throws {
+        let store = JobQueueStore()
+        _ = try await store.enqueue(id: "failed")
+        try await store.transition("failed", to: .preparing)
+        try await store.transition("failed", to: .failed)
+        var active = await store.activeCount
+        XCTAssertEqual(active, 0)
+
+        try await store.transition("failed", to: .retryPending)
+        active = await store.activeCount
+        XCTAssertEqual(active, 1)
+        try await store.transition("failed", to: .cancelled)
+        active = await store.activeCount
         XCTAssertEqual(active, 0)
     }
 

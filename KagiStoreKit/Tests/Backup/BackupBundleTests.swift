@@ -32,6 +32,28 @@ final class BackupBundleTests: XCTestCase {
         XCTAssertNil(decoded.certificates[1].profile)
     }
 
+    func testUnsupportedBackupFormatIsRejectedBeforeRestoreDataIsRead() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "manifest.json",
+                           data: Data(#"{"created":"2026-01-01T00:00:00Z","format":99}"#.utf8))
+        try writer.addFile(path: "settings.json", data: Data(#"{"appearance":"dark"}"#.utf8))
+
+        XCTAssertThrowsError(try BackupBundle.decode(writer.serialized())) { error in
+            XCTAssertEqual(error as? BackupBundle.BackupError,
+                           .unsupportedFormat(99))
+        }
+    }
+
+    func testManifestIsRequiredForVersionedRestore() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "settings.json", data: Data(#"{"appearance":"dark"}"#.utf8))
+
+        XCTAssertThrowsError(try BackupBundle.decode(writer.serialized())) { error in
+            XCTAssertEqual(error as? BackupBundle.BackupError,
+                           .missingEntry("manifest.json"))
+        }
+    }
+
     func testEmptyBundleIsRejected() {
         let contents = BackupBundle.Contents(sourcesJSON: Data(),
                                              settingsJSON: Data(),

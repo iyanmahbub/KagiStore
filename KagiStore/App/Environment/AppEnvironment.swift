@@ -1,6 +1,5 @@
 import Foundation
 import SwiftUI
-import UIKit
 import KagiStoreKit
 
 /// Composition root: builds every service and store once, wires them
@@ -25,7 +24,9 @@ final class AppEnvironment: ObservableObject {
     let downloadStore: DownloadStore
     let signingStore: SigningStore
     let settingsStore: SettingsStore
+    let pairingStore: PairingStore
     let packageOptionsStore: PackageOptionsStore
+    let automaticSigningCoordinator: AutomaticSigningCoordinator
     /// Loopback listener used by the OTA channel for on-device installs.
     let installServer: InstallServer
     /// Opt-in clipboard watcher that offers direct IPA URLs found on the pasteboard.
@@ -93,6 +94,7 @@ final class AppEnvironment: ObservableObject {
             configuration: configuration,
             configurationStore: configurationStore,
             initialPersistenceError: configurationLoadError)
+        self.pairingStore = PairingStore(vault: credentialVault)
 
         let enforceLimit = configuration.enforcesDownloadLimit
         Task { [downloadManager] in
@@ -111,41 +113,21 @@ final class AppEnvironment: ObservableObject {
         self.packageOptionsStore = PackageOptionsStore()
         self.installServer = InstallServer()
 
+        self.automaticSigningCoordinator = AutomaticSigningCoordinator(
+            downloadStore: downloadStore,
+            packageOptionsStore: packageOptionsStore,
+            workspaceDirectory: Self.workspaceDirectory,
+            isEnabled: { settingsStore.automaticallySignPackages },
+            deviceUDID: { UserDefaults.standard.string(forKey: "deviceUDID") })
+
         // The shared queue serializes every installation and gives the
         // Downloads screen a real cancellation handle for each job.
         let pipeline = makeInstallPipeline()
         downloadStore.configureInstallQueue(InstallQueue(pipeline: pipeline))
-        downloadStore.onCompletedDownload = { [weak self] url, title in
-            self?.queueAutomaticSigningIfEnabled(url, title: title)
+        let automaticSigningCoordinator = self.automaticSigningCoordinator
+        downloadStore.onCompletedDownload = { [weak automaticSigningCoordinator] url, title in
+            automaticSigningCoordinator?.enqueueIfEnabled(url, title: title)
         }
-    }
-
-    /// Opt-in, export-only follow-up for a completed package import or
-    /// download. The existing InstallQueue serializes signing and its
-    /// pipeline retains all identity/profile/device/post-sign checks.
-    func queueAutomaticSigningIfEnabled(_ url: URL, title: String) {
-        guard settingsStore.configuration.automaticallySignPackages,
-              url.isFileURL,
-              ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
-              let values = try? url.resourceValues(forKeys: [.isRegularFileKey,
-                                                            .isSymbolicLinkKey]),
-              values.isRegularFile == true, values.isSymbolicLink != true else { return }
-        let workspace = Self.workspaceDirectory.standardizedFileURL
-            .resolvingSymlinksInPath()
-        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
-        guard resolved.path.hasPrefix(workspace.path + "/") else { return }
-        let options = packageOptionsStore
-        let request = InstallRequest(
-            source: .local(resolved),
-            channel: .export,
-            workspaceDirectory: workspace,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
-            edits: options.installEdits,
-            injections: options.injections,
-            injectionOptions: options.injectionOptions,
-            appGroups: options.installAppGroups)
-        log.info("auto-sign", "Queued opted-in signing for \(title)")
-        Task { await downloadStore.startInstall(request, title: "Auto-sign · \(title)") }
     }
 
     /// First-run work: load persisted stores and warm the catalog.
@@ -256,6 +238,9 @@ final class AppEnvironment: ObservableObject {
     func makeInstallPipeline() -> InstallPipeline {
         let signing = signingStore
         let downloads = downloadManager
+        let inspector = self.inspector
+        let installServer = self.installServer
+        let workspace = Self.workspaceDirectory
         return InstallPipeline(
             configuration: SigningConfiguration(
                 selection: settingsStore.configuration.signingMode),
@@ -268,28 +253,35 @@ final class AppEnvironment: ObservableObject {
                     url: url, destination: destination,
                     expectedChecksum: installRequest.expectedChecksum,
                     expectedSize: installRequest.expectedSize)
+                try Task.checkCancellation()
                 let id = await downloads.enqueue(request)
-                while true {
-                    guard let state = await downloads.state(of: id) else {
-                        throw InstallFailure.downloadFailed("queue lost the request")
+                try await withTaskCancellationHandler {
+                    while true {
+                        try Task.checkCancellation()
+                        guard let state = await downloads.state(of: id) else {
+                            throw InstallFailure.downloadFailed("queue lost the request")
+                        }
+                        switch state {
+                        case .finished:
+                            return
+                        case .failed(let message):
+                            throw InstallFailure.downloadFailed(message)
+                        case .cancelled:
+                            throw InstallFailure.cancelled
+                        default:
+                            try await Task.sleep(nanoseconds: 100_000_000)
+                        }
                     }
-                    switch state {
-                    case .finished:
-                        return
-                    case .failed(let message):
-                        throw InstallFailure.downloadFailed(message)
-                    case .cancelled:
-                        throw InstallFailure.cancelled
-                    default:
-                        try await Task.sleep(nanoseconds: 100_000_000)
-                    }
+                } onCancel: {
+                    Task { await downloads.cancel(id) }
                 }
             },
             deliver: { url, channel in
                 try await EnvironmentDelivery.deliver(
                     url: url, channel: channel,
-                    workspace: AppEnvironment.workspaceDirectory,
-                    server: self.installServer)
+                    workspace: workspace,
+                    inspector: inspector,
+                    server: installServer)
             },
             material: { request in
                 try await signing.signingMaterial(
@@ -306,113 +298,5 @@ final class AppEnvironment: ObservableObject {
                                             in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return base.appendingPathComponent("KagiStore", isDirectory: true)
-    }
-}
-
-/// Delivery helper that closes over the environment's directories.
-enum EnvironmentDelivery {
-    static func uniqueExportURL(named name: String, in directory: URL,
-                                fileManager: FileManager = .default) -> URL {
-        let safeName = URL(fileURLWithPath: name).lastPathComponent
-        let requested = directory.appendingPathComponent(safeName)
-        guard fileManager.fileExists(atPath: requested.path) else { return requested }
-        let ext = requested.pathExtension
-        let stem = requested.deletingPathExtension().lastPathComponent
-        var suffix = 2
-        while true {
-            let candidateName = ext.isEmpty
-                ? "\(stem)-\(suffix)"
-                : "\(stem)-\(suffix).\(ext)"
-            let candidate = directory.appendingPathComponent(candidateName)
-            if !fileManager.fileExists(atPath: candidate.path) { return candidate }
-            suffix += 1
-        }
-    }
-
-    static func deliver(url: URL, channel: InstallRequest.Channel,
-                        workspace: URL,
-                        server: InstallServer? = nil) async throws {
-        switch channel {
-        case .export:
-            let exports = workspace.appendingPathComponent("Exports", isDirectory: true)
-            try FileManager.default.createDirectory(at: exports,
-                                                    withIntermediateDirectories: true)
-            let destination = uniqueExportURL(named: url.lastPathComponent,
-                                              in: exports)
-            // Never overwrite a prior export: a later signed build can have
-            // the same name while still representing user-owned output.
-            try FileManager.default.copyItem(at: url, to: destination)
-        case .tunnel:
-            throw InstallFailure.channelUnavailable(
-                "Pair a device in Tools → Pairing to install over the tunnel.")
-        case .ota:
-            // No public host: the package and manifest are served from
-            // this device over loopback TLS, and the system installer is
-            // handed the matching itms-services link.
-            let link = try await LocalInstallDelivery.deliver(url: url,
-                                                             server: server)
-            await MainActor.run {
-                AppEnvironment.shared.lastInstallLink = link
-            }
-        }
-    }
-}
-
-/// Runs the OTA handoff against the on-device install server.
-enum LocalInstallDelivery {
-    @discardableResult
-    static func deliver(url: URL, server: InstallServer?) async throws -> URL {
-        guard let server else {
-            throw InstallFailure.channelUnavailable(
-                "The local install server is not available.")
-        }
-        let packageData: Data
-        do {
-            packageData = try Data(contentsOf: url)
-        } catch {
-            throw InstallFailure.channelUnavailable(
-                "The signed package could not be read for serving: \(error.localizedDescription)")
-        }
-        let info: AppBundleInfo
-        do {
-            info = try IPAInspector().inspect(packageData)
-        } catch {
-            throw InstallFailure.channelUnavailable(
-                "The signed package could not be inspected: \(error.localizedDescription)")
-        }
-
-        let token = InstallServer.ServedPackage.newToken()
-        guard let packageLink = InstallServer.packageURL(token: token),
-              let manifestLink = InstallServer.manifestURL(token: token) else {
-            throw InstallFailure.channelUnavailable(
-                "The local install server could not build its URLs.")
-        }
-        let manifest = OTAManifest.make(bundleIdentifier: info.bundleIdentifier,
-                                        title: info.displayName,
-                                        versionString: info.versionString,
-                                        packageURL: packageLink)
-        let identity: LocalInstallCA.ServerIdentity
-        do {
-            identity = try LocalInstallCA.serverIdentity()
-            try server.start(identity: identity.identity)
-        } catch {
-            throw InstallFailure.channelUnavailable(
-                "The local install server could not start: \(error.localizedDescription)")
-        }
-        server.serve(InstallServer.ServedPackage(packageURL: url,
-                                                 manifestData: manifest.plist(),
-                                                 token: token))
-        let link: URL
-        do {
-            link = try OTAManifest.installLink(manifestURL: manifestLink)
-        } catch {
-            throw InstallFailure.channelUnavailable(
-                "The itms-services link could not be built.")
-        }
-        StoreLog.shared.info("install", "Serving \(info.displayName) on loopback")
-        await MainActor.run {
-            UIApplication.shared.open(link)
-        }
-        return link
     }
 }

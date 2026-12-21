@@ -13,7 +13,10 @@ public enum BackupBundle {
         case emptyBundle
         case missingEntry(String)
         case undecodable(String)
+        case unsupportedFormat(Int)
     }
+
+    public static let currentFormat = 1
 
     /// One signing identity inside the bundle.
     public struct SavedCertificate: Sendable {
@@ -45,6 +48,11 @@ public enum BackupBundle {
         }
     }
 
+    private struct Manifest: Codable {
+        let created: String
+        let format: Int
+    }
+
     private struct CertificateIndex: Codable {
         struct Item: Codable {
             let label: String
@@ -66,11 +74,11 @@ public enum BackupBundle {
             throw BackupError.emptyBundle
         }
         var writer = ZipArchiveWriter()
-        let stamp = ISO8601DateFormatter().string(from: Date())
-        let manifest = """
-        {"created":"\(stamp)","format":1}
-        """
-        try writer.addFile(path: manifestName, data: Data(manifest.utf8))
+        let manifest = Manifest(
+            created: ISO8601DateFormatter().string(from: Date()),
+            format: currentFormat)
+        try writer.addFile(path: manifestName,
+                           data: try JSONEncoder().encode(manifest))
         if !contents.sourcesJSON.isEmpty {
             try writer.addFile(path: sourcesName, data: contents.sourcesJSON)
         }
@@ -99,6 +107,18 @@ public enum BackupBundle {
     /// Reads a bundle produced by `encode`.
     public static func decode(_ data: Data) throws -> Contents {
         let reader = try ZipArchiveReader(data: data)
+        guard let manifestEntry = reader.entry(named: manifestName) else {
+            throw BackupError.missingEntry(manifestName)
+        }
+        let manifestData = try reader.extract(manifestEntry)
+        guard let manifest = try? JSONDecoder().decode(Manifest.self,
+                                                       from: manifestData) else {
+            throw BackupError.undecodable("manifest")
+        }
+        guard manifest.format == currentFormat else {
+            throw BackupError.unsupportedFormat(manifest.format)
+        }
+
         var sourcesJSON = Data()
         var settingsJSON = Data()
         if reader.entry(named: sourcesName) != nil {

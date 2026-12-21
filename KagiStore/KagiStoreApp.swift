@@ -35,6 +35,7 @@ private struct KagiStoreRuntimeRoot: View {
             .environmentObject(environment.downloadStore)
             .environmentObject(environment.signingStore)
             .environmentObject(environment.settingsStore)
+            .environmentObject(environment.pairingStore)
             .environmentObject(environment.packageOptionsStore)
             .environmentObject(appearance)
             .preferredColorScheme(appearance.effectiveColorScheme)

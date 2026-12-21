@@ -14,7 +14,7 @@ final class PairingStore: ObservableObject {
     private let legacyFileURL: URL
     private let vaultKey = CertificateVaultKeys.pairingRecords
 
-    init(fileURL: URL? = nil, vault: CredentialVault = KeychainVault()) {
+    init(fileURL: URL? = nil, vault: CredentialVault) {
         self.vault = vault
         self.legacyFileURL = fileURL ?? AppEnvironment.workspaceDirectory
             .appendingPathComponent("pairing.json")
@@ -28,23 +28,50 @@ final class PairingStore: ObservableObject {
     }
 
     func reload() {
-        if let data = try? vault.read(forKey: vaultKey),
-           let stored = decode(data) {
+        do {
+            let data = try vault.read(forKey: vaultKey)
+            guard let stored = decode(data) else {
+                errorMessage = "Saved pairing records are unreadable; existing records were left unchanged."
+                StoreLog.shared.error("pairing", "Stored pairing records could not be decoded.")
+                return
+            }
             records = stored.records
             errorMessage = nil
             return
+        } catch VaultError.notFound {
+            // Only a genuine missing key is eligible for legacy migration.
+        } catch {
+            errorMessage = "Pairing records could not be read from the device Keychain."
+            StoreLog.shared.error("pairing", "Keychain read failed.")
+            return
         }
 
-        // One-time migration from the old plaintext file. Keep the file if a
-        // Keychain write fails; never silently claim the migration succeeded.
-        guard let legacyData = try? Data(contentsOf: legacyFileURL),
-              let legacy = decode(legacyData) else {
+        // Migrate the old plaintext file only when the key is genuinely
+        // absent. Keep the file if the Keychain write or cleanup fails.
+        let legacyData: Data
+        do {
+            legacyData = try Data(contentsOf: legacyFileURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             records = []
+            errorMessage = nil
+            return
+        } catch {
+            errorMessage = "The legacy pairing file could not be read; it was left untouched."
+            StoreLog.shared.error("pairing", "Legacy pairing file could not be read.")
+            return
+        }
+        guard let legacy = decode(legacyData) else {
+            errorMessage = "The legacy pairing file is invalid; it was left untouched."
+            StoreLog.shared.error("pairing", "Legacy pairing data could not be decoded.")
             return
         }
         records = legacy.records
-        if persist() {
-            try? FileManager.default.removeItem(at: legacyFileURL)
+        guard persist() else { return }
+        do {
+            try FileManager.default.removeItem(at: legacyFileURL)
+        } catch {
+            errorMessage = "Pairing records migrated, but the legacy file could not be removed."
+            StoreLog.shared.notice("pairing", "Legacy pairing file remains after migration.")
         }
     }
 
@@ -91,14 +118,14 @@ final class PairingStore: ObservableObject {
         }
         do {
             let record = try PairingRecord.importPlist(data, origin: url.lastPathComponent)
+            let previous = records
             if let index = records.firstIndex(where: { $0.id == record.id }) {
                 records[index] = record
             } else {
                 records.append(record)
             }
             if !persist() {
-                records.removeAll { $0.id == record.id }
-                reload()
+                records = previous
             }
         } catch {
             errorMessage = "The selected file is not a valid pairing record."

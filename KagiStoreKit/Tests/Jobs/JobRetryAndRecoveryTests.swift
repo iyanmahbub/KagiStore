@@ -28,13 +28,18 @@ final class JobRetryAndRecoveryTests: XCTestCase {
     func testPlanRequeuesOnlyRecoverableStates() {
         let checkpoints = [
             JobCheckpointStore.Checkpoint(jobID: "crashed",
-                                          state: .interrupted, step: 2),
+                                          state: .interrupted, step: 2,
+                                          safeResumeStep: 2),
             JobCheckpointStore.Checkpoint(jobID: "waiting",
-                                          state: .retryPending, step: 5),
+                                          state: .retryPending, step: 5,
+                                          safeResumeStep: 5),
             JobCheckpointStore.Checkpoint(jobID: "done",
                                           state: .completed, step: 9),
+            JobCheckpointStore.Checkpoint(jobID: "unmarked-interruption",
+                                          state: .interrupted, step: 3),
             JobCheckpointStore.Checkpoint(jobID: "stopped",
-                                          state: .cancelled, step: 1),
+                                          state: .cancelled, step: 1,
+                                          safeResumeStep: 1),
             JobCheckpointStore.Checkpoint(jobID: "busted",
                                           state: .failed, step: 4),
         ]

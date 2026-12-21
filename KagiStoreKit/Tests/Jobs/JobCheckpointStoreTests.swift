@@ -28,6 +28,19 @@ final class JobCheckpointStoreTests: XCTestCase {
         XCTAssertEqual(loaded?.step, 3)
     }
 
+    func testCheckpointRejectsInvalidSafeResumeOffset() async throws {
+        let store = JobCheckpointStore(directory: directory)
+        let invalid = JobCheckpointStore.Checkpoint(
+            jobID: "job-safe", state: .interrupted, step: 2,
+            safeResumeStep: 3)
+        do {
+            try await store.save(invalid)
+            XCTFail("resume offset cannot be beyond the recorded step")
+        } catch let error as JobCheckpointStore.CheckpointError {
+            XCTAssertEqual(error, .invalidStep("job-safe"))
+        }
+    }
+
     func testMissingCheckpointIsNil() async throws {
         let store = JobCheckpointStore(directory: directory)
         let loaded = try await store.load(jobID: "absent")
@@ -65,6 +78,24 @@ final class JobCheckpointStoreTests: XCTestCase {
             XCTFail("enumerating checkpoints must report corrupt records")
         } catch {
             XCTAssertFalse(error is JobCheckpointStore.CheckpointError)
+        }
+    }
+
+    func testLoadRejectsSymbolicLinkCheckpoint() async throws {
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: true)
+        let target = directory.appendingPathComponent("outside.json")
+        try JSONEncoder().encode(JobCheckpointStore.Checkpoint(
+            jobID: "link", state: .running, step: 1)).write(to: target)
+        let link = directory.appendingPathComponent("link.json")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let store = JobCheckpointStore(directory: directory)
+
+        do {
+            _ = try await store.load(jobID: "link")
+            XCTFail("symbolic-link checkpoints must be refused")
+        } catch let error as JobCheckpointStore.CheckpointError {
+            XCTAssertEqual(error, .unsafeCheckpointFile("link.json"))
         }
     }
 

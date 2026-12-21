@@ -261,7 +261,21 @@ class ImportTests(FixtureTree):
         self.write("KagiStoreKit/Sources/Feature.swift", "import SwiftUI")
         violations = check_repo.check_imports()
         self.assertEqual(len(violations), 1)
-        self.assertIn("must not import SwiftUI", str(violations[0]))
+        self.assertIn("must not import UI framework SwiftUI", str(violations[0]))
+
+    def test_all_ui_frameworks_are_rejected_in_core_sources(self) -> None:
+        for framework in ("UIKit", "AppKit", "WatchKit"):
+            self.write("KagiStoreKit/Sources/Feature.swift", f"import {framework}")
+            violations = check_repo.check_imports()
+            self.assertEqual(len(violations), 1)
+            self.assertIn("UI framework", str(violations[0]))
+            (self.root / "KagiStoreKit/Sources/Feature.swift").unlink()
+
+    def test_app_cannot_bypass_package_with_low_level_c_modules(self) -> None:
+        self.write("KagiStore/Thing.swift", "import CPKCS12Fallback")
+        violations = check_repo.check_imports()
+        self.assertEqual(len(violations), 1)
+        self.assertIn("low-level C module", str(violations[0]))
 
     def test_package_and_app_self_imports_are_rejected(self) -> None:
         self.write("KagiStoreKit/Sources/Thing.swift", "import KagiStoreKit")
@@ -273,6 +287,25 @@ class ImportTests(FixtureTree):
     def test_testable_import_passes(self) -> None:
         self.write("Tests/T.swift", "@testable import KagiStoreKit")
         self.assertEqual(check_repo.check_imports(), [])
+
+
+class CompositionRootTests(FixtureTree):
+    def test_service_construction_outside_root_is_rejected(self) -> None:
+        self.write("KagiStore/Features/Library/LibraryView.swift",
+                   "let inspector = IPAInspector()")
+        violations = check_repo.check_composition_root()
+        self.assertEqual(len(violations), 1)
+        self.assertIn("must be constructed in AppEnvironment", str(violations[0]))
+
+    def test_composition_root_may_construct_services(self) -> None:
+        self.write("KagiStore/App/Environment/AppEnvironment.swift",
+                   "let inspector = IPAInspector()")
+        self.assertEqual(check_repo.check_composition_root(), [])
+
+    def test_extensions_cannot_construct_parallel_services(self) -> None:
+        self.write("Extensions/AppIntents/Install.swift",
+                   "let queue = InstallQueue(pipeline: pipeline)")
+        self.assertEqual(len(check_repo.check_composition_root()), 1)
 
 
 class SecretLoggingTests(FixtureTree):

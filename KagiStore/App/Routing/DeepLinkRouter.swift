@@ -89,13 +89,18 @@ enum DeepLinkRouter {
         switch host {
         case "install":
             guard let raw = query("url"), let target = URL(string: raw),
-                  let scheme = target.scheme?.lowercased(),
-                  scheme == "https" || scheme == "http" else { return nil }
+                  target.scheme?.lowercased() == "https",
+                  target.host != nil, target.user == nil, target.password == nil else {
+                return nil
+            }
             return .installRemote(target)
 
         case "source", "addsource":
             guard let raw = query("url"), let target = URL(string: raw),
-                  target.scheme?.lowercased() == "https" else { return nil }
+                  target.scheme?.lowercased() == "https",
+                  target.host != nil, target.user == nil, target.password == nil else {
+                return nil
+            }
             return .addSource(target)
 
         case "app":

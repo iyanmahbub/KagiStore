@@ -69,6 +69,14 @@ public actor InstallPipeline {
     /// Runs the pipeline to completion, reporting stage transitions.
     /// Throws `InstallFailure` when a stage cannot proceed.
     public func run(_ request: InstallRequest) async throws -> SigningResult {
+        try Task.checkCancellation()
+        if case .remote(let url) = request.source {
+            guard url.scheme?.lowercased() == "https", url.host != nil,
+                  url.user == nil, url.password == nil else {
+                throw InstallFailure.invalidPackage(
+                    "Remote packages must use an HTTPS URL without embedded credentials.")
+            }
+        }
         report(.validating, progress: 0, detail: nil)
 
         // Stage 0 — the single identity rule, before any download row
@@ -78,6 +86,7 @@ public actor InstallPipeline {
         let admitted = try await material(request)
         let admission = DownloadAdmission(registering: admitted.identity)
         try admit(admission, candidate: admitted.identity)
+        try Task.checkCancellation()
 
         // Stage 1 — materialize the package.
         let packageURL: URL
@@ -96,6 +105,10 @@ public actor InstallPipeline {
                     ? "package.ipa" : url.lastPathComponent)
             do {
                 try await download(request, destination)
+            } catch is CancellationError {
+                throw InstallFailure.cancelled
+            } catch let failure as InstallFailure {
+                throw failure
             } catch {
                 throw InstallFailure.downloadFailed(error.localizedDescription)
             }
@@ -103,6 +116,7 @@ public actor InstallPipeline {
             report(.downloading, progress: 1, detail: nil)
         }
 
+        try Task.checkCancellation()
         // Stage 2 — look inside before touching anything expensive.
         report(.inspecting, progress: 0, detail: nil)
         let appInfo: AppBundleInfo
@@ -119,6 +133,7 @@ public actor InstallPipeline {
         }
         report(.inspecting, progress: 1, detail: appInfo.displayName)
 
+        try Task.checkCancellation()
         // Stage 3 — sign with the material the provider selected.
         // The provider runs again so the object that signs is checked
         // against the object admitted before the download: a re-import
@@ -186,6 +201,7 @@ public actor InstallPipeline {
             if case .cancelled = failure { throw InstallFailure.cancelled }
             throw InstallFailure.signingFailed(failure.errorDescription ?? "unknown")
         }
+        try Task.checkCancellation()
         report(.signing, progress: 1, detail: "\(outcome.signedImageCount) images")
 
         // Stage 4 — deliver through the chosen channel.
@@ -193,9 +209,12 @@ public actor InstallPipeline {
         report(.delivering, progress: 0, detail: request.channel.rawValue)
         do {
             try await deliver(signedURL, request.channel)
+        } catch is CancellationError {
+            throw InstallFailure.cancelled
         } catch {
             throw InstallFailure.deliveryFailed(error.localizedDescription)
         }
+        try Task.checkCancellation()
 
         report(.finished, progress: 1, detail: outcome.bundleIdentifier)
         log.info("install", "Delivered \(outcome.bundleIdentifier) via \(request.channel.rawValue)")
@@ -232,21 +251,27 @@ public actor InstallPipeline {
         let request = DownloadRequest(url: url, destination: destination,
                                       expectedChecksum: installRequest.expectedChecksum,
                                       expectedSize: installRequest.expectedSize)
+        try Task.checkCancellation()
         let id = await manager.enqueue(request)
-        while true {
-            guard let state = await manager.state(of: id) else {
-                throw InstallFailure.downloadFailed("queue lost the request")
+        try await withTaskCancellationHandler {
+            while true {
+                try Task.checkCancellation()
+                guard let state = await manager.state(of: id) else {
+                    throw InstallFailure.downloadFailed("queue lost the request")
+                }
+                switch state {
+                case .finished:
+                    return
+                case .failed(let message):
+                    throw InstallFailure.downloadFailed(message)
+                case .cancelled:
+                    throw InstallFailure.cancelled
+                default:
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                }
             }
-            switch state {
-            case .finished:
-                return
-            case .failed(let message):
-                throw InstallFailure.downloadFailed(message)
-            case .cancelled:
-                throw InstallFailure.cancelled
-            default:
-                try await Task.sleep(nanoseconds: 100_000_000)
-            }
+        } onCancel: {
+            Task { await manager.cancel(id) }
         }
     }
 

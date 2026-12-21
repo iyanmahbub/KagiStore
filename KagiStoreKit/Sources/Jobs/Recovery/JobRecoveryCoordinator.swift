@@ -1,8 +1,9 @@
 import Foundation
 
 /// Decides which checkpointed jobs may be requeued after a crash or
-/// interruption. The plan is pure: recovery code applies it through
-/// `JobQueueStore`, which validates each transition again.
+/// interruption. Only checkpoints with an explicit safe continuation
+/// offset are eligible; ordinary interrupted work is never replayed by
+/// inference. The plan is pure and never claims that arbitrary work resumed.
 public struct JobRecoveryCoordinator: Sendable {
     /// States a job may be requeued from. `completed` and
     /// `cancelled` are terminal; `failed` waits for an explicit
@@ -20,6 +21,10 @@ public struct JobRecoveryCoordinator: Sendable {
     ) -> [String] {
         checkpoints
             .filter { Self.recoverableStates.contains($0.state) }
+            .filter { checkpoint in
+                guard let step = checkpoint.safeResumeStep else { return false }
+                return checkpoint.step >= 0 && step >= 0 && step <= checkpoint.step
+            }
             .filter { $0.state.canTransition(to: .queued) }
             .map(\.jobID)
             .sorted()

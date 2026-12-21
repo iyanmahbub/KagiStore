@@ -440,7 +440,7 @@ private struct LibraryDetailView: View {
     private func loadInspection() {
         recomputeReadiness()
         guard inspection == nil, let url = entry?.packageURL else { return }
-        inspection = try? IPAInspector().inspect(contentsOf: url)
+        inspection = libraryStore.inspectPackage(at: url)
     }
 
     /// Collects the package, identity, and profile ingredients into the

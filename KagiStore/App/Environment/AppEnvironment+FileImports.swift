@@ -36,7 +36,8 @@ extension AppEnvironment {
     @discardableResult
     func importStagedPackageAndMaybeSign(at staged: URL) -> URL? {
         guard let imported = libraryStore.importStagedPackage(at: staged) else { return nil }
-        queueAutomaticSigningIfEnabled(imported, title: imported.deletingPathExtension().lastPathComponent)
+        automaticSigningCoordinator.enqueueIfEnabled(
+            imported, title: imported.deletingPathExtension().lastPathComponent)
         return imported
     }
 

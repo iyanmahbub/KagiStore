@@ -3,10 +3,9 @@ import Foundation
 /// Lifecycle of a persisted job.
 ///
 /// Jobs move forward along `queued → preparing → running → verifying →
-/// completed`. The unhappy paths park a job in `failed`, `interrupted`,
-/// `retryPending`, or `cancelled` without discarding the checkpoints
-/// already written, so persistence can resume or requeue instead of
-/// starting over.
+/// completed`. Failures and interruptions remain explicit states. An
+/// interruption is not automatically resumable: recovery requires a
+/// checkpoint that explicitly marks a safe continuation point.
 public enum JobState: String, Codable, Sendable, Hashable, CaseIterable {
     /// Waiting for a worker to pick it up.
     case queued
@@ -35,6 +34,18 @@ public enum JobState: String, Codable, Sendable, Hashable, CaseIterable {
     /// No further transitions are possible.
     public var isTerminal: Bool {
         self == .completed || self == .cancelled
+    }
+
+    /// Whether the job currently occupies work or retry-queue capacity.
+    /// Failed and interrupted jobs await explicit policy/recovery and do not
+    /// count as active work.
+    public var isActive: Bool {
+        switch self {
+        case .queued, .preparing, .running, .verifying, .retryPending:
+            return true
+        case .completed, .failed, .interrupted, .cancelled:
+            return false
+        }
     }
 
     /// Whether `self → next` is a legal transition.

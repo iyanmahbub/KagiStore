@@ -62,6 +62,18 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Imports
 
+    /// Inspects a retained package through the store-owned inspector.
+    func inspectPackage(at url: URL) -> AppBundleInfo? {
+        guard url.isFileURL,
+              let values = try? url.resourceValues(forKeys: [
+                .isRegularFileKey, .isSymbolicLinkKey,
+              ]),
+              values.isRegularFile == true, values.isSymbolicLink != true else {
+            return nil
+        }
+        return try? inspector.inspect(contentsOf: url)
+    }
+
     /// Inspects a package from Files and adds it to the library.
     func importPackage(at url: URL) async {
         let scoped = url.startAccessingSecurityScopedResource()
