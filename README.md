@@ -137,15 +137,6 @@ Browse apps from trusted repositories, import your own IPA packages, manage sign
 - **FairPlay Detection** — Identify FairPlay encryption information.
 - **Profile Coverage Inspection** — Examine profile coverage against application teams.
 
-### Feature-Wise Reference Sources
-
-These repositories are architectural and capability references for the areas below. They are not source feeds, and their inclusion does not claim that KagiStore contains copied code.
-
-- **On-Device Signing, Certs & Entitlements:** [RyukSign](https://github.com/faroukbmiled/RyukSign), [Ksign](https://github.com/Nyasami/Ksign), [KorSign](https://github.com/korboybeats/KorSign), [DefianceSign](https://github.com/Ventspew/DefianceSign)
-- **Storefront UI, IPA Import & Library Flows:** [feather](https://github.com/claration/feather), [NexStore](https://github.com/NexSideloading/NexStore)
-- **Device Pairing, Provisioning & Delivery:** Odysseus (search reference), [SignOs](https://github.com/ihateios/SignOs)
-- **Inspection & Developer Tooling:** [Quill](https://github.com/NuzProjects/Quill)
-
 ---
 
 ## Roadmap
