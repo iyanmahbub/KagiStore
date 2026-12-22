@@ -48,7 +48,7 @@ Browse apps from trusted repositories, import your own IPA packages, manage sign
 
 ## Demo
 
-<!-- Add a GitHub-uploaded .mp4 asset URL on its own line, or uncomment once website/assets/demo.mp4 / demo.gif exists:
+<!-- Demo placeholder: replace with a verified GitHub-uploaded asset URL, or use the local asset path once website/assets/demo.mp4 or demo.gif exists.
 <video src="website/assets/demo.mp4" controls width="100%"></video>
 -->
 
@@ -155,6 +155,15 @@ Browse apps from trusted repositories, import your own IPA packages, manage sign
     </td>
   </tr>
 </table>
+
+### Feature-Wise Reference Sources
+
+These repositories are architectural and capability references for the areas below. They are not source feeds, and their inclusion does not claim that KagiStore contains copied code.
+
+- **On-Device Signing, Certs & Entitlements:** [RyukSign](https://github.com/faroukbmiled/RyukSign), [Ksign](https://github.com/Nyasami/Ksign), [KorSign](https://github.com/korboybeats/KorSign), [DefianceSign](https://github.com/Ventspew/DefianceSign)
+- **Storefront UI, IPA Import & Library Flows:** [feather](https://github.com/claration/feather), [NexStore](https://github.com/NexSideloading/NexStore)
+- **Device Pairing, Provisioning & Delivery:** Odysseus (search reference), [SignOs](https://github.com/ihateios/SignOs)
+- **Inspection & Developer Tooling:** [Quill](https://github.com/NuzProjects/Quill)
 
 ---
 
