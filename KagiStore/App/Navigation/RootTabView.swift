@@ -53,8 +53,7 @@ struct RootTabView: View {
                 applyPendingRoute()
             }
             .onChange(of: selectedTab) { _, tab in
-                guard !mountedTabs.contains(tab) else { return }
-                mountedTabs.insert(tab)
+                mountTabAfterSelection(tab)
             }
             .onChange(of: environment.pendingRoute) { _ in
                 applyPendingRoute()
@@ -121,6 +120,17 @@ struct RootTabView: View {
             )
             .padding(.bottom, 12)
         )
+    }
+
+    /// Defer replacing the selected tab's placeholder until after
+    /// TabView has completed its selection and preference update pass.
+    private func mountTabAfterSelection(_ tab: RootTab) {
+        guard !mountedTabs.contains(tab) else { return }
+        Task { @MainActor in
+            await Task.yield()
+            guard selectedTab == tab, !mountedTabs.contains(tab) else { return }
+            mountedTabs.insert(tab)
+        }
     }
 
     /// Leaves inactive tabs as lightweight placeholders so their
