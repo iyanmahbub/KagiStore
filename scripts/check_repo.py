@@ -234,10 +234,10 @@ REQUIRED_LAYOUT = [
     "KagiStoreKit/Sources/Signing/Engines/Native/Signing/NativeSigner.swift",
     "KagiStoreKit/Sources/Signing/Verification/EmbeddedEntitlements.swift",
     "KagiStoreTests/RegressionTests/SigningModePersistenceTests.swift",
-    # Sibling READMEs: GitHub's file view merges a folder row when the
-    # folder holds exactly one entry, so each folder that contains a
-    # single sub-folder carries a README beside it.
-    ".github/README.md",
+    # Sibling marker files: GitHub's file view merges a folder row when
+    # the folder holds exactly one entry, so folders with a single
+    # sub-folder carry a sibling file to keep the hierarchy visible.
+    ".github/WORKFLOWS.md",
     "KagiStoreKit/Sources/Apps/README.md",
     "KagiStoreKit/Sources/Automation/README.md",
     "KagiStoreKit/Sources/Containers/README.md",

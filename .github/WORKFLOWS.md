@@ -1,4 +1,4 @@
-# GitHub metadata
+# GitHub workflow metadata
 
 Pipeline definitions live in `workflows/` — `ci.yml`, `pages.yml`,
 `release.yml`, and `unsigned-ipa.yml`. Workflow yml files belong
