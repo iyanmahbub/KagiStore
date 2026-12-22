@@ -51,8 +51,8 @@ struct RootTabView: View {
     @State private var selectedTab: RootTab = .today
 
     /// Opt-in launch probe: preserves the root tab shell but replaces
-    /// TodayView (NavigationStack, toolbar, and inline search) with a
-    /// plain label. Pass this argument to distinguish first-tab crashes
+    /// TodayView's catalog body with a plain label. Pass this argument to
+    /// distinguish first-tab crashes
     /// from RootTabView/app-environment crashes. Normal launches are unchanged.
     private var isolatesTodayTab: Bool {
         ProcessInfo.processInfo.arguments.contains(
@@ -148,9 +148,9 @@ struct RootTabView: View {
     }
 }
 
-/// UIKit owns selection and retains a separate SwiftUI host for every tab.
-/// Toolbar, refresh, search, and navigation preferences therefore terminate
-/// at each hosting controller instead of being merged by SwiftUI's TabView.
+/// UIKit owns tab selection and retains a separate SwiftUI host per tab.
+/// Root screens use explicit in-view headers and sheet actions rather than
+/// NavigationStack readers nested beneath the UIKit tab controller.
 @MainActor
 private struct RootTabController: UIViewControllerRepresentable {
     @Binding var selection: RootTab
@@ -231,7 +231,7 @@ private struct RootTabController: UIViewControllerRepresentable {
         case .library:
             screen = AnyView(LibraryView())
         case .search:
-            screen = AnyView(NavigationStack { SearchView() })
+            screen = AnyView(SearchView())
         }
 
         return AnyView(

@@ -27,31 +27,36 @@ struct GamesCatalogView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            navigationContent
-        }
+        navigationContent
         .sheet(item: $selectedApp) { app in
             AnyView(AppDetailsView(app: app))
         }
     }
 
-    /// The navigation container hosts an erased page root. Pull-to-refresh
-    /// lives on the individual scrolling branch, outside the toolbar graph.
+    /// An explicit header keeps navigation preferences out of this root
+    /// tab graph; pull-to-refresh stays on the scrolling content.
     private var navigationContent: AnyView {
         AnyView(
             ZStack {
                 screenBackground()
-                content
-            }
-            .navigationTitle("Games")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await sourceStore.refreshAll() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("Games")
+                            .font(.largeTitle.weight(.bold))
+                        Spacer(minLength: 0)
+                        Button {
+                            Task { await sourceStore.refreshAll() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .disabled(sourceStore.isRefreshing)
+                        .accessibilityLabel("Refresh")
                     }
-                    .disabled(sourceStore.isRefreshing)
+                    .font(.title3)
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal)
+                    .padding(.vertical, 10)
+                    content
                 }
             }
         )

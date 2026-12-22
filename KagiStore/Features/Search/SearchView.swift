@@ -38,6 +38,11 @@ struct SearchView: View {
 
     var body: some View {
         VStack(spacing: 12) {
+            HStack {
+                Text("Search")
+                    .font(.largeTitle.weight(.bold))
+                Spacer(minLength: 0)
+            }
             SearchBarView(
                 text: $searchText,
                 placeholder: "Search apps, sources, certificates")
@@ -67,7 +72,6 @@ struct SearchView: View {
             }
         }
         .padding()
-        .navigationTitle("Search")
         .onSubmit {
             recents.record(searchText)
         }

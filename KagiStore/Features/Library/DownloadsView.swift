@@ -12,6 +12,7 @@ import KagiStoreKit
 struct DownloadsView: View {
     @EnvironmentObject private var downloadStore: DownloadStore
     @EnvironmentObject private var environment: AppEnvironment
+    @Environment(\.dismiss) private var dismiss
 
     @State private var showLinkQR = false
 
@@ -19,6 +20,20 @@ struct DownloadsView: View {
         ZStack {
             screenBackground()
             VStack(spacing: 12) {
+                HStack {
+                    Text("Downloads")
+                        .font(.headline)
+                    Spacer()
+                    Button("Clear") {
+                        downloadStore.clearFinished()
+                    }
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+
                 if let notice = downloadStore.installQueueNotice {
                     Label(notice, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
@@ -48,15 +63,6 @@ struct DownloadsView: View {
                         }
                         .padding()
                     }
-                }
-            }
-        }
-        .navigationTitle("Downloads")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Clear") {
-                    downloadStore.clearFinished()
                 }
             }
         }

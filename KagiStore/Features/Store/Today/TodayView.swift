@@ -21,6 +21,16 @@ struct TodayView: View {
     @State private var selectedCategory: AppCategory?
     @State private var showSourceSheet = false
     @State private var selectedApp: StoreApp?
+    @State private var selectedShelf: ShelfDestination?
+
+    private enum ShelfDestination: String, Identifiable {
+        case categories
+        case charts
+        case collections
+        case featured
+
+        var id: String { rawValue }
+    }
 
     private var results: [SourceCatalog.Entry] {
         let base =
@@ -32,9 +42,7 @@ struct TodayView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            navigationContent
-        }
+        navigationContent
         .sheet(isPresented: $showSourceSheet) {
             AnyView(
                 SourcesView()
@@ -45,39 +53,48 @@ struct TodayView: View {
         .sheet(item: $selectedApp) { app in
             AnyView(AppDetailsView(app: app))
         }
+        .sheet(item: $selectedShelf) { destination in
+            shelfDestination(destination)
+        }
     }
 
-    /// Keep the navigation container's root type erased. Toolbar
-    /// preferences stay inside this page boundary; pull-to-refresh is
-    /// attached to its ScrollView rather than the toolbar-bearing root.
+    /// A local header replaces navigation-bar preferences on the tab root;
+    /// refresh remains attached to the scrolling content below it.
     private var navigationContent: AnyView {
         AnyView(
-            content
-                .screenBackground()
-                .navigationTitle("Today")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showSourceSheet = true
-                    } label: {
-                        Label("Sources", systemImage: "square.stack.3d.up")
+            ZStack {
+                screenBackground()
+                VStack(spacing: 0) {
+                    HStack(spacing: 18) {
+                        Text("Today")
+                            .font(.largeTitle.weight(.bold))
+                        Spacer(minLength: 0)
+                        Button {
+                            showSourceSheet = true
+                        } label: {
+                            Image(systemName: "square.stack.3d.up")
+                        }
+                        .accessibilityLabel("Sources")
+                        Button {
+                            environment.profileRequest = ProfileSheetRequest(target: .hub)
+                        } label: {
+                            Image(systemName: "person.crop.circle")
+                        }
+                        .accessibilityLabel("Profile")
+                        .accessibilityIdentifier("profile.open")
+                        Button {
+                            Task { await sourceStore.refreshAll() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .disabled(sourceStore.isRefreshing)
+                        .accessibilityLabel("Refresh")
                     }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        environment.profileRequest = ProfileSheetRequest(target: .hub)
-                    } label: {
-                        Label("Profile", systemImage: "person.crop.circle")
-                    }
-                    .accessibilityIdentifier("profile.open")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await sourceStore.refreshAll() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(sourceStore.isRefreshing)
+                    .font(.title3)
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal)
+                    .padding(.vertical, 10)
+                    content
                 }
             }
         )
@@ -141,18 +158,10 @@ struct TodayView: View {
                     HStack(spacing: 8) {
                         shelfRoute("Apps", icon: "square.grid.2x2", route: .apps)
                         shelfRoute("Games", icon: "gamecontroller", route: .games)
-                        shelfLink("Categories", icon: "square.grid.3x3") {
-                            CategoriesView()
-                        }
-                        shelfLink("Charts", icon: "chart.bar") {
-                            ChartsView()
-                        }
-                        shelfLink("Collections", icon: "rectangle.stack") {
-                            CollectionsView()
-                        }
-                        shelfLink("Featured", icon: "star") {
-                            FeaturedView()
-                        }
+                        shelfLink("Categories", icon: "square.grid.3x3", destination: .categories)
+                        shelfLink("Charts", icon: "chart.bar", destination: .charts)
+                        shelfLink("Collections", icon: "rectangle.stack", destination: .collections)
+                        shelfLink("Featured", icon: "star", destination: .featured)
                     }
                     .padding(.vertical, 4)
                 }
@@ -182,17 +191,50 @@ struct TodayView: View {
         .buttonStyle(.plain)
     }
 
-    private func shelfLink<Destination: View>(
+    private func shelfLink(
         _ title: String,
         icon: String,
-        @ViewBuilder destination: () -> Destination
+        destination: ShelfDestination
     ) -> some View {
-        NavigationLink {
-            AnyView(destination())
+        Button {
+            selectedShelf = destination
         } label: {
             shelfLabel(title, icon: icon)
         }
         .buttonStyle(.plain)
+    }
+
+    private func shelfDestination(_ destination: ShelfDestination) -> AnyView {
+        let title: String
+        let page: AnyView
+        switch destination {
+        case .categories:
+            title = "Categories"
+            page = AnyView(CategoriesView())
+        case .charts:
+            title = "Charts"
+            page = AnyView(ChartsView())
+        case .collections:
+            title = "Collections"
+            page = AnyView(CollectionsView())
+        case .featured:
+            title = "Featured"
+            page = AnyView(FeaturedView())
+        }
+        return AnyView(
+            VStack(spacing: 0) {
+                HStack {
+                    Text(title)
+                        .font(.headline)
+                    Spacer()
+                    Button("Done") { selectedShelf = nil }
+                }
+                .padding()
+                Divider()
+                page
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        )
     }
 
     private var newsItems: [SourceNewsItem] {

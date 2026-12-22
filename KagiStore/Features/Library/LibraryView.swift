@@ -18,6 +18,7 @@ struct LibraryView: View {
 
     @State private var showImporter = false
     @State private var showDownloads = false
+    @State private var showLibraryDetail = false
     @State private var refreshReport: String?
     @State private var selectedLibraryID: String?
     @State private var isSelectingBatch = false
@@ -54,51 +55,73 @@ struct LibraryView: View {
             if sizeClass == .regular {
                 librarySplit
             } else {
-                libraryStack
+                libraryCompact
             }
         }
         .sheet(isPresented: $showDownloads) {
-            NavigationStack {
-                AnyView(DownloadsView())
+            AnyView(DownloadsView())
+        }
+        .sheet(isPresented: $showLibraryDetail, onDismiss: {
+            selectedLibraryID = nil
+        }) {
+            if let selectedLibraryID {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(
+                            libraryStore.entries.first {
+                                $0.bundleIdentifier == selectedLibraryID
+                            }?.name ?? "App details"
+                        )
+                        .font(.headline)
+                        .lineLimit(1)
+                        Spacer()
+                        Button("Done") { showLibraryDetail = false }
+                    }
+                    .padding()
+                    Divider()
+                    AnyView(LibraryDetailView(bundleIdentifier: selectedLibraryID))
+                        .frame(maxHeight: .infinity)
+                }
+            } else {
+                EmptyView()
             }
         }
     }
 
-    /// Compact width: the push stack the app shipped with. Each row owns
-    /// its concrete erased destination, without a stack-wide route registry.
-    private var libraryStack: some View {
+    /// Compact width: rows select an entry and present its detail in a
+    /// separate sheet instead of registering a stack-wide destination.
+    private var libraryCompact: some View {
         libraryChrome(
             AnyView(
-                NavigationStack {
-                    AnyView(
-                        ZStack {
-                            screenBackground()
-                            rowsList(pushes: true)
-                        }
-                        .navigationTitle("Library")
-                        .toolbar { libraryToolbar }
-                    )
+                ZStack {
+                    screenBackground()
+                    VStack(spacing: 0) {
+                        libraryHeader
+                        rowsList(presentsDetail: true)
+                    }
                 }
             )
         )
     }
 
-    /// Regular width (iPad): each split column has its own erased root,
-    /// separating list toolbar preferences from the detail subtree.
+    /// Regular width (iPad): a plain two-column layout avoids adding a
+    /// second navigation graph beneath the root tab controller.
     private var librarySplit: some View {
         libraryChrome(
             AnyView(
-                NavigationSplitView {
-                    AnyView(
-                        ZStack {
-                            screenBackground()
-                            rowsList(pushes: false)
+                ZStack {
+                    screenBackground()
+                    VStack(spacing: 0) {
+                        libraryHeader
+                        HStack(spacing: 0) {
+                            rowsList(presentsDetail: false)
+                                .frame(minWidth: 280, idealWidth: 360, maxWidth: 420)
+                                .frame(maxHeight: .infinity)
+                            Divider()
+                            splitDetail
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        .navigationTitle("Library")
-                        .toolbar { libraryToolbar }
-                    )
-                } detail: {
-                    AnyView(splitDetail)
+                    }
                 }
             )
         )
@@ -167,65 +190,81 @@ struct LibraryView: View {
         )
     }
 
-    @ToolbarContentBuilder
-    private var libraryToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
+    private var libraryHeader: some View {
+        HStack(spacing: 18) {
+            Text("Library")
+                .font(.largeTitle.weight(.bold))
+            Spacer(minLength: 0)
             Button {
                 showDownloads = true
             } label: {
-                Label("Downloads", systemImage: "arrow.down.circle")
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "arrow.down.circle")
+                    if downloadStore.activeCount > 0 {
+                        Text("\(downloadStore.activeCount)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(4)
+                            .background(Theme.accent, in: Capsule())
+                            .offset(x: 8, y: -8)
+                    }
+                }
             }
-            .badge(downloadStore.activeCount)
+            .accessibilityLabel("Downloads, \(downloadStore.activeCount) active")
+            libraryMenu
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
+        .font(.title3)
+        .foregroundStyle(Theme.accent)
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+    }
+
+    private var libraryMenu: some View {
+        Menu {
+            Button {
+                isSelectingBatch.toggle()
+                if !isSelectingBatch { selectedBatchIDs.removeAll() }
+            } label: {
+                Label(
+                    isSelectingBatch ? "Cancel app selection" : "Select apps",
+                    systemImage: isSelectingBatch ? "xmark.circle" : "checkmark.circle")
+            }
+            if isSelectingBatch {
                 Button {
-                    isSelectingBatch.toggle()
-                    if !isSelectingBatch { selectedBatchIDs.removeAll() }
+                    Task { await signSelectedApps() }
                 } label: {
                     Label(
-                        isSelectingBatch ? "Cancel app selection" : "Select apps",
-                        systemImage: isSelectingBatch ? "xmark.circle" : "checkmark.circle")
+                        "Sign & export \(selectedBatchIDs.count)",
+                        systemImage: "signature")
                 }
-                if isSelectingBatch {
-                    Button {
-                        Task { await signSelectedApps() }
-                    } label: {
-                        Label(
-                            "Sign & export \(selectedBatchIDs.count)",
-                            systemImage: "signature")
-                    }
-                    .disabled(selectedBatchIDs.isEmpty)
-                }
-                Button {
-                    showImporter = true
-                } label: {
-                    Label("Import IPA or TIPA", systemImage: "square.and.arrow.down")
-                }
-                Button {
-                    Task { await refreshAll() }
-                } label: {
-                    Label("Refresh all apps", systemImage: "arrow.triangle.2.circlepath")
-                }
-                Picker(selection: $settingsStore.configuration.librarySort) {
-                    ForEach(
-                        StoreConfiguration.LibrarySort.allCases,
-                        id: \.self
-                    ) { sort in
-                        Text(sort.displayName).tag(sort)
-                    }
-                } label: {
-                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                .disabled(selectedBatchIDs.isEmpty)
+            }
+            Button {
+                showImporter = true
+            } label: {
+                Label("Import IPA or TIPA", systemImage: "square.and.arrow.down")
+            }
+            Button {
+                Task { await refreshAll() }
+            } label: {
+                Label("Refresh all apps", systemImage: "arrow.triangle.2.circlepath")
+            }
+            Picker(selection: $settingsStore.configuration.librarySort) {
+                ForEach(StoreConfiguration.LibrarySort.allCases, id: \.self) { sort in
+                    Text(sort.displayName).tag(sort)
                 }
             } label: {
-                Label("Add", systemImage: "plus")
+                Label("Sort", systemImage: "arrow.up.arrow.down")
             }
+        } label: {
+            Image(systemName: "plus.circle")
         }
+        .accessibilityLabel("Library actions")
     }
 
     /// The list column: identical content in both containers; only
     /// the row interaction differs (push vs selection).
-    private func rowsList(pushes: Bool) -> some View {
+    private func rowsList(presentsDetail: Bool) -> some View {
         Group {
             if libraryStore.entries.isEmpty && environment.activeImports.isEmpty
                 && libraryStore.persistenceError == nil
@@ -254,7 +293,7 @@ struct LibraryView: View {
                             updatesBanner
                         }
                         ForEach(entries) { entry in
-                            entryRow(entry, pushes: pushes)
+                            entryRow(entry, presentsDetail: presentsDetail)
                         }
                     }
                     .padding()
@@ -270,7 +309,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private func entryRow(_ entry: LibraryEntry, pushes: Bool) -> some View {
+    private func entryRow(_ entry: LibraryEntry, presentsDetail: Bool) -> some View {
         if isSelectingBatch {
             Button {
                 if !selectedBatchIDs.insert(entry.bundleIdentifier).inserted {
@@ -289,16 +328,10 @@ struct LibraryView: View {
                 }
             }
             .buttonStyle(.plain)
-        } else if pushes {
-            NavigationLink {
-                AnyView(LibraryDetailView(bundleIdentifier: entry.bundleIdentifier))
-            } label: {
-                LibraryRow(entry: entry)
-            }
-            .buttonStyle(.plain)
         } else {
             Button {
                 selectedLibraryID = entry.bundleIdentifier
+                showLibraryDetail = presentsDetail
             } label: {
                 LibraryRow(entry: entry)
             }
@@ -649,7 +682,7 @@ private struct LibraryDetailView: View {
         Group {
             if let entry {
                 List {
-                    Section("App") {
+                    Section(entry.name) {
                         LabeledContent("Name", value: entry.name)
                         LabeledContent("Bundle ID", value: entry.bundleIdentifier)
                         LabeledContent("Version", value: entry.versionString)
@@ -693,8 +726,6 @@ private struct LibraryDetailView: View {
                         }
                     }
                 }
-                .navigationTitle(entry.name)
-                .navigationBarTitleDisplayMode(.inline)
                 .onAppear(perform: loadInspection)
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active,

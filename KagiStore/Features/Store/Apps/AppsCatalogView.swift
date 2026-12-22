@@ -31,9 +31,7 @@ struct AppsCatalogView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            navigationContent
-        }
+        navigationContent
         .sheet(isPresented: $showSourceSheet) {
             AnyView(
                 SourcesView()
@@ -58,31 +56,36 @@ struct AppsCatalogView: View {
         }
     }
 
-    /// Isolates toolbar preferences from scroll refresh and modal hosts;
-    /// NavigationStack sees one erased page root instead of the full
-    /// ModifiedContent tree for the catalog screen.
+    /// Explicit tab header avoids propagating navigation toolbar
+    /// preferences into the root tab controller's view graph.
     private var navigationContent: AnyView {
         AnyView(
             ZStack {
                 screenBackground()
-                content
-            }
-            .navigationTitle("Apps")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showSourceSheet = true
-                    } label: {
-                        Label("Sources", systemImage: "square.stack.3d.up")
+                VStack(spacing: 0) {
+                    HStack(spacing: 18) {
+                        Text("Apps")
+                            .font(.largeTitle.weight(.bold))
+                        Spacer(minLength: 0)
+                        Button {
+                            showSourceSheet = true
+                        } label: {
+                            Image(systemName: "square.stack.3d.up")
+                        }
+                        .accessibilityLabel("Sources")
+                        Button {
+                            Task { await sourceStore.refreshAll() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .disabled(sourceStore.isRefreshing)
+                        .accessibilityLabel("Refresh")
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await sourceStore.refreshAll() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(sourceStore.isRefreshing)
+                    .font(.title3)
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal)
+                    .padding(.vertical, 10)
+                    content
                 }
             }
         )
