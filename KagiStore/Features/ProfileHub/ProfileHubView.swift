@@ -54,7 +54,7 @@ func profileDestination(
     case .hub:
         AnyView(ProfileHubView())
     case .signing:
-        AnyView(NavigationStack { SigningModeView() })
+        AnyView(SigningModeSheet())
     case .certificates:
         AnyView(CertificatesView())
     case .accounts:
@@ -63,6 +63,26 @@ func profileDestination(
         AnyView(ToolsView(initial: tool))
     case .settings:
         AnyView(SettingsView())
+    }
+}
+
+private struct SigningModeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Signing Mode")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Done") { dismiss() }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 12)
+            SigningModeView()
+        }
+        .background(screenBackground())
     }
 }
 

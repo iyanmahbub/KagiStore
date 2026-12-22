@@ -55,6 +55,56 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(results, ["Alpha App", "Alpha Cert", "Alpha Source"])
     }
 
+    func testLibraryFiltersRunInTheQueryService() async {
+        let imported = LibraryEntry(
+            bundleIdentifier: "test.imported",
+            name: "Imported",
+            versionString: "1.0",
+            origin: .file)
+        let installed = LibraryEntry(
+            bundleIdentifier: "test.installed",
+            name: "Installed",
+            versionString: "1.0",
+            origin: .link,
+            packageURL: URL(fileURLWithPath: "/tmp/installed.ipa"),
+            status: .installed,
+            signedWith: "Test Identity")
+        var update = LibraryEntry(
+            bundleIdentifier: "test.update",
+            name: "Update",
+            versionString: "1.0",
+            origin: .source(URL(string: "https://filters.test/feed.json")!),
+            packageURL: URL(fileURLWithPath: "/tmp/update.ipa"),
+            status: .ready,
+            signedWith: "Test Identity")
+        update.updateAvailableVersion = "2.0"
+        let entries = [imported, installed, update]
+        let service = LibraryListQueryService()
+
+        func identifiers(for filter: LibraryListFilter, revision: UInt64) async -> [String] {
+            await service.sortedEntries(
+                entries,
+                revision: revision,
+                sort: .name,
+                filter: filter)
+            .map(\.bundleIdentifier)
+        }
+
+        let installedIDs = await identifiers(for: .installed, revision: 101)
+        let importedIDs = await identifiers(for: .imported, revision: 102)
+        let signedIDs = await identifiers(for: .signed, revision: 103)
+        let downloadedIDs = await identifiers(for: .downloaded, revision: 104)
+        let updateIDs = await identifiers(for: .updates, revision: 105)
+        let smartIDs = await identifiers(for: .smart, revision: 106)
+
+        XCTAssertEqual(installedIDs, ["test.installed"])
+        XCTAssertEqual(importedIDs, ["test.imported"])
+        XCTAssertEqual(signedIDs, ["test.installed", "test.update"])
+        XCTAssertEqual(downloadedIDs, ["test.installed", "test.update"])
+        XCTAssertEqual(updateIDs, ["test.update"])
+        XCTAssertEqual(smartIDs, ["test.imported", "test.update"])
+    }
+
     func testLibrarySortActorReturnsStableNameOrderAndReusesRevision() async {
         let entries = [
             LibraryEntry(

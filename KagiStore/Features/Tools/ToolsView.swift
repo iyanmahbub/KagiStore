@@ -104,6 +104,11 @@ struct ToolsView: View {
                 title: "Device Diagnostics",
                 subtitle: "Review privacy-safe device and app state",
                 destination: .diagnostics)
+            toolLink(
+                icon: "bolt.horizontal.circle",
+                title: "Automation",
+                subtitle: "Review App Intents and refresh sources",
+                destination: .automation)
         }
     }
 
@@ -134,6 +139,7 @@ struct ToolsView: View {
         case .files: AnyView(FilesView())
         case .backup: AnyView(BackupView())
         case .diagnostics: AnyView(DeviceDiagnosticsView())
+        case .automation: AnyView(AutomationView())
         }
     }
 
@@ -173,4 +179,5 @@ enum ToolDestination: Hashable {
     case files
     case backup
     case diagnostics
+    case automation
 }

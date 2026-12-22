@@ -78,7 +78,7 @@ final class SourceStore: ObservableObject {
                 guard let entry = client.cachedFeed(for: record.feedURL) else { return nil }
                 return try? parser.parse(entry.body, feedURL: record.feedURL)
             }
-            return SourceCatalog(sources: sources)
+            return await SourceCatalogBuilder.shared.build(sources: sources)
         }.value
         guard generation == catalogBuildGeneration else { return }
         catalog = updatedCatalog

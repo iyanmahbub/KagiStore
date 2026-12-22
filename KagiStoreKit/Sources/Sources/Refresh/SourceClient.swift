@@ -10,7 +10,12 @@ import Foundation
 /// Each caller awaits the shared result; a slow endpoint cannot create an
 /// unbounded fan-out of requests when several screens refresh together.
 private actor SourceRequestCoordinator {
-    private var requests: [URL: Task<AppSource, Error>] = [:]
+    private struct SharedRequest {
+        let task: Task<AppSource, Error>
+        var waiters: Set<UUID>
+    }
+
+    private var requests: [URL: SharedRequest] = [:]
     private var activeByHost: [String: Int] = [:]
     private var waitersByHost: [String: [CheckedContinuation<Void, Never>]] = [:]
     private let maximumPerHost = 4
@@ -19,20 +24,55 @@ private actor SourceRequestCoordinator {
         for url: URL,
         operation: @escaping @Sendable () async throws -> AppSource
     ) async throws -> AppSource {
-        if let existing = requests[url] {
-            return try await existing.value
+        try Task.checkCancellation()
+        let waiterID = UUID()
+        let task: Task<AppSource, Error>
+
+        if var shared = requests[url] {
+            shared.waiters.insert(waiterID)
+            requests[url] = shared
+            task = shared.task
+        } else {
+            let host = url.host?.lowercased() ?? url.absoluteString
+            let created = Task {
+                try await withHostPermit(host, operation: operation)
+            }
+            requests[url] = SharedRequest(task: created, waiters: [waiterID])
+            task = created
         }
 
-        try Task.checkCancellation()
-        let host = url.host?.lowercased() ?? url.absoluteString
-        let task = Task {
-            try await withHostPermit(host, operation: operation)
+        return try await withTaskCancellationHandler {
+            do {
+                let result = try await task.value
+                try Task.checkCancellation()
+                finishWaiter(for: url, id: waiterID)
+                return result
+            } catch {
+                finishWaiter(for: url, id: waiterID)
+                throw error
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(for: url, id: waiterID) }
         }
-        requests[url] = task
-        defer { requests[url] = nil }
-        let result = try await task.value
-        try Task.checkCancellation()
-        return result
+    }
+
+    private func finishWaiter(for url: URL, id: UUID) {
+        guard var shared = requests[url], shared.waiters.remove(id) != nil else { return }
+        if shared.waiters.isEmpty {
+            requests.removeValue(forKey: url)
+        } else {
+            requests[url] = shared
+        }
+    }
+
+    private func cancelWaiter(for url: URL, id: UUID) {
+        guard var shared = requests[url], shared.waiters.remove(id) != nil else { return }
+        if shared.waiters.isEmpty {
+            requests.removeValue(forKey: url)
+            shared.task.cancel()
+        } else {
+            requests[url] = shared
+        }
     }
 
     private func withHostPermit(
@@ -171,6 +211,9 @@ public final class SourceClient: @unchecked Sendable {
                     url: record.feedURL.absoluteString)
             }
         } catch {
+            if Task.isCancelled {
+                throw CancellationError()
+            }
             // Offline is the one failure worth papering over with a cached
             // copy: a transport error or an explicit network-unavailable
             // store error means the feed may still be readable from disk.

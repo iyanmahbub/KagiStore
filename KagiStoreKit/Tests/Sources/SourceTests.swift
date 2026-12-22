@@ -166,6 +166,27 @@ final class SourceTests: XCTestCase {
         XCTAssertTrue(catalog.search("zzz").isEmpty)
     }
 
+    func testCatalogBuilderActorMergesDuplicateBundleIdentifiers() async throws {
+        let firstURL = URL(string: "https://builder.test/first")!
+        let secondURL = URL(string: "https://builder.test/second")!
+        let appA = StoreApp(
+            bundleIdentifier: "com.builder.shared",
+            name: "Shared",
+            versions: [])
+        let appB = StoreApp(
+            bundleIdentifier: "com.builder.shared",
+            name: "Shared",
+            versions: [])
+        let catalog = await SourceCatalogBuilder.shared.build(sources: [
+            AppSource(id: firstURL, name: "First", apps: [appA]),
+            AppSource(id: secondURL, name: "Second", apps: [appB]),
+        ])
+
+        let merged = try XCTUnwrap(catalog.entry(bundleIdentifier: "com.builder.shared"))
+        XCTAssertEqual(catalog.entries.count, 1)
+        XCTAssertEqual(merged.sources.count, 2)
+    }
+
     func testCatalogPrecomputesAlphabeticalCategorySlices() {
         let source = AppSource(
             id: URL(string: "https://catalog.test/feed")!,

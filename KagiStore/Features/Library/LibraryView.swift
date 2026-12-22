@@ -24,12 +24,13 @@ struct LibraryView: View {
     @State private var isSelectingBatch = false
     @State private var selectedBatchIDs: Set<String> = []
     @State private var batchNotice: String?
+    @State private var selectedFilter: LibraryListFilter = .all
     @State private var sortedEntries: [LibraryEntry] = []
 
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var sortTaskID: String {
-        "\(libraryStore.revision)|\(settingsStore.configuration.librarySort.rawValue)"
+        "\(libraryStore.revision)|\(settingsStore.configuration.librarySort.rawValue)|\(selectedFilter.rawValue)"
     }
 
     var body: some View {
@@ -73,7 +74,8 @@ struct LibraryView: View {
             let sorted = await LibraryListQueryService.shared.sortedEntries(
                 snapshot,
                 revision: libraryStore.revision,
-                sort: settingsStore.configuration.librarySort)
+                sort: settingsStore.configuration.librarySort,
+                filter: selectedFilter)
             guard !Task.isCancelled else { return }
             sortedEntries = sorted
         }
@@ -270,27 +272,37 @@ struct LibraryView: View {
                         "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed."
                 )
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        if let persistenceError = libraryStore.persistenceError {
-                            Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
-                                .font(.footnote)
-                                .foregroundStyle(Theme.danger)
-                                .cardStyle()
-                        }
-                        if !environment.activeImports.isEmpty {
-                            ForEach(environment.activeImports) { controller in
-                                LibraryImportProgressRow(controller: controller)
+                VStack(spacing: 0) {
+                    filterBar
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            if let persistenceError = libraryStore.persistenceError {
+                                Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.danger)
+                                    .cardStyle()
+                            }
+                            if !environment.activeImports.isEmpty {
+                                ForEach(environment.activeImports) { controller in
+                                    LibraryImportProgressRow(controller: controller)
+                                }
+                            }
+                            if !libraryStore.updatesAvailable.isEmpty && selectedFilter == .all {
+                                updatesBanner
+                            }
+                            if sortedEntries.isEmpty && environment.activeImports.isEmpty {
+                                ContentUnavailableView(
+                                    selectedFilter == .smart ? "Nothing needs attention" : "No matching apps",
+                                    systemImage: selectedFilter == .updates ? "arrow.down.circle" : "square.stack",
+                                    description: Text("Choose another Library view or add an app to continue."))
+                            } else {
+                                ForEach(sortedEntries) { entry in
+                                    entryRow(entry, presentsDetail: presentsDetail)
+                                }
                             }
                         }
-                        if !libraryStore.updatesAvailable.isEmpty {
-                            updatesBanner
-                        }
-                        ForEach(sortedEntries) { entry in
-                            entryRow(entry, presentsDetail: presentsDetail)
-                        }
+                        .padding()
                     }
-                    .padding()
                 }
             }
         }
@@ -299,6 +311,34 @@ struct LibraryView: View {
             libraryStore.checkForUpdates(
                 catalog: sourceStore.catalog,
                 hasUsableIdentity: environment.signingStore.hasUsableIdentity)
+        }
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(LibraryListFilter.allCases) { filter in
+                    Button {
+                        selectedFilter = filter
+                    } label: {
+                        Label(filter.title, systemImage: filter.systemImage)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(
+                                selectedFilter == filter
+                                    ? Theme.accent.opacity(0.16)
+                                    : Theme.cardBackground,
+                                in: Capsule())
+                            .foregroundStyle(
+                                selectedFilter == filter ? Theme.accent : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedFilter == filter ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
         }
     }
 

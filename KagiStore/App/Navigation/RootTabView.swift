@@ -29,10 +29,10 @@ enum RootTab: String, CaseIterable, Hashable {
 
     var systemImage: String {
         switch self {
-        case .today: "sun.max"
-        case .games: "gamecontroller"
-        case .apps: "square.grid.2x2"
-        case .library: "square.stack"
+        case .today: "sun.max.fill"
+        case .games: "gamecontroller.fill"
+        case .apps: "square.grid.2x2.fill"
+        case .library: "square.stack.fill"
         case .search: "magnifyingglass"
         }
     }
@@ -251,6 +251,7 @@ private struct RootTabController: UIViewControllerRepresentable {
     @MainActor
     final class Coordinator: NSObject, UITabBarControllerDelegate {
         var selection: Binding<RootTab>
+        private var pendingSelectionTask: Task<Void, Never>?
 
         init(selection: Binding<RootTab>) {
             self.selection = selection
@@ -264,7 +265,13 @@ private struct RootTabController: UIViewControllerRepresentable {
             guard RootTab.allCases.indices.contains(index) else { return }
             let tab = RootTab.allCases[index]
             guard selection.wrappedValue != tab else { return }
-            selection.wrappedValue = tab
+            pendingSelectionTask?.cancel()
+            pendingSelectionTask = Task { @MainActor [weak self] in
+                await Task.yield()
+                guard let self, !Task.isCancelled else { return }
+                self.selection.wrappedValue = tab
+                self.pendingSelectionTask = nil
+            }
         }
     }
 }

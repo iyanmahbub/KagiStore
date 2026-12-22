@@ -44,6 +44,24 @@ Browse apps from trusted repositories, import your own IPA packages, manage sign
 
 ---
 
+## Demo
+
+<!--
+Ready-to-paste demo placeholder: upload a real recording to the repository or
+attach it as a GitHub release/discussion asset, then replace this comment with
+its verified repository-relative path or GitHub-provided asset URL.
+
+For a checked-in MP4, use:
+<video controls playsinline preload="metadata" width="100%">
+  <source src="website/assets/demo.mp4" type="video/mp4" />
+</video>
+
+For a checked-in GIF, use:
+![KagiStore demo](website/assets/demo.gif)
+-->
+
+---
+
 ## Installation
 
 > **No computer required.** Install KagiStore directly on your iPhone or iPad through the official website, or download the IPA and use a compatible installer.
@@ -210,7 +228,15 @@ See the [security policy](SECURITY.md) and [project website](website/index.html)
 
 ---
 
-## License & Disclaimer
+## Useful Links
+
+- [Official website](https://iyanmahbub.github.io/KagiStore/)
+- [Installation page](https://iyanmahbub.github.io/KagiStore/install.html)
+- [Latest release](https://github.com/iyanmahbub/KagiStore/releases/latest)
+- [Source code](https://github.com/iyanmahbub/KagiStore)
+- [Security policy](SECURITY.md)
+
+## License
 
 KagiStore is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for the license terms and warranty disclaimer.
 

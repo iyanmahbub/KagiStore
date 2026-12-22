@@ -25,15 +25,16 @@ struct StoreRootBar<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        ZStack {
             Text(title)
-                .font(.largeTitle.weight(.bold))
+                .font(.title2.weight(.bold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
+                .allowsHitTesting(false)
 
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 Button {
                     isShowingSources = true
                 } label: {
@@ -44,22 +45,26 @@ struct StoreRootBar<Trailing: View>: View {
                 .accessibilityLabel("Sources")
                 .accessibilityIdentifier("sources.open")
 
-                trailing
+                Spacer(minLength: 4)
 
-                Button {
-                    environment.profileRequest = ProfileSheetRequest(target: .hub)
-                } label: {
-                    Image(systemName: "person.crop.circle")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                HStack(spacing: 4) {
+                    trailing
+
+                    Button {
+                        environment.profileRequest = ProfileSheetRequest(target: .hub)
+                    } label: {
+                        Image(systemName: "person.crop.circle.fill")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Profile")
+                    .accessibilityIdentifier("profile.open")
                 }
-                .accessibilityLabel("Profile")
-                .accessibilityIdentifier("profile.open")
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.plain)
             .font(.title3)
             .foregroundStyle(Theme.accent)
-            .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
