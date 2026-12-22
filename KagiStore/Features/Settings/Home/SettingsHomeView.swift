@@ -15,7 +15,7 @@ struct SettingsHomeView: View {
         Section("Home") {
             QuickActionsView()
             NavigationLink {
-                DevicesView()
+                AnyView(DevicesView())
             } label: {
                 Label("Devices", systemImage: "desktopcomputer")
             }

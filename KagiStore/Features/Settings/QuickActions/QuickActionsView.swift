@@ -11,8 +11,8 @@ import SwiftUI
 /// installing without a computer.
 struct QuickActionsView: View {
     var body: some View {
-        NavigationLink("Import a package") { ImportView() }
-        NavigationLink("Signing Mode") { SigningModeView() }
-        NavigationLink("On-device install") { OnDeviceView() }
+        NavigationLink("Import a package", destination: AnyView(ImportView()))
+        NavigationLink("Signing Mode", destination: AnyView(SigningModeView()))
+        NavigationLink("On-device install", destination: AnyView(OnDeviceView()))
     }
 }

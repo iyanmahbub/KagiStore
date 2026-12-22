@@ -14,7 +14,7 @@ struct DevicesView: View {
         List {
             Section {
                 NavigationLink {
-                    PairingView()
+                    AnyView(PairingView())
                 } label: {
                     Label("Pairing records", systemImage: "cable.connector")
                 }

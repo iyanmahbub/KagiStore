@@ -101,7 +101,7 @@ struct SettingsView: View {
     private var appearanceSection: some View {
         Section {
             NavigationLink {
-                AppearanceView()
+                AnyView(AppearanceView())
             } label: {
                 HStack {
                     Text("Theme, font & tint")
@@ -331,7 +331,7 @@ struct SettingsView: View {
     private var backupSection: some View {
         Section {
             NavigationLink {
-                BackupView()
+                AnyView(BackupView())
             } label: {
                 Label("Backup & Restore", systemImage: "lock.doc")
             }

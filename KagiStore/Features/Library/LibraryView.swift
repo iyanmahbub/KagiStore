@@ -57,10 +57,15 @@ struct LibraryView: View {
                 libraryStack
             }
         }
+        .sheet(isPresented: $showDownloads) {
+            NavigationStack {
+                AnyView(DownloadsView())
+            }
+        }
     }
 
-    /// Compact width: the push stack the app shipped with. The stack
-    /// sees an erased page root, while its destination is erased as well.
+    /// Compact width: the push stack the app shipped with. Each row owns
+    /// its concrete erased destination, without a stack-wide route registry.
     private var libraryStack: some View {
         libraryChrome(
             AnyView(
@@ -69,9 +74,6 @@ struct LibraryView: View {
                         ZStack {
                             screenBackground()
                             rowsList(pushes: true)
-                                .navigationDestination(for: String.self) { identifier in
-                                    AnyView(LibraryDetailView(bundleIdentifier: identifier))
-                                }
                         }
                         .navigationTitle("Library")
                         .toolbar { libraryToolbar }
@@ -91,9 +93,6 @@ struct LibraryView: View {
                         ZStack {
                             screenBackground()
                             rowsList(pushes: false)
-                                .navigationDestination(isPresented: $showDownloads) {
-                                    AnyView(DownloadsView())
-                                }
                         }
                         .navigationTitle("Library")
                         .toolbar { libraryToolbar }
@@ -291,7 +290,9 @@ struct LibraryView: View {
             }
             .buttonStyle(.plain)
         } else if pushes {
-            NavigationLink(value: entry.bundleIdentifier) {
+            NavigationLink {
+                AnyView(LibraryDetailView(bundleIdentifier: entry.bundleIdentifier))
+            } label: {
                 LibraryRow(entry: entry)
             }
             .buttonStyle(.plain)

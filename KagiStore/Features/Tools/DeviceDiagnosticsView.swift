@@ -48,7 +48,7 @@ struct DeviceDiagnosticsView: View {
                 LabeledContent("Local install server", value: environment.installServer.isRunning ? "Running" : "Stopped")
                 LabeledContent("Recent server requests", value: "\(environment.installServer.recentEvents.count)")
                 NavigationLink {
-                    ActivityView()
+                    AnyView(ActivityView())
                 } label: {
                     Label("Activity and redacted logs", systemImage: "list.bullet.rectangle")
                 }
