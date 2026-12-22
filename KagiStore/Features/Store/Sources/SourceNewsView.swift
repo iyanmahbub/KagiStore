@@ -22,6 +22,12 @@ struct SourceNewsView: View {
     var body: some View {
         AnyView(
             List {
+                Section {
+                    SearchBarView(text: $searchText, placeholder: "Search source news")
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
                 if sourcesWithNews.isEmpty {
                     ContentUnavailableView(
                         "No source news",
@@ -73,7 +79,6 @@ struct SourceNewsView: View {
             .navigationTitle("Source News")
             .navigationBarTitleDisplayMode(.inline)
         )
-        .searchable(text: $searchText, prompt: "Search source news")
     }
 
     private func matches(_ item: SourceNewsItem, source: AppSource) -> Bool {

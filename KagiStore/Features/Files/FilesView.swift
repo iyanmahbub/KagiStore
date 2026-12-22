@@ -667,6 +667,12 @@ private struct ArchiveContentsSheet: View {
     private var archiveContent: AnyView {
         AnyView(
             List {
+                Section {
+                    SearchBarView(text: $filter, placeholder: "Filter archive entries")
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
                 if let status {
                     ContentUnavailableView(
                         "Archive unavailable", systemImage: "exclamationmark.triangle",
@@ -695,7 +701,6 @@ private struct ArchiveContentsSheet: View {
             }
             .navigationTitle(url.lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $filter, prompt: "Filter archive entries")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

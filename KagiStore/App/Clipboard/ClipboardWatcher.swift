@@ -120,11 +120,12 @@ final class ClipboardWatcher {
     }
 
     func start() {
-        guard isEnabled else { return }
+        guard isEnabled, !isWatching else { return }
         isWatching = true
     }
 
     func stop() {
+        guard isWatching || suggestion != nil else { return }
         isWatching = false
         suggestion = nil
     }

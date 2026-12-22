@@ -32,6 +32,12 @@ struct ActivityView: View {
         AnyView(
             List {
                 Section {
+                    SearchBarView(text: $searchText, placeholder: "Filter activity")
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
+                Section {
                     if downloadStore.items.isEmpty {
                         ContentUnavailableView(
                             "No recent jobs",
@@ -86,7 +92,6 @@ struct ActivityView: View {
                 .listStyle(.insetGrouped)
                 .navigationTitle("Activity")
         )
-        .searchable(text: $searchText, prompt: "Filter activity")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Export log", systemImage: "square.and.arrow.up") {

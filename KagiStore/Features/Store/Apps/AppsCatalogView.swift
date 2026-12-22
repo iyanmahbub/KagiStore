@@ -46,17 +46,15 @@ struct AppsCatalogView: View {
             AnyView(AppDetailsView(app: app))
         }
         .onAppear {
-            consumePendingNavigation()
+            schedulePendingNavigation()
         }
         .onChange(of: environment.pendingSourcesOpen) { _, open in
             guard open else { return }
-            environment.pendingSourcesOpen = false
-            showSourceSheet = true
+            schedulePendingNavigation()
         }
         .onChange(of: environment.pendingAppDetail) { _, identifier in
-            guard let identifier else { return }
-            environment.pendingAppDetail = nil
-            presentDetail(identifier)
+            guard identifier != nil else { return }
+            schedulePendingNavigation()
         }
     }
 
@@ -92,14 +90,20 @@ struct AppsCatalogView: View {
 
     /// A deep link can arrive before this tab has ever been shown, so
     /// the flags are checked on appear as well as on change.
-    private func consumePendingNavigation() {
-        if environment.pendingSourcesOpen {
-            environment.pendingSourcesOpen = false
-            showSourceSheet = true
-        }
-        if let identifier = environment.pendingAppDetail {
-            environment.pendingAppDetail = nil
-            presentDetail(identifier)
+    private func schedulePendingNavigation() {
+        Task { @MainActor in
+            // App-detail and source requests can arrive with a deep link
+            // while the tab host is changing selection. Apply them after
+            // that SwiftUI update pass, not from its onChange callback.
+            await Task.yield()
+            if environment.pendingSourcesOpen {
+                environment.pendingSourcesOpen = false
+                showSourceSheet = true
+            }
+            if let identifier = environment.pendingAppDetail {
+                environment.pendingAppDetail = nil
+                presentDetail(identifier)
+            }
         }
     }
 

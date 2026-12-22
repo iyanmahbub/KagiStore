@@ -68,10 +68,11 @@ struct RootTabView: View {
                 profileDestination(request.target, tool: request.tool)
             }
             .onAppear {
-                applyPendingRoute()
+                schedulePendingRoute()
             }
-            .onChange(of: environment.pendingRoute) { _ in
-                applyPendingRoute()
+            .onChange(of: environment.pendingRoute) { _, route in
+                guard route != nil else { return }
+                schedulePendingRoute()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 guard newPhase == .active else { return }
@@ -120,8 +121,19 @@ struct RootTabView: View {
     /// the route resolves to and presents the Profile Hub orbit for
     /// routes whose root tab retired. App-detail and sources flags are
     /// consumed by the Apps tab when it appears.
-    private func applyPendingRoute() {
+    private func schedulePendingRoute() {
         guard let route = environment.pendingRoute else { return }
+        Task { @MainActor in
+            // Route delivery can happen while the shell is reconciling a
+            // tab selection or a scene update. Consume it on the next turn
+            // so published route changes do not re-enter that graph pass.
+            await Task.yield()
+            guard environment.pendingRoute == route else { return }
+            applyPendingRoute(route)
+        }
+    }
+
+    private func applyPendingRoute(_ route: AppRoute) {
         environment.pendingRoute = nil
         selectedTab = route.rootTab
         if route == .sources {
@@ -219,7 +231,7 @@ private struct RootTabController: UIViewControllerRepresentable {
         case .library:
             screen = AnyView(LibraryView())
         case .search:
-            screen = AnyView(NavigationStack { AnyView(SearchView()) })
+            screen = AnyView(NavigationStack { SearchView() })
         }
 
         return AnyView(

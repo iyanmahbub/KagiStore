@@ -206,21 +206,27 @@ final class LibraryStore: ObservableObject {
     /// Marks every entry against the current catalog. A revoked or
     /// expired identity clears every flag it could not sign.
     func checkForUpdates(catalog: SourceCatalog, hasUsableIdentity: Bool) {
-        for index in entries.indices {
+        var updatedEntries = entries
+        for index in updatedEntries.indices {
             guard hasUsableIdentity else {
-                entries[index].updateAvailableVersion = nil
+                updatedEntries[index].updateAvailableVersion = nil
                 continue
             }
             guard
                 let newest = catalog.entry(
-                    bundleIdentifier: entries[index].bundleIdentifier)?.newestVersion,
-                newest.parsedVersion > entries[index].parsedVersion
+                    bundleIdentifier: updatedEntries[index].bundleIdentifier)?.newestVersion,
+                newest.parsedVersion > updatedEntries[index].parsedVersion
             else {
-                entries[index].updateAvailableVersion = nil
+                updatedEntries[index].updateAvailableVersion = nil
                 continue
             }
-            entries[index].updateAvailableVersion = newest.versionString
+            updatedEntries[index].updateAvailableVersion = newest.versionString
         }
+        // Publish once, and only when the result changed. A refresh that
+        // finds the same catalog should not trigger another library graph
+        // update or redundant synchronous persistence write.
+        guard updatedEntries != entries else { return }
+        entries = updatedEntries
         save()
     }
 
