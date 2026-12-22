@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import SwiftUI
+import UIKit
 import KagiStoreKit
 
 /// The root tabs of the five-tab information architecture (M2):
@@ -15,6 +16,26 @@ enum RootTab: String, CaseIterable, Hashable {
     case apps
     case library
     case search
+
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .games: "Games"
+        case .apps: "Apps"
+        case .library: "Library"
+        case .search: "Search"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .today: "sun.max"
+        case .games: "gamecontroller"
+        case .apps: "square.grid.2x2"
+        case .library: "square.stack"
+        case .search: "magnifyingglass"
+        }
+    }
 }
 
 /// The five-tab shell every screen hangs off. Certificates, Tools,
@@ -24,13 +45,10 @@ struct RootTabView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var appearance: AppearanceStore
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var selectedTab: RootTab = .today
-    /// Keep inactive root stacks out of the initial toolbar/search
-    /// preference graph. Mount each tab only when first selected, then
-    /// retain it so that tab-local navigation and search state survive.
-    @State private var mountedTabs: Set<RootTab> = [.today]
 
     /// Opt-in launch probe: preserves the root tab shell but replaces
     /// TodayView (NavigationStack, toolbar, and inline search) with a
@@ -52,9 +70,6 @@ struct RootTabView: View {
             .onAppear {
                 applyPendingRoute()
             }
-            .onChange(of: selectedTab) { _, tab in
-                mountTabAfterSelection(tab)
-            }
             .onChange(of: environment.pendingRoute) { _ in
                 applyPendingRoute()
             }
@@ -65,49 +80,28 @@ struct RootTabView: View {
             }
     }
 
-    /// The tab view and its tab-local selection modifiers stay behind
-    /// an erasure boundary. Global overlays and sheets are hosted above
-    /// that boundary rather than propagating preferences through TabView.
-    private var tabHost: AnyView {
-        AnyView(
-            TabView(selection: $selectedTab) {
-                mountedTab(.today) {
-                    if isolatesTodayTab {
-                        Text("KagiStore diagnostic: Today tab body isolated")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .accessibilityIdentifier("launch-diagnostic.minimal-today")
-                    } else {
-                        TodayView()
-                    }
-                }
-                .tabItem { Label("Today", systemImage: "sun.max") }
-                .tag(RootTab.today)
-
-                mountedTab(.games) { GamesCatalogView() }
-                    .tabItem { Label("Games", systemImage: "gamecontroller") }
-                    .tag(RootTab.games)
-
-                mountedTab(.apps) { AppsCatalogView() }
-                    .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
-                    .tag(RootTab.apps)
-
-                mountedTab(.library) { LibraryView() }
-                    .tabItem { Label("Library", systemImage: "square.stack") }
-                    .badge(downloadStore.activeCount)
-                    .tag(RootTab.library)
-
-                mountedTab(.search) {
-                    NavigationStack { AnyView(SearchView()) }
-                }
-                .tabItem { Label("Search", systemImage: "magnifyingglass") }
-                .tag(RootTab.search)
-            }
-            .tint(Theme.accent)
+    /// UIKit owns tab selection and retains one isolated SwiftUI host per
+    /// tab. A tab switch no longer rebuilds a shared SwiftUI TabView graph
+    /// or swaps placeholder and navigation roots during preference updates.
+    private var tabHost: some View {
+        RootTabController(
+            selection: $selectedTab,
+            activeDownloadCount: downloadStore.activeCount,
+            isolateToday: isolatesTodayTab,
+            environment: environment,
+            sourceStore: sourceStore,
+            libraryStore: environment.libraryStore,
+            downloadStore: downloadStore,
+            signingStore: environment.signingStore,
+            settingsStore: environment.settingsStore,
+            pairingStore: environment.pairingStore,
+            packageOptionsStore: environment.packageOptionsStore,
+            appearance: appearance
         )
     }
 
-    /// Erases the optional overlay host so clipboard presentation does
-    /// not add its own conditional type tree to the TabView preferences.
+    /// Erases the optional overlay host so its conditional prompt tree
+    /// stays outside the independently hosted tab navigation graphs.
     private var clipboardOverlay: AnyView {
         guard let suggestion = environment.clipboardWatcher.suggestion else {
             return AnyView(EmptyView())
@@ -120,33 +114,6 @@ struct RootTabView: View {
             )
             .padding(.bottom, 12)
         )
-    }
-
-    /// Defer replacing the selected tab's placeholder until after
-    /// TabView has completed its selection and preference update pass.
-    private func mountTabAfterSelection(_ tab: RootTab) {
-        guard !mountedTabs.contains(tab) else { return }
-        Task { @MainActor in
-            await Task.yield()
-            guard selectedTab == tab, !mountedTabs.contains(tab) else { return }
-            mountedTabs.insert(tab)
-        }
-    }
-
-    /// Leaves inactive tabs as lightweight placeholders so their
-    /// NavigationStacks, toolbars, and search fields are not mounted
-    /// until selected. Each mounted root is erased at the tab boundary;
-    /// complex navigation pages also establish narrower boundaries
-    /// inside their own stacks and presentation hosts.
-    private func mountedTab<Content: View>(
-        _ tab: RootTab,
-        @ViewBuilder content: () -> Content
-    ) -> AnyView {
-        if mountedTabs.contains(tab) {
-            AnyView(content())
-        } else {
-            AnyView(Color.clear.accessibilityHidden(true))
-        }
     }
 
     /// Deep links land as a pending route; the shell selects the tab
@@ -166,6 +133,140 @@ struct RootTabView: View {
                 target: target,
                 tool: route.initialToolDestination)
         }
+    }
+}
+
+/// UIKit owns selection and retains a separate SwiftUI host for every tab.
+/// Toolbar, refresh, search, and navigation preferences therefore terminate
+/// at each hosting controller instead of being merged by SwiftUI's TabView.
+@MainActor
+private struct RootTabController: UIViewControllerRepresentable {
+    @Binding var selection: RootTab
+    let activeDownloadCount: Int
+    let isolateToday: Bool
+    let environment: AppEnvironment
+    let sourceStore: SourceStore
+    let libraryStore: LibraryStore
+    let downloadStore: DownloadStore
+    let signingStore: SigningStore
+    let settingsStore: SettingsStore
+    let pairingStore: PairingStore
+    let packageOptionsStore: PackageOptionsStore
+    let appearance: AppearanceStore
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $selection)
+    }
+
+    func makeUIViewController(context: Context) -> UITabBarController {
+        let controller = UITabBarController()
+        controller.delegate = context.coordinator
+        controller.viewControllers = RootTab.allCases.enumerated().map { entry in
+            let (index, tab) = entry
+            let host = UIHostingController(rootView: hostedRoot(for: tab))
+            host.tabBarItem = UITabBarItem(
+                title: tab.title,
+                image: UIImage(systemName: tab.systemImage),
+                tag: index)
+            return host
+        }
+        controller.selectedIndex = selectedIndex
+        updateTabBar(controller)
+        context.coordinator.selection = $selection
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UITabBarController, context: Context) {
+        context.coordinator.selection = $selection
+        if controller.selectedIndex != selectedIndex {
+            controller.selectedIndex = selectedIndex
+        }
+        updateTabBar(controller)
+    }
+
+    private var selectedIndex: Int {
+        RootTab.allCases.firstIndex(of: selection) ?? 0
+    }
+
+    private func updateTabBar(_ controller: UITabBarController) {
+        let tint = UIColor(Theme.accent)
+        controller.tabBar.tintColor = tint
+        controller.view.tintColor = tint
+        controller.tabBar.unselectedItemTintColor = .secondaryLabel
+        if let libraryIndex = RootTab.allCases.firstIndex(of: .library),
+            let item = controller.tabBar.items?[libraryIndex]
+        {
+            item.badgeValue = activeDownloadCount > 0 ? String(activeDownloadCount) : nil
+        }
+    }
+
+    private func hostedRoot(for tab: RootTab) -> AnyView {
+        let screen: AnyView
+        switch tab {
+        case .today:
+            if isolateToday {
+                screen = AnyView(
+                    Text("KagiStore diagnostic: Today tab body isolated")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("launch-diagnostic.minimal-today"))
+            } else {
+                screen = AnyView(TodayView())
+            }
+        case .games:
+            screen = AnyView(GamesCatalogView())
+        case .apps:
+            screen = AnyView(AppsCatalogView())
+        case .library:
+            screen = AnyView(LibraryView())
+        case .search:
+            screen = AnyView(NavigationStack { AnyView(SearchView()) })
+        }
+
+        return AnyView(
+            HostedTabRoot(content: screen)
+                .environmentObject(environment)
+                .environmentObject(sourceStore)
+                .environmentObject(libraryStore)
+                .environmentObject(downloadStore)
+                .environmentObject(signingStore)
+                .environmentObject(settingsStore)
+                .environmentObject(pairingStore)
+                .environmentObject(packageOptionsStore)
+                .environmentObject(appearance)
+        )
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UITabBarControllerDelegate {
+        var selection: Binding<RootTab>
+
+        init(selection: Binding<RootTab>) {
+            self.selection = selection
+        }
+
+        func tabBarController(
+            _ tabBarController: UITabBarController,
+            didSelect viewController: UIViewController
+        ) {
+            let index = tabBarController.selectedIndex
+            guard RootTab.allCases.indices.contains(index) else { return }
+            let tab = RootTab.allCases[index]
+            guard selection.wrappedValue != tab else { return }
+            selection.wrappedValue = tab
+        }
+    }
+}
+
+/// Applies live theme settings inside each isolated hosting controller.
+@MainActor
+private struct HostedTabRoot: View {
+    let content: AnyView
+    @EnvironmentObject private var appearance: AppearanceStore
+
+    var body: some View {
+        content
+            .tint(Theme.accent)
+            .preferredColorScheme(appearance.effectiveColorScheme)
     }
 }
 
