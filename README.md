@@ -79,82 +79,63 @@ Browse apps from trusted repositories, import your own IPA packages, manage sign
 
 ## Features
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Discover &amp; App Catalog</h3>
-      <ul>
-        <li><b>Unified App Catalog</b> — Browse applications from multiple trusted source feeds in one place.</li>
-        <li><b>Multi-Source Support</b> — Add and manage JSON-based repositories.</li>
-        <li><b>Smart Deduplication</b> — Identify duplicate apps using bundle identifiers.</li>
-        <li><b>Version Awareness</b> — Keep track of available versions.</li>
-        <li><b>Source Attribution</b> — Identify the publishers and repositories providing each app.</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>App &amp; Package Management</h3>
-      <ul>
-        <li><b>IPA Import</b> — Import existing IPA packages into KagiStore.</li>
-        <li><b>Share Sheet Integration</b> — Share supported packages, profiles, certificates, and links from other apps.</li>
-        <li><b>Package Staging</b> — Receive and process imported files through a dedicated staging workflow.</li>
-        <li><b>Package Inspection</b> — Examine supported package metadata and binary information.</li>
-        <li><b>Library Management</b> — Organize app packages and their related information.</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3 id="signing--certificates">Signing &amp; Certificates</h3>
-      <ul>
-        <li><b>P12 Certificate Import</b> — Import your own signing certificates.</li>
-        <li><b>Provisioning Profile Management</b> — Import and use provisioning profiles.</li>
-        <li><b>On-Device Signing</b> — Sign supported packages directly on your device.</li>
-        <li><b>Apple Account Authentication</b> — Authenticate using a user-configured relay.</li>
-        <li><b>Entitlement Processing</b> — Handle application entitlements during signing.</li>
-        <li><b>CMS Signing Structures</b> — Process CMS-based signing data.</li>
-        <li><b>Secure Credential Storage</b> — Store signing secrets using Apple’s Keychain.</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Installation &amp; Delivery</h3>
-      <ul>
-        <li><b>On-Device Installation</b> — Install supported packages through the device workflow.</li>
-        <li><b>Tunnel-Based Delivery</b> — Use structured installation stages through supported device connections.</li>
-        <li><b>OTA Installation</b> — Publish and install using iOS <code>itms-services</code> manifests.</li>
-        <li><b>IPA Export</b> — Export prepared packages for alternative installation workflows.</li>
-        <li><b>Unified Pipeline</b> — Coordinate package validation, signing, packaging, and delivery.</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Signing Maintenance</h3>
-      <ul>
-        <li><b>Profile Expiry Awareness</b> — Track provisioning-profile expiration.</li>
-        <li><b>Profile Refresh Workflow</b> — Support documented profile renewal operations.</li>
-        <li><b>Signing Readiness</b> — Surface relevant readiness information and next steps.</li>
-      </ul>
-      <h3>Native iOS Integration</h3>
-      <ul>
-        <li><b>Share Extension</b> — Receive supported files and links from other apps.</li>
-        <li><b>Home Screen Widgets</b> — Access supported app information through widgets.</li>
-        <li><b>Shortcuts &amp; App Intents</b> — Integrate supported actions with Apple’s automation ecosystem.</li>
-        <li><b>URL Scheme</b> — Open supported app routes using <code>kagistore://</code>.</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Device &amp; Developer Tools</h3>
-      <ul>
-        <li><b>Device Pairing Records</b> — Manage stored pairing information.</li>
-        <li><b>JIT Utilities</b> — Access JIT-related scripts and tooling.</li>
-        <li><b>GPX Location Playback</b> — Use GPX-based location simulation.</li>
-        <li><b>Binary Inspection</b> — Inspect supported architectures and linked libraries.</li>
-        <li><b>FairPlay Detection</b> — Identify FairPlay encryption information.</li>
-        <li><b>Profile Coverage Inspection</b> — Examine profile coverage against application teams.</li>
-      </ul>
-    </td>
-  </tr>
-</table>
+### Discover & App Catalog
+
+- **Unified App Catalog** — Browse applications from multiple trusted source feeds in one place.
+- **Multi-Source Support** — Add and manage JSON-based repositories.
+- **Smart Deduplication** — Identify duplicate apps using bundle identifiers.
+- **Version Awareness** — Keep track of available versions.
+- **Source Attribution** — Identify the publishers and repositories providing each app.
+
+### App & Package Management
+
+- **IPA Import** — Import existing IPA packages into KagiStore.
+- **Share Sheet Integration** — Share supported packages, profiles, certificates, and links from other apps.
+- **Package Staging** — Receive and process imported files through a dedicated staging workflow.
+- **Package Inspection** — Examine supported package metadata and binary information.
+- **Library Management** — Organize app packages and their related information.
+
+<a id="signing--certificates"></a>
+
+### Signing & Certificates
+
+- **P12 Certificate Import** — Import your own signing certificates.
+- **Provisioning Profile Management** — Import and use provisioning profiles.
+- **On-Device Signing** — Sign supported packages directly on your device.
+- **Apple Account Authentication** — Authenticate using a user-configured relay.
+- **Entitlement Processing** — Handle application entitlements during signing.
+- **CMS Signing Structures** — Process CMS-based signing data.
+- **Secure Credential Storage** — Store signing secrets using Apple’s Keychain.
+
+### Installation & Delivery
+
+- **On-Device Installation** — Install supported packages through the device workflow.
+- **Tunnel-Based Delivery** — Use structured installation stages through supported device connections.
+- **OTA Installation** — Publish and install using iOS `itms-services` manifests.
+- **IPA Export** — Export prepared packages for alternative installation workflows.
+- **Unified Pipeline** — Coordinate package validation, signing, packaging, and delivery.
+
+### Signing Maintenance
+
+- **Profile Expiry Awareness** — Track provisioning-profile expiration.
+- **Profile Refresh Workflow** — Support documented profile renewal operations.
+- **Signing Readiness** — Surface relevant readiness information and next steps.
+
+### Native iOS Integration
+
+- **Share Extension** — Receive supported files and links from other apps.
+- **Home Screen Widgets** — Access supported app information through widgets.
+- **Shortcuts & App Intents** — Integrate supported actions with Apple’s automation ecosystem.
+- **URL Scheme** — Open supported app routes using `kagistore://`.
+
+### Device & Developer Tools
+
+- **Device Pairing Records** — Manage stored pairing information.
+- **JIT Utilities** — Access JIT-related scripts and tooling.
+- **GPX Location Playback** — Use GPX-based location simulation.
+- **Binary Inspection** — Inspect supported architectures and linked libraries.
+- **FairPlay Detection** — Identify FairPlay encryption information.
+- **Profile Coverage Inspection** — Examine profile coverage against application teams.
 
 ### Feature-Wise Reference Sources
 
