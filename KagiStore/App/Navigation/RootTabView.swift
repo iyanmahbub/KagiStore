@@ -62,7 +62,14 @@ struct RootTabView: View {
     var body: some View {
         tabHost
             .overlay(alignment: .bottom) {
-                clipboardOverlay
+                if let suggestion = environment.clipboardWatcher.suggestion {
+                    ClipboardImportPrompt(
+                        suggestion: suggestion,
+                        watcher: environment.clipboardWatcher,
+                        downloads: downloadStore
+                    )
+                    .padding(.bottom, 12)
+                }
             }
             .sheet(item: $environment.profileRequest) { request in
                 profileDestination(request.target, tool: request.tool)
@@ -98,22 +105,6 @@ struct RootTabView: View {
             pairingStore: environment.pairingStore,
             packageOptionsStore: environment.packageOptionsStore,
             appearance: appearance
-        )
-    }
-
-    /// Erases the optional overlay host so its conditional prompt tree
-    /// stays outside the independently hosted tab navigation graphs.
-    private var clipboardOverlay: AnyView {
-        guard let suggestion = environment.clipboardWatcher.suggestion else {
-            return AnyView(EmptyView())
-        }
-        return AnyView(
-            ClipboardImportPrompt(
-                suggestion: suggestion,
-                watcher: environment.clipboardWatcher,
-                downloads: downloadStore
-            )
-            .padding(.bottom, 12)
         )
     }
 
@@ -173,16 +164,17 @@ private struct RootTabController: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UITabBarController {
         let controller = UITabBarController()
         controller.delegate = context.coordinator
-        controller.viewControllers = RootTab.allCases.enumerated().map { entry in
-            let (index, tab) = entry
-            let host = UIHostingController(rootView: hostedRoot(for: tab))
-            host.tabBarItem = UITabBarItem(
-                title: tab.title,
-                image: UIImage(systemName: tab.systemImage),
-                tag: index)
-            return host
+        // Keep inactive tabs as UIKit placeholders. Creating five SwiftUI
+        // roots at launch eagerly builds every catalog and its layout graph,
+        // even though only Today is visible. A root is hosted on first select
+        // and then retained by the tab controller.
+        controller.viewControllers = RootTab.allCases.enumerated().map { index, tab in
+            let placeholder = LazyTabPlaceholderController()
+            placeholder.tabBarItem = tabBarItem(for: tab, index: index)
+            return placeholder
         }
         controller.selectedIndex = selectedIndex
+        installHostIfNeeded(in: controller, at: selectedIndex)
         updateTabBar(controller)
         context.coordinator.selection = $selection
         return controller
@@ -193,7 +185,32 @@ private struct RootTabController: UIViewControllerRepresentable {
         if controller.selectedIndex != selectedIndex {
             controller.selectedIndex = selectedIndex
         }
+        installHostIfNeeded(in: controller, at: selectedIndex)
         updateTabBar(controller)
+    }
+
+    private func tabBarItem(for tab: RootTab, index: Int) -> UITabBarItem {
+        UITabBarItem(
+            title: tab.title,
+            image: UIImage(systemName: tab.systemImage),
+            tag: index)
+    }
+
+    private func installHostIfNeeded(in controller: UITabBarController, at index: Int) {
+        guard RootTab.allCases.indices.contains(index),
+            let existing = controller.viewControllers,
+            existing[index] is LazyTabPlaceholderController
+        else {
+            return
+        }
+        let tab = RootTab.allCases[index]
+        let host = UIHostingController(rootView: hostedRoot(for: tab))
+        host.tabBarItem = tabBarItem(for: tab, index: index)
+        host.view.backgroundColor = .clear
+        var controllers = existing
+        controllers[index] = host
+        controller.setViewControllers(controllers, animated: false)
+        controller.selectedIndex = index
     }
 
     private var selectedIndex: Int {
@@ -275,6 +292,11 @@ private struct RootTabController: UIViewControllerRepresentable {
         }
     }
 }
+
+/// Lightweight tabs remain in UIKit until selected. They carry no SwiftUI
+/// content or observable dependencies, keeping launch layout bounded.
+@MainActor
+private final class LazyTabPlaceholderController: UIViewController {}
 
 /// Applies live theme settings inside each isolated hosting controller.
 @MainActor

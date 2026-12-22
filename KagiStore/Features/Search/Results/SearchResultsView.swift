@@ -6,19 +6,16 @@
 //
 import SwiftUI
 
-/// Result rows for a query; rows render names only until the
-/// catalog feed lands.
+/// Result rows inserted into the search screen's single native List.
 struct SearchResultsView: View {
     let results: [String]
     let onSelect: (String) -> Void
 
     var body: some View {
         if results.isEmpty {
-            ContentUnavailableView(
-                "No Results",
-                systemImage: "questionmark.circle")
+            ContentUnavailableView("No Results", systemImage: "questionmark.circle")
         } else {
-            List(results, id: \.self) { name in
+            ForEach(results, id: \.self) { name in
                 Button {
                     onSelect(name)
                 } label: {
@@ -27,6 +24,7 @@ struct SearchResultsView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(name)
             }
         }
     }

@@ -7,9 +7,8 @@
 import SwiftUI
 import KagiStoreKit
 
-/// Full search host: scopes, filters, recents, and suggestions over
-/// the same stores the rest of the app renders — the surface the
-/// inline Store field drills into.
+/// Full search host. One native List owns the complete screen and its
+/// virtualized results, avoiding nested scroll/layout containers.
 struct SearchView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var libraryStore: LibraryStore
@@ -38,49 +37,17 @@ struct SearchView: View {
     }
 
     var body: some View {
-        ZStack {
-            screenBackground()
-            VStack(spacing: 12) {
-                StoreRootBar(title: "Search") {
-                    EmptyView()
-                }
-                SourceRefreshBanner()
-                SearchBarView(
-                    text: $searchText,
-                    placeholder: "Search apps, sources, certificates")
-                Picker("Scope", selection: $scope) {
-                    ForEach(SearchScope.allCases) { scope in
-                        Text(scope.label).tag(scope)
-                    }
-                }
-                .pickerStyle(.segmented)
-                SearchFiltersView(
-                    sortOrder: $sortOrder,
-                    installedOnly: $installedOnly)
-
-                if searchText.trimmed.isEmpty {
-                    recentsSection
-                } else {
-                    if !matchingSuggestions.isEmpty {
-                        SearchSuggestionsView(suggestions: matchingSuggestions) { term in
-                            searchText = term
-                            recents.record(term)
-                        }
-                    }
-                    SearchResultsView(results: searchResults) { term in
-                        searchText = term
-                        recents.record(term)
-                    }
-                }
-                Spacer(minLength: 0)
+        VStack(spacing: 0) {
+            StoreRootBar(title: "Search") {
+                EmptyView()
             }
-            .padding(.horizontal)
-            .padding(.bottom)
-            .frame(maxWidth: 760)
+
+            searchList
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onSubmit {
-            recents.record(searchText)
-        }
+        .background(Theme.backdrop)
+        .onSubmit { recents.record(searchText) }
         .task(id: searchTaskID) {
             let certificateNames = signingStore.identities.map { $0.commonName ?? $0.label }
             let results = await SearchQueryService.shared.results(
@@ -103,6 +70,39 @@ struct SearchView: View {
             searchResults = results
             matchingSuggestions = suggestions
         }
+    }
+
+    private var searchList: some View {
+        List {
+            SourceRefreshBanner()
+            SearchBarView(text: $searchText, placeholder: "Search apps, sources, certificates")
+            Picker("Scope", selection: $scope) {
+                ForEach(SearchScope.allCases) { scope in
+                    Text(scope.label).tag(scope)
+                }
+            }
+            .pickerStyle(.segmented)
+            SearchFiltersView(sortOrder: $sortOrder, installedOnly: $installedOnly)
+
+            if searchText.trimmed.isEmpty {
+                recentsSection
+            } else {
+                SearchSuggestionsView(suggestions: matchingSuggestions) { term in
+                    searchText = term
+                    recents.record(term)
+                }
+                SearchResultsView(results: searchResults) { term in
+                    searchText = term
+                    recents.record(term)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private var recentsSection: some View {
@@ -128,12 +128,9 @@ struct SearchView: View {
             }
         }
     }
-
-
 }
 
 private extension String {
-    /// Trimmed once so the view code does not repeat the dance.
     var trimmed: String {
         trimmingCharacters(in: .whitespacesAndNewlines)
     }

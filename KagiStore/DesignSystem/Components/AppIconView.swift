@@ -9,70 +9,115 @@ import SwiftUI
 import UIKit
 import ImageIO
 
-/// Remote app icon with a graceful placeholder.
-///
-/// The bitmap is decoded off the main actor and downsampled to the
-/// displayed size, so a five-hundred-pixel source never costs a
-/// five-hundred-pixel row in a scrolling list.
+/// Bounded remote icon host. A UIKit image view avoids building a second
+/// SwiftUI image/layout subtree inside each virtualized catalog row. Source
+/// bytes are fetched asynchronously and downsampled away from the main actor.
 struct AppIconView: View {
     let url: URL?
     var size: CGFloat = 52
 
-    @State private var image: UIImage?
-
     var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                ZStack {
-                    RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                        .fill(Theme.accent.opacity(0.15))
-                    Image(systemName: "app.dashed")
-                        .font(.system(size: size * 0.45, weight: .light))
-                        .foregroundStyle(Theme.accent)
-                }
+        AppIconImageRepresentable(url: url, size: size)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+    }
+}
+
+private struct AppIconImageRepresentable: UIViewRepresentable {
+    let url: URL?
+    let size: CGFloat
+
+    func makeUIView(context: Context) -> AppIconImageHostView {
+        AppIconImageHostView(frame: .zero)
+    }
+
+    func updateUIView(_ view: AppIconImageHostView, context: Context) {
+        view.configure(url: url, points: size)
+    }
+
+    static func dismantleUIView(_ view: AppIconImageHostView, coordinator: ()) {
+        view.cancelLoading()
+    }
+}
+
+@MainActor
+private final class AppIconImageHostView: UIImageView {
+    private var representedURL: URL?
+    private var representedPixelSize = 0
+    private var loadTask: Task<Void, Never>?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentMode = .scaleAspectFill
+        clipsToBounds = true
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        backgroundColor = UIColor(Theme.accent.opacity(0.12))
+        image = Self.placeholder
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(url: URL?, points: CGFloat) {
+        let pixelSize = max(1, Int(points * 3))
+        guard representedURL != url || representedPixelSize != pixelSize else { return }
+        representedURL = url
+        representedPixelSize = pixelSize
+        loadTask?.cancel()
+        image = Self.placeholder
+        guard let url else { return }
+
+        loadTask = Task { [weak self] in
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 15
+            request.cachePolicy = .returnCacheDataElseLoad
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+                !Task.isCancelled
+            else {
+                return
             }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
-        .task(id: url) {
-            image = await Self.downsampledIcon(url: url, points: size)
+
+            let bitmap = await Task.detached(priority: .utility) {
+                Self.downsample(data: data, maxPixelSize: pixelSize)
+            }.value
+            guard !Task.isCancelled, self?.representedURL == url,
+                self?.representedPixelSize == pixelSize
+            else {
+                return
+            }
+            self?.image = bitmap.map(UIImage.init(cgImage:)) ?? Self.placeholder
         }
     }
 
-    /// Decodes `url` at roughly three times the point size — enough for
-    /// any screen this row is drawn on — and never more.
-    private static func downsampledIcon(url: URL?, points: CGFloat) async -> UIImage? {
-        guard let url else { return nil }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 15
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-            (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-            !Task.isCancelled
+    func cancelLoading() {
+        loadTask?.cancel()
+        loadTask = nil
+    }
+
+    private static var placeholder: UIImage? {
+        UIImage(systemName: "app.dashed")?.withTintColor(
+            UIColor(Theme.accent),
+            renderingMode: .alwaysOriginal)
+    }
+
+    nonisolated private static func downsample(data: Data, maxPixelSize: Int) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let bitmap = CGImageSourceCreateThumbnailAtIndex(
+                source,
+                0,
+                options as CFDictionary)
         else {
             return nil
         }
-
-        let maxPixels = Int(points * 3)
-        return await Task.detached(priority: .utility) { () -> UIImage? in
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
-            ]
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                let bitmap = CGImageSourceCreateThumbnailAtIndex(
-                    source,
-                    0,
-                    options as CFDictionary)
-            else {
-                return nil
-            }
-            return UIImage(cgImage: bitmap)
-        }.value
+        return bitmap
     }
 }

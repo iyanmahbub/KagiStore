@@ -85,17 +85,13 @@ struct LibraryView: View {
     /// separate sheet instead of registering a stack-wide destination.
     private var libraryCompact: some View {
         libraryChrome(
-            AnyView(
-                ZStack {
-                    screenBackground()
-                    VStack(spacing: 0) {
-                        libraryHeader
-                        SourceRefreshBanner()
-                            .padding(.horizontal)
-                        rowsList(presentsDetail: true)
-                    }
-                }
-            )
+            VStack(spacing: 0) {
+                libraryHeader
+                SourceRefreshBanner()
+                    .padding(.horizontal)
+                rowsList(presentsDetail: true)
+            }
+            .screenBackground()
         )
     }
 
@@ -103,30 +99,25 @@ struct LibraryView: View {
     /// second navigation graph beneath the root tab controller.
     private var librarySplit: some View {
         libraryChrome(
-            AnyView(
-                ZStack {
-                    screenBackground()
-                    VStack(spacing: 0) {
-                        libraryHeader
-                        SourceRefreshBanner()
-                            .padding(.horizontal)
-                        HStack(spacing: 0) {
-                            rowsList(presentsDetail: false)
-                                .frame(minWidth: 280, idealWidth: 360, maxWidth: 420)
-                                .frame(maxHeight: .infinity)
-                            Divider()
-                            splitDetail
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                    }
+            VStack(spacing: 0) {
+                libraryHeader
+                SourceRefreshBanner()
+                    .padding(.horizontal)
+                HStack(spacing: 0) {
+                    rowsList(presentsDetail: false)
+                        .frame(minWidth: 280, idealWidth: 360, maxWidth: 420)
+                        .frame(maxHeight: .infinity)
+                    Divider()
+                    splitDetail
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            )
+            }
+            .screenBackground()
         )
     }
 
     private var splitDetail: some View {
-        ZStack {
-            screenBackground()
+        Group {
             if let identifier = selectedLibraryID {
                 LibraryDetailView(bundleIdentifier: identifier)
             } else {
@@ -136,13 +127,13 @@ struct LibraryView: View {
                     message: "Pick an app from the list to see its details, updates, and actions.")
             }
         }
+        .background(Theme.backdrop)
     }
 
     /// Importer, refresh report, and import notice — identical in
     /// both containers.
-    private func libraryChrome(_ base: AnyView) -> AnyView {
-        AnyView(
-            base
+    private func libraryChrome<Content: View>(_ base: Content) -> some View {
+        base
             .alert(
                 "Import",
                 isPresented: Binding(
@@ -184,7 +175,6 @@ struct LibraryView: View {
             } message: {
                 Text(batchNotice ?? "")
             }
-        )
     }
 
     private var libraryHeader: some View {
@@ -274,43 +264,43 @@ struct LibraryView: View {
             } else {
                 VStack(spacing: 0) {
                     filterBar
-                    ScrollView {
-                        LazyVStack(spacing: 10) {
-                            if let persistenceError = libraryStore.persistenceError {
-                                Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.danger)
-                                    .cardStyle()
-                            }
-                            if !environment.activeImports.isEmpty {
-                                ForEach(environment.activeImports) { controller in
-                                    LibraryImportProgressRow(controller: controller)
-                                }
-                            }
-                            if !libraryStore.updatesAvailable.isEmpty && selectedFilter == .all {
-                                updatesBanner
-                            }
-                            if sortedEntries.isEmpty && environment.activeImports.isEmpty {
-                                ContentUnavailableView(
-                                    selectedFilter == .smart ? "Nothing needs attention" : "No matching apps",
-                                    systemImage: selectedFilter == .updates ? "arrow.down.circle" : "square.stack",
-                                    description: Text("Choose another Library view or add an app to continue."))
-                            } else {
-                                ForEach(sortedEntries) { entry in
-                                    entryRow(entry, presentsDetail: presentsDetail)
-                                }
+                    List {
+                        if let persistenceError = libraryStore.persistenceError {
+                            Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.danger)
+                                .cardStyle()
+                        }
+                        ForEach(environment.activeImports) { controller in
+                            LibraryImportProgressRow(controller: controller)
+                        }
+                        if !libraryStore.updatesAvailable.isEmpty && selectedFilter == .all {
+                            updatesBanner
+                        }
+                        if sortedEntries.isEmpty && environment.activeImports.isEmpty {
+                            ContentUnavailableView(
+                                selectedFilter == .smart ? "Nothing needs attention" : "No matching apps",
+                                systemImage: selectedFilter == .updates ? "arrow.down.circle" : "square.stack",
+                                description: Text("Choose another Library view or add an app to continue."))
+                        } else {
+                            ForEach(sortedEntries) { entry in
+                                entryRow(entry, presentsDetail: presentsDetail)
                             }
                         }
-                        .padding()
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                    .refreshable {
+                        await sourceStore.refreshCatalogFromCache()
+                        libraryStore.checkForUpdates(
+                            catalog: sourceStore.catalog,
+                            hasUsableIdentity: environment.signingStore.hasUsableIdentity)
                     }
                 }
             }
-        }
-        .refreshable {
-            await sourceStore.refreshCatalogFromCache()
-            libraryStore.checkForUpdates(
-                catalog: sourceStore.catalog,
-                hasUsableIdentity: environment.signingStore.hasUsableIdentity)
         }
     }
 

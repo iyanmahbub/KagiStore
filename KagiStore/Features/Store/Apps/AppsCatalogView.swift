@@ -7,10 +7,9 @@
 import SwiftUI
 import KagiStoreKit
 
-/// Apps tab: the store browse — the merged catalog with inline
-/// search, category chips, and per-app details. Source management
-/// hangs off this bar, and deep links for an app detail or the
-/// sources screen land here.
+/// Apps tab: the merged catalog with inline search, category chips, and
+/// per-app details. A native List provides bounded, virtualized rows on
+/// both iPhone and iPad.
 struct AppsCatalogView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var environment: AppEnvironment
@@ -27,13 +26,28 @@ struct AppsCatalogView: View {
     }
 
     var body: some View {
-        navigationContent
+        VStack(spacing: 0) {
+            StoreRootBar(title: "Apps", sourceSheetPresented: $showSourceSheet) {
+                Button {
+                    Task { await sourceStore.refreshAll() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .disabled(sourceStore.isRefreshing)
+                .accessibilityLabel("Refresh")
+            }
+
+            catalogList
+                .frame(maxWidth: sizeClass == .regular ? 900 : .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Theme.backdrop)
         .sheet(item: $selectedApp) { app in
-            AnyView(AppDetailsView(app: app))
+            AppDetailsView(app: app)
         }
-        .onAppear {
-            schedulePendingNavigation()
-        }
+        .onAppear(perform: schedulePendingNavigation)
         .onChange(of: environment.pendingSourcesOpen) { _, open in
             guard open else { return }
             schedulePendingNavigation()
@@ -53,35 +67,44 @@ struct AppsCatalogView: View {
         }
     }
 
-    /// Shared top bar, while catalog refresh remains an explicit action.
-    private var navigationContent: AnyView {
-        AnyView(
-            ZStack {
-                screenBackground()
-                VStack(spacing: 0) {
-                    StoreRootBar(title: "Apps", sourceSheetPresented: $showSourceSheet) {
-                        Button {
-                            Task { await sourceStore.refreshAll() }
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .disabled(sourceStore.isRefreshing)
-                        .accessibilityLabel("Refresh")
+    private var catalogList: some View {
+        List {
+            SourceRefreshBanner()
+            SearchBarView(text: $searchText, placeholder: "Search apps and developers")
+
+            if sourceStore.catalog.entries.isEmpty {
+                EmptyStateView(
+                    icon: "square.grid.2x2",
+                    title: sourceStore.isRefreshing ? "Loading sources…" : "No apps yet",
+                    message:
+                        "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
+                    .padding(.top, 28)
+            } else {
+                categoryBar
+                ForEach(results, id: \.app.bundleIdentifier) { entry in
+                    Button {
+                        selectedApp = entry.app
+                    } label: {
+                        StoreAppRow(entry: entry)
                     }
-                    content
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(entry.app.name), \(entry.app.developerName ?? "App")")
                 }
             }
-        )
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .refreshable { await sourceStore.refreshAll() }
     }
 
-    /// A deep link can arrive before this tab has ever been shown, so
-    /// pending source and app-detail routes are checked on appear as well as on change.
+    /// A deep link can arrive before this tab has ever been shown, so pending
+    /// source and app-detail routes are checked on appear as well as on change.
     private func schedulePendingNavigation() {
         Task { @MainActor in
-            // Apply navigation after the tab host's update pass, not from
-            // its onChange callback.
             await Task.yield()
             if environment.pendingSourcesOpen {
                 environment.pendingSourcesOpen = false
@@ -95,80 +118,10 @@ struct AppsCatalogView: View {
     }
 
     private func presentDetail(_ bundleIdentifier: String) {
-        guard
-            let entry = sourceStore.catalog.entries.first(where: {
-                $0.app.bundleIdentifier == bundleIdentifier
-            })
-        else { return }
+        guard let entry = sourceStore.catalog.entries.first(where: {
+            $0.app.bundleIdentifier == bundleIdentifier
+        }) else { return }
         selectedApp = entry.app
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if sourceStore.catalog.entries.isEmpty {
-            ScrollView {
-                VStack(spacing: 16) {
-                    SourceRefreshBanner()
-                    SearchBarView(
-                        text: $searchText,
-                        placeholder: "Search apps and developers")
-                    EmptyStateView(
-                        icon: "square.grid.2x2",
-                        title: sourceStore.isRefreshing ? "Loading sources…" : "No apps yet",
-                        message:
-                            "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier."
-                    )
-                    .padding(.top, 60)
-                }
-                .padding(.horizontal)
-            }
-            .refreshable { await sourceStore.refreshAll() }
-        } else {
-            ScrollView {
-                // Same rows, different density: a reflowing grid on
-                // regular-width (iPad), the stack on compact.
-                if sizeClass == .regular {
-                    VStack(spacing: 16) {
-                        SourceRefreshBanner()
-                        SearchBarView(
-                            text: $searchText,
-                            placeholder: "Search apps and developers")
-                        categoryBar
-                        AdaptiveGridLayout(minimumItemWidth: 240) {
-                            ForEach(results, id: \.app.bundleIdentifier) { entry in
-                                appButton(entry)
-                            }
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 24)
-                } else {
-                    LazyVStack(spacing: 16) {
-                        SourceRefreshBanner()
-                        SearchBarView(
-                            text: $searchText,
-                            placeholder: "Search apps and developers")
-                        categoryBar
-                        ForEach(results, id: \.app.bundleIdentifier) { entry in
-                            appButton(entry)
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 24)
-                }
-            }
-            .scrollDismissesKeyboard(.immediately)
-            .refreshable { await sourceStore.refreshAll() }
-        }
-    }
-
-    private func appButton(_ entry: SourceCatalog.Entry) -> some View {
-        Button {
-            selectedApp = entry.app
-        } label: {
-            StoreAppRow(entry: entry)
-        }
-        .buttonStyle(.plain)
     }
 
     private var categoryBar: some View {

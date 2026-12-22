@@ -157,6 +157,12 @@ final class AppEnvironment: ObservableObject {
         guard !bootstrapped else { return }
         bootstrapped = true
 
+        // Restore persisted data and the last accepted source manifests before
+        // optional credential lookup, cleanup, or network work. The refreshed
+        // catalog replaces this snapshot later; a partial failure never clears it.
+        await sourceStore.load()
+        libraryStore.load()
+
         // Keychain access can block on a locked device. Keep it off the main
         // actor so a cold launch still reaches its first interactive frame.
         do {
@@ -170,6 +176,10 @@ final class AppEnvironment: ObservableObject {
         } catch {
             log.notice("credentials", "Optional source authentication could not be restored.")
         }
+
+        // Revalidate in the background as soon as credentials are available;
+        // the cached catalog remains renderable and is retained on failures.
+        Task { await sourceStore.refreshAll() }
 
         // The cleaner is scoped to stale, app-prefixed temporary folders and
         // runs before any install jobs are admitted in this process.
@@ -196,15 +206,12 @@ final class AppEnvironment: ObservableObject {
             log.notice("cleanup", "Stale download partials could not be fully cleaned.")
         }
 
-        await sourceStore.load()
-        libraryStore.load()
         await signingStore.load()
         await pairingStore.reload()
         clipboardWatcher.migrateToOptInDefaultIfNeeded()
         if clipboardWatcher.isEnabled {
             clipboardWatcher.start()
         }
-        await sourceStore.refreshAll()
     }
 
     /// Dispatches `kagistore://` links: pure routes navigate, the rest are
