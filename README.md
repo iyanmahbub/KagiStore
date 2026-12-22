@@ -26,8 +26,10 @@
   </p>
 
   <p>
+    <a href="#demo">Demo</a> •
     <a href="#features">Features</a> •
     <a href="#installation">Installation</a> •
+    <a href="#signing--certificates">Signing</a> •
     <a href="#build-from-source">Build</a> •
     <a href="#roadmap">Roadmap</a> •
     <a href="#security--privacy">Security</a>
@@ -40,24 +42,14 @@
 
 **KagiStore** is an on-device iOS storefront designed to bring app discovery, source management, package handling, code signing, and installation into one cohesive experience.
 
-Browse apps from trusted repositories, import your own IPA packages, manage signing credentials, and install supported applications directly from your iPhone or iPad—whether you prefer installing without a computer or building from source.
+Browse apps from trusted repositories, import your own IPA packages, manage signing credentials, and install supported applications directly from your iPhone or iPad. Whether you prefer installing without a computer or building the application yourself, KagiStore gives you a unified environment for managing your sideloading workflow.
 
 ---
 
 ## Demo
 
-<!--
-Ready-to-paste demo placeholder: upload a real recording to the repository or
-attach it as a GitHub release/discussion asset, then replace this comment with
-its verified repository-relative path or GitHub-provided asset URL.
-
-For a checked-in MP4, use:
-<video controls playsinline preload="metadata" width="100%">
-  <source src="website/assets/demo.mp4" type="video/mp4" />
-</video>
-
-For a checked-in GIF, use:
-![KagiStore demo](website/assets/demo.gif)
+<!-- Add a GitHub-uploaded .mp4 asset URL on its own line, or uncomment once website/assets/demo.mp4 / demo.gif exists:
+<video src="website/assets/demo.mp4" controls width="100%"></video>
 -->
 
 ---
@@ -77,11 +69,11 @@ For a checked-in GIF, use:
 
 | Method | Steps |
 | :--- | :--- |
-| **1. OTA Installation** | Open the official installation page in Safari → Tap **Install via OTA** → Confirm the iOS prompt → Wait for installation. |
-| **2. Direct IPA** | Download the latest KagiStore IPA → Open/share with a compatible on-device installer → Complete installation via its workflow. |
-| **3. Computer-Assisted** | Use a compatible computer-based sideloading tool to install the released IPA. |
+| **Option 1 — OTA Installation** | Open the official installation page in Safari → Tap **Install via OTA** → Confirm the iOS installation prompt → Wait for KagiStore to install. |
+| **Option 2 — Direct IPA Installation** | Download the latest KagiStore IPA → Open or share it with a compatible on-device installer → Complete the installation using the installer’s supported workflow. |
+| **Option 3 — Computer-Assisted Installation** | Use a compatible computer-based sideloading tool to install the released IPA. |
 
-<sub>*Tip: If iOS requests developer trust, go to **Settings → General → VPN & Device Management** and trust the relevant profile.*</sub>
+<sub>*If iOS requests developer trust, go to **Settings → General → VPN & Device Management** and trust the relevant profile.*</sub>
 
 ---
 
@@ -92,45 +84,45 @@ For a checked-in GIF, use:
     <td width="50%" valign="top">
       <h3>Discover &amp; App Catalog</h3>
       <ul>
-        <li><b>Unified App Catalog</b> — Browse apps from multiple trusted source feeds in one place.</li>
+        <li><b>Unified App Catalog</b> — Browse applications from multiple trusted source feeds in one place.</li>
         <li><b>Multi-Source Support</b> — Add and manage JSON-based repositories.</li>
         <li><b>Smart Deduplication</b> — Identify duplicate apps using bundle identifiers.</li>
         <li><b>Version Awareness</b> — Keep track of available versions.</li>
-        <li><b>Source Attribution</b> — Identify publishers and repositories for each app.</li>
+        <li><b>Source Attribution</b> — Identify the publishers and repositories providing each app.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <h3>App &amp; Package Management</h3>
       <ul>
         <li><b>IPA Import</b> — Import existing IPA packages into KagiStore.</li>
-        <li><b>Share Sheet Integration</b> — Share packages, profiles, certificates, and links from other apps.</li>
-        <li><b>Package Staging</b> — Process imported files through a dedicated staging workflow.</li>
-        <li><b>Package Inspection</b> — Examine package metadata and binary information.</li>
-        <li><b>Library Management</b> — Organize app packages and related information.</li>
+        <li><b>Share Sheet Integration</b> — Share supported packages, profiles, certificates, and links from other apps.</li>
+        <li><b>Package Staging</b> — Receive and process imported files through a dedicated staging workflow.</li>
+        <li><b>Package Inspection</b> — Examine supported package metadata and binary information.</li>
+        <li><b>Library Management</b> — Organize app packages and their related information.</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Signing &amp; Certificates</h3>
+      <h3 id="signing--certificates">Signing &amp; Certificates</h3>
       <ul>
         <li><b>P12 Certificate Import</b> — Import your own signing certificates.</li>
-        <li><b>Provisioning Profiles</b> — Import and manage provisioning profiles.</li>
+        <li><b>Provisioning Profile Management</b> — Import and use provisioning profiles.</li>
         <li><b>On-Device Signing</b> — Sign supported packages directly on your device.</li>
-        <li><b>Apple Account Auth</b> — Authenticate via a user-configured relay.</li>
+        <li><b>Apple Account Authentication</b> — Authenticate using a user-configured relay.</li>
         <li><b>Entitlement Processing</b> — Handle application entitlements during signing.</li>
         <li><b>CMS Signing Structures</b> — Process CMS-based signing data.</li>
-        <li><b>Secure Keychain Storage</b> — Store signing secrets in Apple’s Keychain.</li>
+        <li><b>Secure Credential Storage</b> — Store signing secrets using Apple’s Keychain.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <h3>Installation &amp; Delivery</h3>
       <ul>
         <li><b>On-Device Installation</b> — Install supported packages through the device workflow.</li>
-        <li><b>Tunnel-Based Delivery</b> — Structured installation stages over supported connections.</li>
+        <li><b>Tunnel-Based Delivery</b> — Use structured installation stages through supported device connections.</li>
         <li><b>OTA Installation</b> — Publish and install using iOS <code>itms-services</code> manifests.</li>
-        <li><b>IPA Export</b> — Export prepared packages for alternative installers.</li>
-        <li><b>Unified Pipeline</b> — Coordinate validation, signing, packaging, and delivery.</li>
+        <li><b>IPA Export</b> — Export prepared packages for alternative installation workflows.</li>
+        <li><b>Unified Pipeline</b> — Coordinate package validation, signing, packaging, and delivery.</li>
       </ul>
     </td>
   </tr>
@@ -140,14 +132,14 @@ For a checked-in GIF, use:
       <ul>
         <li><b>Profile Expiry Awareness</b> — Track provisioning-profile expiration.</li>
         <li><b>Profile Refresh Workflow</b> — Support documented profile renewal operations.</li>
-        <li><b>Signing Readiness</b> — Surface readiness status and clear next steps.</li>
+        <li><b>Signing Readiness</b> — Surface relevant readiness information and next steps.</li>
       </ul>
       <h3>Native iOS Integration</h3>
       <ul>
         <li><b>Share Extension</b> — Receive supported files and links from other apps.</li>
-        <li><b>Home Screen Widgets</b> — Access supported app info through widgets.</li>
-        <li><b>Shortcuts &amp; App Intents</b> — Integrate with Apple’s automation ecosystem.</li>
-        <li><b>URL Scheme</b> — Open supported routes via <code>kagistore://</code>.</li>
+        <li><b>Home Screen Widgets</b> — Access supported app information through widgets.</li>
+        <li><b>Shortcuts &amp; App Intents</b> — Integrate supported actions with Apple’s automation ecosystem.</li>
+        <li><b>URL Scheme</b> — Open supported app routes using <code>kagistore://</code>.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -158,7 +150,7 @@ For a checked-in GIF, use:
         <li><b>GPX Location Playback</b> — Use GPX-based location simulation.</li>
         <li><b>Binary Inspection</b> — Inspect supported architectures and linked libraries.</li>
         <li><b>FairPlay Detection</b> — Identify FairPlay encryption information.</li>
-        <li><b>Profile Coverage Inspection</b> — Examine profile coverage against app teams.</li>
+        <li><b>Profile Coverage Inspection</b> — Examine profile coverage against application teams.</li>
       </ul>
     </td>
   </tr>
@@ -170,38 +162,24 @@ For a checked-in GIF, use:
 
 > *The following are development goals, not claims of currently available functionality.*
 
-- Advanced source discovery and catalog intelligence
-- More comprehensive signing and provisioning diagnostics
-- Improved installation recovery and resilience
-- Advanced batch operations and download management
-- IPA customization and tweak management
-- Expanded device management and automation
-- Additional installation and file-transfer compatibility
+- Advanced source discovery and catalog intelligence.
+- More comprehensive signing and provisioning diagnostics.
+- Improved installation recovery and resilience.
+- Advanced batch operations and download management.
+- IPA customization and tweak management.
+- Expanded device management and automation.
+- Additional installation and file-transfer compatibility.
 
 ---
 
 ## Build from Source
 
 <details>
-<summary><b>Project Structure</b></summary>
-
-<br />
-
-- `KagiStore/` contains SwiftUI screens, app state, and composition.
-- `KagiStoreKit/` contains reusable domain logic and platform services.
-- `Extensions/` contains Share and Widget extensions; App Intents are part of the app target.
-- `KagiStoreTests/`, `KagiStoreUITests/`, and `KagiStoreKit/Tests/` contain test suites.
-
-The app composes services in `AppEnvironment`. The package does not import UI frameworks. Installation, signing, and downloads use their existing queues and service boundaries.
-
-</details>
-
-<details>
 <summary><b>Project Requirements &amp; Commands</b></summary>
 
 <br />
 
-**Requirements:** iOS 17+ · macOS with compatible Xcode · Swift 6 · XcodeGen · Python 3
+**Requirements:** iOS 17 or later · macOS with compatible Xcode · Swift 6 · XcodeGen · Python 3
 
 ```bash
 git clone https://github.com/iyanmahbub/KagiStore.git
@@ -215,6 +193,20 @@ make archive    # Create a release archive
 ```
 
 Build configurations are Dev, Beta, and Release. App display name, bundle identifiers, application group, URL scheme, repository URLs, and release filename are defined in `config/branding.json`; run `scripts/rebrand.sh` to update shared settings, asset metadata, and eligible Swift headers.
+
+</details>
+
+<details>
+<summary><b>Project Structure</b></summary>
+
+<br />
+
+- `KagiStore/` contains SwiftUI screens, app state, and composition.
+- `KagiStoreKit/` contains reusable domain logic and platform services.
+- `Extensions/` contains Share and Widget extensions; App Intents are part of the app target.
+- `KagiStoreTests/`, `KagiStoreUITests/`, and `KagiStoreKit/Tests/` contain test suites.
+
+The app composes services in `AppEnvironment`. The package does not import UI frameworks. Installation, signing, and downloads use their existing queues and service boundaries.
 
 </details>
 
