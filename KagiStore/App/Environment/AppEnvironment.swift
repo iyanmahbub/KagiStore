@@ -196,7 +196,7 @@ final class AppEnvironment: ObservableObject {
             log.notice("cleanup", "Stale download partials could not be fully cleaned.")
         }
 
-        sourceStore.load()
+        await sourceStore.load()
         libraryStore.load()
         await signingStore.load()
         await pairingStore.reload()

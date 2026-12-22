@@ -12,6 +12,7 @@ import KagiStoreKit
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var entries: [LibraryEntry] = []
+    @Published private(set) var revision: UInt64 = 0
     @Published var importError: String?
     @Published private(set) var persistenceError: String?
 
@@ -39,6 +40,7 @@ final class LibraryStore: ObservableObject {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             entries = try decoder.decode([LibraryEntry].self, from: data)
+            revision &+= 1
             persistenceError = nil
         } catch {
             persistenceError = "The saved Library could not be read. Existing package files were left untouched."
@@ -48,6 +50,7 @@ final class LibraryStore: ObservableObject {
 
     @discardableResult
     func save() -> Bool {
+        revision &+= 1
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

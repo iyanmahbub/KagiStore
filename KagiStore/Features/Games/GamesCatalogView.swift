@@ -18,12 +18,7 @@ struct GamesCatalogView: View {
     @State private var selectedApp: StoreApp?
 
     private var games: [SourceCatalog.Entry] {
-        sourceStore.catalog.entries
-            .filter { $0.app.category == .games }
-            .sorted {
-                $0.app.name.localizedCaseInsensitiveCompare($1.app.name)
-                    == .orderedAscending
-            }
+        sourceStore.catalog.entries(category: .games)
     }
 
     var body: some View {
@@ -33,29 +28,23 @@ struct GamesCatalogView: View {
         }
     }
 
-    /// An explicit header keeps navigation preferences out of this root
-    /// tab graph; pull-to-refresh stays on the scrolling content.
+    /// Shared root controls plus the Games-specific refresh action.
     private var navigationContent: AnyView {
         AnyView(
             ZStack {
                 screenBackground()
                 VStack(spacing: 0) {
-                    HStack {
-                        Text("Games")
-                            .font(.largeTitle.weight(.bold))
-                        Spacer(minLength: 0)
+                    StoreRootBar(title: "Games") {
                         Button {
                             Task { await sourceStore.refreshAll() }
                         } label: {
                             Image(systemName: "arrow.clockwise")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(sourceStore.isRefreshing)
                         .accessibilityLabel("Refresh")
                     }
-                    .font(.title3)
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal)
-                    .padding(.vertical, 10)
                     content
                 }
             }
@@ -66,6 +55,7 @@ struct GamesCatalogView: View {
     private var content: some View {
         if games.isEmpty {
             ScrollView {
+                SourceRefreshBanner()
                 EmptyStateView(
                     icon: "gamecontroller",
                     title: sourceStore.isRefreshing ? "Loading sources…" : "No games yet",
@@ -76,6 +66,7 @@ struct GamesCatalogView: View {
             .refreshable { await sourceStore.refreshAll() }
         } else {
             ScrollView {
+                SourceRefreshBanner()
                 // Same rows, different density: grid on regular
                 // width, stack on compact — one responsive feature.
                 if sizeClass == .regular {

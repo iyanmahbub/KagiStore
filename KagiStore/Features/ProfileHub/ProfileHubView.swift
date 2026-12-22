@@ -73,11 +73,23 @@ func profileDestination(
 /// screens.
 struct ProfileHubView: View {
     @EnvironmentObject private var signingStore: SigningStore
+    @Environment(\.dismiss) private var dismiss
 
     @State private var activeTarget: ProfileTarget?
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Profile")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .accessibilityIdentifier("profile.close")
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 12)
+
             Form {
                 Section {
                     identityOverview
@@ -100,10 +112,12 @@ struct ProfileHubView: View {
                     Text("Device")
                 }
             }
-            .navigationTitle("Profile")
-            .sheet(item: $activeTarget) { target in
-                profileDestination(target)
-            }
+            .scrollContentBackground(.hidden)
+            .background(screenBackground())
+        }
+        .background(screenBackground())
+        .sheet(item: $activeTarget) { target in
+            profileDestination(target)
         }
     }
 

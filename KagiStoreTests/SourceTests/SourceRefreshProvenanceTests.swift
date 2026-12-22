@@ -126,7 +126,7 @@ final class SourceRefreshProvenanceTests: XCTestCase {
             ScriptedHTTP([
                 .ok(etag: "v1", body: feed([("com.a", "1.0"), ("com.b", "1.0")]))
             ]))
-        store.load()
+        await store.load()
         await store.refreshAll()
 
         let record = try XCTUnwrap(store.records.first)
@@ -145,7 +145,7 @@ final class SourceRefreshProvenanceTests: XCTestCase {
                 .ok(etag: "v1", body: feed([("com.a", "1.0"), ("com.c", "1.0")])),
                 .ok(etag: "v2", body: feed([("com.a", "2.0"), ("com.b", "1.0")])),
             ]))
-        store.load()
+        await store.load()
         await store.refreshAll()
         await store.refreshAll()
 
@@ -167,7 +167,7 @@ final class SourceRefreshProvenanceTests: XCTestCase {
                 .fail,
                 .fail,
             ]))
-        store.load()
+        await store.load()
         await store.refreshAll()
         let good = try XCTUnwrap(store.records.first)
         let goodRefreshed = try XCTUnwrap(good.lastRefreshed)
@@ -199,7 +199,7 @@ final class SourceRefreshProvenanceTests: XCTestCase {
                 .fail,
                 .ok(etag: "v1", body: body),
             ]))
-        store.load()
+        await store.load()
         await store.refreshAll()
         await store.refreshAll()
 
@@ -222,7 +222,7 @@ final class SourceRefreshProvenanceTests: XCTestCase {
                 .ok(etag: "v1", body: feed([("com.a", "1.0")])),
                 .notModified,
             ]))
-        store.load()
+        await store.load()
         await store.refreshAll()
         let first = try XCTUnwrap(store.records.first)
         XCTAssertNil(first.lastChange)

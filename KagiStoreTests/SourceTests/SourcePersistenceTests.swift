@@ -10,7 +10,7 @@ import KagiStoreKit
 
 @MainActor
 final class SourcePersistenceTests: XCTestCase {
-    func testCorruptSourceFileIsPreservedAndDoesNotPreventLaunchState() throws {
+    func testCorruptSourceFileIsPreservedAndDoesNotPreventLaunchState() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(
                 "source-restore-\(UUID().uuidString)",
@@ -24,7 +24,7 @@ final class SourcePersistenceTests: XCTestCase {
         try corrupt.write(to: file)
 
         let store = SourceStore(client: SourceClient(), fileURL: file)
-        store.load()
+        await store.load()
 
         XCTAssertTrue(store.records.isEmpty)
         XCTAssertNotNil(store.persistenceError)
@@ -33,7 +33,7 @@ final class SourcePersistenceTests: XCTestCase {
             "corrupt source data must not be silently overwritten")
     }
 
-    func testMissingSourceFileInitializesDefaults() throws {
+    func testMissingSourceFileInitializesDefaults() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(
                 "source-fresh-\(UUID().uuidString)",
@@ -45,7 +45,7 @@ final class SourcePersistenceTests: XCTestCase {
         let file = directory.appendingPathComponent("sources.json")
 
         let store = SourceStore(client: SourceClient(), fileURL: file)
-        store.load()
+        await store.load()
 
         XCTAssertTrue(store.records.isEmpty)
         XCTAssertNil(store.persistenceError)

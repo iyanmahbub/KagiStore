@@ -1,0 +1,87 @@
+//
+//  StoreRootBar.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import SwiftUI
+
+/// Consistent control bar for the five primary tabs. Sources and Profile
+/// stay in the same location on every root screen; tab-specific actions are
+/// supplied by the caller. iOS 26+ uses the system Liquid Glass treatment,
+/// with a material/opaque fallback for iOS 17 and Reduce Transparency.
+struct StoreRootBar<Trailing: View>: View {
+    let title: String
+    let trailing: Trailing
+
+    @EnvironmentObject private var environment: AppEnvironment
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var isShowingSources = false
+
+    init(title: String, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.largeTitle.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(spacing: 4) {
+                Button {
+                    isShowingSources = true
+                } label: {
+                    Image(systemName: "square.stack.3d.up")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Sources")
+                .accessibilityIdentifier("sources.open")
+
+                trailing
+
+                Button {
+                    environment.profileRequest = ProfileSheetRequest(target: .hub)
+                } label: {
+                    Image(systemName: "person.crop.circle")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Profile")
+                .accessibilityIdentifier("profile.open")
+            }
+            .buttonStyle(.plain)
+            .font(.title3)
+            .foregroundStyle(Theme.accent)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background {
+            if reduceTransparency {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Theme.cardBackground)
+            } else if #available(iOS 26.0, *) {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(.clear)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            } else {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(.ultraThinMaterial)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .sheet(isPresented: $isShowingSources) {
+            SourcesView()
+                .frame(maxWidth: sizeClass == .regular ? 520 : .infinity)
+        }
+    }
+}

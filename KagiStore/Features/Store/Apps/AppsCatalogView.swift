@@ -18,28 +18,15 @@ struct AppsCatalogView: View {
 
     @State private var searchText = ""
     @State private var selectedCategory: AppCategory?
-    @State private var showSourceSheet = false
     @State private var selectedApp: StoreApp?
+    @State private var results: [SourceCatalog.Entry] = []
 
-    private var results: [SourceCatalog.Entry] {
-        let base =
-            searchText.isEmpty
-            ? sourceStore.catalog.entries
-            : sourceStore.catalog.search(searchText)
-        guard let selectedCategory else { return base }
-        return base.filter { $0.app.category == selectedCategory }
+    private var resultsTaskID: String {
+        "\(sourceStore.catalogRevision)|\(selectedCategory?.rawValue ?? "all")|\(searchText)"
     }
 
     var body: some View {
         navigationContent
-        .sheet(isPresented: $showSourceSheet) {
-            AnyView(
-                SourcesView()
-                    // A width cap turns the sheet into a side panel
-                    // on iPad instead of a full-screen modal.
-                    .frame(maxWidth: sizeClass == .regular ? 480 : .infinity)
-            )
-        }
         .sheet(item: $selectedApp) { app in
             AnyView(AppDetailsView(app: app))
         }
@@ -54,37 +41,34 @@ struct AppsCatalogView: View {
             guard identifier != nil else { return }
             schedulePendingNavigation()
         }
+        .task(id: resultsTaskID) {
+            let snapshot = sourceStore.catalog
+            let matching = await SourceCatalogSearchService.shared.search(
+                catalog: snapshot,
+                query: searchText,
+                category: selectedCategory)
+            guard !Task.isCancelled else { return }
+            results = matching
+        }
     }
 
-    /// Explicit tab header avoids propagating navigation toolbar
-    /// preferences into the root tab controller's view graph.
+    /// Shared top bar, while catalog refresh remains an explicit action.
     private var navigationContent: AnyView {
         AnyView(
             ZStack {
                 screenBackground()
                 VStack(spacing: 0) {
-                    HStack(spacing: 18) {
-                        Text("Apps")
-                            .font(.largeTitle.weight(.bold))
-                        Spacer(minLength: 0)
-                        Button {
-                            showSourceSheet = true
-                        } label: {
-                            Image(systemName: "square.stack.3d.up")
-                        }
-                        .accessibilityLabel("Sources")
+                    StoreRootBar(title: "Apps") {
                         Button {
                             Task { await sourceStore.refreshAll() }
                         } label: {
                             Image(systemName: "arrow.clockwise")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(sourceStore.isRefreshing)
                         .accessibilityLabel("Refresh")
                     }
-                    .font(.title3)
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal)
-                    .padding(.vertical, 10)
                     content
                 }
             }
@@ -124,6 +108,7 @@ struct AppsCatalogView: View {
         if sourceStore.catalog.entries.isEmpty {
             ScrollView {
                 VStack(spacing: 16) {
+                    SourceRefreshBanner()
                     SearchBarView(
                         text: $searchText,
                         placeholder: "Search apps and developers")
@@ -144,6 +129,7 @@ struct AppsCatalogView: View {
                 // regular-width (iPad), the stack on compact.
                 if sizeClass == .regular {
                     VStack(spacing: 16) {
+                        SourceRefreshBanner()
                         SearchBarView(
                             text: $searchText,
                             placeholder: "Search apps and developers")
@@ -158,6 +144,7 @@ struct AppsCatalogView: View {
                     .padding(.bottom, 24)
                 } else {
                     LazyVStack(spacing: 16) {
+                        SourceRefreshBanner()
                         SearchBarView(
                             text: $searchText,
                             placeholder: "Search apps and developers")
@@ -190,11 +177,7 @@ struct AppsCatalogView: View {
                 CategoryChip(title: "All", isSelected: selectedCategory == nil) {
                     selectedCategory = nil
                 }
-                ForEach(
-                    AppCategory.allCases.filter { category in
-                        sourceStore.catalog.entries.contains { $0.app.category == category }
-                    }, id: \.self
-                ) { category in
+                ForEach(sourceStore.catalog.availableCategories, id: \.self) { category in
                     CategoryChip(
                         title: category.displayName,
                         isSelected: selectedCategory == category

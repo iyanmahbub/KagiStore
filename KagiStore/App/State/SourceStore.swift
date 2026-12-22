@@ -17,6 +17,8 @@ import KagiStoreKit
 final class SourceStore: ObservableObject {
     @Published private(set) var records: [SourceRecord] = []
     @Published private(set) var catalog = SourceCatalog(sources: [])
+    @Published private(set) var catalogRevision: UInt64 = 0
+    @Published private(set) var recordsRevision: UInt64 = 0
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastRefreshErrors: [String: String] = [:]
     @Published private(set) var persistenceError: String?
@@ -25,6 +27,7 @@ final class SourceStore: ObservableObject {
     private let client: SourceClient
     private let log: StoreLog
     private let fileURL: URL
+    private var catalogBuildGeneration = 0
 
     init(client: SourceClient, log: StoreLog = .shared, fileURL: URL? = nil) {
         self.client = client
@@ -39,7 +42,7 @@ final class SourceStore: ObservableObject {
 
     // MARK: - Persistence
 
-    func load() {
+    func load() async {
         do {
             let data = try Data(contentsOf: fileURL)
             let decoded = try JSONDecoder().decode([SourceRecord].self, from: data)
@@ -58,6 +61,33 @@ final class SourceStore: ObservableObject {
             persistenceError = "Saved sources could not be read. The existing file was left untouched."
             log.error("sources", "Saved source records could not be decoded or read.")
         }
+        recordsRevision &+= 1
+        await rebuildCatalogAsync()
+    }
+
+    /// Reads and decodes cached manifests off the main actor so the previous
+    /// accepted catalog is visible before any network refresh begins.
+    private func rebuildCatalogAsync() async {
+        catalogBuildGeneration += 1
+        let generation = catalogBuildGeneration
+        let enabledRecords = records.filter(\.isEnabled)
+        let client = client
+        let updatedCatalog = await Task.detached(priority: .utility) {
+            let parser = SourceManifestParser()
+            let sources = enabledRecords.compactMap { record -> AppSource? in
+                guard let entry = client.cachedFeed(for: record.feedURL) else { return nil }
+                return try? parser.parse(entry.body, feedURL: record.feedURL)
+            }
+            return SourceCatalog(sources: sources)
+        }.value
+        guard generation == catalogBuildGeneration else { return }
+        catalog = updatedCatalog
+        catalogRevision &+= 1
+    }
+
+    /// Rebuilds from accepted cache entries without waiting on network I/O.
+    func refreshCatalogFromCache() async {
+        await rebuildCatalogAsync()
     }
 
     /// Encodes every record, favorites and order included, for backups.
@@ -77,11 +107,13 @@ final class SourceStore: ObservableObject {
         let encoded = try encoder.encode(restored)
         try AtomicFileWriter().write(encoded, to: fileURL)
         records = restored
+        recordsRevision &+= 1
         persistenceError = nil
         rebuildCatalog()
     }
 
     func save() {
+        recordsRevision &+= 1
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -123,6 +155,7 @@ final class SourceStore: ObservableObject {
         records.append(record)
         save()
         await refresh(record)
+        await rebuildCatalogAsync()
         // Persist the provenance the refresh just recorded.
         save()
     }
@@ -144,6 +177,7 @@ final class SourceStore: ObservableObject {
 
     func removeSource(id: URL) {
         records.removeAll { $0.feedURL == id }
+        lastRefreshErrors.removeValue(forKey: id.absoluteString)
         client.clearCache(for: id)
         rebuildCatalog()
         save()
@@ -221,7 +255,7 @@ final class SourceStore: ObservableObject {
                 }
             }
         }
-        rebuildCatalog()
+        await rebuildCatalogAsync()
         save()
     }
 
@@ -229,12 +263,15 @@ final class SourceStore: ObservableObject {
         // Snapshot the previous accepted manifest before the fetch:
         // a 200 overwrites the cache, so this is the baseline the
         // delta is measured against.
-        let previous = client.cachedFeed(for: record.feedURL)
-            .flatMap { entry in
-                try? SourceManifestParser().parse(
-                    entry.body,
-                    feedURL: record.feedURL)
-            }
+        let client = client
+        let previous = await Task.detached(priority: .utility) {
+            client.cachedFeed(for: record.feedURL)
+                .flatMap { entry in
+                    try? SourceManifestParser().parse(
+                        entry.body,
+                        feedURL: record.feedURL)
+                }
+        }.value
         do {
             let source = try await client.fetch(record)
             if let index = records.firstIndex(where: { $0.feedURL == record.feedURL }) {
@@ -269,11 +306,7 @@ final class SourceStore: ObservableObject {
     /// Rebuilds the merged catalog from the sources that are enabled and
     /// have been fetched at least once.
     func rebuildCatalog() {
-        let fetched = records.filter { $0.isEnabled }.compactMap { record -> AppSource? in
-            guard let entry = client.cachedFeed(for: record.feedURL) else { return nil }
-            return try? SourceManifestParser().parse(entry.body, feedURL: record.feedURL)
-        }
-        catalog = SourceCatalog(sources: fetched)
+        Task { await rebuildCatalogAsync() }
     }
 
     /// Looks up one app across the catalog.

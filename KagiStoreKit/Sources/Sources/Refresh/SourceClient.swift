@@ -6,6 +6,67 @@
 //
 import Foundation
 
+/// Coalesces identical feed requests and bounds simultaneous work per host.
+/// Each caller awaits the shared result; a slow endpoint cannot create an
+/// unbounded fan-out of requests when several screens refresh together.
+private actor SourceRequestCoordinator {
+    private var requests: [URL: Task<AppSource, Error>] = [:]
+    private var activeByHost: [String: Int] = [:]
+    private var waitersByHost: [String: [CheckedContinuation<Void, Never>]] = [:]
+    private let maximumPerHost = 4
+
+    func run(
+        for url: URL,
+        operation: @escaping @Sendable () async throws -> AppSource
+    ) async throws -> AppSource {
+        if let existing = requests[url] {
+            return try await existing.value
+        }
+
+        try Task.checkCancellation()
+        let host = url.host?.lowercased() ?? url.absoluteString
+        let task = Task {
+            try await withHostPermit(host, operation: operation)
+        }
+        requests[url] = task
+        defer { requests[url] = nil }
+        let result = try await task.value
+        try Task.checkCancellation()
+        return result
+    }
+
+    private func withHostPermit(
+        _ host: String,
+        operation: @escaping @Sendable () async throws -> AppSource
+    ) async throws -> AppSource {
+        await acquire(host)
+        defer { release(host) }
+        try Task.checkCancellation()
+        return try await operation()
+    }
+
+    private func acquire(_ host: String) async {
+        if (activeByHost[host] ?? 0) < maximumPerHost {
+            activeByHost[host, default: 0] += 1
+            return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            waitersByHost[host, default: []].append(continuation)
+        }
+    }
+
+    private func release(_ host: String) {
+        if var waiters = waitersByHost[host], !waiters.isEmpty {
+            let next = waiters.removeFirst()
+            waitersByHost[host] = waiters.isEmpty ? nil : waiters
+            next.resume()
+        } else {
+            let remaining = (activeByHost[host] ?? 1) - 1
+            activeByHost[host] = remaining > 0 ? remaining : nil
+        }
+    }
+}
+
 /// Fetches source feeds with conditional requests and a disk cache.
 ///
 /// Feed operators publish JSON that changes rarely; `SourceClient` therefore
@@ -29,6 +90,7 @@ public final class SourceClient: @unchecked Sendable {
     private let http: HTTPClient
     private let parser: SourceManifestParser
     private let cacheDirectory: URL
+    private let requestCoordinator = SourceRequestCoordinator()
     private let queue = DispatchQueue(label: "kagistore.sourceclient")
     private let log: StoreLog
 
@@ -63,6 +125,15 @@ public final class SourceClient: @unchecked Sendable {
     public var githubToken: String?
 
     public func fetch(_ record: SourceRecord, allowCacheFallback: Bool = true) async throws -> AppSource {
+        try await requestCoordinator.run(for: record.feedURL) { [self] in
+            try await performFetch(record, allowCacheFallback: allowCacheFallback)
+        }
+    }
+
+    private func performFetch(
+        _ record: SourceRecord,
+        allowCacheFallback: Bool
+    ) async throws -> AppSource {
         var request = URLRequest(url: record.feedURL)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         applyGitHubAuthorization(&request)

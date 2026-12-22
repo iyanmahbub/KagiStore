@@ -38,6 +38,7 @@ private struct SigningStoreLoadSnapshot: Sendable {
 @MainActor
 final class SigningStore: ObservableObject {
     @Published private(set) var identities: [PKCS12Identity] = []
+    @Published private(set) var identityRevision: UInt64 = 0
     @Published private(set) var profiles: [ProvisioningProfile] = []
     /// Every session that has signed in and not been signed out.
     @Published private(set) var accounts: [AccountSession] = []
@@ -198,6 +199,7 @@ final class SigningStore: ObservableObject {
         }.value
 
         identities = snapshot.identities
+        identityRevision &+= 1
         profiles = snapshot.profiles
         accounts = snapshot.accounts
         nativeAppleSessions = snapshot.nativeAppleSessions
@@ -255,6 +257,7 @@ final class SigningStore: ObservableObject {
 
             identities.removeAll { $0.certificateDER == identity.certificateDER }
             identities.append(identity)
+            identityRevision &+= 1
             if let profileData {
                 importProfile(data: profileData)
                 // A pairing that cannot work is worth saying out loud:
@@ -444,6 +447,7 @@ final class SigningStore: ObservableObject {
             profiles.append(profile)
         }
         profiles.sort { $0.expirationDate < $1.expirationDate }
+        identityRevision &+= 1
         lastError = nil
         return prepared.count
     }

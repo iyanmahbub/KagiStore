@@ -166,6 +166,35 @@ final class SourceTests: XCTestCase {
         XCTAssertTrue(catalog.search("zzz").isEmpty)
     }
 
+    func testCatalogPrecomputesAlphabeticalCategorySlices() {
+        let source = AppSource(
+            id: URL(string: "https://catalog.test/feed")!,
+            name: "Catalog",
+            apps: [
+                StoreApp(
+                    bundleIdentifier: "com.games.zulu",
+                    name: "Zulu",
+                    category: .games,
+                    versions: []),
+                StoreApp(
+                    bundleIdentifier: "com.tools.alpha",
+                    name: "Alpha",
+                    category: .utilities,
+                    versions: []),
+                StoreApp(
+                    bundleIdentifier: "com.games.beta",
+                    name: "Beta",
+                    category: .games,
+                    versions: []),
+            ])
+        let catalog = SourceCatalog(sources: [source])
+
+        XCTAssertEqual(catalog.availableCategories, [.games, .utilities])
+        XCTAssertEqual(catalog.entries(category: .games).map(\.app.name), ["Beta", "Zulu"])
+        XCTAssertEqual(catalog.search("beta", category: .games).map(\.app.name), ["Beta"])
+        XCTAssertTrue(catalog.search("alpha", category: .games).isEmpty)
+    }
+
     func testCatalogAppCountAndPublishers() {
         let source = AppSource(
             id: URL(string: "https://a.test/s")!, name: "A",

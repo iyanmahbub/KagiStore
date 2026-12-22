@@ -237,7 +237,7 @@ struct UpdatesView: View {
         guard !isChecking else { return }
         isChecking = true
         await sourceStore.refreshAll()
-        sourceStore.rebuildCatalog()
+        await sourceStore.refreshCatalogFromCache()
         libraryStore.checkForUpdates(
             catalog: sourceStore.catalog,
             hasUsableIdentity: environment.signingStore.hasUsableIdentity)

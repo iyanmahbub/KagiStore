@@ -24,30 +24,12 @@ struct LibraryView: View {
     @State private var isSelectingBatch = false
     @State private var selectedBatchIDs: Set<String> = []
     @State private var batchNotice: String?
+    @State private var sortedEntries: [LibraryEntry] = []
 
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    /// Rows in the order Settings currently asks for.
-    private var entries: [LibraryEntry] {
-        let base = libraryStore.entries
-        switch settingsStore.configuration.librarySort {
-        case .name:
-            return base.sorted {
-                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-            }
-        case .added:
-            return base.sorted { $0.importedAt > $1.importedAt }
-        case .version:
-            return base.sorted { $0.parsedVersion > $1.parsedVersion }
-        case .size:
-            return base.sorted { Self.packageSize($0) > Self.packageSize($1) }
-        }
-    }
-
-    private static func packageSize(_ entry: LibraryEntry) -> Int64 {
-        guard let url = entry.packageURL else { return 0 }
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        return (attributes?[.size] as? Int64) ?? 0
+    private var sortTaskID: String {
+        "\(libraryStore.revision)|\(settingsStore.configuration.librarySort.rawValue)"
     }
 
     var body: some View {
@@ -86,6 +68,15 @@ struct LibraryView: View {
                 EmptyView()
             }
         }
+        .task(id: sortTaskID) {
+            let snapshot = libraryStore.entries
+            let sorted = await LibraryListQueryService.shared.sortedEntries(
+                snapshot,
+                revision: libraryStore.revision,
+                sort: settingsStore.configuration.librarySort)
+            guard !Task.isCancelled else { return }
+            sortedEntries = sorted
+        }
     }
 
     /// Compact width: rows select an entry and present its detail in a
@@ -97,6 +88,8 @@ struct LibraryView: View {
                     screenBackground()
                     VStack(spacing: 0) {
                         libraryHeader
+                        SourceRefreshBanner()
+                            .padding(.horizontal)
                         rowsList(presentsDetail: true)
                     }
                 }
@@ -113,6 +106,8 @@ struct LibraryView: View {
                     screenBackground()
                     VStack(spacing: 0) {
                         libraryHeader
+                        SourceRefreshBanner()
+                            .padding(.horizontal)
                         HStack(spacing: 0) {
                             rowsList(presentsDetail: false)
                                 .frame(minWidth: 280, idealWidth: 360, maxWidth: 420)
@@ -191,32 +186,29 @@ struct LibraryView: View {
     }
 
     private var libraryHeader: some View {
-        HStack(spacing: 18) {
-            Text("Library")
-                .font(.largeTitle.weight(.bold))
-            Spacer(minLength: 0)
-            Button {
-                showDownloads = true
-            } label: {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "arrow.down.circle")
-                    if downloadStore.activeCount > 0 {
-                        Text("\(downloadStore.activeCount)")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(4)
-                            .background(Theme.accent, in: Capsule())
-                            .offset(x: 8, y: -8)
+        StoreRootBar(title: "Library") {
+            HStack(spacing: 0) {
+                Button {
+                    showDownloads = true
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "arrow.down.circle")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                        if downloadStore.activeCount > 0 {
+                            Text("\(downloadStore.activeCount)")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(4)
+                                .background(Theme.accent, in: Capsule())
+                                .offset(x: 5, y: -2)
+                        }
                     }
                 }
+                .accessibilityLabel("Downloads, \(downloadStore.activeCount) active")
+                libraryMenu
             }
-            .accessibilityLabel("Downloads, \(downloadStore.activeCount) active")
-            libraryMenu
         }
-        .font(.title3)
-        .foregroundStyle(Theme.accent)
-        .padding(.horizontal)
-        .padding(.vertical, 10)
     }
 
     private var libraryMenu: some View {
@@ -258,6 +250,8 @@ struct LibraryView: View {
             }
         } label: {
             Image(systemName: "plus.circle")
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("Library actions")
     }
@@ -292,7 +286,7 @@ struct LibraryView: View {
                         if !libraryStore.updatesAvailable.isEmpty {
                             updatesBanner
                         }
-                        ForEach(entries) { entry in
+                        ForEach(sortedEntries) { entry in
                             entryRow(entry, presentsDetail: presentsDetail)
                         }
                     }
@@ -301,7 +295,7 @@ struct LibraryView: View {
             }
         }
         .refreshable {
-            sourceStore.rebuildCatalog()
+            await sourceStore.refreshCatalogFromCache()
             libraryStore.checkForUpdates(
                 catalog: sourceStore.catalog,
                 hasUsableIdentity: environment.signingStore.hasUsableIdentity)
@@ -411,7 +405,7 @@ struct LibraryView: View {
     }
 
     private func refreshAll() async {
-        sourceStore.rebuildCatalog()
+        await sourceStore.refreshCatalogFromCache()
         libraryStore.checkForUpdates(
             catalog: sourceStore.catalog,
             hasUsableIdentity: environment.signingStore.hasUsableIdentity)

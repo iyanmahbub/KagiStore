@@ -24,12 +24,16 @@ final class SmokeTests: XCTestCase {
         app.launch()
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 20))
+        XCTAssertEqual(tabBar.buttons.count, 5, "the primary navigation has exactly five tabs")
+        XCTAssertFalse(tabBar.buttons["Settings"].exists, "Settings is presented from Profile, not as a tab")
 
         for name in ["Games", "Apps", "Library", "Search", "Today"] {
             let tab = tabBar.buttons[name]
             XCTAssertTrue(tab.waitForExistence(timeout: 10), "missing \(name) tab")
             tab.tap()
             XCTAssertTrue(tab.isSelected, "\(name) tab should become selected")
+            XCTAssertTrue(app.buttons["sources.open"].exists, "\(name) should expose Sources")
+            XCTAssertTrue(app.buttons["profile.open"].exists, "\(name) should expose Profile")
         }
 
         app.terminate()

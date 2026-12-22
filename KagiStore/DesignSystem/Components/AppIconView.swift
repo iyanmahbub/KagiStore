@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import Foundation
 import SwiftUI
 import UIKit
 import ImageIO
@@ -46,9 +47,17 @@ struct AppIconView: View {
     /// any screen this row is drawn on — and never more.
     private static func downsampledIcon(url: URL?, points: CGFloat) async -> UIImage? {
         guard let url else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+            (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+            !Task.isCancelled
+        else {
+            return nil
+        }
+
         let maxPixels = Int(points * 3)
         return await Task.detached(priority: .utility) { () -> UIImage? in
-            guard let data = try? Data(contentsOf: url) else { return nil }
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,

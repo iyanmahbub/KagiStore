@@ -36,6 +36,11 @@ public struct SourceCatalog: Sendable {
     public let entries: [Entry]
     /// Bundle identifiers mapped to their merged entry index.
     private let index: [String: Int]
+    /// Alphabetical category slices built once with the catalog, not during
+    /// SwiftUI body evaluation.
+    private let entriesByCategory: [AppCategory: [Entry]]
+    /// Categories represented by at least one catalog entry, in display order.
+    public let availableCategories: [AppCategory]
 
     public init(sources: [AppSource]) {
         self.sources = sources
@@ -70,15 +75,23 @@ public struct SourceCatalog: Sendable {
             built.append(entry)
         }
 
-        self.entries = built.sorted {
+        let sortedEntries = built.sorted {
             $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending
         }
-        // Re-index after the sort.
+        self.entries = sortedEntries
+
+        // Build all stable lookup structures once, away from view rendering.
         var sortedIndex: [String: Int] = [:]
-        for (position, entry) in entries.enumerated() {
+        var categoryEntries: [AppCategory: [Entry]] = [:]
+        for (position, entry) in sortedEntries.enumerated() {
             sortedIndex[entry.app.bundleIdentifier] = position
+            categoryEntries[entry.app.category, default: []].append(entry)
         }
         self.index = sortedIndex
+        self.entriesByCategory = categoryEntries
+        self.availableCategories = AppCategory.allCases.filter {
+            categoryEntries[$0]?.isEmpty == false
+        }
     }
 
     public var appCount: Int { entries.count }
@@ -92,9 +105,17 @@ public struct SourceCatalog: Sendable {
     /// Case-insensitive search over names, subtitles, developers, and
     /// bundle identifiers.
     public func search(_ query: String) -> [Entry] {
+        search(query, category: nil)
+    }
+
+    /// Searches a pre-indexed category slice when one is selected, preserving
+    /// the catalog's stable alphabetical order and avoiding a second filter
+    /// pass in view code.
+    public func search(_ query: String, category: AppCategory?) -> [Entry] {
+        let candidates = category.map { entries(category: $0) } ?? entries
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return entries }
-        return entries.filter { entry in
+        guard !needle.isEmpty else { return candidates }
+        return candidates.filter { entry in
             entry.app.name.localizedCaseInsensitiveContains(needle)
                 || entry.app.subtitle?.localizedCaseInsensitiveContains(needle) == true
                 || entry.app.developerName?.localizedCaseInsensitiveContains(needle) == true
@@ -104,7 +125,7 @@ public struct SourceCatalog: Sendable {
 
     /// Entries restricted to one category.
     public func entries(category: AppCategory) -> [Entry] {
-        entries.filter { $0.app.category == category }
+        entriesByCategory[category] ?? []
     }
 
     /// Every news item from every source, newest first.
