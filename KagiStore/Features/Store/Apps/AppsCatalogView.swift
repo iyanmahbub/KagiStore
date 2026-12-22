@@ -19,6 +19,7 @@ struct AppsCatalogView: View {
     @State private var searchText = ""
     @State private var selectedCategory: AppCategory?
     @State private var selectedApp: StoreApp?
+    @State private var showSourceSheet = false
     @State private var results: [SourceCatalog.Entry] = []
 
     private var resultsTaskID: String {
@@ -58,7 +59,7 @@ struct AppsCatalogView: View {
             ZStack {
                 screenBackground()
                 VStack(spacing: 0) {
-                    StoreRootBar(title: "Apps") {
+                    StoreRootBar(title: "Apps", sourceSheetPresented: $showSourceSheet) {
                         Button {
                             Task { await sourceStore.refreshAll() }
                         } label: {
@@ -76,12 +77,11 @@ struct AppsCatalogView: View {
     }
 
     /// A deep link can arrive before this tab has ever been shown, so
-    /// the flags are checked on appear as well as on change.
+    /// pending source and app-detail routes are checked on appear as well as on change.
     private func schedulePendingNavigation() {
         Task { @MainActor in
-            // App-detail and source requests can arrive with a deep link
-            // while the tab host is changing selection. Apply them after
-            // that SwiftUI update pass, not from its onChange callback.
+            // Apply navigation after the tab host's update pass, not from
+            // its onChange callback.
             await Task.yield()
             if environment.pendingSourcesOpen {
                 environment.pendingSourcesOpen = false

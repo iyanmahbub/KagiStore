@@ -17,10 +17,20 @@ struct StoreRootBar<Trailing: View>: View {
     @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var isShowingSources = false
+    @State private var internalSourceSheetPresented = false
+    private let sourceSheetPresented: Binding<Bool>?
 
-    init(title: String, @ViewBuilder trailing: () -> Trailing) {
+    private var isShowingSources: Binding<Bool> {
+        sourceSheetPresented ?? $internalSourceSheetPresented
+    }
+
+    init(
+        title: String,
+        sourceSheetPresented: Binding<Bool>? = nil,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
         self.title = title
+        self.sourceSheetPresented = sourceSheetPresented
         self.trailing = trailing()
     }
 
@@ -36,7 +46,7 @@ struct StoreRootBar<Trailing: View>: View {
 
             HStack(spacing: 8) {
                 Button {
-                    isShowingSources = true
+                    isShowingSources.wrappedValue = true
                 } label: {
                     Image(systemName: "square.stack.3d.up")
                         .frame(width: 44, height: 44)
@@ -72,19 +82,26 @@ struct StoreRootBar<Trailing: View>: View {
             if reduceTransparency {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(Theme.cardBackground)
-            } else if #available(iOS 26.0, *) {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(.clear)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 20))
             } else {
+                #if compiler(>=6.2)
+                if #available(iOS 26.0, *) {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(.clear)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                } else {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                }
+                #else
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(.ultraThinMaterial)
+                #endif
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 8)
-        .sheet(isPresented: $isShowingSources) {
+        .sheet(isPresented: isShowingSources) {
             SourcesView()
                 .frame(maxWidth: sizeClass == .regular ? 520 : .infinity)
         }
