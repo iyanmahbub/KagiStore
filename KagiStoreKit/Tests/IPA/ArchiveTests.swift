@@ -123,6 +123,83 @@ final class ArchiveTests: XCTestCase {
         XCTAssertFalse(report.exportJSON.contains("PKCS#12"))
     }
 
+    func testInspectionIncludesBoundedDeclaredAppCapabilities() throws {
+        var info: [String: Any] = [
+            "CFBundleIdentifier": "com.example.capabilities",
+            "CFBundleDisplayName": "Capabilities",
+            "CFBundleExecutable": "Capabilities",
+            "CFBundleShortVersionString": "2.1",
+            "CFBundleVersion": "21",
+            "MinimumOSVersion": "17.0",
+            "DTSDKName": "iphoneos18.0",
+            "DTXcode": "1600",
+            "UIDeviceFamily": [1, 2],
+            "UIBackgroundModes": (0..<80).map { "mode-\($0)" },
+            "UIFileSharingEnabled": true,
+            "CFBundleURLTypes": [["CFBundleURLSchemes": ["demo", "demo-app", "demo"]]],
+            "NSCameraUsageDescription": String(repeating: "Camera reason. ", count: 300),
+        ]
+        for index in 0..<70 {
+            info["NSCustom\(index)UsageDescription"] = "Custom access reason \(index)."
+        }
+        let infoData = try PropertyListSerialization.data(
+            fromPropertyList: info, format: .xml, options: 0)
+        var writer = ZipArchiveWriter()
+        try writer.addFile(
+            path: "Payload/Capabilities.app/Info.plist", data: infoData)
+        try writer.addFile(
+            path: "Payload/Capabilities.app/en.lproj/Localizable.strings",
+            data: Data("\"hello\" = \"Hello\";".utf8))
+        try writer.addFile(
+            path: "Payload/Capabilities.app/fr.lproj/Localizable.strings",
+            data: Data("\"hello\" = \"Bonjour\";".utf8))
+        try writer.addFile(
+            path: "Payload/Capabilities.app/Base.lproj/Localizable.strings",
+            data: Data("\"hello\" = \"Hello\";".utf8))
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("declared-capabilities-\(UUID().uuidString).ipa")
+        let packageData = try writer.serialized()
+        try packageData.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let inspector = IPAInspector()
+        let fileBackedInfo = try inspector.inspect(contentsOf: url)
+        let inMemoryInfo = try inspector.inspect(packageData)
+        XCTAssertEqual(
+            fileBackedInfo.privacyUsageDescriptions, inMemoryInfo.privacyUsageDescriptions)
+        XCTAssertEqual(fileBackedInfo.backgroundModes, inMemoryInfo.backgroundModes)
+        XCTAssertEqual(fileBackedInfo.urlSchemes, inMemoryInfo.urlSchemes)
+        let report = try IPAInspectionService().inspect(url)
+        XCTAssertEqual(report.registeredURLSchemes, ["demo", "demo-app"])
+        XCTAssertEqual(report.backgroundModes?.count, 64)
+        XCTAssertEqual(report.supportedDeviceFamilies, ["iPad", "iPhone"])
+        XCTAssertEqual(report.fileSharingEnabled, true)
+        XCTAssertEqual(report.builtWithSDK, "iphoneos18.0")
+        XCTAssertEqual(report.builtWithXcode, "1600")
+        XCTAssertEqual(report.localizationIdentifiers, ["en", "fr"])
+        let privacyUsages = try XCTUnwrap(report.privacyUsageDescriptions)
+        XCTAssertEqual(privacyUsages.count, 64)
+        XCTAssertTrue(privacyUsages.allSatisfy { $0.reason.count <= 2_048 })
+        XCTAssertTrue(report.exportJSON.contains("NSCameraUsageDescription"))
+        XCTAssertNil(report.embeddedProfile)
+
+        var legacyExport = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(report.exportJSON.utf8)) as? [String: Any])
+        for key in [
+            "privacyUsageDescriptions", "backgroundModes", "registeredURLSchemes",
+            "supportedDeviceFamilies", "localizationIdentifiers", "fileSharingEnabled",
+            "builtWithSDK", "builtWithXcode",
+        ] {
+            legacyExport.removeValue(forKey: key)
+        }
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyExport)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let legacyReport = try decoder.decode(IPAInspectionReport.self, from: legacyData)
+        XCTAssertNil(legacyReport.privacyUsageDescriptions)
+        XCTAssertNil(legacyReport.backgroundModes)
+    }
+
     func testCompatibilityFindingsAlwaysCarryComponentEvidenceAndRemediation() throws {
         var writer = ZipArchiveWriter()
         try writer.addFile(

@@ -124,6 +124,58 @@ struct IPAInspectionView: View {
             if !report.architectures.isEmpty {
                 LabeledContent("Architectures", value: report.architectures.joined(separator: ", "))
             }
+            if let sdk = report.builtWithSDK {
+                LabeledContent("Built with SDK", value: sdk)
+            }
+            if let xcode = report.builtWithXcode {
+                LabeledContent("Xcode build", value: xcode)
+            }
+            if !report.supportedDeviceFamilies.isEmpty {
+                LabeledContent(
+                    "Declared device families",
+                    value: report.supportedDeviceFamilies.joined(separator: ", "))
+            }
+            if let fileSharingEnabled = report.fileSharingEnabled {
+                LabeledContent("File sharing declared", value: fileSharingEnabled ? "Yes" : "No")
+            }
+            if let schemes = report.registeredURLSchemes, !schemes.isEmpty {
+                DisclosureGroup("Registered URL schemes (\(schemes.count))") {
+                    keyList(schemes)
+                }
+            }
+            if let modes = report.backgroundModes, !modes.isEmpty {
+                DisclosureGroup("Declared background modes (\(modes.count))") {
+                    keyList(modes)
+                }
+            }
+            if let localizations = report.localizationIdentifiers, !localizations.isEmpty {
+                DisclosureGroup("Localization folders (\(localizations.count))") {
+                    keyList(localizations)
+                }
+            }
+            if let privacyUsages = report.privacyUsageDescriptions, !privacyUsages.isEmpty {
+                DisclosureGroup("Privacy prompt strings (\(privacyUsages.count))") {
+                    ForEach(privacyUsages) { usage in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(privacyPromptName(for: usage.key))
+                                .font(.subheadline.weight(.medium))
+                            Text(usage.reason)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Text(usage.key)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.tertiary)
+                        }
+                        .textSelection(.enabled)
+                        .padding(.vertical, 3)
+                    }
+                    Text(
+                        "These are Info.plist declarations only. They do not prove runtime access, "
+                            + "user consent, or that the app will request each permission.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             if let encrypted = report.fairPlayEncrypted {
                 LabeledContent("FairPlay", value: encrypted ? "Encrypted" : "Not encrypted")
             }
@@ -422,6 +474,29 @@ struct IPAInspectionView: View {
             }
         } header: {
             Text(report.fileName)
+        }
+    }
+
+    private func privacyPromptName(for key: String) -> String {
+        switch key {
+        case "NSCameraUsageDescription": "Camera"
+        case "NSMicrophoneUsageDescription": "Microphone"
+        case "NSPhotoLibraryUsageDescription", "NSPhotoLibraryAddUsageDescription": "Photo Library"
+        case "NSLocationWhenInUseUsageDescription": "Location While Using"
+        case "NSLocationAlwaysAndWhenInUseUsageDescription",
+            "NSLocationAlwaysUsageDescription": "Location Always"
+        case "NSContactsUsageDescription": "Contacts"
+        case "NSCalendarsUsageDescription", "NSCalendarsFullAccessUsageDescription": "Calendars"
+        case "NSRemindersUsageDescription": "Reminders"
+        case "NSBluetoothAlwaysUsageDescription",
+            "NSBluetoothPeripheralUsageDescription": "Bluetooth"
+        case "NSLocalNetworkUsageDescription": "Local Network"
+        case "NSSpeechRecognitionUsageDescription": "Speech Recognition"
+        case "NSMotionUsageDescription": "Motion & Fitness"
+        case "NSFaceIDUsageDescription": "Face ID"
+        case "NSAppleMusicUsageDescription": "Apple Music"
+        case "NSUserTrackingUsageDescription": "Tracking Transparency"
+        default: key
         }
     }
 

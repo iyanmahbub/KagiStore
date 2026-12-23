@@ -91,6 +91,15 @@ public struct IPAInspectionReport: Codable, Sendable, Equatable {
     public let structuralFindings: [Finding]
     public let integrityScope: String
     public var fullArchiveIntegrity: ArchiveIntegrityCheck?
+    /// Info.plist privacy-prompt strings. They are declarations, not permissions.
+    public var privacyUsageDescriptions: [AppBundleInfo.PrivacyUsageDescription]? = nil
+    public var backgroundModes: [String]? = nil
+    public var registeredURLSchemes: [String]? = nil
+    public var supportedDeviceFamilies: [String]? = nil
+    public var localizationIdentifiers: [String]? = nil
+    public var fileSharingEnabled: Bool? = nil
+    public var builtWithSDK: String? = nil
+    public var builtWithXcode: String? = nil
 
     /// A stable, readable JSON document suitable for Files, Messages, or a
     /// support ticket. It contains package metadata only—not signing secrets.
@@ -167,6 +176,15 @@ public struct IPAInspectionService: Sendable {
             let lower = entry.name.lowercased()
             return lower.hasSuffix(".dylib") ? entry.name : nil
         }).sorted()
+        let localizations = Set(archive.entries.compactMap { entry -> String? in
+            guard entry.name.hasPrefix(info.appDirectory) else { return nil }
+            let relative = entry.name.dropFirst(info.appDirectory.count)
+            guard let directory = relative.split(separator: "/", maxSplits: 1).first,
+                directory.hasSuffix(".lproj"), directory != "Base.lproj"
+            else { return nil }
+            let identifier = String(directory.dropLast(".lproj".count))
+            return !identifier.isEmpty && identifier.utf8.count <= 64 ? identifier : nil
+        }).sorted().prefix(128)
 
         var embeddedEntitlements: [String: Any] = [:]
         var signatureSlot: Bool?
@@ -688,7 +706,7 @@ public struct IPAInspectionService: Sendable {
                 component: info.appDirectory + (info.executableName ?? ""),
                 evidence: "IPAInspector reports architectures: \(architectures); per-slice signature rows are listed above when fat metadata is available.")
         }
-        return IPAInspectionReport(
+        var report = IPAInspectionReport(
             generatedAt: Date(),
             fileName: url.lastPathComponent,
             packageBytes: packageBytes,
@@ -718,6 +736,15 @@ public struct IPAInspectionService: Sendable {
             structuralFindings: structuralFindings,
             integrityScope: "SHA-256 covers the entire IPA file. ZIP CRC is checked for metadata and inspected signature members; a full member scan is available on demand. Embedded CodeDirectory page hashes and supported CMS signatures are checked per discovered Mach-O image when verification is supported. This does not establish certificate-chain trust, revocation, profile authorization, or Apple-wide trust.",
             fullArchiveIntegrity: nil)
+        report.privacyUsageDescriptions = info.privacyUsageDescriptions ?? []
+        report.backgroundModes = info.backgroundModes ?? []
+        report.registeredURLSchemes = Array(info.urlSchemes.prefix(128))
+        report.supportedDeviceFamilies = info.supportedDeviceFamilies ?? []
+        report.localizationIdentifiers = Array(localizations)
+        report.fileSharingEnabled = info.fileSharingEnabled
+        report.builtWithSDK = info.builtWithSDK
+        report.builtWithXcode = info.builtWithXcode
+        return report
     }
 
     /// Optional full archive pass. It streams and CRC-checks every extracted

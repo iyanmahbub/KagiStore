@@ -8,6 +8,18 @@ import Foundation
 
 /// Metadata about the app bundle inside a package.
 public struct AppBundleInfo: Codable, Hashable, Sendable {
+    public struct PrivacyUsageDescription: Codable, Hashable, Sendable, Identifiable {
+        public let key: String
+        public let reason: String
+
+        public var id: String { key }
+
+        public init(key: String, reason: String) {
+            self.key = key
+            self.reason = reason
+        }
+    }
+
     /// An app extension found under `PlugIns/`.
     public struct Extension: Codable, Hashable, Sendable {
         public let bundleIdentifier: String
@@ -49,6 +61,13 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
     /// Dynamic libraries the executable links outside the system paths —
     /// the tell-tale of an injected tweak.
     public let linkedLibraries: [String]?
+    /// Info.plist declarations only; they do not prove runtime access or consent.
+    public let privacyUsageDescriptions: [PrivacyUsageDescription]?
+    public let backgroundModes: [String]?
+    public let supportedDeviceFamilies: [String]?
+    public let fileSharingEnabled: Bool?
+    public let builtWithSDK: String?
+    public let builtWithXcode: String?
 
     public init(
         bundleIdentifier: String, displayName: String,
@@ -57,7 +76,13 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
         urlSchemes: [String] = [], extensions: [Extension] = [],
         hasEmbeddedProfile: Bool = false, appDirectory: String,
         architectures: [String]? = nil, isEncrypted: Bool? = nil,
-        linkedLibraries: [String]? = nil
+        linkedLibraries: [String]? = nil,
+        privacyUsageDescriptions: [PrivacyUsageDescription]? = nil,
+        backgroundModes: [String]? = nil,
+        supportedDeviceFamilies: [String]? = nil,
+        fileSharingEnabled: Bool? = nil,
+        builtWithSDK: String? = nil,
+        builtWithXcode: String? = nil
     ) {
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
@@ -72,6 +97,12 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
         self.architectures = architectures
         self.isEncrypted = isEncrypted
         self.linkedLibraries = linkedLibraries
+        self.privacyUsageDescriptions = privacyUsageDescriptions
+        self.backgroundModes = backgroundModes
+        self.supportedDeviceFamilies = supportedDeviceFamilies
+        self.fileSharingEnabled = fileSharingEnabled
+        self.builtWithSDK = builtWithSDK
+        self.builtWithXcode = builtWithXcode
     }
 }
 
@@ -142,6 +173,7 @@ public struct IPAInspector: Sendable {
         let minimumOS = info["MinimumOSVersion"] as? String
         let schemes = ((info["CFBundleURLTypes"] as? [[String: Any]]) ?? [])
             .flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        let declared = Self.declaredMetadata(from: info)
         let pluginPrefix = appDirectory + "PlugIns/"
         var seenExtensions = Set<String>()
         var extensions: [AppBundleInfo.Extension] = []
@@ -199,13 +231,23 @@ public struct IPAInspector: Sendable {
             buildVersion: buildVersion,
             executableName: executable,
             minimumOSVersion: minimumOS,
-            urlSchemes: Array(Set(schemes)).sorted(),
+            urlSchemes: Array(
+                Set(schemes)
+                    .filter { $0.utf8.count <= 255 }
+                    .sorted()
+                    .prefix(128)),
             extensions: extensions.sorted { $0.bundleIdentifier < $1.bundleIdentifier },
             hasEmbeddedProfile: hasProfile,
             appDirectory: appDirectory,
             architectures: architectures,
             isEncrypted: encrypted,
-            linkedLibraries: linkedLibraries)
+            linkedLibraries: linkedLibraries,
+            privacyUsageDescriptions: declared.privacy,
+            backgroundModes: declared.backgroundModes,
+            supportedDeviceFamilies: declared.deviceFamilies,
+            fileSharingEnabled: declared.fileSharingEnabled,
+            builtWithSDK: declared.sdk,
+            builtWithXcode: declared.xcode)
     }
 
     private func findAppBundle(in archive: FileBackedZipArchiveReader) -> String? {
@@ -258,6 +300,7 @@ public struct IPAInspector: Sendable {
                 }
             }
         }
+        let declared = Self.declaredMetadata(from: info)
 
         let extensions = try inspectExtensions(in: archive, appDirectory: appDirectory)
         let hasProfile = archive.entry(named: appDirectory + "embedded.mobileprovision") != nil
@@ -283,14 +326,77 @@ public struct IPAInspector: Sendable {
             buildVersion: buildVersion,
             executableName: executable,
             minimumOSVersion: minimumOS,
-            urlSchemes: Array(Set(schemes)).sorted(),
+            urlSchemes: Array(
+                Set(schemes)
+                    .filter { $0.utf8.count <= 255 }
+                    .sorted()
+                    .prefix(128)),
             extensions: extensions,
             hasEmbeddedProfile: hasProfile,
             appDirectory: appDirectory,
             architectures: architectures,
             isEncrypted: isEncrypted,
-            linkedLibraries: linkedLibraries
+            linkedLibraries: linkedLibraries,
+            privacyUsageDescriptions: declared.privacy,
+            backgroundModes: declared.backgroundModes,
+            supportedDeviceFamilies: declared.deviceFamilies,
+            fileSharingEnabled: declared.fileSharingEnabled,
+            builtWithSDK: declared.sdk,
+            builtWithXcode: declared.xcode
         )
+    }
+
+    private struct DeclaredMetadata {
+        let privacy: [AppBundleInfo.PrivacyUsageDescription]
+        let backgroundModes: [String]
+        let deviceFamilies: [String]
+        let fileSharingEnabled: Bool
+        let sdk: String?
+        let xcode: String?
+    }
+
+    /// Extracts a small, bounded summary of Info.plist declarations. These
+    /// values are descriptive only; none are treated as permission grants.
+    private static func declaredMetadata(from info: [String: Any]) -> DeclaredMetadata {
+        let privacy = info.keys.sorted().compactMap {
+            key -> AppBundleInfo.PrivacyUsageDescription? in
+            guard key.hasSuffix("UsageDescription"), key.utf8.count <= 255,
+                let reason = info[key] as? String
+            else { return nil }
+            return AppBundleInfo.PrivacyUsageDescription(
+                key: key, reason: String(reason.prefix(2_048)))
+        }.prefix(64)
+        let backgroundModes = Array(Set((info["UIBackgroundModes"] as? [String] ?? [])
+            .filter { !$0.isEmpty && $0.utf8.count <= 128 }
+            .prefix(64))).sorted()
+        let familyNames = [
+            1: "iPhone",
+            2: "iPad",
+            3: "Apple TV",
+            4: "Apple Watch",
+            6: "Mac",
+            7: "Apple Vision",
+        ]
+        let deviceFamilies = Array(Set((info["UIDeviceFamily"] as? [Int] ?? [])
+            .prefix(16)
+            .map { familyNames[$0] ?? "Device family \($0)" })).sorted()
+        let fileSharingEnabled = (info["UIFileSharingEnabled"] as? Bool ?? false)
+            || (info["LSSupportsOpeningDocumentsInPlace"] as? Bool ?? false)
+        func boundedString(_ key: String) -> String? {
+            guard let value = info[key] as? String, value.utf8.count <= 128 else { return nil }
+            return value
+        }
+        let sdk = boundedString("DTSDKName")
+            ?? [boundedString("DTPlatformName"), boundedString("DTPlatformVersion")]
+                .compactMap { $0 }
+                .joined(separator: " ")
+        return DeclaredMetadata(
+            privacy: Array(privacy),
+            backgroundModes: backgroundModes,
+            deviceFamilies: deviceFamilies,
+            fileSharingEnabled: fileSharingEnabled,
+            sdk: sdk.isEmpty ? nil : sdk,
+            xcode: boundedString("DTXcode"))
     }
 
     // MARK: - Executable facts
