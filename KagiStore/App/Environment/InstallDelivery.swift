@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import Darwin
 import Foundation
 import UIKit
 import KagiStoreKit
@@ -11,29 +12,77 @@ import KagiStoreKit
 /// App-level delivery wiring for the existing install channels. Signing and
 /// validation remain in KagiStoreKit; this type only routes verified output.
 enum EnvironmentDelivery {
-    static func uniqueExportURL(
-        named name: String, in directory: URL,
-        fileManager: FileManager = .default
-    ) -> URL {
-        let safeName = URL(fileURLWithPath: name).lastPathComponent
-        let requested = directory.appendingPathComponent(safeName)
-        guard fileManager.fileExists(atPath: requested.path) else { return requested }
-        let ext = requested.pathExtension
-        let stem = requested.deletingPathExtension().lastPathComponent
-        var suffix = 2
-        while true {
-            let candidateName =
-                ext.isEmpty
-                ? "\(stem)-\(suffix)"
-                : "\(stem)-\(suffix).\(ext)"
-            let candidate = directory.appendingPathComponent(candidateName)
-            if !fileManager.fileExists(atPath: candidate.path) { return candidate }
-            suffix += 1
-        }
-    }
-
     static func exportsDirectory(documentsDirectory: URL) -> URL {
         documentsDirectory.appendingPathComponent("Exports", isDirectory: true)
+    }
+
+    /// Copies into a same-directory temporary file, verifies the copied bytes,
+    /// then publishes with an exclusive hard link. `link(2)` fails with EEXIST
+    /// rather than replacing a concurrently-created export.
+    static func exportAtomically(
+        sourceURL: URL, named name: String, in directory: URL,
+        fileManager: FileManager = .default
+    ) throws -> (url: URL, sha256: String) {
+        let safeName = URL(fileURLWithPath: name).lastPathComponent
+        guard !safeName.isEmpty, safeName != ".", safeName != "..",
+            safeName.lowercased().hasSuffix(".ipa")
+        else {
+            throw StoreError.preconditionFailed("The export filename is invalid.")
+        }
+        let directoryValues = try directory.resourceValues(forKeys: [
+            .isDirectoryKey, .isSymbolicLinkKey,
+        ])
+        guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
+            throw StoreError.preconditionFailed("The export destination is not a safe directory.")
+        }
+        let sourceValues = try sourceURL.resourceValues(forKeys: [
+            .isRegularFileKey, .isSymbolicLinkKey,
+        ])
+        guard sourceValues.isRegularFile == true, sourceValues.isSymbolicLink != true else {
+            throw StoreError.preconditionFailed("The signed output is not a safe regular file.")
+        }
+        let sourceDigest = try InstallPipeline.artifactSHA256(at: sourceURL)
+        let temporary = directory.appendingPathComponent(
+            ".kagistore-export-\(UUID().uuidString).partial")
+        defer { try? fileManager.removeItem(at: temporary) }
+        try fileManager.copyItem(at: sourceURL, to: temporary)
+        let stagedValues = try temporary.resourceValues(forKeys: [
+            .isRegularFileKey, .isSymbolicLinkKey,
+        ])
+        guard stagedValues.isRegularFile == true, stagedValues.isSymbolicLink != true,
+            try InstallPipeline.artifactSHA256(at: temporary)
+                .caseInsensitiveCompare(sourceDigest) == .orderedSame
+        else {
+            throw StoreError.preconditionFailed("The verified export copy did not match the signed artifact.")
+        }
+        // Freeze the verified inode before creating its public name; the export
+        // and temporary entry are then the same already-hashed file.
+        try fileManager.setAttributes(
+            [.posixPermissions: NSNumber(value: 0o444)],
+            ofItemAtPath: temporary.path)
+
+        let ext = (safeName as NSString).pathExtension
+        let stem = (safeName as NSString).deletingPathExtension
+        var suffix = 1
+        while true {
+            let candidateName = suffix == 1 ? safeName : "\(stem)-\(suffix).\(ext)"
+            let candidate = directory.appendingPathComponent(candidateName)
+            let linkResult = temporary.path.withCString { sourcePath in
+                candidate.path.withCString { destinationPath in
+                    Darwin.link(sourcePath, destinationPath)
+                }
+            }
+            if linkResult == 0 {
+                // link(2) publishes the same read-only inode whose digest was
+                // verified above, so there is no unverified post-publication stage.
+                return (candidate, sourceDigest)
+            }
+            let linkError = errno
+            guard linkError == EEXIST else {
+                throw POSIXError(POSIXErrorCode(rawValue: linkError) ?? .EIO)
+            }
+            suffix += 1
+        }
     }
 
     static func deliver(
@@ -49,14 +98,11 @@ enum EnvironmentDelivery {
             try FileManager.default.createDirectory(
                 at: exports,
                 withIntermediateDirectories: true)
-            let destination = uniqueExportURL(
+            let exported = try exportAtomically(
+                sourceURL: url,
                 named: url.lastPathComponent,
                 in: exports)
-            // Never overwrite a prior export: a later signed build can have
-            // the same name while still representing user-owned output.
-            try FileManager.default.copyItem(at: url, to: destination)
-            let digest = try InstallPipeline.artifactSHA256(at: destination)
-            return .exported(destination, sha256: digest)
+            return .exported(exported.url, sha256: exported.sha256)
         case .tunnel:
             let availability = DeviceRuntimeCapabilities.current.directDeviceInstallAvailability(
                 transportConfigured: false)

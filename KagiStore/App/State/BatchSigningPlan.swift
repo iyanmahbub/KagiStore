@@ -78,6 +78,69 @@ struct BatchSigningPackage: Sendable, Identifiable {
             entitlementOverrides: overrides)
     }
 
+    func replacing(
+        identityReference: String? = nil,
+        profileAssignments: [String: String]? = nil,
+        edits: PackageEditOptions? = nil,
+        injections: [URL]? = nil,
+        injectionOptions: InjectionOptions? = nil,
+        appGroups: Set<String>? = nil,
+        entitlementOverrides: EntitlementOverrides? = nil
+    ) -> BatchSigningPackage {
+        BatchSigningPackage(
+            id: id,
+            sourceURL: sourceURL,
+            sourceSHA256: sourceSHA256,
+            displayName: displayName,
+            bundleIdentifier: bundleIdentifier,
+            extensionBundleIdentifiers: extensionBundleIdentifiers,
+            identityReference: identityReference ?? self.identityReference,
+            profileAssignments: profileAssignments ?? self.profileAssignments,
+            edits: edits ?? self.edits,
+            injections: injections ?? self.injections,
+            injectionOptions: injectionOptions ?? self.injectionOptions,
+            appGroups: appGroups ?? self.appGroups,
+            entitlementOverrides: entitlementOverrides ?? self.entitlementOverrides)
+    }
+
+    func matchesReviewedSourceDigest(_ actualSHA256: String) -> Bool {
+        sourceSHA256.caseInsensitiveCompare(actualSHA256) == .orderedSame
+    }
+
+    func matchesStagedSource(
+        sourceDigestBefore: String, sourceDigestAfter: String, stagedDigest: String
+    ) -> Bool {
+        matchesReviewedSourceDigest(sourceDigestBefore)
+            && sourceDigestAfter.caseInsensitiveCompare(sourceDigestBefore) == .orderedSame
+            && stagedDigest.caseInsensitiveCompare(sourceDigestBefore) == .orderedSame
+    }
+
+    func makeInstallRequest(
+        stagedURL: URL, workspaceDirectory: URL, expectedSourceSHA256: String,
+        stagedInjections: [URL], batchID: UUID, batchItemID: UUID,
+        signingPresetID: UUID?, signingPresetName: String?,
+        signingPolicy: SigningPolicySnapshot?
+    ) throws -> InstallRequest {
+        InstallRequest(
+            source: .local(stagedURL),
+            channel: .export,
+            identityReference: identityReference,
+            workspaceDirectory: workspaceDirectory,
+            edits: edits,
+            injections: stagedInjections,
+            injectionOptions: injectionOptions,
+            appGroups: appGroups,
+            entitlementOverrides: try entitlementOverrides.propertyListValues(),
+            signingPresetID: signingPresetID,
+            signingPresetName: signingPresetName,
+            displayNameOverride: displayName,
+            signingBatchID: batchID,
+            signingBatchItemID: batchItemID,
+            signingPolicy: signingPolicy,
+            profileAssignments: profileAssignments,
+            expectedSourceSHA256: expectedSourceSHA256)
+    }
+
     var signingTargets: [String] {
         let main = edits?.resolvedBundleIdentifier(current: bundleIdentifier) ?? bundleIdentifier
         return [main] + (edits?.removePlugins == true ? [] : extensionBundleIdentifiers)
@@ -96,7 +159,8 @@ enum BatchSigningPlanValidation {
         var errors: [String] = []
         var ids = Set<UUID>()
         for package in packages {
-            let label = package.displayName.isEmpty ? package.sourceURL.lastPathComponent : package.displayName
+            let label = package.displayName.isEmpty
+                ? package.sourceURL.lastPathComponent : package.displayName
             if !ids.insert(package.id).inserted {
                 errors.append("\(label): this package appears more than once in the batch plan.")
             }
@@ -117,11 +181,13 @@ enum BatchSigningPlanValidation {
                 continue
             }
             let targets = package.signingTargets
-            if targets.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-                errors.append("\(label): the app or extension bundle identifier is empty.")
+            if targets.contains(where: { !BundleIdentifierPolicy.isValid($0) }) {
+                errors.append(
+                    "\(label): the app or extension bundle identifier is invalid after the requested edits.")
             }
             if Set(targets).count != targets.count {
-                errors.append("\(label): bundle identifiers must be unique across the app and its extensions.")
+                errors.append(
+                    "\(label): bundle identifiers must be unique across the app and its extensions.")
             }
             let assignments = package.profileAssignments
             for target in targets {
@@ -133,7 +199,8 @@ enum BatchSigningPlanValidation {
                 }
             }
             if assignments.keys.contains(where: { !package.signingTargets.contains($0) }) {
-                errors.append("\(label): one or more profile assignments do not match a package bundle target.")
+                errors.append(
+                    "\(label): one or more profile assignments do not match a package bundle target.")
             }
             do {
                 _ = try package.entitlementOverrides.propertyListValues()

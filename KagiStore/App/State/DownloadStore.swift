@@ -179,11 +179,15 @@ final class DownloadStore: ObservableObject {
     }
 
     var signingBatchSummaries: [SigningBatchSummary] {
+        Self.makeBatchSummaries(items: items, order: signingBatchOrder)
+    }
+
+    static func makeBatchSummaries(items: [Item], order: [UUID]) -> [SigningBatchSummary] {
         let grouped = Dictionary(grouping: items.compactMap { item -> (UUID, Item)? in
             guard let batchID = item.signingBatchID else { return nil }
             return (batchID, item)
         }, by: { $0.0 })
-        return signingBatchOrder.reversed().compactMap { batchID in
+        return order.reversed().compactMap { batchID in
             guard let attempts = grouped[batchID]?.map(\.1), !attempts.isEmpty else { return nil }
             let byLogicalItem = Dictionary(grouping: attempts) {
                 $0.signingBatchItemID ?? $0.id
@@ -202,6 +206,20 @@ final class DownloadStore: ObservableObject {
                 succeeded: succeeded, failed: failed,
                 cancelled: cancelled, active: active)
         }
+    }
+
+    static func failedRetryIDs(in items: [Item], batchID: UUID) -> [UUID] {
+        items.compactMap { item in
+            guard item.signingBatchID == batchID, item.canRetry,
+                case .failed = item.state
+            else { return nil }
+            return item.id
+        }
+    }
+
+    func retryFailedSigningBatch(_ batchID: UUID) {
+        let failedIDs = Self.failedRetryIDs(in: items, batchID: batchID)
+        failedIDs.forEach { retry(id: $0) }
     }
 
     var hasFailures: Bool {
@@ -402,7 +420,8 @@ final class DownloadStore: ObservableObject {
                 packageConfigurations.map(\.sourceURL) == urls
             else {
                 signingBatchNotice = planErrors.isEmpty
-                    ? "The batch package review no longer matches the selected files. Review it again before signing."
+                    ? "The batch package review no longer matches the selected files. "
+                        + "Review it again before signing."
                     : planErrors.joined(separator: "\n")
                 return
             }
@@ -415,13 +434,27 @@ final class DownloadStore: ObservableObject {
             signingBatchNotice = "A signing batch can contain at most 30 packages."
             return
         }
+        guard !packageConfigurations.isEmpty || urls.count == 1 else {
+            signingBatchNotice =
+                "Multi-package signing requires the independent package review. "
+                + "Open Signing Mode and prepare a reviewed batch."
+            return
+        }
         let batchID = UUID()
         signingBatchOrder.append(batchID)
         var submitted = 0
         var rejected = 0
+        var cancelled = 0
         for (packageIndex, sourceURL) in urls.enumerated() {
             let package = packageConfigurations.isEmpty ? nil : packageConfigurations[packageIndex]
             let title = package?.displayName ?? sourceURL.lastPathComponent
+            if Task.isCancelled {
+                appendBatchCancellation(
+                    title: title, batchID: batchID,
+                    reason: "Batch preparation was cancelled before this package was staged.")
+                cancelled += 1
+                continue
+            }
             guard sourceURL.isFileURL,
                 ["ipa", "tipa"].contains(sourceURL.pathExtension.lowercased())
             else {
@@ -478,56 +511,216 @@ final class DownloadStore: ObservableObject {
                     throw StoreError.preconditionFailed(
                         "The signing workspace is not a safe directory.")
                 }
-                let sourceDigest = try InstallPipeline.artifactSHA256(at: sourceURL)
-                if let expectedDigest = package?.sourceSHA256,
-                    sourceDigest.caseInsensitiveCompare(expectedDigest) != .orderedSame
-                {
+                let sourceDigest = try await Task.detached(priority: .utility) {
+                    try InstallPipeline.artifactSHA256(at: sourceURL)
+                }.value
+                if let package, !package.matchesReviewedSourceDigest(sourceDigest) {
                     throw StoreError.preconditionFailed(
-                        "The package changed after batch review. Review the current file again before signing.")
+                        "The package changed after batch review. "
+                            + "Review the current file again before signing.")
                 }
-                try fileManager.copyItem(at: sourceURL, to: stagedInput)
+                try await BatchSigningStager.copyFile(from: sourceURL, to: stagedInput)
                 let stagedValues = try stagedInput.resourceValues(forKeys: [
                     .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
                 ])
+                let stagedDigest = try await Task.detached(priority: .utility) {
+                    try InstallPipeline.artifactSHA256(at: stagedInput)
+                }.value
+                let sourceDigestAfterStaging = try await Task.detached(priority: .utility) {
+                    try InstallPipeline.artifactSHA256(at: sourceURL)
+                }.value
+                try Task.checkCancellation()
+                let digestChecksPassed = package?.matchesStagedSource(
+                    sourceDigestBefore: sourceDigest,
+                    sourceDigestAfter: sourceDigestAfterStaging,
+                    stagedDigest: stagedDigest)
+                    ?? (sourceDigestAfterStaging.caseInsensitiveCompare(sourceDigest) == .orderedSame
+                        && stagedDigest.caseInsensitiveCompare(sourceDigest) == .orderedSame)
                 guard stagedValues.isRegularFile == true,
                     stagedValues.isSymbolicLink != true,
                     stagedValues.fileSize == size,
-                    try InstallPipeline.artifactSHA256(at: stagedInput)
-                        .caseInsensitiveCompare(sourceDigest) == .orderedSame
+                    digestChecksPassed
                 else {
                     throw StoreError.preconditionFailed(
                         "The staged package did not match the selected file.")
                 }
-                let request = InstallRequest(
-                    source: .local(stagedInput),
-                    channel: .export,
-                    identityReference: package?.identityReference,
-                    workspaceDirectory: workspace,
-                    edits: package?.edits ?? edits,
-                    injections: package?.injections ?? injections,
-                    injectionOptions: package?.injectionOptions ?? injectionOptions,
-                    appGroups: package?.appGroups ?? appGroups,
-                    entitlementOverrides: try package?.entitlementOverrides.propertyListValues()
-                        ?? entitlementOverrides,
-                    signingPresetID: policy?.presetID ?? preset?.id,
-                    signingPresetName: policy?.presetName ?? preset?.name,
-                    displayNameOverride: title,
-                    signingBatchID: batchID,
-                    signingBatchItemID: batchJobID,
-                    signingPolicy: policy,
-                    profileAssignments: package?.profileAssignments ?? [:],
-                    expectedSourceSHA256: sourceDigest)
+                let sourceInjections = package?.injections ?? injections
+                let stagedInjections = try await Self.stageInjectionPayloads(
+                    sourceInjections, into: workspace)
+                try Task.checkCancellation()
+                let signingPresetID = policy?.presetID ?? preset?.id
+                let signingPresetName = policy?.presetName ?? preset?.name
+                let request: InstallRequest
+                if let package {
+                    request = try package.makeInstallRequest(
+                        stagedURL: stagedInput,
+                        workspaceDirectory: workspace,
+                        expectedSourceSHA256: sourceDigest,
+                        stagedInjections: stagedInjections,
+                        batchID: batchID,
+                        batchItemID: batchJobID,
+                        signingPresetID: signingPresetID,
+                        signingPresetName: signingPresetName,
+                        signingPolicy: policy)
+                } else {
+                    request = InstallRequest(
+                        source: .local(stagedInput),
+                        channel: .export,
+                        workspaceDirectory: workspace,
+                        edits: edits,
+                        injections: stagedInjections,
+                        injectionOptions: injectionOptions,
+                        appGroups: appGroups,
+                        entitlementOverrides: entitlementOverrides,
+                        signingPresetID: signingPresetID,
+                        signingPresetName: signingPresetName,
+                        displayNameOverride: title,
+                        signingBatchID: batchID,
+                        signingBatchItemID: batchJobID,
+                        signingPolicy: policy,
+                        expectedSourceSHA256: sourceDigest)
+                }
                 await startInstall(request, title: "Batch signing · \(title)")
                 submitted += 1
             } catch {
                 try? FileManager.default.removeItem(at: workspace)
-                appendBatchRejection(
-                    title: title, batchID: batchID,
-                    reason: "Could not stage this package: \(error.localizedDescription)")
-                rejected += 1
+                if error is CancellationError || Task.isCancelled {
+                    appendBatchCancellation(
+                        title: title, batchID: batchID,
+                        reason: "Batch preparation was cancelled while staging this package.")
+                    cancelled += 1
+                } else {
+                    appendBatchRejection(
+                        title: title, batchID: batchID,
+                        reason: "Could not stage this package: \(error.localizedDescription)")
+                    rejected += 1
+                }
             }
         }
-        signingBatchNotice = "Submitted \(submitted) package(s); \(rejected) could not be staged. Per-item queue status determines the final batch outcome."
+        signingBatchNotice =
+            "Submitted \(submitted) package(s); \(rejected) could not be staged; "
+            + "\(cancelled) cancelled before signing. "
+            + "Per-item queue status determines the final batch outcome."
+    }
+
+    private static func stageInjectionPayloads(_ sources: [URL], into workspace: URL) async throws -> [URL] {
+        guard !sources.isEmpty else { return [] }
+        let root = workspace.appendingPathComponent("InjectionPayloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        var staged: [URL] = []
+        for (index, source) in sources.enumerated() {
+            try Task.checkCancellation()
+            let accessing = source.startAccessingSecurityScopedResource()
+            defer { if accessing { source.stopAccessingSecurityScopedResource() } }
+            let sourceValues = try source.resourceValues(forKeys: [
+                .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey,
+            ])
+            guard sourceValues.isSymbolicLink != true else {
+                throw StoreError.preconditionFailed("An injection payload is a symbolic link.")
+            }
+            let safeName = URL(fileURLWithPath: source.lastPathComponent).lastPathComponent
+            guard !safeName.isEmpty, safeName != ".", safeName != ".." else {
+                throw StoreError.preconditionFailed("An injection payload has an unsafe filename.")
+            }
+            let container = root.appendingPathComponent("payload-\(index)", isDirectory: true)
+            try FileManager.default.createDirectory(at: container, withIntermediateDirectories: false)
+            let destination = container.appendingPathComponent(
+                safeName, isDirectory: sourceValues.isDirectory == true)
+            if sourceValues.isRegularFile == true, let size = sourceValues.fileSize,
+                size > 0, size <= 2 * 1_073_741_824
+            {
+                try await BatchSigningStager.copyFile(from: source, to: destination)
+            } else if sourceValues.isDirectory == true {
+                try await copyDirectoryCancellably(from: source, to: destination)
+            } else {
+                throw StoreError.preconditionFailed(
+                    "Injection payloads must be readable regular files or directories under 2 GiB.")
+            }
+            staged.append(destination)
+        }
+        return staged
+    }
+
+    private static func copyDirectoryCancellably(from source: URL, to destination: URL) async throws {
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+        guard let enumerator = FileManager.default.enumerator(
+            at: source,
+            includingPropertiesForKeys: [
+                .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey,
+            ],
+            options: [])
+        else {
+            throw StoreError.preconditionFailed("The injection directory could not be enumerated safely.")
+        }
+        let sourceComponents = source.standardizedFileURL.pathComponents
+        var totalBytes: Int64 = 0
+        var entries = 0
+        for case let entry as URL in enumerator {
+            try Task.checkCancellation()
+            entries += 1
+            guard entries <= 10_000 else {
+                throw StoreError.preconditionFailed("The injection directory contains too many files.")
+            }
+            let values = try entry.resourceValues(forKeys: [
+                .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey,
+            ])
+            guard values.isSymbolicLink != true else {
+                throw StoreError.preconditionFailed("The injection directory contains a symbolic link.")
+            }
+            let components = Array(entry.standardizedFileURL.pathComponents.dropFirst(sourceComponents.count))
+            guard !components.isEmpty, components.allSatisfy({ $0 != "." && $0 != ".." }) else {
+                throw StoreError.preconditionFailed("The injection directory contains an unsafe path.")
+            }
+            let target = components.reduce(destination) {
+                $0.appendingPathComponent($1, isDirectory: false)
+            }
+            if values.isDirectory == true {
+                try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+            } else if values.isRegularFile == true, let size = values.fileSize, size >= 0 {
+                totalBytes += Int64(size)
+                guard totalBytes <= 2 * 1_073_741_824 else {
+                    throw StoreError.preconditionFailed(
+                        "The injection directory exceeds the 2 GiB staging limit.")
+                }
+                try FileManager.default.createDirectory(
+                    at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try await BatchSigningStager.copyFile(from: entry, to: target)
+            } else {
+                throw StoreError.preconditionFailed(
+                    "The injection directory contains an unsupported filesystem item.")
+            }
+        }
+    }
+
+    private func appendBatchCancellation(title: String, batchID: UUID, reason: String) {
+        let id = UUID()
+        items.append(
+            Item(
+                id: id, title: title, state: .cancelled,
+                installProgress: nil, isInstall: true,
+                signingBatchID: batchID, signingBatchItemID: id,
+                speed: nil, eta: nil, canRetry: false))
+        persistHistory()
+        guard let signingHistoryStore else { return }
+        let record = SigningHistoryRecord(
+            id: id, packageName: title, outcome: .cancelled,
+            failureReason: reason,
+            recoverySuggestion:
+                "Reopen the package picker and explicitly submit this package "
+                + "if you still want it signed.",
+            deliveryChannel: InstallRequest.Channel.export.rawValue,
+            deliveryStatus: .cancelled,
+            batchID: batchID,
+            batchItemID: id)
+        recordedSigningHistoryIDs.insert(id)
+        Task { [weak self] in
+            do {
+                try await signingHistoryStore.append(record)
+                self?.signingHistory = try await signingHistoryStore.snapshot()
+            } catch {
+                self?.signingHistoryNotice = "A cancelled batch item could not be saved to signing history."
+            }
+        }
     }
 
     private func appendBatchRejection(title: String, batchID: UUID, reason: String) {

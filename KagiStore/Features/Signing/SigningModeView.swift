@@ -13,10 +13,14 @@ import KagiStoreKit
 struct SigningModeView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
     @EnvironmentObject private var downloadStore: DownloadStore
-    @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @State private var presetName = ""
     @State private var showingSavePreset = false
     @State private var showingIPAImporter = false
+    @State private var showingBatchReview = false
+    @State private var isPreparingBatch = false
+    @State private var preparedBatchPackages: [BatchSigningPackage] = []
+    @State private var batchPreparationNotice: String?
+    @State private var showingBatchPreparationNotice = false
     @State private var showingClearHistoryConfirmation = false
     @State private var presetError: String?
 
@@ -117,7 +121,16 @@ struct SigningModeView: View {
                 Button {
                     showingIPAImporter = true
                 } label: {
-                    Label("Choose IPA files to sign", systemImage: "doc.badge.plus")
+                    Label("Choose IPA files to review and sign", systemImage: "doc.badge.plus")
+                }
+                .disabled(isPreparingBatch)
+                if isPreparingBatch {
+                    ProgressView("Inspecting selected packages…")
+                }
+                if let batchPreparationNotice {
+                    Text(batchPreparationNotice)
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
                 }
                 NavigationLink("Review batch package options") {
                     PackageOptionsSheet()
@@ -134,6 +147,12 @@ struct SigningModeView: View {
                         Text("\(batch.failed) failed · \(batch.cancelled) cancelled")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        if batch.failed > 0 {
+                            Button("Retry failed packages only") {
+                                downloadStore.retryFailedSigningBatch(batch.id)
+                            }
+                            .font(.caption)
+                        }
                     }
                 }
                 ForEach(downloadStore.items.filter { $0.signingBatchID != nil }.suffix(40)) { item in
@@ -244,21 +263,21 @@ struct SigningModeView: View {
         ) { result in
             switch result {
             case .success(let urls):
-                Task {
-                    await downloadStore.startBatchSigning(
-                        from: urls,
-                        preset: settingsStore.activeSigningPreset,
-                        policy: settingsStore.effectiveSigningPolicy,
-                        edits: packageOptionsStore.installEdits,
-                        injections: packageOptionsStore.injections,
-                        injectionOptions: packageOptionsStore.injectionOptions,
-                        appGroups: packageOptionsStore.installAppGroups,
-                        entitlementOverrides: packageOptionsStore.installEntitlementOverrides)
-                }
+                inspectBatchPackages(urls)
             case .failure(let error):
                 downloadStore.reportSigningBatchIssue(
                     "The file picker could not open the selected packages: \(error.localizedDescription)")
             }
+        }
+        .sheet(isPresented: $showingBatchReview) {
+            BatchSigningReviewView(
+                packages: preparedBatchPackages,
+                preparationWarnings: batchPreparationNotice?.components(separatedBy: "\n") ?? [])
+        }
+        .alert("Batch preparation", isPresented: $showingBatchPreparationNotice) {
+            Button("OK", role: .cancel) { showingBatchPreparationNotice = false }
+        } message: {
+            Text(batchPreparationNotice ?? "No selected package could be prepared.")
         }
         .confirmationDialog(
             "Clear all signing history?",
@@ -300,6 +319,72 @@ struct SigningModeView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    private func inspectBatchPackages(_ urls: [URL]) {
+        guard !isPreparingBatch else { return }
+        guard !urls.isEmpty, urls.count <= BatchSigningPlanValidation.maximumPackages else {
+            downloadStore.reportSigningBatchIssue(
+                urls.isEmpty
+                    ? "Select at least one IPA or TIPA package."
+                    : "A signing batch can contain at most 30 packages.")
+            return
+        }
+        isPreparingBatch = true
+        batchPreparationNotice = nil
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                () -> ([BatchSigningPackage], [String]) in
+                var packages: [BatchSigningPackage] = []
+                var warnings: [String] = []
+                let inspector = IPAInspectionService()
+                for url in urls {
+                    let accessing = url.startAccessingSecurityScopedResource()
+                    defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let values = try url.resourceValues(forKeys: [
+                            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+                        ])
+                        guard values.isRegularFile == true, values.isSymbolicLink != true,
+                            let size = values.fileSize, size > 0,
+                            size <= 2 * 1_073_741_824,
+                            ["ipa", "tipa"].contains(url.pathExtension.lowercased())
+                        else {
+                            throw StoreError.preconditionFailed(
+                                "Choose a regular IPA or TIPA package no larger than 2 GiB.")
+                        }
+                        let report = try inspector.inspect(url)
+                        guard report.unsafeArchivePaths.isEmpty,
+                            report.duplicateArchivePaths.isEmpty
+                        else {
+                            throw StoreError.preconditionFailed(
+                                "The archive contains unsafe or duplicate paths and "
+                                    + "was excluded from this batch.")
+                        }
+                        if !report.structuralFindings.isEmpty {
+                            throw StoreError.preconditionFailed(
+                                report.structuralFindings.map(\.message).joined(separator: " · "))
+                        }
+                        packages.append(
+                            BatchSigningReviewPreparation.makePackage(
+                                sourceURL: url, report: report))
+                    } catch {
+                        warnings.append(
+                            "\(url.lastPathComponent) was not prepared: "
+                                + error.localizedDescription)
+                    }
+                }
+                return (packages, warnings)
+            }.value
+            preparedBatchPackages = result.0
+            batchPreparationNotice = result.1.isEmpty ? nil : result.1.joined(separator: "\n")
+            isPreparingBatch = false
+            if preparedBatchPackages.isEmpty {
+                showingBatchPreparationNotice = true
+            } else {
+                showingBatchReview = true
+            }
+        }
+    }
+
     private var packageFileTypes: [UTType] {
         let types = ["ipa", "tipa"].compactMap { UTType(filenameExtension: $0) }
         return types.isEmpty ? [.data] : types
@@ -307,12 +392,12 @@ struct SigningModeView: View {
 
     private func batchItemStatus(_ item: DownloadStore.Item) -> String {
         switch item.state {
-        case .queued: return "Queued"
-        case .running: return item.installProgress?.stage.displayName ?? "Signing"
-        case .paused: return "Paused"
-        case .verifying: return "Verifying signed package"
-        case .finished: return "Signed and exported"
-        case .failed(let message): return message
+        case .queued: return "Pending"
+        case .running: return "Processing · \(item.installProgress?.stage.displayName ?? "Signing")"
+        case .paused: return "Processing · paused"
+        case .verifying: return "Processing · verifying signed package"
+        case .finished: return "Succeeded · signed and exported"
+        case .failed(let message): return "Failed · \(message)"
         case .cancelled: return "Cancelled"
         }
     }
