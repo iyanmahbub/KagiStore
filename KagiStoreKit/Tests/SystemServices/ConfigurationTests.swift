@@ -24,6 +24,7 @@ final class ConfigurationTests: XCTestCase {
         configuration.refreshWarningDays = 7
         configuration.anisetteServerURL = URL(string: "https://anisette.example.test")
         configuration.automaticallySignPackages = true
+        configuration.expiryRecheckOnActive = false
         configuration.useNovaDNSDynamic = true
         configuration.allowSigningFallback = false
         let preset = SigningPreset(
@@ -50,6 +51,7 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.appearance, .dark)
         XCTAssertTrue(configuration.retainsSignedPackages)
         XCTAssertFalse(configuration.automaticallySignPackages)
+        XCTAssertTrue(configuration.expiryRecheckOnActive)
         XCTAssertFalse(configuration.useNovaDNSDynamic)
         XCTAssertTrue(configuration.allowSigningFallback)
         XCTAssertTrue(configuration.signingPresets.isEmpty)

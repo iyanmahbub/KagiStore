@@ -85,9 +85,6 @@ struct AccountsView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             HStack {
-                Button("Refresh session") {
-                    Task { await signingStore.refreshNativeAppleSession(session) }
-                }
                 Spacer()
                 Button("Remove from this device", role: .destructive) {
                     Task { await signingStore.removeNativeAppleSessionLocally(session) }

@@ -242,22 +242,22 @@ struct SettingsView: View {
                     ))
             }
 
-            TextField(
-                "Account relay",
-                text: Binding(
-                    get: { settingsStore.accountRelayURL?.absoluteString ?? "" },
-                    set: { settingsStore.accountRelayURL = URL(string: $0) }
-                )
-            )
-            .keyboardType(.URL)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
+            LabeledContent(
+                "Native Apple accounts",
+                value: "\(signingStore.nativeAppleSessions.count)")
             Text(
-                "Relay-based Apple ID password and verification-code transmission is disabled by default. "
-                    + "A native GrandSlam/SRP sign-in is not yet available."
+                "Sign in and manage native Apple sessions from Profile Hub → Accounts. "
+                    + "Apple ID credentials are not sent to a relay. Full session refresh, remote revocation, and team inventory remain unavailable until their authenticated contracts are verified."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+            Toggle(
+                "Recheck Library signing readiness when the app becomes active",
+                isOn: Binding(
+                    get: { settingsStore.configuration.expiryRecheckOnActive },
+                    set: { settingsStore.configuration.expiryRecheckOnActive = $0 })
+            )
+            .accessibilityHint("Recomputes local certificate and profile readiness; it does not contact Apple or a device.")
 
             LabeledContent(
                 "Certificates",
@@ -268,7 +268,9 @@ struct SettingsView: View {
         } header: {
             Text("Signing")
         } footer: {
-            Text("Leave these empty to use only imported .p12 certificates and profiles — the fully local path.")
+            Text(
+                "Imported .p12 certificates and profiles support local signing without an Apple Account. Native Apple ID sessions are managed separately in Accounts."
+            )
         }
     }
 
