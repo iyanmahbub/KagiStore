@@ -1,0 +1,190 @@
+//
+//  ToolsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import SwiftUI
+import KagiStoreKit
+
+/// Tools hub: pairing, JIT, location, certificates shortcuts.
+struct ToolsView: View {
+    @EnvironmentObject private var signingStore: SigningStore
+
+    /// Deep links (`kagistore://pairing` and friends) open the requested
+    /// destination directly instead of registering a dynamic stack route.
+    private let initial: ToolDestination?
+    @State private var showCertificates = false
+
+    init(initial: ToolDestination? = nil) {
+        self.initial = initial
+    }
+
+    var body: some View {
+        NavigationStack {
+            rootContent
+        }
+        .sheet(isPresented: $showCertificates) {
+            CertificatesView()
+        }
+    }
+
+    /// One erased root type keeps the stack's root metadata stable whether
+    /// this is the hub or a deep-linked destination.
+    private var rootContent: AnyView {
+        if let initial {
+            return destinationView(initial)
+        }
+        return AnyView(home)
+    }
+
+    private var home: some View {
+        ZStack {
+            screenBackground()
+            ScrollView {
+                VStack(spacing: 16) {
+                    grid
+                    statusCard
+                }
+                .padding()
+            }
+        }
+        .navigationTitle("Tools")
+    }
+
+    private var grid: some View {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12),
+            ],
+            spacing: 12
+        ) {
+            toolLink(
+                icon: "cable.connector",
+                title: "Pairing",
+                subtitle: "Link a device over the tunnel",
+                destination: .pairing)
+            toolLink(
+                icon: "bolt.fill",
+                title: "JIT",
+                subtitle: "Enable JIT for a paired app",
+                destination: .jit)
+            toolLink(
+                icon: "location.fill",
+                title: "Location",
+                subtitle: "Play a GPX route for testing",
+                destination: .location)
+            Button {
+                showCertificates = true
+            } label: {
+                ToolTile(
+                    icon: "lock.shield",
+                    title: "Certificates",
+                    subtitle: "Manage identities and profiles")
+            }
+            .buttonStyle(.plain)
+            toolLink(
+                icon: "arrow.down.doc",
+                title: "Activity",
+                subtitle: "Downloads, installs, and diagnostics",
+                destination: .activity)
+            toolLink(
+                icon: "folder",
+                title: "Files",
+                subtitle: "Browse and manage local workspace",
+                destination: .files)
+            toolLink(
+                icon: "externaldrive.badge.person.crop",
+                title: "Backup & Restore",
+                subtitle: "Protect and restore KagiStore data",
+                destination: .backup)
+            toolLink(
+                icon: "waveform.path.ecg",
+                title: "Device Diagnostics",
+                subtitle: "Review privacy-safe device and app state",
+                destination: .diagnostics)
+            toolLink(
+                icon: "doc.viewfinder",
+                title: "IPA Inspector",
+                subtitle: "Metadata, profiles, entitlements, and archive checks",
+                destination: .ipaInspector)
+            toolLink(
+                icon: "bolt.horizontal.circle",
+                title: "Automation",
+                subtitle: "Review App Intents and refresh sources",
+                destination: .automation)
+        }
+    }
+
+    /// Each link carries a concrete erased screen, not a typed path value
+    /// that must be resolved by a NavigationStack destination processor.
+    private func toolLink(
+        icon: String,
+        title: String,
+        subtitle: String,
+        destination: ToolDestination
+    ) -> AnyView {
+        AnyView(
+            NavigationLink {
+                destinationView(destination)
+            } label: {
+                ToolTile(icon: icon, title: title, subtitle: subtitle)
+            }
+            .buttonStyle(.plain)
+        )
+    }
+
+    private func destinationView(_ destination: ToolDestination) -> AnyView {
+        switch destination {
+        case .pairing: AnyView(PairingView())
+        case .jit: AnyView(JITView())
+        case .location: AnyView(LocationView())
+        case .activity: AnyView(ActivityView())
+        case .files: AnyView(FilesView())
+        case .backup: AnyView(BackupView())
+        case .diagnostics: AnyView(DeviceDiagnosticsView())
+        case .ipaInspector: AnyView(IPAInspectionView())
+        case .automation: AnyView(AutomationView())
+        }
+    }
+
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "Status")
+            HStack {
+                StatusPill(text: "Loopback", color: Theme.accentSoft)
+                Text("Generated on demand in Settings")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            HStack {
+                StatusPill(
+                    text: "Signing",
+                    color: signingStore.identities.isEmpty ? Theme.warning : Theme.success)
+                Text(
+                    signingStore.identities.isEmpty
+                        ? "Import a certificate to install"
+                        : "\(signingStore.identities.count) certificate(s) ready"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .cardStyle()
+    }
+}
+
+enum ToolDestination: Hashable {
+    case pairing
+    case jit
+    case location
+    case activity
+    case files
+    case backup
+    case diagnostics
+    case ipaInspector
+    case automation
+}

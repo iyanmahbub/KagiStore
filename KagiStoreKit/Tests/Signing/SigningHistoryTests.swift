@@ -1,0 +1,239 @@
+//
+//  SigningHistoryTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+import XCTest
+@testable import KagiStoreKit
+
+final class SigningHistoryTests: XCTestCase {
+    func testHistoryPersistsSecretFreeSigningMetadataAndDeletesSafely() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-sign-history-\(UUID().uuidString)", isDirectory: true)
+        let file = directory.appendingPathComponent("history.json")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SigningHistoryStore(fileURL: file)
+        let record = SigningHistoryRecord(
+            packageName: "/private/input/App.ipa",
+            displayName: "Example App",
+            outcome: .succeeded,
+            backendID: "native",
+            backendName: "Native",
+            certificateFingerprint: String(repeating: "a", count: 64),
+            certificateName: "Developer Certificate",
+            profileUUID: "PROFILE-UUID",
+            bundleIdentifier: "com.example.app",
+            version: "2.4",
+            deliveryChannel: "export",
+            deliveryStatus: .exported,
+            deliveryArtifactSHA256: String(repeating: "b", count: 64),
+            presetID: UUID(),
+            presetName: "Native strict")
+
+        try await store.append(record)
+        let restored = try await SigningHistoryStore(fileURL: file).load()
+        XCTAssertEqual(restored.count, 1)
+        XCTAssertEqual(restored[0].id, record.id)
+        XCTAssertEqual(restored[0].packageName, "App.ipa")
+        XCTAssertEqual(restored[0].certificateFingerprint, record.certificateFingerprint)
+        XCTAssertEqual(restored[0].profileUUID, "PROFILE-UUID")
+        XCTAssertEqual(restored[0].deliveryChannel, "export")
+        XCTAssertEqual(restored[0].deliveryStatus, .exported)
+        XCTAssertEqual(restored[0].deliveryArtifactSHA256, String(repeating: "b", count: 64))
+        XCTAssertFalse(String(data: try Data(contentsOf: file), encoding: .utf8)!.contains("password"))
+
+        try await store.remove(ids: [record.id])
+        let afterDelete = try await store.snapshot()
+        XCTAssertTrue(afterDelete.isEmpty)
+    }
+
+    func testSigningHistoryRetainsSafeSourceProvenanceAcrossReload() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-source-sign-history-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let provenance = LibraryEntry.SourceProvenance(
+            feedID: URL(string: "https://feed.example/apps.json?token=private#fragment")!,
+            appRecordID: "com.example.reader",
+            version: "4.2",
+            linkID: "sha256:public-digest")
+        XCTAssertEqual(provenance.feedID.absoluteString, "https://feed.example/apps.json")
+
+        let store = SigningHistoryStore(fileURL: file)
+        let record = SigningHistoryRecord(
+            packageName: "Reader.ipa",
+            outcome: .succeeded,
+            bundleIdentifier: "com.example.reader",
+            version: "4.2",
+            sourceProvenance: provenance)
+        try await store.append(record)
+        let restored = try await SigningHistoryStore(fileURL: file).load()
+        XCTAssertEqual(restored.first?.sourceProvenance, provenance)
+        let bytes = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertFalse(bytes.contains("private"))
+    }
+
+    func testSignedArtifactCanHaveSeparateFailedDeliveryStatus() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-delivery-history-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = SigningHistoryStore(fileURL: file)
+        let record = SigningHistoryRecord(
+            packageName: "Example.ipa",
+            displayName: "Example",
+            outcome: .succeeded,
+            bundleIdentifier: "com.example.app",
+            version: "3.0",
+            failureReason: "OTA handoff was declined",
+            recoverySuggestion: "Verify device state before retrying.",
+            deliveryChannel: "ota",
+            deliveryStatus: .failed)
+
+        try await store.append(record)
+        let restored = try await SigningHistoryStore(fileURL: file).load()
+        XCTAssertEqual(restored.first?.outcome, .succeeded)
+        XCTAssertEqual(restored.first?.deliveryStatus, .failed)
+        XCTAssertEqual(restored.first?.deliveryChannel, "ota")
+        XCTAssertEqual(restored.first?.recoverySuggestion, "Verify device state before retrying.")
+    }
+
+    func testDeviceInstallHistoryRequiresTunnelAndArtifactIdentity() {
+        let requestWithoutDigest = SigningHistoryRecord(
+            packageName: "Example.ipa",
+            outcome: .succeeded,
+            deliveryChannel: "tunnel",
+            deliveryStatus: .deviceInstallRequested)
+        XCTAssertFalse(requestWithoutDigest.isValid)
+
+        let requestWithDigest = SigningHistoryRecord(
+            packageName: "Example.ipa",
+            outcome: .succeeded,
+            deliveryChannel: "tunnel",
+            deliveryStatus: .deviceInstallRequested,
+            deliveryArtifactSHA256: String(repeating: "d", count: 64))
+        XCTAssertTrue(requestWithDigest.isValid)
+    }
+
+    func testHistoryRejectsDeliveryReceiptChannelMismatch() {
+        let mismatch = SigningHistoryRecord(
+            packageName: "Example.ipa",
+            outcome: .succeeded,
+            deliveryChannel: "ota",
+            deliveryStatus: .exported,
+            deliveryArtifactSHA256: String(repeating: "c", count: 64))
+        XCTAssertFalse(mismatch.isValid)
+    }
+
+    func testLegacyArrayMigratesAndMalformedRowsAreSkipped() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-legacy-sign-history-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let row = SigningHistoryRecord(
+            packageName: "old.ipa", outcome: .failed,
+            failureReason: "Profile mismatch")
+        let valid = try JSONEncoder().encode(row)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: valid) as? [String: Any])
+        object["unexpectedLegacyField"] = "ignored"
+        let bytes = try JSONSerialization.data(withJSONObject: [object, ["bad": true]])
+        try bytes.write(to: file)
+
+        let store = SigningHistoryStore(fileURL: file)
+        let loaded = try await store.load()
+        XCTAssertEqual(loaded.map(\.id), [row.id])
+        let migrationNotice = await store.statusMessage()
+        XCTAssertNotNil(migrationNotice)
+        let persisted = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        XCTAssertEqual(persisted["schemaVersion"] as? Int, 1)
+        XCTAssertEqual((persisted["records"] as? [Any])?.count, 1)
+    }
+
+    func testCorruptDocumentIsPreservedUntilExplicitClear() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-corrupt-sign-history-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let corrupt = Data("not-json".utf8)
+        try corrupt.write(to: file)
+        let store = SigningHistoryStore(fileURL: file)
+
+        do {
+            _ = try await store.load()
+            XCTFail("Expected corrupt history to fail closed")
+        } catch SigningHistoryStore.HistoryError.corruptDocument {}
+        do {
+            try await store.append(SigningHistoryRecord(packageName: "new.ipa", outcome: .failed))
+            XCTFail("Corrupt history must not be overwritten implicitly")
+        } catch SigningHistoryStore.HistoryError.corruptDocument {}
+        XCTAssertEqual(try Data(contentsOf: file), corrupt)
+
+        try await store.clear()
+        let afterClear = try await store.snapshot()
+        XCTAssertTrue(afterClear.isEmpty)
+    }
+
+    func testExplicitClearRecoversOversizedRegularHistoryFile() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-oversized-sign-history-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(repeating: 0x20, count: 4 * 1_048_576 + 1).write(to: file)
+        let store = SigningHistoryStore(fileURL: file)
+
+        do {
+            _ = try await store.load()
+            XCTFail("Expected oversized history to fail closed")
+        } catch SigningHistoryStore.HistoryError.oversizedFile {}
+
+        try await store.clear()
+        let cleared = try await store.snapshot()
+        XCTAssertTrue(cleared.isEmpty)
+        XCTAssertLessThan(try Data(contentsOf: file).count, 4 * 1_048_576)
+    }
+
+    func testHistoryRedactsURLsAndSecretLikeFailureDetails() {
+        let record = SigningHistoryRecord(
+            packageName: "App.ipa", outcome: .failed,
+            failureReason: "Could not fetch https://user:pass@example.test/app?token=abc token=xyz from /Users/person/Packages/App.ipa")
+        XCTAssertFalse(record.failureReason?.contains("user:pass") == true)
+        XCTAssertFalse(record.failureReason?.contains("abc") == true)
+        XCTAssertFalse(record.failureReason?.contains("xyz") == true)
+        XCTAssertFalse(record.failureReason?.contains("/Users/person") == true)
+        XCTAssertTrue(record.isValid)
+    }
+
+    func testSharedPolicyStoreSnapshotsPresetAndForcesVerification() {
+        let policyStore = SigningPolicyStore(
+            SigningPolicySnapshot(
+                configuration: SigningConfiguration(
+                    selection: .native, allowFallback: false,
+                    verifyAfterSigning: false),
+                presetID: UUID(), presetName: "Strict"))
+        let snapshot = policyStore.snapshot()
+        XCTAssertEqual(snapshot.configuration.selection, .native)
+        XCTAssertFalse(snapshot.configuration.allowFallback)
+        XCTAssertTrue(snapshot.configuration.verifyAfterSigning)
+        XCTAssertEqual(snapshot.presetName, "Strict")
+
+        policyStore.update(
+            SigningPolicySnapshot(
+                configuration: SigningConfiguration(selection: .standard),
+                presetName: nil))
+        XCTAssertEqual(policyStore.snapshot().configuration.selection, .standard)
+        XCTAssertNil(policyStore.snapshot().presetID)
+    }
+
+    func testPresetDecodeMarksUnknownBackendOrDisabledVerificationInapplicable() throws {
+        let id = UUID().uuidString
+        let unknown = Data("""
+        {"id":"\(id)","name":"Unknown","selection":"futureBackend","allowFallback":true,"verifyAfterSigning":true}
+        """.utf8)
+        let preset = try JSONDecoder().decode(SigningPreset.self, from: unknown)
+        XCTAssertFalse(preset.isApplicable)
+        XCTAssertEqual(preset.selection, .automatic)
+
+        let disabled = SigningPreset(
+            name: "Unsafe", selection: .native, allowFallback: false,
+            verifyAfterSigning: false)
+        XCTAssertFalse(disabled.isApplicable)
+    }
+}

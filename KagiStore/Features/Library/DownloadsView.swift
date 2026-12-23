@@ -1,0 +1,545 @@
+//
+//  DownloadsView.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import SwiftUI
+import UIKit
+import KagiStoreKit
+
+/// The download and install queue.
+struct DownloadsView: View {
+    @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var environment: AppEnvironment
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var showLinkQR = false
+    @State private var focusedRowID: String?
+    @State private var showingMissingActivity = false
+    @State private var replacementItem: DownloadStore.Item?
+    @State private var showingReplacementConfirmation = false
+
+    let initialActivityID: String?
+
+    init(initialActivityID: String? = nil) {
+        self.initialActivityID = initialActivityID
+    }
+
+    var body: some View {
+        ZStack {
+            screenBackground()
+            VStack(spacing: 12) {
+                HStack {
+                    Text("Downloads")
+                        .font(.headline)
+                    Spacer()
+                    Button("Clear") {
+                        downloadStore.clearFinished()
+                    }
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+
+                if let notice = downloadStore.installQueueNotice {
+                    Label(notice, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .cardStyle()
+                        .padding(.horizontal)
+                }
+                if let notice = downloadStore.signingHistoryNotice {
+                    Label(notice, systemImage: "clock.badge.exclamationmark")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .cardStyle()
+                        .padding(.horizontal)
+                }
+                if let link = environment.lastInstallLink {
+                    installLinkCard(link)
+                }
+                if downloadStore.items.isEmpty && downloadStore.signingHistory.isEmpty {
+                    EmptyStateView(
+                        icon: "arrow.down.circle",
+                        title: "No downloads",
+                        message: "Packages you fetch from Store and installs you start appear here with progress and history.")
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 10) {
+                                if !downloadStore.items.isEmpty {
+                                    SectionHeader(title: "Downloads and installs")
+                                    ForEach(downloadStore.items) { item in
+                                        DownloadRow(item: item) { action in
+                                            handle(action, for: item)
+                                        }
+                                        .id(Self.downloadRowID(item.id))
+                                        .overlay {
+                                            if focusedRowID == Self.downloadRowID(item.id) {
+                                                RoundedRectangle(cornerRadius: 18)
+                                                    .stroke(Theme.accent, lineWidth: 3)
+                                            }
+                                        }
+                                    }
+                                }
+                                if !downloadStore.signingHistory.isEmpty {
+                                    SectionHeader(title: "Signing history")
+                                        .padding(.top, 8)
+                                    ForEach(downloadStore.signingHistory) { record in
+                                        SigningHistoryActivityRow(record: record) {
+                                            downloadStore.deleteSigningHistoryRecord(record.id)
+                                        }
+                                        .id(Self.signingRowID(record.id))
+                                        .overlay {
+                                            if focusedRowID == Self.signingRowID(record.id) {
+                                                RoundedRectangle(cornerRadius: 18)
+                                                    .stroke(Theme.accent, lineWidth: 3)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            .padding()
+                        }
+                        .onAppear { resolveActivity(using: proxy) }
+                        .onChange(of: downloadStore.items) { _, _ in resolveActivity(using: proxy) }
+                        .onChange(of: downloadStore.signingHistory) { _, _ in resolveActivity(using: proxy) }
+                        .onChange(of: downloadStore.isSigningHistoryLoaded) { _, _ in resolveActivity(using: proxy) }
+                    }
+                }
+            }
+        }
+        .alert("Activity unavailable", isPresented: $showingMissingActivity) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("This activity is no longer in the retained history. It may have been cleared or aged out.")
+        }
+        .confirmationDialog(
+            "Replace the existing Library package?",
+            isPresented: $showingReplacementConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Replace Existing Package", role: .destructive) {
+                guard let item = replacementItem,
+                    case .finished(let url) = item.state
+                else { return }
+                environment.storeCompletedDownloadInLibrary(
+                    id: item.id, at: url, replaceExisting: true)
+                replacementItem = nil
+            }
+            Button("Cancel", role: .cancel) { replacementItem = nil }
+        } message: {
+            Text("This is a different package for the same bundle identifier. KagiStore will validate and index the new package before removing the previous managed copy. If the Library update fails, the existing entry is preserved.")
+        }
+    }
+
+    private static func downloadRowID(_ id: UUID) -> String { "download-\(id.uuidString)" }
+    private static func signingRowID(_ id: UUID) -> String { "signing-\(id.uuidString)" }
+
+    private func resolveActivity(using proxy: ScrollViewProxy) {
+        guard let initialActivityID else { return }
+        let target = ActivityRowResolver.resolve(
+            initialActivityID,
+            downloadIDs: Set(downloadStore.items.map(\.id)),
+            signingHistoryIDs: Set(downloadStore.signingHistory.map(\.id)),
+            signingHistoryLoaded: downloadStore.isSigningHistoryLoaded)
+        let rowID: String
+        switch target {
+        case .download(let id): rowID = Self.downloadRowID(id)
+        case .signing(let id): rowID = Self.signingRowID(id)
+        case .waitingForSigningHistory: return
+        case .missing, .invalid:
+            showingMissingActivity = true
+            return
+        }
+        guard focusedRowID != rowID else { return }
+        focusedRowID = rowID
+        withAnimation(.easeInOut(duration: 0.25)) {
+            proxy.scrollTo(rowID, anchor: .center)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if focusedRowID == rowID { focusedRowID = nil }
+        }
+    }
+
+    private func requestLibraryAdoption(for item: DownloadStore.Item) {
+        guard case .finished(let url) = item.state else { return }
+        guard isSafeDownloadPackage(url),
+            let info = environment.libraryStore.inspectPackage(at: url)
+        else {
+            environment.storeCompletedDownloadInLibrary(id: item.id, at: url)
+            return
+        }
+        let existing = environment.libraryStore.entries.first {
+            $0.bundleIdentifier == info.bundleIdentifier
+        }
+        if existing != nil,
+            !environment.libraryStore.hasIdenticalPackage(
+                bundleIdentifier: info.bundleIdentifier, to: url)
+        {
+            replacementItem = item
+            showingReplacementConfirmation = true
+        } else {
+            environment.storeCompletedDownloadInLibrary(id: item.id, at: url)
+        }
+    }
+
+    private func isSafeDownloadPackage(_ url: URL) -> Bool {
+        let workspace = AppEnvironment.workspaceDirectory.standardizedFileURL
+            .resolvingSymlinksInPath()
+        let downloads = workspace.appendingPathComponent("Downloads", isDirectory: true)
+            .standardizedFileURL.resolvingSymlinksInPath()
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard url.isFileURL,
+            ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
+            downloads.path.hasPrefix(workspace.path + "/"),
+            resolved.path.hasPrefix(downloads.path + "/"),
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        else { return false }
+        return values.isRegularFile == true && values.isSymbolicLink != true
+    }
+
+    /// Copy-and-scan fallback for the most recent over-the-air install link.
+    private func installLinkCard(_ link: URL) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            if showLinkQR {
+                QRCodeImage(text: link.absoluteString, side: 92)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Last install link")
+                    .font(.subheadline.weight(.semibold))
+                Text(link.absoluteString)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            Button {
+                UIPasteboard.general.string = link.absoluteString
+            } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Copy link")
+            Button {
+                showLinkQR.toggle()
+            } label: {
+                Image(systemName: showLinkQR ? "xmark" : "qrcode")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(showLinkQR ? "Hide QR code" : "Show QR code")
+        }
+        .font(.subheadline)
+        .cardStyle()
+        .padding(.horizontal)
+        .padding(.top, 8)
+    }
+
+    enum RowAction {
+        case pause, resume, retry, cancel, storeInLibrary, openLibraryEntry
+    }
+
+    private func handle(_ action: RowAction, for item: DownloadStore.Item) {
+        switch action {
+        case .pause: downloadStore.pause(id: item.id)
+        case .resume: downloadStore.resume(id: item.id)
+        case .retry: downloadStore.retry(id: item.id)
+        case .cancel: downloadStore.cancel(id: item.id)
+        case .storeInLibrary:
+            requestLibraryAdoption(for: item)
+        case .openLibraryEntry:
+            guard let identifier = item.libraryBundleIdentifier else { return }
+            environment.pendingLibraryDetail = identifier
+            environment.pendingRoute = .library
+            dismiss()
+        }
+    }
+}
+
+private struct SigningHistoryActivityRow: View {
+    let record: SigningHistoryRecord
+    let onDelete: () -> Void
+
+    private var status: String {
+        record.deliveryStatus?.displayName ?? record.outcome.rawValue.capitalized
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(record.displayName ?? record.packageName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+                Spacer()
+                Text(status)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(record.outcome == .succeeded ? Theme.success : Theme.warning)
+            }
+            HStack(spacing: 8) {
+                if let version = record.version { Text("Version \(version)") }
+                if let bundleIdentifier = record.bundleIdentifier { Text(bundleIdentifier) }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            Text(record.signedAt, style: .relative)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            if let certificateName = record.certificateName {
+                Label(certificateName, systemImage: "person.badge.key")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let failure = record.failureReason, record.outcome != .succeeded {
+                Text(failure)
+                    .font(.caption)
+                    .foregroundStyle(Theme.warning)
+            }
+            HStack {
+                Spacer()
+                Button("Remove history record", systemImage: "trash", role: .destructive) {
+                    onDelete()
+                }
+                .labelStyle(.iconOnly)
+                .accessibilityLabel("Remove signing history record")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("signing-history-\(record.id.uuidString)")
+    }
+}
+
+private struct DownloadRow: View {
+    let item: DownloadStore.Item
+    let onAction: (DownloadsView.RowAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: item.isInstall ? "shippingbox" : "arrow.down.circle")
+                    .foregroundStyle(Theme.accent)
+                Text(item.title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                Spacer()
+                statusPill
+            }
+
+            if let progress = item.installProgress {
+                StageProgressBar(progress: progress)
+                if let detail = progress.detail {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                switch item.state {
+                case .running(let received, let total):
+                    ProgressView(value: fraction(received: received, total: total))
+                        .tint(Theme.accent)
+                    HStack {
+                        Text(Theme.byteCount(received))
+                        Spacer()
+                        if let speed = item.speed, speed > 0 {
+                            Text("\(Theme.byteCount(Int64(speed)))/s")
+                        }
+                        if let eta = item.eta {
+                            Text("\(format(eta: eta)) left")
+                        } else if let total {
+                            Text(Theme.byteCount(total))
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                case .paused(let received, let total):
+                    ProgressView(value: fraction(received: received, total: total))
+                        .tint(Theme.warning)
+                    Text("Paused at \(Theme.byteCount(received))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .failed(let message):
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(Theme.danger)
+                        if item.installDiagnostic == nil,
+                            let guidance = InstallFailureExplainer.guidance(for: message)
+                        {
+                            Text(guidance)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                case .verifying:
+                    Text("Verifying checksum…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .queued, .finished, .cancelled:
+                    EmptyView()
+                }
+            }
+
+            if let diagnostic = item.installDiagnostic {
+                Text("Stopped during \(diagnostic.stage.displayName.lowercased()).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(diagnostic.recovery)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let completionNotice = item.completionNotice {
+                Text(completionNotice)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("install-completion-notice-\(item.id.uuidString)")
+            }
+            if let libraryImportError = item.libraryImportError {
+                Label(libraryImportError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(Theme.warning)
+            }
+            if !item.isInstall,
+                case .finished(let downloadedURL) = item.state,
+                ["ipa", "tipa"].contains(downloadedURL.pathExtension.lowercased())
+            {
+                if item.libraryBundleIdentifier != nil {
+                    Label(
+                        item.libraryPackageWasAlreadyPresent
+                            ? "Exact package already stored in Library"
+                            : "Stored in Library",
+                        systemImage: "checkmark.folder.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.success)
+                    Button("Open in Library", systemImage: "books.vertical") {
+                        onAction(.openLibraryEntry)
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Text("Downloaded; not yet stored in the Library.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button(
+                        item.libraryImportError == nil ? "Store in Library" : "Retry Library storage",
+                        systemImage: "folder.badge.plus"
+                    ) {
+                        onAction(.storeInLibrary)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accent)
+                }
+            }
+            if item.isInstall, item.deliveryChannel == .export,
+                case .finished(let outputURL) = item.state
+            {
+                ShareLink(item: outputURL) {
+                    Label("Share signed IPA", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.bordered)
+            }
+
+            if controlsVisible {
+                HStack {
+                    Spacer()
+                    if !item.isInstall {
+                        switch item.state {
+                        case .running:
+                            Button("Pause") { onAction(.pause) }
+                                .buttonStyle(.bordered)
+                        case .paused:
+                            Button("Resume") { onAction(.resume) }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Theme.accent)
+                        default:
+                            EmptyView()
+                        }
+                    }
+                    if item.canRetry {
+                        Button("Retry", systemImage: "arrow.clockwise") { onAction(.retry) }
+                            .buttonStyle(.borderedProminent)
+                            .tint(Theme.accent)
+                    }
+                    if isActive {
+                        Button("Cancel", role: .destructive) { onAction(.cancel) }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                .font(.subheadline)
+            }
+        }
+        .cardStyle()
+        .accessibilityElement(children: .contain)
+    }
+
+    private var isActive: Bool {
+        item.state.isActive
+    }
+
+    private var controlsVisible: Bool {
+        switch item.state {
+        case .running, .paused:
+            return true
+        default:
+            return item.canRetry || (item.isInstall && isActive)
+        }
+    }
+
+    private func format(eta: TimeInterval) -> String {
+        let seconds = max(0, Int(eta.rounded()))
+        if seconds >= 3600 {
+            return String(
+                format: "%d:%02d:%02d", seconds / 3600,
+                (seconds % 3600) / 60, seconds % 60)
+        }
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private func fraction(received: Int64, total: Int64?) -> Double? {
+        guard let total, total > 0 else { return nil }
+        return Double(received) / Double(total)
+    }
+
+    @ViewBuilder
+    private var statusPill: some View {
+        switch item.state {
+        case .queued:
+            StatusPill(text: "queued", color: .secondary)
+        case .running:
+            StatusPill(text: "downloading", color: Theme.accent)
+        case .paused:
+            StatusPill(text: "paused", color: Theme.warning)
+        case .verifying:
+            StatusPill(text: "verifying", color: Theme.accent)
+        case .finished:
+            if item.isInstall {
+                switch item.deliveryChannel {
+                case .some(.ota):
+                    StatusPill(text: "OTA handoff", color: Theme.success)
+                case .some(.export):
+                    StatusPill(text: "exported", color: Theme.success)
+                case .some(.tunnel):
+                    StatusPill(text: "verify device", color: Theme.warning)
+                case .none:
+                    StatusPill(text: "verify result", color: Theme.warning)
+                }
+            } else if item.libraryBundleIdentifier != nil {
+                StatusPill(text: "stored in Library", color: Theme.success)
+            } else {
+                StatusPill(text: "downloaded", color: Theme.accent)
+            }
+        case .failed:
+            StatusPill(text: "failed", color: Theme.danger)
+        case .cancelled:
+            StatusPill(text: "cancelled", color: .secondary)
+        }
+    }
+}

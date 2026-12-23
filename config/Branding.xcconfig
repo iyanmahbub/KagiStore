@@ -1,0 +1,16 @@
+APP_REPOSITORY_OWNER = iyanmahbub
+APP_REPOSITORY_SLUG = KagiStore
+APP_REPOSITORY_URL = https://github.com/iyanmahbub/KagiStore
+APP_WEBSITE_URL = https://iyanmahbub.github.io/KagiStore
+APP_DISPLAY_NAME = KagiStore
+APP_PRODUCT_NAME = KagiStore
+APP_COPYRIGHT_HOLDER = KagiStore
+APP_COPYRIGHT_YEAR = 2026
+URL_SCHEME = kagistore
+APP_BUNDLE_ID_BASE = app.kagistore.ios
+APP_GROUP_ID = group.app.kagistore.ios
+APP_IPA_FILENAME = KagiStore.ipa
+APP_ICON_NAME = AppIcon
+APP_ICON_FILENAME = icon-1024.png
+APP_ACCENT_COLOR_HEX = 4A5CF2
+APP_ASSET_CATALOG_PATH = KagiStore/Resources/Assets.xcassets

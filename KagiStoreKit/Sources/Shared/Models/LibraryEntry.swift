@@ -1,0 +1,210 @@
+//
+//  LibraryEntry.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+
+/// A record of an app that lives in the local library.
+///
+/// Entries are created when an IPA is imported or an install completes, and
+/// they carry everything the library needs to decide whether an update or a
+/// refresh is due: the installed version, who signed it, and when the
+/// provisioning profile behind it expires.
+public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
+    /// Current lifecycle state of the entry.
+    public enum Status: String, Codable, Sendable {
+        /// Package imported and inspected, nothing signed yet.
+        case imported
+        /// A signing run is in progress.
+        case signing
+        /// Signed and ready to be handed to an install channel.
+        case ready
+        /// Handed to the device; waiting for the system to confirm.
+        case installing
+        /// Installed on the device.
+        case installed
+        /// Signing or installation failed; see `lastError`.
+        case failed
+    }
+
+    public var id: String { bundleIdentifier }
+    public let bundleIdentifier: String
+    /// Display name and version, refreshed when a newer package is imported.
+    public var name: String
+    public var versionString: String
+    /// Last version authoritatively observed as installed on the device.
+    /// This remains separate from a newer imported or exported package.
+    public var installedVersionString: String?
+    /// User organization: favorite apps can be filtered and pinned first.
+    public var isFavorite: Bool
+    public var isPinned: Bool
+    /// Where the package came from: a source feed URL or a file import.
+    public var origin: Origin
+    /// Stable feed/app/link attribution, separate from a potentially signed
+    /// or expiring URL used to retrieve the package.
+    public var sourceProvenance: SourceProvenance?
+
+    public struct SourceProvenance: Codable, Hashable, Sendable {
+        public let feedID: URL
+        public let appRecordID: String
+        public let version: String
+        /// Stable identity derived from link metadata; never the retrieval URL.
+        public let linkID: String
+
+        public init(feedID: URL, appRecordID: String, version: String, linkID: String) {
+            self.feedID = Self.safeFeedIdentity(feedID)
+            self.appRecordID = appRecordID
+            self.version = version
+            self.linkID = linkID
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case feedID, appRecordID, version, linkID
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                feedID: try container.decode(URL.self, forKey: .feedID),
+                appRecordID: try container.decode(String.self, forKey: .appRecordID),
+                version: try container.decode(String.self, forKey: .version),
+                linkID: try container.decode(String.self, forKey: .linkID))
+        }
+
+        private static func safeFeedIdentity(_ url: URL) -> URL {
+            // A parse/rebuild failure must not persist the original URL because
+            // it may contain embedded credentials or a signed query token.
+            let fallback = URL(string: "about:blank")!
+            guard var components = URLComponents(
+                url: url, resolvingAgainstBaseURL: false) else { return fallback }
+            components.user = nil
+            components.password = nil
+            components.query = nil
+            components.fragment = nil
+            return components.url ?? fallback
+        }
+    }
+    /// Local path of the package inside the app container, when retained.
+    public var packageURL: URL?
+    public var status: Status
+    public var importedAt: Date
+    /// Expiry of the profile the app is currently signed with.
+    public var profileExpiry: Date?
+    /// Display name of the signing identity used, if any.
+    public var signedWith: String?
+    public var lastError: String?
+    /// Bundle identifier of the source app this entry updates, when it is an
+    /// update to something already tracked.
+    public var updateAvailableVersion: String?
+    /// Version the user chose to skip; that build stops counting as an
+    /// update until it changes.
+    public var skippedVersion: String?
+    /// Update notifications muted for this entry; manual checks still work.
+    public var updatesIgnored: Bool
+
+    public enum Origin: Codable, Hashable, Sendable {
+        /// Came from a source feed download.
+        case source(URL)
+        /// Imported from Files or a share handoff.
+        case file
+        /// Installed through a deep link or OTA handoff.
+        case link
+    }
+
+    public init(
+        bundleIdentifier: String, name: String, versionString: String,
+        origin: Origin, packageURL: URL? = nil,
+        status: Status = .imported, importedAt: Date = Date(),
+        installedVersionString: String? = nil,
+        isFavorite: Bool = false, isPinned: Bool = false,
+        profileExpiry: Date? = nil, signedWith: String? = nil,
+        lastError: String? = nil
+    ) {
+        self.bundleIdentifier = bundleIdentifier
+        self.name = name
+        self.versionString = versionString
+        self.installedVersionString = installedVersionString
+            ?? (status == .installed ? versionString : nil)
+        self.isFavorite = isFavorite
+        self.isPinned = isPinned
+        self.origin = origin
+        self.sourceProvenance = nil
+        self.packageURL = packageURL
+        self.status = status
+        self.importedAt = importedAt
+        self.profileExpiry = profileExpiry
+        self.signedWith = signedWith
+        self.lastError = lastError
+        self.updateAvailableVersion = nil
+        self.skippedVersion = nil
+        self.updatesIgnored = false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case bundleIdentifier, name, versionString, installedVersionString,
+            isFavorite, isPinned, origin, packageURL, status, importedAt,
+            profileExpiry, signedWith, lastError, updateAvailableVersion,
+            skippedVersion, updatesIgnored, sourceProvenance
+    }
+
+    /// Reads entries saved before the update controls existed.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        bundleIdentifier = try container.decode(String.self, forKey: .bundleIdentifier)
+        name = try container.decode(String.self, forKey: .name)
+        versionString = try container.decode(String.self, forKey: .versionString)
+        isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        isPinned = try container.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        origin = try container.decode(Origin.self, forKey: .origin)
+        sourceProvenance = try container.decodeIfPresent(
+            SourceProvenance.self, forKey: .sourceProvenance)
+        packageURL = try container.decodeIfPresent(URL.self, forKey: .packageURL)
+        status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .imported
+        installedVersionString = try container.decodeIfPresent(
+            String.self, forKey: .installedVersionString)
+            ?? (status == .installed ? versionString : nil)
+        importedAt = try container.decodeIfPresent(Date.self, forKey: .importedAt) ?? Date()
+        profileExpiry = try container.decodeIfPresent(Date.self, forKey: .profileExpiry)
+        signedWith = try container.decodeIfPresent(String.self, forKey: .signedWith)
+        lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
+        updateAvailableVersion = try container.decodeIfPresent(
+            String.self, forKey: .updateAvailableVersion)
+        skippedVersion = try container.decodeIfPresent(
+            String.self, forKey: .skippedVersion)
+        updatesIgnored =
+            try container.decodeIfPresent(
+                Bool.self, forKey: .updatesIgnored) ?? false
+    }
+
+    /// Best locally available package version for update comparisons; if no
+    /// package is retained, compare with the last device-confirmed version.
+    public var parsedVersion: VersionNumber {
+        VersionNumber(packageURL == nil ? (installedVersionString ?? versionString) : versionString)
+    }
+
+    /// Health of the entry's provisioning profile, if it has one.
+    public var expiryHealth: ExpiryCalculator.Health? {
+        profileExpiry.map { ExpiryCalculator.health(for: $0) }
+    }
+
+    /// Whether a refresh should run for this entry right now.
+    public var needsRefresh: Bool {
+        guard let profileExpiry else { return false }
+        return ExpiryCalculator.shouldRefresh(expiry: profileExpiry)
+    }
+
+    /// Whether a newer build exists in the tracked update metadata,
+    /// honoring the user's skip and mute decisions.
+    public var hasUpdate: Bool {
+        guard let updateAvailableVersion, !updatesIgnored else { return false }
+        if let skippedVersion,
+            VersionNumber(updateAvailableVersion)
+                == VersionNumber(skippedVersion)
+        {
+            return false
+        }
+        return VersionNumber(updateAvailableVersion) > parsedVersion
+    }
+}

@@ -1,0 +1,109 @@
+/* Tab bar */
+"Store" = "Store";
+"Library" = "Library";
+"Tools" = "Tools";
+"Certificates" = "Certificates";
+"Settings" = "Settings";
+
+/* Settings — signing */
+"Signing Mode" = "Signing Mode";
+"Automatic" = "Automatic";
+"Core" = "Core";
+"Standard" = "Standard";
+"Native" = "Native";
+
+/* Search */
+"Search" = "Search";
+"No Results" = "No Results";
+"Installed only" = "Installed only";
+
+/* Feature destinations */
+"Import" = "Import";
+"Installation" = "Installation";
+"On-Device" = "On-Device";
+"Accounts" = "Accounts";
+"Devices" = "Devices";
+"Containers" = "Containers";
+"JIT" = "JIT";
+"Tweaks" = "Tweaks";
+"Files" = "Files";
+"Backup" = "Backup";
+"Activity" = "Activity";
+"Automation" = "Automation";
+"Updates" = "Updates";
+
+/* Settings home */
+"Home" = "Home";
+"Import a package" = "Import a package";
+"On-device install" = "On-device install";
+"Show source news" = "Show source news";
+
+/* Settings — appearance (theme system) */
+"Visual Theme" = "Visual Theme";
+"System follows your interface style. Presets choose their own light or dark surfaces. Your custom accent is kept." = "System follows your interface style. Presets choose their own light or dark surfaces. Your custom accent is kept.";
+"Pick any color; it applies across the app instantly." = "Pick any color; it applies across the app instantly.";
+"System" = "System";
+"Light" = "Light";
+"Dark" = "Dark";
+"Interface Style" = "Interface Style";
+"Applies while the System theme is selected; presets own their appearance." = "Applies while the System theme is selected; presets own their appearance.";
+"Font size" = "Font size";
+"Font & Motion" = "Font & Motion";
+"System typography is recommended. Font sizing follows Dynamic Type; technical identifiers keep monospaced styling. Button feedback respects Reduce Motion." = "System typography is recommended. Font sizing follows Dynamic Type; technical identifiers keep monospaced styling. Button feedback respects Reduce Motion.";
+"Restores the System theme, system font, default text scale, button feedback, and your accent. Sources, libraries, and certificates are unchanged." = "Restores the System theme, system font, default text scale, button feedback, and your accent. Sources, libraries, and certificates are unchanged.";
+"Midnight Violet" = "Midnight Violet";
+"Graphite" = "Graphite";
+"Paper" = "Paper";
+"OLED" = "OLED";
+"Luna" = "Luna";
+"Flare" = "Flare";
+"Native grouped surfaces that follow your interface appearance." = "Native grouped surfaces that follow your interface appearance.";
+"Deep neutral surfaces with a restrained violet accent." = "Deep neutral surfaces with a restrained violet accent.";
+"Charcoal surfaces and a clear blue accent." = "Charcoal surfaces and a clear blue accent.";
+"Warm light surfaces with crisp, readable text." = "Warm light surfaces with crisp, readable text.";
+"True-black backgrounds with subtly elevated surfaces." = "True-black backgrounds with subtly elevated surfaces.";
+"A soft indigo, glassy theme inspired by moonlight." = "A soft indigo, glassy theme inspired by moonlight.";
+"A dark, translucent presentation with grid accents." = "A dark, translucent presentation with grid accents.";
+"Rounded" = "Rounded";
+"Serif" = "Serif";
+"Monospaced" = "Monospaced";
+"Custom Theme Color" = "Custom Theme Color";
+"Use theme accent" = "Use theme accent";
+"Font" = "Font";
+"Button feedback animations" = "Button feedback animations";
+"Reset appearance" = "Reset appearance";
+"Appearance" = "Appearance";
+"Cancel" = "Cancel";
+"Reset appearance?" = "Reset appearance?";
+"Theme, font & tint" = "Theme, font & tint";
+
+/* Root tabs & Profile Hub (M2) */
+"Today" = "Today";
+"Games" = "Games";
+"Apps" = "Apps";
+"Profile" = "Profile";
+"Signing Studio" = "Signing Studio";
+"Accounts" = "Accounts";
+"Signing" = "Signing";
+"Device" = "Device";
+"No signing identity" = "No signing identity";
+"Ready to sign" = "Ready to sign";
+"Import a certificate" = "Import a certificate";
+"Signed out" = "Signed out";
+"Signed in" = "Signed in";
+"No Apple ID account" = "No Apple ID account";
+"No apps yet" = "No apps yet";
+"No games yet" = "No games yet";
+"Games from your sources appear here automatically. Add a source feed, then refresh." = "Games from your sources appear here automatically. Add a source feed, then refresh.";
+
+/* Sources — per-source provenance */
+"Checked %@" = "Checked %@";
+"No changes since last check" = "No changes since last check";
+"+%@ added" = "+%@ added";
+"%@ updated" = "%@ updated";
+"-%@ removed" = "-%@ removed";
+
+/* Store — app detail */
+"Show more" = "Show more";
+"Show less" = "Show less";
+"Read more" = "Read more";

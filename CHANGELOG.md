@@ -1,9 +1,19 @@
 # Changelog
 
-Notable user-facing and operational changes are recorded here. Release artifacts are published through the repository's versioned release workflows; see [`.github/WORKFLOWS.md`](.github/WORKFLOWS.md) for the channel and verification details.
+All notable changes to KagiStore are documented in this file.
 
-## Unreleased
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- Harden pair-verification and TLV handling against malformed or sliced `Data` values.
-- Run Core tests before archive and simulator jobs, and isolate CI caches by branch.
-- Normalize commit messages locally and in push preflight without retaining attribution trailers.
+## [Unreleased]
+
+### Added
+
+- Unified `KagiStoreKit` package covering models, configuration, networking,
+  source feeds, archive handling, signing, sideloading, and the device layer.
+- SwiftUI application shell with Discover, Library, Certificates, Tools, and
+  Settings tabs, deep links, and import flows.
+- Live Activities for pairing codes and download progress.
+- Static website, install guides, and loopback configuration under
+  `website/`, served by GitHub Pages.
+- CI, release, and Pages workflows plus repository validation scripts.

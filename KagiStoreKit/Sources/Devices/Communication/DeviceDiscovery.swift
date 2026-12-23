@@ -1,0 +1,195 @@
+//
+//  DeviceDiscovery.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+#if canImport(Network)
+    @preconcurrency import Network
+#endif
+
+/// A nearby RemotePairing advertisement. Discovery metadata is untrusted and
+/// never proves device identity, pairing, or an authenticated session.
+public struct DiscoveredDevice: Hashable, Sendable, Identifiable {
+    public enum Trust: String, Hashable, Sendable {
+        case unverified
+    }
+
+    public let id: String
+    public let serviceName: String
+    public let serviceType: String
+    public let domain: String
+    public let trust: Trust
+
+    public init(id: String, serviceName: String, serviceType: String, domain: String) {
+        self.id = id
+        self.serviceName = serviceName
+        self.serviceType = serviceType
+        self.domain = domain
+        self.trust = .unverified
+    }
+}
+
+enum DeviceDiscoverySnapshot {
+    static func replacing(
+        _ current: [String: DiscoveredDevice], with results: [DiscoveredDevice]
+    ) -> [String: DiscoveredDevice] {
+        Dictionary(results.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+    }
+}
+
+public enum DeviceDiscoveryError: Error, LocalizedError, Sendable {
+    case alreadyScanning
+    case unavailable
+    case failed
+
+    public var errorDescription: String? {
+        switch self {
+        case .alreadyScanning: return "A device discovery scan is already running."
+        case .unavailable: return "Local-network device discovery is unavailable on this platform."
+        case .failed: return "The local-network discovery scan failed. Check Local Network permission and Wi-Fi, then retry."
+        }
+    }
+}
+
+/// One-shot Bonjour discovery for Apple's RemotePairing service. It only
+/// reports advertisements; a returned target must never be treated as trusted
+/// until a supported pairing/session protocol authenticates it.
+public final class DeviceDiscoveryService: @unchecked Sendable {
+    public static let remotePairingServiceType = "_remotepairing._tcp"
+
+    private let lock = NSLock()
+    private let queue = DispatchQueue(label: "com.kagistore.device-discovery")
+    #if canImport(Network)
+        private var browser: NWBrowser?
+    #endif
+    private var continuation: CheckedContinuation<[DiscoveredDevice], Error>?
+    private var found: [String: DiscoveredDevice] = [:]
+    private var finished = false
+    private var generation: UInt64 = 0
+
+    public init() {}
+
+    /// Scans the local Bonjour domain for a bounded interval. The default is
+    /// deliberately short; callers must explicitly request discovery.
+    public func discover(timeout: TimeInterval = 8) async throws -> [DiscoveredDevice] {
+        #if canImport(Network)
+            let boundedTimeout = min(max(timeout, 1), 30)
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    begin(timeout: boundedTimeout, continuation: continuation)
+                }
+            } onCancel: {
+                self.finish(.failure(CancellationError()))
+            }
+        #else
+            throw DeviceDiscoveryError.unavailable
+        #endif
+    }
+
+    public func cancel() {
+        finish(.failure(CancellationError()))
+    }
+
+    #if canImport(Network)
+        private func begin(
+            timeout: TimeInterval,
+            continuation: CheckedContinuation<[DiscoveredDevice], Error>
+        ) {
+            lock.lock()
+            guard self.continuation == nil else {
+                lock.unlock()
+                continuation.resume(throwing: DeviceDiscoveryError.alreadyScanning)
+                return
+            }
+            generation &+= 1
+            let scanGeneration = generation
+            self.continuation = continuation
+            found = [:]
+            finished = false
+            let browser = NWBrowser(
+                for: .bonjour(type: Self.remotePairingServiceType, domain: "local."),
+                using: NWParameters.tcp)
+            self.browser = browser
+            lock.unlock()
+
+            browser.stateUpdateHandler = { [weak self] state in
+                if case .failed = state {
+                    self?.finish(
+                        .failure(DeviceDiscoveryError.failed),
+                        generation: scanGeneration)
+                }
+            }
+            browser.browseResultsChangedHandler = { [weak self] results, _ in
+                let devices = results.compactMap(Self.makeDevice)
+                self?.merge(devices, generation: scanGeneration)
+            }
+            browser.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                guard let self else { return }
+                self.finish(.success(self.snapshot()), generation: scanGeneration)
+            }
+        }
+
+        private static func makeDevice(_ result: NWBrowser.Result) -> DiscoveredDevice? {
+            guard case .service(let name, let type, let domain, _) = result.endpoint else {
+                return nil
+            }
+            let safeName = String(name.unicodeScalars.filter {
+                !CharacterSet.controlCharacters.contains($0)
+            }.prefix(100)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !safeName.isEmpty else { return nil }
+            let safeDomain = String(domain.prefix(120))
+            let safeType = String(type.prefix(80))
+            let id = "\(safeName)|\(safeType)|\(safeDomain)"
+            return DiscoveredDevice(
+                id: id, serviceName: safeName,
+                serviceType: safeType, domain: safeDomain)
+        }
+
+        private func merge(_ devices: [DiscoveredDevice], generation: UInt64) {
+            lock.lock()
+            guard self.generation == generation, continuation != nil, !finished else {
+                lock.unlock()
+                return
+            }
+            // NWBrowser supplies the current result set; replace the snapshot
+            // so removals do not leave stale, apparently-nearby entries.
+            found = DeviceDiscoverySnapshot.replacing(found, with: devices)
+            lock.unlock()
+        }
+
+        private func snapshot() -> [DiscoveredDevice] {
+            lock.lock()
+            defer { lock.unlock() }
+            return found.values.sorted {
+                $0.serviceName.localizedCaseInsensitiveCompare($1.serviceName) == .orderedAscending
+            }
+        }
+    #endif
+
+    private func finish(
+        _ result: Result<[DiscoveredDevice], Error>,
+        generation expectedGeneration: UInt64? = nil
+    ) {
+        lock.lock()
+        guard (expectedGeneration.map { $0 == generation } ?? true),
+            let continuation, !finished
+        else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        self.continuation = nil
+        #if canImport(Network)
+            let browser = self.browser
+            self.browser = nil
+        #endif
+        lock.unlock()
+        #if canImport(Network)
+            browser?.cancel()
+        #endif
+        continuation.resume(with: result)
+    }
+}

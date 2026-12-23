@@ -10,20 +10,23 @@ DerivedData/
 .swiftpm/
 Package.resolved
 
-# Secrets and vendored dependencies
+# Secrets and signing material
 *.p12
 *.mobileprovision
+*.cer
+*.certSigningRequest
 *.kagibackup
-Vendor/
 
-# Generated
-RELEASE_NOTES.md
-/docs/website/releases/
-/docs/website/manifests/
+# Generated release artifacts (published by CI, never committed)
+/website/releases/
+/website/manifests/
+/website/checksums.json
+
+# Isolated local scratch data; never committed
+.research/
+
+# Local tooling
 .DS_Store
-
-# Assistant / editor artifacts
-.cache/signing-audit/
-.cursorrules
-.cursor/
-.github/copilot-instructions.md
+.cache/
+*.pyc
+__pycache__/

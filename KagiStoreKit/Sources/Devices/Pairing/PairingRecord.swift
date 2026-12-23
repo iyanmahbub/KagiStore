@@ -1,0 +1,285 @@
+//
+//  PairingRecord.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+import CryptoKit
+
+/// A locally stored pairing credential that a compatible authenticated
+/// device adapter may use. Importing this value does not pair, connect, or
+/// prove that a device still trusts the credential.
+///
+/// Pairing records — sometimes called lockdown or RemotePairing files — are
+/// secret material. KagiStore keeps the original plist payload and only
+/// extracts display metadata. Records are imported from Files, exported only
+/// when the user explicitly shares them, and stored in the device-only
+/// Keychain by the app layer.
+public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
+    public enum Format: String, Codable, Sendable {
+        /// A classic lockdown pairing record (plist dictionary).
+        case lockdown
+        /// A RemotePairing host identity record.
+        case remotePairing
+    }
+
+    /// Meaning of `deviceUDID`. RemotePairing records may contain only the
+    /// host identity identifier until a peer has authenticated.
+    public enum IdentityKind: String, Codable, Hashable, Sendable {
+        case deviceIdentifier
+        case remotePairingHostIdentifier
+    }
+
+    /// Stable local identifier formed from the imported identity label/tag.
+    public var id: String { "\(deviceUDID)-\(tag)" }
+    /// Imported device or host identifier; never trusted until session authentication.
+    public let deviceUDID: String
+    /// Human label, usually the device name.
+    public let deviceName: String
+    public let identityKind: IdentityKind
+    /// Short tag distinguishing multiple records for one device/host identity.
+    public let tag: String
+    public let format: Format
+    public let createdAt: Date
+    /// The record payload as imported, kept byte-for-byte.
+    public let payload: Data
+    /// Where the record came from, for the UI's provenance line.
+    public let originDescription: String?
+
+    public init(
+        deviceUDID: String, deviceName: String,
+        identityKind: IdentityKind = .deviceIdentifier,
+        tag: String = "default", format: Format = .lockdown, createdAt: Date = Date(),
+        payload: Data, originDescription: String? = nil
+    ) {
+        self.deviceUDID = Self.safeLabel(deviceUDID, limit: 160, fallback: "Unknown identity")
+        self.deviceName = Self.safeLabel(deviceName, limit: 100, fallback: "Unknown device")
+        self.identityKind = identityKind
+        self.tag = Self.safeLabel(tag, limit: 32, fallback: "default")
+        self.format = format
+        self.createdAt = createdAt
+        self.payload = payload
+        self.originDescription = originDescription.map {
+            Self.safeLabel($0, limit: 120, fallback: "Imported file")
+        }
+    }
+
+    public enum PairingError: Error, Equatable {
+        case unreadable(String)
+        case missingField(String)
+        case wrongType(String)
+    }
+
+    /// Imports a pairing record from its plist representation.
+    ///
+    /// Recognizes both the classic lockdown dictionary (with `DeviceID`
+    /// and `HostID`) and remote-pairing identity plists (with `Identifier`
+    /// and device keys), extracting the UDID and name the list UI shows.
+    public static func importPlist(_ data: Data, origin: String? = nil) throws -> PairingRecord {
+        guard
+            let plist = try? PropertyListSerialization.propertyList(
+                from: data,
+                options: [],
+                format: nil),
+            let root = plist as? [String: Any]
+        else {
+            throw PairingError.unreadable("not a property list")
+        }
+
+        // Classic lockdown records key the device as `DeviceID` or `UDID`.
+        if let udid = root["DeviceID"] as? String ?? root["UDID"] as? String {
+            guard !udid.isEmpty, udid.utf8.count <= 160 else {
+                throw PairingError.wrongType("DeviceID")
+            }
+            for key in ["HostID", "SystemBUID"] {
+                guard let value = root[key] as? String, !value.isEmpty else {
+                    throw PairingError.missingField(key)
+                }
+            }
+            for key in [
+                "DeviceCertificate", "HostCertificate", "HostPrivateKey",
+                "RootCertificate", "RootPrivateKey",
+            ] {
+                guard let value = root[key] as? Data, !value.isEmpty else {
+                    throw PairingError.missingField(key)
+                }
+            }
+            let name = root["DeviceName"] as? String ?? "iPhone"
+            let hostID = root["HostID"] as? String
+            return PairingRecord(
+                deviceUDID: udid,
+                deviceName: name,
+                tag: hostID.map { String($0.prefix(8)) } ?? "default",
+                format: .lockdown,
+                payload: data,
+                originDescription: origin
+            )
+        }
+
+        // RemotePairing host identity files use public_key/private_key/
+        // identifier. That identifier names the host, not necessarily the paired device.
+        if let identifier = root["identifier"] as? String {
+            guard !identifier.isEmpty, identifier.utf8.count <= 160 else {
+                throw PairingError.wrongType("identifier")
+            }
+            guard let publicKey = root["public_key"] as? Data,
+                let privateKey = root["private_key"] as? Data,
+                publicKey.count == 32, privateKey.count == 32
+            else {
+                throw PairingError.missingField("32-byte public_key and private_key")
+            }
+            guard let signingKey = try? Curve25519.Signing.PrivateKey(
+                rawRepresentation: privateKey),
+                signingKey.publicKey.rawRepresentation == publicKey
+            else {
+                throw PairingError.wrongType("public_key does not match private_key")
+            }
+            if let rawIRK = root["alt_irk"] {
+                guard let altIRK = rawIRK as? Data, altIRK.count == 16 else {
+                    throw PairingError.wrongType("alt_irk must be 16 bytes")
+                }
+            }
+
+            let peerUDID = root["peer_udid"] as? String
+            let deviceID = peerUDID ?? root["DeviceID"] as? String
+                ?? root["UDID"] as? String
+            let identity = deviceID ?? identifier
+            let identityKind: IdentityKind = deviceID == nil
+                ? .remotePairingHostIdentifier : .deviceIdentifier
+            let name = root["peer_name"] as? String
+                ?? root["DeviceName"] as? String
+                ?? (deviceID == nil ? "RemotePairing identity" : "iPhone")
+            return PairingRecord(
+                deviceUDID: identity,
+                deviceName: name,
+                identityKind: identityKind,
+                tag: String(identifier.prefix(8)),
+                format: .remotePairing,
+                payload: data,
+                originDescription: origin
+            )
+        }
+
+        throw PairingError.missingField("DeviceID or valid RemotePairing identity")
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceUDID, deviceName, identityKind, tag, format, createdAt
+        case payload, originDescription
+    }
+
+    /// Older Keychain envelopes predate `identityKind`; keep those records
+    /// readable while treating their stored device identifier as unverified.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        deviceUDID = Self.safeLabel(
+            try values.decode(String.self, forKey: .deviceUDID),
+            limit: 160, fallback: "Unknown identity")
+        deviceName = Self.safeLabel(
+            try values.decode(String.self, forKey: .deviceName),
+            limit: 100, fallback: "Unknown device")
+        format = try values.decode(Format.self, forKey: .format)
+        createdAt = try values.decode(Date.self, forKey: .createdAt)
+        payload = try values.decode(Data.self, forKey: .payload)
+        let decodedOrigin = try values.decodeIfPresent(String.self, forKey: .originDescription)
+        originDescription = decodedOrigin.map {
+            Self.safeLabel($0, limit: 120, fallback: "Imported file")
+        }
+        if let storedKind = try values.decodeIfPresent(IdentityKind.self, forKey: .identityKind) {
+            identityKind = storedKind
+        } else if format == .remotePairing,
+            let root = try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil) as? [String: Any],
+            root["identifier"] != nil || root["Identifier"] != nil,
+            root["peer_udid"] == nil, root["DeviceID"] == nil, root["UDID"] == nil
+        {
+            identityKind = .remotePairingHostIdentifier
+        } else {
+            identityKind = .deviceIdentifier
+        }
+        tag = Self.safeLabel(
+            try values.decode(String.self, forKey: .tag),
+            limit: 32, fallback: "default")
+    }
+
+    /// Serializes the record back to a plist for export.
+    public func exportPlist() throws -> Data {
+        try PropertyListSerialization.data(
+            fromPropertyList: payloadAsDictionary(),
+            format: .binary, options: 0)
+    }
+
+    private static func safeLabel(
+        _ value: String, limit: Int, fallback: String
+    ) -> String {
+        let backslash = UnicodeScalar(92)!
+        let visible = String(
+            String.UnicodeScalarView(
+                value.unicodeScalars.filter {
+                    !CharacterSet.controlCharacters.contains($0) && $0 != "/" && $0 != backslash
+                }.prefix(limit)))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return visible.isEmpty ? fallback : visible
+    }
+
+    private func payloadAsDictionary() -> [String: Any] {
+        (try? PropertyListSerialization.propertyList(
+            from: payload,
+            options: [], format: nil))
+            as? [String: Any] ?? ["RawPayload": payload]
+    }
+
+    /// File name used when exporting: `<device>-<tag>.plist`.
+    public var exportFileName: String {
+        "\(deviceName)-\(tag).plist"
+    }
+}
+
+/// The set of pairing records KagiStore keeps, with lookups the UI needs.
+public struct PairingVault: Codable, Sendable {
+    public private(set) var records: [PairingRecord]
+    /// Identifier label of the preferred saved credential, not a trust assertion.
+    public var preferredUDID: String?
+
+    public init(records: [PairingRecord] = [], preferredUDID: String? = nil) {
+        self.records = records
+        self.preferredUDID = preferredUDID ?? records.first?.deviceUDID
+    }
+
+    /// Adds or replaces a record with the same identity.
+    public mutating func upsert(_ record: PairingRecord) {
+        if let index = records.firstIndex(where: { $0.id == record.id }) {
+            records[index] = record
+        } else {
+            records.append(record)
+        }
+        if preferredUDID == nil {
+            preferredUDID = record.deviceUDID
+        }
+    }
+
+    /// Removes a record by identity.
+    public mutating func remove(id: String) {
+        records.removeAll { $0.id == id }
+        if let preferredUDID, !records.contains(where: { $0.deviceUDID == preferredUDID }) {
+            self.preferredUDID = records.first?.deviceUDID
+        }
+    }
+
+    /// The record installs use by default.
+    public var preferred: PairingRecord? {
+        if let preferredUDID,
+            let match = records.first(where: { $0.deviceUDID == preferredUDID })
+        {
+            return match
+        }
+        return records.first
+    }
+
+    /// Records for one device, newest first.
+    public func records(for deviceUDID: String) -> [PairingRecord] {
+        records.filter { $0.deviceUDID == deviceUDID }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+}

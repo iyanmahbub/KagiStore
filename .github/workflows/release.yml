@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Verify stable Swift toolchain
+        run: scripts/check_swift_toolchain.sh
+
+      - name: Install tooling
+        run: brew install xcodegen
+
+      - name: Resolve version
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          VERSION="${VERSION#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build IPA
+        run: |
+          ./scripts/build_ipa.sh \
+            --configuration Release \
+            --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/manifest.plist"
+
+      - name: Compute checksum and size
+        id: digest
+        run: |
+          IPA_FILENAME=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["ipa_filename"])')
+          SHA=$(shasum -a 256 "build/$IPA_FILENAME" | awk '{print $1}')
+          SIZE=$(stat -f%z "build/$IPA_FILENAME")
+          echo "filename=$IPA_FILENAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release feed
+        run: |
+          python3 scripts/generate_feed.py \
+            --version "${{ steps.version.outputs.version }}" \
+            --sha256 "${{ steps.digest.outputs.sha256 }}" \
+            --size "${{ steps.digest.outputs.size }}"
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME:-v${{ steps.version.outputs.version }}}"
+          APP_DISPLAY_NAME=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["display_name"])')
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "$APP_DISPLAY_NAME ${{ steps.version.outputs.version }}" \
+              --generate-notes
+          fi
+          gh release upload "$TAG" \
+            "build/${{ steps.digest.outputs.filename }}" \
+            build/manifest.plist \
+            website/source.json \
+            --clobber
+
+      - name: Commit refreshed feed
+        run: |
+          if git diff --quiet website/source.json; then
+            echo "feed unchanged"
+            exit 0
+          fi
+          git config user.name "kagistore-release"
+          git config user.email "release@kagistore.invalid"
+          git add website/source.json
+          git commit -m "chore(feed): publish ${{ steps.version.outputs.version }} release entry"
+          git push

@@ -1,0 +1,529 @@
+//
+//  IPAInspector.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+
+/// Metadata about the app bundle inside a package.
+public struct AppBundleInfo: Codable, Hashable, Sendable {
+    /// An app extension found under `PlugIns/`.
+    public struct Extension: Codable, Hashable, Sendable {
+        public let bundleIdentifier: String
+        public let name: String
+        public let versionString: String?
+        public let minimumOSVersion: String?
+        public let architectures: [String]?
+
+        public init(
+            bundleIdentifier: String, name: String, versionString: String?,
+            minimumOSVersion: String? = nil, architectures: [String]? = nil
+        ) {
+            self.bundleIdentifier = bundleIdentifier
+            self.name = name
+            self.versionString = versionString
+            self.minimumOSVersion = minimumOSVersion
+            self.architectures = architectures
+        }
+    }
+
+    public let bundleIdentifier: String
+    public let displayName: String
+    public let versionString: String
+    public let buildVersion: String
+    public let executableName: String?
+    public let minimumOSVersion: String?
+    /// URL schemes the app registers, used by the tools UI.
+    public let urlSchemes: [String]
+    /// Bundle identifiers of embedded app extensions.
+    public let extensions: [Extension]
+    /// Whether the package already carries `embedded.mobileprovision`.
+    public let hasEmbeddedProfile: Bool
+    /// Path of the `.app` directory inside the archive.
+    public let appDirectory: String
+    /// CPU architectures the main executable declares, when readable.
+    public let architectures: [String]?
+    /// Whether the executable's text is still FairPlay-encrypted.
+    public let isEncrypted: Bool?
+    /// Dynamic libraries the executable links outside the system paths —
+    /// the tell-tale of an injected tweak.
+    public let linkedLibraries: [String]?
+
+    public init(
+        bundleIdentifier: String, displayName: String,
+        versionString: String, buildVersion: String,
+        executableName: String? = nil, minimumOSVersion: String? = nil,
+        urlSchemes: [String] = [], extensions: [Extension] = [],
+        hasEmbeddedProfile: Bool = false, appDirectory: String,
+        architectures: [String]? = nil, isEncrypted: Bool? = nil,
+        linkedLibraries: [String]? = nil
+    ) {
+        self.bundleIdentifier = bundleIdentifier
+        self.displayName = displayName
+        self.versionString = versionString
+        self.buildVersion = buildVersion
+        self.executableName = executableName
+        self.minimumOSVersion = minimumOSVersion
+        self.urlSchemes = urlSchemes
+        self.extensions = extensions
+        self.hasEmbeddedProfile = hasEmbeddedProfile
+        self.appDirectory = appDirectory
+        self.architectures = architectures
+        self.isEncrypted = isEncrypted
+        self.linkedLibraries = linkedLibraries
+    }
+}
+
+/// Reads an IPA or TIPA package and describes the app bundle inside it.
+///
+/// Both formats are ZIP archives whose payload is `Payload/<Name>.app/`.
+/// Inspection extracts only the small metadata plists — the app's own
+/// `Info.plist`, each extension's `Info.plist`, and the presence of an
+/// embedded provisioning profile — so the library can show what a package
+/// contains before anything is signed or installed.
+public struct IPAInspector: Sendable {
+    public enum InspectError: LocalizedError, Equatable {
+        case notAPackage
+        case missingAppBundle
+        case unreadableInfoPlist(String)
+        case malformedExtensionInfoPlist(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .notAPackage:
+                return "The selected file is not a readable IPA or TIPA archive."
+            case .missingAppBundle:
+                return "The archive does not contain a Payload app bundle."
+            case .unreadableInfoPlist(let path):
+                return "The app metadata is missing or unreadable: \(path)."
+            case .malformedExtensionInfoPlist(let path):
+                return "An app extension has missing, malformed, or duplicate bundle metadata: \(path)."
+            }
+        }
+    }
+
+    public init() {}
+
+    /// Inspects package bytes.
+    public func inspect(_ packageData: Data) throws -> AppBundleInfo {
+        let archive: ZipArchiveReader
+        do {
+            archive = try ZipArchiveReader(data: packageData)
+        } catch {
+            throw InspectError.notAPackage
+        }
+        return try inspect(archive)
+    }
+
+    /// Inspects a package on disk using file-backed ZIP metadata and bounded
+    /// reads for the small plist members. Large executable members are not
+    /// loaded merely to inspect a package.
+    public func inspect(contentsOf url: URL) throws -> AppBundleInfo {
+        let archive = try FileBackedZipArchiveReader(contentsOf: url)
+        guard let appDirectory = findAppBundle(in: archive) else {
+            throw InspectError.missingAppBundle
+        }
+        let infoName = appDirectory + "Info.plist"
+        guard let infoData = try? archive.readEntry(named: infoName, maximumBytes: 8 * 1_024 * 1_024),
+            let plist = try? PropertyListSerialization.propertyList(from: infoData, options: [], format: nil),
+            let info = plist as? [String: Any],
+            let bundleIdentifier = info["CFBundleIdentifier"] as? String
+        else {
+            throw InspectError.unreadableInfoPlist(infoName)
+        }
+        let displayName =
+            (info["CFBundleDisplayName"] as? String)
+            ?? (info["CFBundleName"] as? String)
+            ?? bundleIdentifier
+        let versionString = (info["CFBundleShortVersionString"] as? String) ?? "0"
+        let buildVersion = (info["CFBundleVersion"] as? String) ?? "0"
+        let executable = info["CFBundleExecutable"] as? String
+        let minimumOS = info["MinimumOSVersion"] as? String
+        let schemes = ((info["CFBundleURLTypes"] as? [[String: Any]]) ?? [])
+            .flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        let pluginPrefix = appDirectory + "PlugIns/"
+        var seenExtensions = Set<String>()
+        var extensions: [AppBundleInfo.Extension] = []
+        for entry in archive.entries
+        where entry.name.hasPrefix(pluginPrefix)
+            && entry.name.hasSuffix(".appex/Info.plist")
+        {
+            guard let data = try? archive.readEntry(named: entry.name, maximumBytes: 8 * 1_024 * 1_024),
+                let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+                let item = plist as? [String: Any],
+                let identifier = item["CFBundleIdentifier"] as? String,
+                !identifier.isEmpty,
+                seenExtensions.insert(identifier).inserted
+            else { throw InspectError.malformedExtensionInfoPlist(entry.name) }
+            let executable = item["CFBundleExecutable"] as? String
+            let extensionArchitectures: [String]? = {
+                guard let executable, !executable.isEmpty,
+                    executable != ".", executable != "..",
+                    !executable.contains("/"), !executable.contains("\\")
+                else { return nil }
+                let executablePath = String(entry.name.dropLast("Info.plist".count)) + executable
+                guard let binary = try? archive.readEntry(
+                    named: executablePath, maximumBytes: 64 * 1_024 * 1_024)
+                else { return nil }
+                return Self.executableFacts(from: binary)?.architectures
+            }()
+            extensions.append(
+                AppBundleInfo.Extension(
+                    bundleIdentifier: identifier,
+                    name: (item["CFBundleDisplayName"] as? String)
+                        ?? (item["CFBundleName"] as? String)
+                            ?? identifier,
+                    versionString: item["CFBundleShortVersionString"] as? String,
+                    minimumOSVersion: item["MinimumOSVersion"] as? String,
+                    architectures: extensionArchitectures))
+        }
+        let hasProfile = archive.entries.contains { $0.name == appDirectory + "embedded.mobileprovision" }
+        var architectures: [String]?
+        var encrypted: Bool?
+        var linkedLibraries: [String]?
+        if let executable,
+            let binary = try? archive.readEntry(
+                named: appDirectory + executable,
+                maximumBytes: 64 * 1_024 * 1_024),
+            let facts = Self.executableFacts(from: binary)
+        {
+            architectures = facts.architectures
+            encrypted = facts.encrypted
+            linkedLibraries = facts.linkedLibraries
+        }
+        return AppBundleInfo(
+            bundleIdentifier: bundleIdentifier,
+            displayName: displayName,
+            versionString: versionString,
+            buildVersion: buildVersion,
+            executableName: executable,
+            minimumOSVersion: minimumOS,
+            urlSchemes: Array(Set(schemes)).sorted(),
+            extensions: extensions.sorted { $0.bundleIdentifier < $1.bundleIdentifier },
+            hasEmbeddedProfile: hasProfile,
+            appDirectory: appDirectory,
+            architectures: architectures,
+            isEncrypted: encrypted,
+            linkedLibraries: linkedLibraries)
+    }
+
+    private func findAppBundle(in archive: FileBackedZipArchiveReader) -> String? {
+        let candidates = archive.entries.compactMap { entry -> String? in
+            guard entry.name.hasPrefix("Payload/") else { return nil }
+            let rest = entry.name.dropFirst("Payload/".count)
+            guard let slash = rest.firstIndex(of: "/") else { return nil }
+            let folder = rest[rest.startIndex...slash]
+            return folder.hasSuffix(".app/") ? "Payload/" + folder : nil
+        }
+        return candidates.sorted().first
+    }
+
+    /// Inspects an already-open archive.
+    public func inspect(_ archive: ZipArchiveReader) throws -> AppBundleInfo {
+        guard let appDirectory = findAppBundle(in: archive) else {
+            throw InspectError.missingAppBundle
+        }
+
+        let infoPlistName = appDirectory + "Info.plist"
+        guard let infoEntry = archive.entry(named: infoPlistName),
+            let infoData = try? archive.extract(infoEntry),
+            let plist = try? PropertyListSerialization.propertyList(
+                from: infoData,
+                options: [],
+                format: nil),
+            let info = plist as? [String: Any]
+        else {
+            throw InspectError.unreadableInfoPlist(infoPlistName)
+        }
+
+        guard let bundleIdentifier = info["CFBundleIdentifier"] as? String else {
+            throw InspectError.unreadableInfoPlist("CFBundleIdentifier missing")
+        }
+
+        let displayName =
+            (info["CFBundleDisplayName"] as? String)
+            ?? (info["CFBundleName"] as? String)
+            ?? bundleIdentifier
+        let versionString = (info["CFBundleShortVersionString"] as? String) ?? "0"
+        let buildVersion = (info["CFBundleVersion"] as? String) ?? "0"
+        let executable = info["CFBundleExecutable"] as? String
+        let minimumOS = info["MinimumOSVersion"] as? String
+
+        var schemes: [String] = []
+        if let urlTypes = info["CFBundleURLTypes"] as? [[String: Any]] {
+            for entry in urlTypes {
+                if let entrySchemes = entry["CFBundleURLSchemes"] as? [String] {
+                    schemes.append(contentsOf: entrySchemes)
+                }
+            }
+        }
+
+        let extensions = try inspectExtensions(in: archive, appDirectory: appDirectory)
+        let hasProfile = archive.entry(named: appDirectory + "embedded.mobileprovision") != nil
+
+        // The executable facts are best-effort: a missing or unreadable
+        // binary leaves them unset rather than failing the inspection.
+        var architectures: [String]?
+        var isEncrypted: Bool?
+        var linkedLibraries: [String]?
+        if let executable,
+            let binary = try? archive.extract(name: appDirectory + executable),
+            let facts = Self.executableFacts(from: binary)
+        {
+            architectures = facts.architectures
+            isEncrypted = facts.encrypted
+            linkedLibraries = facts.linkedLibraries
+        }
+
+        return AppBundleInfo(
+            bundleIdentifier: bundleIdentifier,
+            displayName: displayName,
+            versionString: versionString,
+            buildVersion: buildVersion,
+            executableName: executable,
+            minimumOSVersion: minimumOS,
+            urlSchemes: Array(Set(schemes)).sorted(),
+            extensions: extensions,
+            hasEmbeddedProfile: hasProfile,
+            appDirectory: appDirectory,
+            architectures: architectures,
+            isEncrypted: isEncrypted,
+            linkedLibraries: linkedLibraries
+        )
+    }
+
+    // MARK: - Executable facts
+
+    private struct ExecutableFacts {
+        let architectures: [String]
+        let encrypted: Bool
+        let linkedLibraries: [String]
+    }
+
+    /// Reads architecture, encryption, and linked-library signals from a
+    /// thin or universal Mach-O executable.
+    private static func executableFacts(from data: Data) -> ExecutableFacts? {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 8 else { return nil }
+
+        var slices: [(offset: Int, size: Int)] = []
+        var archs: [String] = []
+        let magicBE = readU32(bytes, at: 0, littleEndian: false)
+        if magicBE == 0xCAFEBABE || magicBE == 0xCAFEBABF {
+            guard bytes.count >= 8 else { return nil }
+            let count = Int(readU32(bytes, at: 4, littleEndian: false))
+            guard count > 0, count < 32 else { return nil }
+            for index in 0..<count {
+                let base = 8 + index * 20
+                guard base + 20 <= bytes.count else { break }
+                let cpuType = readU32(bytes, at: base, littleEndian: false)
+                let cpuSubtype = readU32(bytes, at: base + 4, littleEndian: false)
+                let offset = Int(readU32(bytes, at: base + 8, littleEndian: false))
+                let size = Int(readU32(bytes, at: base + 12, littleEndian: false))
+                archs.append(architectureName(cpuType, subtype: cpuSubtype))
+                if offset >= 0, size > 0, offset + size <= bytes.count {
+                    slices.append((offset, size))
+                }
+            }
+        } else {
+            slices.append((0, bytes.count))
+        }
+
+        // Facts come from the first arm64 slice when one exists, since
+        // that is the slice the device actually runs.
+        let preferred =
+            slices.first { slice in
+                architectureIndex(bytes, at: slice.offset)?.hasPrefix("arm64") == true
+            } ?? slices.first
+        guard let slice = preferred else { return nil }
+
+        var encrypted = false
+        var dylibs: [String] = []
+        if let header = thinHeader(bytes: bytes, at: slice.offset, limit: slice.offset + slice.size) {
+            if archs.isEmpty {
+                archs.append(architectureName(header.cpuType, subtype: header.cpuSubtype))
+            }
+            encrypted = header.encrypted
+            dylibs = header.dylibPaths.filter { path in
+                !path.hasPrefix("/usr/lib/") && !path.hasPrefix("/System/")
+            }
+        }
+
+        guard !archs.isEmpty else { return nil }
+        return ExecutableFacts(
+            architectures: archs,
+            encrypted: encrypted,
+            linkedLibraries: Array(Set(dylibs)).sorted())
+    }
+
+    private struct ThinHeader {
+        let cpuType: UInt32
+        let cpuSubtype: UInt32
+        let encrypted: Bool
+        let dylibPaths: [String]
+    }
+
+    private static func thinHeader(
+        bytes: [UInt8], at offset: Int,
+        limit: Int
+    ) -> ThinHeader? {
+        guard offset + 32 <= bytes.count else { return nil }
+        let magic = readU32(bytes, at: offset, littleEndian: true)
+        guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
+        let cpuType = readU32(bytes, at: offset + 4, littleEndian: true)
+        let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: true)
+        let commandCount = Int(readU32(bytes, at: offset + 16, littleEndian: true))
+        let commandBytes = Int(readU32(bytes, at: offset + 20, littleEndian: true))
+        guard commandBytes >= 0, offset + 32 + commandBytes <= bytes.count,
+            commandCount < 4096
+        else { return nil }
+
+        var encrypted = false
+        var dylibs: [String] = []
+        var cursor = offset + 32
+        let commandsEnd = cursor + commandBytes
+        for _ in 0..<commandCount {
+            guard cursor + 8 <= commandsEnd else { break }
+            let command = readU32(bytes, at: cursor, littleEndian: true)
+            let commandSize = Int(readU32(bytes, at: cursor + 4, littleEndian: true))
+            guard commandSize >= 8, cursor + commandSize <= commandsEnd else { break }
+
+            switch command {
+            case 0x21, 0x2C:  // LC_ENCRYPTION_INFO / _64
+                if commandSize >= 20 {
+                    let cryptID = readU32(bytes, at: cursor + 16, littleEndian: true)
+                    encrypted = cryptID != 0
+                }
+            case 0xC, 0x8000_0018, 0x8000_001F, 0x8000_0023:
+                // LC_LOAD_DYLIB family: the name offset sits at +8.
+                let nameOffset = Int(readU32(bytes, at: cursor + 8, littleEndian: true))
+                if nameOffset >= 24, nameOffset < commandSize {
+                    let start = cursor + nameOffset
+                    let end = cursor + commandSize
+                    var stop = start
+                    while stop < end, bytes[stop] != 0 { stop += 1 }
+                    if stop > start {
+                        dylibs.append(String(decoding: bytes[start..<stop], as: UTF8.self))
+                    }
+                }
+            default:
+                break
+            }
+            cursor += commandSize
+        }
+        return ThinHeader(
+            cpuType: cpuType, cpuSubtype: cpuSubtype,
+            encrypted: encrypted, dylibPaths: dylibs)
+    }
+
+    private static func readU32(
+        _ bytes: [UInt8], at offset: Int,
+        littleEndian: Bool
+    ) -> UInt32 {
+        guard offset >= 0, offset + 4 <= bytes.count else { return 0 }
+        let b0 = UInt32(bytes[offset])
+        let b1 = UInt32(bytes[offset + 1])
+        let b2 = UInt32(bytes[offset + 2])
+        let b3 = UInt32(bytes[offset + 3])
+        return littleEndian
+            ? b3 << 24 | b2 << 16 | b1 << 8 | b0
+            : b0 << 24 | b1 << 16 | b2 << 8 | b3
+    }
+
+    private static func architectureName(
+        _ cpuType: UInt32,
+        subtype: UInt32
+    ) -> String {
+        switch cpuType {
+        case 0x0100_000C:
+            // ARM64E is the pointer-authenticated variant.
+            return subtype == 2 ? "arm64e" : "arm64"
+        case 0x0200_000C: return "arm64_32"
+        case 0x0100_0007: return "x86_64"
+        case 0x0000_000C: return "armv7"
+        case 0x0000_0007: return "i386"
+        default: return String(format: "cpu-0x%08x", cpuType)
+        }
+    }
+
+    private static func architectureIndex(
+        _ bytes: [UInt8],
+        at offset: Int
+    ) -> String? {
+        guard offset + 12 <= bytes.count else { return nil }
+        let magic = readU32(bytes, at: offset, littleEndian: true)
+        guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
+        let cpuType = readU32(bytes, at: offset + 4, littleEndian: true)
+        let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: true)
+        return architectureName(cpuType, subtype: cpuSubtype)
+    }
+
+    /// Finds the `Payload/<Something>.app/` directory in an archive.
+    public func findAppBundle(in archive: ZipArchiveReader) -> String? {
+        var candidates = Set<String>()
+        for entry in archive.allEntries {
+            let name = entry.name
+            guard name.hasPrefix("Payload/") else { continue }
+            let rest = name.dropFirst("Payload/".count)
+            guard let slash = rest.firstIndex(of: "/") else { continue }
+            let folder = rest[rest.startIndex...slash]
+            if folder.hasSuffix(".app/") {
+                candidates.insert("Payload/" + folder)
+            }
+        }
+        // A package holds exactly one app; if several appear (malformed or
+        // multi-app archives) take the first alphabetically for stability.
+        return candidates.sorted().first
+    }
+
+    // MARK: - Extensions
+
+    private func inspectExtensions(
+        in archive: ZipArchiveReader,
+        appDirectory: String
+    ) throws -> [AppBundleInfo.Extension] {
+        let pluginsPrefix = appDirectory + "PlugIns/"
+        var seen = Set<String>()
+        var results: [AppBundleInfo.Extension] = []
+
+        for entry in archive.allEntries
+        where entry.name.hasPrefix(pluginsPrefix)
+            && entry.name.hasSuffix(".appex/Info.plist")
+        {
+            guard let data = try? archive.extract(entry),
+                let plist = try? PropertyListSerialization.propertyList(
+                    from: data,
+                    options: [],
+                    format: nil),
+                let info = plist as? [String: Any],
+                let identifier = info["CFBundleIdentifier"] as? String,
+                !identifier.isEmpty,
+                !seen.contains(identifier)
+            else { throw InspectError.malformedExtensionInfoPlist(entry.name) }
+            seen.insert(identifier)
+            let executable = info["CFBundleExecutable"] as? String
+            let extensionArchitectures: [String]? = {
+                guard let executable, !executable.isEmpty,
+                    executable != ".", executable != "..",
+                    !executable.contains("/"), !executable.contains("\\")
+                else { return nil }
+                let executablePath = String(entry.name.dropLast("Info.plist".count)) + executable
+                guard let binary = try? archive.extract(name: executablePath)
+                else { return nil }
+                return Self.executableFacts(from: binary)?.architectures
+            }()
+            results.append(
+                AppBundleInfo.Extension(
+                    bundleIdentifier: identifier,
+                    name: (info["CFBundleDisplayName"] as? String)
+                        ?? (info["CFBundleName"] as? String)
+                            ?? identifier,
+                    versionString: info["CFBundleShortVersionString"] as? String,
+                    minimumOSVersion: info["MinimumOSVersion"] as? String,
+                    architectures: extensionArchitectures
+                ))
+        }
+        return results.sorted { $0.bundleIdentifier < $1.bundleIdentifier }
+    }
+}

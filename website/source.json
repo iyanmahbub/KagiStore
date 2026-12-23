@@ -1,0 +1,33 @@
+{
+  "apps": [
+    {
+      "bundleIdentifier": "app.kagistore.ios",
+      "category": "utilities",
+      "description": "Merge source feeds into one catalog, sign with certificates you control, and install packages over a loopback tunnel, OTA manifests, or file export.",
+      "developerName": "KagiStore Contributors",
+      "downloadURL": "https://github.com/iyanmahbub/KagiStore/releases/latest/download/KagiStore.ipa",
+      "iconURL": "https://iyanmahbub.github.io/KagiStore/assets/app-icon.png",
+      "name": "KagiStore",
+      "sha256": "",
+      "size": 0,
+      "subtitle": "On-device app store with merged sources",
+      "version": "1.0.0",
+      "versionDate": "2026-12-19T00:00:00Z",
+      "website": "https://github.com/iyanmahbub/KagiStore"
+    }
+  ],
+  "description": "Official release feed for KagiStore.",
+  "iconURL": "https://iyanmahbub.github.io/KagiStore/assets/app-icon.png",
+  "identifier": "app.kagistore.ios.feed",
+  "name": "KagiStore",
+  "news": [
+    {
+      "caption": "Subscribe to receive KagiStore release updates in Discover.",
+      "date": "2026-12-19T00:00:00Z",
+      "identifier": "news-1.0.0",
+      "title": "KagiStore 1.0.0 is out",
+      "url": "https://github.com/iyanmahbub/KagiStore/releases"
+    }
+  ],
+  "website": "https://iyanmahbub.github.io/KagiStore/"
+}

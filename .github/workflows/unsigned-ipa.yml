@@ -1,0 +1,266 @@
+name: Unsigned IPA
+
+# Builds a release IPA with signing disabled on every push, so testers can
+# grab a fresh artifact from any branch and re-sign it with their own
+# certificate. One job, no test duplication (CI owns tests), macOS 15 image.
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: unsigned-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Verify checkout revision
+        run: |
+          set -euo pipefail
+          ACTUAL_SHA=$(git rev-parse HEAD)
+          if [ "$ACTUAL_SHA" != "$GITHUB_SHA" ]; then
+            echo "checkout revision $ACTUAL_SHA does not match workflow revision $GITHUB_SHA" >&2
+            exit 1
+          fi
+          echo "Building commit $ACTUAL_SHA"
+          echo "::notice title=Unsigned IPA source::Building commit $ACTUAL_SHA"
+
+      - name: Verify stable Swift toolchain
+        run: scripts/check_swift_toolchain.sh
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build without signing
+        run: |
+          rm -rf build/DerivedData
+          set +e
+          xcodebuild clean build \
+            -project KagiStore.xcodeproj \
+            -scheme KagiStore \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" 2>&1 | tee /tmp/unsigned-build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -E "error:" /tmp/unsigned-build.log | head -n 60 | sed 's/^/::error::/' > /tmp/unsigned-annots || true
+            if [ ! -s /tmp/unsigned-annots ]; then tail -n 40 /tmp/unsigned-build.log | sed 's/^/::error::/' > /tmp/unsigned-annots; fi
+            cat /tmp/unsigned-annots
+            exit "$status"
+          fi
+
+      - name: Package IPA
+        run: |
+          APP=$(find build/DerivedData/Build/Products/Release-iphoneos \
+            -maxdepth 1 -name '*.app' | head -n 1)
+          if [ -z "$APP" ]; then
+            echo "no .app was produced by the build" >&2
+            exit 1
+          fi
+          mkdir -p build
+          STAGE=$(mktemp -d)
+          mkdir -p "$STAGE/Payload"
+          STAGED_APP="$STAGE/Payload/$(basename "$APP")"
+          ditto "$APP" "$STAGED_APP"
+
+          # A bundled framework may carry an existing code signature.
+          # An unsigned IPA must be consistently re-signed by its recipient;
+          # strip signatures and provisioning profiles from every embedded
+          # Mach-O before packaging, without changing security policy or code.
+          while IFS= read -r -d '' CODE_OBJECT; do
+            if ! file -b "$CODE_OBJECT" | grep -q 'Mach-O'; then
+              continue
+            fi
+            if otool -l "$CODE_OBJECT" | grep -q 'cmd LC_CODE_SIGNATURE'; then
+              codesign --remove-signature "$CODE_OBJECT"
+            fi
+          done < <(find "$STAGED_APP" -type f -print0)
+          find "$STAGED_APP" -type d -name _CodeSignature -prune -exec rm -rf {} +
+          find "$STAGED_APP" -type f -name embedded.mobileprovision -delete
+
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$STAGE/Payload" "$GITHUB_WORKSPACE/build/KagiStore-unsigned.ipa"
+
+      - name: Verify packaged binaries and record UUIDs
+        run: |
+          set -euo pipefail
+          IPA_STAGE=$(mktemp -d)
+          ditto -x -k build/KagiStore-unsigned.ipa "$IPA_STAGE"
+          APP="$IPA_STAGE/Payload/KagiStore.app"
+          INFO="$APP/Info.plist"
+          BINARY="$APP/KagiStore"
+          plutil -lint "$INFO"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO")
+          EXPECTED_BUNDLE_ID=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["bundle_identifier"])')
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")
+          if [ "$BUNDLE_ID" != "$EXPECTED_BUNDLE_ID" ] || [ "$EXECUTABLE" != "KagiStore" ] || [ ! -f "$APP/$EXECUTABLE" ]; then
+            echo "unexpected app identity or missing executable: bundle=$BUNDLE_ID executable=$EXECUTABLE" >&2
+            exit 1
+          fi
+          echo "::notice title=Unsigned IPA Info.plist::PASS: plutil lint; CFBundleIdentifier=$BUNDLE_ID; CFBundleExecutable=$EXECUTABLE"
+
+          # Check every regular-file Mach-O in the extracted bundle (including
+          # nested frameworks, plug-ins, and dylibs), not only the app binary.
+          UUID_SIDECAR=build/KagiStore-unsigned.slice-uuid.txt
+          : > "$UUID_SIDECAR"
+          MACHO_COUNT=0
+          while IFS= read -r -d '' OBJECT; do
+            if ! file -b "$OBJECT" | grep -q 'Mach-O'; then
+              continue
+            fi
+            MACHO_COUNT=$((MACHO_COUNT + 1))
+            RELATIVE=${OBJECT#"$APP"/}
+            LOAD_COMMANDS=$(xcrun otool -l "$OBJECT")
+            if echo "$LOAD_COMMANDS" | grep -q 'cmd LC_CODE_SIGNATURE'; then
+              echo "LC_CODE_SIGNATURE remains in $RELATIVE" >&2
+              exit 1
+            fi
+            DWARF_LINES=$(xcrun dwarfdump --uuid "$OBJECT")
+            DWARF_UUIDS=$(echo "$DWARF_LINES" | awk '{print tolower($2)}' | sort)
+            LC_UUIDS=$(echo "$LOAD_COMMANDS" | awk '$1 == "cmd" && $2 == "LC_UUID" { wanted=1; next } wanted && $1 == "uuid" { print tolower($2); wanted=0 }' | sort)
+            if [ -z "$DWARF_UUIDS" ] || [ "$DWARF_UUIDS" != "$LC_UUIDS" ]; then
+              echo "LC_UUID does not match dwarfdump output for $RELATIVE" >&2
+              echo "dwarfdump: $DWARF_UUIDS" >&2
+              echo "otool: $LC_UUIDS" >&2
+              exit 1
+            fi
+            OBJECT_UUIDS=$(echo "$DWARF_LINES" | awk '{print $2 " " $3}')
+            while IFS= read -r UUID_LINE; do
+              [ -n "$UUID_LINE" ] || continue
+              echo "$RELATIVE $UUID_LINE" >> "$UUID_SIDECAR"
+              echo "::notice title=Mach-O LC_UUID::$RELATIVE — $UUID_LINE"
+            done <<< "$OBJECT_UUIDS"
+            echo "PASS: Mach-O has no LC_CODE_SIGNATURE; UUID(s) match dwarfdump: $RELATIVE — $(echo "$OBJECT_UUIDS" | tr '\n' ';' | sed 's/;$//')"
+          done < <(find "$APP" \( -type f -o -type l \) -print0)
+          if [ "$MACHO_COUNT" -eq 0 ]; then
+            echo "no Mach-O binaries found in app bundle" >&2
+            exit 1
+          fi
+          if find "$APP" \( -type d -name _CodeSignature -o -type f -name embedded.mobileprovision \) -print -quit | grep -q .; then
+            echo "unsigned app unexpectedly contains _CodeSignature or embedded.mobileprovision" >&2
+            exit 1
+          fi
+          echo "::notice title=Unsigned IPA signatures::PASS: all $MACHO_COUNT packaged Mach-O binaries lack LC_CODE_SIGNATURE; no _CodeSignature directory, embedded.mobileprovision, or embedded code-signature entitlements exist."
+
+          # Resolve @rpath references against their LC_RPATH entries and the
+          # selected iOS SDK. App-local dependencies must exist in the bundle.
+          IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          python3 - "$APP" "$IOS_SDK" <<'PY_CHECK'
+          import os
+          import pathlib
+          import subprocess
+          import sys
+
+          app = pathlib.Path(sys.argv[1]).resolve()
+          sdk = pathlib.Path(sys.argv[2]).resolve()
+          failures = []
+          checked = 0
+          for root, _, files in os.walk(app):
+              for name in files:
+                  binary = pathlib.Path(root) / name
+                  kind = subprocess.run(["file", "-b", str(binary)], capture_output=True, text=True).stdout
+                  if "Mach-O" not in kind:
+                      continue
+                  output = subprocess.run(["xcrun", "otool", "-l", str(binary)], capture_output=True, text=True, check=True).stdout
+                  rpaths = []
+                  lines = output.splitlines()
+                  for i, line in enumerate(lines):
+                      if line.strip() == "cmd LC_RPATH":
+                          for field in lines[i + 1:i + 4]:
+                              parts = field.strip().split()
+                              if parts and parts[0] == "path":
+                                  rpaths.append(parts[1])
+                                  break
+                  deps = subprocess.run(["xcrun", "otool", "-L", str(binary)], capture_output=True, text=True, check=True).stdout
+                  for line in deps.splitlines()[1:]:
+                      dep = line.strip().split(" (compatibility version", 1)[0]
+                      if not dep.startswith("@rpath/"):
+                          continue
+                      checked += 1
+                      suffix = dep[len("@rpath/"):]
+                      candidates = []
+                      for rpath in rpaths:
+                          base = rpath.replace("@loader_path", str(binary.parent))
+                          base = base.replace("@executable_path", str(app / "KagiStore"))
+                          candidates.append(pathlib.Path(os.path.normpath(os.path.join(base, suffix))))
+                      # iOS platform dependencies are represented by stubs in
+                      # the selected SDK and need not be copied into the app.
+                      candidates.append(sdk / suffix)
+                      candidates.append(sdk / "System" / "Library" / "Frameworks" / suffix)
+                      candidates.append(sdk / "usr" / "lib" / suffix)
+                      if any(candidate.exists() for candidate in candidates):
+                          continue
+                      # An app-local framework may be found by its path below
+                      # Frameworks even when its LC_RPATH uses a token variant.
+                      app_candidate = app / "Frameworks" / suffix
+                      if app_candidate.exists():
+                          continue
+                      failures.append(f"{binary.relative_to(app)} -> {dep}")
+          if failures:
+              print("Unresolved @rpath dependencies:", *failures, sep="\n  ", file=sys.stderr)
+              raise SystemExit(1)
+          print(f"PASS: checked {checked} @rpath dependencies against app LC_RPATH locations and the iOS SDK")
+          print(f"::notice title=@rpath check::PASS: checked {checked} references against app LC_RPATH locations and the iOS SDK")
+          PY_CHECK
+
+          BUILT_APP=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          BUILT_UUIDS=$(xcrun dwarfdump --uuid "$BUILT_APP/$EXECUTABLE" | awk '{print tolower($2)}' | sort)
+          PACKAGED_UUIDS=$(xcrun dwarfdump --uuid "$BINARY" | awk '{print tolower($2)}' | sort)
+          if [ "$PACKAGED_UUIDS" != "$BUILT_UUIDS" ]; then
+            echo "packaged main executable LC_UUID differs from built app" >&2
+            exit 1
+          fi
+          OLD_UUID="4e976f1c-26d7-377f-ab34-643b25109743"
+          if echo "$PACKAGED_UUIDS" | grep -Fqi "$OLD_UUID"; then
+            echo "unsigned IPA still has stale LC_UUID $OLD_UUID" >&2
+            exit 1
+          fi
+          echo "::notice title=Unsigned IPA UUID inventory::PASS: recorded LC_UUID values for all $MACHO_COUNT Mach-O binaries in build/KagiStore-unsigned.slice-uuid.txt"
+
+          SHA=$(shasum -a 256 build/KagiStore-unsigned.ipa | awk '{print $1}')
+          SIZE=$(stat -f%z build/KagiStore-unsigned.ipa)
+          {
+            echo "### KagiStore unsigned IPA"
+            echo ""
+            echo "- Source commit: \`$GITHUB_SHA\` (checkout verified before project generation; clean DerivedData build)."
+            echo "- Configuration: Release ($BUNDLE_ID)"
+            echo "- Size: $SIZE bytes"
+            echo "- SHA-256: \`$SHA\`"
+            echo "- Mach-O binaries inventoried: $MACHO_COUNT (main executable and all nested Mach-O files/symlinks)."
+            echo "- UUID sidecar: \`KagiStore-unsigned.slice-uuid.txt\` (relative path and every architecture UUID)."
+            echo "- Main executable UUID(s): \`$PACKAGED_UUIDS\` (matches the built app)."
+            echo "- UUID inventory (bundle-relative path, UUID, architecture):"
+            echo '```text'
+            cat "$UUID_SIDECAR"
+            echo '```'
+            echo "- Info.plist: lint passed; CFBundleIdentifier=$BUNDLE_ID; CFBundleExecutable=$EXECUTABLE."
+            echo "- Signing: no LC_CODE_SIGNATURE in any Mach-O; no _CodeSignature directories or embedded.mobileprovision."
+            echo "- @rpath: all references resolve through bundle LC_RPATH locations or the selected iOS SDK."
+            echo "- Note: unsigned for user re-signing before installation."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: KagiStore-unsigned-ipa
+          path: |
+            build/KagiStore-unsigned.ipa
+            build/KagiStore-unsigned.slice-uuid.txt
+          if-no-files-found: error
+          retention-days: 14

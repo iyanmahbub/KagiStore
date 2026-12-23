@@ -1,27 +1,21 @@
-KagiStore is distributed under the GNU General Public License v3.0. See LICENSE.
+KagiStore
+Copyright (C) 2026 The KagiStore contributors
 
-Bundled components
-------------------
-Third-party components that ship inside this repository, with their license texts and
-pinned sources, are listed in KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md.
+This product is an independent implementation of an on-device iOS storefront
+and sideloading toolkit. It is not affiliated with, endorsed by, or sponsored
+by Apple Inc.
 
-Reference projects
-------------------
-The Free Apple ID sign-in, Anisette v3, signing, import, and install workflows combine
-local code and separately attributed open-source components. The Core C subsystem adapted
-from SayoSign is GPL-3.0 and is identified with its revision in
-KagiStoreCore/Legal/THIRD-PARTY-NOTICES.md. Other projects below were consulted as references.
+The prefix-aware provisioning-profile matching rule in
+`KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift` is
+adapted from `Sources/CredentialKit/ProfileFitness.swift` in
+[dylldev/wax-signer](https://github.com/dylldev/wax-signer), Copyright 2026
+Local IPA Signer contributors, licensed under Apache License 2.0. The adaptations are limited to binding App ID prefixes independently from
+team identifiers, matching scoped wildcard App IDs, and refusing requested
+entitlement values that exceed a profile's grant. The upstream license text is
+included at `KagiStoreKit/Dependencies/LICENSE-wax-signer`.
 
-  SayoSign   https://github.com/murk-sus/SayoSign
-  Quill      https://github.com/NuzProjects/Quill
-  Odysseus   https://github.com/mirazbakis/Odysseus
-  Feather    https://github.com/claration/feather
-  SignOs     https://github.com/ihateios/SignOs
-  KorSign    https://github.com/korboybeats/KorSign
-  RyukSign   https://github.com/faroukbmiled/RyukSign
+The bundled Apple root and intermediate certificates, where referenced by URL or
+embedded for chain validation, are the property of Apple Inc. and are used only
+to validate code-signing chains.
 
-Two MIT-licensed projects were also read only to confirm the ASCII header of Apple's encrypted
-app-token envelope. KagiStore does not copy their source files.
-
-  isideload  https://github.com/nab138/isideload
-  BariStore  https://github.com/barismd/BariStore
+See the LICENSE file for the terms under which this software is distributed.

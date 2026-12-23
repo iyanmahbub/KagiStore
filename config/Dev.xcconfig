@@ -1,7 +1,4 @@
-#include "Base.xcconfig"
-APP_DISPLAY_NAME = $(APP_BASE_DISPLAY_NAME) Dev
-APP_BUNDLE_ID = $(BASE_BUNDLE_ID).dev
-APP_GROUP_IDENTIFIER = group.$(APP_BUNDLE_ID)
-KAGISTORE_CHANNEL = dev
-KAGISTORE_CHANNEL_RIBBON = YES
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG DEV
+// Development channel: distinct bundle identity for side-by-side installs.
+#include? "Shared.xcconfig"
+APP_BUNDLE_ID = $(APP_BUNDLE_ID_BASE).dev
+APP_CHANNEL = dev

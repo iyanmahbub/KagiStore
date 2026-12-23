@@ -1,0 +1,367 @@
+//
+//  SearchAndLibraryQueryTests.swift
+//  KagiStoreTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import XCTest
+import KagiStoreKit
+@testable import KagiStore
+
+@MainActor
+final class SearchAndLibraryQueryTests: XCTestCase {
+    func testSearchActorSortsAndDeduplicatesAcrossStores() async {
+        let feedURL = URL(string: "https://search.test/feed.json")!
+        let catalog = SourceCatalog(sources: [
+            AppSource(
+                id: feedURL,
+                name: "Search feed",
+                apps: [
+                    StoreApp(
+                        bundleIdentifier: "test.alpha",
+                        name: "Alpha App",
+                        category: .utilities,
+                        versions: []),
+                    StoreApp(
+                        bundleIdentifier: "test.beta",
+                        name: "Beta App",
+                        category: .games,
+                        versions: []),
+                ])
+        ])
+        let library = [
+            LibraryEntry(
+                bundleIdentifier: "test.alpha",
+                name: "Alpha App",
+                versionString: "1.0",
+                origin: .file)
+        ]
+        let sources = [SourceRecord(feedURL: feedURL, displayName: "Alpha Source")]
+
+        let results = await SearchQueryService.shared.results(
+            term: "alpha",
+            scope: .all,
+            sortOrder: .name,
+            installedOnly: false,
+            catalog: catalog,
+            library: library,
+            sources: sources,
+            certificateNames: ["Alpha Cert"],
+            catalogRevision: 1,
+            recordsRevision: 1,
+            libraryRevision: 1,
+            identityRevision: 1)
+
+        XCTAssertEqual(results.map(\.title), ["Alpha App", "Alpha Cert", "Alpha Source"])
+        XCTAssertEqual(results.first?.destination, .app(bundleIdentifier: "test.alpha"))
+    }
+
+    func testGamesScopeFiltersCategoryAndPreservesGamesDestination() async {
+        let source = AppSource(
+            id: URL(string: "https://games.example/feed.json")!,
+            name: "Games",
+            apps: [
+                StoreApp(
+                    bundleIdentifier: "org.example.game",
+                    name: "Puzzle Game",
+                    category: .games,
+                    versions: []),
+                StoreApp(
+                    bundleIdentifier: "org.example.tool",
+                    name: "Puzzle Tool",
+                    category: .utilities,
+                    versions: []),
+            ])
+        let results = await SearchQueryService.shared.results(
+            term: "Puzzle",
+            scope: .games,
+            sortOrder: .name,
+            installedOnly: false,
+            catalog: SourceCatalog(sources: [source]),
+            library: [],
+            sources: [],
+            certificateNames: [],
+            catalogRevision: 81,
+            recordsRevision: 81,
+            libraryRevision: 81,
+            identityRevision: 81)
+
+        XCTAssertEqual(results.map(\.title), ["Puzzle Game"])
+        XCTAssertEqual(results.first?.destination, .game(bundleIdentifier: "org.example.game"))
+    }
+
+    func testLibrarySearchResultsRetainBundleIdentityForNavigation() async {
+        let entry = LibraryEntry(
+            bundleIdentifier: "test.local.only",
+            name: "Local Only App",
+            versionString: "1.2",
+            origin: .file)
+        let results = await SearchQueryService.shared.results(
+            term: "Local Only",
+            scope: .library,
+            sortOrder: .relevance,
+            installedOnly: false,
+            catalog: SourceCatalog(sources: []),
+            library: [entry],
+            sources: [],
+            certificateNames: [],
+            catalogRevision: 80,
+            recordsRevision: 80,
+            libraryRevision: 80,
+            identityRevision: 80)
+
+        XCTAssertEqual(results.first?.destination, .library(bundleIdentifier: "test.local.only"))
+    }
+
+    func testLibraryFiltersRunInTheQueryService() async {
+        let imported = LibraryEntry(
+            bundleIdentifier: "test.imported",
+            name: "Imported",
+            versionString: "1.0",
+            origin: .file)
+        let installed = LibraryEntry(
+            bundleIdentifier: "test.installed",
+            name: "Installed",
+            versionString: "1.0",
+            origin: .link,
+            packageURL: URL(fileURLWithPath: "/tmp/installed.ipa"),
+            status: .installed,
+            signedWith: "Test Identity")
+        var update = LibraryEntry(
+            bundleIdentifier: "test.update",
+            name: "Update",
+            versionString: "1.0",
+            origin: .source(URL(string: "https://filters.test/feed.json")!),
+            packageURL: URL(fileURLWithPath: "/tmp/update.ipa"),
+            status: .ready,
+            signedWith: "Test Identity")
+        update.updateAvailableVersion = "2.0"
+        let entries = [imported, installed, update]
+        let service = LibraryListQueryService()
+
+        func identifiers(for filter: LibraryListFilter, revision: UInt64) async -> [String] {
+            await service.sortedEntries(
+                entries,
+                revision: revision,
+                sort: .name,
+                filter: filter)
+            .map(\.bundleIdentifier)
+        }
+
+        let installedIDs = await identifiers(for: .installed, revision: 101)
+        let importedIDs = await identifiers(for: .imported, revision: 102)
+        let signedIDs = await identifiers(for: .signed, revision: 103)
+        let downloadedIDs = await identifiers(for: .downloaded, revision: 104)
+        let updateIDs = await identifiers(for: .updates, revision: 105)
+        let smartIDs = await identifiers(for: .smart, revision: 106)
+
+        XCTAssertEqual(installedIDs, ["test.installed"])
+        XCTAssertEqual(importedIDs, ["test.imported"])
+        XCTAssertEqual(signedIDs, ["test.installed", "test.update"])
+        XCTAssertEqual(downloadedIDs, ["test.installed", "test.update"])
+        XCTAssertEqual(updateIDs, ["test.update"])
+        XCTAssertEqual(smartIDs, ["test.imported", "test.update"])
+    }
+
+    func testLibraryPinsAndFavoritesPersistAsPriorityGroups() async {
+        let alpha = LibraryEntry(
+            bundleIdentifier: "org.example.alpha", name: "Alpha",
+            versionString: "1.0", origin: .file)
+        var beta = LibraryEntry(
+            bundleIdentifier: "org.example.beta", name: "Beta",
+            versionString: "1.0", origin: .file)
+        var gamma = LibraryEntry(
+            bundleIdentifier: "org.example.gamma", name: "Gamma",
+            versionString: "1.0", origin: .file)
+        beta.isFavorite = true
+        gamma.isPinned = true
+
+        let result = await LibraryListQueryService().sortedEntries(
+            [alpha, beta, gamma], revision: 91, sort: .name)
+        XCTAssertEqual(result.map(\.bundleIdentifier), [
+            "org.example.gamma", "org.example.beta", "org.example.alpha",
+        ])
+    }
+
+    func testAppSearchMatchesPublishedDeveloperAndSubtitle() async {
+        let feedURL = URL(string: "https://metadata.test/feed.json")!
+        let app = StoreApp(
+            bundleIdentifier: "org.example.reader",
+            name: "Quiet Reader",
+            subtitle: "Offline EPUB and PDF library",
+            developerName: "Northstar Studio",
+            category: .productivity,
+            versions: [])
+        let catalog = SourceCatalog(sources: [AppSource(id: feedURL, name: "Metadata", apps: [app])])
+
+        func search(_ term: String) async -> [SearchResult] {
+            await SearchQueryService().results(
+                term: term, scope: .apps, sortOrder: .relevance, installedOnly: false,
+                catalog: catalog, library: [],
+                sources: [SourceRecord(feedURL: feedURL, displayName: "Metadata")],
+                certificateNames: [], catalogRevision: 301, recordsRevision: 301,
+                libraryRevision: 301, identityRevision: 301)
+        }
+
+        let developerMatches = await search("northstar")
+        let subtitleMatches = await search("EPUB")
+        let absentMatches = await search("unpublished")
+        XCTAssertEqual(developerMatches.map(\.title), ["Quiet Reader"])
+        XCTAssertNil(developerMatches.first?.sourceID)
+        XCTAssertEqual(subtitleMatches.map(\.title), ["Quiet Reader"])
+        XCTAssertTrue(absentMatches.isEmpty)
+    }
+
+    func testSearchSourceAndCompatibilityFiltersRetainSourceIdentity() async {
+        let preferredURL = URL(string: "https://preferred.test/feed.json")!
+        let otherURL = URL(string: "https://other.test/feed.json")!
+        let app = StoreApp(
+            bundleIdentifier: "org.example.filterable",
+            name: "Filterable App",
+            category: .utilities,
+            versions: [AppVersion(versionString: "2.0", links: [], minOSVersion: "17.0")])
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: preferredURL, name: "Preferred", apps: [app]),
+            AppSource(id: otherURL, name: "Other", apps: [app]),
+        ])
+        let result = await SearchQueryService().results(
+            term: "Filterable", scope: .apps, sortOrder: .relevance, installedOnly: false,
+            catalog: catalog, library: [], sources: [], certificateNames: [],
+            catalogRevision: 302, recordsRevision: 302, libraryRevision: 302,
+            identityRevision: 302, sourceFilter: otherURL,
+            compatibilityFilter: .compatible, currentOSVersion: "17.2")
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result.first?.sourceID, otherURL)
+        XCTAssertTrue(result.contains { $0.destination == .app(bundleIdentifier: app.bundleIdentifier) })
+    }
+
+    func testSearchCategoryCompatibilityAndNewestSortFiltersCatalogEntries() async {
+        let feedURL = URL(string: "https://filters.example/apps.json")!
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: feedURL, name: "Filters", apps: [
+                StoreApp(
+                    bundleIdentifier: "org.example.game", name: "Search Game",
+                    category: .games,
+                    versions: [AppVersion(
+                        versionString: "1.0", date: Date(timeIntervalSince1970: 100),
+                        links: [], minOSVersion: "17.0")]),
+                StoreApp(
+                    bundleIdentifier: "org.example.tool", name: "Search Tool",
+                    category: .utilities,
+                    versions: [AppVersion(
+                        versionString: "2.0", date: Date(timeIntervalSince1970: 200),
+                        links: [], minOSVersion: "18.0")]),
+            ])
+        ])
+        let service = SearchQueryService()
+        func query(
+            category: AppCategory?, compatibility: SearchCompatibilityFilter,
+            currentOS: String, order: SearchSortOrder = .newest
+        ) async -> [SearchResult] {
+            await service.results(
+                term: "Search", scope: .apps, sortOrder: order, installedOnly: false,
+                catalog: catalog, library: [], sources: [], certificateNames: [],
+                catalogRevision: 306, recordsRevision: 306, libraryRevision: 306,
+                identityRevision: 306, categoryFilter: category,
+                compatibilityFilter: compatibility, currentOSVersion: currentOS)
+        }
+
+        let games = await query(category: .games, compatibility: .compatible, currentOS: "17.2")
+        let incompatible = await query(category: nil, compatibility: .incompatible, currentOS: "17.2")
+        let newest = await query(category: nil, compatibility: .all, currentOS: "17.2")
+        XCTAssertEqual(games.map(\.title), ["Search Game"])
+        XCTAssertEqual(incompatible.map(\.title), ["Search Tool"])
+        XCTAssertEqual(newest.map(\.title), ["Search Tool", "Search Game"])
+    }
+
+    func testSourceSearchDoesNotIndexURLQueryParameters() async {
+        let feedURL = URL(string: "https://private-feed.example/apps.json?token=secret-marker")!
+        let results = await SearchQueryService().results(
+            term: "secret-marker", scope: .sources, sortOrder: .relevance, installedOnly: false,
+            catalog: SourceCatalog(sources: []), library: [],
+            sources: [SourceRecord(feedURL: feedURL, displayName: "Private Feed")],
+            certificateNames: [], catalogRevision: 305, recordsRevision: 305,
+            libraryRevision: 305, identityRevision: 305)
+        XCTAssertTrue(results.isEmpty)
+    }
+
+    func testActivityRowResolverRoutesStableIDsAndWaitsForHistoryLoad() {
+        let downloadID = UUID()
+        let signingID = UUID()
+        XCTAssertEqual(
+            ActivityRowResolver.resolve(
+                downloadID.uuidString, downloadIDs: [downloadID], signingHistoryIDs: [],
+                signingHistoryLoaded: false),
+            .download(downloadID))
+        XCTAssertEqual(
+            ActivityRowResolver.resolve(
+                signingID.uuidString, downloadIDs: [], signingHistoryIDs: [signingID],
+                signingHistoryLoaded: true),
+            .signing(signingID))
+        XCTAssertEqual(
+            ActivityRowResolver.resolve(
+                signingID.uuidString, downloadIDs: [], signingHistoryIDs: [],
+                signingHistoryLoaded: false),
+            .waitingForSigningHistory)
+        XCTAssertEqual(
+            ActivityRowResolver.resolve(
+                signingID.uuidString, downloadIDs: [], signingHistoryIDs: [],
+                signingHistoryLoaded: true),
+            .missing)
+        XCTAssertEqual(
+            ActivityRowResolver.resolve(
+                "not-a-uuid", downloadIDs: [], signingHistoryIDs: [],
+                signingHistoryLoaded: true),
+            .invalid)
+    }
+
+    func testActivitySearchPreservesActivityIdentityWithoutExposingDiagnostics() async {
+        let activityID = UUID().uuidString
+        let record = SearchActivityRecord(
+            id: activityID, title: "Quiet Reader", searchableText: "Quiet Reader 2.0 Northstar",
+            status: "OTA handoff accepted", updatedAt: Date(timeIntervalSince1970: 100))
+        let result = await SearchQueryService().results(
+            term: "northstar", scope: .activity, sortOrder: .newest, installedOnly: false,
+            catalog: SourceCatalog(sources: []), library: [], sources: [], certificateNames: [],
+            catalogRevision: 303, recordsRevision: 303, libraryRevision: 303,
+            identityRevision: 303, activityRecords: [record], activityRevision: activityID)
+
+        XCTAssertEqual(result.first?.destination, .activity(activityID))
+        XCTAssertEqual(result.first?.subtitle, "OTA handoff accepted")
+
+        let statusMatches = await SearchQueryService().results(
+            term: "handoff", scope: .activity, sortOrder: .relevance, installedOnly: false,
+            catalog: SourceCatalog(sources: []), library: [], sources: [], certificateNames: [],
+            catalogRevision: 304, recordsRevision: 304, libraryRevision: 304,
+            identityRevision: 304, activityRecords: [record], activityRevision: activityID)
+        XCTAssertEqual(statusMatches.first?.destination, .activity(activityID))
+    }
+
+    func testLibrarySortActorReturnsStableNameOrderAndReusesRevision() async {
+        let entries = [
+            LibraryEntry(
+                bundleIdentifier: "test.zulu",
+                name: "Zulu",
+                versionString: "1.0",
+                origin: .file),
+            LibraryEntry(
+                bundleIdentifier: "test.alpha",
+                name: "Alpha",
+                versionString: "1.0",
+                origin: .file),
+        ]
+
+        let first = await LibraryListQueryService.shared.sortedEntries(
+            entries,
+            revision: 25,
+            sort: .name)
+        let cached = await LibraryListQueryService.shared.sortedEntries(
+            Array(entries.reversed()),
+            revision: 25,
+            sort: .name)
+
+        XCTAssertEqual(first.map(\.name), ["Alpha", "Zulu"])
+        XCTAssertEqual(cached.map(\.name), ["Alpha", "Zulu"])
+    }
+}

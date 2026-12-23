@@ -1,9 +1,12 @@
-// Copyright (c) KagiStore. All rights reserved.
-
+//
+//  LibraryImportController.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
-import KagiStoreArchives
 import Observation
-import Storage
+import KagiStoreKit
 
 /// Tracks one pausable file import so the Library screen can show its progress.
 @MainActor @Observable
@@ -17,7 +20,7 @@ final class LibraryImportController: Identifiable {
     private(set) var extractionProgress: (completed: Int, total: Int) = (0, 0)
     private(set) var isExtracting = false
     @ObservationIgnored private var session: ChunkedFileImportSession?
-    @ObservationIgnored private var extractionControl: ZipArchiveService.ExtractionControl?
+    @ObservationIgnored private var extractionControl: ArchiveExtractionControl?
 
     init(source: URL, directory: URL) {
         self.source = source
@@ -25,7 +28,9 @@ final class LibraryImportController: Identifiable {
         self.fileName = source.lastPathComponent
     }
 
-    var isPaused: Bool { isExtracting ? (extractionControl?.isPaused ?? false) : state == .paused }
+    var isPaused: Bool {
+        isExtracting ? (extractionControl?.isPaused ?? false) : state == .paused
+    }
 
     /// Copies the file into app storage. Throws `CancellationError` after `cancel()`.
     func run() async throws -> URL {
@@ -43,27 +48,33 @@ final class LibraryImportController: Identifiable {
         return try await session.run()
     }
 
-    /// Streams every archive entry into a staging directory, observing pause/cancel at entry boundaries.
+    /// Extracts archive members into a staging directory, reporting progress
+    /// and observing pause/cancel requests between members.
     func runExtraction(from archive: URL, to destination: URL) async throws {
         isExtracting = true
-        let control = ZipArchiveService.ExtractionControl()
+        let control = ArchiveExtractionControl()
         extractionControl = control
         defer {
             isExtracting = false
             extractionControl = nil
         }
-        try await Task.detached(priority: .userInitiated) { [weak self] in
-            try ZipArchiveService.extractArchive(
-                at: archive,
-                to: destination,
-                control: control,
-                onEntryProgress: { completed, total in
-                    Task { @MainActor in
-                        self?.extractionProgress = (completed, total)
-                    }
-                }
-            )
-        }.value
+        let onEntryProgress: @Sendable (Int, Int) -> Void = { [weak self] completed, total in
+            Task { @MainActor in
+                self?.extractionProgress = (completed, total)
+            }
+        }
+        let extraction = Task.detached(priority: .userInitiated) {
+            let reader = try FileBackedZipArchiveReader(contentsOf: archive)
+            try reader.extract(
+                prefix: "", to: destination, control: control,
+                onEntryProgress: onEntryProgress)
+            await MainActor.run { [weak self] in self?.state = .completed }
+        }
+        try await withTaskCancellationHandler {
+            try await extraction.value
+        } onCancel: {
+            control.cancel()
+        }
     }
 
     func pause() {

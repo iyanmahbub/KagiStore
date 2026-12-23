@@ -1,0 +1,18 @@
+{
+  "repository_owner": "iyanmahbub",
+  "repository_slug": "KagiStore",
+  "repository_url": "https://github.com/iyanmahbub/KagiStore",
+  "website_url": "https://iyanmahbub.github.io/KagiStore",
+  "display_name": "KagiStore",
+  "product_name": "KagiStore",
+  "copyright_holder": "KagiStore",
+  "copyright_year": "2026",
+  "url_scheme": "kagistore",
+  "bundle_identifier": "app.kagistore.ios",
+  "entitlements_prefix": "group.app.kagistore.ios",
+  "ipa_filename": "KagiStore.ipa",
+  "asset_catalog_path": "KagiStore/Resources/Assets.xcassets",
+  "app_icon_name": "AppIcon",
+  "app_icon_filename": "icon-1024.png",
+  "accent_color_hex": "#4A5CF2"
+}

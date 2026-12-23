@@ -1,0 +1,367 @@
+//
+//  AppEnvironment+FileImports.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+import KagiStoreKit
+
+/// File hand-off routes: the Files picker, document open-in, share-extension
+/// tickets, and ZIP classification all land here and end in one of three
+/// places — the Library, the Certificates pairing sheet, or the inbox.
+extension AppEnvironment {
+
+    /// Copies a picked file into app storage in chunks and routes the result.
+    /// A card in the Library shows the progress and lets the user pause,
+    /// resume, or cancel the copy.
+    func importSelection(from url: URL) async {
+        do {
+            let staged = try await stageSelection(from: url)
+            await routeStagedSelection(staged)
+        } catch is CancellationError {
+            return
+        } catch {
+            importStatus =
+                "Could not import this file. Download it in Files and retry. "
+                + error.localizedDescription
+        }
+    }
+
+    /// Handles a package or archive opened into the app from another
+    /// application (Files, Mail, and similar hand-offs).
+    func importArchiveRoute(_ url: URL) async throws {
+        // Open-in/share routes use the same coordinated, chunked staging path
+        // as the Files picker so large IPA/TIPA imports remain cancellable and
+        // visible instead of making an unbounded synchronous copy.
+        let staged = try await stageSelection(from: url)
+        await routeStagedSelection(staged)
+    }
+
+    /// Imports a staged IPA/TIPA and conditionally queues the existing
+    /// export-only auto-sign pipeline when the user has opted in.
+    @discardableResult
+    func importStagedPackageAndMaybeSign(at staged: URL) -> URL? {
+        guard let imported = libraryStore.importStagedPackage(at: staged) else { return nil }
+        // `importStagedPackage` may return its destination even if Library
+        // index persistence rolled back. Do not report success or enqueue
+        // auto-sign work unless the retained package is indexed.
+        guard libraryStore.entries.contains(where: { $0.packageURL == imported }) else {
+            libraryStore.importError = libraryStore.persistenceError
+                ?? "The package could not be retained in your Library."
+            return nil
+        }
+        automaticSigningCoordinator.enqueueIfEnabled(
+            imported, title: imported.deletingPathExtension().lastPathComponent)
+        return imported
+    }
+
+    /// Hands an already-inspected external IPA/TIPA into the same staged
+    /// Library import path used by Files/open-in, without modifying the source.
+    /// The report remains advisory; opted-in auto-signing still uses the
+    /// existing strict signing pipeline and is not a device-install action.
+    @discardableResult
+    func importInspectedPackage(from url: URL) async -> Bool {
+        guard ["ipa", "tipa"].contains(url.pathExtension.lowercased()) else {
+            importStatus = "Only IPA and TIPA packages can be added from the Inspector."
+            return false
+        }
+        do {
+            let staged = try await stageSelection(from: url)
+            guard let imported = importStagedPackageAndMaybeSign(at: staged) else {
+                importStatus = libraryStore.importError
+                    ?? "The inspected package could not be added to the Library."
+                return false
+            }
+            pendingRoute = .library
+            importStatus = "Inspected package added to your Library."
+            return true
+        } catch is CancellationError {
+            importStatus = "Library import was cancelled. The source package was not changed."
+            return false
+        } catch {
+            importStatus = "Could not add the inspected package to the Library: "
+                + error.localizedDescription
+            return false
+        }
+    }
+
+    /// Retains a completed storefront download in the Library on explicit
+    /// user request. The download is moved, not re-downloaded or copied, and
+    /// the Library index is committed before the Download row changes state.
+    func storeCompletedDownloadInLibrary(id: UUID, at url: URL, replaceExisting: Bool = false) {
+        let workspace = Self.workspaceDirectory.standardizedFileURL
+            .resolvingSymlinksInPath()
+        let downloads = workspace.appendingPathComponent("Downloads", isDirectory: true)
+            .standardizedFileURL.resolvingSymlinksInPath()
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard url.isFileURL,
+            ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
+            downloads.path.hasPrefix(workspace.path + "/"),
+            resolved.path.hasPrefix(downloads.path + "/"),
+            let values = try? resolved.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true,
+            let info = libraryStore.inspectPackage(at: resolved)
+        else {
+            downloadStore.recordLibraryImportFailure(
+                "Only a readable, downloaded IPA or TIPA can be stored in the Library.", id: id)
+            return
+        }
+
+        if libraryStore.hasIdenticalPackage(
+            bundleIdentifier: info.bundleIdentifier, to: resolved),
+            let existing = libraryStore.entries.first(where: {
+                $0.bundleIdentifier == info.bundleIdentifier
+            }), let existingURL = existing.packageURL
+        {
+            downloadStore.recordLibraryPackage(
+                id: id, bundleIdentifier: existing.bundleIdentifier,
+                retainedURL: existingURL, alreadyPresent: true)
+            importStatus = "This exact package is already stored in your Library."
+            return
+        }
+
+        let origin = downloadStore.libraryOrigin(for: id) ?? .file
+        let provenance = downloadStore.librarySourceProvenance(for: id)
+        guard let retainedURL = libraryStore.importStagedPackage(
+            at: resolved, origin: origin, sourceProvenance: provenance,
+            replaceExisting: replaceExisting),
+            libraryStore.entries.contains(where: { $0.packageURL == retainedURL })
+        else {
+            let message = libraryStore.importError
+                ?? libraryStore.persistenceError
+                ?? "The download could not be committed to the Library index."
+            downloadStore.recordLibraryImportFailure(message, id: id)
+            importStatus = message
+            return
+        }
+        downloadStore.recordLibraryPackage(
+            id: id, bundleIdentifier: info.bundleIdentifier,
+            retainedURL: retainedURL, alreadyPresent: false)
+        importStatus = "Downloaded package stored in your Library."
+    }
+
+    /// Routes an already-staged file by what it contains.
+    func routeStagedSelection(_ staged: URL) async {
+        switch staged.pathExtension.lowercased() {
+        case "ipa", "tipa":
+            pendingRoute = .library
+            if importStagedPackageAndMaybeSign(at: staged) != nil {
+                importStatus = "App imported to your Library."
+            } else {
+                importStatus = libraryStore.importError ?? "The package could not be added to the Library."
+            }
+        case "zip":
+            await classifyZIPImport(staged)
+        default:
+            do {
+                let destination = try moveStagedFileToInbox(staged)
+                importStatus = "Imported \(destination.lastPathComponent) to the Library inbox."
+            } catch {
+                try? FileManager.default.removeItem(at: staged)
+                importStatus =
+                    "Could not move the imported file into the Library inbox: "
+                    + error.localizedDescription
+            }
+        }
+    }
+
+    /// Stages a selection with a progress card the Library can display.
+    private func stageSelection(from url: URL) async throws -> URL {
+        let directory = try SecurityScopedFileCopier.applicationSupportDirectory()
+        let controller = LibraryImportController(source: url, directory: directory)
+        activeImports.append(controller)
+        defer { activeImports.removeAll { $0.id == controller.id } }
+        do {
+            return try await controller.run()
+        } catch SecurityScopedFileCopier.CopyError.notRegularFile {
+            // Packages such as tweak bundles are folders, so they are copied whole.
+            return try SecurityScopedFileCopier.copy(from: url, to: directory)
+        }
+    }
+
+    /// Durably extracts an imported ZIP before deciding whether it contains an
+    /// IPA, one nested IPA, a certificate bundle, or an ordinary inbox file.
+    private func classifyZIPImport(_ archive: URL) async {
+        do {
+            let extraction = try await runDurableArchiveExtraction(from: archive)
+            if try classifyExtractedZIP(archive: archive, root: extraction.outputDirectory) {
+                discardDurableArchiveExtraction(extraction.session.id)
+            }
+        } catch {
+            refreshDurableExtractionSessions()
+            importStatus = "This ZIP could not be safely inspected. Its source copy is unchanged. If a durable checkpoint was created, recovery and cleanup are available in the Library: \(error.localizedDescription)"
+        }
+    }
+
+    /// Finishes the Library-specific route after a recovered ZIP extraction.
+    func resumeLibraryArchiveImport(_ id: UUID) async {
+        guard let session = durableExtractionSessions.first(where: { $0.id == id }),
+            session.sourceName.lowercased().hasSuffix(".zip")
+        else { return }
+        do {
+            let root: URL
+            if session.state == .completed {
+                root = try completedDurableArchiveOutput(id)
+            } else {
+                root = try await resumeDurableArchiveExtraction(id).outputDirectory
+            }
+            let archive = try durableSourceArchive(id)
+            if try classifyExtractedZIP(archive: archive, root: root) {
+                discardDurableArchiveExtraction(id)
+            }
+        } catch {
+            importStatus = "The recovered ZIP could not be added to the Library: \(error.localizedDescription)"
+        }
+    }
+
+    @discardableResult
+    private func classifyExtractedZIP(archive: URL, root: URL) throws -> Bool {
+        if containsPayloadApp(root) {
+            return importStagedIPA(archive, fileExtension: "ipa")
+        }
+        let files = regularFiles(in: root)
+        let nestedIPAs = files.filter {
+            ["ipa", "tipa"].contains($0.pathExtension.lowercased())
+        }
+        if nestedIPAs.count == 1, let nestedIPA = nestedIPAs.first {
+            return importStagedIPA(nestedIPA)
+        }
+        let extensions = files.map { $0.pathExtension.lowercased() }
+        let identities = files.filter {
+            ["p12", "pfx"].contains($0.pathExtension.lowercased())
+        }
+        let profiles = files.filter {
+            ["mobileprovision", "provisionprofile"].contains($0.pathExtension.lowercased())
+        }
+        if extensions.filter({ ["p12", "pfx"].contains($0) }).count == 1,
+            extensions.filter({ ["mobileprovision", "provisionprofile"].contains($0) }).count == 1
+        {
+            return importCertificateBundle(identity: identities[0], profile: profiles[0])
+        }
+        let destination = try moveStagedFileToInbox(archive)
+        importStatus = "Imported \(destination.lastPathComponent) to the Library inbox."
+        return true
+    }
+
+    /// Renames a staged archive that turns out to hold a package payload and
+    /// imports it like any other IPA.
+    @discardableResult
+    private func importStagedIPA(_ staged: URL, fileExtension: String? = nil) -> Bool {
+        let renamed: URL
+        if let fileExtension, staged.pathExtension.lowercased() != fileExtension.lowercased() {
+            renamed = staged.deletingPathExtension()
+                .appendingPathExtension(fileExtension)
+            try? FileManager.default.moveItem(at: staged, to: renamed)
+        } else {
+            renamed = staged
+        }
+        if importStagedPackageAndMaybeSign(at: renamed) != nil {
+            importStatus = "App imported to your Library."
+            return true
+        } else {
+            importStatus = libraryStore.importError ?? "The package could not be added to the Library."
+            return false
+        }
+    }
+
+    /// Hands a ZIP that pairs exactly one identity with exactly one
+    /// provisioning profile to the Certificates screen for review.
+    private func importCertificateBundle(identity: URL, profile: URL) -> Bool {
+        guard let profileData = try? Data(contentsOf: profile),
+            let identityData = try? Data(contentsOf: identity)
+        else {
+            importStatus = "The certificate bundle could not be read."
+            return false
+        }
+        signingStore.importProfile(data: profileData)
+        let stored = uniqueImportDestination(named: identity.lastPathComponent)
+        do {
+            try identityData.write(to: stored, options: .atomic)
+            pendingP12URL = stored
+            pendingRoute = .certificates
+            importStatus = "Certificate bundle opened in Certificates for pairing and validation."
+            return true
+        } catch {
+            importStatus =
+                "The certificate identity could not be saved: "
+                + error.localizedDescription
+            return false
+        }
+    }
+
+    /// Streams a ZIP into a staging directory behind a progress card.
+    func extractZIPArchive(_ archive: URL, to destination: URL) async throws {
+        let controller = LibraryImportController(source: archive, directory: destination)
+        activeImports.append(controller)
+        defer { activeImports.removeAll { $0.id == controller.id } }
+        try await controller.runExtraction(from: archive, to: destination)
+    }
+
+    /// True when the extracted tree holds `Payload/<Something>.app`.
+    private func containsPayloadApp(_ directory: URL) -> Bool {
+        let payload = directory.appendingPathComponent("Payload", isDirectory: true)
+        guard
+            let items = try? FileManager.default.contentsOfDirectory(
+                at: payload,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )
+        else { return false }
+        return items.contains { item in
+            (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                && item.pathExtension.lowercased() == "app"
+        }
+    }
+
+    /// Every regular, non-symbolic file below `directory`, skipping bundles
+    /// and other package directories as units.
+    func regularFiles(in directory: URL) -> [URL] {
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: directory,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            )
+        else { return [] }
+        var files: [URL] = []
+        for case let url as URL in enumerator {
+            guard
+                let values = try? url.resourceValues(
+                    forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]
+                )
+            else { continue }
+            if values.isSymbolicLink == true {
+                if values.isDirectory == true { enumerator.skipDescendants() }
+                continue
+            }
+            if values.isRegularFile == true { files.append(url) }
+        }
+        return files
+    }
+
+    /// A collision-free destination inside the Library inbox.
+    func uniqueImportDestination(named fileName: String) -> URL {
+        let directory = AppEnvironment.workspaceDirectory
+            .appendingPathComponent("Imports", isDirectory: true)
+        let safeName = URL(fileURLWithPath: fileName).lastPathComponent
+        let candidate = directory.appendingPathComponent(safeName)
+        guard FileManager.default.fileExists(atPath: candidate.path) else { return candidate }
+        let stem = candidate.deletingPathExtension().lastPathComponent
+        let fileExtension = candidate.pathExtension.isEmpty ? "ipa" : candidate.pathExtension
+        return directory.appendingPathComponent(
+            "\(stem)-\(UUID().uuidString.prefix(8)).\(fileExtension)")
+    }
+
+    /// Moves a staged file into the Library inbox under a unique name.
+    private func moveStagedFileToInbox(_ staged: URL) throws -> URL {
+        let destination = uniqueImportDestination(named: staged.lastPathComponent)
+        try FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: destination)
+        try FileManager.default.moveItem(at: staged, to: destination)
+        return destination
+    }
+}
