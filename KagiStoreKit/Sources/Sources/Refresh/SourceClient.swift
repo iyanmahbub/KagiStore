@@ -227,7 +227,7 @@ public final class SourceClient: @unchecked Sendable {
         cacheDirectory: URL? = nil,
         log: StoreLog = .shared
     ) {
-        self.http = http ?? URLSessionHTTPClient(redirectPolicy: .publicInternet)
+        self.http = http ?? URLSessionHTTPClient()
         self.parser = parser
         if let cacheDirectory {
             self.cacheDirectory = cacheDirectory

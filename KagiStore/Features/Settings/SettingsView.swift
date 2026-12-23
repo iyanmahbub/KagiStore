@@ -551,7 +551,9 @@ struct SettingsView: View {
             let feedString = Bundle.main.object(
                 forInfoDictionaryKey: "KagiRepositoryFeedURL") as? String,
             let feedURL = URL(string: feedString),
-            let (data, _) = try? await URLSession.shared.data(from: feedURL),
+            let (data, response) = try? await URLSessionHTTPClient().data(
+                for: URLRequest(url: feedURL), maximumSize: 2 * 1_024 * 1_024),
+            response.statusCode == 200,
             let feed = try? JSONDecoder().decode(RepositoryFeed.self, from: data),
             let latest = feed.apps.first?.version,
             let current = Bundle.main.object(

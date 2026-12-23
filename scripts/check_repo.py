@@ -71,7 +71,7 @@ SKIP_DIRS = {
 #: The legacy name for what is now the SystemServices subsystem.
 INFRASTRUCTURE_PATTERN = re.compile(r"\bInfrastructure\b")
 
-#: Modules a Swift source may import: Apple frameworks, this package,
+#: Modules a Swift source may import: platform frameworks, this package,
 #: and the test runner. Anything else is a third-party dependency.
 IMPORT_ALLOWLIST = {
     "AVFoundation", "AVKit", "AppIntents", "AppKit", "BackgroundTasks", "CFNetwork",
@@ -79,7 +79,7 @@ IMPORT_ALLOWLIST = {
     "Combine", "CommonCrypto", "Compression", "CCompression", "CPKCS12Fallback", "CSRP", "Contacts", "CoreBluetooth", "CoreData", "CoreFoundation",
     "CoreGraphics", "CoreImage", "CoreLocation", "CoreMotion", "CoreNFC",
     "CoreText", "CryptoKit", "EventKit", "ExternalAccessory", "FileProvider",
-    "Foundation", "FoundationNetworking", "GameController", "ImageIO",
+    "Foundation", "FoundationNetworking", "GameController", "Glibc", "ImageIO",
     "Intents", "IntentsUI", "JavaScriptCore", "KagiStore", "KagiStoreKit",
     "LinkPresentation",
     "LocalAuthentication", "MapKit", "MessageUI", "Metal", "MultipeerConnectivity",

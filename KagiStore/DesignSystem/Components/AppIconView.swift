@@ -7,6 +7,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import KagiStoreKit
 import ImageIO
 
 /// Bounded remote icon host. A UIKit image view avoids building a second
@@ -59,6 +60,7 @@ private struct AppIconImageRepresentable: UIViewRepresentable {
 
 @MainActor
 private final class AppIconImageHostView: UIImageView {
+    private static let http: HTTPClient = URLSessionHTTPClient()
     private var representedURL: URL?
     private var representedPixelSize = 0
     private var representedContentMode: UIView.ContentMode = .scaleAspectFill
@@ -95,8 +97,8 @@ private final class AppIconImageHostView: UIImageView {
             var request = URLRequest(url: url)
             request.timeoutInterval = 15
             request.cachePolicy = .returnCacheDataElseLoad
-            guard let (data, response) = try? await URLSession.shared.data(for: request),
-                (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+            guard let (data, response) = try? await Self.http.data(for: request, maximumSize: 8 * 1_024 * 1_024),
+                (200..<300).contains(response.statusCode),
                 !Task.isCancelled
             else {
                 return

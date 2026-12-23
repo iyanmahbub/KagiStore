@@ -63,46 +63,56 @@ public extension HTTPClient {
     }
 }
 
-/// Redirect handling selected by a client. `publicInternet` rejects redirects
-/// to IP literals, local names and single-label hosts; it never relaxes the
-/// HTTPS downgrade or cross-origin credential stripping rules.
-public enum URLSessionRedirectPolicy: Sendable, Equatable {
-    case standard
-    case publicInternet
-}
-
-/// The production client, built on `URLSession`.
-///
-/// Requests carry a stable User-Agent so feed operators can identify
-/// traffic, and timeouts are kept short enough that a stalled CDN fails the
-/// pipeline instead of hanging it.
+/// Shared production HTTP client. Public requests use the pinned transport;
+/// URLSession is retained only behind the internal URLProtocol test seam.
+/// Requests carry a stable User-Agent and bounded timeouts.
 public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
     public static let defaultUserAgent = "KagiStore/1.0 (iOS; on-device storefront)"
 
     private let session: URLSession
+    private let pinnedClient: SSRFProtectedHTTPClient?
 
-    /// - Parameter configuration: Defaults to an ephemeral session.
-    ///   Tests hand in their own configuration to stub transport at
-    ///   the `URLProtocol` layer; production paths never pass one.
-    public init(
+    public convenience init(
         timeout: TimeInterval = 30,
-        userAgent: String = URLSessionHTTPClient.defaultUserAgent,
-        configuration: URLSessionConfiguration? = nil,
-        redirectPolicy: URLSessionRedirectPolicy = .standard
+        userAgent: String = URLSessionHTTPClient.defaultUserAgent
+    ) {
+        self.init(
+            timeout: timeout, userAgent: userAgent,
+            configuration: nil, usePinnedTransport: true)
+    }
+
+    /// Internal URLProtocol seam for deterministic tests only. Production code
+    /// has no initializer that can select the unpinned URLSession transport.
+    init(configuration: URLSessionConfiguration) {
+        self.init(
+            timeout: 30, userAgent: Self.defaultUserAgent,
+            configuration: configuration, usePinnedTransport: false)
+    }
+
+    private init(
+        timeout: TimeInterval,
+        userAgent: String,
+        configuration: URLSessionConfiguration?,
+        usePinnedTransport: Bool
     ) {
         let config = configuration ?? URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = timeout
-        config.timeoutIntervalForResource = timeout * 10
+        let boundedTimeout = timeout.isFinite ? min(max(timeout, 0.05), 120) : 30
+        config.timeoutIntervalForRequest = boundedTimeout
+        config.timeoutIntervalForResource = boundedTimeout * 10
         config.httpAdditionalHeaders = ["User-Agent": userAgent]
         config.waitsForConnectivity = false
+        let pinnedTimeout = Duration.milliseconds(Int64(boundedTimeout * 1_000))
+        self.pinnedClient = usePinnedTransport
+            ? SSRFProtectedHTTPClient(timeout: pinnedTimeout, userAgent: userAgent)
+            : nil
         self.session = URLSession(
             configuration: config,
-            delegate: URLSessionRedirectDelegate(
-                rejectPrivateNetworkDestinations: redirectPolicy == .publicInternet),
+            delegate: URLSessionRedirectDelegate(),
             delegateQueue: nil)
     }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if let pinnedClient { return try await pinnedClient.data(for: request) }
         #if canImport(FoundationNetworking)
             // The Linux Foundation shim has no async URLSession entry points;
             // bridge the callback API so the package still builds for CI.
@@ -134,6 +144,7 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
     }
 
     public func data(for request: URLRequest, maximumSize: Int64) async throws -> (Data, HTTPURLResponse) {
+        if let pinnedClient { return try await pinnedClient.data(for: request, maximumSize: maximumSize) }
         guard maximumSize >= 0 else {
             throw StoreError.preconditionFailed("response size limit cannot be negative")
         }
@@ -172,6 +183,7 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
     }
 
     public func metadata(for request: URLRequest) async throws -> HTTPURLResponse {
+        if let pinnedClient { return try await pinnedClient.metadata(for: request) }
         #if canImport(FoundationNetworking)
             var head = request
             head.httpMethod = "HEAD"
@@ -206,6 +218,9 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
         for request: URLRequest, limit: Int64?,
         onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void
     ) async throws -> HTTPURLResponse {
+        if let pinnedClient {
+            return try await pinnedClient.bytes(for: request, limit: limit, onChunk: onChunk)
+        }
         #if canImport(FoundationNetworking)
             // The Linux Foundation shim has no byte-stream API; deliver the body
             // in one chunk so behaviour stays correct, if less granular.
