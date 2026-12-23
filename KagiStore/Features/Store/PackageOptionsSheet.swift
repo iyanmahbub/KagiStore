@@ -11,9 +11,9 @@ import CoreFoundation
 import KagiStoreKit
 import UniformTypeIdentifiers
 
-/// Form for the customization that rides along with the next install:
-/// metadata edits, tweak payloads, and app-group selection. The values
-/// are global until reset; payload files are re-picked after a relaunch.
+/// Form for the customization that rides along with the next signing run:
+/// metadata edits, tweak injection, entitlement requests, and app groups.
+/// Values are global until reset; imported payload files are session-only.
 struct PackageOptionsSheet: View {
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @EnvironmentObject private var signingStore: SigningStore
@@ -26,10 +26,15 @@ struct PackageOptionsSheet: View {
     @State private var entitlementImportError: String?
     @State private var newEntitlementKey = ""
     @State private var newEntitlementValue = ""
+    @State private var presetName = ""
+    @State private var presetNotice: String?
+    @State private var pendingPreset: PackageOptionsPreset?
+    @State private var showingPresetApplyConfirmation = false
 
     var body: some View {
         NavigationStack {
             Form {
+                presetsSection
                 metadataSection
                 entitlementSection
                 previewSection
@@ -123,6 +128,97 @@ struct PackageOptionsSheet: View {
                 } message: {
                     Text(iconImportError ?? "")
                 }
+            .confirmationDialog(
+                "Apply saved package options?",
+                isPresented: $showingPresetApplyConfirmation,
+                titleVisibility: .visible
+            ) {
+                if let pendingPreset {
+                    Button("Apply \(pendingPreset.name)") {
+                        applyPreset(pendingPreset)
+                    }
+                }
+                Button("Cancel", role: .cancel) { pendingPreset = nil }
+            } message: {
+                Text("This replaces current metadata, tweak-link settings, entitlement requests, and app-group selection. The current icon and imported tweak files are kept as-is; they are not stored in presets. Every signing run still checks requests against its trusted profile.")
+            }
+        }
+    }
+
+    private var presetsSection: some View {
+        Section {
+            HStack {
+                TextField("Preset name", text: $presetName)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                Button("Save") {
+                    do {
+                        try packageOptionsStore.savePreset(named: presetName)
+                        presetName = ""
+                        presetNotice = "Preset saved."
+                    } catch {
+                        presetNotice = error.localizedDescription
+                    }
+                }
+                .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let presetNotice {
+                Text(presetNotice)
+                    .font(.footnote)
+                    .foregroundStyle(presetNotice == "Preset saved." ? Theme.success : Theme.danger)
+            }
+            if packageOptionsStore.presets.isEmpty {
+                Text("Save metadata edits, tweak-link settings, entitlement requests, and app-group selection for reuse.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(packageOptionsStore.presets) { preset in
+                    HStack {
+                        Button {
+                            pendingPreset = preset
+                            showingPresetApplyConfirmation = true
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(preset.name)
+                                    .foregroundStyle(.primary)
+                                Text("\(preset.appGroups.count) app group(s) · \(preset.entitlementOverrides == nil ? "no" : "saved") entitlement requests · tweak-link settings")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        Menu {
+                            Button("Delete preset", role: .destructive) {
+                                do {
+                                    try packageOptionsStore.deletePreset(preset.id)
+                                    presetNotice = "Preset deleted."
+                                } catch {
+                                    presetNotice = error.localizedDescription
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel("Preset actions")
+                    }
+                }
+            }
+        } header: {
+            Text("Reusable configurations")
+        } footer: {
+            Text("Up to 12 presets are saved on this device. The current icon and imported injection files are left untouched when applying a preset but are never saved in one; file access is session-only. Tweak-link settings are included. Entitlements and app groups remain requests only and are revalidated for every signing job.")
+        }
+    }
+
+    private func applyPreset(_ preset: PackageOptionsPreset) {
+        do {
+            try packageOptionsStore.applyPreset(preset.id)
+            pendingPreset = nil
+            presetNotice = "Preset applied."
+        } catch {
+            presetNotice = error.localizedDescription
         }
     }
 

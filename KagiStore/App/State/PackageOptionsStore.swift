@@ -8,12 +8,110 @@ import Foundation
 import SwiftUI
 import KagiStoreKit
 
+/// A reusable, non-secret package customization snapshot. Picked images and
+/// injection URLs are deliberately excluded; Files permissions must be
+/// granted again, and every signing run still validates profile authorization.
+struct PackageOptionsPreset: Codable, Equatable, Identifiable {
+    let id: UUID
+    let name: String
+    let options: PackageEditOptions
+    let injectionOptions: InjectionOptions
+    let appGroups: Set<String>
+    let entitlementOverrides: Data?
+    private let hasMalformedData: Bool
+
+    init(
+        id: UUID = UUID(), name: String, options: PackageEditOptions,
+        injectionOptions: InjectionOptions = InjectionOptions(),
+        appGroups: Set<String>, entitlementOverrides: Data?
+    ) {
+        var safeOptions = options
+        safeOptions.iconPNG = nil
+        self.id = id
+        self.name = name
+        self.options = safeOptions
+        self.injectionOptions = injectionOptions
+        self.appGroups = appGroups
+        self.entitlementOverrides = entitlementOverrides
+        hasMalformedData = false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case options
+        case injectionOptions
+        case appGroups
+        case entitlementOverrides
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        var malformed = false
+        do { id = try container.decode(UUID.self, forKey: .id) }
+        catch { id = UUID(); malformed = true }
+        do { name = try container.decode(String.self, forKey: .name) }
+        catch { name = ""; malformed = true }
+        do { options = try container.decode(PackageEditOptions.self, forKey: .options) }
+        catch { options = PackageEditOptions(); malformed = true }
+        if container.contains(.injectionOptions) {
+            do {
+                injectionOptions = try container.decode(InjectionOptions.self, forKey: .injectionOptions)
+            } catch {
+                injectionOptions = InjectionOptions()
+                malformed = true
+            }
+        } else {
+            // Presets saved before tweak-link settings were added remain readable.
+            injectionOptions = InjectionOptions()
+        }
+        do { appGroups = try container.decode(Set<String>.self, forKey: .appGroups) }
+        catch { appGroups = []; malformed = true }
+        do {
+            entitlementOverrides = try container.decodeIfPresent(Data.self, forKey: .entitlementOverrides)
+        } catch {
+            entitlementOverrides = nil
+            malformed = true
+        }
+        hasMalformedData = malformed
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(options, forKey: .options)
+        try container.encode(injectionOptions, forKey: .injectionOptions)
+        try container.encode(appGroups, forKey: .appGroups)
+        try container.encodeIfPresent(entitlementOverrides, forKey: .entitlementOverrides)
+    }
+
+    var isValid: Bool {
+        !hasMalformedData
+            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && name.count <= 48
+            && !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+            && options.iconPNG == nil
+            && (options.infoPlistOverrides?.count ?? 0) <= 1_048_576
+            && injectionOptions.removeLoadCommands.count <= 1_000
+            && injectionOptions.removeLoadCommands.allSatisfy {
+                !$0.isEmpty && $0.utf8.count <= 1_024
+            }
+            && appGroups.count <= 100
+            && appGroups.allSatisfy { !$0.isEmpty && $0.utf8.count <= 255 }
+            && (entitlementOverrides.map {
+                $0.count <= EntitlementOverrides.maximumImportedPropertyListBytes
+                    && (try? EntitlementOverrides(propertyListData: $0)) != nil
+            } ?? true)
+    }
+}
+
 /// Package customization applied to installs: metadata edits, tweak
-/// payloads, and app-group selection.
+/// payloads, entitlement requests, and app-group selection.
 ///
-/// The edits are global — they ride along with the next install until
-/// reset — while picked payload files live only for the session, since
-/// file access has to be re-granted after a relaunch.
+/// Current edits are global until reset and can be snapshotted as bounded
+/// named presets. Picked payload files live only for the session, since file
+/// access has to be re-granted after a relaunch.
 @MainActor
 final class PackageOptionsStore: ObservableObject {
     @Published var options: PackageEditOptions {
@@ -28,14 +126,20 @@ final class PackageOptionsStore: ObservableObject {
     /// Validated requested-entitlement values. These are requests only; the
     /// signing pipeline still reconciles them against the selected profile.
     @Published private(set) var entitlementOverrideValues: [String: Any]
+    @Published private(set) var presets: [PackageOptionsPreset] = []
     private var entitlementOverridePlistData: Data?
     /// Payloads chosen this session, in pick order.
     @Published var injections: [URL] = []
 
     private static let defaultsKey = "package-options"
+    private static let maximumPresets = 12
+    private static let maximumSavedBytes = 8 * 1_024 * 1_024
+    private let defaults: UserDefaults
 
-    init() {
-        if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: Self.defaultsKey),
+            data.count <= Self.maximumSavedBytes,
             let saved = try? JSONDecoder().decode(Saved.self, from: data)
         {
             options = saved.options ?? PackageEditOptions()
@@ -52,12 +156,14 @@ final class PackageOptionsStore: ObservableObject {
                 entitlementOverridePlistData = nil
                 entitlementOverrideValues = [:]
             }
+            presets = Array((saved.presets ?? []).filter(\.isValid).prefix(Self.maximumPresets))
         } else {
             options = PackageEditOptions()
             injectionOptions = InjectionOptions()
             selectedAppGroups = []
             entitlementOverridePlistData = nil
             entitlementOverrideValues = [:]
+            presets = []
         }
     }
 
@@ -66,9 +172,41 @@ final class PackageOptionsStore: ObservableObject {
         var injectionOptions: InjectionOptions?
         var appGroups: Set<String>?
         var entitlementOverrides: Data?
+        var presets: [PackageOptionsPreset]?
+
+        private enum CodingKeys: String, CodingKey {
+            case options
+            case injectionOptions
+            case appGroups
+            case entitlementOverrides
+            case presets
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            options = try container.decodeIfPresent(PackageEditOptions.self, forKey: .options)
+            injectionOptions = try container.decodeIfPresent(InjectionOptions.self, forKey: .injectionOptions)
+            appGroups = try container.decodeIfPresent(Set<String>.self, forKey: .appGroups)
+            entitlementOverrides = try container.decodeIfPresent(Data.self, forKey: .entitlementOverrides)
+            // A damaged preset list should not discard otherwise readable active options.
+            presets = try? container.decode([PackageOptionsPreset].self, forKey: .presets)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(options, forKey: .options)
+            try container.encodeIfPresent(injectionOptions, forKey: .injectionOptions)
+            try container.encodeIfPresent(appGroups, forKey: .appGroups)
+            try container.encodeIfPresent(entitlementOverrides, forKey: .entitlementOverrides)
+            try container.encodeIfPresent(presets, forKey: .presets)
+        }
     }
 
     private func save() {
+        try? persist(presets: presets)
+    }
+
+    private func persist(presets: [PackageOptionsPreset]) throws {
         var persistedOptions = options
         // User-selected icon bytes are intentionally session-only; writing
         // image payloads into UserDefaults would retain large untrusted blobs.
@@ -77,10 +215,14 @@ final class PackageOptionsStore: ObservableObject {
             options: persistedOptions,
             injectionOptions: injectionOptions,
             appGroups: selectedAppGroups,
-            entitlementOverrides: entitlementOverridePlistData)
-        if let data = try? JSONEncoder().encode(saved) {
-            UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+            entitlementOverrides: entitlementOverridePlistData,
+            presets: presets)
+        let data = try JSONEncoder().encode(saved)
+        guard data.count <= Self.maximumSavedBytes else {
+            throw StoreError.preconditionFailed(
+                "Package Options and saved presets exceed the local storage limit.")
         }
+        defaults.set(data, forKey: Self.defaultsKey)
     }
 
     /// The edits to hand the pipeline, or nil when nothing is configured.
@@ -135,6 +277,69 @@ final class PackageOptionsStore: ObservableObject {
     /// A fresh dictionary is handed to each immutable install request.
     var installEntitlementOverrides: [String: Any] {
         entitlementOverrideValues
+    }
+
+    func savePreset(named name: String) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 48,
+            !trimmed.unicodeScalars.contains({ CharacterSet.controlCharacters.contains($0) })
+        else {
+            throw StoreError.preconditionFailed("Preset names must be 1–48 visible characters.")
+        }
+        let existing = presets.first {
+            $0.name.compare(
+                trimmed, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        guard existing != nil || presets.count < Self.maximumPresets else {
+            throw StoreError.preconditionFailed("You can save up to 12 Package Options presets.")
+        }
+        let preset = PackageOptionsPreset(
+            id: existing?.id ?? UUID(),
+            name: trimmed,
+            options: options,
+            injectionOptions: injectionOptions,
+            appGroups: selectedAppGroups,
+            entitlementOverrides: entitlementOverridePlistData)
+        guard preset.isValid else {
+            throw StoreError.preconditionFailed("This configuration exceeds safe preset limits.")
+        }
+        var updated = presets.filter { $0.id != preset.id }
+        updated.append(preset)
+        updated.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        try persist(presets: updated)
+        presets = updated
+    }
+
+    func applyPreset(_ id: UUID) throws {
+        guard let preset = presets.first(where: { $0.id == id }), preset.isValid else {
+            throw StoreError.preconditionFailed("That package preset is unavailable or invalid.")
+        }
+        let values: [String: Any]
+        if let data = preset.entitlementOverrides {
+            let snapshot = try EntitlementOverrides(propertyListData: data)
+            values = try snapshot.propertyListValues()
+        } else {
+            values = [:]
+        }
+        var appliedOptions = preset.options
+        // Icons are session-only and are not part of a preset. Preserve the
+        // current picked image rather than silently clearing or replacing it.
+        appliedOptions.iconPNG = options.iconPNG
+        options = appliedOptions
+        injectionOptions = preset.injectionOptions
+        selectedAppGroups = preset.appGroups
+        entitlementOverridePlistData = preset.entitlementOverrides
+        entitlementOverrideValues = values
+        save()
+    }
+
+    func deletePreset(_ id: UUID) throws {
+        let updated = presets.filter { $0.id != id }
+        guard updated.count != presets.count else {
+            throw StoreError.preconditionFailed("That package preset no longer exists.")
+        }
+        try persist(presets: updated)
+        presets = updated
     }
 
     func addInjection(_ url: URL) {
