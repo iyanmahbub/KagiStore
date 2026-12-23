@@ -162,9 +162,10 @@ final class SourceRefreshProvenanceTests: XCTestCase {
     func testAutomaticPolicyRefreshesStaleSources() async throws {
         let oldCheck = Date(timeIntervalSince1970: 1)
         try seedRecord(lastChecked: oldCheck)
-        let store = makeStore(ScriptedHTTP([
-            .ok(etag: "v1", body: feed([("com.a", "1.0")]))
-        ]))
+        let store = makeStore(
+            ScriptedHTTP([
+                .ok(etag: "v1", body: feed([("com.a", "1.0")]))
+            ]))
         await store.load()
 
         await store.refreshIfDue(policy: .automatic, now: Date())

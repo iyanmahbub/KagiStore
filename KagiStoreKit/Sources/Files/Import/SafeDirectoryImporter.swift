@@ -61,7 +61,8 @@ public enum SafeDirectoryImporter {
             destinationValues?.isSymbolicLink != true
         else { throw ImportError.invalidDirectory }
 
-        let temporary = destinationDirectory
+        let temporary =
+            destinationDirectory
             .appendingPathComponent(".\(UUID().uuidString).folder-import", isDirectory: true)
         do {
             try coordinatedCopy(
@@ -141,8 +142,9 @@ public enum SafeDirectoryImporter {
         fileManager: FileManager
     ) throws {
         let children = try fileManager.contentsOfDirectory(
-            at: source, includingPropertiesForKeys: nil, options: [])
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            at: source, includingPropertiesForKeys: nil, options: []
+        )
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
         for child in children {
             let values = try child.resourceValues(
                 forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])

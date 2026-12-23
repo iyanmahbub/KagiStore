@@ -257,7 +257,8 @@ extension StoreConfiguration {
             ?? defaults.expiryRecheckOnActive
         let storedSigningMode = try? container.decode(
             String.self, forKey: .signingMode)
-        signingMode = storedSigningMode
+        signingMode =
+            storedSigningMode
             .flatMap(SigningBackendSelection.init(rawValue:))
             ?? defaults.signingMode
         allowSigningFallback =
@@ -265,11 +266,13 @@ extension StoreConfiguration {
                 Bool.self,
                 forKey: .allowSigningFallback)
             ?? defaults.allowSigningFallback
-        activeSigningPresetID = (try? container.decode(
-            UUID.self, forKey: .activeSigningPresetID))
+        activeSigningPresetID =
+            (try? container.decode(
+                UUID.self, forKey: .activeSigningPresetID))
             ?? defaults.activeSigningPresetID
-        signingPresets = (try? container.decode(
-            [SigningPreset].self, forKey: .signingPresets))
+        signingPresets =
+            (try? container.decode(
+                [SigningPreset].self, forKey: .signingPresets))
             ?? defaults.signingPresets
         automaticallySignPackages =
             try container.decodeIfPresent(

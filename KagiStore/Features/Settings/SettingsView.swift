@@ -135,7 +135,9 @@ struct SettingsView: View {
         } header: {
             Text("Sources")
         } footer: {
-            Text("Automatic checks enabled sources when the app is active: daily for ‘When the app opens’, or every 15 minutes for ‘Keep them always fresh’. Manual only disables automatic checks. iOS background refresh is not guaranteed.")
+            Text(
+                "Automatic checks enabled sources when the app is active: daily for ‘When the app opens’, or every 15 minutes for ‘Keep them always fresh’. Manual only disables automatic checks. iOS background refresh is not guaranteed."
+            )
         }
     }
 
@@ -211,7 +213,8 @@ struct SettingsView: View {
                 "Signing Mode",
                 selection: Binding(
                     get: { settingsStore.configuration.signingMode },
-                    set: { settingsStore.setSigningMode($0) })) {
+                    set: { settingsStore.setSigningMode($0) })
+            ) {
                 Text("Automatic").tag(SigningBackendSelection.automatic)
                 Text("Core").tag(SigningBackendSelection.core)
                 Text("Standard").tag(SigningBackendSelection.standard)

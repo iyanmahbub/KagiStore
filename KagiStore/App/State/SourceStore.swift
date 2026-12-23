@@ -273,7 +273,8 @@ final class SourceStore: ObservableObject {
     func rename(id: URL, to name: String) {
         guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return }
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        records[index].displayName = cleaned.isEmpty
+        records[index].displayName =
+            cleaned.isEmpty
             ? (records[index].feedURL.host ?? records[index].feedURL.absoluteString)
             : cleaned
         records[index].hasCustomDisplayName = !cleaned.isEmpty
@@ -300,7 +301,8 @@ final class SourceStore: ObservableObject {
             }
             save()
             let rejectedCount = result.rejected.count + duplicates
-            importError = rejectedCount > 0
+            importError =
+                rejectedCount > 0
                 ? "Added \(added) source(s); skipped \(rejectedCount) invalid or duplicate entries."
                 : nil
             log.info("sources", "Imported \(added) sources (\(rejectedCount) rejected or duplicate)")

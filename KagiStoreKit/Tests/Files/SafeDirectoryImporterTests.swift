@@ -55,13 +55,16 @@ final class SafeDirectoryImporterTests: XCTestCase {
 
         XCTAssertThrowsError(
             try SafeDirectoryImporter.copy(
-                from: source, to: destination, maximumSize: 1_024)) { error in
-                    XCTAssertEqual(
-                        error as? SafeDirectoryImporter.ImportError,
-                        .symbolicLinkOrSpecialFile)
-                }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(
-            at: destination, includingPropertiesForKeys: nil).count, 0)
+                from: source, to: destination, maximumSize: 1_024)
+        ) { error in
+            XCTAssertEqual(
+                error as? SafeDirectoryImporter.ImportError,
+                .symbolicLinkOrSpecialFile)
+        }
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(
+                at: destination, includingPropertiesForKeys: nil
+            ).count, 0)
         XCTAssertEqual(try Data(contentsOf: external), Data("private".utf8))
     }
 
@@ -70,13 +73,16 @@ final class SafeDirectoryImporterTests: XCTestCase {
 
         XCTAssertThrowsError(
             try SafeDirectoryImporter.copy(
-                from: source, to: destination, maximumSize: 16)) { error in
-                    XCTAssertEqual(
-                        error as? SafeDirectoryImporter.ImportError,
-                        .exceedsMaximumSize)
-                }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(
-            at: destination, includingPropertiesForKeys: nil).count, 0)
+                from: source, to: destination, maximumSize: 16)
+        ) { error in
+            XCTAssertEqual(
+                error as? SafeDirectoryImporter.ImportError,
+                .exceedsMaximumSize)
+        }
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(
+                at: destination, includingPropertiesForKeys: nil
+            ).count, 0)
     }
 
     func testRejectsRegularFileAsDirectory() throws {

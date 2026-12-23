@@ -390,11 +390,13 @@ final class AppEnvironment: ObservableObject {
         durableExtractionControls[id] = control
         activeDurableExtractionIDs.insert(id)
         let task = Task.detached(priority: .userInitiated) { [weak self] in
-            try store.run(id, control: control, onProgress: { update in
-                Task { @MainActor [weak self] in
-                    self?.recordDurableExtractionSession(update)
-                }
-            })
+            try store.run(
+                id, control: control,
+                onProgress: { update in
+                    Task { @MainActor [weak self] in
+                        self?.recordDurableExtractionSession(update)
+                    }
+                })
         }
         durableExtractionTasks[id] = task
         defer {
