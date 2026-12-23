@@ -208,8 +208,12 @@ final class PKCS12FallbackTests: XCTestCase {
         let identity = try PKCS12Identity.importFrom(
             Self.pbes2Archive, password: "correct-horse")
         XCTAssertEqual(identity.commonName, "KagiStore Fallback Test")
+        XCTAssertTrue(identity.certificateKeyMatchVerified)
         #if canImport(Security)
             XCTAssertNotNil(identity.privateKey)
+            guard case .available(algorithm: "RSA") = identity.signingKeyStatus else {
+                return XCTFail("The imported RSA private key should be available to the signer")
+            }
             // Native SecPKCS12Import returns a platform identity directly;
             // PBES2 fallback persists the extracted key under the certificate tag.
             XCTAssertTrue(

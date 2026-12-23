@@ -28,6 +28,17 @@ struct SigningStudioPackageReviewView: View {
         signingStore.identities.first { $0.stableReference == identityLabel }
     }
 
+    private var deviceUDID: String? {
+        UserDefaults.standard.string(forKey: "deviceUDID")
+    }
+
+    private var selectedIdentityAssessment: SigningIdentityAssessment? {
+        guard let selectedIdentity else { return nil }
+        let inputs = SigningPreparationDiagnostics.identityInputs(signingStore.identities)
+        return SigningPreparationDiagnostics.assessIdentities(inputs)
+            .first { $0.id == selectedIdentity.stableReference }
+    }
+
     private var mainBundleIdentifier: String {
         packageOptionsStore.installEdits?
             .resolvedBundleIdentifier(current: context.report.bundleIdentifier)
@@ -56,6 +67,7 @@ struct SigningStudioPackageReviewView: View {
     private var canQueue: Bool {
         guard packageMatchesInspection,
             let identity = selectedIdentity, identity.isValid(),
+            selectedIdentityAssessment?.isUsable == true,
             SigningPreparationDiagnostics.hasExplicitAssignments(
                 for: targets.map(\.bundleIdentifier), assignments: profileAssignments)
         else { return false }
@@ -116,7 +128,7 @@ struct SigningStudioPackageReviewView: View {
                         ForEach(signingStore.identities, id: \.stableReference) { identity in
                             VStack(alignment: .leading) {
                                 Text(identity.label)
-                                Text(identity.teamIdentifier ?? "Team ID unavailable")
+                                Text("\(identity.teamIdentifier ?? "Team ID unavailable") · SHA-256 \(identity.stableReference.prefix(10))…")
                             }
                             .tag(identity.stableReference)
                         }
@@ -125,6 +137,23 @@ struct SigningStudioPackageReviewView: View {
                         LabeledContent("Certificate", value: selectedIdentity.commonName ?? selectedIdentity.label)
                         LabeledContent("Team ID", value: selectedIdentity.teamIdentifier ?? "Unavailable")
                         LabeledContent("Validity", value: selectedIdentity.isValid() ? "Currently valid" : "Expired, not yet valid, or incomplete")
+                        LabeledContent("Certificate/key association", value: selectedIdentity.certificateKeyMatchVerified ? "Cryptographically matched" : "Not verified")
+                        LabeledContent("Signing key", value: signingKeyDescription(selectedIdentity.signingKeyStatus))
+                        if let selectedIdentityAssessment {
+                            ForEach(selectedIdentityAssessment.findings) { finding in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label(
+                                        finding.message,
+                                        systemImage: finding.severity == .blocking
+                                            ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                                        .font(.footnote)
+                                        .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+                                    Text(finding.recovery)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         Toggle(
                             "Remember this certificate for this app",
                             isOn: Binding(
@@ -177,6 +206,7 @@ struct SigningStudioPackageReviewView: View {
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                         let candidates = candidates(for: target.bundleIdentifier)
+                        let assessments = profileAssessments(for: target.bundleIdentifier)
                         Picker("Profile", selection: assignmentBinding(for: target.bundleIdentifier)) {
                             Text("Choose profile").tag("")
                             ForEach(candidates, id: \.uuid) { profile in
@@ -184,12 +214,33 @@ struct SigningStudioPackageReviewView: View {
                                     .tag(profile.uuid)
                             }
                         }
+                        if let selectedUUID = profileAssignments[target.bundleIdentifier],
+                            let selectedAssessment = assessments.first(where: { $0.uuid == selectedUUID })
+                        {
+                            ForEach(selectedAssessment.warnings) { finding in
+                                diagnosticFindingRow(finding)
+                            }
+                        }
                         if candidates.isEmpty {
                             Text(selectedIdentity == nil
-                                ? "Choose an identity to see profiles that match this bundle."
-                                : "No currently valid, signature-verified local profile matches this bundle, identity certificate, and team.")
+                                ? "Choose an identity to compare certificate membership, team and signing-key status."
+                                : "No profile currently passes all trust, validity, App ID, team, certificate, device and entitlement checks for this exact bundle.")
                                 .font(.caption)
                                 .foregroundStyle(Theme.warning)
+                            if !assessments.isEmpty {
+                                DisclosureGroup("Why the local profiles cannot be assigned (\(assessments.filter { !$0.isSelectable }.count))") {
+                                    ForEach(assessments.filter { !$0.blockers.isEmpty }) { assessment in
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(assessment.name)
+                                                .font(.caption.weight(.semibold))
+                                            ForEach(assessment.blockers) { finding in
+                                                diagnosticFindingRow(finding)
+                                            }
+                                        }
+                                        .padding(.vertical, 3)
+                                    }
+                                }
+                            }
                         }
                     }
                     .padding(.vertical, 3)
@@ -253,6 +304,14 @@ struct SigningStudioPackageReviewView: View {
         }
     }
 
+    private func signingKeyDescription(_ status: PKCS12Identity.SigningKeyStatus) -> String {
+        switch status {
+        case .available(let algorithm): "Available (\(algorithm))"
+        case .unavailable: "Unavailable"
+        case .unsupported: "Unsupported"
+        }
+    }
+
     private func sourceLabel(_ origin: LibraryEntry.Origin) -> String {
         switch origin {
         case .source(let url): url.host ?? "Source feed"
@@ -271,20 +330,73 @@ struct SigningStudioPackageReviewView: View {
 
     private func candidates(for bundleIdentifier: String) -> [ProvisioningProfile] {
         guard let identity = selectedIdentity else { return [] }
-        let matching = SigningPreparationDiagnostics.selectableProfiles(
+        return SigningPreparationDiagnostics.selectableProfiles(
             for: bundleIdentifier,
             profiles: signingStore.profiles,
             identityTeam: identity.teamIdentifier,
-            identityCertificateDER: identity.certificateDER)
-        return matching
+            identityCertificateDER: identity.certificateDER,
+            identityIsUsable: selectedIdentityAssessment?.isUsable,
+            deviceUDID: deviceUDID,
+            requestedEntitlements: packageOptionsStore.installEntitlementOverrides,
+            selectedAppGroups: packageOptionsStore.installAppGroups,
+            excludingProfileUUIDs: profileUUIDsUnavailableToExtension(bundleIdentifier))
+    }
+
+    private func profileAssessments(for bundleIdentifier: String) -> [SigningProfileCandidateAssessment] {
+        guard let identity = selectedIdentity else { return [] }
+        return SigningPreparationDiagnostics.assessProfiles(
+            for: bundleIdentifier,
+            profiles: signingStore.profiles.filter {
+                !profileUUIDsUnavailableToExtension(bundleIdentifier).contains($0.uuid)
+            },
+            identityTeam: identity.teamIdentifier,
+            identityCertificateDER: identity.certificateDER,
+            identityIsUsable: selectedIdentityAssessment?.isUsable,
+            deviceUDID: deviceUDID,
+            requestedEntitlements: packageOptionsStore.installEntitlementOverrides,
+            selectedAppGroups: packageOptionsStore.installAppGroups)
+    }
+
+    private func profileUUIDsUnavailableToExtension(_ bundleIdentifier: String) -> Set<String> {
+        guard bundleIdentifier != mainBundleIdentifier,
+            let mainProfileUUID = profileAssignments[mainBundleIdentifier]
+        else { return [] }
+        return [mainProfileUUID]
+    }
+
+    @ViewBuilder
+    private func diagnosticFindingRow(_ finding: SigningDiagnosticFinding) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(
+                finding.message,
+                systemImage: finding.severity == .blocking
+                    ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+            Text(finding.recovery)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func assignmentBinding(for bundleIdentifier: String) -> Binding<String> {
         Binding(
             get: { profileAssignments[bundleIdentifier] ?? "" },
             set: { value in
-                if value.isEmpty { profileAssignments.removeValue(forKey: bundleIdentifier) }
-                else { profileAssignments[bundleIdentifier] = value }
+                if value.isEmpty {
+                    profileAssignments.removeValue(forKey: bundleIdentifier)
+                } else {
+                    profileAssignments[bundleIdentifier] = value
+                    if bundleIdentifier == mainBundleIdentifier {
+                        for target in targets where target.bundleIdentifier != mainBundleIdentifier
+                            && profileAssignments[target.bundleIdentifier] == value
+                        {
+                            // The main profile is not in the pipeline's extension-profile set.
+                            // Clear, never silently replace, any now-invalid extension assignment.
+                            profileAssignments.removeValue(forKey: target.bundleIdentifier)
+                        }
+                    }
+                }
             })
     }
 

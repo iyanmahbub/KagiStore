@@ -265,11 +265,27 @@ struct CertificatesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    if !identity.isValid() {
-                        Label(identityValidityMessage(identity), systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(Theme.warning)
-                            .fixedSize(horizontal: false, vertical: true)
+                    LabeledContent(
+                        "Certificate/private-key association",
+                        value: identity.certificateKeyMatchVerified
+                            ? "Cryptographically matched" : "Not verified")
+                        .font(.caption)
+                    LabeledContent("Signing key", value: signingKeyDescription(identity.signingKeyStatus))
+                        .font(.caption)
+                    if let assessment = identityAssessment(for: identity) {
+                        ForEach(assessment.findings) { finding in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(
+                                    finding.message,
+                                    systemImage: finding.severity == .blocking
+                                        ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+                                Text(finding.recovery)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     DisclosureGroup("Certificate inspection") {
                         LabeledContent("Team ID", value: identity.teamIdentifier ?? "Unavailable")
@@ -306,6 +322,20 @@ struct CertificatesView: View {
             }
             .buttonStyle(.plain)
             .disabled(signingStore.identities.isEmpty || signingStore.checkingRevocation)
+        }
+    }
+
+    private func identityAssessment(for selected: PKCS12Identity) -> SigningIdentityAssessment? {
+        let inputs = SigningPreparationDiagnostics.identityInputs(signingStore.identities)
+        return SigningPreparationDiagnostics.assessIdentities(inputs)
+            .first { $0.id == selected.stableReference }
+    }
+
+    private func signingKeyDescription(_ status: PKCS12Identity.SigningKeyStatus) -> String {
+        switch status {
+        case .available(let algorithm): "Available (\(algorithm))"
+        case .unavailable: "Unavailable"
+        case .unsupported: "Unsupported by the signing backend"
         }
     }
 
@@ -406,7 +436,11 @@ struct CertificatesView: View {
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
                 Spacer()
-                ExpiryPill(expiry: profile.expirationDate)
+                if profile.signatureVerified {
+                    ExpiryPill(expiry: profile.expirationDate)
+                } else {
+                    StatusPill(text: "Untrusted payload", color: Theme.warning)
+                }
             }
             HStack(spacing: 6) {
                 StatusPill(text: platformText(profile), color: Theme.accentSoft)
@@ -463,14 +497,32 @@ struct CertificatesView: View {
             return "This profile is not valid until \(creationDate.formatted(date: .abbreviated, time: .shortened))."
         }
         guard let identity = signingStore.identities.first(where: { identity in
-            guard identity.isValid(), profile.developerCertificates.contains(identity.certificateDER),
-                let team = identity.teamIdentifier, !team.isEmpty
-            else { return false }
-            return profile.matches(teamIdentifier: team)
+            profile.developerCertificates.contains(identity.certificateDER)
+                && identity.teamIdentifier.map { profile.matches(teamIdentifier: $0) } == true
         }) else {
-            return "No current imported certificate matches this profile's team and developer certificate."
+            return "No imported certificate matches this profile's exact developer-certificate membership and Team ID. Import a compatible identity or profile."
         }
-        return "Certificate and team match \(identity.label). Bundle and device authorization are checked during signing."
+        guard identity.isValid() else {
+            return "Profile ‘\(profile.name)’ names \(identity.label), but that certificate is expired, not yet valid, or has incomplete validity dates. Replace the certificate before signing."
+        }
+        switch identity.signingKeyStatus {
+        case .unavailable:
+            return "Certificate \(identity.label) has no available private signing key. Re-import the PKCS#12 identity with its private key."
+        case .unsupported:
+            return "Certificate \(identity.label) has a key type the active signing backend cannot use. Choose a supported RSA or ECDSA identity."
+        case .available:
+            break
+        }
+        if profile.provisionsAllDevices {
+            return "Verified profile and signing identity \(identity.label) match. This profile is not device-limited; exact app and extension App ID compatibility is checked in Signing Studio."
+        }
+        if let deviceUDID = UserDefaults.standard.string(forKey: "deviceUDID"), !deviceUDID.isEmpty {
+            guard profile.isEligible(forDeviceUDID: deviceUDID) else {
+                return "Profile ‘\(profile.name)’ does not include the selected device (UDID ending \(deviceUDID.suffix(6))). Register it with the team and refresh the profile."
+            }
+            return "Verified profile and signing identity \(identity.label) match the selected device. Exact app and extension App ID compatibility is checked in Signing Studio."
+        }
+        return "Certificate and team match \(identity.label), but the profile is device-scoped and no target UDID is available. Select a device or import an authenticated all-device profile. Exact app/extension compatibility is checked in Signing Studio."
     }
 
     /// The platforms a profile declares, defaulting to the one platform

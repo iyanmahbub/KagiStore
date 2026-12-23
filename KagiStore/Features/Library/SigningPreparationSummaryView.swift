@@ -180,27 +180,50 @@ struct SigningPreparationSummaryView: View {
     @ViewBuilder
     private func localProfileCandidates(for bundleIdentifier: String) -> some View {
         let identity = signingStore.preferredIdentity
+        let identityAssessment = identity.flatMap { selected in
+            SigningPreparationDiagnostics.assessIdentities(
+                SigningPreparationDiagnostics.identityInputs(signingStore.identities))
+                .first { $0.id == selected.stableReference }
+        }
         let assessments = SigningPreparationDiagnostics.assessProfiles(
             for: bundleIdentifier,
             profiles: signingStore.profiles,
             identityTeam: identity?.teamIdentifier,
-            identityCertificateDER: identity?.certificateDER)
+            identityCertificateDER: identity?.certificateDER,
+            identityIsUsable: identityAssessment?.isUsable,
+            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"))
         if assessments.isEmpty {
             Label("No imported profiles to compare with this bundle", systemImage: "minus.circle")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         } else {
-            DisclosureGroup("Local profile comparison · \(assessments.filter(\.isSelectable).count) candidate(s)") {
+            DisclosureGroup("Local profile comparison · \(assessments.filter(\.isSelectable).count) eligible candidate(s)") {
                 ForEach(assessments) { assessment in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(assessment.name).font(.subheadline.weight(.medium))
-                        Text(assessment.findings.joined(separator: " "))
-                            .font(.caption)
-                            .foregroundStyle(assessment.isSelectable ? .secondary : Theme.warning)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("\(assessment.name) · \(assessment.bundleIdentifier)")
+                            .font(.subheadline.weight(.medium))
+                        ForEach(assessment.blockers + assessment.warnings) { finding in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(
+                                    finding.message,
+                                    systemImage: finding.severity == .blocking
+                                        ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+                                Text(finding.recovery)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        if assessment.isSelectable {
+                            Label("No local compatibility blocker found; OCSP is still checked by signing.", systemImage: "checkmark.seal")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.vertical, 3)
                 }
-                Text("Candidate status does not include fresh OCSP or selected-device eligibility and is not signing authorization.")
+                Text("All profile claims are advisory here. Signing still authenticates and revalidates the selected profile, device, certificate, every extension assignment and final signed entitlements.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

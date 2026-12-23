@@ -105,10 +105,21 @@ public struct ProvisioningProfile: Sendable {
     /// Plain plist payloads may be inspected, but cannot authorize signing.
     public let signatureVerified: Bool
 
-    public enum ProfileError: Error, Equatable {
+    public enum ProfileError: LocalizedError, Equatable {
         case notAProfile(String)
         case missingField(String)
         case invalidSignature
+
+        public var errorDescription: String? {
+            switch self {
+            case .notAProfile(let reason):
+                return "The selected file is not a readable provisioning profile: \(reason). Choose a .mobileprovision file issued by Apple."
+            case .missingField(let field):
+                return "The provisioning profile is missing required field \(field). Re-download the profile from the developer account."
+            case .invalidSignature:
+                return "The provisioning profile CMS signature or trusted Apple certificate chain is invalid. It cannot authorize signing; obtain a verified profile from Apple."
+            }
+        }
     }
 
     /// Entitlements as a dictionary.

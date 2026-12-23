@@ -18,11 +18,33 @@ import Foundation
 /// because they are public; the private key itself only ever exists inside
 /// the platform's key handling and is never serialized to disk by the app.
 public final class PKCS12Identity: @unchecked Sendable {
-    public enum ImportError: Error, Equatable {
+    public enum ImportError: LocalizedError, Equatable {
         case platformUnavailable
         case unreadable(String)
         case badPassword
         case noIdentity
+
+        public var errorDescription: String? {
+            switch self {
+            case .platformUnavailable:
+                return "Certificate import requires Apple Security.framework."
+            case .unreadable(let reason):
+                return "The PKCS#12 identity could not be safely imported: \(reason). Re-export the certificate and private key together, then try again."
+            case .badPassword:
+                return "The PKCS#12 password is incorrect. Check the export password and try again."
+            case .noIdentity:
+                return "The PKCS#12 archive contains no certificate/private-key identity. Export both together and try again."
+            }
+        }
+    }
+
+    /// Whether the imported private key can perform one of the signature
+    /// algorithms supported by the active signer. The key itself is never
+    /// returned from this diagnostic API.
+    public enum SigningKeyStatus: Equatable, Sendable {
+        case available(algorithm: String)
+        case unavailable
+        case unsupported
     }
 
     /// Display label, usually the certificate's common name.
@@ -49,6 +71,36 @@ public final class PKCS12Identity: @unchecked Sendable {
     public let serialNumber: Data
     /// Full chain, leaf first, as DER — embedded in CMS `SignedData`.
     public let certificateChain: [Data]
+    /// True only after the private key's public component was matched to this
+    /// certificate during import. Archive names and PKCS#12 IDs are not used
+    /// as proof of association.
+    public let certificateKeyMatchVerified: Bool
+
+    /// The signing key's actionable availability, without exposing key data.
+    public var signingKeyStatus: SigningKeyStatus {
+        #if canImport(Security)
+            guard let privateKey else { return .unavailable }
+            let attributes = SecKeyCopyAttributes(privateKey) as? [String: Any]
+            let keyType = attributes?[kSecAttrKeyType as String] as? String
+            let algorithm: SecKeyAlgorithm
+            let name: String
+            if keyType == kSecAttrKeyTypeRSA as String {
+                algorithm = .rsaSignatureMessagePKCS1v15SHA256
+                name = "RSA"
+            } else if keyType == kSecAttrKeyTypeECSECPrimeRandom as String {
+                algorithm = .ecdsaSignatureMessageX962SHA256
+                name = "ECDSA"
+            } else {
+                return .unsupported
+            }
+            guard SecKeyIsAlgorithmSupported(privateKey, .sign, algorithm) else {
+                return .unsupported
+            }
+            return .available(algorithm: name)
+        #else
+            return .unavailable
+        #endif
+    }
 
     #if canImport(Security)
         /// The platform identity reference, when the import produced one.
@@ -74,6 +126,7 @@ public final class PKCS12Identity: @unchecked Sendable {
             self.issuerDER = issuerDER
             self.serialNumber = serialNumber
             self.certificateChain = certificateChain
+            self.certificateKeyMatchVerified = true
             self.identity = identity
             self.privateKey = privateKey
         }
@@ -92,6 +145,7 @@ public final class PKCS12Identity: @unchecked Sendable {
             self.issuerDER = issuerDER
             self.serialNumber = serialNumber
             self.certificateChain = certificateChain
+            self.certificateKeyMatchVerified = true
         }
     #endif
 
@@ -163,7 +217,13 @@ public final class PKCS12Identity: @unchecked Sendable {
                 }
 
                 var privateKey: SecKey?
-                SecIdentityCopyPrivateKey(identity, &privateKey)
+                let keyStatus = SecIdentityCopyPrivateKey(identity, &privateKey)
+                guard keyStatus == errSecSuccess, let privateKey else {
+                    throw ImportError.unreadable("the archive did not provide a usable private key")
+                }
+                guard Self.privateKey(privateKey, matches: certificate) else {
+                    throw ImportError.unreadable("the private key does not match the selected certificate")
+                }
 
                 let name = fields.commonName ?? "Signing Certificate"
                 return PKCS12Identity(
@@ -193,6 +253,22 @@ public final class PKCS12Identity: @unchecked Sendable {
     }
 
     #if canImport(Security)
+        /// Compares public-key material from Security.framework directly.
+        /// Subject names, aliases and PKCS#12 localKeyID are never evidence.
+        private static func privateKey(_ privateKey: SecKey, matches certificate: SecCertificate) -> Bool {
+            guard let certificateKey = SecCertificateCopyKey(certificate),
+                let privatePublicKey = SecKeyCopyPublicKey(privateKey)
+            else { return false }
+            var certificateError: Unmanaged<CFError>?
+            var privateError: Unmanaged<CFError>?
+            guard let certificatePublic = SecKeyCopyExternalRepresentation(
+                    certificateKey, &certificateError) as Data?,
+                let privatePublic = SecKeyCopyExternalRepresentation(
+                    privatePublicKey, &privateError) as Data?
+            else { return false }
+            return certificatePublic == privatePublic
+        }
+
         /// Builds an identity from the fallback reader's output.
         private static func fallbackImport(_ data: Data, password: String) throws -> PKCS12Identity {
             let parsed: PKCS12FallbackReader.Parsed
@@ -200,8 +276,16 @@ public final class PKCS12Identity: @unchecked Sendable {
                 parsed = try PKCS12FallbackReader.parse(data, password: password)
             } catch PKCS12FallbackReader.ReaderError.wrongPassword {
                 throw ImportError.badPassword
+            } catch PKCS12FallbackReader.ReaderError.certificateKeyMismatch {
+                throw ImportError.unreadable("the private key does not match any certificate in the archive")
+            } catch PKCS12FallbackReader.ReaderError.ambiguousCertificateKeyMatch {
+                throw ImportError.unreadable("more than one certificate matches the private key; re-export a single identity")
+            } catch PKCS12FallbackReader.ReaderError.multiplePrivateKeys {
+                throw ImportError.unreadable("the archive contains multiple private keys; re-export a single identity")
+            } catch PKCS12FallbackReader.ReaderError.unsupported(let reason) {
+                throw ImportError.unreadable(reason)
             } catch {
-                throw ImportError.unreadable("this identity is not readable")
+                throw ImportError.unreadable("the archive structure is malformed or unsupported")
             }
 
             var fields: CertificateFields.Info!
