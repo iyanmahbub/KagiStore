@@ -27,6 +27,26 @@ final class DevicesFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsDoesNotOfferUnbackedLoopbackConfiguration() {
+        let app = XCUIApplication()
+        app.launch()
+        let today = app.tabBars.buttons["Today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 15))
+        today.tap()
+        let profile = app.buttons["profile.open"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 10))
+        profile.tap()
+        let settings = app.buttons["profile.row.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+
+        XCTAssertFalse(app.buttons["Generate loopback VPN configuration"].exists)
+        XCTAssertTrue(
+            app.staticTexts["settings.install.transportUnavailable"].waitForExistence(timeout: 10),
+            "Settings must not offer an incomplete WireGuard peer configuration")
+    }
+
+    @MainActor
     func testDeviceCenterOpensPairingManagementAndExplainsPortalLimit() {
         let app = XCUIApplication()
         app.launch()

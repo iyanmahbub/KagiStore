@@ -19,7 +19,6 @@ struct SettingsView: View {
     @EnvironmentObject private var appearance: AppearanceStore
 
     @State private var showResetConfirm = false
-    @State private var loopbackConfig: String?
     @State private var shareItems: [Any]?
     @State private var statusMessage: String?
     @State private var githubTokenDraft = ""
@@ -54,16 +53,6 @@ struct SettingsView: View {
             .onAppear {
                 if updateNotice == nil {
                     Task { await checkForUpdate() }
-                }
-            }
-            .sheet(
-                isPresented: Binding(
-                    get: { loopbackConfig != nil },
-                    set: { if !$0 { loopbackConfig = nil } }
-                )
-            ) {
-                if let loopbackConfig {
-                    LoopbackView(generatedConfiguration: loopbackConfig)
                 }
             }
             .sheet(
@@ -283,14 +272,11 @@ struct SettingsView: View {
                 Text("OTA").tag(InstallRequest.Channel.ota)
                 Text("Export").tag(InstallRequest.Channel.export)
             }
-            Button("Generate loopback VPN configuration") {
-                guard let keys = LoopbackTunnel.generateKeyPair() else {
-                    loopbackConfig = nil
-                    return
-                }
-                let tunnel = LoopbackTunnel(responderPublicKey: keys.publicKey)
-                loopbackConfig = tunnel.wireGuardConfiguration()
-            }
+            LabeledContent("Direct device transport", value: "Unavailable")
+            Text("This build has no WireGuard responder or authenticated RemotePairing/RSD installation adapter. KagiStore will not generate a VPN profile with an unbacked responder key. Use OTA handoff or signed IPA export until an authenticated transport is available.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("settings.install.transportUnavailable")
             Toggle(
                 "Local install server",
                 isOn: Binding(
@@ -312,7 +298,7 @@ struct SettingsView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(
-                    "The loopback configuration is generated on demand — KagiStore never runs a VPN in the background. The local server lets the OTA channel install from this device; export and install the trust profile once so the system accepts its certificate."
+                    "The local server supports the on-device OTA handoff after its trust profile is installed. It does not provide an authenticated RemotePairing/RSD device transport; direct device installation remains unavailable."
                 )
                 Text("Tunnel unavailable: \(directInstallAvailability.message)")
             }
