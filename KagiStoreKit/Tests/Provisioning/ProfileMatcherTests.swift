@@ -280,6 +280,30 @@ final class ProfileMatcherTests: XCTestCase {
         XCTAssertNil(matcher.covering("com.example.app"))
     }
 
+    func testProfilesAreNotUsableBeforeTheirCreationDate() {
+        let future = makeProfile(
+            appID: "TEAM123.com.example.app",
+            creationDate: Date().addingTimeInterval(3600))
+        let matcher = ProfileMatcher(profiles: [future])
+
+        XCTAssertNil(matcher.covering("com.example.app"))
+        XCTAssertTrue(
+            ProfileMatcher.mismatchExplanation(
+                for: "com.example.app", among: [future]).contains("not valid until"))
+    }
+
+    func testAppexsFilenameLikeNameDoesNotAuthorizeAnotherBundleIdentifier() {
+        // A profile for a bundle ID that resembles an extension's filename
+        // is not a substitute for a profile covering the extension's actual
+        // CFBundleIdentifier.
+        let filenameLikeProfile = makeProfile(
+            appID: "TEAM123.com.example.app.Widget")
+
+        XCTAssertNil(
+            ProfileMatcher(profiles: [filenameLikeProfile])
+                .covering("com.example.app.widget"))
+    }
+
     func testMismatchExplanationNamesExtensionAndUnverifiedProfile() {
         let extensionID = "com.example.app.share"
         let profile = makeProfile(
@@ -371,6 +395,7 @@ final class ProfileMatcherTests: XCTestCase {
         expires: Date = Date().addingTimeInterval(30 * 86_400),
         devices: [String]? = nil,
         allDevices: Bool = false,
+        creationDate: Date? = nil,
         uuid: String = "00000000-0000-0000-0000-000000000001",
         teams: [String] = ["TEAM123"],
         entitlementTeam: String? = "TEAM123",
@@ -396,7 +421,7 @@ final class ProfileMatcherTests: XCTestCase {
                 String(appID.prefix { $0 != "." })
             ],
             appName: nil,
-            creationDate: nil,
+            creationDate: creationDate,
             expirationDate: expires,
             entitlementsData: data,
             developerCertificates: [],
