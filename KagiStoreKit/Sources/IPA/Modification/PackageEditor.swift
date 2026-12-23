@@ -212,7 +212,7 @@ public struct PackageEditor: Sendable {
         if let icon = options.iconPNG, !Self.isDecodablePNG(icon) {
             throw EditError.invalidIcon
         }
-        let (appRoot, infoURL, originalPlist, originalIdentifier) =
+        let (appRoot, infoURL, originalPlist, originalIdentifier, plistFormat) =
             try Self.validatedAppBundle(at: appDirectory)
         try Self.validateMetadataOptions(options)
         let overrides = try Self.validatedOverrides(options.infoPlistOverrides)
@@ -312,7 +312,7 @@ public struct PackageEditor: Sendable {
         } ?? []
         let updated = try PropertyListSerialization.data(
             fromPropertyList: plist,
-            format: .xml, options: 0)
+            format: plistFormat, options: 0)
         try updated.write(to: infoURL, options: .atomic)
 
         // Nested bundles that borrowed the original identifier keep their
@@ -358,7 +358,10 @@ public struct PackageEditor: Sendable {
 
     private static func validatedAppBundle(
         at appDirectory: URL
-    ) throws -> (root: URL, infoURL: URL, plist: [String: Any], identifier: String) {
+    ) throws -> (
+        root: URL, infoURL: URL, plist: [String: Any], identifier: String,
+        format: PropertyListSerialization.PropertyListFormat
+    ) {
         guard appDirectory.isFileURL,
             let directoryValues = try? appDirectory.resourceValues(
                 forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
@@ -382,8 +385,9 @@ public struct PackageEditor: Sendable {
         let data: Data
         do { data = try Data(contentsOf: infoURL, options: [.mappedIfSafe]) }
         catch { throw EditError.malformedInfoPlist }
+        var format = PropertyListSerialization.PropertyListFormat.xml
         guard let plist = try? PropertyListSerialization.propertyList(
-            from: data, options: [.mutableContainersAndLeaves], format: nil) as? [String: Any]
+            from: data, options: [.mutableContainersAndLeaves], format: &format) as? [String: Any]
         else { throw EditError.malformedInfoPlist }
         guard let identifier = plist["CFBundleIdentifier"] as? String,
             BundleIdentifierPolicy.isValid(identifier)
@@ -391,7 +395,7 @@ public struct PackageEditor: Sendable {
             throw EditError.invalidBundleIdentifier(
                 (plist["CFBundleIdentifier"] as? String) ?? "<missing>")
         }
-        return (root, infoURL, plist, identifier)
+        return (root, infoURL, plist, identifier, format)
     }
 
     private static func validateMetadataOptions(_ options: PackageEditOptions) throws {
@@ -556,12 +560,13 @@ public struct PackageEditor: Sendable {
         for case let url as URL in enumerator {
             guard CodeResourcesBuilder.isCodeBundleDirectory(url.lastPathComponent) else { continue }
             let plistURL = url.appendingPathComponent("Info.plist")
+            var plistFormat = PropertyListSerialization.PropertyListFormat.xml
             guard let data = try? Data(contentsOf: plistURL),
                 var plist =
                     (try? PropertyListSerialization.propertyList(
                         from: data,
                         options: [],
-                        format: nil)) as? [String: Any],
+                        format: &plistFormat)) as? [String: Any],
                 let current = plist["CFBundleIdentifier"] as? String,
                 current != newIdentifier,
                 current.hasPrefix(oldIdentifier)
@@ -576,7 +581,7 @@ public struct PackageEditor: Sendable {
             guard
                 let rewritten = try? PropertyListSerialization.data(
                     fromPropertyList: plist,
-                    format: .xml,
+                    format: plistFormat,
                     options: 0)
             else { continue }
             try? rewritten.write(to: plistURL, options: .atomic)

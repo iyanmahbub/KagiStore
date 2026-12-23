@@ -122,6 +122,24 @@ final class PackageEditingTests: XCTestCase {
         XCTAssertNil(plist["CFBundleURLTypes"], "URL schemes removed")
     }
 
+    func testPackageOptionEditsPreserveBinaryInfoPlistFormat() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+        let infoURL = app.appendingPathComponent("Info.plist")
+        let original = try PropertyListSerialization.propertyList(
+            from: Data(contentsOf: infoURL), options: [], format: nil)
+        let binary = try PropertyListSerialization.data(
+            fromPropertyList: original, format: .binary, options: 0)
+        try binary.write(to: infoURL)
+
+        _ = try PackageEditor().apply(PackageEditOptions(displayName: "Binary Edit"), to: app)
+        var actualFormat = PropertyListSerialization.PropertyListFormat.xml
+        let decoded = try PropertyListSerialization.propertyList(
+            from: Data(contentsOf: infoURL), options: [], format: &actualFormat)
+        XCTAssertEqual(actualFormat, .binary)
+        XCTAssertEqual((decoded as? [String: Any])?["CFBundleDisplayName"] as? String, "Binary Edit")
+    }
+
     func testBundleIdentifierChangeAndSuffix() throws {
         let app = try makeAppDirectory()
         defer { try? FileManager.default.removeItem(at: app) }

@@ -801,12 +801,15 @@ private struct HexByteEditorSheet: View {
 private struct ArchiveContentsSheet: View {
     let url: URL
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [FileBackedZipArchiveReader.Entry] = []
     @State private var selectedText: String?
     @State private var status: String?
     @State private var transferMessage: String?
     @State private var isExtracting = false
+    @State private var showingPackageEditor = false
     @State private var filter = ""
 
     private var visibleEntries: [FileBackedZipArchiveReader.Entry] {
@@ -819,6 +822,11 @@ private struct ArchiveContentsSheet: View {
             archiveContent
         }
         .task { load() }
+        .sheet(isPresented: $showingPackageEditor) {
+            PackageEditWorkflowView(sourceURL: url)
+                .environmentObject(downloadStore)
+                .environmentObject(packageOptionsStore)
+        }
         .sheet(
             isPresented: Binding(
                 get: { selectedText != nil },
@@ -866,6 +874,10 @@ private struct ArchiveContentsSheet: View {
         AnyView(
             List {
                 Section("Archive actions") {
+                    Button("Edit package metadata", systemImage: "pencil.and.list.clipboard") {
+                        showingPackageEditor = true
+                    }
+                    .disabled(!["ipa", "tipa"].contains(url.pathExtension.lowercased()))
                     Button("Extract entire archive", systemImage: "archivebox") {
                         extractArchive()
                     }
@@ -953,6 +965,238 @@ private struct ArchiveContentsSheet: View {
             }
         } catch {
             status = error.localizedDescription
+        }
+    }
+}
+
+private struct PackageEditWorkflowView: View {
+    let sourceURL: URL
+    @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var packageDirectory: URL?
+    @State private var plistPaths: [String] = []
+    @State private var editingPath: String?
+    @State private var exportedURL: URL?
+    @State private var exportedInfo: AppBundleInfo?
+    @State private var showingShare = false
+    @State private var isPreparing = false
+    @State private var isRepacking = false
+    @State private var isSubmitting = false
+    @State private var notice: String?
+
+    private var workspaceRoot: URL {
+        AppEnvironment.workspaceDirectory.standardizedFileURL.resolvingSymlinksInPath()
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Source package") {
+                    LabeledContent("File", value: sourceURL.lastPathComponent)
+                    if isPreparing {
+                        ProgressView("Validating and extracting safely…")
+                    } else if packageDirectory == nil {
+                        Button(
+                            "Prepare package for editing",
+                            systemImage: "pencil.and.list.clipboard"
+                        ) {
+                            preparePackage()
+                        }
+                    } else {
+                        Text(
+                            "An isolated workspace copy is ready. "
+                                + "The imported archive remains unchanged.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if !plistPaths.isEmpty {
+                    Section("App and nested bundle metadata") {
+                        ForEach(plistPaths, id: \.self) { path in
+                            Button {
+                                editingPath = path
+                            } label: {
+                                Label(path, systemImage: "doc.text")
+                                    .lineLimit(2)
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    Text(
+                        "Editing Info.plist changes package bytes and invalidates any existing code "
+                            + "signature. This workflow does not grant entitlements or change the "
+                            + "embedded profile. Resign the exported IPA; the existing signer "
+                            + "rechecks profile authorization.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        repackPackage()
+                    } label: {
+                        if isRepacking {
+                            ProgressView("Validating and repacking…")
+                        } else {
+                            Label("Repack edited IPA", systemImage: "archivebox")
+                        }
+                    }
+                    .disabled(
+                        packageDirectory == nil || isPreparing || isRepacking || plistPaths.isEmpty)
+                } header: {
+                    Text("Validate and export")
+                }
+
+                if let exportedURL, let exportedInfo {
+                    Section("Validated output") {
+                        LabeledContent("App", value: exportedInfo.displayName)
+                        LabeledContent("Bundle ID", value: exportedInfo.bundleIdentifier)
+                        LabeledContent("Extensions", value: "\(exportedInfo.extensions.count)")
+                        Text(exportedURL.lastPathComponent)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                        Text(
+                            "This output has not been signed by this edit. Any original signature "
+                                + "may be invalid. Signing status is reported only by the signing "
+                                + "workflow after verification.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text(
+                            "Signing starts from this exported IPA and applies current Package "
+                                + "Options. Entitlement and app-group requests are rechecked "
+                                + "against the selected provisioning profile.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button("Share / export IPA", systemImage: "square.and.arrow.up") {
+                            showingShare = true
+                        }
+                        Button {
+                            submitFinalPackageForSigning(exportedURL)
+                        } label: {
+                            if isSubmitting {
+                                ProgressView("Submitting final IPA…")
+                            } else {
+                                Label("Send this IPA to signing", systemImage: "signature")
+                            }
+                        }
+                        .disabled(isSubmitting)
+                    }
+                }
+                if let notice {
+                    Section("Status") {
+                        Text(notice)
+                            .font(.footnote)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            .navigationTitle("Edit IPA metadata")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task { preparePackage() }
+            .sheet(isPresented: Binding(
+                get: { editingPath != nil },
+                set: { if !$0 { editingPath = nil; refreshPlistPaths() } }
+            )) {
+                if let packageDirectory, let editingPath {
+                    WorkspacePropertyListEditor(
+                        url: packageDirectory.appendingPathComponent(editingPath),
+                        root: workspaceRoot)
+                }
+            }
+            .sheet(isPresented: $showingShare) {
+                if let exportedURL {
+                    ShareSheet(items: [exportedURL])
+                }
+            }
+        }
+    }
+
+    private func preparePackage() {
+        guard !isPreparing, packageDirectory == nil else { return }
+        isPreparing = true
+        notice = nil
+        Task { @MainActor in
+            defer { isPreparing = false }
+            do {
+                let source = sourceURL
+                let root = workspaceRoot.appendingPathComponent(
+                    "IPAEditWorkspaces", isDirectory: true)
+                let directory = try await Task.detached(priority: .userInitiated) {
+                    try IPAPackageWorkspace.extract(from: source, into: root)
+                }.value
+                packageDirectory = directory
+                refreshPlistPaths()
+                if plistPaths.isEmpty {
+                    notice =
+                        "The package was safely extracted, but no app-bundle Info.plist was found."
+                }
+            } catch {
+                notice = "The package was not extracted: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func refreshPlistPaths() {
+        guard let packageDirectory else { return }
+        do {
+            plistPaths = try IPAPackageWorkspace.infoPlistPaths(in: packageDirectory)
+        } catch {
+            notice = "Bundle metadata could not be listed: \(error.localizedDescription)"
+        }
+    }
+
+    private func repackPackage() {
+        guard let packageDirectory, !isRepacking else { return }
+        isRepacking = true
+        notice = nil
+        Task { @MainActor in
+            defer { isRepacking = false }
+            do {
+                let stem = URL(fileURLWithPath: sourceURL.lastPathComponent)
+                    .deletingPathExtension().lastPathComponent
+                let outputDirectory = workspaceRoot.appendingPathComponent(
+                    "IPAExports", isDirectory: true)
+                let outputURL = outputDirectory.appendingPathComponent(
+                    "\(stem)-edited-\(UUID().uuidString.prefix(8)).ipa")
+                let info = try await Task.detached(priority: .userInitiated) {
+                    try IPAPackageWorkspace.repack(directory: packageDirectory, to: outputURL)
+                }.value
+                exportedURL = outputURL
+                exportedInfo = info
+                notice =
+                    "Repacking and structural validation succeeded. The output is unsigned or "
+                        + "signature-invalid until the existing signing workflow completes successfully."
+            } catch {
+                notice =
+                    "No output IPA was published; the original archive and editable workspace "
+                        + "are unchanged. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func submitFinalPackageForSigning(_ finalURL: URL) {
+        guard !isSubmitting else { return }
+        isSubmitting = true
+        notice = nil
+        Task { @MainActor in
+            await downloadStore.startBatchSigning(
+                from: [finalURL],
+                edits: packageOptionsStore.installEdits,
+                injections: packageOptionsStore.injections,
+                injectionOptions: packageOptionsStore.injectionOptions,
+                appGroups: packageOptionsStore.installAppGroups,
+                entitlementOverrides: packageOptionsStore.installEntitlementOverrides)
+            isSubmitting = false
+            let queueResult = downloadStore.signingBatchNotice ?? "No queue result was returned."
+            notice =
+                "Signing queue: \(queueResult) Check Downloads for the per-item signing and "
+                    + "verification result; this does not claim installation."
         }
     }
 }

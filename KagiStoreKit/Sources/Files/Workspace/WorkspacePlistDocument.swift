@@ -58,6 +58,7 @@ public struct WorkspacePlistDocument: Sendable, Equatable {
     public let root: WorkspacePlistValue
     private let originalData: Data
     private let serializedData: Data
+    private let propertyListFormat: PropertyListSerialization.PropertyListFormat
 
     /// Parses XML or binary plist data with a dictionary root. The input is
     /// bounded before Foundation is asked to parse it.
@@ -66,9 +67,10 @@ public struct WorkspacePlistDocument: Sendable, Equatable {
             throw DocumentError.tooLarge
         }
         let object: Any
+        var inputFormat = PropertyListSerialization.PropertyListFormat.xml
         do {
             object = try PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil)
+                from: data, options: [], format: &inputFormat)
         } catch {
             throw DocumentError.invalidPropertyList
         }
@@ -80,13 +82,14 @@ public struct WorkspacePlistDocument: Sendable, Equatable {
         guard case .dictionary = tree else {
             throw DocumentError.rootIsNotDictionary
         }
-        let encoded = try Self.encode(tree)
+        let encoded = try Self.encode(tree, format: inputFormat)
         guard encoded.count <= Self.maximumEditableBytes else {
             throw DocumentError.tooLarge
         }
         root = tree
         originalData = data
         serializedData = encoded
+        propertyListFormat = inputFormat
     }
 
     /// Reads a bounded file only after verifying it is a regular, non-link
@@ -129,14 +132,15 @@ public struct WorkspacePlistDocument: Sendable, Equatable {
         guard case .dictionary = updated else {
             throw DocumentError.rootIsNotDictionary
         }
-        let encoded = try Self.encode(updated)
+        let encoded = try Self.encode(updated, format: propertyListFormat)
         guard encoded.count <= Self.maximumEditableBytes else {
             throw DocumentError.tooLarge
         }
         return Self(
             root: updated,
             originalData: originalData,
-            serializedData: encoded)
+            serializedData: encoded,
+            propertyListFormat: propertyListFormat)
     }
 
     /// Atomically writes the edited plist only if the file is still byte-for-
@@ -175,10 +179,14 @@ public struct WorkspacePlistDocument: Sendable, Equatable {
         }
     }
 
-    private init(root: WorkspacePlistValue, originalData: Data, serializedData: Data) {
+    private init(
+        root: WorkspacePlistValue, originalData: Data, serializedData: Data,
+        propertyListFormat: PropertyListSerialization.PropertyListFormat
+    ) {
         self.root = root
         self.originalData = originalData
         self.serializedData = serializedData
+        self.propertyListFormat = propertyListFormat
     }
 
     private static func validateLocation(_ url: URL, workspace: URL) throws {
@@ -287,10 +295,13 @@ public struct WorkspacePlistDocument: Sendable, Equatable {
         }
     }
 
-    private static func encode(_ value: WorkspacePlistValue) throws -> Data {
+    private static func encode(
+        _ value: WorkspacePlistValue,
+        format: PropertyListSerialization.PropertyListFormat
+    ) throws -> Data {
         do {
             return try PropertyListSerialization.data(
-                fromPropertyList: foundationValue(value), format: .xml, options: 0)
+                fromPropertyList: foundationValue(value), format: format, options: 0)
         } catch {
             throw DocumentError.valueNotRepresentable
         }

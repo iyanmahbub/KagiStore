@@ -73,6 +73,22 @@ final class WorkspacePlistDocumentTests: XCTestCase {
             }
     }
 
+    func testStructuredEditsPreserveBinaryAndXMLPlistFormats() throws {
+        for format in [PropertyListSerialization.PropertyListFormat.xml, .binary] {
+            let source = try PropertyListSerialization.data(
+                fromPropertyList: ["CFBundleName": "Before", "UIDeviceFamily": [1, 2]],
+                format: format, options: 0)
+            let document = try WorkspacePlistDocument(data: source)
+            let edited = try document.replacingLeaf(
+                at: [.key("CFBundleName")], with: .string("After"))
+            var actualFormat = PropertyListSerialization.PropertyListFormat.xml
+            let decoded = try PropertyListSerialization.propertyList(
+                from: edited.propertyListData, options: [], format: &actualFormat)
+            XCTAssertEqual(actualFormat, format)
+            XCTAssertEqual((decoded as? [String: Any])?["CFBundleName"] as? String, "After")
+        }
+    }
+
     func testRequiresBoundedValidDictionaryRoot() throws {
         XCTAssertThrowsError(try WorkspacePlistDocument(data: Data("not plist".utf8))) { error in
             XCTAssertEqual(error as? WorkspacePlistDocument.DocumentError, .invalidPropertyList)
