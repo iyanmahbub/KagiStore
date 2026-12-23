@@ -26,6 +26,9 @@ enum PKCS12FallbackReader {
         case unsupported(String)
         case noPrivateKey
         case noCertificate
+        case multiplePrivateKeys
+        case certificateKeyMismatch
+        case ambiguousCertificateKeyMatch
     }
 
     /// What a successful parse yields: the leaf certificate, any other
@@ -148,18 +151,139 @@ enum PKCS12FallbackReader {
         guard let key = store.key else { throw ReaderError.noPrivateKey }
         guard !store.certificates.isEmpty else { throw ReaderError.noCertificate }
 
-        var pick = 0
-        if let keyID = store.keyID,
-            let match = store.certificateIDs.firstIndex(of: keyID)
-        {
-            pick = match
-        }
+        // localKeyID is a useful hint, not proof that a certificate belongs
+        // to this key. Match the public RSA parameters cryptographically and
+        // reject archives whose metadata points at a different certificate.
+        let pick = try selectLeafCertificate(
+            certificates: store.certificates,
+            certificateIDs: store.certificateIDs,
+            keyID: store.keyID,
+            privateKeyPKCS1: key)
         let leaf = store.certificates[pick]
         let others = store.certificates.enumerated()
             .filter { $0.offset != pick }.map(\.element)
         return Parsed(
             leafCertificate: leaf, otherCertificates: others,
             privateKeyPKCS1: key)
+    }
+
+    // MARK: - Key and certificate binding
+
+    /// Selects the unique certificate whose RSA SubjectPublicKeyInfo matches
+    /// the private key. PKCS#12 localKeyID values only narrow an otherwise
+    /// cryptographically verified match; they can never authorize a mismatch.
+    static func selectLeafCertificate(
+        certificates: [Data],
+        certificateIDs: [Data],
+        keyID: Data?,
+        privateKeyPKCS1: Data
+    ) throws -> Int {
+        let privatePublic = try rsaPublicComponents(fromPrivateKey: privateKeyPKCS1)
+        let matches = try certificates.enumerated().compactMap { pair -> Int? in
+            let certificatePublic: (Data, Data)
+            do {
+                certificatePublic = try rsaPublicComponents(fromCertificate: pair.element)
+            } catch ReaderError.unsupported(_) {
+                // A chain may include an ECDSA issuer even though the
+                // fallback reader only imports RSA private keys.
+                return nil
+            }
+            return certificatePublic.0 == privatePublic.0
+                && certificatePublic.1 == privatePublic.1
+                ? pair.offset : nil
+        }
+        guard !matches.isEmpty else { throw ReaderError.certificateKeyMismatch }
+
+        if let keyID, !keyID.isEmpty {
+            let hintedIndices = certificateIDs.enumerated().compactMap { index, identifier in
+                identifier == keyID ? index : nil
+            }
+            if !hintedIndices.isEmpty {
+                let verifiedHints = hintedIndices.filter(matches.contains)
+                guard !verifiedHints.isEmpty else {
+                    throw ReaderError.certificateKeyMismatch
+                }
+                guard verifiedHints.count == 1, let selected = verifiedHints.first else {
+                    throw ReaderError.ambiguousCertificateKeyMatch
+                }
+                return selected
+            }
+        }
+
+        guard matches.count == 1, let selected = matches.first else {
+            throw ReaderError.ambiguousCertificateKeyMatch
+        }
+        return selected
+    }
+
+    /// Returns canonical unsigned RSA modulus and exponent values.
+    private static func rsaPublicComponents(fromPrivateKey data: Data) throws -> (Data, Data) {
+        var root = DERReader(data: data)
+        guard let sequence = try root.next(), sequence.isSequence else {
+            throw ReaderError.malformed("invalid RSA private key")
+        }
+        var reader = root.nested(sequence)
+        let fields = try reader.all()
+        guard fields.count >= 3, fields[0].isInteger, fields[1].isInteger, fields[2].isInteger else {
+            throw ReaderError.malformed("invalid RSA private key")
+        }
+        return (
+            canonicalInteger(fields[1].content(in: data)),
+            canonicalInteger(fields[2].content(in: data)))
+    }
+
+    /// Extracts RSA modulus and exponent from the certificate SPKI bit string.
+    private static func rsaPublicComponents(fromCertificate data: Data) throws -> (Data, Data) {
+        var root = DERReader(data: data)
+        guard let certificate = try root.next(), certificate.isSequence else {
+            throw ReaderError.malformed("invalid certificate")
+        }
+        var certificateReader = root.nested(certificate)
+        guard let tbs = try certificateReader.next(), tbs.isSequence else {
+            throw ReaderError.malformed("invalid certificate")
+        }
+        var tbsReader = certificateReader.nested(tbs)
+        var fields = try tbsReader.all()
+        if fields.first?.isContextSpecific == true { fields.removeFirst() }
+        guard fields.count > 5, fields[5].isSequence else {
+            throw ReaderError.malformed("certificate has no public key")
+        }
+        var spkiReader = tbsReader.nested(fields[5])
+        let spki = try spkiReader.all()
+        guard spki.count == 2, spki[0].isSequence, spki[1].tag == 0x03 else {
+            throw ReaderError.malformed("invalid certificate public key")
+        }
+        var algorithmReader = spkiReader.nested(spki[0])
+        guard let algorithm = try algorithmReader.next(), algorithm.isOID,
+            DERReader.oidString(algorithm, in: data) == "1.2.840.113549.1.1.1"
+        else {
+            throw ReaderError.unsupported("the .p12 certificate key is not RSA")
+        }
+        let bitString = spki[1].content(in: data)
+        guard bitString.first == 0 else {
+            throw ReaderError.malformed("invalid certificate public key bit string")
+        }
+        let publicKeyDER = Data(bitString.dropFirst())
+        var keyReader = DERReader(data: publicKeyDER)
+        guard let keySequence = try keyReader.next(), keySequence.isSequence else {
+            throw ReaderError.malformed("invalid certificate RSA public key")
+        }
+        var publicReader = keyReader.nested(keySequence)
+        let publicFields = try publicReader.all()
+        guard publicFields.count == 2,
+            publicFields[0].isInteger, publicFields[1].isInteger
+        else {
+            throw ReaderError.malformed("invalid certificate RSA public key")
+        }
+        return (
+            canonicalInteger(publicFields[0].content(in: publicKeyDER)),
+            canonicalInteger(publicFields[1].content(in: publicKeyDER)))
+    }
+
+    private static func canonicalInteger(_ integer: Data) -> Data {
+        var value = integer
+        while value.count > 1 && value.first == 0 { value.removeFirst() }
+        return value
     }
 
     // MARK: - Bags
@@ -207,6 +331,7 @@ enum PKCS12FallbackReader {
                     let pkcs8Sequence = try plainReader.expect(0x30)
                     pkcs8 = try takePKCS8(Item(tag: 0x30, value: pkcs8Sequence), bytes: plainBytes)
                 }
+                guard store.key == nil else { throw ReaderError.multiplePrivateKeys }
                 store.key = pkcs8
                 store.keyID = id
             } else if matches(bytes, oid, oidCertBag), store.certificates.count < 16 {

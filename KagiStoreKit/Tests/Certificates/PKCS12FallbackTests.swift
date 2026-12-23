@@ -109,6 +109,60 @@ final class PKCS12FallbackTests: XCTestCase {
             + "EP8a0kStL/r6HVPkMSUwIwYJKoZIhvcNAQkVMRYEFMojZwGRemQqHr7zrAS4GGa6MhdsMDEwITAJ"
             + "BgUrDgMCGgUABBTq4clhnoMNO4ME3gG1/qTl3mq3DwQIOo+w0k7x6IcCAggA")!
 
+    func testPrivateKeySelectsItsCertificateInsteadOfFirstCertificate() throws {
+        let matching = try PKCS12FallbackReader.parse(
+            Self.pbes2Archive, password: "correct-horse")
+        let unrelated = try PKCS12FallbackReader.parse(
+            Self.plainBagArchive, password: "plain-bag")
+
+        let selected = try PKCS12FallbackReader.selectLeafCertificate(
+            certificates: [unrelated.leafCertificate, matching.leafCertificate],
+            certificateIDs: [Data(), Data()],
+            keyID: nil,
+            privateKeyPKCS1: matching.privateKeyPKCS1)
+
+        XCTAssertEqual(selected, 1)
+    }
+
+    func testPrivateKeyCannotBeBoundToAnUnrelatedCertificate() throws {
+        let first = try PKCS12FallbackReader.parse(
+            Self.pbes2Archive, password: "correct-horse")
+        let second = try PKCS12FallbackReader.parse(
+            Self.plainBagArchive, password: "plain-bag")
+
+        XCTAssertThrowsError(
+            try PKCS12FallbackReader.selectLeafCertificate(
+                certificates: [first.leafCertificate],
+                certificateIDs: [Data()],
+                keyID: nil,
+                privateKeyPKCS1: second.privateKeyPKCS1)
+        ) { error in
+            XCTAssertEqual(
+                error as? PKCS12FallbackReader.ReaderError,
+                .certificateKeyMismatch)
+        }
+    }
+
+    func testLocalKeyIDCannotOverridePublicKeyMismatch() throws {
+        let matching = try PKCS12FallbackReader.parse(
+            Self.pbes2Archive, password: "correct-horse")
+        let unrelated = try PKCS12FallbackReader.parse(
+            Self.plainBagArchive, password: "plain-bag")
+        let keyID = Data("p12-key".utf8)
+
+        XCTAssertThrowsError(
+            try PKCS12FallbackReader.selectLeafCertificate(
+                certificates: [unrelated.leafCertificate, matching.leafCertificate],
+                certificateIDs: [keyID, Data("other".utf8)],
+                keyID: keyID,
+                privateKeyPKCS1: matching.privateKeyPKCS1)
+        ) { error in
+            XCTAssertEqual(
+                error as? PKCS12FallbackReader.ReaderError,
+                .certificateKeyMismatch)
+        }
+    }
+
     func testPBES2ArchiveParses() throws {
         let parsed = try PKCS12FallbackReader.parse(
             Self.pbes2Archive, password: "correct-horse")
